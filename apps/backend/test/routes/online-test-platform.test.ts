@@ -23,6 +23,7 @@ test("E2E cannot select live credentials or hosted origins through missing or un
     { RACEIQ_E2E_AUTH_ORIGIN: "https://not-loopback.invalid" }, { RACEIQ_E2E_AUTH_ORIGIN: "http://127.0.0.1:12346" },
     { RACEIQ_E2E_ONLINE_ORIGIN: "http://user:password@127.0.0.1:12345" },
     { RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:12345/hidden?target=elsewhere" },
+    { RACEIQ_E2E_KEYSTORE_PATH: "relative/credentials.json" },
   ]) expect(() => readOnlineTestPlatform({ ...environment, ...override })).toThrow();
 });
 
@@ -34,6 +35,21 @@ test("isolated application credential stores never carry a previous launch's ref
   expect(await first.getSecret("raceiq-online-refresh")).toBe("fixture-refresh-session");
   await first.setSecret("raceiq-online-refresh", "");
   expect(await first.getSecret("raceiq-online-refresh")).toBe("");
+});
+
+test("explicit E2E credential fixture survives a new app instance", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "raceiq-online-keystore-"));
+  const path = join(directory, "credentials.json");
+  try {
+    const first = createOnlineTestKeystore(path);
+    await first.setSecret("raceiq-online-refresh", "fixture-refresh-session");
+    const restarted = createOnlineTestKeystore(path);
+    expect(await restarted.getSecret("raceiq-online-refresh")).toBe("fixture-refresh-session");
+    await restarted.setSecret("raceiq-online-refresh", "");
+    expect(await createOnlineTestKeystore(path).getSecret("raceiq-online-refresh")).toBe("");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("SDK transport rejects unconfigured origins and redirects before credentials can reach another local provider", async () => {
