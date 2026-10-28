@@ -13,7 +13,7 @@ function harness(options:{key?:string|null;identityJson?:string|null;prepare?:()
     getOnlineUploadWinnerPage:async()=>({items:[{lapId:1,gameId:"acc",trackId:"track",carId:"car",lapTimeMs:90000}],nextCursor:null}),
     readOnlineLapUpload:async()=>options.winner?.()===false?null:stored,
     retainOnlineLapRequest:async(_id,input)=>{calls.retainedKeys.push(input.idempotencyKey);stored={...stored,idempotencyKey:input.idempotencyKey,identityJson:input.identityJson,payloadFingerprint:input.payloadFingerprint,reservationToken:input.reservationToken??stored.reservationToken};return true;},
-    settleOnlineLapUpload:async()=>{calls.settle++;return options.settle?.()??true;},setOnlineLapRetryAfter:async()=>true,
+    settleOnlineLapUpload:async(_lapId,_key,result)=>{calls.settle++;stored={...stored,result};return options.settle?.()??true;},setOnlineLapRetryAfter:async()=>true,
   };
   const prepared={...identity,gameId:"acc",trackId:"track",carId:"car",lapId:1,lapTimeMs:90000,recording:new Uint8Array([1]),setup:null,filename:"lap.bin",fingerprint:"fp",codec:null,isSourceCurrent:async()=>true} as unknown as PreparedOnlineLapUpload;
   const port:OnlineUploadDispatchPort={getContext:async()=>context,isAuthorized:()=>options.authorized?.()??true,
@@ -53,6 +53,12 @@ describe("online upload dispatcher",()=>{
     const h=harness({key:"018f0f4e-7b00-7000-8000-000000000001",reserve:async()=>{throw new OnlineAdapterError("lap_identity_conflict",false,null,409);}});
     expect(await h.dispatch(1)).toMatchObject({status:"rejected"});
     expect(h.calls.settle).toBe(1);
+  });
+  test("settles LAP_OWNER_CONFLICT once and skips later dispatches",async()=>{
+    const h=harness({key:"018f0f4e-7b00-7000-8000-000000000001",reserve:async()=>{throw new OnlineAdapterError("lap_owner_conflict",false,null,409);}});
+    expect(await h.dispatch(1)).toMatchObject({status:"rejected"});
+    expect(await h.dispatch(1)).toEqual({status:"skipped",error:null});
+    expect(h.calls).toMatchObject({reserve:1,settle:1,upload:0});
   });
   test("malformed persisted identity skips without reserving or preparing",async()=>{
     const h=harness({key:"018f0f4e-7b00-7000-8000-000000000001",identityJson:"{"});
