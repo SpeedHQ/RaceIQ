@@ -25,3 +25,9 @@ Plans: [backend](online-audit-corrections-backend-plan.md), [UI](online-audit-co
 | F6 | Deletion-mode page-level sign-in returns to deletion controls. | E6: Existing Cloud browser harness, signed out at `/user/deleteme`; click page-level Discord sign-in, complete controlled OAuth, assert final deletion route and controls with no acceptance. Account and safe leaderboard return behavior remain unchanged; external return input remains rejected. |
 
 E1–E6 must execute after implementation; focused regression tests/typechecks/builds supplement them. Use existing harnesses and real app integrations, with isolated fixtures only for external identity/network rejection and deterministic concurrency control. Record actual outcomes and limitations; no planned or skipped scenario counts as passed. The coordinator owns final cross-repository verification. Production Discord login and deployment remain outside scope.
+
+## Execution outcome
+
+The six corrections have targeted passing runtime evidence. See [backend results and remaining limitations](online-audit-corrections-backend-plan.md#current-verification) and [browser results and remaining limitations](online-audit-corrections-ui-plan.md#current-verification). Both repository typechecks passed; the final desktop build passed. Astra reviewed the corrections and the isolated credential fixture. No deployment or agent-issued commit was performed.
+
+This is not a full-suite qualification: the broader Cloud consent and retention commands have separately documented failures, and production identity/storage permissions were not tested.
