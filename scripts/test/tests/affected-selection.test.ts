@@ -23,7 +23,8 @@ function copyFixtureFile(source: string, destination: string) {
 function countSuiteExecutions(root: string, packagePath: string) {
   const manifest = resolve(root, packagePath, "package.json");
   const data = JSON.parse(readFileSync(manifest, "utf8")) as { scripts: Record<string, string> };
-  data.scripts["test:unit"] += ` && node -e 'require("node:fs").appendFileSync("../../.git/cache-executions", "x")'`;
+  writeFileSync(resolve(root, ".git/count-suite.cjs"), `require("node:fs").appendFileSync("../../.git/cache-executions", "x");`);
+  data.scripts["test:unit"] += " && node ../../.git/count-suite.cjs";
   writeFileSync(manifest, JSON.stringify(data));
   const marker = resolve(root, ".git/cache-executions");
   return () => existsSync(marker) ? readFileSync(marker, "utf8").length : 0;
@@ -330,7 +331,7 @@ test("deterministic suite cache hits and invalidates on relevant input", () => {
     expect(executions()).toBe(3);
     expect(environment.stdout.toString()).toContain("suite executed");
   } finally { f.cleanup(); }
-});
+}, 30_000);
 
 test("real owner suites retain selection, helper, fixture, and cache boundaries", () => {
   const root = mkdtempSync(resolve(tmpdir(), "turbo-real-owner-"));

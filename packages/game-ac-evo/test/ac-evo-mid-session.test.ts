@@ -92,8 +92,8 @@ async function replaySessionBin(
   return { packets, laps };
 }
 
-describe("parseRawLapFrames — coordinate normalization (standard-xyz)", () => {
-  test("AC Evo PositionX/VelocityX/AccelerationX are X-flipped vs raw tryParse output", async () => {
+describe("parseRawLapFrames — AC Evo world coordinates", () => {
+  test("preserves native X/Z and points the car along its recorded path", async () => {
     const raw = Buffer.from(gunzipSync(readFileSync(FIXTURE)));
     const startOffset = 8 + raw.readUInt32LE(4); // skip meta frame
 
@@ -117,12 +117,15 @@ describe("parseRawLapFrames — coordinate normalization (standard-xyz)", () => 
     for (let i = 0; i < N; i++) {
       const r = rawPackets[i]!;
       const n = normalized[i];
-      expect(n.PositionX).toBeCloseTo(-r.PositionX, 4);
-      expect(n.VelocityX).toBeCloseTo(-r.VelocityX, 4);
-      expect(n.AccelerationX).toBeCloseTo(-r.AccelerationX, 4);
+      expect(n.PositionX).toBeCloseTo(r.PositionX, 4);
+      expect(n.VelocityX).toBeCloseTo(r.VelocityX, 4);
+      expect(n.AccelerationX).toBeCloseTo(r.AccelerationX, 4);
       expect(n.PositionY).toBeCloseTo(r.PositionY, 4);
       expect(n.PositionZ).toBeCloseTo(r.PositionZ, 4);
     }
+    const first = normalized[0]!, last = normalized.at(-1)!;
+    const dx = last.PositionX - first.PositionX, dz = last.PositionZ - first.PositionZ;
+    expect((dx * Math.sin(first.Yaw) + dz * Math.cos(first.Yaw)) / Math.hypot(dx, dz)).toBeGreaterThan(0.95);
   }, { timeout: 60000 });
 });
 
