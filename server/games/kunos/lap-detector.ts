@@ -82,6 +82,10 @@ export class KunosLapDetector implements ILapDetector {
     return this.engine.shouldCheckpoint(packet);
   }
   async feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void> {
+    if (packet.gameId === "acc" && packet.trackId && this.currentSession?.trackId &&
+        packet.trackId !== this.currentSession.trackId) {
+      await this.finalizeCurrentSession();
+    }
     const identity = packet.gameId === "ac-evo" ? packet.acEvoIdentity : undefined;
     if (identity) {
       const previous = this.lastAcEvoSourceIdentity;

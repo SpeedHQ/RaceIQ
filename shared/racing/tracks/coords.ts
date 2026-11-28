@@ -7,7 +7,7 @@ export interface Pt {
 }
 
 /**
- * The telemetry pipeline negates PositionX for standard-xyz games (ACC, AC Evo)
+ * The telemetry pipeline negates PositionX for standard-xyz games
  * so that telemetry coordinates match the display convention. Track outline and
  * boundary data arrives in raw game coordinates — these utilities flip them to
  * match the negated telemetry.
