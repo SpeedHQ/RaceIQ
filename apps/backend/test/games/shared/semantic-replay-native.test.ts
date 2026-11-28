@@ -7,8 +7,9 @@ import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/back
 import type { LapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { initServerGameAdapters } from "../../../src/games/init";
+import { getServerGame } from "@raceiq/backend-core/games/registry";
 import { IRacingSourceFrameEncoder, type IRacingSourceFrameV2 } from "@raceiq/capture-formats/iracing/source-frame";
-import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
+import { encodeMetaFrame, encodeParserBootstrapFrame, META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { iterateIRacingNativeFramesForTest, queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
@@ -74,6 +75,7 @@ for (const rawFrameCount of [0, 1, 3]) {
       createdAt: "2026-08-04 00:00:00",
       gameId: "iracing",
       rawFile: null,
+      source: null, carId: "fixture-car", trackId: "fixture-track",
       rawByteOffset: meta.length + preceding.length,
       rawFrameCount,
       captureFormatVersion: null,
@@ -85,6 +87,37 @@ for (const rawFrameCount of [0, 1, 3]) {
     expect(sessionTicks).not.toContain(999);
   });
 }
+
+test("iRacing native replay restores parser bootstrap before owned frames", () => {
+  const encoder = new IRacingSourceFrameEncoder();
+  const seedFrame = encoder.encode(frame(0, 1));
+  const ownedFrame = encoder.encode(frame(1, 2));
+  const game = getServerGame("iracing");
+  const state = game.createParserState();
+  if (state == null || !game.captureParserCheckpoint || !game.restoreParserCheckpoint) {
+    throw new Error("iRacing parser checkpoint codec is unavailable");
+  }
+  game.tryParse(seedFrame, state);
+  const checkpoint = game.captureParserCheckpoint(state);
+  if (!checkpoint) throw new Error("iRacing parser checkpoint could not be captured");
+  const meta = encodeMetaFrame();
+  const bootstrap = encodeParserBootstrapFrame("iracing", checkpoint);
+  const capture = Buffer.concat([meta, bootstrap, record(ownedFrame)]);
+  const source: LapReplaySource = {
+    id: 1,
+    sessionId: 1,
+    createdAt: "2026-08-04 00:00:00",
+    gameId: "iracing",
+    rawFile: null,
+    source: null, carId: "fixture-car", trackId: "fixture-track",
+    rawByteOffset: meta.length + bootstrap.length,
+    rawFrameCount: 1,
+    captureFormatVersion: 1,
+  };
+
+  const sessionTicks = Array.from(iterateIRacingNativeFramesForTest(source, capture), (values) => values.SessionTick);
+  expect(sessionTicks).toEqual([1]);
+});
 
 test("canonical replay values clone recursive boolean and string structures", () => {
   const source = {
@@ -111,7 +144,7 @@ test("native-values replay skips non-native raw capture identity loading", async
   await Bun.write(rawFile, Buffer.from("not gzip"));
   try {
     await updateSessionRawFile(sessionId, rawFile, "test-detector");
-    lapId = await insertLap(sessionId, 1, 1, true, 0, 0);
+    lapId = await insertLap(sessionId, 1, 1, true, 0, 0, null, null, null, null, null);
     cacheSet(lapId, [
       packet("f1-2025", { Speed: 10, TimestampMS: 1_000 }),
       packet("f1-2025", { Speed: 20, TimestampMS: 1_000 }),
@@ -146,7 +179,7 @@ test("semantic replay aligns native session frames and hashes decompressed captu
   const sessionId = await insertSession("42", "99", "iracing");
   try {
     await updateSessionRawFile(sessionId, rawFile, "test-detector");
-    const lapId = await insertLap(sessionId, 1, 1, true, rawByteOffset, 2);
+    const lapId = await insertLap(sessionId, 1, 1, true, rawByteOffset, 2, null, null, null, null, null);
 
     const replay = await queryLapTelemetryBySemanticId(lapId, ["session.session-state", "motion.speed"], { rawCaptureRequirement: "native-values" });
     expect(replay?.envelopes).toHaveLength(2);

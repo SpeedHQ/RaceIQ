@@ -7,18 +7,88 @@ import { telemetryStore } from "../stores/telemetry";
 import { devTelemetryStore } from "../stores/dev-telemetry";
 import { queryKeys } from "./query-keys";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
-import { invalidateDashboardQueries } from "./dashboard";
+import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
+import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
+import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 
-let dashboardRefreshTimer: number | undefined;
+let captureRefreshTimer: number | undefined;
+const captureSnapshots = new Map<number, { jobId: string; attemptId: number; sequence: number }>();
+const liveCaptureEpochs = new Map<number, string>();
+function rememberLiveCaptureEpoch(sessionId: number, captureEpoch: string) {
+  liveCaptureEpochs.set(sessionId, captureEpoch);
+  while (liveCaptureEpochs.size > 128) {
+    const oldest = liveCaptureEpochs.keys().next().value;
+    if (oldest === undefined) break;
+    liveCaptureEpochs.delete(oldest);
+  }
+}
 
-function invalidateDashboard() {
-  if (dashboardRefreshTimer !== undefined) window.clearTimeout(dashboardRefreshTimer);
-  dashboardRefreshTimer = window.setTimeout(() => {
-    dashboardRefreshTimer = undefined;
-    invalidateDashboardQueries();
-  }, 100);
+function acceptLiveCaptureLifecycle(data: Record<string, unknown>) {
+  const sessionId = data.sessionId;
+  const captureEpoch = data.captureEpoch;
+  const type = data.type;
+  if (typeof sessionId !== "number" || typeof captureEpoch !== "string" || !captureEpoch || typeof type !== "string") return false;
+  const current = telemetryStore.get().liveCaptureLifecycles[sessionId];
+  const previousEpoch = liveCaptureEpochs.get(sessionId) ?? current?.captureEpoch;
+  if (type === "recording-started") {
+    if (previousEpoch !== captureEpoch) {
+      rememberLiveCaptureEpoch(sessionId, captureEpoch);
+      telemetryStore.actions.setLiveCaptureLifecycle({ sessionId, gameId: String(data.gameId ?? ""), captureEpoch, phase: "recording" });
+      return true;
+    }
+    return false;
+  }
+  if (current?.captureEpoch === captureEpoch
+    && (current.phase === "failed" || (current.phase === "sealed" && type !== "recording-failed"))) return false;
+  if ((previousEpoch !== undefined && previousEpoch !== captureEpoch) || !["recording-finalizing", "recording-sealed", "recording-failed"].includes(type)) return false;
+  rememberLiveCaptureEpoch(sessionId, captureEpoch);
+  const phase = type === "recording-finalizing" ? "finalizing" : type === "recording-sealed" ? "sealed" : "failed";
+  telemetryStore.actions.setLiveCaptureLifecycle({
+    sessionId,
+    gameId: String(data.gameId ?? current?.gameId ?? ""),
+    captureEpoch,
+    phase,
+    ...(phase === "failed" && typeof data.error === "string" ? { error: data.error } : {}),
+  });
+  return true;
+}
+
+function invalidateCaptureReadiness() {
+  queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+  queryClient.invalidateQueries({ queryKey: queryKeys.laps });
+  queryClient.invalidateQueries({ queryKey: ["track-laps"] });
+  queryClient.invalidateQueries({ queryKey: ["opponent-lap-catalog"] });
+}
+
+function acceptCaptureSnapshot(data: Record<string, unknown>) {
+  const sessionId = data.sessionId;
+  const jobId = data.jobId;
+  const attemptId = data.attemptId;
+  const sequence = data.sequence;
+  if (typeof sessionId !== "number" || typeof jobId !== "string" || typeof attemptId !== "number" || typeof sequence !== "number") return false;
+
+  const previous = captureSnapshots.get(sessionId);
+  if (previous?.jobId === jobId && (attemptId < previous.attemptId
+    || (attemptId === previous.attemptId && sequence <= previous.sequence))) return false;
+  captureSnapshots.set(sessionId, { jobId, attemptId, sequence });
+  return true;
+}
+
+function refreshCaptureReadiness(terminal: boolean) {
+  if (captureRefreshTimer !== undefined) {
+    window.clearTimeout(captureRefreshTimer);
+    captureRefreshTimer = undefined;
+  }
+  if (terminal) {
+    invalidateCaptureReadiness();
+    return;
+  }
+  captureRefreshTimer = window.setTimeout(() => {
+    captureRefreshTimer = undefined;
+    invalidateCaptureReadiness();
+  }, 150);
 }
 
 const VERSION_REQUEST_TIMEOUT_MS = 10_000;
@@ -87,8 +157,17 @@ export function useWebSocket() {
       // Read store actions via stable references — stable, no dependency issues
 
       ws.onopen = () => {
+        captureSnapshots.clear();
         telemetryStore.actions.setConnected(true);
+
         startVersionRequest();
+        void refreshClassificationMigration();
+        queryClient.invalidateQueries({ queryKey: ["track-laps"] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.laps });
+        queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+        queryClient.invalidateQueries({ queryKey: ["session-laps"] });
+        queryClient.invalidateQueries({ queryKey: ["review-laps"] });
+        invalidateDashboard();
         if (devTelemetryStore.get().subscriptionWanted) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-telemetry" }));
         }
@@ -104,6 +183,9 @@ export function useWebSocket() {
           if (data.type === "status") {
             const { type: __ignored, ...status } = data; // eslint-disable-line @typescript-eslint/no-unused-vars
             telemetryStore.actions.setServerStatus(status);
+          } else if (data.type === "telemetry-idle") {
+            telemetryStore.actions.clearTelemetry(true);
+            devTelemetryStore.actions.setPacket(null);
           } else if (data.type === "update-available") {
             telemetryStore.actions.setUpdateAvailable(data.version as string);
             startVersionRequest();
@@ -113,14 +195,36 @@ export function useWebSocket() {
             queryClient.invalidateQueries({ queryKey: ["settings"] });
           } else if (data.type === "dashboard_updated") {
             invalidateDashboard();
+          } else if (data.type === "lmu-opponent-catalog-updated") {
+            queryClient.invalidateQueries({ queryKey: ["opponent-lap-catalog"] });
           } else if (data.type === "session-laps") {
             telemetryStore.actions.setSessionLaps(data.laps);
+          } else if (data.type === "classification-migration-status") {
+            const { type: __ignored, ...status } = data;
+            acceptClassificationMigrationSnapshot(status as ClassificationMigrationStatus);
           } else if (data.type === "dev-state") {
             telemetryStore.actions.setDevState(data);
           } else if (data.type === "lap-saved") {
             queryClient.invalidateQueries({ queryKey: ["laps"] });
             invalidateDashboard();
             queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
+          } else if (data.type === "session-capture-split-progress") {
+            const status = data.status as Record<string, unknown> | undefined;
+            if (status && acceptCaptureSnapshot(status)) {
+              refreshCaptureReadiness(status.phase === "ready" || status.phase === "failed");
+            }
+          } else if (data.type === "lap-capture-ready") {
+            invalidateCaptureReadiness();
+            invalidateDashboard();
+          } else if (["recording-started", "recording-finalizing", "recording-sealed", "recording-failed"].includes(data.type)) {
+            if (data.type === "recording-failed" && (typeof data.sessionId !== "number" || typeof data.captureEpoch !== "string")) {
+              telemetryStore.actions.setLiveCaptureError(typeof data.error === "string" ? data.error : "Recording failed.");
+            } else {
+              const accepted = acceptLiveCaptureLifecycle(data);
+              const lifecycle = typeof data.sessionId === "number" ? telemetryStore.get().liveCaptureLifecycles[data.sessionId] : null;
+              if ((accepted || (data.type === "recording-sealed" && lifecycle?.captureEpoch === data.captureEpoch && lifecycle?.phase === "sealed"))
+                && (data.type === "recording-sealed" || data.type === "recording-failed")) invalidateCaptureReadiness();
+            }
           } else if (data.type === "stale-lap-detection") {
             telemetryStore.actions.setStaleLapDetection({ sessionCount: data.sessionCount as number, currentVersion: data.currentVersion as string });
           } else if (data.type === "stale-race-results") {
@@ -143,9 +247,13 @@ export function useWebSocket() {
             queryClient.invalidateQueries({ queryKey: queryKeys.raceResultSummaries });
             queryClient.invalidateQueries({ queryKey: queryKeys.raceResultRecents });
           } else if (data.type === "lap-reprocessed") {
-            queryClient.invalidateQueries({ queryKey: ["laps"] });
-            queryClient.invalidateQueries({ queryKey: ["sessions"] });
+            queryClient.invalidateQueries({ queryKey: ["track-laps"] });
+            queryClient.invalidateQueries({ queryKey: queryKeys.laps });
+            queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+            queryClient.invalidateQueries({ queryKey: ["session-laps"] });
+            queryClient.invalidateQueries({ queryKey: ["review-laps"] });
             queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
+            invalidateDashboard();
             telemetryStore.actions.incrementReprocessProgress();
           } else if (data.type === "experiment-updated") {
             const sid = data.sessionId as number;
@@ -164,6 +272,7 @@ export function useWebSocket() {
         abortVersionRequest();
         const s = telemetryStore.get();
         telemetryStore.actions.setConnected(false);
+        telemetryStore.actions.clearTelemetry();
         telemetryStore.actions.setServerStatus(null);
         devTelemetryStore.actions.clear();
         // If update was in progress, transition to reconnecting stage
@@ -190,6 +299,7 @@ export function useWebSocket() {
         ws.send(JSON.stringify({ type: state.subscriptionWanted ? "subscribe" : "unsubscribe", channel: "dev-telemetry" }));
       }
     });
+    void refreshClassificationMigration();
     const telemetry = telemetryStore.get();
     let previousDevStateWanted = telemetry.devStateConsumers > 0 && !telemetry.devStatePaused;
     const unsubscribeDevState = telemetryStore.subscribe((state) => {

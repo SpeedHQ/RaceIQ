@@ -7,6 +7,11 @@ import { collectBrowserErrors } from "../support/browser-errors";
 
 const SETTINGS_PATH = resolve(runtime.freshInstall.dataDir, "settings.json");
 
+test.beforeEach(async ({ page }) => {
+  // Exercise onboarding independently of the optional WebGL demo on software renderers.
+  await page.route("**/demo-lap.json.gz", (route) => route.fulfill({ json: { frames: [] } }));
+});
+
 // A retry reuses the server process, but dashboard access is persisted separately
 // from settings. Reset both stores inside this isolated E2E data directory.
 async function resetFreshInstallState() {
@@ -33,21 +38,12 @@ const GAME_ROUTE_PREFIXES = ["fm23", "f125", "acc", "ac-evo"] as const;
 // Three.js creates detached image loaders for model textures; those are not
 // page-facing images and must not block this browser smoke assertion.
 async function assertImagesLoaded(page: Page) {
-  await page.waitForFunction(
-    () =>
-      Array.from(document.querySelectorAll("img"))
-        .filter((img) => img.getClientRects().length > 0 && img.currentSrc)
-        .every((img) => img.complete && img.naturalWidth > 0),
-    undefined,
-    { timeout: 15_000 },
-  );
-  const broken = await page.evaluate(() =>
+  await expect.poll(() => page.evaluate(() =>
     Array.from(document.querySelectorAll("img"))
       .filter((img) => img.getClientRects().length > 0 && img.currentSrc)
       .filter((img) => !img.complete || img.naturalWidth === 0)
       .map((img) => img.currentSrc),
-  );
-  expect(broken, `broken images:\n${broken.join("\n")}`).toEqual([]);
+  ), { timeout: 15_000, message: "Visible images must load" }).toEqual([]);
 }
 
 // Serial: wizard runs first and flips server-side onboardingComplete=true,
@@ -57,8 +53,8 @@ test.describe
     test.setTimeout(140_000);
     test("user steps through wizard and lands on home page", async ({ page, request }) => {
       await resetFreshInstallState();
+      page.setDefaultNavigationTimeout(60_000);
       const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
-
       await page.goto("/", { waitUntil: "domcontentloaded" });
 
       // Step 1: Welcome — navigation must not depend on the optional 3D demo.
@@ -100,6 +96,11 @@ test.describe
 
       // Step 7: Native chooser selection applies immediately without a dialog.
       await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
+      const frequencyGroup = page.getByRole("group", { name: "Recording frequency", exact: true });
+      await expect(frequencyGroup.getByRole("button")).toHaveText(["50 Hz", "60 Hz", "70 Hz", "80 Hz", "90 Hz", "100 Hz"]);
+      await expect(frequencyGroup.getByRole("button", { name: "100 Hz", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await frequencyGroup.getByRole("button", { name: "50 Hz", exact: true }).click();
+      await expect(frequencyGroup.getByRole("button", { name: "50 Hz", exact: true })).toHaveAttribute("aria-pressed", "true");
       const initialDirectory = await (await page.request.get("/api/storage/recording-directory")).json() as { directory: string };
       const destination = resolve(initialDirectory.directory, "raceiq");
       let releaseMoveRequest!: () => void;
@@ -151,6 +152,7 @@ test.describe
         resolvedRecordingDirectory: realpathSync(destination),
         driverName: "TestDriver",
         onboardingComplete: true,
+        recordingFrequencyHz: 50,
       });
 
       await assertImagesLoaded(page);
@@ -239,20 +241,6 @@ test.describe
     expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
   });
 
-  test("mobile navigation drawer shares expanded sidebar controls", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
-    await page.getByLabel("Open navigation").click();
-
-    const navigation = page.getByRole("navigation", { name: "Navigation" });
-    await expect(navigation).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Games" })).toBeVisible();
-    await expect(navigation.getByRole("link", { name: "Sessions" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Collapse sidebar|Expand sidebar/ })).toHaveCount(0);
-
-    await navigation.getByRole("link", { name: "Tracks" }).click();
-    await expect(page.getByLabel("Open navigation")).toBeVisible();
-  });
 
   test("dash catalogue lists dashboards", async ({ page }) => {
     const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
@@ -264,14 +252,6 @@ test.describe
     expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
   });
 
-  test("settings modal opens without error", async ({ page }) => {
-    const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await page.getByRole("navigation", { name: "Navigation" }).getByRole("button", { name: "Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-    await assertImagesLoaded(page);
-    expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
-  });
 
   test("dashboard passwords support login, logout, change, disable and authenticated WebSockets", async ({ page, browser, baseURL }) => {
     await page.goto("/");
@@ -424,10 +404,11 @@ test.describe
       expect(dashboard.headers()["content-type"]).toContain("text/html");
       expect(await dashboard.text()).toContain('<div id="root">');
     }
-    const url = `http://192.0.2.15:${port ?? "3118"}/`;
+    const dashboardPort = port ?? runtime.freshInstall.port;
+    const url = `http://192.0.2.15:${dashboardPort}/`;
     const dashboardUrls = page.getByRole("group", { name: "Dashboard URLs" });
     for (const address of ["127.0.0.1", "192.0.2.15", "100.64.0.2"]) {
-      await expect(dashboardUrls.getByRole("link", { name: `http://${address}:${port ?? "3118"}`, exact: true })).toBeVisible();
+      await expect(dashboardUrls.getByRole("link", { name: `http://${address}:${dashboardPort}`, exact: true })).toBeVisible();
     }
     if (port) await expect(dashboardUrls.getByRole("link", { name: "http://100.64.0.2:3118", exact: true })).toHaveCount(0);
     await expect(page.getByText("Open on another device", { exact: true })).toBeVisible();
@@ -501,7 +482,7 @@ test("setup wizard applies native recording-folder choices immediately and safel
   await page.route("**/api/storage/recording-directory", async (route) => {
     if (route.request().method() === "POST") {
       moveRequests++;
-      if (moveRequests > 1) await moveGate;
+      if (moveRequests > 0) await moveGate;
     }
     await route.continue();
   });

@@ -1,6 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { FreshnessState, ResolutionState } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 
 export type WheelValues<T> = Readonly<{ fl: T; fr: T; rl: T; rr: T }>;
 export type TireSurfaceBand = "representative" | "inner" | "middle" | "outer";
@@ -29,6 +30,7 @@ export interface LiveTelemetryView {
   sessionId: number | null;
   sequence: number;
   observedAtMs: number;
+  receivedAtMs: number;
   identity: { carId?: string; trackId?: string; carClass?: number; performanceIndex?: number; drivetrainType?: number };
   motion: {
     speedMps?: number;
@@ -71,7 +73,14 @@ export interface LiveTelemetryView {
     compound?: string | number;
   };
   weather: { kind?: number; airTemperatureC?: number; trackTemperatureC?: number; rainPercent?: number };
-  aero: { drsActive?: boolean; drsAvailable?: boolean };
+  aero: {
+    drsActive?: boolean;
+    drsAvailable?: boolean;
+    activeAeroMode?: number;
+    activeAeroAvailable?: boolean;
+    activeAeroActivationDistanceM?: number;
+  };
+  electronics?: { overtakeAvailable?: boolean; overtakeActive?: boolean; overtakeActivationDistanceM?: number };
   ers: { storeJ?: number; deployMode?: number; deployedThisLapJ?: number; harvestedThisLapJ?: number };
   damage: {
     frontLeftWingPct?: number;
@@ -84,7 +93,10 @@ export interface LiveTelemetryView {
   session: { type?: number | string };
   race: { pitStatus?: number | boolean | string };
   competitors: readonly LiveCompetitorView[];
+  lmu?: LmuLiveContextWire;
   statusBySemanticId: Readonly<Record<string, LiveTelemetryValueStatus>>;
+  valuesBySemanticId: Readonly<Record<string, unknown>>;
+  unitsBySemanticId: Readonly<Record<string, string | null>>;
 }
 
 type Indexed = { schema: LiveTelemetrySchemaMessageV1; indexes: Map<string, number> };
@@ -125,9 +137,19 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     const candidate = value(semanticId);
     return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : undefined;
   };
+  const enumNumber = (semanticId: string): number | undefined => {
+    const candidate = value(semanticId);
+    if (typeof candidate === "number" && Number.isInteger(candidate)) return candidate;
+    return typeof candidate === "string" && /^[0-9]+$/.test(candidate) ? Number(candidate) : undefined;
+  };
   const numberOrString = (semanticId: string): number | string | undefined => {
     const candidate = value(semanticId);
     return typeof candidate === "string" || (typeof candidate === "number" && Number.isFinite(candidate)) ? candidate : undefined;
+  };
+  const ersDeployMode = (): number | undefined => {
+    const candidate = value("fuel.ers-deploy-mode");
+    if (typeof candidate === "number" && Number.isInteger(candidate) && candidate >= 0 && candidate <= 3) return candidate;
+    return typeof candidate === "string" && /^[0-3]$/.test(candidate) ? Number(candidate) : undefined;
   };
   const boolean = (semanticId: string): boolean | undefined => {
     const candidate = value(semanticId);
@@ -180,6 +202,12 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       },
     ]),
   );
+  const valuesBySemanticId: Record<string, unknown> = Object.fromEntries(
+    schema.definitions.map((definition, index) => [definition.semanticId, frame.values[index]]),
+  );
+  const unitsBySemanticId: Record<string, string | null> = Object.fromEntries(
+    schema.definitions.map((definition) => [definition.semanticId, definition.unit]),
+  );
   const competitorFields = [
     ["position", "race.competitor.position"],
     ["name", "race.competitor.driver-name"],
@@ -216,6 +244,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     streamId: frame.streamId,
     sessionId: frame.sessionId,
     sequence: frame.sequence,
+    receivedAtMs: frame.receivedAtMs,
     observedAtMs: frame.observedAt.milliseconds,
     identity: {
       carId: stringId("identity.car-id"),
@@ -298,10 +327,18 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     aero: {
       drsActive: boolean("aero.drs-active"),
       drsAvailable: boolean("aero.drs-available"),
+      activeAeroMode: enumNumber("aero.active-aero-mode"),
+      activeAeroAvailable: boolean("aero.active-aero-available"),
+      activeAeroActivationDistanceM: number("aero.active-aero-activation-distance"),
+    },
+    electronics: {
+      overtakeAvailable: boolean("electronics.overtake-available"),
+      overtakeActive: boolean("electronics.overtake-active"),
+      overtakeActivationDistanceM: number("electronics.overtake-activation-distance"),
     },
     ers: {
       storeJ: number("fuel.ers-store-energy"),
-      deployMode: number("fuel.ers-deploy-mode"),
+      deployMode: ersDeployMode(),
       deployedThisLapJ: number("fuel.ers-deployed"),
       harvestedThisLapJ: number("fuel.ers-harvested"),
     },
@@ -316,6 +353,9 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     session: { type: numberOrString("session.session-type") },
     race: { pitStatus },
     competitors,
+    ...(frame.lmu ? { lmu: frame.lmu } : {}),
     statusBySemanticId,
+    valuesBySemanticId,
+    unitsBySemanticId,
   };
 }

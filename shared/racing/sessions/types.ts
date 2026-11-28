@@ -1,3 +1,4 @@
+import type { LapClassification } from "../lap-classification";
 import type { RaceResultOutcomeStatus } from "../results/types";
 
 import type { GameId } from "../../games/ids";
@@ -6,14 +7,30 @@ import type { TelemetryVersionIdentity } from "../../telemetry/version";
 
 export type SessionOwnership = "mine" | "others";
 
+export type ProcessingStage = "capture" | "opponent-index";
 
+export type OpponentIndexState =
+  | "waiting-finalization"
+  | "queued"
+  | "building"
+  | "ready"
+  | "failed"
+  | "not-required";
+
+export type ProcessingMetadata =
+  | { state: "queued" | "processing"; stage: ProcessingStage; error: null }
+  | { state: "ready"; stage: null; error: null }
+  /** Failed preparation exposes a non-empty, user-safe message. */
+  | { state: "failed"; stage: ProcessingStage; error: string };
 
 export interface LapMeta extends Partial<TelemetryVersionIdentity> {
+  processing: ProcessingMetadata;
   id: number;
   sessionId: number;
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
+  classification: LapClassification | null;
   invalidReason?: string;
   notes?: string;
   createdAt: string;
@@ -64,11 +81,14 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   rawFrameCount?: number | null;
   /** Whether raw telemetry remains available for this lap. */
   telemetryAvailable?: boolean;
+  /** Whether independently replayable raw lap capture has been published. */
+  standaloneCaptureReady?: boolean;
   /** User flag protecting the parent capture from space cleanup. */
   isFavorite?: boolean;
 }
 
 export interface SessionMeta extends Partial<TelemetryVersionIdentity> {
+  processing: ProcessingMetadata;
   id: number;
   carId: string;
   trackId: string;
@@ -99,8 +119,40 @@ export interface SessionMeta extends Partial<TelemetryVersionIdentity> {
   telemetryAvailable?: boolean;
   /** User flag protecting this session's capture from space cleanup. */
   isFavorite?: boolean;
+  /** Current lossless lap-split job snapshot; absent for sessions not queued. */
+  captureSplit?: SessionCaptureSplitStatus;
   gameId?: GameId;
 }
+export type SessionCaptureSplitPhase =
+  | "queued"
+  | "splitting"
+  | "verifying"
+  | "publishing"
+  | "ready"
+  | "failed";
+
+export type SessionCaptureSplitErrorCode =
+  | "source-io"
+  | "malformed-capture"
+  | "bootstrap-failed"
+  | "verification-mismatch"
+  | "worker-failed"
+  | "stale-publication"
+  | "publication-failed";
+
+export interface SessionCaptureSplitStatus {
+  sessionId: number;
+  jobId: string;
+  attemptId: number;
+  sequence: number;
+  phase: SessionCaptureSplitPhase;
+  processedSourceFrames?: number;
+  totalSourceFrames?: number;
+  completedLapArtifacts: number;
+  totalLapArtifacts: number;
+  errorCode?: SessionCaptureSplitErrorCode;
+}
+
 
 export interface RacingIdentityFields {
   carId?: string | null;

@@ -25,10 +25,9 @@ import {
   ACEVO_STATUS,
   ACEVO_FLAG_NAMES,
   ACEVO_CAR_LOCATION,
-  ACEVO_SESSION_TYPE_NAMES,
   ACEVO_STARTING_GRIP_NAMES,
 } from "@raceiq/capture-formats/ac-evo/structs";
-import { readCString } from "./utils";
+import { readCString, resolveAcEvoSessionType } from "./utils";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
 
@@ -51,6 +50,82 @@ export function createAcEvoParserCache(): AcEvoParserCache {
     lastTrackConfiguration: "",
     playerSlotState: createPlayerSlotState(),
     distanceState: createAcEvoDistanceState(),
+  };
+}
+export type AcEvoParserCheckpointBytes = Uint8Array;
+
+interface AcEvoParserCheckpointV1 {
+  format: "raceiq:ac-evo-parser";
+  version: 1;
+  cache: {
+    carId: string;
+    trackId: string;
+    lastCarModel: string;
+    lastTrack: string;
+    lastTrackConfiguration: string;
+    playerSlotState: { slot: number; scores: number[]; scoredFrames: number; previousCoordinates: number[] };
+    distanceState: AcEvoDistanceState;
+  };
+}
+
+export function captureAcEvoParserCheckpoint(cache: AcEvoParserCache): Uint8Array {
+  const checkpoint: AcEvoParserCheckpointV1 = {
+    format: "raceiq:ac-evo-parser",
+    version: 1,
+    cache: {
+      carId: cache.carId,
+      trackId: cache.trackId,
+      lastCarModel: cache.lastCarModel,
+      lastTrack: cache.lastTrack,
+      lastTrackConfiguration: cache.lastTrackConfiguration,
+      playerSlotState: {
+        slot: cache.playerSlotState.slot,
+        scores: Array.from(cache.playerSlotState.scores),
+        scoredFrames: cache.playerSlotState.scoredFrames,
+        previousCoordinates: Array.from(cache.playerSlotState.previousCoordinates),
+      },
+      distanceState: { ...cache.distanceState },
+    },
+  };
+  return Buffer.from(JSON.stringify(checkpoint), "utf8");
+}
+
+export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCache {
+  let checkpoint: AcEvoParserCheckpointV1;
+  try {
+    checkpoint = JSON.parse(new TextDecoder().decode(bytes)) as AcEvoParserCheckpointV1;
+  } catch {
+    throw new Error("Invalid or unsupported AC Evo parser checkpoint");
+  }
+  const cache = checkpoint?.cache;
+  const player = cache?.playerSlotState;
+  const distance = cache?.distanceState;
+  const distanceFields: (keyof AcEvoDistanceState)[] = [
+    "previousPacketId", "previousSpeedMps", "previousCurrentKm", "anchorM", "integralUnit",
+    "calibrationIntegralUnit", "calibrationTrueM", "secondsPerPhysicsStep", "outputM",
+  ];
+  if (checkpoint?.format !== "raceiq:ac-evo-parser" || checkpoint.version !== 1 ||
+      !cache || !["carId", "trackId", "lastCarModel", "lastTrack", "lastTrackConfiguration"].every(
+        (key) => typeof cache[key as keyof typeof cache] === "string") ||
+      !player || !Number.isInteger(player.slot) || player.slot < -1 || player.slot >= 60 ||
+      !Number.isInteger(player.scoredFrames) || player.scoredFrames < 0 ||
+      !Array.isArray(player.scores) || player.scores.length !== 60 ||
+      !Array.isArray(player.previousCoordinates) || player.previousCoordinates.length !== 180 ||
+      !player.scores.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
+      !player.previousCoordinates.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
+      !distance || typeof distance !== "object" || Array.isArray(distance) ||
+      !distanceFields.every((key) => Number.isFinite(distance[key]))) {
+    throw new Error("Invalid or unsupported AC Evo parser checkpoint");
+  }
+  return {
+    ...cache,
+    playerSlotState: {
+      slot: player.slot,
+      scores: Float32Array.from(player.scores),
+      scoredFrames: player.scoredFrames,
+      previousCoordinates: Float32Array.from(player.previousCoordinates),
+    },
+    distanceState: { ...distance },
   };
 }
 export function parseAcEvoBuffers(
@@ -279,6 +354,7 @@ export function parseAcEvoBuffers(
 
   // --- AC Evo extended telemetry (previously-ignored shm fields) ---
   const sessionRaw = staticBuf.readInt32LE(STATIC_EVO.session.offset);
+  const sessionName = readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
   const startingGripRaw = staticBuf.readInt32LE(STATIC_EVO.starting_grip.offset);
   const sessBase = GRAPHICS_EVO.session_state_base.offset;
   const timBase = GRAPHICS_EVO.timing_state_base.offset;
@@ -288,8 +364,8 @@ export function parseAcEvoBuffers(
     graphicsPacketId: graphicsBuf.readInt32LE(GRAPHICS_EVO.packetId.offset),
     acEvoVersion: readCString(staticBuf, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size),
 
-    sessionType: ACEVO_SESSION_TYPE_NAMES[sessionRaw] ?? "unknown",
-    sessionName: readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size),
+    sessionType: resolveAcEvoSessionType(sessionRaw, sessionName),
+    sessionName,
     startingGrip: ACEVO_STARTING_GRIP_NAMES[startingGripRaw] ?? "unknown",
     isStaticWeather: staticBuf.readUInt8(STATIC_EVO.is_static_weather.offset) !== 0,
     isTimedRace: staticBuf.readUInt8(STATIC_EVO.is_timed_race.offset) !== 0,
@@ -475,7 +551,7 @@ export function parseAcEvoBuffers(
     AngularVelocityY: angVelY,
     AngularVelocityZ: angVelZ,
 
-    Yaw: heading,
+    Yaw: -heading,
     Pitch: pitch,
     Roll: roll,
 

@@ -27,7 +27,7 @@ export function formatLapTime(seconds: number): string {
 
 export function lapOptionLabel(lap: SeededLapMeta): string {
   const ownership = lap.ownership === "others" ? "Others" : "Mine";
-  return `Lap ${lap.lapNumber} — ${formatLapTime(lap.lapTime)} — ${ownership}${lap.isValid ? "" : " (inv)"}`;
+  return `Lap ${lap.lapNumber} — ${formatLapTime(lap.lapTime)} — ${ownership}${lap.isValid ? "" : " (inv)"} · #${lap.id}`;
 }
 
 export function findTrackCarPairWithTwoLaps(laps: readonly SeededLapMeta[]): TrackCarLapPair | null {
@@ -84,6 +84,7 @@ export async function fetchAlignedSet(
     data: detail
       ? { ids: [pair.lapA.id, pair.lapB.id], step: 0.1, start: detail.start, end: detail.end }
       : { ids: [pair.lapA.id, pair.lapB.id], step: 1 },
+    timeout: 60_000,
   });
   if (!response.ok()) return { response, set: null };
   const set = decodeAlignedLapSet((await response.json()) as EncodedAlignedLapSet);

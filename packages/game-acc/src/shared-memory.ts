@@ -2,13 +2,13 @@
  * ACC Shared Memory Reader using Bun FFI with BufferedKunosMemoryReader + TripletAssembler.
  *
  * Architecture:
- *   BufferedKunosMemoryReader (reads at native rates: 300Hz physics, 60Hz graphics, once static)
+ *   BufferedKunosMemoryReader (reads at native rates: 300Hz physics, 60Hz graphics, refreshed static metadata)
  *     → TripletAssembler (polls at 100Hz)
  *       → TripletPipeline (processes via registered processors)
  *
  * Pipeline processors:
  *   - DumpToBinProcessor (recording mode): writes raw buffers only
- *   - ParsingProcessor (normal mode): parses and feeds to pipeline
+ *   - ParsingProcessor: normal processing, or live-only display in dump mode
  *
  * Uses kernel32.dll via Bun FFI to open and map shared memory.
  */
@@ -64,7 +64,10 @@ export class AccSharedMemoryReader {
       physicsName: "Local\\acpmf_physics",
       graphicsName: "Local\\acpmf_graphics",
       staticName: "Local\\acpmf_static",
-      sessionIdOffset: 8,
+      // Session type is not unique across tracks. Refresh on menu/live transitions
+      // and periodically in case loading a track does not change graphics status.
+      sessionIdOffset: GRAPHICS.status.offset,
+      staticRefreshMs: 1000,
       logPrefix: "ACC",
     });
     const enableMetrics = config.enableMetrics ??
@@ -159,7 +162,7 @@ export class AccSharedMemoryReader {
     });
     console.log(
       this._recordingEnabled
-        ? "[ACC] Triplet pipeline: StatusCheckProcessor → DumpToBinProcessor"
+        ? "[ACC] Triplet pipeline: StatusCheckProcessor → DumpToBinProcessor → ParsingProcessor"
         : "[ACC] Triplet pipeline: StatusCheckProcessor → ParsingProcessor",
     );
 

@@ -11,7 +11,7 @@ import { PHYSICS, GRAPHICS, STATIC, FLAG_STATUS } from "@raceiq/capture-formats/
 import { readWString } from "./utils";
 
 // ACC shared-memory AC_SESSION_TYPE (distinct from AC Evo's session enum).
-const SESSION_TYPE_NAMES: Record<number, string> = {
+export const SESSION_TYPE_NAMES: Record<number, string> = {
   0: "practice",
   1: "qualifying",
   2: "race",
@@ -313,7 +313,8 @@ export function parseAccBuffers(
   const gear = accGear <= 1 ? 0 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
-  const steer = Math.round(steerAngle * 127);
+  // ACC reports left-positive steering; RaceIQ inputs are right-positive.
+  const steer = Math.round(-steerAngle * 127) || 0;
   const speed = speedKmh / 3.6;
 
   const INV = 0x7fffffff;

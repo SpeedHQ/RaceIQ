@@ -4,7 +4,7 @@ import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-m
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { beginRequestAuthorization, endRequestAuthorization, httpAccess, type HttpAccess } from "./http-access";
+import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
 type HttpApp = {
   fetch: (request: Request) => Response | Promise<Response>;
@@ -35,14 +35,18 @@ export function clearHttpPort(port: number): void {
         windowsHide: true,
       });
     } else {
-      execSync(`lsof -ti:${port} | xargs kill -9`, { stdio: "ignore" });
+      execSync(`lsof -tiTCP:${port} -sTCP:LISTEN | xargs kill -9`, { stdio: "ignore" });
     }
   } catch {
     // Nothing was listening — that's fine.
   }
 }
 
-export function startHttpServer({ app, port, staticDir, devPublicDir, access = httpAccess }: HttpServerOptions): Bun.Server<WSData> {
+export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
+  ...httpAccess,
+  authorize: (request) => httpAccess.authorize(request),
+  allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
+} }: HttpServerOptions): Bun.Server<WSData> {
   // Also disconnect already-open sockets after logout/password replacement,
   // including resets performed by another process against the shared DB.
   const sockets = new Map<Bun.ServerWebSocket<WSData>, Request>();
@@ -68,7 +72,7 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = h
     // can stream them to disk or return the route's structured size error.
     maxRequestBodySize: MAX_IBT_BYTES,
     async fetch(req, server) {
-      beginRequestAuthorization(req);
+      beginRequestAuthorization(req, server);
       const denied = await access.authorize(req);
       if (denied) return denied;
       const url = new URL(req.url);
@@ -80,7 +84,7 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = h
       }
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
-        return app.fetch(req);
+        return withDirectLocalAiAccess(req, () => app.fetch(req));
       }
 
       if (staticDir) {
@@ -89,10 +93,10 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = h
         if (filePath.startsWith(staticDir)) {
           const file = Bun.file(filePath);
           if (await file.exists()) {
-            return new Response(file, { headers: staticAssetHeaders(filePath) });
+            return new Response(file, { headers: { ...staticAssetHeaders(filePath), "X-RaceIQ": "1" } });
           }
         }
-        return new Response(Bun.file(resolve(staticDir, "index.html")));
+        return new Response(Bun.file(resolve(staticDir, "index.html")), { headers: { "X-RaceIQ": "1" } });
       }
 
       if (process.env.NODE_ENV !== "production" && url.pathname === "/") {

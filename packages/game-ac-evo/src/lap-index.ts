@@ -1,7 +1,7 @@
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import type { AcEvoParserCache } from "./parser";
-import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_STATUS, ACEVO_CAR_LOCATION } from "@raceiq/capture-formats/ac-evo/structs";
-import { readCString } from "./utils";
+import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_STATUS, ACEVO_CAR_LOCATION, ACEVO_FLAG_NAMES } from "@raceiq/capture-formats/ac-evo/structs";
+import { readCString, resolveAcEvoSessionType } from "./utils";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { calibratePlayerSlot } from "./player-slot";
 import { integrateDistance } from "./distance";
@@ -37,6 +37,10 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     isInPitBox ? "in_pit" :
     isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE ? "pit_lane" :
     carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED ? "in_pit" : "out";
+  const flagStatus = ACEVO_FLAG_NAMES[graphics.readInt32LE(GRAPHICS_EVO.flag.offset)] ?? "none";
+  const sessionTypeRaw = stat.readInt32LE(STATIC_EVO.session.offset);
+  const sessionName = readCString(stat, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
+  const sessionType = resolveAcEvoSessionType(sessionTypeRaw, sessionName);
   const isValidLapRaw = graphics.readUInt8(GRAPHICS_EVO.is_valid_lap.offset);
   const isValidLap = isValidLapRaw ? true : isInPitLane || isInPitBox ? null : false;
   return {
@@ -56,14 +60,14 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     DistanceTraveled: distance,
     PositionX: graphics.readFloatLE(coordinateBase),
     PositionZ: graphics.readFloatLE(coordinateBase + 8),
-    Yaw: physics.readFloatLE(EVO_PHYSICS.heading.offset),
+    Yaw: -physics.readFloatLE(EVO_PHYSICS.heading.offset),
     Fuel: physics.readFloatLE(EVO_PHYSICS.fuel.offset),
     TireWearFL: physics.readFloatLE(EVO_PHYSICS.tyreWearFL.offset),
     TireWearFR: physics.readFloatLE(EVO_PHYSICS.tyreWearFR.offset),
     TireWearRL: physics.readFloatLE(EVO_PHYSICS.tyreWearRL.offset),
     TireWearRR: physics.readFloatLE(EVO_PHYSICS.tyreWearRR.offset),
     RacePosition: racePosition,
-    acc: { isValidLap, pitStatus } as never,
+    acc: { isValidLap, pitStatus, flagStatus, acEvo: { sessionType, sessionName } as Pick<NonNullable<NonNullable<LapIndexPacket["acc"]>["acEvo"]>, "sessionType" | "sessionName"> } as NonNullable<LapIndexPacket["acc"]>,
     WheelOnRumbleStripFL: 0,
     WheelOnRumbleStripFR: 0,
     WheelOnRumbleStripRL: 0,

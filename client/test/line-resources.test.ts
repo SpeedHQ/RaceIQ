@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three/webgpu";
-import { createRetainedGrid, createRibbonPool, disposeRibbonPool, updateRibbonPool } from "../src/components/wireframe/LineResources";
-import { buildTrackIndex, filterByDistanceIndexed } from "../src/lib/wireframe-utils";
+import { createRetainedGrid, createRibbonPool, disposeRibbonPool, updateRibbonPool } from "@raceiq/scene-3d/wireframe/LineResources"
+import { buildTrackIndex, filterByDistanceIndexed } from "@raceiq/scene-3d/wireframe-utils"
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
 camera.position.set(0, 0, 5);
@@ -37,6 +37,16 @@ test("near-plane crossing clips ribbon rather than joining behind-camera segment
   ]], 4, 240);
   expect(pool.slots.filter((slot) => slot.mesh.visible)).toHaveLength(2);
   expect(pool.slots.every((slot) => slot.geometry.drawRange.count > 0)).toBe(true);
+  disposeRibbonPool(pool);
+});
+
+test("offscreen ribbon sections are skipped without losing a crossing between two offscreen endpoints", () => {
+  const pool = createRibbonPool();
+  const run = [-20, -10, 10, 20].map(x => ({ x, y: 0, z: 0 }));
+  updateRibbonPool(pool, camera, [run], 4, 240);
+  expect(pool.slots[0]!.geometry.drawRange.count).toBe(54);
+  updateRibbonPool(pool, camera, [run.slice(0, 2)], 4, 240);
+  expect(pool.slots[0]!.mesh.visible).toBe(false);
   disposeRibbonPool(pool);
 });
 

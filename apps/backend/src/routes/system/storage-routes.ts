@@ -10,9 +10,16 @@ import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { pickRecordingFolder, RecordingFolderPickerError } from "../../runtime/platform/recording-folder-picker";
 import { previewSessionCleanup, executeSessionCleanup, SessionCleanupBusyError } from "@raceiq/backend-core/session-capture/session-cleanup";
+import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { getSessionDownsampleStatus, previewSessionDownsample, startSessionDownsample } from "@raceiq/backend-core/session-capture/session-downsample";
+import { RecordingMaintenanceBusyError, RecordingMaintenanceValidationError } from "@raceiq/backend-core/session-capture/maintenance-runtime";
+import type { SessionDownsampleRequest } from "@raceiq/shared/racing/sessions/downsample";
 import type { SessionCleanupRequest } from "@raceiq/shared/racing/sessions/cleanup";
+import type { OpponentRemovalRequest } from "@raceiq/shared/racing/sessions/opponent-removal";
+import { getSessionOpponentRemovalStatus, previewSessionOpponentRemoval, startSessionOpponentRemoval } from "@raceiq/backend-core/session-capture/opponent-removal";
 
 import { getAllGames } from "@raceiq/shared/games/registry";
+import { consentToStartupSplitMigration, getStartupSplitMigrationStatus } from "../../session-capture/split-migration";
 
 interface GameStorageStats {
   binCount: number;
@@ -26,8 +33,28 @@ const sessionCleanupRequestSchema: z.ZodType<SessionCleanupRequest> = z.union([
   z.object({ mode: z.literal("selected"), sessionIds: z.array(z.number().int().positive()) }).strict(),
 ]);
 
+const sessionDownsampleRequestSchema: z.ZodType<SessionDownsampleRequest> = z.union([
+  z.object({ mode: z.literal("all"), targetHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]) }).strict(),
+  z.object({ mode: z.literal("older-than"), olderThanDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]), targetHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]) }).strict(),
+]);
+const opponentRemovalRequestSchema: z.ZodType<OpponentRemovalRequest> = z.object({
+  sessionIds: z.array(z.number().int().safe().positive()).min(1).max(1_000),
+}).strict().refine(({ sessionIds }) => new Set(sessionIds).size === sessionIds.length);
+
 
 export const storageRoutes = new Hono()
+  .get("/api/storage/split-migration", async (c) => c.json(await getStartupSplitMigrationStatus()))
+  .post("/api/storage/split-migration", zValidator("json", z.object({}).strict(), (result, c) => {
+    if (!result.success) return c.json({ code: "INVALID_REQUEST", error: "Expected empty object" }, 400);
+  }), async (c) => {
+    try {
+      return c.json(await consentToStartupSplitMigration(), 202);
+    } catch (error) {
+      const code = error instanceof Error && "code" in error ? String(error.code) : "STORAGE_OPERATION_BUSY";
+      const busy = ["IMPORT_ACTIVE", "MOVE_ACTIVE"].includes(code);
+      return c.json({ code, error: error instanceof Error ? error.message : "Split migration could not start" }, busy ? 409 : 500);
+    }
+  })
   .get("/api/storage/layout-migration", async (c) => c.json(await getLayoutMigrationStatus()))
   .post("/api/storage/layout-migration", zValidator("json", z.object({ directory: z.string().optional() }).strict(), (result, c) => {
     if (!result.success) return c.json({ code: "INVALID_DIRECTORY", error: "Invalid migration request" }, 400);
@@ -178,10 +205,75 @@ export const storageRoutes = new Hono()
   // POST /api/storage/compress — trigger immediate compression of eligible sessions
   .post("/api/storage/compress", async (c) => {
     console.log("[Compressor] User triggered compression");
-    const { runUserCompressionNow } = await import("@raceiq/backend-core/session-capture/compressor");
-    await runUserCompressionNow();
-    return c.json({ ok: true });
+    try {
+      await runUserCompressionNow();
+      return c.json({ ok: true });
+    } catch (error) {
+      if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: error.code, error: error.message }, 409);
+      throw error;
+    }
   })
+  .post("/api/storage/session-downsample/preview", async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid downsample request" }, 400);
+    }
+    const parsed = sessionDownsampleRequestSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: "Invalid downsample request" }, 400);
+    try {
+      return c.json(await previewSessionDownsample(parsed.data));
+    } catch (error) {
+      if (error instanceof RecordingMaintenanceValidationError) return c.json({ code: error._tag, error: error.message }, 400);
+      if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: error.code, error: error.message }, 409);
+      return c.json({ code: "STORAGE_IO_ERROR", error: error instanceof Error ? error.message : "Downsample preview failed" }, 500);
+    }
+  })
+  .post("/api/storage/session-downsample", async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid downsample request" }, 400);
+    }
+    const parsed = sessionDownsampleRequestSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: "Invalid downsample request" }, 400);
+    try {
+      await startSessionDownsample(parsed.data);
+      return c.json({ accepted: true }, 202);
+    } catch (error) {
+      if (error instanceof RecordingMaintenanceValidationError) return c.json({ code: error._tag, error: error.message }, 400);
+      if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: error.code, error: error.message }, 409);
+      return c.json({ code: "STORAGE_IO_ERROR", error: error instanceof Error ? error.message : "Downsample admission failed" }, 500);
+    }
+  })
+  .get("/api/storage/session-downsample", (c) => c.json(getSessionDownsampleStatus()))
+  .post("/api/storage/session-opponents/preview", async (c) => {
+    let body: unknown;
+    try { body = await c.req.json(); } catch { body = null; }
+    const parsed = opponentRemovalRequestSchema.safeParse(body);
+    if (!parsed.success) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
+    try { return c.json(await previewSessionOpponentRemoval(parsed.data)); }
+    catch (error) {
+      if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: "STORAGE_BUSY", error: error.message }, 409);
+      return c.json({ code: "STORAGE_IO_ERROR", error: error instanceof Error ? error.message : "Opponent removal preview failed" }, 500);
+    }
+  })
+  .post("/api/storage/session-opponents", async (c) => {
+    let body: unknown;
+    try { body = await c.req.json(); } catch { body = null; }
+    const parsed = opponentRemovalRequestSchema.safeParse(body);
+    if (!parsed.success) return c.json({ code: "INVALID_OPPONENT_REMOVAL_REQUEST", error: "Expected distinct positive session IDs" }, 400);
+    try {
+      await startSessionOpponentRemoval(parsed.data);
+      return c.json({ accepted: true }, 202);
+    } catch (error) {
+      if (error instanceof RecordingMaintenanceBusyError) return c.json({ code: "STORAGE_BUSY", error: error.message }, 409);
+      return c.json({ code: "STORAGE_IO_ERROR", error: error instanceof Error ? error.message : "Opponent removal admission failed" }, 500);
+    }
+  })
+  .get("/api/storage/session-opponents", (c) => c.json(getSessionOpponentRemovalStatus()))
   .post("/api/storage/session-cleanup/preview", async (c) => {
     const parsed = sessionCleanupRequestSchema.safeParse(await c.req.json());
     if (!parsed.success) return c.json({ error: "Invalid cleanup request" }, 400);

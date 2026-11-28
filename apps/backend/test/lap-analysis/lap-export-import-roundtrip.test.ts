@@ -1,3 +1,8 @@
+import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
+/**
+ * Generic lap/session ZIP round-trips across all supported games.
+ * LMU-only opponent and supplemental-data cases live in packages/game-lmu.
+ */
 /**
  * End-to-end round-trip for the lap/session ZIP feature, against a *real*
  * recorded capture rather than the synthetic frames used in
@@ -18,6 +23,7 @@ import { db } from "@raceiq/backend-core/db/index";
 import { sessions, laps } from "@raceiq/backend-core/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
+import { META_FRAME_BYTES, iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
@@ -28,17 +34,20 @@ import { parseRawLapFrames, parseSessionLapsBatched } from "@raceiq/backend-core
 import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { setCaptureFileFactoryForTest, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
-import {
-  iterateSessionCaptureRecords,
-  iterateSessionFrames,
-  META_FRAME_BYTES,
-} from "@raceiq/capture-formats/session/framing";
+import { encodeLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
-import type { GameId } from "@raceiq/shared/games/ids";
+import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { buildLd, buildLdx, syntheticStint } from "@raceiq/backend-core/test-support/motec/ld";
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initMotecTargets } from "../../src/games/motec-init";
+import { decodeLMUSourceFrame, encodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_SHARED_MEMORY_SIZE, LMU_GAME_VERSION_OFFSET, LMU_SESSION_EVENT_OFFSET, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLES_OFFSET } from "@raceiq/capture-formats/lmu/layout";
+import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
+import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
+import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
+import { readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
+import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
@@ -49,13 +58,15 @@ const MIN_FRAMES = 0;
 
 const CAPTURE = "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
 const IRACING_CAPTURE = "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
-const ALL_GAME_CAPTURES: { gameId: GameId; capture: string; label: string }[] = [
-  { gameId: "fm-2023", capture: CAPTURE, label: "Forza Motorsport" },
-  { gameId: "f1-2025", capture: "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
-  { gameId: "acc", capture: "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
-  { gameId: "ac-evo", capture: "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", label: "Assetto Corsa Evo" },
-  { gameId: "iracing", capture: IRACING_CAPTURE, label: "iRacing" },
-];
+const GAME_CAPTURES: Record<GameId, { capture: string; label: string }> = {
+  "fm-2023": { capture: CAPTURE, label: "Forza Motorsport" },
+  "f1-2025": { capture: "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
+  acc: { capture: "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
+  "ac-evo": { capture: "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", label: "Assetto Corsa Evo" },
+  iracing: { capture: IRACING_CAPTURE, label: "iRacing" },
+  ams2: { capture: "test/artifacts/sessions/ams2-time-trial.bin.gz", label: "Automobilista 2" },
+  lmu: { capture: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz", label: "Le Mans Ultimate" },
+};
 function captureSource(session: {
   rawFile: string | null;
   source: string | null;
@@ -111,14 +122,20 @@ describe("lap export → import round-trip (real capture)", () => {
     minimumLaps?: number;
     frameTimeStartMs?: number;
   } = {}) {
-    const frames = gameId === "iracing"
+    const frames = gameId === "ams2"
+      ? readAMS2DumpFrames(capture)
+      : gameId === "iracing"
       ? readIRacingFrames(capture)
-      : iterateSessionFrames(
-          Buffer.from(gunzipSync(await Bun.file(capture).arrayBuffer())),
-        );
-    const sourceFrames = frameTimeStartMs === undefined ? frames : (function* () {
+      : gameId === "lmu"
+        ? [...iterateSessionCaptureRecords(Buffer.from(gunzipSync(await Bun.file(capture).arrayBuffer())))]
+            .filter((record): record is Extract<typeof record, { kind: "frame" }> => record.kind === "frame")
+            .map(({ frame }) => Buffer.from(frame))
+        : iterateSessionFrames(
+            Buffer.from(gunzipSync(await Bun.file(capture).arrayBuffer())),
+          );
+    const sourceFrames = frameTimeStartMs === undefined ? frames : (async function* () {
       let index = 0;
-      for (const frame of frames) {
+      for await (const frame of frames) {
         yield { frame, frameTimeMs: frameTimeStartMs + index * 10 + Math.floor(index / 100) * 5_000 };
         index++;
       }
@@ -162,7 +179,9 @@ describe("lap export → import round-trip (real capture)", () => {
     const match = result.laps.find((l) => Math.abs(l.lapTime - exported.lapTime) < 0.001);
     expect(match).toBeDefined();
   }, 120000);
-  for (const { gameId, capture, label } of ALL_GAME_CAPTURES) {
+
+  for (const gameId of KNOWN_GAME_IDS) {
+    const { capture, label } = GAME_CAPTURES[gameId];
     test(`${label} selected lap preserves source telemetry through export and import`, async () => {
       const { sid, rows } = await seedSession({
         capture, gameId, minimumLaps: 1,
@@ -193,6 +212,11 @@ describe("lap export → import round-trip (real capture)", () => {
       createdSessions.push(imported.sessionId);
       const importedSession = await db.select().from(sessions).where(eq(sessions.id, imported.sessionId)).get();
       expect(importedSession?.captureFormatVersion).toBe(1);
+      expect(importedSession).toMatchObject({
+        gameId: sourceSession!.gameId,
+        carId: sourceSession!.carId,
+        trackId: sourceSession!.trackId,
+      });
       if (importedSession?.rawFile) tmpFiles.push(importedSession.rawFile);
       const importedRow = (await db.select().from(laps).where(eq(laps.sessionId, imported.sessionId)).all())
         .find((lap) => lap.lapNumber === exported.lapNumber);
@@ -206,10 +230,19 @@ describe("lap export → import round-trip (real capture)", () => {
       expect(imported.lapNumber).toBe(exported.lapNumber);
       expect(imported.lapTime).toBe(exported.lapTime);
       expect(importedRow!.lapTime).toBe(exported.lapTime);
+      expect(importedRow!.isValid).toBe(exported.isValid);
       expect(importedRow!.sectorTimes).toEqual(exported.sectorTimes);
       expect(importedPackets.length).toBe(sourcePackets.length);
       expect(importedPackets.map(({ TimestampMS: _timestamp, ...packet }) => packet))
         .toEqual(sourcePackets.map(({ TimestampMS: _timestamp, ...packet }) => packet));
+      if (gameId === "fm-2023") {
+        const reexported = await buildLapsZip([importedRow!.id]);
+        const reexportFiles = unzipSync(reexported.bytes);
+        const captureBytes = reexportFiles[reexported.manifest.entries[0]!.file]!;
+        const reexportFrames = [...iterateSessionCaptureRecords(gunzipSync(Buffer.from(captureBytes)))]
+          .filter((record) => record.kind === "frame");
+        expect(reexportFrames.length).toBeGreaterThan(importedRow!.rawFrameCount!);
+      }
       if (gameId === "fm-2023") {
         expect(sourcePackets[0]?.extendedRaceIQ?.frameTimeMs).toBeDefined();
         expect(sourcePackets.some((packet, index) =>
@@ -220,6 +253,49 @@ describe("lap export → import round-trip (real capture)", () => {
         const replay = await queryLapTelemetryBySemanticId(importedRow!.id, ["motion.speed"]);
         expect(replay?.envelopes.map((envelope) => envelope.observedAt))
           .toEqual(importedPackets.map((packet) => ({ domain: "wall-clock", milliseconds: packet.extendedRaceIQ!.frameTimeMs! })));
+      }
+    }, 120000);
+
+    test(`${label} selected laps preserve telemetry and metadata in one imported session`, async () => {
+      const { sid, rows } = await seedSession({ capture, gameId, minimumLaps: 2 });
+      const ordered = rows.filter((lap) => lap.invalidReason !== "incomplete")
+        .toSorted((a, b) => a.lapNumber - b.lapNumber);
+      expect(ordered.length).toBeGreaterThanOrEqual(2);
+      const selected = [ordered[0]!, ordered.at(-1)!];
+      const sourceSession = await db.select().from(sessions).where(eq(sessions.id, sid)).get();
+      const { bytes } = await buildLapsZip(selected.map((lap) => lap.id));
+      const result = await importLapsZip(bytes);
+      result.laps.forEach((lap) => createdSessions.push(lap.sessionId));
+      expect(result.errors).toEqual([]);
+      expect(result.laps).toHaveLength(selected.length);
+      expect(new Set(result.laps.map((lap) => lap.sessionId)).size).toBe(1);
+      const importedSid = result.laps[0]!.sessionId;
+      const importedSession = await db.select().from(sessions).where(eq(sessions.id, importedSid)).get();
+      if (importedSession?.rawFile) tmpFiles.push(importedSession.rawFile);
+      expect(importedSession).toMatchObject({
+        gameId: sourceSession!.gameId,
+        carId: sourceSession!.carId,
+        trackId: sourceSession!.trackId,
+      });
+      const importedRows = await db.select().from(laps).where(eq(laps.sessionId, importedSid)).all();
+      expect(importedRows.map((lap) => lap.lapNumber).sort((a, b) => a - b))
+        .toEqual(selected.map((lap) => lap.lapNumber));
+      for (const sourceLap of selected) {
+        const importedLap = importedRows.find((lap) => lap.lapNumber === sourceLap.lapNumber)!;
+        expect(importedLap).toMatchObject({
+          lapTime: sourceLap.lapTime,
+          sectorTimes: sourceLap.sectorTimes,
+          isValid: sourceLap.isValid,
+        });
+        const sourcePackets = await parseRawLapFrames(
+          captureSource(sourceSession!), sourceLap.rawByteOffset!, sourceLap.rawFrameCount!,
+        );
+        const importedPackets = await parseRawLapFrames(
+          captureSource(importedSession!), importedLap.rawByteOffset!, importedLap.rawFrameCount!,
+        );
+        expect(sourcePackets.length).toBeGreaterThan(0);
+        expect(importedPackets.map(({ TimestampMS: _timestamp, ...packet }) => packet))
+          .toEqual(sourcePackets.map(({ TimestampMS: _timestamp, ...packet }) => packet));
       }
     }, 120000);
 
@@ -462,6 +538,23 @@ describe("lap export → import round-trip (real capture)", () => {
     expect(result.errors).toEqual([]);
     expect(result.laps.some((l) => Math.abs(l.lapTime - rows[0]!.lapTime) < 0.001)).toBe(true);
     for (const l of result.laps) createdSessions.push(l.sessionId);
+  }, 120000);
+
+  test("a corrupt capture member does not prevent importing later valid members", async () => {
+    const { rows } = await seedSession({ minimumLaps: 1 });
+    const exported = rows[0]!;
+    const { bytes } = await buildLapsZip([exported.id]);
+    const result = await importLapsZip(zipSync({
+      "fm-2023-corrupt.bin.gz": new Uint8Array([0x1f, 0x8b, 0x08]),
+      ...unzipSync(bytes),
+    }));
+    result.laps.forEach((lap) => createdSessions.push(lap.sessionId));
+
+    expect(result.skipped).toBe(1);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toStartWith("fm-2023-corrupt.bin.gz:");
+    expect(result.laps.map(({ lapNumber, lapTime, isValid }) => ({ lapNumber, lapTime, isValid })))
+      .toEqual([{ lapNumber: exported.lapNumber, lapTime: exported.lapTime, isValid: exported.isValid }]);
   }, 120000);
 
 
