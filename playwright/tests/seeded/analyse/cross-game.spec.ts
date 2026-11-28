@@ -163,3 +163,35 @@ test("Replay remembers the scenery switch wherever available", async ({ page, re
   }
   expect(tested, "at least one seeded replay must offer scenery").toBeGreaterThan(0);
 });
+
+test("F1 replay loads installed circuit scenery or keeps the recorded replay when unavailable", async ({ page, request, baseURL }, testInfo) => {
+  test.setTimeout(90_000);
+  const target = await getSeededLapMeta(request, "f1-2025");
+  const url = new URL(`/f125/sessions/${target.sessionId}/replay/${target.id}?forceWebGL=true`, baseURL);
+  url.hostname = "127.0.0.1";
+  const foreign = await request.get(new URL(`/api/replay/f1-scene/venue?trackId=${target.trackId}`, url).href, {
+    headers: { Origin: "http://untrusted.invalid" },
+  });
+  expect(foreign.status()).toBe(403);
+  await page.goto(url.href);
+  const toggle = page.getByRole("switch", { name: "F1 25 track scene" });
+  const canvas = page.locator("[data-replay-scene] canvas[data-renderer-backend]");
+  await expect(page.locator("[data-replay-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 30_000 });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  const venue = page.waitForResponse(response => new URL(response.url()).pathname === "/api/replay/f1-scene/venue");
+  await toggle.click();
+  const response = await venue;
+  expect(new URL(response.url()).searchParams.get("trackId")).toBe(target.trackId);
+  if (response.status() === 200 || process.env.F1_25_DIR) {
+    expect(response.status()).toBe(200);
+    await expect(canvas).toHaveAttribute("data-evo-scene-visible", "true", { timeout: 45_000 });
+    await expect(canvas).toHaveAttribute("data-evo-scene-triangles", /^[1-9]\d*$/);
+    await page.screenshot({ path: testInfo.outputPath("f1-installed-circuit.png") });
+  } else {
+    expect([403, 503]).toContain(response.status());
+    await expect(page.locator("[data-evo-scene-status]")).toContainText("Showing standard replay");
+  }
+  await toggle.click();
+  await expect(canvas).toHaveAttribute("data-evo-scene-visible", "false");
+  await expect(page.locator("[data-replay-scene]")).toHaveAttribute("data-scene-ready", "true");
+});

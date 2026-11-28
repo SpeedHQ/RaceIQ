@@ -17,6 +17,7 @@ import { createRawCaptureIdentity, loadRawCaptureIdentity } from "@raceiq/backen
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { opponentRoutes } from "./opponent-routes";
 import { evoSceneRoutes } from "./evo-scene-routes";
+import { f1SceneRoutes } from "./f1-scene-routes";
 import { resolveTelemetryReplay, visitTelemetryReplayFrames } from "@raceiq/backend-core/telemetry/replay";
 import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
 import { createLmuContextEncoder } from "@raceiq/shared/telemetry/lmu-context";
@@ -172,4 +173,5 @@ export const replayRoutes = new Hono()
     return c.json({ insights: await getOrComputeLapInsights(id) ?? [] });
   })
   .route("/", evoSceneRoutes)
+  .route("/", f1SceneRoutes)
   .route("/", opponentRoutes);

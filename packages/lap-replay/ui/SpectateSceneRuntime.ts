@@ -114,7 +114,7 @@ type ActiveEvoScene = {
   state: EvoSceneState;
   onState: (state: EvoSceneState) => void;
 };
-const EVO_SCENE_API = "/api/replay/evo-scene";
+const sceneApis = { "ac-evo": "/api/replay/evo-scene", "f1-2025": "/api/replay/f1-scene" } as const;
 const SCHEMATIC_LINE_WIDTH = 1.5;
 const SCHEMATIC_LANE_OFFSET = 3;
 const SCHEMATIC_TRACK_WIDTH = 3;
@@ -322,6 +322,7 @@ export class SpectateSceneRuntime {
         initialPoses.reduce((sum, pose) => sum + pose.z, 0) / initialPoses.length,
       );
     this.evoSceneRoot.position.copy(this.origin).negate();
+    // F1 ERP world X already matches the replay's reflected UDP X.
     this.evoSceneRoot.visible = false;
     this.canvas = document.createElement("canvas");
     this.canvas.dataset.evoSceneVisible = "false";
@@ -372,18 +373,20 @@ export class SpectateSceneRuntime {
     return renderer;
   }
   startEvoScene(trackId: string, request: ReplayHost["fetchEvoScene"], onState: ActiveEvoScene["onState"]) {
-    if (this.disposed || this.pair.gameId !== "ac-evo") return;
+    const game = this.pair.gameId;
+    if (this.disposed || (game !== "ac-evo" && game !== "f1-2025")) return;
+    const api = sceneApis[game];
     this.stopEvoScene();
     const active: ActiveEvoScene = { abort: new AbortController(), baseReady: false, state: "loading", onState };
     this.evoScene = active;
     this.canvas.dataset.evoSceneVisible = "false";
     onState("loading");
     const { signal } = active.abort;
-    void loadVenue(`${EVO_SCENE_API}/venue?trackId=${encodeURIComponent(trackId)}`, signal, request).then(venue => {
+    void loadVenue(`${api}/venue?trackId=${encodeURIComponent(trackId)}`, signal, request).then(venue => {
       signal.throwIfAborted();
       const { resourceBase } = venue;
-      if (!resourceBase || !/^\/api\/replay\/evo-scene\/resources\/[A-Za-z0-9_-]+$/.test(resourceBase)) {
-        throw new Error("Invalid EVO scene resource base");
+      if (!resourceBase?.startsWith(`${api}/resources/`) || !/^[A-Za-z0-9_-]+$/.test(resourceBase.slice(`${api}/resources/`.length))) {
+        throw new Error("Invalid track scene resource base");
       }
       active.stream = streamVenue(this.evoSceneRoot, venue, {
         resourceBase,

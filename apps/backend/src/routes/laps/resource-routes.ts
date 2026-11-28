@@ -47,7 +47,7 @@ function processingFailure(processing: readonly ProcessingMetadata[]) {
 }
 
 export const resourceRoutes = new Hono()
-  .use("/api/replay/evo-scene/*", async (c, next) => isTrustedLocalRequest(c.req.raw)
+  .use("/api/replay/:source{(?:evo|f1)-scene}/*", async (c, next) => isTrustedLocalRequest(c.req.raw)
     ? next()
     : c.json({ error: "Installed track scenes are available only on the local RaceIQ dashboard." }, 403))
   .route("/", replayRoutes)

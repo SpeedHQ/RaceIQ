@@ -49,13 +49,19 @@ function steamLibraries(root: string): string[] {
   }
 }
 
+export function* steamGameDirectories(name: string) {
+  for (const root of steamRoots()) {
+    for (const library of new Set([root, ...steamLibraries(root)])) {
+      yield join(library, "steamapps", "common", name);
+    }
+  }
+}
+
 export function findEvoSceneArchive(explicit: string | undefined): string | undefined {
   if (explicit !== undefined) return archiveIdentity(explicit) ? explicit : undefined;
-  for (const root of steamRoots()) {
-    for (const library of [root, ...steamLibraries(root)]) {
-      const path = join(library, "steamapps", "common", "Assetto Corsa EVO", "content.kspkg");
-      if (archiveIdentity(path)) return path;
-    }
+  for (const directory of steamGameDirectories("Assetto Corsa EVO")) {
+    const path = join(directory, "content.kspkg");
+    if (archiveIdentity(path)) return path;
   }
   const discovered = process.platform === "win32" ? findContentKspkg() : null;
   return discovered && archiveIdentity(discovered) ? discovered : undefined;

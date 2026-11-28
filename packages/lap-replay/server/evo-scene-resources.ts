@@ -27,7 +27,7 @@ const cellId = /^(?:base|-?(?:0|[1-9]\d*),-?(?:0|[1-9]\d*))$/;
 const assetId = /^(?:0|[1-9]\d*)$/;
 
 // Asset-local offsets let the browser discard one resource without retaining unrelated buffers.
-function packet(build: (append: (array: Float32Array | Uint32Array | Uint8Array) => Span) => unknown): Blob {
+export function packet(build: (append: (array: Float32Array | Uint32Array | Uint8Array) => Span) => unknown): Blob {
   const parts: BlobPart[] = [];
   let size = 0;
   const meta = build(array => {

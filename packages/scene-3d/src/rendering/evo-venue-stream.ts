@@ -19,7 +19,7 @@ type MaterialHeader = {
 type MeshHeader = {
   positions: Span;
   normals?: Span | null;
-  uvs: Span;
+  uvs?: Span;
   uvChannels?: (Span | null)[];
   indices: Span;
   groups: { material: number; start: number; count: number }[];
@@ -376,7 +376,7 @@ export function streamVenue(
         signal.throwIfAborted();
         const floats = ([start, count]: Span, stride: number) => new THREE.BufferAttribute(new Float32Array(data, offset + start, count), stride);
         geometry.setAttribute("position", floats(header.positions, 3));
-        geometry.setAttribute("uv", floats(header.uvs, 2));
+        if (header.uvs) geometry.setAttribute("uv", floats(header.uvs, 2));
         header.uvChannels?.forEach((span, i) => {
           if (span) geometry!.setAttribute(`uv${i + 1}`, floats(span, 2));
         });

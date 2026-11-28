@@ -65,15 +65,15 @@ const host = useRef<HTMLDivElement>(null);
 const runtime = useRef<SpectateSceneRuntime | null>(null);
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
-const isEvo = pair.gameId === "ac-evo";
+const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025" ? "F1 25" : null;
 const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle("spectate-scenery", false);
 const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
-const showEvoScene = isEvo && evoSceneEnabled;
+const showEvoScene = sceneGame !== null && evoSceneEnabled;
 const evoSceneMessage = !showEvoScene ? null :
-  evoSceneState === "loading" ? m.spectate_evo_scene_loading() :
-  evoSceneState === "not-found" ? m.spectate_evo_scene_not_found() :
-  evoSceneState === "unavailable" ? m.spectate_evo_scene_unavailable() :
-  evoSceneState === "error" ? m.spectate_evo_scene_error() : null;
+  evoSceneState === "loading" ? m.spectate_track_scene_loading({ game: sceneGame }) :
+  evoSceneState === "not-found" ? m.spectate_track_scene_not_found({ game: sceneGame }) :
+  evoSceneState === "unavailable" ? m.spectate_track_scene_unavailable({ game: sceneGame }) :
+  evoSceneState === "error" ? m.spectate_track_scene_error({ game: sceneGame }) : null;
 const [directionLock, setDirectionLock] = useToolbarToggle("spectate-direction-lock", false);
 const [tireTrails, setTireTrails] = useToolbarToggle("spectate-tire-trails", false);
 const [tireInfo, setTireInfo] = useToolbarToggle("spectate-tire-info", false);
@@ -208,10 +208,10 @@ return (
     data-scene-ready={ready ? "true" : "false"}
     data-scene-error={error ?? ""}
     data-side-a-state={sideAState}
-    data-evo-scene-state={isEvo ? (showEvoScene ? evoSceneState : "off") : undefined}
+    data-evo-scene-state={sceneGame ? (showEvoScene ? evoSceneState : "off") : undefined}
     data-side-b-state={pair.b ? sideBState : undefined}
   >
-    {isEvo && (
+    {sceneGame && (
       <div role="status" data-evo-scene-status="" className="pointer-events-none absolute bottom-3 left-16 right-3 z-40 flex sm:right-auto">
         {evoSceneMessage && (
           <span className="max-w-sm rounded-sm border border-app-border bg-app-surface/90 p-2 text-app-label text-app-text-secondary">
@@ -256,14 +256,14 @@ return (
           >
             <Map size={16} aria-hidden="true" />
           </ToolbarTooltip>
-          {isEvo && <ToolbarTooltip
+          {sceneGame && <ToolbarTooltip
             type="button"
             role="switch"
             data-replay-scenery-toggle=""
             data-replay-native-space=""
             aria-checked={evoSceneEnabled}
-            aria-label={m.spectate_evo_scene()}
-            tooltip={m.spectate_evo_scene()}
+            aria-label={m.spectate_track_scene({ game: sceneGame })}
+            tooltip={m.spectate_track_scene({ game: sceneGame })}
             onClick={() => {
               if (!evoSceneEnabled) setEvoSceneState("loading");
               setEvoSceneEnabled(!evoSceneEnabled);

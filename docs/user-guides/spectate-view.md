@@ -37,6 +37,12 @@ Use the local dashboard on the computer running RaceIQ and AC EVO. RaceIQ reads 
 
 The 3D view uses the same orientation for the track, recorded lap, car, and tire trails. The road stays loaded. Close up, RaceIQ streams nearby scenery, including pit buildings, grandstands, and trackside trees. Trees use the game's lower-detail assets at their authored placements. Zoom out to load all indexed scenery for the selected layout. Zoom back in to release distant detail. This is not the game's full renderer. Some road materials lack a usable base-color texture and appear untextured; RaceIQ does not substitute another circuit's texture.
 
+### Installed F1 25 track scene
+
+In an F1 25 replay or comparison, enable **F1 25 track scene** on the local dashboard. RaceIQ uses the recording’s UDP track ID to select the installed circuit, including its reverse layout where available. It reads the game’s ERP files without modifying them. For a nonstandard installation, set `F1_25_DIR` to the game directory before starting RaceIQ.
+
+The scene shows native circuit geometry, not the game’s fully textured renderer. Unsupported layouts and missing or unreadable game files leave the standard replay available. The scenery switch shares its saved preference with AC EVO.
+
 ## Focus modes
 
 The separate vertical **Focus** toolbar on the right side of the scene changes the meaning of both cars' lines in the scene and circuit overview. Its icon buttons match the compact left-side toolbar; hover a button for its mode label. It does not change replay timing, alignment, or the recorded telemetry.
