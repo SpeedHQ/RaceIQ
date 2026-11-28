@@ -158,7 +158,7 @@ describe("AMS2 real raw-dump fixtures", () => {
     expect(db.sessions.map(s => s.sessionType)).toEqual(["race"]);
     expect(completed(db).map(l => l.classification)).toEqual(["pace", "pace", "in_lap", "out_lap", "pace"]);
     expect(completed(db).map(l => l.lapTime.toFixed(3))).toEqual(["84.850", "72.645", "112.819", "70.170", "66.820"]);
-    expect(db.laps.at(-1)?.invalidReason).toBe("incomplete");
+    expect(db.laps.at(-1)).toMatchObject({ lapNumber: 6, lapTime: 0, invalidReason: "incomplete", isValid: false });
   });
 
   test("healthy qualifying retains four valid timed laps", async () => {

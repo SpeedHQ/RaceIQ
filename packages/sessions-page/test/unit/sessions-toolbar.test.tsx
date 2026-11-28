@@ -112,13 +112,13 @@ describe("Sessions toolbar controls", () => {
   });
 });
 
-test("AMS2 race preserves recorded incomplete durations that equal earlier lap times", async () => {
+test("AMS2 race shows unavailable cooldown timing and preserves equal measured durations", async () => {
   const { SessionLapTable } = await import("../../ui/SessionLapTable");
   const children = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
   const tableHost = {
     ...host, Table: children, TableHeader: children, TableBody: children,
     TableRow: children, TableCell: children, TableHead: children,
-    bestSectorLapIds: () => [], formatLapTime: (time: number) => `lap-time-${time}`,
+    bestSectorLapIds: () => [], formatLapTime: (time: number) => time === 0 ? "--:--.---" : `lap-time-${time}`,
   };
   const race: SessionMeta = { ...session, gameId: "ams2", sessionType: "race" };
   const markup = renderToStaticMarkup(
@@ -129,6 +129,7 @@ test("AMS2 race preserves recorded incomplete durations that equal earlier lap t
           { ...secondLap, isValid: false, invalidReason: "incomplete" },
           { ...lap, id: 103, lapNumber: 3, isValid: false, invalidReason: "incomplete" },
           { ...lap, id: 104, lapNumber: 4, lapTime: 91, isValid: false, invalidReason: "incomplete" },
+          { ...lap, id: 105, lapNumber: 5, lapTime: 0, isValid: false, invalidReason: "incomplete", classification: "in_lap" },
         ]} sectorCount={0} lapSortKey="lap" lapSortDir="asc" toggleLapSort={() => {}}
           selectedLaps={new Set()} toggleLapSelection={() => {}} refreshProcessingStatus={() => {}} />
       </SessionsPageProvider>
@@ -136,4 +137,5 @@ test("AMS2 race preserves recorded incomplete durations that equal earlier lap t
   );
   expect(markup.match(/lap-time-90/g)).toHaveLength(3);
   expect(markup).toContain("lap-time-91");
+  expect(markup).toContain("--:--.---");
 });

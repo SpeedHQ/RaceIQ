@@ -28,6 +28,7 @@ import { computeLapSectors as computeLapSectorsHelper } from "@raceiq/telemetry-
 import { resolveTrack } from "../tracks/info";
 import {
   incompleteLapElapsed,
+  retainIncompleteLap,
   OrdinalDetectorEngine,
   type OrdinalEngineState,
 } from "@raceiq/telemetry-core/processor/ordinal-engine";
@@ -234,13 +235,14 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   setCurrentLapByteOffset(offset: number, rawOrdinal?: number): void { this.engine.setCurrentLapByteOffset(offset, rawOrdinal); }
   drainOwnershipTransitions(): LapOwnershipTransition[] { return this.engine.drainOwnershipTransitions(); }
   async snapshotIncompleteLap(): Promise<void> {
+    if (this.engine.hasCompletedCurrentLap()) return;
     this.engine.markProvisionalSnapshot();
     if (this.pendingIncompleteLapId !== null) return;
     if (this.pendingIncompleteLapWrite) return this.pendingIncompleteLapWrite;
     if (!this.currentSession || this.currentLapNumber < 0 || !this.lapBuffer.length) return;
     const session = this.currentSession, lapNumber = this.currentLapNumber;
+    if (!retainIncompleteLap(this.lapBuffer)) return;
     const lapTime = incompleteLapElapsed(this.lapBuffer);
-    if (lapTime < 10) return;
     this.pendingIncompleteLapWrite = (async () => {
       const tune = await this.db.getTuneAssignment(session.gameId, session.carId, session.trackId);
       const classification = classifyLapCategory(this.lapBuffer, this.pitReasonForIncompleteLap(this.lapBuffer), undefined, false);

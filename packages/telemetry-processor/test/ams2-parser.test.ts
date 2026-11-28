@@ -30,5 +30,9 @@ describe("portable AMS2 parser routing", () => {
     expect(complete.map(lap => lap.invalidReason)).toEqual([null, null, null, null, null]);
     expect(complete.map(lap => lap.valid)).toEqual([true, true, true, true, true]);
     expect(complete.map(lap => lap.classification)).toEqual(["pace", "pace", "in_lap", "out_lap", "pace"]);
+    const cooldown = result.laps.at(-1);
+    expect(cooldown).toMatchObject({ lapNumber: 6, lapTime: 0, complete: false, valid: false, sectors: null });
+    expect(cooldown?.packets.length).toBeGreaterThan(100);
+    expect(cooldown?.packets[0]?.CurrentLap.toFixed(3)).toBe("66.820");
   });
 });

@@ -70,8 +70,8 @@ test("near-plane crossings retain CPU clipping and use visible-span meshes", () 
 const cases = [
   ["fm-2023", "forza", false],
   ["f1-2025", "f1-2025", false],
-  ["acc", "acc", true],
-  ["ac-evo", "acc", true],
+  ["acc", "acc", false],
+  ["ac-evo", "acc", false],
   ["lmu", "lmu", false],
   ["ams2", "ams2-world", false],
 ] as const;
@@ -98,6 +98,13 @@ for (const [gameId, coordSystem, flip] of cases) {
 }
 
 
+
+test("a partial ACC lap cannot mirror or resize the loaded fallback outline", () => {
+  const runtime = geometry("acc", center.slice(0, 2));
+  runtime.setOutline(center, null);
+  expect(runtime.edgeRuns).toHaveLength(1);
+  expectOnPaths(runtime.edgeRuns, [center.map(p => ({ x: p.x - origin.x, z: p.z - origin.z }))]);
+});
 
 test("fallback outline stays solid while recorded car lines retain true run gaps", () => {
   const runtime = geometry("lmu", center);
