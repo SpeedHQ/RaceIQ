@@ -383,9 +383,10 @@ export class SpectateSceneRuntime {
       return checks > 0 && error / checks <= Math.max(5, Math.max(maxX - minX, maxZ - minZ) * 0.025);
     };
     if (!worldBoundaries && !validAlignment(displayBoundaries?.centerLine ?? [], boundaryAlignment)) boundaryAlignment = null;
-    // LMU's outline is also native world geometry, including when limits are absent.
-    const outlineAlignment = this.pair.gameId === "lmu" ? WORLD_ALIGNMENT : computeAlignment([...(outline ?? [])], native);
-    const validOutlineAlignment = this.pair.gameId === "lmu" || validAlignment(outline ?? [], outlineAlignment) ? outlineAlignment : null;
+    // ACC's loader supplies oriented points; fitting to a partial lap can mirror them again.
+    const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
+    const outlineAlignment = worldOutline ? WORLD_ALIGNMENT : computeAlignment([...(outline ?? [])], native);
+    const validOutlineAlignment = worldOutline || validAlignment(outline ?? [], outlineAlignment) ? outlineAlignment : null;
     const transform = (points: readonly Point[], alignment: TrackAlignment) => points.map((point) => applyAlignment(point, alignment));
     const drawPoints = (points: readonly Point[], alignment: TrackAlignment, tint: string, runs: RibbonRun[], dashed = true) => {
       const transformed = transform(points, alignment);
@@ -824,7 +825,13 @@ export class SpectateSceneRuntime {
     const lap = side ? this.pair.b : this.pair.a;
     if (!lap) return;
     const samples = lap.motionSamples ?? lap.samples;
-    if (!trail) this.trails[side] = trail = createTireTrailResource(this.scene, config.carModel);
+    if (!trail) {
+      this.trails[side] = trail = createTireTrailResource(this.scene, config.carModel);
+      // Convert the wheel mounts only. Recorded lateral travel uses the existing trail transform.
+      if (getGame(this.pair.gameId).replayTrailMountSign === -1) {
+        for (const offset of trail.offsets) offset[1] = -offset[1];
+      }
+    }
     let low = 0, high = samples.length;
     while (low < high) {
       const mid = (low + high) >>> 1;

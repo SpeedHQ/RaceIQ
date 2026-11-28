@@ -184,8 +184,12 @@ const speedScale = useMemo(() => {
     }
   return maximum;
 }, [pair, units]);
-const steerA = number(a, "inputs.steer"),
-  steerB = number(b, "inputs.steer");
+const driverInput = getGame(pair.gameId)?.driverSteeringInput;
+const steeringInput = (reading: SpectateReading | null) => {
+  const steer = number(reading, "inputs.steer");
+  return steer === null ? null : driverInput?.(steer) ?? steer;
+};
+const steerA = steeringInput(a), steerB = steeringInput(b);
 const steeringUnit = getTelemetryVariable("inputs.steer").canonicalUnit ?? "";
 const steeringScale = useMemo(() => {
   let maximum = 1;

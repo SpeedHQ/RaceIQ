@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { trailColorFromState } from "@raceiq/scene-3d/wireframe-utils";
 import { disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
 import { SpectateSceneRuntime } from "../../ui/SpectateSceneRuntime"
 import type { SpectateReading, SpectateSample } from "../../contracts/spectate"
@@ -11,11 +12,11 @@ type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): v
 const sample = (time: number, x: number, run = 0): SpectateSample => ({ time, distance: x, run, values: {
   "motion.position-x": x, "motion.position-y": 0, "motion.position-z": 0, "motion.yaw": Math.PI / 2,
 } });
-function probe(samples: SpectateSample[], motionSamples?: SpectateSample[]): TrailProbe {
+function probe(samples: SpectateSample[], motionSamples?: SpectateSample[], gameId = "f1-2025"): TrailProbe {
   return Object.assign(Object.create(SpectateSceneRuntime.prototype) as TrailProbe, {
     scene: new THREE.Scene(), origin: new THREE.Vector3(), tireTrails: true,
     trails: [null, null], trailFrames: [[], []],
-    pair: { gameId: "f1-2025", a: { samples, motionSamples }, b: { samples, motionSamples } },
+    pair: { gameId, a: { samples, motionSamples }, b: { samples, motionSamples } },
     slots: [{ config: { carModel: { halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8 } } }],
     trailHeads: [{ values: {}, states: {}, freshness: {} }, { values: {}, states: {}, freshness: {} }],
   });
@@ -45,6 +46,30 @@ test("Spectate tire trails follow interpolated wheels between recorded ticks", (
       expect(head).toBeCloseTo(time * 10 + 1.5, 5);
     }
     expect(samples.map(frame => frame.values["motion.position-x"])).toEqual([0, 1, 2, 3, 4]);
+  } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
+});
+
+test("ACC front-right and rear-left grip trails stay on their physical wheels", () => {
+  const samples = [sample(0, 0), sample(0.1, 1), sample(0.2, 2)];
+  for (const frame of samples) Object.assign(frame.values, {
+    "motion.speed": 10, "inputs.steer": 0, "tires.wheel-rotation-speed": [30, 30, 30, 30],
+    "tires.tire-slip-angle": [0.5, 0, 0, 0.5],
+  });
+  const runtime = probe(samples, undefined, "acc");
+  try {
+    const { mesh } = draw(runtime, 0.2, 2);
+    const corners = new Set<string>();
+    const color = new THREE.Color(), position = new THREE.Vector3(), matrix = new THREE.Matrix4();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      position.setFromMatrixPosition(matrix).applyMatrix4(mesh.matrixWorld);
+      const front = position.x > 1, right = position.z > 0;
+      corners.add(`${front}:${right}`);
+      mesh.getColorAt(i, color);
+      const expected = trailColorFromState("nominal", 0, front === right ? 0 : 2);
+      expect(color.toArray()).toEqual(expected.toArray().map(Math.fround));
+    }
+    expect(corners.size).toBe(4);
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });
 
