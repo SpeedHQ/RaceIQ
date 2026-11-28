@@ -29,6 +29,9 @@ export interface SpectatePose {
   y: number;
   z: number;
   yaw: number;
+  /** Recorded attitude in radians, if available. */
+  pitch?: number;
+  roll?: number;
 }
 export interface SpectateReading {
   time: number;

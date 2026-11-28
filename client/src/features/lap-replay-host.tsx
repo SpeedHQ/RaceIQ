@@ -19,6 +19,7 @@ import { loadCarModelConfigs } from "@/data/car-models";
 import { resolveCarModelSelection } from "@/components/wireframe/resolve-car-model";
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { formatLapTime } from "@/lib/format";
+import { authenticatedFetch } from "@/lib/rpc";
 import { getLocale } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
 
@@ -31,6 +32,7 @@ const host: ReplayHost = {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
   LoadingIndicator, TireDiagram, DataContent: ReplayDataContent, CompareAiPanel,
   useSettings, useUnits, useLocalStorage, useLapSemanticTelemetry, useOpponentLapSemanticTelemetry, useCompareLineSpread, useTrackBoundaries, useTirePressureOptimal,
+  fetchEvoScene: authenticatedFetch,
   getLocale, formatLapTime, syncCanvasSize,
   models: { loadCarModelConfigs, resolveCarModelSelection },
 };

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { SceneRuntime } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import { attachReplay } from "./evo-indy-replay";
-import { loadVenue, streamVenue } from "./evo-indy-stream";
+import { loadVenue, streamVenue } from "@raceiq/scene-3d/rendering/evo-venue-stream";
 
 const movementKeys: Readonly<Record<string, true>> = { KeyW: true, KeyA: true, KeyS: true, KeyD: true };
 const status = document.querySelector<HTMLElement>("#status")!;
@@ -141,11 +141,34 @@ async function show() {
   });
   try {
     const { signal } = lifetime;
-    const venue = await loadVenue(signal);
+    const venue = await loadVenue("/venue", signal);
     signal.throwIfAborted();
     const [minX, minY, minZ, maxX, maxY, maxZ] = venue.roadBounds;
     frameRoad(runtime, new THREE.Box3(new THREE.Vector3(minX, minY, minZ), new THREE.Vector3(maxX, maxY, maxZ)), venue.start);
-    stopStreaming = streamVenue(runtime, venue, status);
+    let framePending = false;
+    const complete = () => { framePending = false; };
+    const stream = streamVenue(runtime.scene, venue, {
+      resourceBase: "",
+      invalidate: () => {
+        if (framePending) return;
+        framePending = true;
+        void runtime.requestFrame().then(complete, complete);
+      },
+      onProgress: ({ state, centerX, centerZ, resident, placements, triangles, error }) => {
+        canvas.dataset.streamState = state;
+        canvas.dataset.streamCenter = `${centerX},${centerZ}`;
+        canvas.dataset.streamCells = resident.join(" ");
+        status.textContent = `Original EVO Brands Hatch · ${error ?? (state === "loading" ? "streaming" : "ready")} · resident ${resident.length} of ${venue.cells.length} cells · ${placements.toLocaleString("en-US")} placements · ${triangles.toLocaleString("en-US")} triangles · Drag to orbit · Scroll to zoom · WASD to move`;
+      },
+    });
+    const update = () => stream.update(runtime.controls.target.x, runtime.controls.target.z);
+    runtime.controls.addEventListener("change", update);
+    stopStreaming = () => {
+      runtime.controls.removeEventListener("change", update);
+      stream.dispose();
+      canvas.dataset.streamCells = "";
+    };
+    update();
   } catch (error) {
     if (!lifetime.signal.aborted) {
       canvas.dataset.streamState = "error";

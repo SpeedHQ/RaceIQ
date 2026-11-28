@@ -1,0 +1,304 @@
+import { endianness } from "node:os";
+import { meshBounds, treeMeshBounds, type MeshBounds } from "./mesh";
+import { drivingCorridor } from "./driving";
+import { isSharedSceneryMesh, isSharedTreeMesh, type TrackScene } from "./layouts";
+import { compose, identity, matrix, transform, type Matrix } from "./scene-transform";
+import { archiveScenePath, block, fields } from "./scene-wire";
+
+const worldScene = "content/tracks/brands_hatch/brands_hatch.scene";
+const indyScene = "content/tracks/brands_hatch/containers/layout_indy.scene";
+const meshRoot = "content/tracks/brands_hatch/static_meshes/";
+const indyDriving = {
+  idealLine: "content/tracks/brands_hatch/layouts/layout_indy.ideal_line.aisplinedata",
+  pitLane: "content/tracks/brands_hatch/layouts/layout_indy.pitlane.aisplinedata",
+};
+const indySceneryScene = /^content\/tracks\/brands_hatch\/containers\/(?:big_screens|box_drawers|box_race_3|fire_extinguisher)\.scene$/;
+const cellSize = 64;
+const littleEndian = endianness() === "LE";
+
+// mesh_65 is the painted concrete section on the Indy racing line.
+const indyRoad = /^(?:asph_(?:mid_[124]|new_[156])|layout_indy\/asph_mid_01[5-8]|mesh_65)\.mesh$/;
+const baseSurfaces = [
+  // Shared root scene contains both layouts. Keep the Indy approach and pit apron.
+  /^(?:asph4_(?:[1589]|10)|asph_mid_(?:10|14)|asph_new_2|asph_out|asph_pits(?:_1)?|cracks1|cut_gp_indy)\.mesh$/,
+  /^(?:grass(?:_ext(?:_flat)?)?\d*|top(?:_far)?\d*|brd_(?:00[2-5]|1)?_kslayer1|bord_rail(?:00[5-8]|_kslayer1)?|ext_bord_new)\.mesh$/,
+  /^(?:curb(?:[-_]grass(?:001)?|-detail001|_bumps|s-ext001|s001|s[6-9])|kerb_hi_[2356]|concrete_(?:box00[12]|green001|green_box)|green_new)\.mesh$/,
+  /^(?:sand00[1456]|sand_border(?:00[45])?|smesh_68|whiteline01[146]|yellowline00[12])\.mesh$/,
+  // Long barriers span cells; keep them continuous while the driving view moves.
+  /^(?:barriers_base_(?:[1-9]|1[01])|layout_indy\/barriers_indy(?:_2)?|fence1_[2-59])\.mesh$/,
+];
+const localBoundaries = /^(?:box-fence00[1-3]|wall-box001|soft_barrier_[12])\.mesh$/;
+const indyDistanceBoards: Readonly<Record<string, RegExp>> = {
+  "collidables/dist_1.mesh": /^dist_1 [1789]$/i,
+  "collidables/dist_2.mesh": /^dist_2 [178]$/i,
+  "collidables/dist_3.mesh": /^dist_3 1$/i,
+};
+
+function worldBounds(local: MeshBounds, m: Matrix, bounds: MeshBounds): MeshBounds {
+  if (m === identity) return local;
+  const [minX, minY, minZ, maxX, maxY, maxZ] = local;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+  const ex = (maxX - minX) / 2, ey = (maxY - minY) / 2, ez = (maxZ - minZ) / 2;
+  for (let axis = 0; axis < 3; axis++) {
+    // Use the same float32 transform the viewer receives.
+    const x = Math.fround(m[axis]!), y = Math.fround(m[axis + 4]!), z = Math.fround(m[axis + 8]!);
+    const center = x * cx + y * cy + z * cz + Math.fround(m[axis + 12]!);
+    const extent = Math.abs(x) * ex + Math.abs(y) * ey + Math.abs(z) * ez;
+    bounds[axis] = center - extent;
+    bounds[axis + 3] = center + extent;
+  }
+  return bounds;
+}
+
+function emptyBounds(): MeshBounds {
+  return [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+}
+
+function includeBounds(bounds: MeshBounds, other: MeshBounds) {
+  for (let axis = 0; axis < 3; axis++) {
+    bounds[axis] = Math.min(bounds[axis]!, other[axis]!);
+    bounds[axis + 3] = Math.max(bounds[axis + 3]!, other[axis + 3]!);
+  }
+}
+
+function isCollisionOnly(component: Buffer): boolean {
+  for (const [, value] of fields(component, 0, 3)) return value[0] !== 0;
+  return false;
+}
+
+type Cell = { bounds: MeshBounds; batches: Map<number, Matrix[]> };
+type IndexedMesh = { id: number; bounds?: MeshBounds };
+
+export interface IndexedVenue {
+  cellSize: number;
+  cells: Map<string, Uint8Array<ArrayBuffer>>;
+  cellBounds: Record<string, MeshBounds>;
+  paths: string[];
+  placements: number;
+  roadBounds: MeshBounds;
+}
+
+// Monza's main road name is misspelled in both the mesh and material.
+const roadSurface = /^(?:asph|apshalt|tarmac|track[_ -]?(?:base|surface)|road[_ -]?(?:asph|surface|filler)|race[_ -]?surface|(?:kleine[_ -]?)?kar(?:ou|u)ss?ell)/;
+const roadDetail = /(?:crack|runoff|paint|decal|(?:^|_)out|(?:^|_)ext)/;
+const roadbed = /^(?:curbs?|kerbs?|concrete|concgrid|green(?:\d|\.|_concrete)|whitelines?|yellowlines?|yellow_bumps|lines_color|drains?)/;
+const roadside = /^(?:roads?|grass|gravel|sand|terrain|top(?:[_.]|\d)|runoff|[gs]_border|barriers?|grail|guardrails?|fence|wall|dist[_ -]|brake|trackside|pits?[_ -]|bridge)/;
+const opaqueMesh = /^(?:[a-z]?mesh_?\d|object_?\d|sc_\d)/;
+const structure = /building|garage|grand[_ -]?stand|gstand|tribun|(?:^|[_-])(?:tower|gantry|podium|scoreboard|hospitality|paddock|race[_-]?control)|^(?:box\d+_lod|box[_-](?:rail|wall|fence)|belt_barrier|bridge|door_back|details_roof)/;
+const groundBorder = /^(?:bord_rail|brd_|ext_bord|green_new\.mesh$)/;
+// Brands Hatch splits buildings, stands and the paddock ground into unnamed material sections.
+const brandsParts = /^(?:bx_|boxes\.|box_int|wall-box|box-fence|build(?:ing)?[2_]|gstand_base|(?:glass_)?direction|soppalco|structures_alpha|tent_alpha|startlights|semaphore)/;
+const brandsGround = /^(?:grass_ext_flat|gravel_mask)/;
+const brandsNamedParts = /^(?:plane012\.mesh|polymsh_detached5\.mesh|semaph_det_hi)/;
+
+type Selection = { bounds: MeshBounds; road: boolean; roadbed: boolean; structure: boolean };
+
+function selectMesh(read: (path: string) => Buffer, path: string, curated: boolean): Selection | undefined {
+  if (isSharedTreeMesh(path)) {
+    const bounds = treeMeshBounds(read(path));
+    return bounds && { bounds, road: false, roadbed: false, structure: false };
+  }
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const roadName = roadSurface.test(name);
+  let road = !curated && roadName && !roadDetail.test(name);
+  let bed = !curated && roadbed.test(name);
+  let ground = !curated && groundBorder.test(name);
+  const isRoadside = !curated && (roadName || roadside.test(name));
+  const shared = isSharedSceneryMesh(path);
+  const brands = path.startsWith(meshRoot);
+  let building = structure.test(name) || (brands && brandsNamedParts.test(name));
+  const inspectMaterial = opaqueMesh.test(name);
+  if (!(road || bed || ground || isRoadside || building || shared || inspectMaterial)) return;
+
+  const data = read(path);
+  if (inspectMaterial || (!curated && roadName && !road)) {
+    const lod = block(data, 5);
+    if (lod) for (const [, section] of fields(lod, 2, 4)) {
+      const material = block(section, 4)?.toString().toLowerCase();
+      if (!material) continue;
+      const file = material.slice(Math.max(material.lastIndexOf("/"), material.lastIndexOf("\\")) + 1);
+      if (!curated) {
+        if (roadSurface.test(file) && !roadDetail.test(file)) road = true;
+        else if (roadbed.test(file)) bed = true;
+      }
+      if (structure.test(file) || (brands && brandsParts.test(file))) building = true;
+      if (brands && brandsGround.test(file)) ground = true;
+    }
+  }
+  if (road || bed || ground || isRoadside || building || shared) {
+    return { bounds: meshBounds(data), road, roadbed: bed, structure: building };
+  }
+}
+
+function placeInstances(component: Buffer, parent: Matrix, accept: (matrix: Matrix) => void) {
+  const packed = block(component, 7);
+  if (!packed) return;
+  const positions = block(packed, 2), rotations = block(packed, 3), scales = block(packed, 4);
+  if (!positions?.length) return;
+  if (positions.length % 12 !== 0 || rotations?.length !== positions.length || scales?.length !== positions.length) {
+    throw new Error("Invalid EVO instanced mesh transforms");
+  }
+  for (let i = 0; i < positions.length; i += 12) {
+    const local = new Float64Array(16);
+    matrix(local,
+      positions.readFloatLE(i), positions.readFloatLE(i + 4), positions.readFloatLE(i + 8),
+      rotations.readFloatLE(i), rotations.readFloatLE(i + 4), rotations.readFloatLE(i + 8),
+      scales.readFloatLE(i), scales.readFloatLE(i + 4), scales.readFloatLE(i + 8));
+    accept(compose(parent, local));
+  }
+}
+
+function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefined, place: (
+  path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds?: MeshBounds,
+) => void, onLayoutScene?: (scene: Buffer, parent: Matrix) => void) {
+  const curated = !layout || layout.curatedIndy;
+  const start = layout?.worldScene ?? worldScene;
+  const selectedLayout = layout?.layoutScene ?? (curated ? indyScene : undefined);
+  const corridor = drivingCorridor(read, layout ?? indyDriving);
+  const selections = new Map<string, Selection | null>();
+  const ancestors = new Set<string>();
+  const candidate = emptyBounds();
+  let foundLayout = false;
+
+  function walk(scene: string, parent: Matrix) {
+    if (ancestors.has(scene)) throw new Error(`Recursive EVO scene container: ${scene}`);
+    ancestors.add(scene);
+    if (scene === selectedLayout) {
+      if (curated && foundLayout) throw new Error("Duplicate Brands Hatch Indy layout");
+      foundLayout = true;
+    }
+    const data = read(scene);
+    if (scene === selectedLayout) onLayoutScene?.(data, parent);
+    for (const [, object] of fields(data, 2, 2)) {
+      const components = block(object, 50);
+      if (!components) continue;
+      let world: Matrix | undefined;
+      for (const [kind, component] of fields(components, 2, 100, 105, 121)) {
+        const reference = block(component, 1);
+        if (!reference) continue;
+        const path = archiveScenePath(reference.toString());
+        if (kind === 121) {
+          if (!path.endsWith(".scene") || (layout && !layout.includesContainer(path))) continue;
+          if (!curated || (scene === start && path === selectedLayout) || indySceneryScene.test(path)) {
+            walk(path, world ??= compose(parent, transform(block(object, 4))));
+          }
+          continue;
+        }
+        if (!path.endsWith(".mesh") || (layout && !layout.includesMesh(path))) continue;
+        if (kind === 105 ? !isSharedSceneryMesh(path) : isCollisionOnly(component)) continue;
+        if (curated) {
+          if (!path.startsWith(meshRoot) && !isSharedSceneryMesh(path)) continue;
+          const relative = path.slice(meshRoot.length);
+          const isRoad = indyRoad.test(relative);
+          const isBoard = relative === "collidables/brake_main.mesh" ||
+            relative === "collidables/brake_polel.mesh" ||
+            indyDistanceBoards[relative]?.test(block(object, 1)?.toString() ?? "") === true;
+          const isBase = isRoad || isBoard || baseSurfaces.some(pattern => pattern.test(relative));
+          if (isBase || localBoundaries.test(relative)) {
+            place(path, world ??= compose(parent, transform(block(object, 4))), isBase, isRoad);
+            continue;
+          }
+        }
+        let selection = selections.get(path);
+        if (selection === undefined) {
+          selection = selectMesh(read, path, curated) ?? null;
+          selections.set(path, selection);
+        }
+        if (!selection) continue;
+        world ??= compose(parent, transform(block(object, 4)));
+        const { bounds: local, road, roadbed, structure: building } = selection;
+        function consider(matrix: Matrix) {
+          const bounds = worldBounds(local, matrix, candidate);
+          if (!bounds.every(Number.isFinite)) throw new Error(`Invalid EVO placement bounds: ${path}`);
+          const nearRacingLine = (road || roadbed) && corridor.near(bounds, 16, 6);
+          // Building roofs and grandstands are farther from the line than ordinary detail.
+          if (nearRacingLine || corridor.near(bounds, building ? 110 : 64, building ? 42 : 24)) {
+            place(path, matrix, nearRacingLine, nearRacingLine && road, bounds);
+          }
+        }
+        if (kind === 105) placeInstances(component, world, consider);
+        else consider(world);
+      }
+    }
+    ancestors.delete(scene);
+  }
+
+  walk(start, identity);
+  if (curated && !foundLayout) throw new Error("Brands Hatch world is missing its Indy layout");
+  // An installed layout may supply its own unmounted metadata container (e.g. Nürburgring BTG).
+  if (selectedLayout && !foundLayout) walk(selectedLayout, identity);
+}
+
+export function indexVenue(
+  read: (path: string) => Buffer,
+  descriptor?: TrackScene,
+  onLayoutScene?: (scene: Buffer, parent: Matrix) => void,
+): IndexedVenue {
+  const paths: string[] = [];
+  const meshes = new Map<string, IndexedMesh>();
+  const base: Cell = { bounds: emptyBounds(), batches: new Map() };
+  const cellsById = new Map([["base", base]]);
+  const roadBounds = emptyBounds();
+  const placementBounds = emptyBounds();
+  let placements = 0;
+
+  function place(path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, knownBounds?: MeshBounds) {
+    let mesh = meshes.get(path);
+    if (!mesh) {
+      mesh = { id: paths.length };
+      paths.push(path);
+      meshes.set(path, mesh);
+    }
+    let cell = base;
+    if (isRoad || !isBase) {
+      if (!knownBounds) {
+        try {
+          mesh.bounds ??= meshBounds(read(path));
+        } catch (error) {
+          throw new Error(`Cannot index EVO mesh bounds: ${path}`, { cause: error });
+        }
+      }
+      const bounds = knownBounds ?? worldBounds(mesh.bounds!, matrix, placementBounds);
+      if (!bounds.every(Number.isFinite)) throw new Error(`Invalid EVO placement bounds: ${path}`);
+      if (isRoad) includeBounds(roadBounds, bounds);
+      if (!isBase) {
+        const [minX, , minZ, maxX, , maxZ] = bounds;
+        const id = `${Math.floor((minX + maxX) / (2 * cellSize))},${Math.floor((minZ + maxZ) / (2 * cellSize))}`;
+        let detail = cellsById.get(id);
+        if (!detail) cellsById.set(id, detail = { bounds: emptyBounds(), batches: new Map() });
+        cell = detail;
+        includeBounds(cell.bounds, bounds);
+      }
+    }
+    let batch = cell.batches.get(mesh.id);
+    if (!batch) cell.batches.set(mesh.id, batch = []);
+    batch.push(matrix);
+    placements++;
+  }
+
+  walkLayout(read, descriptor, place, onLayoutScene);
+  if (!roadBounds.every(Number.isFinite)) throw new Error(`Missing EVO driving surface: ${descriptor?.key ?? "Brands Hatch Indy"}`);
+
+  const cells = new Map<string, Uint8Array<ArrayBuffer>>();
+  const cellBounds: Record<string, MeshBounds> = {};
+  for (const [id, cell] of cellsById) {
+    let words = 0;
+    for (const batch of cell.batches.values()) words += 2 + batch.length * 16;
+    const bytes = new Uint8Array(words * 4);
+    const view = new DataView(bytes.buffer);
+    const floats = littleEndian ? new Float32Array(bytes.buffer) : undefined;
+    let offset = 0;
+    for (const [mesh, batch] of cell.batches) {
+      view.setUint32(offset++ * 4, mesh, true);
+      view.setUint32(offset++ * 4, batch.length, true);
+      for (const matrix of batch) {
+        if (floats) floats.set(matrix, offset);
+        else for (let i = 0; i < 16; i++) view.setFloat32((offset + i) * 4, matrix[i]!, true);
+        offset += 16;
+      }
+    }
+    cells.set(id, bytes);
+    if (cell !== base) cellBounds[id] = cell.bounds;
+  }
+  return { cellSize, cells, cellBounds, paths, placements, roadBounds };
+}

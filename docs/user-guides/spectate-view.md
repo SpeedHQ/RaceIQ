@@ -17,6 +17,8 @@ Open **Compare** and select two different laps on the same track. **Spectate** o
 
 The scene samples recorded positions and headings at paint time from the same replay clock. A/B position icons identify cars when zoomed out and fade away when the models become large enough to read. Both cars use the same virtual-wheel rendering and telemetry interpretation as Analyse's 3D view, replacing the model's native wheels. Tire colours follow the game's temperature channel and operating thresholds, including surface bands, carcass, or core readings when recorded; missing readings retain the unavailable colour. Front wheels follow the recorded steering input, while per-wheel metric cards are not added. A representative model is labeled rather than presented as the exact selected car. Missing positions, models, or rendering support are reported explicitly.
 
+AC EVO cars also use recorded pitch and roll, so the car tilts on slopes and banked corners even with the installed track scene off.
+
 Suspension springs appear beside all four wheels when you zoom in to the 3D car in Replay or Spectate. Recorded travel animates the springs and chassis; missing or invalid travel hides the springs. Native normalized travel and specified game ranges take precedence. Otherwise, each lap's finite minimum and maximum travel define a shared display scale for its four wheels. This scale is not a physical suspension limit or a wheel-load measurement, and constant travel remains centered.
 
 Drag the scene to tilt the camera and see the spring coils in profile; an overhead view shows their circular tops.
@@ -24,6 +26,16 @@ Drag the scene to tilt the camera and see the spring coils in profile; an overhe
 When the replay contract omits vertical position, the scene uses a flat plane; it does not reconstruct elevation. The circuit path can come from the recorded racing line when a curated outline has no validated transform into the recording's coordinate system.
 
 Available track edges use the authoritative game-world coordinates supplied by the track geometry API, with the same axis conversion as recorded telemetry. Spectate does not refit native track geometry to either car's racing line, so taking a tighter line or driving off-track cannot move or resize the circuit. LMU's native outline is also preserved when track limits are unavailable. Unregistered geometry still requires a validated coordinate transform. Missing track edges are not replaced with invented boundaries.
+
+Without installed scenery, the close-up view clips virtual track and lap lines to a local window extending 100 metres beyond the cars on each horizontal axis. The window expands as you zoom out to the full schematic.
+
+### Installed AC EVO track scene
+
+In an AC EVO replay or comparison, turn on **AC EVO track scene** to display the installed layout at any zoom. The switch defaults to off and remembers your last choice in this browser. RaceIQ uses the track and layout from the recording; there is no manual track selection. Switch the scene off to return to the standard replay and its zoomed-out schematic.
+
+Use the local dashboard on the computer running RaceIQ and AC EVO. RaceIQ reads the installed `content.kspkg` on demand; you do not need to extract files or install a separate reader. For a nonstandard installation, set `AC_EVO_KSPKG` to the full archive path before starting RaceIQ. If the installation or recorded layout is unavailable, the standard replay still works.
+
+The 3D view uses the same orientation for the track, recorded lap, car, and tire trails. The road stays loaded. Close up, RaceIQ streams nearby scenery, including pit buildings, grandstands, and trackside trees. Trees use the game's lower-detail assets at their authored placements. Zoom out to load all indexed scenery for the selected layout. Zoom back in to release distant detail. This is not the game's full renderer. Some road materials lack a usable base-color texture and appear untextured; RaceIQ does not substitute another circuit's texture.
 
 ## Focus modes
 

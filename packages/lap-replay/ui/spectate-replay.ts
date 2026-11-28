@@ -54,6 +54,10 @@ function frameValues(frame: SemanticReplayFrame): Record<string, unknown> {
   }
   return values;
 }
+function interpolateAngle(left: unknown, right: unknown, fraction: number): number | null {
+  const a = number(left), b = number(right);
+  return a === null || b === null ? null : a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * fraction;
+}
 function interpolateShape(left: unknown, right: unknown, fraction: number): unknown {
   const a = number(left),
     b = number(right);
@@ -300,7 +304,11 @@ function poseOf(values: Readonly<Record<string, unknown>>, opponent = false): Sp
     z = number(values["motion.position-z"]),
     yaw = number(values["motion.yaw"]);
   if (x === null || z === null || yaw === null) return null;
-  return { x, y: opponent ? 0 : number(values["motion.position-y"]) ?? 0, z, yaw };
+  const pose: SpectatePose = { x, y: opponent ? 0 : number(values["motion.position-y"]) ?? 0, z, yaw };
+  const pitch = number(values["motion.pitch"]), roll = number(values["motion.roll"]);
+  if (pitch !== null) pose.pitch = pitch;
+  if (roll !== null) pose.roll = roll;
+  return pose;
 }
 export function sampleMotion(samples: readonly SpectateSample[], time: number, holdPose: boolean, opponent = false, maximumGapSeconds?: number): Pick<SpectateReading, "pose" | "distance"> {
   const first = samples[0], last = samples.at(-1);
@@ -313,13 +321,17 @@ if (!left || left.run !== right.run || hasSourceAwareGap(left.time, right.time, 
   const a = poseOf(left.values, opponent), b = poseOf(right.values, opponent);
   if (!a || !b) return { pose: null, distance: null };
   const fraction = (time - left.time) / (right.time - left.time);
+  const pose: SpectatePose = {
+    x: a.x + (b.x - a.x) * fraction,
+    y: opponent ? 0 : a.y + (b.y - a.y) * fraction,
+    z: a.z + (b.z - a.z) * fraction,
+    yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * fraction,
+  };
+  const pitch = interpolateAngle(a.pitch, b.pitch, fraction), roll = interpolateAngle(a.roll, b.roll, fraction);
+  if (pitch !== null) pose.pitch = pitch;
+  if (roll !== null) pose.roll = roll;
   return {
-    pose: {
-      x: a.x + (b.x - a.x) * fraction,
-      y: opponent ? 0 : a.y + (b.y - a.y) * fraction,
-      z: a.z + (b.z - a.z) * fraction,
-      yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * fraction,
-    },
+    pose,
     distance: Number.isFinite(left.distance) && Number.isFinite(right.distance) ? left.distance + (right.distance - left.distance) * fraction : null,
   };
 }
@@ -341,10 +353,8 @@ if (!left || left.run !== right.run || hasSourceAwareGap(left.time, right.time, 
     const a = left.values[key],
       b = right.values[key];
     if (typeof a === "boolean" || key === "inputs.gear" || key === "fuel.ers-deploy-mode") values[key] = a;
-    else if (key === "motion.yaw" && number(a) !== null && number(b) !== null) {
-      const delta = Math.atan2(Math.sin(Number(b) - Number(a)), Math.cos(Number(b) - Number(a)));
-      values[key] = Number(a) + delta * fraction;
-    } else values[key] = interpolateShape(a, b, fraction);
+    else if (key === "motion.yaw" || key === "motion.pitch" || key === "motion.roll") values[key] = interpolateAngle(a, b, fraction);
+    else values[key] = interpolateShape(a, b, fraction);
   }
   const distance = Number.isFinite(left.distance) && Number.isFinite(right.distance) ? left.distance + (right.distance - left.distance) * fraction : null;
   return { time, distance, pose: poseOf(values, opponent), values, frame: left.frame };

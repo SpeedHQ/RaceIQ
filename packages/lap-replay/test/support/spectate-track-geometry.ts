@@ -1,5 +1,6 @@
 import type { FocusCenterPoint } from "../../ui/spectate-focus-lanes";
 import * as THREE from "three";
+import { ClippingGroup } from "three/webgpu";
 import { expect } from "bun:test";
 import { SpectateSceneRuntime } from "../../ui/SpectateSceneRuntime";
 import type { SpectateSample } from "../../contracts/spectate";
@@ -13,6 +14,7 @@ type GeometryProbe = Pick<SpectateSceneRuntime, "setOutline"> & {
   focusLaneAvailable: boolean;
   schematicLinesActive: boolean;
   scene: THREE.Scene;
+  overlayWindow: ClippingGroup;
   racingLinePoints: THREE.InstancedMesh;
 };
 export const center = Array.from({ length: 16 }, (_, i) => ({ x: 100 * Math.cos(i * Math.PI / 8), z: 70 * Math.sin(i * Math.PI / 8) }));
@@ -25,12 +27,20 @@ export function geometry(gameId: string, points: Point[]): GeometryProbe {
     time: i * 0.05, distance: i, run: 0,
     values: { "motion.position-x": p.x, "motion.position-y": 4, "motion.position-z": p.z },
   }));
+  const scene = new THREE.Scene();
+  const evoSceneRoot = new THREE.Group();
+  const overlayWindow = new ClippingGroup();
+  const racingLinePoints = new THREE.InstancedMesh(new THREE.CircleGeometry(1), new THREE.MeshBasicMaterial(), 1);
+  const estimatedLines = [0, 1].map(() => new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial()));
+  scene.add(evoSceneRoot, overlayWindow);
+  overlayWindow.add(racingLinePoints, ...estimatedLines);
   // Exercise the production geometry builder without creating a GPU renderer.
   return Object.assign(Object.create(SpectateSceneRuntime.prototype) as GeometryProbe, {
     pair: { gameId, a: { samples, replay: {} }, b: { samples, replay: {} }, comparison: { lapA: {}, lapB: {} } },
-    origin, canvas: { dataset: {} }, wake: () => {}, scene: new THREE.Scene(),
-    racingLinePoints: new THREE.InstancedMesh(new THREE.CircleGeometry(1), new THREE.MeshBasicMaterial(), 1),
-    estimatedLines: [0, 1].map(() => new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial())),
+    flipSceneX: false,
+    origin, canvas: { dataset: {} }, wake: () => {},
+    scene, evoSceneRoot, overlayWindow, racingLinePoints, estimatedLines,
+    racingLinePositions: [],
     estimatedLineCounts: [0, 0],
     edgeRuns: [], lineRuns: [[], []],
     projectedCenterlinePoints: [[], []],

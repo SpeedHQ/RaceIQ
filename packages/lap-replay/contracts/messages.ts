@@ -95,6 +95,12 @@ export interface ReplayMessages {
   spectate_retry: () => string;
   spectate_scene_error: (input: { detail: string }) => string;
   spectate_scene_loading: () => string;
+  spectate_evo_scene: () => string;
+  spectate_evo_scene_loading: () => string;
+  spectate_evo_scene_zoom: () => string;
+  spectate_evo_scene_not_found: () => string;
+  spectate_evo_scene_unavailable: () => string;
+  spectate_evo_scene_error: () => string;
   spectate_seek: () => string;
   spectate_segment_map: () => string;
   spectate_segment_number: (input: { number: number }) => string;

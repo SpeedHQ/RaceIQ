@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Navigation, Footprints, CarFront, Route, Map, Info, X } from "lucide-react";
+import { Navigation, Footprints, CarFront, Route, Map, Info, Mountain, X } from "lucide-react";
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
 import type { TrackMapBoundaries } from "../contracts/host"
 import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./host"
 import { useTrackBoundaries } from "./host"
 import { useMessages } from "./host"
-import { SpectateSceneRuntime, type CarModelMode } from "./SpectateSceneRuntime"
+import { SpectateSceneRuntime, type CarModelMode, type EvoSceneState } from "./SpectateSceneRuntime"
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
@@ -56,14 +56,24 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, overview, focus }: SpectateSceneProps) { const { models, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
-const boundaries = useTrackBoundaries(pair.comparison.lapA.trackId, pair.gameId).data as TrackMapBoundaries | undefined;
+export function SpectateScene({ pair, controller, outline, overview, focus }: SpectateSceneProps) { const { models, getLocale, fetchEvoScene } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+const trackId = pair.comparison.lapA.trackId;
+const boundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
 const canLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().canLock, () => controller.getSnapshot().canLock);
 const host = useRef<HTMLDivElement>(null);
 const runtime = useRef<SpectateSceneRuntime | null>(null);
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
+const isEvo = pair.gameId === "ac-evo";
+const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle("spectate-scenery", false);
+const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
+const showEvoScene = isEvo && evoSceneEnabled;
+const evoSceneMessage = !showEvoScene ? null :
+  evoSceneState === "loading" ? m.spectate_evo_scene_loading() :
+  evoSceneState === "not-found" ? m.spectate_evo_scene_not_found() :
+  evoSceneState === "unavailable" ? m.spectate_evo_scene_unavailable() :
+  evoSceneState === "error" ? m.spectate_evo_scene_error() : null;
 const [directionLock, setDirectionLock] = useToolbarToggle("spectate-direction-lock", false);
 const [tireTrails, setTireTrails] = useToolbarToggle("spectate-tire-trails", false);
 const [tireInfo, setTireInfo] = useToolbarToggle("spectate-tire-info", false);
@@ -76,7 +86,7 @@ const [racingLine, setRacingLine] = useToolbarToggle(opponentReplay ? "spectate-
 const [positionLockPreferred, setPositionLockPreferred] = useToolbarToggle("spectate-position-lock", true);
 const [overviewVisible, setOverviewVisible] = useToolbarToggle("spectate-track-overview", true);
 const [carModelMode, setCarModelMode] = useSceneMode<CarModelMode>("spectate-car-model-mode", "solid", CAR_MODEL_MODES);
-const hasRacingLine = Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1;
+const [hasRacingLine, setHasRacingLine] = useState(false);
 const [error, setError] = useState<string | null>(null);
 const [sideAState, setSideAState] = useState("loading");
 const [sideBState, setSideBState] = useState("loading");
@@ -114,7 +124,7 @@ useEffect(() => {
     indicator.style.setProperty("--zoom-position", `${position * 100}%`);
   },
   new URLSearchParams(location.search).get("forceWebGL") === "true",
-  displaySettings.renderFpsCap, models);
+  displaySettings.renderFpsCap, models, setHasRacingLine);
   runtime.current = current;
   return () => {
     mounted = false;
@@ -122,6 +132,11 @@ useEffect(() => {
     current.dispose();
   };
 }, [key, controller, displaySettings.renderFpsCap]);
+useEffect(() => {
+  const current = runtime.current;
+  if (!showEvoScene || !ready || current?.canvas.dataset.sceneRendered !== "true") return;
+  return current.startEvoScene(trackId, fetchEvoScene, setEvoSceneState);
+}, [showEvoScene, ready, trackId, fetchEvoScene, key, controller, displaySettings.renderFpsCap]);
 useEffect(() => {
   runtime.current?.setOutline(outline, boundaries ?? null);
 }, [outline, boundaries, key, controller, displaySettings.renderFpsCap]);
@@ -193,8 +208,18 @@ return (
     data-scene-ready={ready ? "true" : "false"}
     data-scene-error={error ?? ""}
     data-side-a-state={sideAState}
+    data-evo-scene-state={isEvo ? (showEvoScene ? evoSceneState : "off") : undefined}
     data-side-b-state={pair.b ? sideBState : undefined}
   >
+    {isEvo && (
+      <div role="status" data-evo-scene-status="" className="pointer-events-none absolute bottom-3 left-16 right-3 z-40 flex sm:right-auto">
+        {evoSceneMessage && (
+          <span className="max-w-sm rounded-sm border border-app-border bg-app-surface/90 p-2 text-app-label text-app-text-secondary">
+            {evoSceneMessage}
+          </span>
+        )}
+      </div>
+    )}
     <div ref={host} className="absolute inset-0" />
     <div
       ref={zoomIndicator}
@@ -231,6 +256,22 @@ return (
           >
             <Map size={16} aria-hidden="true" />
           </ToolbarTooltip>
+          {isEvo && <ToolbarTooltip
+            type="button"
+            role="switch"
+            data-replay-scenery-toggle=""
+            data-replay-native-space=""
+            aria-checked={evoSceneEnabled}
+            aria-label={m.spectate_evo_scene()}
+            tooltip={m.spectate_evo_scene()}
+            onClick={() => {
+              if (!evoSceneEnabled) setEvoSceneState("loading");
+              setEvoSceneEnabled(!evoSceneEnabled);
+            }}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${evoSceneEnabled ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+          >
+            <Mountain size={16} aria-hidden="true" />
+          </ToolbarTooltip>}
           <ToolbarTooltip
             type="button"
             data-spectate-car-model-toggle=""

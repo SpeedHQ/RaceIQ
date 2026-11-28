@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts"
 import { createSpectateController, prepareSpectateLap, vehicleSideslipDegrees } from "@raceiq/lap-replay/ui"
-import { estimateWheelSlipAngles, resolveWheelSlipGeometry, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
+import { estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
 import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay/contracts"
 import { channelValue } from "../../ui/spectate-channels";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -262,6 +262,37 @@ test("opponent replay keeps native partial-lap distance and never aligns uncover
     expect(controller.sample(0.75).b?.values["inputs.gear"]).toBeUndefined();
   } finally { controller.dispose(); }
 });
+test("replay and compare sample recorded pitch and roll independently without bridging missing frames", () => {
+  const makeLap = (pitch: number, roll: number) => {
+    const replay = recordedLap(0.1, time => time * 20).replay;
+    replay.envelopes.forEach((frame, index) => {
+      frame.simulator = "ac-evo";
+      frame.values.push(
+        { semanticId: "motion.pitch", value: pitch * index },
+        { semanticId: "motion.roll", value: index === 0 ? roll : -roll, ...(index === 2 ? { freshness: "stale" } : {}) },
+      );
+    });
+    return prepareSpectateLap(replay);
+  };
+  const a = makeLap(0.1, 3.1), b = makeLap(-0.2, 0.1);
+  const controller = createSpectateController(a, b);
+  try {
+    controller.setPositionLock(false);
+    const reading = controller.sample(0.025);
+    expect(reading.a?.pose?.pitch).toBeCloseTo(0.05);
+    expect(reading.a?.pose?.roll).toBeCloseTo(Math.PI);
+    expect(reading.b?.pose?.pitch).toBeCloseTo(-0.1);
+    expect(reading.b?.pose?.roll).toBeCloseTo(0);
+    expect(sampleMotion(a.samples, 0.025, false).pose).toEqual(reading.a?.pose);
+    expect(controller.sample(0.075).a?.pose?.roll).toBeUndefined();
+    expect(controller.sample(0.2).a).toBeNull();
+    expect(controller.sample(0.2, true).a?.pose?.pitch).toBeCloseTo(0.2);
+    controller.seekFrame("b", 1);
+    expect(controller.getSnapshot().b?.pose?.pitch).toBe(-0.2);
+    expect(controller.getSnapshot().b?.pose?.roll).toBe(-0.1);
+  } finally { controller.dispose(); }
+});
+
 test("opponent render pose omits native height while source values remain intact", () => {
   const playerReplay = recordedLap(0.1, (time) => time * 20).replay;
   const opponentFrames = recordedLap(0.1, (time) => time * 20).replay.envelopes;

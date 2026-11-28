@@ -1,0 +1,77 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { findContentKspkg, Kspkg, type KspkgEntry } from "./kspkg";
+
+export interface EvoSceneArchive {
+  entries: readonly KspkgEntry[];
+  read(path: string): Buffer;
+  exists(path: string): boolean;
+  close(): void;
+}
+
+function isLocalAbsolute(path: string): boolean {
+  return process.platform === "win32" ? /^[A-Za-z]:[\\/]/.test(path) : isAbsolute(path);
+}
+
+export function archiveIdentity(path: string): string | undefined {
+  if (!isLocalAbsolute(path)) return;
+  try {
+    const stat = statSync(path, { bigint: true });
+    if (stat.isFile()) return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch {
+    return;
+  }
+}
+
+function steamRoots(): string[] {
+  if (process.platform === "win32") {
+    const { stdout } = spawnSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe"),
+      ["query", "HKCU\\Software\\Valve\\Steam", "/v", "SteamPath"], { encoding: "utf8", windowsHide: true, timeout: 500 });
+    const steamPath = /^[\t ]*SteamPath[\t ]+REG_SZ[\t ]+([^\r\n]+)/im.exec(stdout ?? "")?.[1]?.trim();
+    return [steamPath, join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Steam")]
+      .filter((root): root is string => root !== undefined && isLocalAbsolute(root));
+  }
+  const home = homedir();
+  if (process.platform === "darwin") return [join(home, "Library", "Application Support", "Steam")];
+  return [join(home, ".local", "share", "Steam"), join(home, ".steam", "steam"),
+    join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam")];
+}
+
+function steamLibraries(root: string): string[] {
+  try {
+    const vdf = readFileSync(join(root, "steamapps", "libraryfolders.vdf"), "utf8");
+    return [...vdf.matchAll(/^[\t ]*"path"[\t ]+"((?:[^"\\]|\\.)*)"/gmi)]
+      .map(match => match[1]!.replace(/\\([\\"])/g, "$1")).filter(isLocalAbsolute);
+  } catch {
+    return [];
+  }
+}
+
+export function findEvoSceneArchive(explicit: string | undefined): string | undefined {
+  if (explicit !== undefined) return archiveIdentity(explicit) ? explicit : undefined;
+  for (const root of steamRoots()) {
+    for (const library of [root, ...steamLibraries(root)]) {
+      const path = join(library, "steamapps", "common", "Assetto Corsa EVO", "content.kspkg");
+      if (archiveIdentity(path)) return path;
+    }
+  }
+  const discovered = process.platform === "win32" ? findContentKspkg() : null;
+  return discovered && archiveIdentity(discovered) ? discovered : undefined;
+}
+
+export function evoArchivePath(path: string): string {
+  const key = path.replaceAll("/", "\\").replace(/^\\+/, "");
+  return /^(?:content|editor)\\/i.test(key) ? key : `content\\${key}`;
+}
+
+export function openEvoSceneArchive(path: string): EvoSceneArchive {
+  const archive = Kspkg.open(path);
+  return {
+    entries: archive.entries,
+    read: entry => archive.readFile(evoArchivePath(entry)),
+    exists: entry => archive.find(evoArchivePath(entry))?.isDirectory === false,
+    close: () => archive.close(),
+  };
+}

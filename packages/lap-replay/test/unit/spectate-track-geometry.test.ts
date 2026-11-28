@@ -4,6 +4,8 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TrackMapBoundaries } from "../../contracts/host"
 import type { SpectatePair } from "../../contracts/spectate"
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
+import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type Point } from "../support/spectate-track-geometry";
 
 initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
@@ -145,4 +147,73 @@ test("schematic F1 geometry interpolates held moving packets without freezing ba
   const sources = Reflect.get(runtime, "projectedLaneSources") as { z: number }[][][];
   expect(sources[0][0].map(p => p.z + origin.z)).toEqual([0, 2, 4, 6, 8]);
   expect(runtime.lineRuns[0][0].map(p => p.z + origin.z)).toEqual(positions);
+});
+
+test("EVO replay matches authored XYZ without mirroring native or calibrated track geometry", () => {
+  const runtime = geometry("ac-evo", [12, 16, 20].map(x => ({ x, z: 23 })));
+  const pair = Reflect.get(runtime, "pair") as SpectatePair;
+  const canvas = Reflect.get(runtime, "canvas") as HTMLCanvasElement;
+  const root = Reflect.get(runtime, "evoSceneRoot") as THREE.Group;
+  const setVenueLines = (lines: VenueLines | null) => Reflect.get(runtime, "setVenueLines").call(runtime, lines);
+  const standard = [12, 16, 20].map(x => ({ x, z: 21 }));
+  const samples = pair.a.samples.map((sample, index) => ({
+    ...sample, values: { ...sample.values, "motion.position-y": [7, undefined, 13][index] },
+  }));
+  for (const lap of [pair.a, pair.b]) Object.assign(lap, { samples });
+  runtime.setOutline(null, {
+    coordSystem: "acc", leftEdge: standard, rightEdge: standard.map(({ x, z }) => ({ x, z: z + 4 })),
+    centerLine: standard.map(({ x, z }) => ({ x, z: z + 2 })), raceLine: standard, pitLane: null,
+  });
+  const fallbackRuns = runtime.edgeRuns.map(run => [...run]);
+  const fallbackDots = [...Reflect.get(runtime, "racingLinePositions")];
+  const calibratedDots = runtime.racingLinePoints;
+  expect(calibratedDots.parent).toBe(runtime.overlayWindow);
+  expect(canvas.dataset.trackGeometrySource).toBe("calibrated-boundaries");
+  expect(canvas.dataset.trackEdgeWorldYRange).toBe("7,13");
+  expect(runtime.lineRuns[0]![0]!.map(({ y }) => y + origin.y)).toEqual([7, 10, 13]);
+  const authored = [{ x: 12, y: 60, z: 21 }, { x: 18, y: 68, z: 21 }];
+  root.visible = true;
+  setVenueLines({ leftEdge: authored, raceLine: authored, centerLine: authored });
+  expect(canvas.dataset.trackGeometrySource).toBe("native-venue");
+  expect(canvas.dataset.trackEdgeWorldYRange).toBe("7,68");
+  expect(calibratedDots.parent).toBeNull();
+  expect(runtime.racingLinePoints.parent).toBe(runtime.overlayWindow);
+  const firstDash = runtime.edgeRuns[0]!;
+  expect(firstDash[0]).toMatchObject({ x: 12 - origin.x, y: 60 - origin.y, z: 21 - origin.z, alpha: 1 });
+  expect(firstDash[1]!.x + origin.x).toBeCloseTo(15.6);
+  expect(firstDash[1]!.y + origin.y).toBeCloseTo(64.8);
+  expect(firstDash[2]).toMatchObject({ x: firstDash[1]!.x, y: firstDash[1]!.y, z: firstDash[1]!.z, alpha: 0 });
+  expect(runtime.edgeRuns[1]).toEqual(fallbackRuns[1]!);
+  const dots = Reflect.get(runtime, "racingLinePositions") as number[];
+  expect(dots[3]! + origin.x).toBeCloseTo(13.8);
+  expect(dots[4]! + origin.y).toBeCloseTo(62.4);
+  expect(dots[5]! + origin.z).toBe(21);
+  const schematic = Reflect.get(runtime, "centerLineRuns") as RibbonRun[];
+  expect(schematic[0]!.every(point => point.y + origin.y === 0)).toBe(true);
+
+  Reflect.get(runtime, "selectTrackGeometry").call(runtime, false);
+  expect(runtime.edgeRuns).toEqual(fallbackRuns);
+  Reflect.get(runtime, "selectTrackGeometry").call(runtime, true);
+  expect(canvas.dataset.trackGeometrySource).toBe("native-venue");
+  root.visible = false;
+  setVenueLines(null);
+  expect(canvas.dataset.trackGeometrySource).toBe("calibrated-boundaries");
+  expect(runtime.edgeRuns).toEqual(fallbackRuns);
+  expect(Reflect.get(runtime, "racingLinePositions")).toEqual(fallbackDots);
+});
+
+test("XZ-only geometry extends and interpolates trusted elevations without dropping to world zero", () => {
+  const points = [0, 10, 20, 30, 50].map(x => ({ x, z: 2 }));
+  const elevated = liftTrackLine(points, x => x === 10 ? 30 : x === 30 ? 36 : undefined, 0);
+  expect(elevated.map(({ y }) => y)).toEqual([30, 30, 33, 36, 36]);
+});
+
+test("venue manifests accept partial native lines but reject geometry without finite XYZ", async () => {
+  const venue = { cellSize: 64, cells: ["base"], meshCount: 1, roadBounds: [-5, 2, 0, 5, 8, 10] };
+  const load = (lines?: unknown) => loadVenue("/api/replay/evo-scene/venue", new AbortController().signal, async () => Response.json({ ...venue, lines }));
+  await expect(load()).resolves.toMatchObject(venue);
+  const lines = { rightEdge: [{ x: 2, y: 3, z: 4 }, { x: 3, y: 5, z: 6 }] };
+  await expect(load(lines)).resolves.toMatchObject({ lines });
+  await expect(load({ rightEdge: [{ x: 2, z: 4 }] })).rejects.toThrow("Invalid venue manifest");
+  await expect(load({ additionalSections: [{ leftEdge: [], rightEdge: [{ x: 2, y: null, z: 4 }] }] })).rejects.toThrow("Invalid venue manifest");
 });

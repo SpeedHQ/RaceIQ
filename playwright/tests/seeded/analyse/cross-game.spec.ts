@@ -72,6 +72,11 @@ test("F1 MoTeC import searches team cars and tracks without a setup picker", asy
 test("Replay model modes preserve wheels and racing-line overlays follow seeded availability", async ({ page, request }, testInfo) => {
   test.setTimeout(260_000);
   const browserErrors = collectBrowserErrors(page);
+  const nativeSceneRequests: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/replay/evo-scene/")) nativeSceneRequests.push(path);
+  });
   for (const [gameId, prefix] of [["acc", "acc"], ["ac-evo", "ac-evo"], ["fm-2023", "fm23"]] as const) {
     const target = await getSeededLapTarget(request, gameId);
     const response = await request.get(`/api/track-boundaries/${encodeURIComponent(target.trackId)}?gameId=${gameId}`);
@@ -84,6 +89,10 @@ test("Replay model modes preserve wheels and racing-line overlays follow seeded 
     await expect(page.getByRole("region", { name: "Circuit overview", exact: true })).toBeVisible();
     const toggle = page.getByRole("switch", { name: "Racing line", exact: true });
     const canvas = scene.locator("canvas[data-renderer-backend]");
+    if (gameId === "ac-evo") {
+      await expect(scene.locator("[data-replay-scenery-toggle]")).toHaveAttribute("aria-checked", "false");
+      await expect(canvas).toHaveAttribute("data-evo-scene-visible", "false");
+    }
     for (let step = 0; step < 32 && await canvas.getAttribute("data-native-view-visible") !== "true"; step++) {
       const box = (await canvas.boundingBox())!;
       await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.48);
@@ -127,5 +136,30 @@ test("Replay model modes preserve wheels and racing-line overlays follow seeded 
       await expect(canvas).toHaveAttribute("data-track-racing-line-visible", "false");
     }
   }
+  expect(nativeSceneRequests).toEqual([]);
   expect(browserErrors.errors).toEqual([]);
+});
+
+test("Replay remembers the scenery switch wherever available", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const scene = page.locator("[data-replay-scene]");
+  const toggle = scene.locator("[data-replay-scenery-toggle]");
+  let tested = 0;
+  for (const game of SEEDED_GAME_CASES) {
+    const target = await getSeededLapTarget(request, game.gameId);
+    await openAnalyseLap(page, target, game.prefix);
+    await expect(scene).toBeVisible();
+    if (!(await toggle.count())) continue;
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await page.reload();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await page.reload();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    tested++;
+  }
+  expect(tested, "at least one seeded replay must offer scenery").toBeGreaterThan(0);
 });

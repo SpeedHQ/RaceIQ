@@ -28,9 +28,14 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
     forward(outgoing, incoming);
     outgoing.removeHeader(proofHeader);
     const { remoteAddress, remotePort } = incoming.socket;
-    if (localAiProxyToken && portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
-      && incoming.headers.host === portlessUrl.host && incoming.url?.startsWith("/api/")
-      && remoteAddress === "127.0.0.1" && remotePort !== undefined && !relayedDashboardPorts.has(remotePort)) {
+    const throughPortless = portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
+      && incoming.headers.host === portlessUrl.host;
+    const directVite = incoming.headers.host === `127.0.0.1:${incoming.socket.localPort}`;
+    const scene = incoming.url?.startsWith("/api/replay/evo-scene/");
+    const trustedRoute = scene ? throughPortless || directVite
+      : process.platform === "darwin" && throughPortless && incoming.url?.startsWith("/api/");
+    if (localAiProxyToken && trustedRoute && remoteAddress === "127.0.0.1"
+      && remotePort !== undefined && !relayedDashboardPorts.has(remotePort)) {
       outgoing.setHeader(proofHeader, localAiProxyToken);
     }
   };

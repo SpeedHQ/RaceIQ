@@ -21,8 +21,8 @@ function probe(samples: SpectateSample[], motionSamples?: SpectateSample[], game
     trailHeads: [{ values: {}, states: {}, freshness: {} }, { values: {}, states: {}, freshness: {} }],
   });
 }
-function draw(runtime: TrailProbe, time: number, x: number) {
-  runtime.updateTrail(0, { time, distance: x, pose: { x, y: 0, z: 0, yaw: Math.PI / 2 }, values: sample(time, x).values });
+function draw(runtime: TrailProbe, time: number, x: number, y = 0) {
+  runtime.updateTrail(0, { time, distance: x, pose: { x, y, z: 0, yaw: Math.PI / 2 }, values: sample(time, x).values });
   const mesh = runtime.trails[0]!.mesh;
   mesh.updateMatrixWorld(true);
   const matrix = new THREE.Matrix4();
@@ -110,5 +110,22 @@ test("Spectate trails use distinct F1 motion history without bridging new runs",
     expect(draw(runtime, 0.5, 5).mesh.visible).toBe(false);
     runtime.updateTrail(0, null);
     expect(runtime.trails[0]!.mesh.visible).toBe(false);
+  } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
+});
+
+test("Spectate trail follows a crest through the interpolated downhill segment", () => {
+  const samples = [sample(0, 0), sample(1, 1), sample(2, 2)];
+  samples[1]!.values["motion.position-y"] = 1;
+  const runtime = probe(samples);
+  try {
+    const { mesh } = draw(runtime, 1.5, 1.5, 0.5);
+    const matrix = new THREE.Matrix4();
+    for (const [segment, start, end] of [[0, 0, 1], [1, 1, 0.5]] as const) {
+      mesh.getMatrixAt(segment, matrix);
+      for (const [z, height] of [[-0.5, start], [0.5, end]] as const) {
+        const point = new THREE.Vector3(0, 0, z).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+        expect(point.y).toBeCloseTo(height - 0.42, 5);
+      }
+    }
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });

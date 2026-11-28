@@ -68,6 +68,7 @@ export interface ReplayHost {
   useOpponentLapSemanticTelemetry: (reference: OpponentReference | null) => { data: OpponentSemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useCompareLineSpread: (gameId: GameId, lapIds: readonly number[]) => { data: ReplayLineSpread | null | undefined };
   useTrackBoundaries: (id: string | undefined, gameId?: GameId) => { data: unknown };
+  fetchEvoScene: (path: string, init: RequestInit) => Promise<Response>;
   getLocale: () => string;
   formatLapTime: (seconds: number) => string;
   syncCanvasSize: (canvas: HTMLCanvasElement, width: number, height: number, requestedDpr?: number, setStyle?: boolean, maxDpr?: number, maxPixelArea?: number) => void;

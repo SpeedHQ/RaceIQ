@@ -1,7 +1,6 @@
 /// <reference lib="es2024.promise" />
 
 import * as THREE from "three";
-import type { SceneRuntime } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 
 type Span = [offset: number, length: number];
 type ImageMap = {
@@ -25,12 +24,24 @@ type MeshHeader = {
   indices: Span;
   groups: { material: number; start: number; count: number }[];
 };
+type Bounds = [minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number];
+type VenuePoint = { x: number; y: number; z: number };
+export type VenueLines = {
+  leftEdge?: VenuePoint[];
+  rightEdge?: VenuePoint[];
+  centerLine?: VenuePoint[];
+  raceLine?: VenuePoint[];
+  additionalSections?: { leftEdge: VenuePoint[]; rightEdge: VenuePoint[] }[];
+};
 type Venue = {
   cellSize: number;
   cells: string[];
+  cellBounds?: Record<string, Bounds>;
   meshCount: number;
-  roadBounds: [number, number, number, number, number, number];
+  roadBounds: Bounds;
   start?: [number, number, number];
+  lines?: VenueLines;
+  resourceBase?: string;
 };
 
 type Lease<T> = { value: Promise<T>; release: () => void };
@@ -51,25 +62,58 @@ type Tile = {
   error?: string;
 };
 
-async function get(path: string, signal: AbortSignal) {
-  const response = await fetch(path, { signal });
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+type VenueRequest = (path: string, init: RequestInit) => Promise<Response>;
+
+export class VenueHttpError extends Error {
+  readonly status: number;
+  constructor(path: string, status: number) {
+    super(`${path}: HTTP ${status}`);
+    this.status = status;
+  }
+}
+
+async function get(request: VenueRequest, path: string, signal: AbortSignal) {
+  const response = await request(path, { signal, mode: "same-origin" });
+  if (!response.ok) throw new VenueHttpError(path, response.status);
   return response;
 }
 
-export async function loadVenue(signal: AbortSignal) {
-  const venue: Venue = await (await get("/venue", signal)).json();
+function validVenueLine(points: unknown): boolean {
+  return Array.isArray(points) && points.every(point => point && Number.isFinite(point.x)
+    && Number.isFinite(point.y) && Number.isFinite(point.z));
+}
+
+function validVenueLines(lines: VenueLines): boolean {
+  return !!lines && typeof lines === "object" && !Array.isArray(lines)
+    && [lines.leftEdge, lines.rightEdge, lines.centerLine, lines.raceLine].every(line => line === undefined || validVenueLine(line))
+    && (lines.additionalSections === undefined || Array.isArray(lines.additionalSections)
+      && lines.additionalSections.every(section => section && validVenueLine(section.leftEdge) && validVenueLine(section.rightEdge)));
+}
+
+export async function loadVenue(path: string, signal: AbortSignal, request: VenueRequest = fetch) {
+  const venue: Venue = await (await get(request, path, signal)).json();
   if (!venue || !Number.isFinite(venue.cellSize) || venue.cellSize <= 0 ||
       !Array.isArray(venue.cells) || !venue.cells.includes("base") ||
+      !venue.cells.every(cell => typeof cell === "string" && /^(?:base|-?\d+,-?\d+)$/.test(cell)) ||
       !Number.isSafeInteger(venue.meshCount) || venue.meshCount <= 0 ||
       !Array.isArray(venue.roadBounds) || venue.roadBounds.length !== 6 || !venue.roadBounds.every(Number.isFinite) ||
+      (venue.lines !== undefined && !validVenueLines(venue.lines)) ||
+      (venue.cellBounds !== undefined && (
+        !venue.cellBounds || typeof venue.cellBounds !== "object" || Array.isArray(venue.cellBounds) ||
+        !venue.cells.every(id => {
+          if (id === "base") return true;
+          const bounds = venue.cellBounds![id];
+          return Array.isArray(bounds) && bounds.length === 6 && bounds.every(Number.isFinite) &&
+            bounds[0] <= bounds[3] && bounds[1] <= bounds[4] && bounds[2] <= bounds[5];
+        })
+      )) ||
       (venue.start !== undefined && (!Array.isArray(venue.start) || venue.start.length !== 3 || !venue.start.every(Number.isFinite)))) {
     throw new Error("Invalid venue manifest");
   }
   return venue;
 }
 
-function payloadLoader() {
+function payloadLoader(request: VenueRequest) {
   const waiting = new Set<() => void>();
   let active = 0;
   const pump = () => {
@@ -87,7 +131,7 @@ function payloadLoader() {
     const start = () => {
       signal.removeEventListener("abort", cancel);
       active++;
-      void get(path, signal)
+      void get(request, path, signal)
         .then(response => response.status === 204 ? null : response.arrayBuffer())
         .then(resolve, reject)
         .finally(() => { active--; pump(); });
@@ -202,13 +246,68 @@ function readMaterial(data: ArrayBuffer, header: MaterialHeader, offset: number)
   }
 }
 
-export function streamVenue(runtime: SceneRuntime, venue: Venue, status: HTMLElement) {
-  const { canvas, controls, scene } = runtime;
-  const available = new Set(venue.cells);
+type VenueProgress = {
+  state: "error" | "loading" | "ready";
+  centerX: number;
+  centerZ: number;
+  resident: string[];
+  placements: number;
+  triangles: number;
+  error: string | undefined;
+};
+
+export interface VenueStream {
+  update(worldX: number, worldZ: number, overview?: boolean): void;
+  dispose(): void;
+}
+
+export function streamVenue(
+  root: THREE.Scene | THREE.Group,
+  venue: Venue,
+  { resourceBase, request = fetch, invalidate, onProgress }: {
+    resourceBase: string;
+    request?: VenueRequest;
+    invalidate: () => void;
+    onProgress: (progress: VenueProgress) => void;
+  },
+): VenueStream {
+  const { cellSize } = venue;
+  const step = cellSize / 2;
+  // Keep a two-kilometre approach window without making long layouts fully resident.
+  const loadRadiusSquared = (32 * cellSize) ** 2;
+  const retainRadiusSquared = (40 * cellSize) ** 2;
+  const maxDetails = 256;
+  const maxOverhang = 4 * cellSize;
+  const details: {
+    id: string;
+    centerX: number;
+    centerZ: number;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  }[] = [];
+  for (const id of venue.cells) {
+    if (id === "base") continue;
+    const comma = id.indexOf(",");
+    const homeX = Number(id.slice(0, comma)) * cellSize;
+    const homeZ = Number(id.slice(comma + 1)) * cellSize;
+    const bounds = venue.cellBounds?.[id];
+    // An aggregate box may span the circuit without touching most of it.
+    details.push({
+      id, centerX: homeX + step, centerZ: homeZ + step,
+      minX: Math.max(homeX - maxOverhang, bounds?.[0] ?? homeX),
+      maxX: Math.min(homeX + cellSize + maxOverhang, bounds?.[3] ?? homeX + cellSize),
+      minZ: Math.max(homeZ - maxOverhang, bounds?.[2] ?? homeZ),
+      maxZ: Math.min(homeZ + cellSize + maxOverhang, bounds?.[5] ?? homeZ + cellSize),
+    });
+  }
   const tiles = new Map<string, Tile>();
-  const fetchPayload = payloadLoader();
+  const fetchPayload = payloadLoader(request);
   let centerX = Infinity, centerZ = Infinity;
-  let framePending = false;
+  let sectorX = Infinity, sectorZ = Infinity;
+  let overview = false;
+  let disposed = false;
   let deadline = performance.now() + 6;
   let pause: Promise<void> | undefined;
 
@@ -226,15 +325,13 @@ export function streamVenue(runtime: SceneRuntime, venue: Venue, status: HTMLEle
   }
 
   function draw() {
-    if (framePending) return;
-    framePending = true;
-    const done = () => { framePending = false; };
-    void runtime.requestFrame().then(done, done);
+    if (!disposed) invalidate();
   }
 
   const acquireMaterial = resourcePool<MaterialAsset>(async (id, signal) => {
-    const data = await fetchPayload(`/material/${id}`, signal);
-    if (!data) throw new Error(`/material/${id}: empty response`);
+    const path = `${resourceBase}/material/${id}`;
+    const data = await fetchPayload(path, signal);
+    if (!data) throw new Error(`${path}: empty response`);
     const turn = yieldForInput();
     if (turn) await turn;
     signal.throwIfAborted();
@@ -243,7 +340,7 @@ export function streamVenue(runtime: SceneRuntime, venue: Venue, status: HTMLEle
   }, resource => resource.dispose());
 
   const acquireMesh = resourcePool<Asset>(async (id, signal) => {
-    const path = `/mesh/${id}`;
+    const path = `${resourceBase}/mesh/${id}`;
     const data = await fetchPayload(path, signal);
     signal.throwIfAborted();
     if (!data) throw new Error(`${path}: empty response`);
@@ -383,8 +480,9 @@ export function streamVenue(runtime: SceneRuntime, venue: Venue, status: HTMLEle
 
   async function loadCell(id: string, tile: Tile) {
     const { signal } = tile.controller;
-    const data = await fetchPayload(`/cell/${id}`, signal);
-    if (!data) throw new Error(`/cell/${id}: empty response`);
+    const path = `${resourceBase}/cell/${id}`;
+    const data = await fetchPayload(path, signal);
+    if (!data?.byteLength) throw new Error(`${path}: empty response`);
     const view = new DataView(data);
     let cursor = 0;
     async function worker() {
@@ -435,10 +533,7 @@ export function streamVenue(runtime: SceneRuntime, venue: Venue, status: HTMLEle
       triangles += tile.triangles;
     }
     const state = error ? "error" : resident.length === tiles.size ? "ready" : "loading";
-    canvas.dataset.streamState = state;
-    canvas.dataset.streamCenter = `${centerX},${centerZ}`;
-    canvas.dataset.streamCells = resident.join(" ");
-    status.textContent = `Original EVO Brands Hatch · ${error ?? (state === "loading" ? "streaming" : "ready")} · resident ${resident.length} of ${available.size} cells · ${placements.toLocaleString("en-US")} placements · ${triangles.toLocaleString("en-US")} triangles · Drag to orbit · Scroll to zoom · WASD to move`;
+    onProgress({ state, centerX, centerZ, resident, placements, triangles, error });
   }
 
   function failTile(id: string, tile: Tile, error: unknown) {
@@ -450,51 +545,79 @@ export function streamVenue(runtime: SceneRuntime, venue: Venue, status: HTMLEle
     draw();
   }
 
-  function selectCells() {
-    const gx = Math.floor(controls.target.x / venue.cellSize);
-    const gz = Math.floor(controls.target.z / venue.cellSize);
-    if (gx === centerX && gz === centerZ) return;
-    centerX = gx;
-    centerZ = gz;
-    const wanted = new Set(["base"]);
-    const center = `${gx},${gz}`;
-    if (available.has(center)) wanted.add(center);
-    for (let z = gz - 1; z <= gz + 1; z++) {
-      for (let x = gx - 1; x <= gx + 1; x++) {
-        const id = `${x},${z}`;
-        if (available.has(id)) wanted.add(id);
-      }
+  function loadTile(id: string) {
+    if (tiles.has(id)) return;
+    const tile: Tile = {
+      controller: new AbortController(), root: new THREE.Group(), meshes: new Map(),
+      loaded: false, placements: 0, triangles: 0,
+    };
+    tile.root.matrixAutoUpdate = false;
+    tiles.set(id, tile);
+    root.add(tile.root);
+    void loadCell(id, tile).then(() => {
+      if (tile.controller.signal.aborted) return;
+      tile.loaded = true;
+      if (id === "base") updateDetails();
+      report();
+      draw();
+    }, error => failTile(id, tile, error));
+  }
+
+  function updateDetails() {
+    if (overview) {
+      for (const { id } of details) loadTile(id);
+      return;
     }
+    const x = (sectorX + 0.5) * step;
+    const z = (sectorZ + 0.5) * step;
+    const candidates: { id: string; priority: number; homeDistanceSquared: number }[] = [];
+    for (const detail of details) {
+      const resident = tiles.has(detail.id);
+      const radiusSquared = resident ? retainRadiusSquared : loadRadiusSquared;
+      const dx = Math.max(0, detail.minX - x, x - detail.maxX);
+      const dz = Math.max(0, detail.minZ - z, z - detail.maxZ);
+      const distanceSquared = dx * dx + dz * dz;
+      if (distanceSquared > radiusSquared) continue;
+      // Keep existing cells across small moves, including when the budget is full.
+      const priority = Math.max(0, Math.sqrt(distanceSquared) - (resident ? step : 0));
+      const homeDistanceSquared = (detail.centerX - x) ** 2 + (detail.centerZ - z) ** 2;
+      candidates.push({ id: detail.id, priority, homeDistanceSquared });
+    }
+    candidates.sort((a, b) => a.priority - b.priority || a.homeDistanceSquared - b.homeDistanceSquared);
+    const wanted = new Set(candidates.slice(0, maxDetails).map(({ id }) => id));
     for (const [id, tile] of tiles) {
-      if (wanted.has(id)) continue;
+      if (id === "base" || wanted.has(id)) continue;
       tiles.delete(id);
       evict(tile);
     }
-    for (const id of wanted) {
-      if (tiles.has(id)) continue;
-      const tile: Tile = {
-        controller: new AbortController(), root: new THREE.Group(), meshes: new Map(),
-        loaded: false, placements: 0, triangles: 0,
-      };
-      tile.root.matrixAutoUpdate = false;
-      tiles.set(id, tile);
-      scene.add(tile.root);
-      void loadCell(id, tile).then(() => {
-        if (tile.controller.signal.aborted) return;
-        tile.loaded = true;
-        report();
-      }, error => failTile(id, tile, error));
-    }
+    for (const id of wanted) loadTile(id);
+  }
+
+  function update(worldX: number, worldZ: number, showWholeLayout = false) {
+    if (disposed || !Number.isFinite(worldX) || !Number.isFinite(worldZ)) return;
+    const sx = Math.floor(worldX / step);
+    const sz = Math.floor(worldZ / step);
+    if (!Number.isSafeInteger(sx) || !Number.isSafeInteger(sz)) return;
+    if (overview === showWholeLayout && (overview || (sx === sectorX && sz === sectorZ))) return;
+    overview = showWholeLayout;
+    sectorX = sx;
+    sectorZ = sz;
+    centerX = Math.floor(sx / 2);
+    centerZ = Math.floor(sz / 2);
+    // Details must not consume fetch slots before the driving surface is ready.
+    if (tiles.get("base")?.loaded) updateDetails();
+    else loadTile("base");
     report();
     draw();
   }
 
-  controls.addEventListener("change", selectCells);
-  selectCells();
-  return () => {
-    controls.removeEventListener("change", selectCells);
-    for (const tile of tiles.values()) evict(tile);
-    tiles.clear();
-    canvas.dataset.streamCells = "";
+  return {
+    update,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const tile of tiles.values()) evict(tile);
+      tiles.clear();
+    },
   };
 }

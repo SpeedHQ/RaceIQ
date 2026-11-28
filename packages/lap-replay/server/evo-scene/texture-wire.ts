@@ -9,7 +9,10 @@ class Wire {
   value = 0;
   start = 0;
 
-  constructor(private readonly data: Buffer) {}
+  private readonly data: Buffer;
+  constructor(data: Buffer) {
+    this.data = data;
+  }
 
   varint(): number {
     let value = 0;
@@ -83,14 +86,16 @@ export interface SurfaceProperties {
   metalnessFactor?: number;
 }
 
-function vector(material: MaterialTextures, name: string, size: number, defaults: number[]) {
+function vector(material: MaterialTextures, name: string, size: number, defaults: number[], ignoreEmpty = false) {
   const bytes = material.params.get(name);
   if (!bytes) return;
   const param = new Wire(bytes);
   while (param.next()) {
     if (param.type !== 2 || param.field < size - 1 || param.field > 4) continue;
+    const packed = param.bytes();
+    if (ignoreEmpty && packed.length === 0) continue;
     const values = [...defaults];
-    const components = new Wire(param.bytes());
+    const components = new Wire(packed);
     while (components.next()) {
       if (components.type !== 5 || components.field > values.length) continue;
       const value = components.float32();
@@ -151,7 +156,7 @@ function scalar(material: MaterialTextures, name: string): number | undefined {
 }
 
 const scale = (material: MaterialTextures, name: string) => vector(material, name, 3, [0, 0]) as Repeat | undefined;
-const rgba = (material: MaterialTextures, name: string) => vector(material, name, 4, [0, 0, 0, 1]) as
+const rgba = (material: MaterialTextures, name: string, ignoreEmpty = false) => vector(material, name, 4, [0, 0, 0, 1], ignoreEmpty) as
   [number, number, number, number] | undefined;
 
 function lookup(material: MaterialTextures, slot: string, uvPrefix: string, suffix = ""): TextureBinding | undefined {
@@ -171,8 +176,9 @@ function legacyShader(material: MaterialTextures) {
 export function materialSurface(material: MaterialTextures, prefix?: LayerPrefix): SurfaceProperties {
   const primary = prefix ?? (legacyShader(material) ? "" : "Base_");
   const other = primary === "" ? "Base_" : "";
-  const color = rgba(material, `${primary}Basecolor`) ??
-    (prefix === undefined ? rgba(material, `${other}Basecolor`) : undefined);
+  // Empty tint vectors are placeholders, not black multipliers for the color texture.
+  const color = rgba(material, `${primary}Basecolor`, true) ??
+    (prefix === undefined ? rgba(material, `${other}Basecolor`, true) : undefined);
   const emissive = rgba(material, `${primary}EmissiveColor`) ??
     (prefix === undefined ? rgba(material, `${other}EmissiveColor`) : undefined);
   return {

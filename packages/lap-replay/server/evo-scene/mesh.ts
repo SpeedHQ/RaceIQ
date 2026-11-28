@@ -1,4 +1,5 @@
 import { endianness } from "node:os";
+import { block, fields } from "./scene-wire";
 
 interface MeshGroup {
   start: number;
@@ -20,7 +21,10 @@ const littleEndian = endianness() === "LE";
 class Wire {
   private offset = 0;
 
-  constructor(private readonly buffer: Buffer) {}
+  private readonly buffer: Buffer;
+  constructor(buffer: Buffer) {
+    this.buffer = buffer;
+  }
 
   get done(): boolean {
     return this.offset === this.buffer.length;
@@ -147,15 +151,35 @@ function readBounds(wire: Wire, minTag: number, maxTag: number): MeshBounds {
   return bounds;
 }
 
-export function meshBounds(buf: Buffer): MeshBounds {
+function boundsWithLod(buf: Buffer, lod: Wire): MeshBounds {
   const bounds = readBounds(new Wire(buf), 50, 58);
-  const lodBounds = readBounds(firstMeshLod(buf), 138, 146);
-  // Some mesh headers understate the highest-detail geometry's extents.
+  const lodBounds = readBounds(lod, 138, 146);
+  // Some mesh headers understate the selected geometry's extents.
   for (let axis = 0; axis < 3; axis++) {
     bounds[axis] = Math.min(bounds[axis]!, lodBounds[axis]!);
     bounds[axis + 3] = Math.max(bounds[axis + 3]!, lodBounds[axis + 3]!);
   }
   return bounds;
+}
+
+export function meshBounds(buf: Buffer): MeshBounds {
+  return boundsWithLod(buf, firstMeshLod(buf));
+}
+
+function treeMeshLod(buf: Buffer): Buffer | undefined {
+  let remaining = 4;
+  for (const [, lod] of fields(buf, 2, 5)) {
+    // Known trees only have visual LODs in slots 0–3. Slot 4 can be a shadow mesh.
+    // Each packed index uses at least one byte, so this caps detail at 100 triangles per tree.
+    const indices = block(lod, 11);
+    if (indices?.length && indices.length <= 300) return lod;
+    if (--remaining === 0) break;
+  }
+}
+
+export function treeMeshBounds(buf: Buffer): MeshBounds | undefined {
+  const lod = treeMeshLod(buf);
+  if (lod) return boundsWithLod(buf, new Wire(lod));
 }
 
 function firstMeshLod(buf: Buffer): Wire {
@@ -169,8 +193,10 @@ function firstMeshLod(buf: Buffer): Wire {
 }
 
 // Schema-less protobuf mesh: https://github.com/Wackyhcky/EVO2UE/blob/main/FORMAT_NOTES.md#mesh
-export function decodeMesh(buf: Buffer): Mesh {
-  const lod = firstMeshLod(buf);
+export function decodeMesh(buf: Buffer, treeDetail = false): Mesh {
+  const treeLod = treeDetail ? treeMeshLod(buf) : undefined;
+  if (treeDetail && !treeLod) throw new Error("Missing bounded EVO tree LOD");
+  const lod = treeLod ? new Wire(treeLod) : firstMeshLod(buf);
 
   const groups: MeshGroup[] = [];
   let positionBytes: Buffer | undefined;

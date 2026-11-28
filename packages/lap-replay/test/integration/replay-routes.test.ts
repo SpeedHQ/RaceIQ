@@ -93,18 +93,23 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
       await deleteSession(sessionId);
     }
   });
-  test.each([true, false])("preserves AC Evo native TC intervention=%s evidence", async (active) => {
+  test.each([true, false])("preserves AC Evo native elevation and TC intervention=%s evidence", async (active) => {
     const sessionId = await insertSession("0", "0", "ac-evo");
     const lapId = await insertLap(sessionId, 1, 80.9, true, null, 0, null, null, null, null, null);
     cacheSet(lapId, Array.from({ length: 32 }, (_, index) => packet("ac-evo", {
       TimestampMS: index * 20,
       CurrentRaceTime: index * 0.02,
+      PositionY: 145.5,
       acc: { tcIntervention: active && index < 4 ? 1 : 0, absIntervention: 0 } as KunosExtendedData,
     })));
     try {
       const response = await replayRoutes.request(`/api/laps/${lapId}/semantic-telemetry`, { headers: { "X-Game-Id": "ac-evo" } });
       expect(response.status).toBe(200);
       const body = await response.json() as SemanticLapTelemetry;
+      expect(body.requestedSemanticIds).toContain("motion.position-y");
+      expect(body.envelopes[0]?.values).toContainEqual(expect.objectContaining({
+        semanticId: "motion.position-y", value: 145.5, unit: "m", state: "ok",
+      }));
       const tc = body.insights.find((insight) => insight.id === "driving-traction-control-activation");
       if (active) {
         expect(tc?.evidenceSource).toBe("native");
