@@ -16,7 +16,7 @@ import { SCENE_PRESENTATION } from "@raceiq/scene-3d/wireframe-utils";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { disposeWheelResource, type WheelResource } from "@raceiq/scene-3d/wireframe/Wheel";
-import { analysisWheelTelemetryIndex, createAnalysisWheels, updateAnalysisWheels, type AnalysisWheelConfig } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
+import { createAnalysisWheels, updateAnalysisWheels, type AnalysisWheelConfig } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
 import { createDrivetrainResource, type DrivetrainResource } from "@raceiq/scene-3d/wireframe/Drivetrain";
 import { createWheelLabelResource, disposeWheelLabelResource, updateWheelLabelResource, updateWheelLabelScale, type WheelLabelConfig, type WheelLabelResource } from "@raceiq/scene-3d/wireframe/WheelLabels";
 import { createTireTrailResource, updateTireTrailResource, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
@@ -381,9 +381,9 @@ export class SpectateSceneRuntime {
       return checks > 0 && error / checks <= Math.max(5, Math.max(maxX - minX, maxZ - minZ) * 0.025);
     };
     if (!worldBoundaries && !validAlignment(displayBoundaries?.centerLine ?? [], boundaryAlignment)) boundaryAlignment = null;
-    // LMU's outline is also native world geometry, including when limits are absent.
-    const outlineAlignment = this.pair.gameId === "lmu" ? WORLD_ALIGNMENT : this.pair.gameId === "iracing" ? null : computeAlignment([...(outline ?? [])], native);
-    const validOutlineAlignment = this.pair.gameId === "lmu" || (this.pair.gameId !== "iracing" && validAlignment(outline ?? [], outlineAlignment)) ? outlineAlignment : null;
+    const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
+    const outlineAlignment = worldOutline ? WORLD_ALIGNMENT : this.pair.gameId === "iracing" ? null : computeAlignment([...(outline ?? [])], native);
+    const validOutlineAlignment = worldOutline || validAlignment(outline ?? [], outlineAlignment) ? outlineAlignment : null;
     // Fixed reference elevations only; never drape map geometry from selected-lap GPS.
     const referenceHeights = this.pair.gameId === "iracing" ? displayBoundaries?.vertexHeightsM : null;
     const transform = (points: readonly Point[], alignment: TrackAlignment, heights: readonly number[] | null | undefined) => points.map((point, index) => {
@@ -392,7 +392,7 @@ export class SpectateSceneRuntime {
     });
     const drawPoints = (points: readonly Point[], alignment: TrackAlignment, tint: string, runs: RibbonRun[], dashed = true, heights: readonly number[] | null | undefined = null) => {
       const transformed = transform(points, alignment, heights);
-      const tintColor = color(tint);
+      const tintColor = new THREE.Color(color(tint));
       let distance = 0, run: RibbonRun[number][] = [], count = 0;
       const add = (x: number, y: number, z: number, alpha: number) => {
         const localX = x - this.origin.x, localZ = z - this.origin.z, previous = run.at(-1);
@@ -467,7 +467,8 @@ export class SpectateSceneRuntime {
     this.centerLineRuns = [];
     if (displayBoundaries && boundaryAlignment && displayBoundaries.centerLine.length > 1) {
       const centerLine = transform(displayBoundaries.centerLine, boundaryAlignment, referenceHeights);
-      const center = centerLine.map((point) => ({ x: point.x - this.origin.x, y: point.y - this.origin.y, z: point.z - this.origin.z, color: color("--app-border") }));
+      const centerColor = new THREE.Color(color("--app-border"));
+      const center = centerLine.map((point) => ({ x: point.x - this.origin.x, y: point.y - this.origin.y, z: point.z - this.origin.z, color: centerColor }));
       if (center.length > 1) this.centerLineRuns = [center];
       const project = (lap: ReplaySession["a"], side: 0 | 1) => {
         const points = lap.samples.map((sample): FocusNativePoint => {
@@ -498,7 +499,7 @@ export class SpectateSceneRuntime {
     const focusColor = (sample: SpectateSample) => {
       const token = this.focus ? this.focus.color(sample) : inputFocusColor(sample);
       let resolved = palette.get(token);
-      if (!resolved) { resolved = color(token); palette.set(token, resolved); }
+      if (!resolved) { resolved = new THREE.Color(color(token)); palette.set(token, resolved); }
       return resolved;
     };
     const nativePoint = (sample: SpectateSample, opponent: boolean): FocusRenderPoint => {
@@ -693,9 +694,8 @@ export class SpectateSceneRuntime {
         ? temperature.binding.semanticId : "tire.temperature.surface.representative",
       temperatureThresholds: adapter.tireTempThresholds,
     };
-    // F1 scene coordinates are reflected at the car-group level. Keep all
-    // telemetry-driven parts in that same frame (including physical left/right).
-    if (this.flipSceneX) this.groups[i].scale.z = -1;
+    // World position and heading already account for F1's reflected X axis.
+    // Mirroring the car here would place its left wheels on the driver's right.
     slot.wheels = createAnalysisWheels(this.groups[i], selection.model);
     slot.springs = Array.from({ length: 4 }, () => createSuspensionSpringResource(this.scene));
     for (const spring of slot.springs) spring.spring.group.visible = spring.rod.group.visible = false;
@@ -744,7 +744,7 @@ export class SpectateSceneRuntime {
         const rear = index >= 2;
         const x = rear ? -model.halfWheelbase : model.halfWheelbase;
         const z = (index % 2 === 0 ? -1 : 1) * ((rear ? model.halfRearTrack : model.halfFrontTrack) - 0.35);
-        const travel = nativeSuspension[analysisWheelTelemetryIndex(index, this.flipSceneX)]!;
+        const travel = nativeSuspension[index]!;
         this.springBodyScratch.set(x, 0.23 - (travel - 0.5) * stroke, z);
         this.springWheelScratch.set(x, 0, z);
         this.groups[side].localToWorld(this.springBodyScratch);
@@ -783,8 +783,7 @@ export class SpectateSceneRuntime {
     if (timestamp !== info.timestamp) {
       const dt = info.timestamp === null ? 0 : (timestamp - info.timestamp) / 1000;
       for (let index = 0; index < slot.wheels.length; index++) {
-        const telemetryIndex = analysisWheelTelemetryIndex(index, this.flipSceneX);
-        const wear = wheelNumber(reading.values, "tires.tire-wear", telemetryIndex), previous = info.previousWear[index];
+        const wear = wheelNumber(reading.values, "tires.tire-wear", index), previous = info.previousWear[index];
         info.wearRates[index] = consumedWearRate(previous, wear, dt, info.wearRates[index]!);
         info.previousWear[index] = wear;
       }
@@ -795,14 +794,13 @@ export class SpectateSceneRuntime {
     for (let index = 0; index < slot.wheels.length; index++) {
       let label = info.labels[index];
       if (refresh) {
-        const telemetryIndex = analysisWheelTelemetryIndex(index, this.flipSceneX);
-        const brakeTemp = wheelNumber(reading.values, "brakes.brake-temp", telemetryIndex);
+        const brakeTemp = wheelNumber(reading.values, "brakes.brake-temp", index);
         const config: WheelLabelConfig = {
           temperatureReadings: readings[index]!,
           carcassBands: [
-            wheelNumber(reading.values, "tire.temperature.carcass.left", telemetryIndex),
-            wheelNumber(reading.values, "tire.temperature.carcass.middle", telemetryIndex),
-            wheelNumber(reading.values, "tire.temperature.carcass.right", telemetryIndex),
+            wheelNumber(reading.values, "tire.temperature.carcass.left", index),
+            wheelNumber(reading.values, "tire.temperature.carcass.middle", index),
+            wheelNumber(reading.values, "tire.temperature.carcass.right", index),
           ],
           fmtTemp: options.fmtTemp, temperatureLabels: options.temperatureLabels,
           pitTemperatureLabel: options.pitTemperatureLabel, carcassLabel: options.carcassLabel,
@@ -812,8 +810,8 @@ export class SpectateSceneRuntime {
           coldPressure: false,
           temperatureThresholds: slot.config.temperatureThresholds,
           displayBrakeTemp: brakeTemp === null ? null : options.fmtTemp(brakeTemp),
-          wear: wheelNumber(reading.values, "tires.tire-wear", telemetryIndex), wearRate: info.wearRates[index]!,
-          brakeTemp: brakeTemp ?? 0, pressurePsi: wheelNumber(reading.values, "tires.tire-pressure", telemetryIndex),
+          wear: wheelNumber(reading.values, "tires.tire-wear", index), wearRate: info.wearRates[index]!,
+          brakeTemp: brakeTemp ?? 0, pressurePsi: wheelNumber(reading.values, "tires.tire-pressure", index),
           pressureOptimal: options.pressureOptimal[side],
           side: index % 2 === 0 ? "left" : "right", isRear: index >= 2,
         };
@@ -838,7 +836,13 @@ export class SpectateSceneRuntime {
     const lap = side ? this.pair.b : this.pair.a;
     if (!lap) return;
     const samples = lap.motionSamples ?? lap.samples;
-    if (!trail) this.trails[side] = trail = createTireTrailResource(this.scene, config.carModel);
+    if (!trail) {
+      this.trails[side] = trail = createTireTrailResource(this.scene, config.carModel);
+      // Convert the wheel mounts only. Recorded lateral travel uses the existing trail transform.
+      if (getGame(this.pair.gameId).replayTrailMountSign === -1) {
+        for (const offset of trail.offsets) offset[1] = -offset[1];
+      }
+    }
     let low = 0, high = samples.length;
     while (low < high) {
       const mid = (low + high) >>> 1;
@@ -880,9 +884,9 @@ export class SpectateSceneRuntime {
     trail.mesh.visible = trail.mesh.count > 0;
     if (trail.mesh.visible) {
       trail.mesh.position.set((this.flipSceneX ? -reading.pose.x : reading.pose.x) - this.origin.x, reading.pose.y - this.origin.y, reading.pose.z - this.origin.z);
-      // Shared trail coordinates use forward +X and lateral +Z; replay world uses +Z forward.
+      // Reflect lateral history only in unmirrored scenes. F1 already reflects world X.
       trail.mesh.rotation.y = (this.flipSceneX ? -reading.pose.yaw : reading.pose.yaw) - Math.PI / 2;
-      trail.mesh.scale.z = -1;
+      trail.mesh.scale.z = this.flipSceneX ? 1 : -1;
     }
   }
   retry = () => {
@@ -1141,9 +1145,9 @@ export class SpectateSceneRuntime {
       try {
         // Resizing clears the drawing buffer. Keep the last frame until this
         // FPS-capped render can replace it, including during panel transitions.
+        const nativeRatio = Math.min(window.devicePixelRatio || 1, 2);
+        if (this.renderer.getPixelRatio() !== nativeRatio) this.renderer.setPixelRatio(nativeRatio);
         if (this.resizePending) {
-          const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-          if (this.renderer.getPixelRatio() !== pixelRatio) this.renderer.setPixelRatio(pixelRatio);
           this.renderer.setSize(this.pendingWidth, this.pendingHeight, false);
           this.resizePending = false;
         }

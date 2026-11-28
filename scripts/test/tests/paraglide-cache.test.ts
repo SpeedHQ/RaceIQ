@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getParaglideBuildKey, renameParaglideOutput } from "../../dev/paraglide-build";
+import { getParaglideBuildKey, renameParaglideOutput, withParaglideBuildLock } from "../../dev/paraglide-build";
 import { computeParaglideInputHash } from "../../dev/paraglide-cache";
 
 test("Paraglide directory swap retries transient Windows locks but stops on permanent errors", async () => {
@@ -19,6 +19,23 @@ test("Paraglide directory swap retries transient Windows locks but stops on perm
   const locked = Object.assign(new Error("locked"), {code: "EPERM"});
   await expect(renameParaglideOutput("old", "new", async () => { calls++; throw locked; }, "win32")).rejects.toBe(locked);
   expect(calls).toBe(11);
+});
+
+test("serializes concurrent Paraglide builds with a shared filesystem lock", async () => {
+  const root = await mkdtemp(join(tmpdir(), "paraglide-lock-"));
+  let active = 0, maximum = 0;
+  const run = () => withParaglideBuildLock(root, async () => {
+    active++;
+    maximum = Math.max(maximum, active);
+    await Promise.resolve();
+    active--;
+  });
+  try {
+    await Promise.all([run(), run()]);
+    expect(maximum).toBe(1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 describe("Paraglide dev cache", () => {

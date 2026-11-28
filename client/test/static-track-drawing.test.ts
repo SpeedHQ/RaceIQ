@@ -461,11 +461,11 @@ test("does not draw missing, null, or one-point racing-line data", () => {
 });
 
 for (const gameId of ["acc", "ac-evo"] as const) {
-  test(`draws a closed, flipped, transformed ${gameId} racing line`, () => {
+  test(`draws a closed ${gameId} racing line in telemetry coordinates`, () => {
     const previousWindow = globalThis.window;
     Object.defineProperty(globalThis, "window", { configurable: true, value: { devicePixelRatio: 1 } });
     try {
-      expect(needsTrackFlip(gameId)).toBe(true);
+      expect(needsTrackFlip(gameId)).toBe(false);
       const raceLine = [
         { x: 3.5, z: 1 },
         { x: 2.5, z: 3 },
