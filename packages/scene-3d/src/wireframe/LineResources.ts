@@ -161,12 +161,30 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
   };
   for (let r = 0; r < runs.length; r++) {
     const run = runs[r]; let scratch = pool.workRuns[r];
+    // Reject only segments wholly outside one plane, leaving room for wide joins.
+    const margin = 4 * width * halfFov / viewportHeight;
+    let prevMask = 0, prevDepth = 0;
     if (!scratch) pool.workRuns[r] = scratch = [];
     let count = 0;
     for (let i = 0; i < run.length; i++) {
-      const p = run[i], depth = scratchCur.set(p.x, p.y, p.z).sub(camera.position).dot(view), inside = depth >= camera.near;
+      const p = run[i], relative = scratchCur.set(p.x, p.y, p.z).sub(camera.position);
+      const depth = relative.dot(view), inside = depth >= camera.near;
+      const x = relative.dot(right), y = relative.dot(up);
+      const limitX = depth * (halfFov * camera.aspect + margin), limitY = depth * (halfFov + margin);
+      const mask = (x < -limitX ? 1 : 0) | (x > limitX ? 2 : 0) | (y < -limitY ? 4 : 0) | (y > limitY ? 8 : 0);
       if (i) {
-        const prev = run[i - 1], prevDepth = scratchCur.set(prev.x, prev.y, prev.z).sub(camera.position).dot(view), wasInside = prevDepth >= camera.near;
+        const prev = run[i - 1], wasInside = prevDepth >= camera.near;
+        if (inside && wasInside && (mask & prevMask) !== 0) {
+          process(scratch, count);
+          count = 0;
+          prevMask = mask;
+          prevDepth = depth;
+          continue;
+        }
+        if (count === 0 && wasInside) {
+          const out = point(scratch, count++);
+          out.x = prev.x; out.y = prev.y; out.z = prev.z; out.color.set(prev.color ?? 0xffffff); out.alpha = prev.alpha ?? 1;
+        }
         if (inside !== wasInside) {
           const t = (camera.near - prevDepth) / (depth - prevDepth), out = point(scratch, count++);
           out.x = prev.x + (p.x - prev.x) * t; out.y = prev.y + (p.y - prev.y) * t; out.z = prev.z + (p.z - prev.z) * t;
@@ -179,6 +197,8 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
         const out = point(scratch, count++);
         out.x = p.x; out.y = p.y; out.z = p.z; out.color.set(p.color ?? 0xffffff); out.alpha = p.alpha ?? 1;
       }
+      prevMask = mask;
+      prevDepth = depth;
     }
     process(scratch, count);
   }

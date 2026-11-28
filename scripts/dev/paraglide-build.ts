@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { cp, mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 
 const BUILD_PROFILE = "paraglide-build-v2|message-modules|localStorage,baseLocale|native-ts-declarations";
 const OUTPUT_DIR = "src/paraglide";
+const BUILD_LOCK = "project.inlang/.cache/raceiq-paraglide-build.lock";
 const MANIFEST = "project.inlang/.cache/raceiq-paraglide-build.json";
 const LOCKFILE = "../bun.lock";
 const BUILD_OPTIONS = ["--output-structure", "message-modules", "--strategy", "localStorage", "baseLocale", "--no-emit-ts-declarations"] as const;
@@ -73,6 +74,19 @@ async function outputDigest(root: string): Promise<{ files: Record<string, strin
   return { files, digest };
 }
 
+async function syncGeneratedFiles(sourceDir: string, destinationDir: string, files: Record<string, string>, previousFiles: Record<string, string>): Promise<void> {
+  await mkdir(destinationDir, { recursive: true });
+  for (const [relative, digest] of Object.entries(files)) {
+    if (previousFiles[relative] === digest) continue;
+    const destination = join(destinationDir, relative);
+    await mkdir(dirname(destination), { recursive: true });
+    await cp(join(sourceDir, relative), destination);
+  }
+  for (const relative of Object.keys(previousFiles)) {
+    if (!(relative in files)) await rm(join(destinationDir, relative), { force: true });
+  }
+}
+
 async function isFresh(clientRoot: string, key: string): Promise<boolean> {
   try {
     const manifest = JSON.parse(await readFile(join(clientRoot, MANIFEST), "utf8")) as { key?: string; files?: Record<string, string>; digest?: string };
@@ -83,6 +97,66 @@ async function isFresh(clientRoot: string, key: string): Promise<boolean> {
     return false;
   }
 }
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
+
+async function withBuildLock<T>(clientRoot: string, operation: () => Promise<T>): Promise<T> {
+  const lockPath = join(clientRoot, BUILD_LOCK);
+  await mkdir(dirname(lockPath), { recursive: true });
+  let lock: FileHandle | undefined;
+  for (;;) {
+    try {
+      lock = await open(lockPath, "wx");
+      await lock.writeFile(`${process.pid}\n`);
+      await lock.close();
+      break;
+    } catch (error) {
+      if (lock) {
+        await lock.close().catch(() => {});
+        await rm(lockPath, { force: true });
+        throw error;
+      }
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      let owner: string;
+      try {
+        owner = await readFile(lockPath, "utf8");
+      } catch (readError) {
+        if ((readError as NodeJS.ErrnoException).code === "ENOENT") continue;
+        await Bun.sleep(100);
+        continue;
+      }
+      const pid = Number(owner.trim());
+      if (Number.isSafeInteger(pid) && pid > 0 && !processExists(pid)) {
+        const stalePath = `${lockPath}.${randomUUID()}.stale`;
+        try {
+          await rename(lockPath, stalePath);
+          await rm(stalePath, { force: true });
+          continue;
+        } catch (staleError) {
+          if ((staleError as NodeJS.ErrnoException).code === "ENOENT") continue;
+          throw staleError;
+        }
+      }
+      await Bun.sleep(100);
+    }
+  }
+  try {
+    return await operation();
+  } finally {
+    await rm(lockPath, { force: true });
+  }
+}
+
+export async function withParaglideBuildLock<T>(clientRoot: string, operation: () => Promise<T>): Promise<T> {
+  return withBuildLock(resolve(clientRoot), operation);
+}
+
 
 async function compile(clientRoot: string, key: string): Promise<void> {
   const startedAt = performance.now();
@@ -94,8 +168,8 @@ async function compile(clientRoot: string, key: string): Promise<void> {
   const stageOut = join(stage, "output");
   const output = join(clientRoot, OUTPUT_DIR);
   const backup = join(stage, "previous-output");
-  let movedOld = false;
-  let installedNew = false;
+  let previousFiles: Record<string, string> | null = null;
+  let installStarted = false;
   try {
     const child = Bun.spawn(["bunx", "paraglide-js", "compile", "--project", "./project.inlang", "--outdir", stageOut, ...BUILD_OPTIONS], {
       cwd: clientRoot, stdin: "ignore", stdout: "inherit", stderr: "inherit",
@@ -114,21 +188,28 @@ async function compile(clientRoot: string, key: string): Promise<void> {
     console.log("[Paraglide] Validating generated output...");
     const generated = await outputDigest(stageOut);
     if (!Object.keys(generated.files).length) throw new Error("Paraglide compile produced no output");
-    console.log("[Paraglide] Installing output...");
+    let previous: { files: Record<string, string> } | null = null;
     try {
-      await renameParaglideOutput(output, backup);
-      movedOld = true;
+      previous = await outputDigest(output);
+      previousFiles = previous.files;
+      await cp(output, backup, { recursive: true });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    await renameParaglideOutput(stageOut, output);
-    installedNew = true;
+    installStarted = true;
+    await syncGeneratedFiles(stageOut, output, generated.files, previousFiles ?? {});
     const manifest = { key, files: generated.files, digest: generated.digest };
     await writeFile(join(cacheDir, "raceiq-paraglide-build.json.tmp"), `${JSON.stringify(manifest, null, 2)}\n`);
     await rename(join(cacheDir, "raceiq-paraglide-build.json.tmp"), join(clientRoot, MANIFEST));
   } catch (error) {
-    if (installedNew) await rm(output, { recursive: true, force: true });
-    if (movedOld) await renameParaglideOutput(backup, output);
+    if (installStarted) {
+      const current = await outputDigest(output).catch((rollbackError: unknown) => {
+        if ((rollbackError as NodeJS.ErrnoException).code === "ENOENT") return { files: {} };
+        throw rollbackError;
+      });
+      if (previousFiles) await syncGeneratedFiles(backup, output, previousFiles, current.files);
+      else await syncGeneratedFiles(stageOut, output, {}, current.files);
+    }
     throw error;
   } finally {
     await rm(stage, { recursive: true, force: true });
@@ -140,14 +221,14 @@ export async function ensureParaglideBuild(clientRoot: string): Promise<void> {
   const root = resolve(clientRoot);
   const pending = inFlight.get(root);
   if (pending) return pending;
-  const build = (async () => {
+  const build = withBuildLock(root, async () => {
     const key = await getParaglideBuildKey(root);
     if (await isFresh(root, key)) {
       console.log("[Paraglide] Reusing validated translations");
       return;
     }
     await compile(root, key);
-  })().finally(() => inFlight.delete(root));
+  }).finally(() => inFlight.delete(root));
   inFlight.set(root, build);
   return build;
 }

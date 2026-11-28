@@ -40,11 +40,13 @@ export class ParsingProcessor implements TripletProcessor {
   private trackId: string;
   private readonly sourceCarId: number;
   private readonly sourceTrackId: number;
+  private readonly dispatch: typeof processPacket;
   private lastStaticPage?: Buffer;
 
-  constructor(sourceCarId: number, sourceTrackId: number, private readonly dispatch = processPacket) {
+  constructor(sourceCarId: number, sourceTrackId: number, dispatch = processPacket) {
     this.sourceCarId = sourceCarId;
     this.sourceTrackId = sourceTrackId;
+    this.dispatch = dispatch;
     this.carId = sourceCarId < 0 ? "" : String(sourceCarId);
     this.trackId = sourceTrackId < 0 ? "" : String(sourceTrackId);
   }

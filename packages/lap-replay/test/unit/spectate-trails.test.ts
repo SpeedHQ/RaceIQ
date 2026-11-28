@@ -73,6 +73,33 @@ test("ACC front-right and rear-left grip trails stay on their physical wheels", 
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });
 
+test("F1 reflected trails follow recorded lateral travel and end at the rendered wheel mounts", () => {
+  const samples = [sample(0, 0), sample(0.1, 1), sample(0.2, 2)];
+  samples.forEach((s, i) => { s.values["motion.position-z"] = i - 2; });
+  for (const s of samples) s.values["tires.tire-slip-angle"] = [0.5, 0, 0, 0];
+  const runtime = Object.assign(probe(samples), { flipSceneX: true });
+  try {
+    const { mesh } = draw(runtime, 0.2, 2);
+    const matrix = new THREE.Matrix4();
+    expect(mesh.count).toBe(8);
+    for (let wheel = 0; wheel < 4; wheel++) {
+      // At reflected yaw -π, car-local left (-Z) points toward world +Z.
+      const mountZ = wheel % 2 === 0 ? 0.8 : -0.8;
+      const mountX = wheel < 2 ? -1.5 : 1.5;
+      for (let step = 0; step < 2; step++) {
+        mesh.getMatrixAt(wheel * 2 + step, matrix);
+        const end = new THREE.Vector3(0, 0, 0.5).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+        expect(end.x).toBeCloseTo(-(step + 1) + mountX);
+        expect(end.z).toBeCloseTo(step - 1 + mountZ);
+        const color = new THREE.Color();
+        mesh.getColorAt(wheel * 2 + step, color);
+        const frontLeft = end.x < -(step + 1) && end.z > step - 1;
+        expect(color.toArray()).toEqual(trailColorFromState("nominal", 0, frontLeft ? 2 : 0).toArray().map(Math.fround));
+      }
+    }
+  } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
+});
+
 test("Spectate trails use distinct F1 motion history without bridging new runs", () => {
   const motion = [sample(0, 0), sample(0.1, 1), sample(0.3, 3), sample(1.3, 13, 1), sample(1.4, 14, 1)];
   const runtime = probe([motion[0]!, motion[1]!, sample(0.2, 1), ...motion.slice(2)], motion);
