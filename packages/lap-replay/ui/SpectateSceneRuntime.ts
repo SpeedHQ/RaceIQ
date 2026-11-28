@@ -385,6 +385,10 @@ export class SpectateSceneRuntime {
       return checks > 0 && error / checks <= Math.max(5, Math.max(maxX - minX, maxZ - minZ) * 0.025);
     };
     if (!worldBoundaries && !validAlignment(displayBoundaries?.centerLine ?? [], boundaryAlignment)) boundaryAlignment = null;
+    // ACC's loader supplies oriented points; fitting to a partial lap can mirror them again.
+    const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
+    const outlineAlignment = worldOutline ? WORLD_ALIGNMENT : computeAlignment([...(outline ?? [])], native);
+    const validOutlineAlignment = worldOutline || validAlignment(outline ?? [], outlineAlignment) ? outlineAlignment : null;
     const transform = (points: readonly Point[], alignment: TrackAlignment) => points.map((point) => applyAlignment(point, alignment));
     const drawPoints = (points: readonly Point[], alignment: TrackAlignment, tint: string, runs: RibbonRun[], dashed = true) => {
       const transformed = transform(points, alignment);
@@ -449,12 +453,9 @@ export class SpectateSceneRuntime {
     this.canvas.dataset.trackEdgeCount = String(edgeCount);
     let geometrySource = native.length > 1 ? "recorded-trace" : "unavailable";
     if (edgeCount) geometrySource = "calibrated-boundaries";
-    else if (outline && outline.length > 1) {
-      const alignment = this.pair.gameId === "lmu" ? WORLD_ALIGNMENT : computeAlignment([...outline], native);
-      if (alignment && (this.pair.gameId === "lmu" || validAlignment(outline, alignment))) {
-        drawPoints(outline, alignment, "--app-text", edgeRuns, false);
-        geometrySource = "calibrated-outline";
-      }
+    else if (outline && outline.length > 1 && validOutlineAlignment) {
+      drawPoints(outline, validOutlineAlignment, "--app-text", edgeRuns, false);
+      geometrySource = "calibrated-outline";
     }
     this.focusLaneAvailable = false;
     this.focusCenterPoints = [[], []];
@@ -462,7 +463,7 @@ export class SpectateSceneRuntime {
     this.centerLineRuns = [];
     if (displayBoundaries && boundaryAlignment && displayBoundaries.centerLine.length > 1) {
       const centerLine = transform(displayBoundaries.centerLine, boundaryAlignment);
-      const centerColor = color("--app-border");
+      const centerColor = new THREE.Color(color("--app-border"));
       const center = centerLine.map((point) => ({ x: point.x - this.origin.x, y: -this.origin.y, z: point.z - this.origin.z, color: centerColor }));
       if (center.length > 1) this.centerLineRuns = [center];
       const project = (lap: ReplaySession["a"], side: 0 | 1) => {
