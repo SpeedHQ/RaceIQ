@@ -31,15 +31,17 @@ export const accAdapter: GameAdapter = {
       suspensionCompressionBias: { source: "derived", confidence: "exact", display: "compression-bias", binding: { kind: "derived", derivation: "compression-bias-v1", requires: ["suspension.norm-suspension-travel"] } },
     },
   },
-  coordSystem: "standard-xyz",
+  coordSystem: "acc",
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
   steeringCenter: 0,
-  // Steer is emitted as steerAngle(-1..1) × 127 by the parser (Forza ±127
+  // Steer is emitted as right-positive signed input by the parser (Forza ±127
   // convention), so the usable range is 127 — not 1. Corner detection scales
   // its steering thresholds by this; a value of 1 breaks detection entirely.
   steeringRange: 127,
+  driverSteeringInput: (steer) => steer === 0 ? 0 : -steer,
+  replayTrailMountSign: -1,
   tireHealthThresholds: { green: 0.85, yellow: 0.70 },
   tireTempThresholds: { cold: 70, warm: 100, hot: 120 },
   suspensionThresholds: { values: [25, 65, 85] },
@@ -51,16 +53,15 @@ export const accAdapter: GameAdapter = {
   },
 
   // Stubs — server adapter overrides with real CSV-backed lookups
-  getCarName(ordinal: number): string {
-    return `Car #${ordinal}`;
+  getCarName(carId: string): string {
+    return `Car #${carId}`;
   },
 
-  getTrackName(ordinal: number): string {
-    return `Track #${ordinal}`;
+  getTrackName(trackId: string): string {
+    return `Track #${trackId}`;
   },
 
-  // Stub — server adapter overrides with real CSV-backed lookup
-  getSharedTrackName(_ordinal: number): string | undefined {
+  getSharedTrackName(_trackId: string): string | undefined {
     return undefined;
   },
 

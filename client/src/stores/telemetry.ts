@@ -6,16 +6,26 @@ import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LiveTelemetryView } from "../lib/live-telemetry-view";
 import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
+import { DEFAULT_RECORDING_FREQUENCY_HZ, type RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
+import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
+import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
+import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 export interface DisplaySettings {
+  recordingDirectory: string | null;
+  recordingFrequencyHz: RecordingFrequencyHz;
+  recordLmuOpponents: boolean;
   unit: "metric" | "imperial";
   temperatureUnit: "C" | "F";
-  aiProvider: "gemini" | "openai" | "openai-compatible";
+  aiProvider: AiProvider;
   aiModel: string;
   aiThinkingBudget: number | null;
-  chatProvider: "gemini" | "openai" | "openai-compatible";
+  aiReasoningLevel: OpenAiReasoningLevel;
+  chatProvider: AiProvider;
   chatModel: string;
   chatThinkingBudget: number | null;
-  autoTuneProvider: "gemini" | "openai" | "openai-compatible";
+  chatReasoningLevel: OpenAiReasoningLevel;
+  chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
+  autoTuneProvider: AiProvider;
   autoTuneModel: string;
   localEndpoint: string;
   wsRefreshRate: string;
@@ -26,10 +36,17 @@ export interface DisplaySettings {
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;
-  /** Server-injected: current UDP port */
+  sessionDownsampleEnabled: boolean;
+  sessionDownsampleAgeDays: 30 | 90 | 180 | 365;
+  sessionDownsampleFrequencyHz: RecordingFrequencyHz;
+  /** Server-injected canonical active recording directory. */
+  resolvedRecordingDirectory?: string;
   udpPort?: number;
+  hudHostname?: string;
   /** Server-injected: whether a Gemini API key is stored */
   geminiApiKeySet?: boolean;
+  /** Server-injected: whether a DeepSeek API key is stored */
+  deepseekApiKeySet?: boolean;
   /** Server-injected: whether an OpenAI API key is stored */
   openaiApiKeySet?: boolean;
   /** Server-injected: whether an OpenAI-compatible API key is stored */
@@ -48,17 +65,27 @@ export interface DisplaySettings {
   language?: string;
   /** True when running as compiled exe, false in dev (bun run dev) */
   isCompiled?: boolean;
+  /** Whether the backend can manage launch on login on this host. */
+  launchOnLoginSupported?: boolean;
+  /** Which process owns launch on login. */
+  launchOnLoginOwner?: "desktop" | "server";
 }
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
+  recordingDirectory: null,
+  recordingFrequencyHz: DEFAULT_RECORDING_FREQUENCY_HZ,
+  recordLmuOpponents: true,
   unit: "metric",
   temperatureUnit: "C",
   aiProvider: "gemini",
   aiModel: "",
   aiThinkingBudget: null,
+  aiReasoningLevel: "medium",
   chatProvider: "gemini",
   chatModel: "",
   chatThinkingBudget: null,
+  chatReasoningLevel: "medium",
+  chatSubscriptionReasoningLevel: null,
   autoTuneProvider: "gemini",
   autoTuneModel: "",
   localEndpoint: "http://localhost:1234/v1",
@@ -67,6 +94,9 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   cacheMaxMB: 256,
   sessionCleanupEnabled: false,
   sessionCleanupAgeDays: 90,
+  sessionDownsampleEnabled: false,
+  sessionDownsampleAgeDays: 30,
+  sessionDownsampleFrequencyHz: 50,
   language: "en",
 };
 
@@ -81,6 +111,7 @@ export interface VersionInfo {
   latest: string | null;
   updateAvailable: boolean;
   updatesDisabled: boolean;
+  externalUpdateUrl: string | null;
   newReleases: ReleaseInfo[];
   fullReleaseNotes: string | null;
   currentReleaseNotes: string | null;
@@ -99,27 +130,18 @@ export interface ServerStatus {
   detectedGame: { id: string; name: string } | null;
   currentSession: {
     id: number;
-    carOrdinal: number;
-    trackOrdinal: number;
-    carId: number | string;
-    trackId: number | string;
+    carId: string;
+    trackId: string;
   } | null;
 }
 
-export interface CaptureMigrationState {
-  status: "idle" | "running" | "success" | "partial" | "error";
-  done: number;
-  total: number;
-  migrated: number;
-  failed: number;
-  error: string | null;
-}
 
 export interface TelemetryState {
   connected: boolean;
   telemetrySchema: LiveTelemetrySchemaMessageV1 | null;
   telemetryFrame: LiveTelemetryFrameMessageV1 | null;
   telemetryView: LiveTelemetryView | null;
+  lmuLiveContext: LmuLiveContextWire | null;
   packetsPerSec: number;
   /** Full server status pushed via WebSocket */
   serverStatus: ServerStatus | null;
@@ -157,10 +179,13 @@ export interface TelemetryState {
   /** Race-result reconciliation error, if the latest attempt failed */
   raceResultReprocessError: string | null;
   staleLapDetection: { sessionCount: number; currentVersion: string } | null;
+  /** Latest live recording lifecycle per session, retained across reconnects. */
+  liveCaptureLifecycles: Record<number, { sessionId: number; gameId: string; captureEpoch: string; phase: "recording" | "finalizing" | "sealed" | "failed"; error?: string }>;
+  /** Failure reported before a recording identity was established. */
+  liveCaptureError: string | null;
+  /** Latest opponent recording failure warning. */
+  opponentRecordingError: string | null;
   reprocessState: ReprocessState;
-  captureMigration: { sessionCount: number; captureCount: number } | null;
-  captureMigrationStatusReady: boolean;
-  captureMigrationState: CaptureMigrationState;
   /** Live Tuning Dashboard: transient per-packet issues from the latest broadcast
    *  (only populated while `POST /api/live-analysis {enabled:true}` is active). */
   liveIssues: TuneIssue[];
@@ -174,6 +199,7 @@ const initialTelemetryState = {
   telemetrySchema: null,
   telemetryFrame: null,
   telemetryView: null,
+  lmuLiveContext: null,
   sectors: null,
   pit: null,
   packetsPerSec: 0,
@@ -192,10 +218,11 @@ const initialTelemetryState = {
   reprocessProgress: null,
   raceResultReprocessError: null,
   staleLapDetection: null,
+  liveCaptureLifecycles: {},
+  liveCaptureError: null,
+  opponentRecordingError: null,
   reprocessState: initialReprocessState,
-  captureMigration: null,
-  captureMigrationStatusReady: false,
-  captureMigrationState: { status: "idle", done: 0, total: 0, migrated: 0, failed: 0, error: null },
+
   liveIssues: [],
   devState: null,
   devStatePaused: false,
@@ -206,10 +233,11 @@ export interface TelemetryActions extends StoreActionMap {
   setConnected: (connected: boolean) => void;
   setTelemetrySchema: (schema: LiveTelemetrySchemaMessageV1) => void;
   setTelemetryFrame: (frame: LiveTelemetryFrameMessageV1) => void;
+  setLmuLiveContext: (context: LmuLiveContextWire) => void;
   setSectors: (sectors: LiveSectorData) => void;
   setPit: (pit: LivePitData) => void;
   setLiveIssues: (issues: TuneIssue[]) => void;
-  clearTelemetry: () => void;
+  clearTelemetry: (preserveSchema?: boolean) => void;
   setPacketsPerSec: (pps: number) => void;
   setServerStatus: (status: ServerStatus | null) => void;
   setSessionLaps: (laps: LapMeta[]) => void;
@@ -219,13 +247,7 @@ export interface TelemetryActions extends StoreActionMap {
   setStaleRaceResults: (data: { sessionCount: number; currentVersion: string } | null) => void;
   setRaceResultReprocessProgress: (progress: { done: number; total: number } | null) => void;
   setRaceResultReprocessError: (error: string | null) => void;
-  setStaleLapDetection: (data: { sessionCount: number; currentVersion: string } | null) => void;
-  setCaptureMigration: (data: { sessionCount: number; captureCount: number } | null) => void;
-  restoreCaptureMigrationProgress: (progress: CaptureMigrationState) => void;
-  beginCaptureMigration: (total: number) => void;
-  setCaptureMigrationProgress: (progress: { done: number; total: number; status: "migrated" | "error"; error?: string }) => void;
-  finishCaptureMigration: (result: { migrated: number; failed: number; results: { status: "migrated" | "error"; error?: string }[] }) => void;
-  failCaptureMigration: (message: string) => void;
+  setLiveCaptureLifecycle: (lifecycle: NonNullable<TelemetryState["liveCaptureLifecycles"][number]>) => void;
   beginReprocess: (total: number) => void;
   completeReprocess: () => void;
   failReprocess: (message: string) => void;
@@ -235,6 +257,7 @@ export interface TelemetryActions extends StoreActionMap {
   toggleDevStatePause: () => void;
   acquireDevState: () => () => void;
   setDisplayUnits: (unit: "metric" | "imperial", temperatureUnit: "C" | "F") => void;
+  setOpponentRecordingError: (error: string | null) => void;
 }
 
 export const telemetryStore = createStore(initialTelemetryState, (store): TelemetryActions => ({
@@ -247,17 +270,29 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
   setSessionLaps: (sessionLaps) => store.setState((prev) => ({ ...prev, sessionLaps })),
   setLiveIssues: (liveIssues) => store.setState((prev) => ({ ...prev, liveIssues })),
   setTelemetrySchema: (telemetrySchema) =>
-    store.setState((prev) => (prev.telemetrySchema?.schemaId === telemetrySchema.schemaId ? { ...prev, telemetrySchema } : { ...prev, telemetrySchema, telemetryFrame: null, telemetryView: null })),
+    store.setState((prev) => (prev.telemetrySchema?.schemaId === telemetrySchema.schemaId ? { ...prev, telemetrySchema } : { ...prev, telemetrySchema, telemetryFrame: null, telemetryView: null, lmuLiveContext: null })),
   setTelemetryFrame: (telemetryFrame) =>
+    store.setState((prev) => {
+      const changedSession = prev.telemetryFrame?.sessionId !== telemetryFrame.sessionId || prev.telemetryFrame?.streamId !== telemetryFrame.streamId;
+      const lmuLiveContext = telemetryFrame.lmu ?? (changedSession ? null : prev.lmuLiveContext);
+      const telemetryView = prev.telemetrySchema ? (buildLiveTelemetryView(prev.telemetrySchema, telemetryFrame) ?? null) : null;
+      return {
+        ...prev,
+        telemetryFrame,
+        lmuLiveContext,
+        telemetryView: telemetryView ? { ...telemetryView, ...(lmuLiveContext ? { lmu: lmuLiveContext } : {}) } : null,
+        sectors: telemetryFrame.context.sectors ?? null,
+        pit: telemetryFrame.context.pit ?? null,
+        liveIssues: [...(telemetryFrame.context.liveIssues ?? [])],
+      };
+    }),
+  setLmuLiveContext: (context) =>
     store.setState((prev) => ({
       ...prev,
-      telemetryFrame,
-      telemetryView: prev.telemetrySchema ? (buildLiveTelemetryView(prev.telemetrySchema, telemetryFrame) ?? prev.telemetryView) : prev.telemetryView,
-      sectors: telemetryFrame.context.sectors ?? null,
-      pit: telemetryFrame.context.pit ?? null,
-      liveIssues: [...(telemetryFrame.context.liveIssues ?? [])],
+      lmuLiveContext: context,
+      telemetryView: prev.telemetryView ? { ...prev.telemetryView, lmu: context } : null,
     })),
-  clearTelemetry: () => store.setState((prev) => ({ ...prev, telemetryFrame: null, telemetryView: null, telemetrySchema: null, sectors: null, pit: null, liveIssues: [] })),
+  clearTelemetry: (preserveSchema = false) => store.setState((prev) => ({ ...prev, telemetryFrame: null, telemetryView: null, lmuLiveContext: null, telemetrySchema: preserveSchema ? prev.telemetrySchema : null, sectors: null, pit: null, liveIssues: [] })),
   setPacketsPerSec: (packetsPerSec) => store.setState((prev) => ({ ...prev, packetsPerSec })),
   setServerStatus: (status) =>
     store.setState((prev) =>
@@ -269,39 +304,15 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
   setStaleRaceResults: (data) => store.setState((prev) => ({ ...prev, staleRaceResults: data })),
   setRaceResultReprocessProgress: (progress) => store.setState((prev) => ({ ...prev, raceResultReprocessProgress: progress })),
   setRaceResultReprocessError: (error) => store.setState((prev) => ({ ...prev, raceResultReprocessError: error })),
+  setLiveCaptureLifecycle: (lifecycle) => store.setState((prev) => {
+    const liveCaptureLifecycles = { ...prev.liveCaptureLifecycles, [lifecycle.sessionId]: lifecycle };
+    const ids = Object.keys(liveCaptureLifecycles);
+    if (ids.length > 128) delete liveCaptureLifecycles[Number(ids[0])];
+    return { ...prev, liveCaptureLifecycles, liveCaptureError: null };
+  }),
+  setOpponentRecordingError: (opponentRecordingError) => store.setState((prev) => ({ ...prev, opponentRecordingError })),
   setStaleLapDetection: (data) => store.setState((prev) => ({ ...prev, staleLapDetection: data })),
-  setCaptureMigration: (data) => store.setState((prev) => ({ ...prev, captureMigration: data, captureMigrationStatusReady: true })),
-  restoreCaptureMigrationProgress: (captureMigrationState) => store.setState((prev) => ({ ...prev, captureMigrationState })),
-  setCaptureMigrationStatusReady: () => store.setState((prev) => ({ ...prev, captureMigrationStatusReady: true })),
-  beginCaptureMigration: (total) =>
-    store.setState((prev) => ({ ...prev, captureMigrationState: { status: "running", done: 0, total, migrated: 0, failed: 0, error: null } })),
-  setCaptureMigrationProgress: (progress) =>
-    store.setState((prev) => {
-      const current = prev.captureMigrationState;
-      if (current.status !== "running") return prev;
-      return {
-        ...prev,
-        captureMigrationState: {
-          ...current,
-          done: Math.max(current.done, progress.done),
-          total: progress.total,
-          migrated: current.migrated + (progress.status === "migrated" ? 1 : 0),
-          failed: current.failed + (progress.status === "error" ? 1 : 0),
-          error: progress.error ?? current.error,
-        },
-      };
-    }),
-  finishCaptureMigration: (result) =>
-    store.setState((prev) => ({ ...prev, captureMigrationState: {
-      ...prev.captureMigrationState,
-      status: result.failed > 0 ? "partial" : "success",
-      migrated: result.migrated,
-      failed: result.failed,
-      done: prev.captureMigrationState.total,
-      error: result.results.find((entry) => entry.status === "error")?.error ?? null,
-    } })),
-  failCaptureMigration: (message) =>
-    store.setState((prev) => ({ ...prev, captureMigrationState: { ...prev.captureMigrationState, status: "error", error: message } })),
+
   beginReprocess: (total) => store.setState((prev) => ({ ...prev, reprocessState: beginReprocess(prev.reprocessState, total) })),
   completeReprocess: () => store.setState((prev) => ({ ...prev, reprocessState: completeReprocess(prev.reprocessState) })),
   failReprocess: (message) => store.setState((prev) => ({ ...prev, reprocessState: failReprocess(prev.reprocessState, message) })),

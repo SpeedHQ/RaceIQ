@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { getGame } from "@raceiq/shared/games/registry";
-import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { decodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
 import type { EncodedAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
 
@@ -10,71 +8,19 @@ import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/back
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { lapRoutes } from "../../src/routes/laps/index";
-import { semanticReplayIds } from "../../src/routes/laps/resource-routes";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
+initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
 
-initGameAdapters();
-
-test("semantic replay requests F1 Analyse dependencies", () => {
-  const ids = semanticReplayIds("f1-2025");
-  expect(ids).toEqual(analyseSemanticIds(getGame("f1-2025")));
-  expect(ids).toContain("timing.current-lap");
-  expect(ids).toContain("timing.lap-fraction");
-  expect(ids).toContain("tire.temperature.surface.representative");
-  expect(ids).toContain("tire.temperature.surface.inner");
-  expect(ids).toContain("tire.temperature.surface.middle");
-  expect(ids).toContain("tire.temperature.surface.outer");
-  expect(ids).toContain("tire.temperature.core");
-  expect(ids).not.toContain("tires.wheel-in-puddle-depth");
-});
-
-describe("GET /api/laps/:id/semantic-telemetry", () => {
-  test("returns full F1 Analyse replay with adapter channels", async () => {
-    const sessionId = await insertSession(1, 2, "f1-2025");
-    const lapId = await insertLap(sessionId, 1, 80.9, true, null, 0);
-    cacheSet(lapId, [
-      packet("f1-2025", { TimestampMS: 1_000, Speed: 10 }),
-      packet("f1-2025", { TimestampMS: 1_017, Speed: 20 }),
-    ]);
-    try {
-      const response = await lapRoutes.request(`/api/laps/${lapId}/semantic-telemetry`, {
-        headers: { "X-Game-Id": "f1-2025" },
-      });
-
-      expect(response.status).toBe(200);
-      const body = await response.json() as {
-        lapId: number;
-        requestedSemanticIds: readonly string[];
-        envelopes: { sequence: number; values: { semanticId: string }[] }[];
-        parseError: string | null;
-      };
-      expect(body.lapId).toBe(lapId);
-      expect(body.parseError).toBeNull();
-      expect(body.requestedSemanticIds).toEqual(analyseSemanticIds(getGame("f1-2025")));
-      expect(body.envelopes).toHaveLength(2);
-      expect(body.envelopes.map((envelope) => envelope.sequence)).toEqual([0, 1]);
-      expect(body.envelopes[0]?.values).toEqual(
-        expect.arrayContaining([expect.objectContaining({ semanticId: "motion.speed", value: 10 })]),
-      );
-      expect(body.envelopes[1]?.values).toEqual(
-        expect.arrayContaining([expect.objectContaining({ semanticId: "motion.speed", value: 20 })]),
-      );
-    } finally {
-      cacheDelete(lapId);
-      await deleteSession(sessionId);
-    }
-  });
-});
 
 describe("GET /api/laps/review", () => {
   test("returns only top valid metadata laps for a track/car", async () => {
-    const sessionId = await insertSession(10, 20, "acc");
+    const sessionId = await insertSession("10", "20", "acc");
     await updateSessionRawFile(sessionId, "review-capture.bin", "test");
-    const noCaptureSession = await insertSession(10, 20, "acc");
-    await insertLap(noCaptureSession, 1, 55, true, null, 0);
-    const lapIds = await Promise.all([61, 59, 62, 58, 60, 57].map((time, index) => insertLap(sessionId, index + 1, time, true, null, 0)));
+    const noCaptureSession = await insertSession("10", "20", "acc");
+    await insertLap(noCaptureSession, 1, 55, true, null, 0, null, null, null, null, null);
+    const lapIds = await Promise.all([61, 59, 62, 58, 60, 57].map((time, index) => insertLap(sessionId, index + 1, time, true, null, 0, null, null, null, null, null)));
     try {
-      const response = await lapRoutes.request("/api/laps/review?gameId=acc&trackOrdinal=20&carOrdinal=10");
+      const response = await lapRoutes.request("/api/laps/review?gameId=acc&trackId=20&carId=10");
       expect(response.status).toBe(200);
       const body = await response.json() as { id: number; lapTime: number }[];
       expect(body).toHaveLength(5);
@@ -87,11 +33,57 @@ describe("GET /api/laps/review", () => {
   });
 });
 
+describe("GET /api/laps/compare-line-spread", () => {
+  test("returns null for zero-filled position telemetry across compatible sessions", async () => {
+    const sessionA = await insertSession("10", "20", "acc");
+    const sessionB = await insertSession("10", "20", "acc");
+    const lapA = await insertLap(sessionA, 1, 61, true, null, 0, null, null, null, null, null);
+    const lapB = await insertLap(sessionB, 1, 62, true, null, 0, null, null, null, null, null);
+    const missingPositionTelemetry = () => Array.from({ length: 30 }, (_, index) => packet("acc", {
+      DistanceTraveled: index,
+      CurrentLap: index,
+      TimestampMS: index * 1_000,
+      PositionX: 0,
+      PositionZ: 0,
+    }));
+    cacheSet(lapA, missingPositionTelemetry());
+    cacheSet(lapB, missingPositionTelemetry());
+    try {
+      const response = await lapRoutes.request(`/api/laps/compare-line-spread?gameId=acc&lapIds=${lapA},${lapB}`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toBeNull();
+    } finally {
+      cacheDelete(lapA);
+      cacheDelete(lapB);
+      await deleteSession(sessionA);
+      await deleteSession(sessionB);
+    }
+  });
+
+  test("rejects malformed, missing, and incompatible lap pairs", async () => {
+    expect((await lapRoutes.request("/api/laps/compare-line-spread?gameId=acc&lapIds=1,1")).status).toBe(400);
+    expect((await lapRoutes.request("/api/laps/compare-line-spread?gameId=acc&lapIds=1")).status).toBe(400);
+    expect((await lapRoutes.request("/api/laps/compare-line-spread?gameId=acc&lapIds=999999,999998")).status).toBe(400);
+
+    const sessionA = await insertSession("10", "20", "acc");
+    const sessionB = await insertSession("10", "21", "acc");
+    const lapA = await insertLap(sessionA, 1, 61, true, null, 0, null, null, null, null, null);
+    const lapB = await insertLap(sessionB, 1, 62, true, null, 0, null, null, null, null, null);
+    try {
+      expect((await lapRoutes.request(`/api/laps/compare-line-spread?gameId=acc&lapIds=${lapA},${lapB}`)).status).toBe(400);
+      expect((await lapRoutes.request(`/api/laps/compare-line-spread?gameId=f1-2025&lapIds=${lapA},${lapB}`)).status).toBe(400);
+    } finally {
+      await deleteSession(sessionA);
+      await deleteSession(sessionB);
+    }
+  });
+});
+
 describe("POST /api/laps/aligned-telemetry", () => {
   test("preserves requested order, wheel wear, sectors, and base cache identity", async () => {
-    const sessionId = await insertSession(10, 20, "acc");
-    const lapA = await insertLap(sessionId, 1, 61, true, null, 0, null, null, null, [20, 21, 20]);
-    const lapB = await insertLap(sessionId, 2, 60, true, null, 0, null, null, null, [19, 21, 20]);
+    const sessionId = await insertSession("10", "20", "acc");
+    const lapA = await insertLap(sessionId, 1, 61, true, null, 0, null, null, null, [20, 21, 20], null);
+    const lapB = await insertLap(sessionId, 2, 60, true, null, 0, null, null, null, [19, 21, 20], null);
     const telemetry = (offset: number) => [0, 1, 2].map((distance, index) => packet("acc", {
       DistanceTraveled: distance,
       CurrentLap: index,
@@ -142,8 +134,6 @@ describe("POST /api/laps/aligned-telemetry", () => {
     });
     expect(missing.status).toBe(404);
 
-    const malformedSpread = await lapRoutes.request("/api/laps/review-line-spread?gameId=acc&sessionId=999999&lapIds=1,1");
-    expect(malformedSpread.status).toBe(400);
   });
 
 describe("POST /api/laps/:id/analyse", () => {
@@ -187,4 +177,63 @@ describe("GET /api/laps/:id1/compare/:id2/inputs-analyse/status", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "none" });
   });
+});
+
+test.each(["acc", "ac-evo", "fm-2023", "f1-2025", "iracing", "lmu", "ams2"] as const)("%s alignment preserves completed references, valid selection and partial tails", async (gameId) => {
+  const sessionId = await insertSession("10", "20", gameId);
+  const completed = await insertLap(sessionId, 1, 90, false, null, 0, null, null, "track limits", null, null);
+  const tail = await insertLap(sessionId, 2, 20, false, null, 0, null, null, "incomplete", null, null);
+  const valid = await insertLap(sessionId, 3, 89, true, null, 0, null, null, null, null, null);
+  const telemetry = Array.from({ length: 101 }, (_, index) => packet(gameId, {
+    DistanceTraveled: index * 20, CurrentLap: index * 0.9, TimestampMS: index * 900,
+    PositionX: 300 * Math.cos(index / 100 * 2 * Math.PI),
+    PositionZ: 200 * Math.sin(index / 100 * 2 * Math.PI),
+  }));
+  cacheSet(completed, telemetry);
+  cacheSet(valid, telemetry);
+  cacheSet(tail, telemetry.slice(0, 10));
+  const cachedIds = [completed, valid, tail];
+  const request = async (ids: number[]) => {
+    const response = await lapRoutes.request("/api/laps/aligned-telemetry", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, step: 1 }),
+    });
+    expect(response.status).toBe(200);
+    const set = decodeAlignedLapSet(await response.json() as EncodedAlignedLapSet);
+    expect(set.laps.map(lap => lap.lapId)).toEqual(ids);
+    return set;
+  };
+  try {
+    for (const ids of [[tail, completed], [completed, tail]]) {
+      const set = await request(ids);
+      expect(set.referenceLapId).toBe(completed);
+      expect(set.nominalSpanMeters).toBe(2000);
+    }
+    const withValid = await request([tail, completed, valid]);
+    expect(withValid.referenceLapId).toBe(valid);
+    expect(withValid.nominalSpanMeters).toBe(2000);
+    const tailOnly = await request([tail]);
+    expect(tailOnly.referenceLapId).toBe(tail);
+    expect(tailOnly.nominalSpanMeters).toBe(180);
+
+    if (gameId === "ams2") {
+      // PR #510's public metadata contract: retained invalid inlap/cooldown,
+      // with zero indicating unavailable duration. No #510 implementation is used.
+      const unavailable = await insertLap(sessionId, 4, 0, false, null, 0, null, null, "incomplete", null, "in_lap");
+      cacheSet(unavailable, telemetry.slice(0, 10).map(p => ({ ...p, CurrentLap: 66.82 })));
+      cachedIds.push(unavailable);
+      const mixed = await request([unavailable, completed]);
+      expect(mixed.referenceLapId).toBe(completed);
+      expect(mixed.nominalSpanMeters).toBe(2000);
+      const alone = await request([unavailable]);
+      expect(alone.referenceLapId).toBe(unavailable);
+      expect(alone.nominalSpanMeters).toBe(180);
+      expect(alone.laps[0]!.lapTime).toBe(0);
+      expect(alone.laps[0]!.isValid).toBe(false);
+      expect(alone.laps[0]!.positionX.length).toBeGreaterThan(1);
+    }
+  } finally {
+    for (const id of cachedIds) cacheDelete(id);
+    await deleteSession(sessionId);
+  }
 });

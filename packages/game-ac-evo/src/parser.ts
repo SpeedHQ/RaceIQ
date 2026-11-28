@@ -25,34 +25,107 @@ import {
   ACEVO_STATUS,
   ACEVO_FLAG_NAMES,
   ACEVO_CAR_LOCATION,
-  ACEVO_SESSION_TYPE_NAMES,
   ACEVO_STARTING_GRIP_NAMES,
 } from "@raceiq/capture-formats/ac-evo/structs";
-import { readCString } from "./utils";
-import { getAcEvoParserCarByDisplayName, getAcEvoParserTrackByName } from "@raceiq/game-ac-evo-metadata/parser-data-resolver";
+import { readCString, resolveAcEvoSessionType } from "./utils";
+import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
 
 export interface AcEvoParserCache {
-  carOrdinal: number;
-  trackOrdinal: number;
+  carId: string;
+  trackId: string;
   lastCarModel: string;
   lastTrack: string;
+  lastTrackConfiguration: string;
   playerSlotState: PlayerSlotState;
   distanceState: AcEvoDistanceState;
 }
 
 export function createAcEvoParserCache(): AcEvoParserCache {
   return {
-    // -1 = not yet identified. Ordinal 0 is a real car (Ferrari SF90 Stradale)
-    // and a real track (Monza GP), so an empty/unknown name must NOT default
-    // to 0 — that is exactly the production bug where sessions imported as
-    // "Monza" / "Ferrari SF90 Stradale".
-    carOrdinal: -1,
-    trackOrdinal: -1,
+    carId: "",
+    trackId: "",
     lastCarModel: "",
     lastTrack: "",
+    lastTrackConfiguration: "",
     playerSlotState: createPlayerSlotState(),
     distanceState: createAcEvoDistanceState(),
+  };
+}
+export type AcEvoParserCheckpointBytes = Uint8Array;
+
+interface AcEvoParserCheckpointV1 {
+  format: "raceiq:ac-evo-parser";
+  version: 1;
+  cache: {
+    carId: string;
+    trackId: string;
+    lastCarModel: string;
+    lastTrack: string;
+    lastTrackConfiguration: string;
+    playerSlotState: { slot: number; scores: number[]; scoredFrames: number; previousCoordinates: number[] };
+    distanceState: AcEvoDistanceState;
+  };
+}
+
+export function captureAcEvoParserCheckpoint(cache: AcEvoParserCache): Uint8Array {
+  const checkpoint: AcEvoParserCheckpointV1 = {
+    format: "raceiq:ac-evo-parser",
+    version: 1,
+    cache: {
+      carId: cache.carId,
+      trackId: cache.trackId,
+      lastCarModel: cache.lastCarModel,
+      lastTrack: cache.lastTrack,
+      lastTrackConfiguration: cache.lastTrackConfiguration,
+      playerSlotState: {
+        slot: cache.playerSlotState.slot,
+        scores: Array.from(cache.playerSlotState.scores),
+        scoredFrames: cache.playerSlotState.scoredFrames,
+        previousCoordinates: Array.from(cache.playerSlotState.previousCoordinates),
+      },
+      distanceState: { ...cache.distanceState },
+    },
+  };
+  return Buffer.from(JSON.stringify(checkpoint), "utf8");
+}
+
+export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCache {
+  let checkpoint: AcEvoParserCheckpointV1;
+  try {
+    checkpoint = JSON.parse(new TextDecoder().decode(bytes)) as AcEvoParserCheckpointV1;
+  } catch {
+    throw new Error("Invalid or unsupported AC Evo parser checkpoint");
+  }
+  const cache = checkpoint?.cache;
+  const player = cache?.playerSlotState;
+  const distance = cache?.distanceState;
+  const distanceFields: (keyof AcEvoDistanceState)[] = [
+    "previousPacketId", "previousSpeedMps", "previousCurrentKm", "anchorM", "integralUnit",
+    "calibrationIntegralUnit", "calibrationTrueM", "secondsPerPhysicsStep", "outputM",
+  ];
+  if (checkpoint?.format !== "raceiq:ac-evo-parser" || checkpoint.version !== 1 ||
+      !cache || !["carId", "trackId", "lastCarModel", "lastTrack", "lastTrackConfiguration"].every(
+        (key) => typeof cache[key as keyof typeof cache] === "string") ||
+      !player || !Number.isInteger(player.slot) || player.slot < -1 || player.slot >= 60 ||
+      !Number.isInteger(player.scoredFrames) || player.scoredFrames < 0 ||
+      !Array.isArray(player.scores) || player.scores.length !== 60 ||
+      !Array.isArray(player.previousCoordinates) || player.previousCoordinates.length !== 180 ||
+      !player.scores.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
+      !player.previousCoordinates.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
+      !distance || typeof distance !== "object" || Array.isArray(distance) ||
+      !distanceFields.every((key) => Number.isFinite(distance[key]))) {
+    throw new Error("Invalid or unsupported AC Evo parser checkpoint");
+  }
+  return {
+    ...cache,
+    playerSlotState: {
+      slot: player.slot,
+      scores: Float32Array.from(player.scores),
+      scoredFrames: player.scoredFrames,
+      previousCoordinates: Float32Array.from(player.previousCoordinates),
+    },
+    distanceState: { ...distance },
   };
 }
 export function parseAcEvoBuffers(
@@ -76,32 +149,16 @@ export function parseAcEvoBuffers(
   const trackStr = readCString(staticBuf, STATIC_EVO.track.offset, STATIC_EVO.track.size);
   const trackCfgStr = readCString(staticBuf, STATIC_EVO.track_configuration.offset, STATIC_EVO.track_configuration.size);
 
-  if (carModelStr && carModelStr !== cache.lastCarModel) {
+  if (carModelStr !== cache.lastCarModel) {
     cache.lastCarModel = carModelStr;
-    const car = getAcEvoParserCarByDisplayName(carModelStr);
-    if (car) {
-      cache.carOrdinal = car.id;
-      console.log(`[AC Evo Parser] Resolved car: "${carModelStr}" → ordinal ${car.id}`);
-    } else {
-      cache.carOrdinal = -1;
-      console.warn(`[AC Evo Parser] Unknown car "${carModelStr}" — add it to shared/games/ac-evo/cars.csv`);
-    }
+    cache.carId = acEvoCarId(carModelStr);
+  }
+  if (trackStr !== cache.lastTrack || trackCfgStr !== cache.lastTrackConfiguration) {
+    cache.lastTrack = trackStr;
+    cache.lastTrackConfiguration = trackCfgStr;
+    cache.trackId = trackStr.trim() ? acEvoTrackId(trackStr, trackCfgStr) : "";
   }
 
-  // Include the layout in the cache key: switching GP → Indy at the same
-  // circuit changes only track_configuration, not track.
-  const trackKey = `${trackStr}|${trackCfgStr}`;
-  if (trackStr && trackKey !== cache.lastTrack) {
-    cache.lastTrack = trackKey;
-    const track = getAcEvoParserTrackByName(trackStr, trackCfgStr);
-    if (track) {
-      cache.trackOrdinal = track.id;
-      console.log(`[AC Evo Parser] Resolved track: "${trackStr}" (config "${trackCfgStr}") → ordinal ${track.id} (${track.name} - ${track.variant})`);
-    } else {
-      cache.trackOrdinal = -1;
-      console.warn(`[AC Evo Parser] Unknown track name: "${trackStr}" (config "${trackCfgStr}")`);
-    }
-  }
 
   // --- Physics ---
   const gas = physicsBuf.readFloatLE(PHYSICS.gas.offset);
@@ -297,6 +354,7 @@ export function parseAcEvoBuffers(
 
   // --- AC Evo extended telemetry (previously-ignored shm fields) ---
   const sessionRaw = staticBuf.readInt32LE(STATIC_EVO.session.offset);
+  const sessionName = readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
   const startingGripRaw = staticBuf.readInt32LE(STATIC_EVO.starting_grip.offset);
   const sessBase = GRAPHICS_EVO.session_state_base.offset;
   const timBase = GRAPHICS_EVO.timing_state_base.offset;
@@ -306,8 +364,8 @@ export function parseAcEvoBuffers(
     graphicsPacketId: graphicsBuf.readInt32LE(GRAPHICS_EVO.packetId.offset),
     acEvoVersion: readCString(staticBuf, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size),
 
-    sessionType: ACEVO_SESSION_TYPE_NAMES[sessionRaw] ?? "unknown",
-    sessionName: readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size),
+    sessionType: resolveAcEvoSessionType(sessionRaw, sessionName),
+    sessionName,
     startingGrip: ACEVO_STARTING_GRIP_NAMES[startingGripRaw] ?? "unknown",
     isStaticWeather: staticBuf.readUInt8(STATIC_EVO.is_static_weather.offset) !== 0,
     isTimedRace: staticBuf.readUInt8(STATIC_EVO.is_timed_race.offset) !== 0,
@@ -472,10 +530,13 @@ export function parseAcEvoBuffers(
 
   const packet: TelemetryPacket = {
     gameId: "ac-evo" as GameId,
+    carId: cache.carId,
+    trackId: cache.trackId,
+    acEvoIdentity: { carName: carModelStr, trackName: trackStr, trackConfiguration: trackCfgStr },
+    carModelName: carModelStr || undefined,
     acc,
     IsRaceOn: isRaceOn,
     TimestampMS: timestampMs,
-
     EngineMaxRpm: currentMaxRpm || 0,
     EngineIdleRpm: 0,
     CurrentEngineRpm: rpms,
@@ -490,7 +551,7 @@ export function parseAcEvoBuffers(
     AngularVelocityY: angVelY,
     AngularVelocityZ: angVelZ,
 
-    Yaw: heading,
+    Yaw: -heading,
     Pitch: pitch,
     Roll: roll,
 
@@ -602,25 +663,16 @@ export function parseAcEvoBuffers(
     BrakeTempFrontRight: brTempFR,
     BrakeTempRearLeft: brTempRL,
     BrakeTempRearRight: brTempRR,
-
-    CarOrdinal: cache.carOrdinal,
-    // Surface the raw model string for unknown cars so the session layer can
-    // register them in discovered_cars (task #1) instead of "Unknown Car".
-    ...(cache.carOrdinal < 0 && cache.lastCarModel
-      ? { carModelName: cache.lastCarModel }
-      : {}),
     CarClass: 0,
     CarPerformanceIndex: 0,
     DrivetrainType: 1,
     NumCylinders: 0,
-
     PositionX: carX,
     PositionY: carY,
     PositionZ: carZ,
-    Speed: speed,
+    Speed: speedKmh / 3.6,
     Power: 0,
     Torque: 0,
-    TrackOrdinal: cache.trackOrdinal,
 
     WeatherType: 0,
     TrackTemp: startingGround,

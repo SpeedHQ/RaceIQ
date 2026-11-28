@@ -1,9 +1,11 @@
 import { Cloud, CloudLightning, CloudRain, CloudSun, Sun } from "lucide-react";
 import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { severityColor, severityRangeColor } from "@/lib/colors";
+import { severityColor } from "@raceiq/scene-3d/colors";
+import { CarDamageDiagram, damageColor } from "./CarDamageDiagram";
 import { m } from "@/paraglide/messages";
 import type { LiveTelemetryView } from "../../lib/live-telemetry-view";
+import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { useCarName } from "../../hooks/catalog-queries";
 import { useTrackName } from "../../hooks/track-queries";
 import { useTelemetryStore } from "../../stores/telemetry";
@@ -41,6 +43,11 @@ function formatGap(gap: number): string {
   return gap > 0 ? `+${gap.toFixed(1)}` : `-${Math.abs(gap).toFixed(1)}`;
 }
 
+function freshSemantic(view: LiveTelemetryView, id: string): unknown {
+  const status = view.statusBySemanticId[id];
+  return status?.resolution === "ok" && status.freshness === "fresh" ? view.valuesBySemanticId[id] : undefined;
+}
+
 // ── Main Dashboard ───────────────────────────────────────────────────────────
 
 export function F1LiveDashboard() {
@@ -48,8 +55,8 @@ export function F1LiveDashboard() {
   const sectors = useTelemetryStore((s) => s.sectors);
   const pit = useTelemetryStore((s) => s.pit);
   const sessionLaps = useTelemetryStore((s) => s.sessionLaps);
-  const { data: trackName } = useTrackName(view?.identity.trackOrdinal);
-  const { data: carName } = useCarName(view?.identity.carOrdinal);
+  const { data: trackName } = useTrackName(view?.identity.trackId);
+  const { data: carName } = useCarName(view?.identity.carId);
 
   if (!view) {
     return (
@@ -79,7 +86,13 @@ export function F1LiveDashboard() {
             <WeatherWidget weather={view.weather} />
           </div>
           <div>
-            <ErsSection ers={view.ers} aero={view.aero} />
+            <F1LiveErsSection
+              ers={view.ers}
+              aero={view.aero}
+              electronics={view.electronics}
+              wireFormat={Number(freshSemantic(view, "identity.telemetry-wire-format"))}
+              regulations={freshSemantic(view, "identity.f1-regulations-2026")}
+            />
           </div>
         </div>
         {/* Damage | Tyres */}
@@ -165,7 +178,6 @@ function CarDamageSection({ damage }: { damage: LiveTelemetryView["damage"] }) {
   ];
   const availablePartCount = parts.filter((part) => part.value !== undefined).length;
   const hasDamage = parts.some((part) => part.value !== undefined && part.value > 0);
-  const damageColor = (value: number | undefined) => (value === undefined ? "var(--status-unavailable)" : severityRangeColor(value, [1, 30, 60]));
 
   return (
     <div className="border-b border-app-border">
@@ -174,27 +186,7 @@ function CarDamageSection({ damage }: { damage: LiveTelemetryView["damage"] }) {
         {availablePartCount > 0 && !hasDamage && <span className="text-xs text-status-success">{m.f1live_damage_all_clear()}</span>}
       </div>
       <div className="p-3 flex items-center gap-4">
-        <svg viewBox="0 0 100 200" className="w-16 h-32 flex-shrink-0">
-          <path
-            d="M40,30 L35,15 L40,5 L60,5 L65,15 L60,30 L62,50 L65,70 L65,140 L62,160 L60,175 L58,190 L42,190 L40,175 L38,160 L35,140 L35,70 L38,50 Z"
-            fill="var(--app-surface-alt)"
-            stroke="var(--app-border)"
-            strokeWidth="1.5"
-          />
-          <rect x="15" y="8" width="22" height="6" rx="1" fill={damageColor(damage.frontLeftWingPct)} opacity="0.8" />
-          <rect x="63" y="8" width="22" height="6" rx="1" fill={damageColor(damage.frontRightWingPct)} opacity="0.8" />
-          <rect x="30" y="185" width="40" height="6" rx="1" fill={damageColor(damage.rearWingPct)} opacity="0.8" />
-          <rect x="36" y="80" width="28" height="50" rx="2" fill={damageColor(damage.floorPct)} opacity="0.3" />
-          <rect x="35" y="175" width="30" height="5" rx="1" fill={damageColor(damage.diffuserPct)} opacity="0.6" />
-          <rect x="28" y="70" width="6" height="30" rx="2" fill={damageColor(damage.sidepodPct)} opacity="0.7" />
-          <rect x="66" y="70" width="6" height="30" rx="2" fill={damageColor(damage.sidepodPct)} opacity="0.7" />
-          <rect x="20" y="20" width="12" height="24" rx="3" fill="var(--app-surface)" stroke="var(--app-border)" strokeWidth="1" />
-          <rect x="68" y="20" width="12" height="24" rx="3" fill="var(--app-surface)" stroke="var(--app-border)" strokeWidth="1" />
-          <rect x="18" y="140" width="14" height="28" rx="3" fill="var(--app-surface)" stroke="var(--app-border)" strokeWidth="1" />
-          <rect x="68" y="140" width="14" height="28" rx="3" fill="var(--app-surface)" stroke="var(--app-border)" strokeWidth="1" />
-          <ellipse cx="50" cy="65" rx="8" ry="12" fill="var(--app-bg)" stroke="var(--app-border)" strokeWidth="1" />
-          <path d="M44,58 Q50,50 56,58" fill="none" stroke="var(--app-text-dim)" strokeWidth="2" />
-        </svg>
+        <CarDamageDiagram damage={damage} />
         <div className="flex-1 grid grid-cols-2 gap-x-3 gap-y-1.5">
           {parts.map((part) => (
             <div key={part.label} className="flex items-center justify-between">
@@ -214,11 +206,15 @@ function CarDamageSection({ damage }: { damage: LiveTelemetryView["damage"] }) {
 
 // ── ERS Section ──────────────────────────────────────────────────────────────
 
-function ErsSection({ ers, aero }: { ers: LiveTelemetryView["ers"]; aero: LiveTelemetryView["aero"] }) {
-  const chargePct = ers.storeJ === undefined ? undefined : Math.min(100, (ers.storeJ / ERS_MAX_ENERGY) * 100);
-  const mode = ers.deployMode === undefined ? undefined : DEPLOY_MODES[ers.deployMode];
-  const deployedPct = ers.deployedThisLapJ === undefined ? undefined : Math.min(100, (ers.deployedThisLapJ / ERS_MAX_ENERGY) * 100);
-  const harvestedPct = ers.harvestedThisLapJ === undefined ? undefined : Math.min(100, (ers.harvestedThisLapJ / ERS_MAX_ENERGY) * 100);
+export function F1LiveErsSection({ ers, aero, electronics = {}, wireFormat, regulations }: { ers: LiveTelemetryView["ers"]; aero: LiveTelemetryView["aero"]; electronics?: NonNullable<LiveTelemetryView["electronics"]>; wireFormat?: number; regulations?: unknown }) {
+  const format2026 = wireFormat === 2026;
+  const regulations2026 = regulations === true || regulations === 1;
+  const chargePct = format2026 || ers.storeJ === undefined ? undefined : Math.min(100, (ers.storeJ / ERS_MAX_ENERGY) * 100);
+  const modeName = getF1ErsDeployModeName(ers.deployMode, wireFormat);
+  const mode = modeName === undefined ? undefined : DEPLOY_MODES[modeName === "none" ? 0 : modeName === "medium" ? 1 : modeName === "hotlap" ? 2 : 3];
+  const deployedPct = format2026 || ers.deployedThisLapJ === undefined ? undefined : Math.min(100, (ers.deployedThisLapJ / ERS_MAX_ENERGY) * 100);
+  const harvestedPct = format2026 || ers.harvestedThisLapJ === undefined ? undefined : Math.min(100, (ers.harvestedThisLapJ / ERS_MAX_ENERGY) * 100);
+  const energy = (value: number | undefined) => value === undefined || !Number.isFinite(value) ? "—" : `${(value / 1000).toFixed(0)} kJ`;
   const chargeColor = chargePct === undefined ? "var(--status-unavailable)" : severityColor(chargePct < 20 ? 3 : chargePct < 50 ? 1 : 0);
 
   return (
@@ -227,32 +223,58 @@ function ErsSection({ ers, aero }: { ers: LiveTelemetryView["ers"]; aero: LiveTe
         <h2 className="text-app-caption font-semibold text-app-text-muted uppercase tracking-wider">{m.f1live_section_electronics()}</h2>
       </div>
       <div className="p-3 space-y-2">
-        <DrsIndicator aero={aero} />
+        {(!format2026 || regulations === false || regulations === 0) && <DrsIndicator aero={aero} />}
+        {format2026 && regulations2026 && <div className="space-y-1 border-b border-app-border pb-2 text-app-caption">
+          <div className="font-semibold text-app-text-muted">{m.f1live_active_aero()}</div>
+          <TelemetryStatusRow label={m.analyse_mode()} value={aero.activeAeroMode === 0 ? m.label_corner() : aero.activeAeroMode === 1 ? m.analyse_straight() : "—"} />
+          <TelemetryStatusRow label={m.analyse_available()} value={availabilityLabel(aero.activeAeroAvailable)} />
+          <TelemetryStatusRow label={m.recap_distance()} value={distanceLabel(aero.activeAeroActivationDistanceM)} />
+          <div className="font-semibold text-app-text-muted pt-1">{m.f1live_ers_overtake()}</div>
+          <TelemetryStatusRow label={m.analyse_available()} value={availabilityLabel(electronics.overtakeAvailable)} />
+          <TelemetryStatusRow label={m.lmu_state_active()} value={enabledLabel(electronics.overtakeActive)} />
+          <TelemetryStatusRow label={m.recap_distance()} value={distanceLabel(electronics.overtakeActivationDistanceM)} />
+        </div>}
         <div className="flex items-center justify-between gap-2 mt-1">
           <span className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.f1live_ers_label()}</span>
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-bold px-2 py-0.5 rounded bg-app-surface-alt tabular-nums" style={{ color: chargeColor }}>
-              {chargePct === undefined ? "—" : `${chargePct.toFixed(0)}%`}
+              {format2026 ? energy(ers.storeJ) : chargePct === undefined ? "—" : `${chargePct.toFixed(0)}%`}
             </span>
             <span className="text-sm font-bold px-2 py-0.5 rounded bg-app-surface-alt" style={{ color: mode?.color ?? "var(--status-unavailable)" }}>
-              {mode?.label ?? "—"}
+              {format2026 && ers.deployMode === 3 ? m.live_boost() : mode?.label ?? "—"}
             </span>
           </div>
         </div>
-        {chargePct === undefined ? (
+        {!format2026 && (chargePct === undefined ? (
           <div className="h-2 rounded-full border border-dashed border-app-border" />
         ) : (
           <div className="h-2 rounded-full overflow-hidden">
             <div className="h-full rounded-full transition-all" style={{ backgroundColor: chargeColor, width: `${chargePct}%` }} />
           </div>
-        )}
+        ))}
         <div className="flex justify-between text-app-caption text-app-text-muted font-mono tabular-nums">
-          <span>↓ {deployedPct === undefined ? "—" : `${deployedPct.toFixed(0)}%`}</span>
-          <span>↑ {harvestedPct === undefined ? "—" : `${harvestedPct.toFixed(0)}%`}</span>
+          <span>↓ {format2026 ? energy(ers.deployedThisLapJ) : deployedPct === undefined ? "—" : `${deployedPct.toFixed(0)}%`}</span>
+          <span>↑ {format2026 ? energy(ers.harvestedThisLapJ) : harvestedPct === undefined ? "—" : `${harvestedPct.toFixed(0)}%`}</span>
         </div>
       </div>
     </div>
   );
+}
+
+function availabilityLabel(value: boolean | undefined): string {
+  return value === undefined ? "—" : value ? m.analyse_available() : m.analyse_unavailable_short();
+}
+
+function enabledLabel(value: boolean | undefined): string {
+  return value === undefined ? "—" : value ? m.common_enabled() : m.common_disabled();
+}
+
+function distanceLabel(value: number | undefined): string {
+  return value === undefined || value <= 0 ? "—" : `${value} m`;
+}
+
+function TelemetryStatusRow({ label, value }: { label: string; value: string }) {
+  return <div className="flex justify-between gap-2"><span className="text-app-text-muted">{label}</span><span className="tabular-nums text-app-text">{value}</span></div>;
 }
 
 // ── Weather Section ──────────────────────────────────────────────────────────

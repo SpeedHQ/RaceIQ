@@ -3,16 +3,16 @@ import { createHash } from "node:crypto";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { toClientAiError, type ClientAiError } from "@raceiq/backend-core/ai/provider-error";
-import { configureAiProviderEnvironment } from "@raceiq/backend-core/ai/openai-compatible-provider";
+import { toClientAiError, type ClientAiError } from "@raceiq/assistant/ai/provider-error";
+import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { driverProfilerAgent } from "../ai/agents";
 import { buildDriverProfilerPrompt } from "./prompt";
 import {
   getDriverProfileSummaryJsonSchema,
   parseDriverProfileSummary,
   type DriverProfileSummary,
-} from "@raceiq/backend-core/ai/schemas";
-import { buildGoogleProviderOptions } from "@raceiq/backend-core/ai/google-provider-options";
+} from "@raceiq/shared/integrations/ai/driver-profile-summary";
+import { buildGoogleProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
 import type { DriverFingerprint } from "./fingerprint";
 import { loadDriverProfile } from "./load";
 import {
@@ -28,8 +28,13 @@ import {
 } from "@raceiq/backend-core/db/driver-profile-queries";
 import { getLapMetaForProfileScope } from "@raceiq/backend-core/db/lap-read-queries";
 import type { AnalysisUsage } from "@raceiq/backend-core/db/analysis-queries";
+import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
+import type { AiProvider, ResolvedAi } from "@raceiq/assistant/ai/ai-types";
+import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
+import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { consumeMastraGeneration } from "@raceiq/assistant/ai/stream-mastra-generation";
 
-export type DriverProfileScope = Pick<DriverProfileScopeKey, "gameId">;
+export type DriverProfileScope = Pick<DriverProfileScopeKey, "gameId" | "carId" | "trackId">;
 export type DriverProfileState = DriverProfileRunStatus | "disabled" | "not-configured";
 
 export interface DriverProfileRunResult {
@@ -59,7 +64,7 @@ export function driverProfilePoolKey(lapIds: readonly number[]): string {
 }
 
 function scopeKey(scope: DriverProfileScope): string {
-  return `${scope.gameId}|*|*`;
+  return JSON.stringify([scope.gameId, scope.carId ?? null, scope.trackId ?? null]);
 }
 const pendingLaps = new Map<string, { count: number; poolKey: string }>();
 const activeRuns = new Map<string, Promise<DriverProfileRunResult>>();
@@ -117,7 +122,7 @@ async function failDriverProfileRun(
 }
 
 async function providerConfiguration(): Promise<
-  | { ok: true; provider: "gemini" | "openai" | "openai-compatible"; model: string; thinkingBudget: number | null }
+  | { ok: true; provider: AiProvider; model: string; thinkingBudget: number | null }
   | { ok: false; reason: string }
 > {
   const settings = loadSettings();
@@ -125,14 +130,9 @@ async function providerConfiguration(): Promise<
   if (!provider) return { ok: false, reason: "No driver-profile AI provider is configured." };
   await configureAiProviderEnvironment(provider, settings.localEndpoint || "http://localhost:1234/v1");
 
-  return {
-    ok: true,
-    provider,
-    model:
-      settings.driverProfileModel ||
-      (provider === "openai" ? "gpt-4o-mini" : provider === "openai-compatible" ? "local-model" : "gemini-flash-latest"),
-    thinkingBudget: settings.driverProfileThinkingBudget,
-  };
+  const model = settings.driverProfileModel || defaultModelFor(provider);
+  if (!model) return { ok: false, reason: "Choose an available ChatGPT model in Settings → Driver Profile." };
+  return { ok: true, provider, model, thinkingBudget: settings.driverProfileThinkingBudget };
 }
 export async function getDriverProfileConfiguration(): Promise<{
   enabled: boolean;
@@ -152,6 +152,14 @@ async function runDriverProfileInternal(
 ): Promise<DriverProfileRunResult> {
   const config = await providerConfiguration();
   if (!config.ok) return { status: "not-configured", run: null, error: config.reason };
+  let subscription: ResolvedAi | undefined;
+  if (config.provider === "chatgpt-subscription") {
+    try {
+      subscription = await resolveAi("driverProfile", loadSettings(), options.trigger === "background" ? "background-driver-profile" : undefined);
+    } catch (error) {
+      return { status: "not-configured", run: null, error: toClientAiError(error).message };
+    }
+  }
 
   const candidates = await getLapMetaForProfileScope(scope.gameId);
   const poolKey = driverProfilePoolKey(candidates.map((lap) => lap.id));
@@ -189,7 +197,13 @@ async function runDriverProfileInternal(
       fingerprint,
       language: loadSettings().language,
     });
-    const result = await driverProfilerAgent.generate(prompt, {
+    const result = subscription
+      ? await consumeMastraGeneration(driverProfilerAgent.stream(prompt, {
+        requestContext: createModelContext(subscription),
+        modelSettings: { maxRetries: 0 },
+        structuredOutput: { schema: getDriverProfileSummaryJsonSchema(), jsonPromptInjection: false },
+      }), true).then(({ object, usage }) => ({ text: JSON.stringify(object), usage }))
+      : await driverProfilerAgent.generate(prompt, {
       modelSettings: { maxOutputTokens: loadSettings().driverProfileMaxOutputTokens, temperature: 0 },
       providerOptions: {
         openai: {

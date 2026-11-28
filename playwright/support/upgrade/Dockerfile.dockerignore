@@ -1,0 +1,15 @@
+**
+!playwright/
+!playwright/upgrade-smoke.config.ts
+!playwright/support/
+!playwright/support/upgrade/
+!playwright/support/upgrade/Dockerfile
+!playwright/support/upgrade/source-release.ts
+!playwright/tests/
+!playwright/tests/upgrade/
+!playwright/tests/upgrade/source-release.spec.ts
+!apps/
+!apps/backend/
+!apps/backend/scripts/
+!apps/backend/scripts/data/
+!apps/backend/scripts/data/split-seed-recordings.ts

@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-import { writeSetupFile } from "@raceiq/backend-core/ai/tune-writer";
+import { writeSetupFile } from "@raceiq/assistant/ai/tune-writer";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { patchCarSetup } from "@raceiq/game-ac-evo/carsetup-writer";
@@ -156,15 +156,15 @@ function writeBinarySetupFile(
 
   const cleanStem = sanitizeSetupStem(stem);
   let dest = resolve(dir, `${cleanStem}.carsetup`);
-  if (!overwrite) {
-    let n = 2;
-    while (existsSync(dest)) {
+  const options = { flag: overwrite ? "w" : "wx" };
+  for (let n = 2; ; n++) {
+    try {
+      writeFileSync(dest, data, options);
+      return { path: dest, fileName: dest.split(/[\\/]/).pop() ?? "" };
+    } catch (error) {
+      if (overwrite || (error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       dest = resolve(dir, `${cleanStem}-${n}.carsetup`);
-      n++;
     }
   }
-
-  writeFileSync(dest, data);
-  return { path: dest, fileName: dest.split(/[\\/]/).pop() ?? "" };
 }
 

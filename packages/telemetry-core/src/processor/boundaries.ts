@@ -3,11 +3,9 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 const SESSION_TIMEOUT_MS = 5 * 60_000;
 
 export interface SessionSnapshot {
-  carOrdinal: number;
-  trackOrdinal: number;
+  carId: number | string;
+  trackId: number | string;
   sessionUID?: string;
-  carId?: string;
-  trackId?: string;
 }
 
 export type SessionBoundaryReason =
@@ -31,19 +29,16 @@ export function detectSessionBoundary(
   if (packet.sessionUID && session.sessionUID && packet.sessionUID !== session.sessionUID) {
     return "session-uid-changed";
   }
-  if (currentLapNumber > 1 && packet.LapNumber === 1 && packet.LapNumber < currentLapNumber) {
+  // A flashback can return to lap 1 without changing the F1 session.
+  const sameF1Session = packet.gameId === "f1-2025" && !!session.sessionUID && session.sessionUID !== "0" && packet.sessionUID === session.sessionUID;
+  if (!sameF1Session && currentLapNumber > 1 && packet.LapNumber === 1 && packet.LapNumber < currentLapNumber) {
     return "lap-number-reset";
   }
   if (!session.sessionUID && lastBufferedDistance !== null && lastBufferedDistance > 1000 && packet.DistanceTraveled < 500) {
     return "distance-reset";
   }
-  if (packet.gameId === "lmu" && packet.lmu) {
-    if (packet.lmu.carId !== session.carId) return "car-changed";
-    if (packet.lmu.trackId !== session.trackId) return "track-changed";
-  } else {
-    if (packet.CarOrdinal !== session.carOrdinal) return "car-changed";
-    if (packet.TrackOrdinal && packet.TrackOrdinal !== session.trackOrdinal) return "track-changed";
-  }
+  if (packet.carId !== session.carId) return "car-changed";
+  if (packet.trackId !== session.trackId) return "track-changed";
   if (!session.sessionUID && lastPacketTime > 0 && now - lastPacketTime > SESSION_TIMEOUT_MS) {
     return "silence-timeout";
   }
@@ -64,6 +59,7 @@ export function detectLapBoundary(currentLapNumber: number, packet: TelemetryPac
 }
 
 export type LapResetResult =
+  | { action: "reset-untimed-lap" }
   | { action: "none" }
   | { action: "complete-final-lap" }
   | { action: "reset-restart" };

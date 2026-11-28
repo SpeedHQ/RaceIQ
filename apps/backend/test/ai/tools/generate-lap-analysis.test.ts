@@ -6,6 +6,8 @@ import {
   generateLapAnalysis,
   type GenerateLapAnalysisDeps,
 } from "../../../src/ai/generate-lap-analysis";
+import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
+import { OpenAiProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { diagnosticsRoutes } from "../../../src/routes/system/diagnostics-routes";
 
 const validAnalysis = JSON.stringify({
@@ -21,7 +23,7 @@ const lap = {
   id: 7,
   lapTime: 91.2,
   gameId: "fm-2023" as const,
-  trackOrdinal: 1,
+  trackId: "1",
   telemetry: [{ DistanceTraveled: 0 }, { DistanceTraveled: 100 }],
 };
 
@@ -52,8 +54,7 @@ function makeDeps(
     generateCalls,
     saves,
     getLapById: async () => lap as never,
-    getCorners: async () => [],
-    detectCorners: () => [],
+    resolveLapCorners: async () => [],
     getOrComputeLapInsights: async () => [],
     getAnalysis: async () => cached,
     saveAnalysis: async (_lapId, analysis) => {
@@ -116,11 +117,75 @@ describe("generateLapAnalysis", () => {
     const deps = makeDeps({ cached: validAnalysis });
     const result = await generateLapAnalysis(7, {}, deps);
 
-    expect(result.cached).toBe(true);
-    expect(result.analysis).toBe(validAnalysis);
-    expect(deps.generateCalls).toBe(0);
+    const output = JSON.parse(result.analysis!);
+    expect(output.setup).toEqual([]);
+    expect(output.setupProvenance).toMatchObject({ gameId: "fm-2023", lapId: 7, setupVersion: null });
   });
 
+  test("later-lap corner highlights use lap-relative fractions", async () => {
+    const deps = makeDeps({ cached: validAnalysis });
+    deps.getLapById = async () => ({
+      ...lap,
+      telemetry: [{ DistanceTraveled: 3520 }, { DistanceTraveled: 4520 }],
+    }) as never;
+    deps.resolveLapCorners = async () => [{
+      index: 1, label: "T1", distanceStart: 200, distanceEnd: 300,
+    }];
+    const result = await generateLapAnalysis(7, { cacheOnly: true }, deps);
+    expect(result.cornerFracs).toEqual([{ label: "T1", startFrac: 0.2, endFrac: 0.3 }]);
+  });
+
+  test("drops unsupported cached setup recommendations before returning them", async () => {
+    const cached = JSON.stringify({
+      verdict: "Clean lap", pace: [], handling: [], corners: [], technique: [],
+      setup: [{ component: "Front Anti-Roll Bar", symptom: "x", fix: "x", current: "3", target: "4", direction: "increase" }],
+    });
+    const result = await generateLapAnalysis(7, {}, makeDeps({ cached }));
+    expect(result.cached).toBe(true);
+    expect(JSON.parse(result.analysis!).setup).toEqual([]);
+  });
+
+  test("does not cache unsupported generated setup recommendations", async () => {
+    const generated = JSON.stringify({
+      verdict: "Clean lap", pace: [], handling: [], corners: [], technique: [],
+      setup: [{ component: "Front Anti-Roll Bar", symptom: "x", fix: "x", current: "3", target: "4", direction: "increase" }],
+    });
+    const deps = makeDeps({ generated });
+    const result = await generateLapAnalysis(7, { regenerate: true }, deps);
+    expect(result.analysis && JSON.parse(result.analysis).setup).toEqual([]);
+    expect(JSON.parse(deps.saves[0]!).setup).toEqual([]);
+  });
+
+
+  test("validates linked AC-EVO tune recommendations against that lap's setup snapshot", async () => {
+    const deps = makeDeps({
+      generated: JSON.stringify({
+        verdict: "Clean lap", pace: [], handling: [], corners: [], technique: [],
+        setup: [{
+          component: "Front Anti-Roll Bar", symptom: "balance", fix: "Increase one click",
+          current: "3 clicks", target: "3 clicks", direction: "increase",
+        }],
+      }),
+    });
+    deps.getLapById = async () => ({
+      ...lap, gameId: "ac-evo", carId: "42", trackId: "7", tuneId: 9,
+    } as never);
+    deps.getDbTune = async () => ({
+      id: 9, gameId: "ac-evo", carId: "42", trackId: "7", settings: JSON.stringify({ frontARB: 2 }),
+      strengths: null, weaknesses: null, bestTracks: null, strategies: null,
+    }) as never;
+    deps.getGame = (() => ({
+      getCarName: () => "audi_r8_lms_gt3_evo_2",
+      getTrackName: () => "Test track",
+    })) as never;
+
+    const result = await generateLapAnalysis(7, { regenerate: true }, deps);
+    const analysis = JSON.parse(result.analysis!);
+    expect(analysis.setup).toEqual([expect.objectContaining({ current: "2 clicks", target: "3 clicks" })]);
+    expect(analysis.setupProvenance).toMatchObject({
+      gameId: "ac-evo", carModel: "audi_r8_lms_gt3_evo_2", trackName: "Test track", lapId: 7,
+    });
+  });
   test("returns missing lap error", async () => {
     const deps = makeDeps();
     deps.getLapById = async () => null;
@@ -185,8 +250,76 @@ describe("generateLapAnalysis", () => {
 
     expect(result.error).toBeUndefined();
     expect(result.cached).toBe(false);
-    expect(JSON.parse(result.analysis!)).toEqual(JSON.parse(validAnalysis));
+    expect(JSON.parse(result.analysis!)).toMatchObject(JSON.parse(validAnalysis));
     expect(deps.saves).toHaveLength(1);
+  });
+
+  test.each([
+    ["gpt-6-luna", "medium", "medium", null],
+    ["gpt-6-luna", "xhigh", "xhigh", null],
+    ["gpt-6-luna", "none", "none", null],
+    ["gpt-6-luna", "none", "none", "upstream"],
+    ["gpt-5.4-mini", "xhigh", "xhigh", null],
+    ["gpt-4.1-mini", "medium", undefined, null],
+    ["gpt-4.1-mini", "high", undefined, "sdk"],
+  ] as const)("runs structured analysis with tools on %s with %s reasoning", async (model, level, reasoning, rejection) => {
+    const deps = makeDeps();
+    const settings = deps.loadSettings!();
+    deps.loadSettings = () => ({ ...settings, aiProvider: "openai", aiModel: model, aiReasoningLevel: level, chatReasoningLevel: "low" });
+    deps.resolveAi = async () => resolvedAiFromAdapter(
+      new OpenAiProviderAdapter({ feature: "analysis", model, apiKey: "test-key" }),
+    );
+    deps.runAiStructured = runAiStructured;
+
+    const originalFetch = globalThis.fetch;
+    const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      if (rejection === "upstream") {
+        return Response.json({ error: { message: "This model does not support reasoning effort none.", param: "reasoning.effort" } }, { status: 400 });
+      }
+      const output = requests.length === 1 && rejection !== "sdk"
+        ? [{ type: "function_call", id: "fc_1", call_id: "call_1", name: "get_track_guide", arguments: '{"trackName":"Monza"}', status: "completed" }]
+        : [{ type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: validAnalysis, annotations: [] }] }];
+      return Response.json({
+        id: `resp_${requests.length}`,
+        object: "response",
+        status: "completed",
+        created_at: 1,
+        model,
+        output,
+        usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      });
+    }) as typeof fetch;
+
+    try {
+      const result = await generateLapAnalysis(7, { regenerate: true }, deps);
+      for (const { url, body } of requests) {
+        expect(url).toBe("https://api.openai.com/v1/responses");
+        expect(body).toMatchObject({ model, store: false });
+        if (reasoning) expect(body.reasoning).toMatchObject({ effort: reasoning });
+        else expect(body).not.toHaveProperty("reasoning");
+        expect(body).not.toHaveProperty("reasoning_effort");
+      }
+      expect(requests[0].body.tools).toContainEqual(expect.objectContaining({ type: "function", name: "get_track_guide" }));
+      if (rejection) {
+        expect(requests).toHaveLength(1);
+        expect(result.error).toContain("Choose another Reasoning level in Settings and retry.");
+        expect(deps.saves).toHaveLength(0);
+        return;
+      }
+      expect(result.error).toBeUndefined();
+      expect(JSON.parse(result.analysis!)).toMatchObject(JSON.parse(validAnalysis));
+      expect(deps.saves).toHaveLength(1);
+      expect(requests).toHaveLength(2);
+      expect(requests[1].body.input).toContainEqual(expect.objectContaining({
+        type: "function_call_output",
+        call_id: "call_1",
+        output: expect.stringContaining('"available":true'),
+      }));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
 

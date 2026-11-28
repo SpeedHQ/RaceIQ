@@ -1,4 +1,5 @@
 import { readSourceFrameHeader, SOURCE_FRAME_HEADER_SIZE, SOURCE_FRAME_MAGIC } from "@raceiq/capture-formats/iracing/source-frame-codec";
+import { isF1PacketFormat } from "@raceiq/capture-formats/f1-2025/f1-wire";
 
 // RQSD v1: [magic 4][version 1][checkpoint distance 4][source length 4]
 // [32-byte block bitmap][changed blocks]. Checkpoints are unmodified source frames.
@@ -13,12 +14,13 @@ export function isGenericSparseFrame(payload: Buffer): boolean {
 
 /** Stable packet identity; dynamic timestamps, counters and values are not identity. */
 export function genericFrameIdentity(frame: Buffer): string | null {
+  if (frame.length >= 7412 && frame.length <= 1024 * 1024 + 24 && frame.subarray(0, 8).toString("ascii") === "RQAMS201" && frame.readUInt32LE(20) === frame.length - 24) return `ams2:v1:${frame.readUInt32LE(24)}:${frame.length}`;
   if (frame.length >= SOURCE_FRAME_HEADER_SIZE && frame.readUInt32LE(0) === SOURCE_FRAME_MAGIC) {
     const header = readSourceFrameHeader(frame);
     return header && header.payloadLength + SOURCE_FRAME_HEADER_SIZE === frame.length
       ? `iracing:${header.schemaVersion}:${header.frameType}:${frame.length}` : null;
   }
-  if (frame.length >= 29 && frame.readUInt16LE(0) === 2025) {
+  if (frame.length >= 29 && isF1PacketFormat(frame.readUInt16LE(0))) {
     return `f1:${frame.subarray(0, 7).toString("hex")}:${frame.subarray(7, 15).toString("hex")}:${frame.length}`;
   }
   return frame.length >= 324 && frame.length <= 400 ? `fm:${frame.length}` : null;

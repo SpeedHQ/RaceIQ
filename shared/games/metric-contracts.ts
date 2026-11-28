@@ -184,6 +184,7 @@ const ANALYSE_BASE_SEMANTIC_IDS = [
   "inputs.steer",
   "motion.speed",
   "motion.acceleration-x",
+  "motion.acceleration-z",
   "motion.angular-velocity-y",
   "motion.pitch",
   "motion.roll",
@@ -202,7 +203,7 @@ const ANALYSE_BASE_SEMANTIC_IDS = [
   "fuel.ers-harvested",
   "fuel.fuel-capacity",
   "brakes.brake-bias",
-  "identity.car-ordinal",
+  "identity.car-id",
   "identity.player-track-surface",
   "tires.tire-radius",
   "tire.temperature.surface.representative",
@@ -215,10 +216,20 @@ const ANALYSE_BASE_SEMANTIC_IDS = [
 
 /** Semantic channels consumed by Analyse for one game's adapter. */
 export function analyseSemanticIds(
-  adapter: import("./types").GameAdapter,
+  adapter: GameAdapter,
 ): readonly TelemetryVariableId[] {
   return [...new Set([
     ...ANALYSE_BASE_SEMANTIC_IDS,
+    ...(adapter.id === "f1-2025" ? [
+      "aero.active-aero-activation-distance",
+      "aero.active-aero-available",
+      "aero.active-aero-mode",
+      "electronics.overtake-activation-distance",
+      "electronics.overtake-active",
+      "electronics.overtake-available",
+      "identity.telemetry-wire-format",
+      "identity.f1-regulations-2026",
+    ] as const : []),
     ...requiredSemanticIds(adapter),
   ])];
 }
