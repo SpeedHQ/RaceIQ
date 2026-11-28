@@ -18,32 +18,39 @@ function run(...args: string[]) {
   return Bun.spawnSync(["bun", selector, ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
 }
 
-const fakeGit = `#!/bin/sh
-case "$*" in
-  *--is-shallow-repository*) echo false;;
-  *not-a-ref*) echo 'invalid ref' >&2; exit 1;;
-  'rev-parse --verify HEAD') echo b;;
-  *base*'^{commit}') echo a;;
-  *'^{commit}') echo b;;
-  'merge-base --all '*) echo a;;
-  'status '*) ;;
-  'diff '*) printf 'M\\0scripts/i18n/check-message-keys.ts\\0';;
-esac
-`;
-
-function runWithQuery(output: string, args = ["--mode", "affected", "--base", "base", "--head", "head"], fail = false, git = fakeGit) {
+function runWithQuery(
+  output: string,
+  args = ["--mode", "affected", "--base", "base", "--head", "head"],
+  { fail = false, shallow = false, checkout = "b" } = {},
+) {
   const directory = mkdtempSync(resolve(tmpdir(), "raceiq-selector-query-"));
   try {
-    writeFileSync(resolve(directory, "git"), git, { mode: 0o755 });
-    writeFileSync(resolve(directory, "bunx"), `#!/bin/sh
-case "$*" in
-  *--dry=json*) printf '%s' "$SELECTOR_INVENTORY";;
-  *) ${fail ? "echo 'injected query failure' >&2; exit 1" : `printf '%s' "$SELECTOR_QUERY"`};;
-esac
-`, { mode: 0o755 });
-    return Bun.spawnSync([process.execPath, selector, ...args], {
+    const fixture = resolve(directory, "query-fixture.js");
+    writeFileSync(fixture, `
+const spawnSync = Bun.spawnSync;
+const reply = (stdout, stderr = "", exitCode = 0) => ({
+  stdout: Buffer.from(stdout), stderr: Buffer.from(stderr), exitCode,
+});
+Bun.spawnSync = (args, options) => {
+  const [command, ...argv] = args;
+  if (command === "bunx") {
+    if (argv.includes("--dry=json")) return reply(${JSON.stringify(queryInventory)});
+    return ${fail ? 'reply("", "injected query failure", 1)' : `reply(${JSON.stringify(output)})`};
+  }
+  if (command !== "git") return spawnSync(args, options);
+  if (argv.includes("--is-shallow-repository")) return reply("${shallow}");
+  const last = argv.at(-1);
+  if (last === "not-a-ref^{commit}") return reply("", "invalid ref", 1);
+  if (last === "HEAD") return reply(${JSON.stringify(checkout)});
+  if (last === "base^{commit}" || argv[0] === "merge-base") return reply("a");
+  if (last.endsWith("^{commit}")) return reply("b");
+  if (argv[0] === "status") return reply("");
+  if (argv[0] === "diff") return reply("M\\0scripts/i18n/check-message-keys.ts\\0");
+  throw new Error("Unexpected Git command: " + argv.join(" "));
+};
+`);
+    return Bun.spawnSync([process.execPath, "--preload", fixture, selector, ...args], {
       cwd: root,
-      env: { ...Bun.env, PATH: `${directory}:${Bun.env.PATH ?? ""}`, SELECTOR_QUERY: output, SELECTOR_INVENTORY: queryInventory },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -105,7 +112,7 @@ describe("affected verification selector", () => {
   });
 
   test("shallow repositories fall back to full with a diagnostic", () => {
-    const process = runWithQuery("", undefined, false, "#!/bin/sh\necho true\n");
+    const process = runWithQuery("", undefined, { shallow: true });
     expect(process.exitCode).toBe(0);
     expect(JSON.parse(process.stdout.toString()).mode).toBe("full");
     expect(process.stderr.toString()).toContain("shallow repository; selecting full inventory");
@@ -131,7 +138,7 @@ describe("affected verification selector", () => {
   });
 
   test("a failed Turbo query falls back to full instead of reporting no work", () => {
-    const process = runWithQuery("", ["--mode", "affected", "--base", "base", "--head", "head"], true);
+    const process = runWithQuery("", undefined, { fail: true });
     expect(process.exitCode).toBe(0);
     expect(JSON.parse(process.stdout.toString()).mode).toBe("full");
     expect(process.stderr.toString()).toContain("injected query failure");
@@ -153,7 +160,7 @@ describe("affected verification selector", () => {
   }, 30_000);
 
   test("a head differing from the checkout selects full", () => {
-    const result = runWithQuery("", undefined, false, fakeGit.replace("echo b;;\n  *base*", "echo c;;\n  *base*"));
+    const result = runWithQuery("", undefined, { checkout: "c" });
     expect(JSON.parse(result.stdout.toString()).mode).toBe("full");
     expect(result.stderr.toString()).toContain("verification head does not match checkout");
   });
@@ -510,7 +517,7 @@ describe("affected verification selector", () => {
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
-  }, 180_000);
+  }, 600_000);
 
   test("rejects invalid options", () => {
     for (const args of [

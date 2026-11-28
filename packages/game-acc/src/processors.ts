@@ -40,23 +40,29 @@ export class ParsingProcessor implements TripletProcessor {
   private trackId: string;
   private readonly sourceCarId: number;
   private readonly sourceTrackId: number;
+  private readonly dispatch: typeof processPacket;
+  private lastStaticPage?: Buffer;
 
-  constructor(sourceCarId: number, sourceTrackId: number) {
+  constructor(sourceCarId: number, sourceTrackId: number, dispatch = processPacket) {
     this.sourceCarId = sourceCarId;
     this.sourceTrackId = sourceTrackId;
+    this.dispatch = dispatch;
     this.carId = sourceCarId < 0 ? "" : String(sourceCarId);
     this.trackId = sourceTrackId < 0 ? "" : String(sourceTrackId);
   }
 
   async process(triplet: { physics: Buffer; graphics: Buffer; staticData: Buffer; frameTimeMs?: number }): Promise<undefined> {
     try {
-      if (!this.carId && triplet.staticData.length >= STATIC.SIZE) {
-        const cm = readWString(triplet.staticData, STATIC.carModel.offset, STATIC.carModel.size);
-        if (cm) this.carId = String(getAccCarByModel(cm)?.id ?? cm);
-      }
-      if (!this.trackId && triplet.staticData.length >= STATIC.SIZE) {
-        const tn = readWString(triplet.staticData, STATIC.track.offset, STATIC.track.size);
-        if (tn) this.trackId = String(getAccTrackByName(tn)?.id ?? tn);
+      if (triplet.staticData !== this.lastStaticPage && triplet.staticData.length >= STATIC.SIZE) {
+        this.lastStaticPage = triplet.staticData;
+        if (this.sourceCarId < 0) {
+          const model = readWString(triplet.staticData, STATIC.carModel.offset, STATIC.carModel.size);
+          if (model) this.carId = String(getAccCarByModel(model)?.id ?? model);
+        }
+        if (this.sourceTrackId < 0) {
+          const track = readWString(triplet.staticData, STATIC.track.offset, STATIC.track.size);
+          if (track) this.trackId = String(getAccTrackByName(track)?.id ?? track);
+        }
       }
       const sourceFrame = packTriplet(
         ACC_PACKED_MAGIC, this.sourceCarId, this.sourceTrackId,
@@ -70,7 +76,7 @@ export class ParsingProcessor implements TripletProcessor {
         gameId: "acc",
         timestampMs,
       });
-      if (packet) await processPacket(packet, sourceFrame, triplet.frameTimeMs);
+      if (packet) await this.dispatch(packet, sourceFrame, triplet.frameTimeMs);
     } catch (err) {
       console.error("[ACC ParsingProcessor] Error:", err instanceof Error ? err.message : err);
       throw err;
