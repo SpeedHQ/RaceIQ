@@ -551,7 +551,7 @@ export function parseAcEvoBuffers(
     AngularVelocityY: angVelY,
     AngularVelocityZ: angVelZ,
 
-    Yaw: heading,
+    Yaw: -heading,
     Pitch: pitch,
     Roll: roll,
 

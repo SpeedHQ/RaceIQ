@@ -1,5 +1,6 @@
 import type { LapDetectorOptions } from "@raceiq/backend-core/lap-detection/types";
 import { KunosLapDetector } from "@raceiq/backend-core/games/kunos/lap-detector";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 // v6: distinguish teleport-to-pits resets from driven pit entries.
 export const LAP_DETECTOR_ACC_ID = "acc_lapdetector_v6";
@@ -9,5 +10,9 @@ export class LapDetectorAcc extends KunosLapDetector {
 
   constructor(opts: LapDetectorOptions) {
     super(opts, LAP_DETECTOR_ACC_ID, "[ACC Lap Detector]");
+  }
+
+  protected override async resolveSessionIdentity(packet: TelemetryPacket) {
+    return packet.carId && packet.trackId ? { carId: packet.carId, trackId: packet.trackId } : undefined;
   }
 }

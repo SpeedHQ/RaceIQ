@@ -30,7 +30,7 @@ export interface BufferedReaderOptions {
   physicsName: string;
   graphicsName: string;
   staticName: string;
-  /** Offset in graphics buffer holding a stable session id. Null = disable change detection; read static only on first connect. */
+  /** Graphics field whose transitions require an immediate static-page refresh. Null enables validity polling. */
   sessionIdOffset: number | null;
   /**
    * Predicate that returns true once the static page contains real data.
@@ -41,8 +41,8 @@ export interface BufferedReaderOptions {
    */
   staticValid?: (buf: Buffer) => boolean;
   /**
-   * Only used when sessionIdOffset is null: once static is valid, re-read it
-   * at this interval to catch track/car changes mid-process. Default 1000ms.
+   * Refresh even when the graphics field is unchanged. With a null offset,
+   * the interval defaults to 1000ms once the static page is valid.
    */
   staticRefreshMs?: number;
   /** Log prefix for diagnostics. */
@@ -235,11 +235,13 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
         this._graphicsBuffer = this._readMapped(this._graphics);
 
         if (sessionIdOffset !== null) {
-          // Check if session changed — only re-read static on session change
+          const refreshMs = this._opts.staticRefreshMs;
           const currentSessionId = this._graphicsBuffer.readInt32LE(sessionIdOffset);
-          if (this._lastSessionId !== currentSessionId && this._static) {
+          if (this._static && (this._lastSessionId !== currentSessionId ||
+              (refreshMs !== undefined && Date.now() - this._lastStaticReadAt >= refreshMs))) {
             this._staticBuffer = this._readMapped(this._static);
             this._lastSessionId = currentSessionId;
+            this._lastStaticReadAt = Date.now();
           }
         } else if (this._static) {
           // No stable session id available. The game may attach its shared

@@ -118,7 +118,6 @@ function splitText(delta: number | null, unavailable: string) {
 }
 
 export function SpectateOverview({ pair, controller, segments, focus }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; focus: SpectateFocus }) { const m = useMessages(); const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
-const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const splitAt = useMemo(() => splitLookup(pair), [pair]);
   const hasAuthoritativeOpponentLength = !("opponentLapId" in pair.a.replay) || (typeof pair.a.trackLengthM === "number" && Number.isFinite(pair.a.trackLengthM) && pair.a.trackLengthM > 0);
   const rows = useMemo(
@@ -217,8 +216,6 @@ const projectedFocusRuns = useMemo(() => geometry ? coloredRuns.map((runs) => ru
   token: run.token,
   points: run.points.map((point) => { const p = geometry.project(point); return `${p.x},${p.y}`; }).join(" "),
 }))) : [], [coloredRuns, geometry]);
-const poseA = geometry?.project(snapshot.a?.pose ?? { x: Number.NaN, z: Number.NaN });
-const poseB = geometry?.project(snapshot.b?.pose ?? { x: Number.NaN, z: Number.NaN });
 return (
   <section
     className="group/overview absolute left-3 top-3 z-20 w-[min(360px,calc(100%-1.5rem))] rounded-md border border-app-border bg-app-bg/75 p-2.5 text-app-label text-app-text opacity-50 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100 max-h-[calc(100%-1.5rem)] overflow-y-auto max-sm:z-30 max-sm:w-[calc(100%-1.5rem)] max-sm:bg-app-bg max-sm:opacity-100"
@@ -275,6 +272,24 @@ return (
             )}
           </g>
         ))}
+        <OverviewCars pair={pair} controller={controller} project={geometry.project} />
+      </svg>
+    ) : (
+      <div className="my-2 flex h-24 items-center justify-center border-y border-app-border text-app-text-secondary">{m.spectate_geometry_unavailable()}</div>
+    )}
+  </section>
+); }
+
+function OverviewCars({ pair, controller, project }: {
+  pair: ReplaySession;
+  controller: SpectateController;
+  project: (pose: { x: number; z: number }) => { x: number; y: number };
+}) {
+  const m = useMessages();
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const poseA = snapshot.a?.pose && project(snapshot.a.pose);
+  const poseB = snapshot.b?.pose && project(snapshot.b.pose);
+  return <>
         {poseA && Number.isFinite(poseA.x) && Number.isFinite(poseA.y) && (
           <circle role="img" aria-label={pair.b ? "A" : "kind" in pair.comparison.lapA ? "Opponent" : `${m.compare_lap_label()} ${pair.comparison.lapA.lapNumber}`} cx={poseA.x} cy={poseA.y} r="3.5" fill={pair.b ? "var(--comparison-lap-a)" : "var(--app-accent)"} stroke="var(--app-bg)" strokeWidth="1.5">
             <title>{pair.b ? "A" : "kind" in pair.comparison.lapA ? "Opponent" : `${m.compare_lap_label()} ${pair.comparison.lapA.lapNumber}`}</title>
@@ -285,9 +300,5 @@ return (
             <title>B</title>
           </circle>
         )}
-      </svg>
-    ) : (
-      <div className="my-2 flex h-24 items-center justify-center border-y border-app-border text-app-text-secondary">{m.spectate_geometry_unavailable()}</div>
-    )}
-  </section>
-); }
+  </>;
+}

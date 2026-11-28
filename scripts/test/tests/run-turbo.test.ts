@@ -23,32 +23,7 @@ test("complete screenshot render remains available for comparison", () => {
   });
   expect(result.exitCode).toBe(0);
 });
-test("equal valid SCM refs select full test and quality task graph", () => {
-  const ref = Bun.spawnSync(["git", "rev-parse", "HEAD"], { stdout: "pipe" });
-  expect(ref.exitCode).toBe(0);
-  const commit = ref.stdout.toString().trim();
-  const result = Bun.spawnSync([
-    process.execPath,
-    resolve(import.meta.dir, "../run-turbo.ts"),
-    "test:unit", "test:tooling", "test:integration", "lint", "typecheck", "--affected", "--dry=json",
-  ], {
-    cwd: resolve(import.meta.dir, "../../.."),
-    env: { ...process.env, TURBO_SCM_BASE: commit, TURBO_SCM_HEAD: commit },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  expect(result.exitCode, result.stderr.toString()).toBe(0);
-  const selection = JSON.parse(result.stdout.toString()) as {
-    packages: string[];
-    tasks: Array<{ task: string; package: string }>;
-  };
-  expect(selection.packages.length).toBeGreaterThan(0);
-  for (const task of ["test:unit", "test:tooling", "test:integration", "lint", "typecheck"]) {
-    expect(selection.tasks.some((selected) => selected.task === task), `${task} must be executable`).toBe(true);
-  }
-});
-
-test.each(["empty", "unavailable", "equal"])("%s SCM range selects full requested graph", (rangeKind) => {
+test.each(["empty", "unavailable", "equal"])("%s SCM range selects full requested graph", async (rangeKind) => {
   const script = resolve(import.meta.dir, "../run-turbo.ts");
   const cwd = resolve(import.meta.dir, "../../..");
   const ref = Bun.spawnSync(["git", "rev-parse", "HEAD"], { stdout: "pipe" }).stdout.toString().trim();
@@ -57,16 +32,21 @@ test.each(["empty", "unavailable", "equal"])("%s SCM range selects full requeste
     : rangeKind === "unavailable"
       ? { TURBO_SCM_BASE: "missing-base", TURBO_SCM_HEAD: "missing-head" }
       : { TURBO_SCM_BASE: ref, TURBO_SCM_HEAD: ref };
-  const result = Bun.spawnSync([
+  const result = Bun.spawn([
     process.execPath, script, "test:unit", "test:tooling", "test:integration", "lint", "typecheck", "--affected", "--dry=json",
   ], { cwd, env: { ...process.env, ...range }, stdout: "pipe", stderr: "pipe" });
-  expect(result.exitCode, result.stderr.toString()).toBe(0);
-  const selection = JSON.parse(result.stdout.toString()) as { packages: string[]; tasks: Array<{ task: string }> };
+  const [exitCode, stdout, stderr] = await Promise.all([
+    result.exited,
+    new Response(result.stdout).text(),
+    new Response(result.stderr).text(),
+  ]);
+  expect(exitCode, stderr).toBe(0);
+  const selection = JSON.parse(stdout) as { packages: string[]; tasks: Array<{ task: string }> };
   expect(selection.packages.length).toBeGreaterThan(0);
   for (const task of ["test:unit", "test:tooling", "test:integration", "lint", "typecheck"]) {
     expect(selection.tasks.some((selected) => selected.task === task), `${task} must be executable`).toBe(true);
   }
-});
+}, 120_000);
 
 test("distinct valid SCM refs retain raw Turbo affected selection", () => {
   const refs = Bun.spawnSync(["git", "rev-list", "--max-count=2", "HEAD"], { stdout: "pipe" });

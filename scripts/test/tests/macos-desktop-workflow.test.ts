@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 test("macOS desktop CI installs Rust before building and testing the native host", async () => {
   const workflow = await readFile(resolve(import.meta.dir, "../../../.github/workflows/build-test.yml"), "utf8");
-  const job = workflow.match(/^  macos-desktop:\n([\s\S]*?)(?=^  [\w-]+:\n|$(?![\s\S]))/m)?.[1];
+  const job = workflow.match(/^  macos-desktop:\r?\n([\s\S]*?)(?=^  [\w-]+:\r?\n|$(?![\s\S]))/m)?.[1];
   expect(job).toBeDefined();
 
   const setup = job!.indexOf("- uses: dtolnay/rust-toolchain@stable");
