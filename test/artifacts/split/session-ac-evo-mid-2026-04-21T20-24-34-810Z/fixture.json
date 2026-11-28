@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "gameId": "ac-evo",
+  "rawHeader": "ffffffff0400000000000000",
+  "rawFraming": "capture",
+  "rawSha256": "adab311307ff11121a7c2caac2686fdf01245ab63bebee5f6d8b9cc8e035885b",
+  "chunks": [
+    {
+      "file": "000000-lap-1.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 4402
+    },
+    {
+      "file": "000001-lap-2.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 6265
+    },
+    {
+      "file": "000002-lap-3.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 6697
+    },
+    {
+      "file": "000003-lap-4.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 2745
+    },
+    {
+      "file": "000004-aux.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 1588
+    }
+  ]
+}

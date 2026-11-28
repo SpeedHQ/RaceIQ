@@ -103,7 +103,7 @@
         "$TURBO_ROOT$/shared/platform/runtime/{data-paths,release-feature-flags}.ts",
         "$TURBO_ROOT$/shared/telemetry/{catalog,replay,resolver}/**",
         "$TURBO_ROOT$/shared/telemetry/lmu-context.ts",
-        "$TURBO_ROOT$/test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"
+        "$TURBO_ROOT$/test/artifacts/split/session-ac-evo-mid-2026-04-21T20-24-34-810Z/**"
       ]
     },
     "test:e2e:recordings": {
@@ -121,10 +121,10 @@
         "$TURBO_ROOT$/test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz",
         "$TURBO_ROOT$/test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz",
         "$TURBO_ROOT$/test/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz",
-        "$TURBO_ROOT$/test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz",
-        "$TURBO_ROOT$/test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
+        "$TURBO_ROOT$/test/artifacts/split/acc-2026-04-23T16-42-16-158Z/**",
+        "$TURBO_ROOT$/test/artifacts/split/f1-2025-2026-04-22T11-42-43-029Z/**",
         "$TURBO_ROOT$/test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
-        "$TURBO_ROOT$/test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
+        "$TURBO_ROOT$/test/artifacts/split/session-ac-evo-mid-2026-04-21T20-24-34-810Z/**",
         "test/support/setup-app.ts",
         "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
         "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts"

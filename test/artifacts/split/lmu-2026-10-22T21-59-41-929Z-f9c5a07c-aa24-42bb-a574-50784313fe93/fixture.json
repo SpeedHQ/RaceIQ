@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "gameId": "lmu",
+  "rawHeader": "4c4d5551444d500001000000ed780000",
+  "rawFraming": "typed-dump",
+  "rawSha256": "c596c1b05bf658488f8fe90f3c412e3de1e1446a79baf75b24f583d669a1d1c7",
+  "chunks": [
+    {
+      "file": "000000-lap-1.bin.gz",
+      "parts": 3,
+      "firstFrame": 0,
+      "frameCount": 8459
+    },
+    {
+      "file": "000001-lap-2.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 6693
+    },
+    {
+      "file": "000002-lap-3.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 7753
+    },
+    {
+      "file": "000003-lap-4.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 6724
+    },
+    {
+      "file": "000004-lap-5.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 1325
+    },
+    {
+      "file": "000005-aux.bin.gz",
+      "firstFrame": 0,
+      "frameCount": 3
+    }
+  ]
+}

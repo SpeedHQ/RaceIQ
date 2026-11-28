@@ -18,14 +18,9 @@ Limitations: sampling every 50 records yields large sequence gaps and partial/un
 
 Source generation `5371b669-f97a-4a38-b7ae-78e670d20e43:1` includes opponent vehicle IDs 16, 17, 18, 20, 22, 24, 30, 32, 34, 35, 37, 47, 50, 51 and 53. Player vehicle 54 (`A Cooper#3593`) is retained in source bytes but excluded from opponent records. This short partial grid verifies all 15 individual identities and lap membership; it is not evidence of full-lap coverage for those drivers. The stable-tail fixture separately exercises recorded player/opponent comparison and source counter resets.
 
-## Complete multipart seed
+## Complete split seed
 
-The entire source recording—not a sampled replacement—is retained as `../laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part01` through `.part11`.
-
-- Parts 01–10: 99,000,000 bytes each; part 11: 86,532,236 bytes. Every part is strictly below 100,000,000 bytes.
-- Reassembled gzip: 1,076,532,236 bytes; SHA-256 `3611d954e5ff2db2b97a2a93c20d118eac94513c665a67df4e90b63afce95de8`.
-- Streamed decompression verified gzip integrity and exact source SHA-256/16,629,389,274-byte conservation, including all 30,957 frames.
-- Default LMU seed registration imports the parts once as one logical recording. Native full-memory seeds use the production direct recorder to separate player data from an opponent companion; explicit legacy-layout seeds retain the offline sparse path.
+The complete 30,957-frame recording is stored under `test/artifacts/split/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93/`. Its reconstruction index identifies the original 16,629,389,274-byte dump by SHA-256. The seed imports the ordered lap and auxiliary chunks as one recording. Full-memory seeds separate player and opponent data; explicit legacy-layout seeds retain the offline sparse path.
 - Isolated full seed processed 30,957 packets into 15 original session generations and 17 invalid/incomplete player laps. No clocks, sequences or validity states were repaired.
 - The lightweight screenshot seed excludes the complete multipart recording; bounded recording-backed tests cover multiplayer browser flows.
 - Recording-backed live-ingress regression feeds the 51 unchanged grid frames through `parsePacket` and `LiveTelemetryPipeline.processPacket`, checks actual primary/companion files, and verifies exact native-byte/timestamp restoration and all 15 opponent identities. This does not exercise Windows shared-memory acquisition.
