@@ -131,6 +131,8 @@ test("tire labels retain playback wear history, cap refreshes and reset on a sma
   const renderer = workers[names.indexOf("raceiq-replay-renderer")];
   expect(renderer, "wheel labels paint on the dedicated replay renderer").toBeDefined();
   await renderer!.evaluate(installWearProbe);
+  const migrationClose = page.getByRole("dialog", { name: "Historical lap classification" }).getByRole("button", { name: "Close" });
+  if (await migrationClose.isVisible()) await migrationClose.click();
   const canvas = scene.locator("canvas[data-renderer-backend]");
   for (let step = 0; step < 32 && await canvas.getAttribute("data-native-view-visible") !== "true"; step++) {
     const box = (await canvas.boundingBox())!;

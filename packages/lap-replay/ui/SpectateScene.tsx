@@ -38,6 +38,7 @@ export interface SpectateSceneProps {
   outline: readonly { x: number; z: number }[] | null;
   overview: ReactNode;
   focus: SpectateFocus;
+  onSceneSettled?: () => void;
 }
 
 function useToolbarToggle(key: string, defaultValue: boolean) {
@@ -62,13 +63,15 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, overview, focus }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, overview, focus, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
 const trackId = pair.comparison.lapA.trackId;
 const boundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
 const canLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().canLock, () => controller.getSnapshot().canLock);
 const host = useRef<HTMLDivElement>(null);
 const runtime = useRef<SpectateSceneWorker | null>(null);
+const sceneSettled = useRef(onSceneSettled);
+sceneSettled.current = onSceneSettled;
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
 const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025" ? "F1 25" : null;
@@ -121,6 +124,7 @@ useEffect(() => {
     ready(value, canvas) {
       if (mounted) {
         setReady(value);
+        if (value) sceneSettled.current?.();
         setSideAState(canvas.dataset.sideAState ?? "loading");
         setSideBState(canvas.dataset.sideBState ?? "loading");
       }
@@ -128,6 +132,7 @@ useEffect(() => {
     error(message, canvas) {
       if (mounted) {
         setError(message || null);
+        if (message) sceneSettled.current?.();
         setSideAState(canvas.dataset.sideAState ?? "unavailable");
         setSideBState(canvas.dataset.sideBState ?? "unavailable");
       }
@@ -156,11 +161,14 @@ useEffect(() => {
   return current.startEvoScene(trackId, setEvoSceneState);
 }, [showEvoScene, ready, trackId, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
-  runtime.current?.setOutline(outline, boundaries ?? null);
-}, [outline, boundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+  runtime.current?.updateTelemetry(pair);
+}, [pair]);
 useEffect(() => {
   runtime.current?.setFocus(focus.mode);
 }, [focus.mode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+useEffect(() => {
+  runtime.current?.setOutline(outline, boundaries ?? null);
+}, [outline, boundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setDirectionLock(directionLock);
 }, [directionLock, key, controller, displaySettings.renderFpsCap, spectateWorker]);

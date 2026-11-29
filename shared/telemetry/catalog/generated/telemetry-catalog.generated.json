@@ -9,7 +9,7 @@
       "sourceHash": "9d77034c2c4551fc9b8db221467fde46d176fc7fcc2c6346a10d50b25fc4e3d6"
     },
     "sourceHashes": {
-      "packages/capture-formats/src/lmu/opponent-snapshot.ts": "c18e10f39668501f9c4742bec8999bc7faeeba2c8ea7b42d60accfbbe4e8f0c6",
+      "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
       "packages/game-ac-evo/src/parser.ts": "33b0e51efa9a3fc30d36b01440dc63ced61598dc08c962f32a1b217fcf71eaa3",
       "packages/game-acc/src/parser.ts": "023898c053304d28d17f340fb5b0c1cc31a5473eca096d2404377f5147dc0f6c",
       "packages/game-ams2/src/normalizer.ts": "0b3a2c0b5cad95cf117d7bd9b2b16f4c3bcf57461f206936b3fdf26bc5680dde",
@@ -17,12 +17,12 @@
       "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
       "packages/game-iracing/src/normalizer.ts": "bcc73bc4805a310f968b9743e6c9c88a688e3216cd28eecc3ee9f6c3d36b0afc",
-      "packages/game-lmu/src/normalizer.ts": "dbd68de1aad791136103401c6502893502b2f52559fe3f4388892ee5103e4b8e",
+      "packages/game-lmu/src/normalizer.ts": "4bdc0f3d9894fecb7138077aeb30cfa1ceb748f89ec3cc9d1de10e91f76fa399",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378",
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "1b59f61e66c675e5e6a5ac1af4f8a29000c37641d7f3104aae65296ebd06ea9d"
+    "contentHash": "24e0d4042245787d2addb26c694f73cf08549d01619ab226e73d615d46ad2bab"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",

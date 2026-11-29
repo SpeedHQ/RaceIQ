@@ -24,7 +24,7 @@ import { createFullTireTrail, createTireTrailResource, updateTireTrailResource, 
 import { createSuspensionSpringResource, disposeSuspensionSpringResource, updateSuspensionSpringResource, type SuspensionSpringResource } from "@raceiq/scene-3d/wireframe/SuspensionSpring";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { normalizeSuspensionTravel, sceneSuspensionRange } from "@raceiq/scene-3d/suspension";
-import { inputFocusColor, type SpectateFocus } from "./spectate-focus";
+import { buildSpectateFocus, inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { FOCUS_ZOOM_NEAR, FOCUS_ZOOM_SNAP_OUT, focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
 import { sampleMotion } from "./spectate-replay";
 import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
@@ -148,7 +148,7 @@ type FrameRequest = {
   reject(error: Error): void;
 };
 
-type FullTrailCache = { elevations: readonly number[] | null; trail: TireTrailResource };
+type FullTrailCache = { samples: readonly SpectateSample[]; elevations: readonly number[] | null; trail: TireTrailResource };
 export type TireTrailMode = "off" | "short" | "full";
 
 /** Owns one renderer and shared world; each car has independent model lifecycle. */
@@ -205,10 +205,16 @@ export class SpectateSceneRuntime {
   private focusLaneAvailable = false;
   private schematicLinesActive = false;
   private focus: SpectateFocus | null = null;
+  updateTelemetry(pair: ReplaySession) {
+    this.pair = pair;
+    if (this.focus) this.focus = buildSpectateFocus(pair, this.focus.mode);
+    if (this.outlineSource !== undefined) this.rebuildTrackGeometry();
+    else this.wake();
+  }
   setFocus(focus: SpectateFocus) {
     this.focus = focus;
     this.canvas.dataset.focusMode = focus.mode;
-    this.rebuildLines();
+    if (this.outlineSource !== undefined) this.rebuildLines();
     this.wake();
   }
   private groups: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
@@ -396,7 +402,6 @@ export class SpectateSceneRuntime {
     this.controls.maxDistance = 20000;
     this.controls.addEventListener("change", this.controlsChanged);
     this.unsubscribe = controller.subscribe(this.controllerChanged);
-    this.setOutline(null);
     void this.initialize();
   }
   private createCanvasDataset() {
@@ -643,10 +648,6 @@ export class SpectateSceneRuntime {
       return checks > 0 && error / checks <= Math.max(5, Math.max(maxX - minX, maxZ - minZ) * 0.025);
     };
     if (!worldBoundaries && !validAlignment(displayBoundaries?.centerLine ?? [], boundaryAlignment)) boundaryAlignment = null;
-    // ACC and LMU outlines are already oriented; fitting to a partial lap can mirror them.
-    const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
-    const outlineAlignment = worldOutline ? WORLD_ALIGNMENT : computeAlignment([...(outline ?? [])], native);
-    const validOutlineAlignment = worldOutline || validAlignment(outline ?? [], outlineAlignment) ? outlineAlignment : null;
     const aligned = (points: readonly (Point & { y?: number })[], alignment: TrackAlignment): TrackPoint3[] =>
       liftTrackLine(points.map(point => ({ ...applyAlignment(point, alignment), y: point.y })), elevationAt, fallback);
     const edgeColor = new THREE.Color(color("--app-text"));
@@ -713,9 +714,14 @@ export class SpectateSceneRuntime {
     for (const edge of standardExtra) edgeCount += drawEdge(edge, calibratedRuns);
     let source = native.length > 1 ? "recorded-trace" : "unavailable";
     if (edgeCount) source = "calibrated-boundaries";
-    else if (outline && outline.length > 1 && validOutlineAlignment) {
-      drawEdge(aligned(outline, validOutlineAlignment), calibratedRuns, false);
-      source = "calibrated-outline";
+    else if (outline && outline.length > 1) {
+      // ACC and LMU outlines are already oriented; fitting to a partial lap can mirror them.
+      const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
+      const alignment = worldOutline ? WORLD_ALIGNMENT : computeAlignment([...outline], native);
+      if (alignment && (worldOutline || validAlignment(outline, alignment))) {
+        drawEdge(aligned(outline, alignment), calibratedRuns, false);
+        source = "calibrated-outline";
+      }
     }
     this.calibratedTrackGeometry = { edgeRuns: calibratedRuns, edgeCount, dots: racingDots(standardRace), raceLine: standardRace, centerRuns: [], source };
     this.venueTrackGeometry = null;
@@ -900,10 +906,7 @@ export class SpectateSceneRuntime {
         return valid;
       }));
     }) as [boolean, boolean];
-    this.schematicLaneRuns = [
-      a.projected.map((run) => run.map(({ x, y, z, color, time, endTime, distance, endDistance }) => ({ x, y, z, color, time, endTime, distance, endDistance }))),
-      b.projected.map((run) => run.map(({ x, y, z, color, time, endTime, distance, endDistance }) => ({ x, y, z, color, time, endTime, distance, endDistance }))),
-    ];
+    this.schematicLaneRuns = [[], []];
     this.focusLaneAvailable = this.centerLineRuns.length > 0 && a.laneCount + b.laneCount > 0;
     this.schematicLinesActive &&= this.focusLaneAvailable;
     this.canvas.dataset.focusLaneAvailable = String(this.focusLaneAvailable);
@@ -1194,14 +1197,15 @@ export class SpectateSceneRuntime {
       if (cached) cached.trail.mesh.visible = false;
       return 0;
     }
+    const samples = lap.motionSamples ?? lap.samples;
     const elevations = this.motionElevations[side];
-    if (!cached || cached.elevations !== elevations) {
+    if (!cached || cached.samples !== samples || cached.elevations !== elevations) {
       if (cached) disposeTireTrailResource(cached.trail);
-      const trail = createFullTireTrail(this.scene, config.carModel, lap.motionSamples ?? lap.samples, {
+      const trail = createFullTireTrail(this.scene, config.carModel, samples, {
         gameId: this.pair.gameId, origin: this.origin, flipX: this.flipSceneX, elevations,
         maximumGap: "opponentLapId" in lap.replay ? 0.3 : lap.maximumGapSeconds ?? 0.1,
       });
-      this.fullTrails[side] = cached = { elevations, trail };
+      this.fullTrails[side] = cached = { samples, elevations, trail };
     }
     const { mesh } = cached.trail;
     mesh.visible = mesh.count > 0;
@@ -1734,8 +1738,9 @@ export class SpectateSceneRuntime {
           for (let side = 0; side < 2; side++) {
             const sources = this.projectedLaneSources[side], outputs = this.schematicLaneRuns[side];
             for (let r = 0; r < sources.length; r++) {
+              const run = outputs[r] ??= sources[r].map(({ x, y, z, color, time, endTime, distance, endDistance }) => ({ x, y, z, color, time, endTime, distance, endDistance }));
               for (let p = 0; p < sources[r].length; p++) {
-                const source = sources[r][p], output = outputs[r][p];
+                const source = sources[r][p], output = run[p];
                 const depth = (source.x - this.camera.position.x) * viewX + (source.y - this.camera.position.y) * viewY + (source.z - this.camera.position.z) * viewZ;
                 offsetFocusLane(this.laneOffset, source, this.laneRight, this.laneUp, side === 0 ? SCHEMATIC_LANE_OFFSET : -SCHEMATIC_LANE_OFFSET, Math.max(this.camera.near, depth) * pixelScale);
                 output.x = THREE.MathUtils.lerp(source.nativeX, source.x + this.laneOffset.x, blend);

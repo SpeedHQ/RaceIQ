@@ -18,6 +18,10 @@
 - F1 25 Replay and Spectate no longer draw DRS and speed-measurement zones as gray rectangles over the asphalt. Track boundary lines follow recorded elevation like the replay line.
 - Replay and Compare use neutral car bodies so virtual tire and brake indicators stand out. A/B markers keep their comparison colors.
 
+- Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
+- Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
+- Defer comparison charts until Focus View opens. Production builds load route components on demand.
+
 ### Internal
 - F1 25 and AC EVO share one dedicated Bun worker for installed scene loading and resource streaming. The dashboard HTTP thread no longer decodes scene assets.
 - Replay and Compare's Spectate view run scene loading and 3D rendering in a dedicated browser worker. The page keeps control of input and accessible controls.
