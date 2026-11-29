@@ -19,11 +19,12 @@ function worldHeading(angle: number): Vector3 {
 describe("steeringAngleRadians", () => {
   for (const adapter of adapters) {
     test(`${adapter.id} adapter metadata centers steering and gives canonical input correct heading`, () => {
-      const metadata = { steeringCenter: adapter.steeringCenter, steeringRange: adapter.steeringRange };
-      expect(steeringAngleRadians(metadata.steeringCenter, metadata)).toBeCloseTo(0);
-      expect(worldHeading(steeringAngleRadians(metadata.steeringCenter, metadata)).x).toBeCloseTo(0);
-      expect(worldHeading(steeringAngleRadians(metadata.steeringCenter + metadata.steeringRange, metadata)).x).toBeGreaterThan(0);
-      expect(worldHeading(steeringAngleRadians(metadata.steeringCenter - metadata.steeringRange, metadata)).x).toBeLessThan(0);
+      const { steeringCenter, steeringRange } = adapter;
+      const direction = adapter.id === "ac-evo" ? -1 : 1;
+      const heading = (input: number) => worldHeading(steeringAngleRadians(input, adapter)).x;
+      expect(heading(steeringCenter)).toBeCloseTo(0);
+      expect(heading(steeringCenter + steeringRange) * direction).toBeGreaterThan(0);
+      expect(heading(steeringCenter - steeringRange) * direction).toBeLessThan(0);
     });
   }
 

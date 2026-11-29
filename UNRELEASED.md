@@ -15,6 +15,7 @@
 - In Replay and Compare’s Spectate view, color driving lines by recorded energy telemetry: F1 25 ERS mode, AC EVO KERS battery charge, or LMU battery charge, state of charge, and virtual energy. Controls appear only when a lap supplies the signal. Open the car layout from its panel tab.
 
 ### Fixes
+- AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
 - F1 25 Replay and Spectate no longer draw DRS and speed-measurement zones as gray rectangles over the asphalt. Track boundary lines follow recorded elevation like the replay line.
 - Replay and Compare use neutral car bodies so virtual tire and brake indicators stand out. A/B markers keep their comparison colors.
 
