@@ -1,9 +1,11 @@
 ### Features
 - In AC EVO 3D Replay, turn on the installed track scene to see trackside trees, pit buildings, braking references, and track edges and racing lines that follow the elevation. Zoom out to see the whole selected layout without switching to a schematic.
   Replay and Spectate remember whether you last left the AC EVO track scene on or off.
+  Replay and Spectate skip off-track mesh geometry when loading the selected EVO layout.
 - In AC EVO Replay and Compare's Spectate view, matched cars use their installed chassis with telemetry-driven virtual wheels. The previous model remains available when the installed chassis cannot load.
   Virtual wheels and traction trails use installed tire sizes and wheel positions when available.
 - In F1 25 Replay and Compare's Spectate view, turn on the track scene to see the recorded lap on the installed 3D circuit. Asphalt and apex kerbs load first, followed by scenery in view. Zoom out to see the whole circuit without loading the distant city backdrop.
+  With scenery enabled, Replay and Spectate start fetching road meshes before lap telemetry finishes. Nearby scenery streams as the first road meshes appear.
 - In F1 25 Replay and Compare's Spectate view, use the installed McLaren chassis with telemetry-driven virtual wheels. The bundled car remains available when the game asset cannot load.
 - In close-up Replay and Compare without scenery, virtual track and lap lines now stop near the cars instead of showing distant sections through the foreground.
 - In Settings → Games, see which games RaceIQ found and view or change each install folder in its game row. Replay and Spectate use these folders for Assetto Corsa EVO and F1 25.

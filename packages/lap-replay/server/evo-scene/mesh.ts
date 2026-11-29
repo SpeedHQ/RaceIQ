@@ -17,6 +17,8 @@ interface Mesh {
 }
 
 const littleEndian = endianness() === "LE";
+const treeLodSlots = 4;
+const treeIndexByteLimit = 300;
 
 class Wire {
   private offset = 0;
@@ -87,6 +89,169 @@ class Wire {
         throw new Error(`Unsupported EVO mesh wire type ${tag & 7}`);
     }
   }
+}
+
+type ReadRange = (offset: number, length: number) => Buffer;
+
+// Read ahead only a small prefix of a skipped payload, then seek past the rest.
+const meshProbeSize = 64;
+const meshMetadataByteLimit = 1024 * 1024;
+
+class SparseWire {
+  private start = 0;
+  private probe?: Buffer;
+  private probeStart = 0;
+
+  constructor(private readonly read: ReadRange, private offset: number, private readonly end: number) {}
+
+  get done(): boolean { return this.offset === this.end; }
+  get length(): number { return this.offset - this.start; }
+
+  child(): SparseWire {
+    const child = new SparseWire(this.read, this.start, this.offset);
+    child.probe = this.probe;
+    child.probeStart = this.probeStart;
+    return child;
+  }
+
+  private byte(): number {
+    if (this.done) throw new Error("Truncated EVO mesh field");
+    if (!this.probe || this.offset >= this.probeStart + this.probe.length) {
+      this.probeStart = this.offset;
+      this.probe = this.read(this.offset, Math.min(meshProbeSize, this.end - this.offset));
+    }
+    return this.probe[this.offset++ - this.probeStart]!;
+  }
+
+  private uint32(): number {
+    let value = 0;
+    for (let shift = 0; shift <= 28; shift += 7) {
+      const byte = this.byte();
+      if (shift === 28 && byte > 15) throw new Error("EVO mesh varint exceeds uint32");
+      value |= (byte & 127) << shift;
+      if (byte < 128) return value >>> 0;
+    }
+    throw new Error("Invalid EVO mesh varint");
+  }
+
+  next(): number {
+    const tag = this.uint32();
+    if (tag < 8) throw new Error("Invalid EVO mesh field number");
+    let size = 0;
+    switch (tag & 7) {
+      case 0:
+        for (let i = 0; ; i++) {
+          const byte = this.byte();
+          if (i === 9 && byte > 1) throw new Error("Invalid EVO mesh varint");
+          if (byte < 128) break;
+        }
+        break;
+      case 1: size = 8; break;
+      case 2: size = this.uint32(); break;
+      case 5: size = 4; break;
+      default: throw new Error(`Unsupported EVO mesh wire type ${tag & 7}`);
+    }
+    this.start = this.offset;
+    this.offset += size;
+    if (this.offset > this.end) throw new Error("Truncated EVO mesh field");
+    return tag;
+  }
+
+  bytes(): Buffer {
+    const start = this.start - this.probeStart;
+    if (this.probe && start >= 0 && start + this.length <= this.probe.length) {
+      return this.probe.subarray(start, start + this.length);
+    }
+    return this.read(this.start, this.length);
+  }
+}
+
+function meshBlockHeader(tag: number, length: number): Buffer {
+  const bytes: number[] = [];
+  for (let value of [tag, length]) {
+    while (value >= 128) {
+      bytes.push((value & 127) | 128);
+      value >>>= 7;
+    }
+    bytes.push(value);
+  }
+  return Buffer.from(bytes);
+}
+
+// The result is protobuf for indexing only, not a decodable geometry buffer.
+export function readMeshMetadata(size: number, readRange: ReadRange): Buffer {
+  if (!Number.isSafeInteger(size) || size < 0) throw new RangeError("Invalid EVO mesh size");
+  let budget = meshMetadataByteLimit;
+  const read: ReadRange = (offset, length) => {
+    budget -= length;
+    if (budget < 0) throw new Error("EVO mesh metadata exceeds read limit");
+    const bytes = readRange(offset, length);
+    if (bytes.length !== length) throw new Error("Truncated EVO mesh range");
+    return bytes;
+  };
+
+  const chunks: Buffer[] = [];
+  let outputSize = 0;
+  const push = (bytes: Buffer) => {
+    chunks.push(bytes);
+    outputSize += bytes.length;
+  };
+  const block = (tag: number, body: () => void) => {
+    const index = chunks.length;
+    chunks.length++;
+    const start = outputSize;
+    body();
+    const header = meshBlockHeader(tag, outputSize - start);
+    chunks[index] = header;
+    outputSize += header.length;
+  };
+  const copy = (tag: number, wire: SparseWire) => {
+    push(meshBlockHeader(tag, wire.length));
+    push(wire.bytes());
+  };
+
+  let lodSlots = treeLodSlots;
+  let topBounds = 0;
+  const top = new SparseWire(read, 0, size);
+  while (!top.done && (topBounds !== 3 || lodSlots > 0)) {
+    const tag = top.next();
+    if (topBounds !== 3 && (tag === 50 || tag === 58)) {
+      copy(tag, top);
+      topBounds |= tag === 50 ? 1 : 2;
+    } else if (tag === 42 && lodSlots > 0) {
+      const first = lodSlots === treeLodSlots;
+      lodSlots--;
+      const lod = top.child();
+      block(tag, () => {
+        let lodBounds = 0;
+        let sawIndices = false;
+        while (!lod.done) {
+          const lodTag = lod.next();
+          if (lodBounds !== 3 && (lodTag === 138 || lodTag === 146)) {
+            copy(lodTag, lod);
+            lodBounds |= lodTag === 138 ? 1 : 2;
+          } else if (!sawIndices && lodTag === 90) {
+            sawIndices = true;
+            if (lod.length > 0 && lod.length <= treeIndexByteLimit) {
+              // Tree selection depends only on packed byte length, not index values.
+              push(meshBlockHeader(lodTag, lod.length));
+              push(Buffer.alloc(lod.length));
+              lodSlots = 0;
+            } else if (!first) break;
+          } else if (first && lodTag === 34) {
+            const section = lod.child();
+            while (!section.done) {
+              if (section.next() !== 34) continue;
+              block(lodTag, () => copy(34, section));
+              break;
+            }
+          }
+          if (!first && sawIndices && lodBounds === 3) break;
+        }
+      });
+    }
+  }
+  return Buffer.concat(chunks, outputSize);
 }
 
 function decodeGroup(wire: Wire): MeshGroup {
@@ -167,12 +332,12 @@ export function meshBounds(buf: Buffer): MeshBounds {
 }
 
 function treeMeshLod(buf: Buffer): Buffer | undefined {
-  let remaining = 4;
+  let remaining = treeLodSlots;
   for (const [, lod] of fields(buf, 2, 5)) {
     // Known trees only have visual LODs in slots 0–3. Slot 4 can be a shadow mesh.
     // Each packed index uses at least one byte, so this caps detail at 100 triangles per tree.
     const indices = block(lod, 11);
-    if (indices?.length && indices.length <= 300) return lod;
+    if (indices?.length && indices.length <= treeIndexByteLimit) return lod;
     if (--remaining === 0) break;
   }
 }

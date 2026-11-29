@@ -2,59 +2,81 @@ import { expect, test } from "bun:test";
 import { Group, Matrix4, OrthographicCamera } from "three";
 import { streamVenue } from "../src/rendering/evo-venue-stream";
 
-const header = new TextEncoder().encode(JSON.stringify({
-  positions: [0, 9], indices: [36, 3], groups: [{ material: 0, start: 0, count: 3 }],
-}));
-const meshOffset = 4 + Math.ceil(header.length / 4) * 4;
-const mesh = new ArrayBuffer(meshOffset + 48);
-new DataView(mesh).setUint32(0, header.length, true);
-new Uint8Array(mesh, 4, header.length).set(header);
-new Float32Array(mesh, meshOffset, 9).set([0, 0, 0, 1, 0, 0, 0, 1, 0]);
-new Uint32Array(mesh, meshOffset + 36, 3).set([0, 1, 2]);
-const placement = new ArrayBuffer(72);
-new DataView(placement).setUint32(4, 1, true);
-new Float32Array(placement, 8).set(new Matrix4().elements);
+function meshPacket(...materials: number[]) {
+  const header = new TextEncoder().encode(JSON.stringify({
+    positions: [0, 9], indices: [36, materials.length * 3],
+    groups: materials.map((material, i) => ({ material, start: i * 3, count: 3 })),
+  }));
+  const offset = 4 + Math.ceil(header.length / 4) * 4;
+  const data = new ArrayBuffer(offset + 36 + materials.length * 12);
+  new DataView(data).setUint32(0, header.length, true);
+  new Uint8Array(data, 4, header.length).set(header);
+  new Float32Array(data, offset, 9).set([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const indices = new Uint32Array(data, offset + 36);
+  for (let i = 0; i < materials.length; i++) indices.set([0, 1, 2], i * 3);
+  return data;
+}
+
+function placementPacket(...meshes: number[]) {
+  const data = new ArrayBuffer(meshes.length * 72);
+  const view = new DataView(data);
+  const matrix = new Matrix4().elements;
+  for (const [i, id] of meshes.entries()) {
+    const offset = i * 72;
+    view.setUint32(offset, id, true);
+    view.setUint32(offset + 4, 1, true);
+    new Float32Array(data, offset + 8, 16).set(matrix);
+  }
+  return data;
+}
+
+const mesh = meshPacket(0);
+const material = Uint8Array.of(2, 0, 0, 0, 123, 125, 0, 0);
+const placement = placementPacket(0);
 
 type Progress = Parameters<Parameters<typeof streamVenue>[2]["onProgress"]>[0];
 
-function fixture(cells: string[], root = new Group()) {
-  const requests: { id: string; signal: AbortSignal; reply: (status?: number) => void }[] = [];
+type Request = { id: string; signal: AbortSignal; reply: (status?: number, body?: ArrayBuffer | Uint8Array<ArrayBuffer>) => void };
+
+function fixture(cells: string[], root = new Group(), basePayload?: ArrayBuffer, heldAssets: string[] = []) {
+  const requests: Request[] = [];
+  const assets: Request[] = [];
   const progress: Progress[] = [];
   let change = Promise.withResolvers<void>();
   function notify() {
     change.resolve();
     change = Promise.withResolvers<void>();
   }
-  const stream = streamVenue(root, { cells, cellSize: 10, roadBounds: [-2000, -1, -50, 2000, 1, 50], meshCount: 1 }, {
+  const stream = streamVenue(root, { cells, cellSize: 10, roadBounds: [-2000, -1, -50, 2000, 1, 50], meshCount: 5 }, {
     resourceBase: "",
+    basePayload,
     request: (path, { signal }) => {
-      if (path === "/mesh/0") return Promise.resolve(new Response(mesh));
-      if (path === "/material/0") {
-        return Promise.resolve(new Response(Uint8Array.of(2, 0, 0, 0, 123, 125, 0, 0)));
-      }
-      if (!path.startsWith("/cell/") || !signal) throw new Error(`Unexpected request: ${path}`);
+      const cell = path.startsWith("/cell/");
+      const body = cell ? placement : path.startsWith("/mesh/") ? mesh : path.startsWith("/material/") ? material : undefined;
+      if (!body || !signal) throw new Error(`Unexpected request: ${path}`);
+      if (!cell && !heldAssets.includes(path)) return Promise.resolve(new Response(body));
       const { promise, resolve, reject } = Promise.withResolvers<Response>();
       const abort = () => reject(signal.reason);
       signal.addEventListener("abort", abort, { once: true });
-      requests.push({ id: path.slice(6), signal, reply(status = 200) {
+      (cell ? requests : assets).push({ id: cell ? path.slice(6) : path, signal, reply(status = 200, data = body) {
         signal.removeEventListener("abort", abort);
-        resolve(new Response(status === 200 ? placement : null, { status }));
+        resolve(new Response(status === 200 ? data : null, { status }));
       } });
       notify();
       return promise;
     },
-    invalidate: () => {},
+    invalidate: notify,
     onProgress(value) {
       progress.push(value);
       notify();
     },
   });
-  return { stream, requests, progress, async until(predicate: () => boolean) {
+  return { stream, requests, assets, progress, async until(predicate: () => boolean) {
     while (!predicate()) await change.promise;
   } };
 }
 
-test("overview gates details on base, prioritizes the current venue-space view, and drains without another update", async () => {
+test("overview prioritizes the current venue-space view and drains without another update", async () => {
   const root = new Group();
   root.position.x = 100;
   root.scale.x = -1;
@@ -83,6 +105,79 @@ test("overview gates details on base, prioritizes the current venue-space view, 
     await until(() => progress.at(-1)?.state === "ready");
     expect(progress.at(-1)).toMatchObject({ resident: expect.arrayContaining(cells), placements: cells.length, triangles: cells.length });
     expect(progress.filter(({ state }) => state === "ready")).toHaveLength(1);
+  } finally {
+    stream.dispose();
+  }
+});
+
+test("first road and near detail render while base is stalled, without competing for all payload slots", async () => {
+  const root = new Group();
+  const cells = ["base", "0,0", "1,0", "2,0", "100,0"];
+  const { stream, requests, assets, progress, until } = fixture(cells, root, placementPacket(0, 1, 3, 4), [
+    "/mesh/0", "/mesh/1", "/mesh/2", "/mesh/3", "/mesh/4", "/material/1", "/material/2", "/material/3",
+  ]);
+  const asset = (id: string) => assets.find(request => request.id === id);
+  try {
+    stream.update(0, 0, true);
+    await until(() => !!asset("/mesh/1"));
+    expect(requests).toHaveLength(0);
+    expect(progress.at(-1)).toMatchObject({ roadVisible: false, state: "loading", resident: [] });
+
+    asset("/mesh/0")!.reply();
+    await until(() => requests.length > 0 && !!asset("/mesh/3"));
+    expect(root.children[0]?.children).toHaveLength(1);
+    expect(progress.at(-1)).toMatchObject({ roadVisible: true, state: "loading", resident: [], placements: 0, triangles: 0 });
+    expect(requests.map(({ id }) => id)).toEqual(["0,0"]);
+
+    requests[0]!.reply(200, placementPacket(2));
+    await until(() => !!asset("/mesh/2"));
+    asset("/mesh/2")!.reply(200, meshPacket(1, 2, 3));
+    await until(() => !!asset("/material/2"));
+    expect(asset("/material/3")).toBeUndefined();
+    asset("/mesh/1")!.reply();
+    await until(() => !!asset("/mesh/4"));
+    expect(asset("/material/3")).toBeUndefined();
+    expect(requests).toHaveLength(1);
+
+    asset("/material/1")!.reply();
+    await until(() => !!asset("/material/3"));
+    asset("/material/2")!.reply();
+    asset("/material/3")!.reply();
+    await until(() => progress.at(-1)?.resident.includes("0,0") === true);
+    expect(root.children[1]?.children).toHaveLength(1);
+    expect(progress.at(-1)).toMatchObject({ roadVisible: true, state: "loading", resident: ["0,0"], placements: 1, triangles: 3 });
+    expect(requests.map(({ id }) => id)).toEqual(["0,0", "1,0"]);
+
+    asset("/mesh/3")!.reply();
+    asset("/mesh/4")!.reply();
+    await until(() => requests.length === 4 && progress.at(-1)?.resident.includes("base") === true);
+    expect(requests.map(({ id }) => id)).toEqual(cells.slice(1));
+    for (const request of requests.slice(1)) request.reply();
+    await until(() => progress.at(-1)?.state === "ready");
+    expect(progress.at(-1)).toMatchObject({ roadVisible: true, resident: cells, placements: 8, triangles: 10 });
+  } finally {
+    stream.dispose();
+  }
+});
+
+test("moving during base load evicts speculative detail and a base failure cancels the replacement", async () => {
+  const root = new Group();
+  const { stream, requests, assets, progress, until } = fixture(
+    ["base", "0,0", "1,0", "100,0", "101,0"], root, placementPacket(0, 1), ["/mesh/1"],
+  );
+  try {
+    stream.update(0, 0, true);
+    await until(() => requests.length > 0);
+    stream.update(1000, 0, true);
+    expect(requests.map(({ id }) => id)).toEqual(["0,0", "100,0"]);
+    expect(requests[0]!.signal.aborted).toBe(true);
+    assets[0]!.reply(503);
+    await until(() => progress.at(-1)?.state === "error");
+    expect(requests[1]!.signal.aborted).toBe(true);
+    expect(root.children).toHaveLength(0);
+    expect(progress.at(-1)).toMatchObject({ state: "error", roadVisible: false, resident: [], error: "Cell base failed: /mesh/1: HTTP 503" });
+    stream.update(1010, 0);
+    expect(requests).toHaveLength(2);
   } finally {
     stream.dispose();
   }
@@ -148,6 +243,37 @@ test("base failure does not start detail requests", async () => {
     await until(() => progress.at(-1)?.state === "error");
     expect(requests.map(({ id }) => id)).toEqual(["base"]);
     expect(progress.at(-1)).toMatchObject({ resident: [], error: "Cell base failed: /cell/base: HTTP 503" });
+  } finally {
+    stream.dispose();
+  }
+});
+
+test("base placements without renderable geometry never unlock detail", async () => {
+  const root = new Group();
+  const { stream, requests, assets, progress, until } = fixture(["base", "0,0"], root, placement, ["/mesh/0"]);
+  try {
+    stream.update(0, 0);
+    await until(() => assets.length > 0);
+    assets[0]!.reply(200, meshPacket());
+    await until(() => progress.at(-1)?.state === "error");
+    expect(requests).toHaveLength(0);
+    expect(root.children).toHaveLength(0);
+    expect(progress.at(-1)).toMatchObject({ roadVisible: false, resident: [], error: "Cell base failed: No renderable base geometry" });
+  } finally {
+    stream.dispose();
+  }
+});
+
+test("preloaded base placements render without another base request", async () => {
+  const { stream, requests, progress, until } = fixture(["base", "0,0"], new Group(), placement);
+  try {
+    stream.update(0, 0, true);
+    await until(() => progress.at(-1)?.resident.includes("base") === true || progress.at(-1)?.state === "error");
+    expect(requests.map(({ id }) => id)).toEqual(["0,0"]);
+    expect(progress.at(-1)).toMatchObject({ resident: ["base"], placements: 1, triangles: 1 });
+    requests[0]!.reply();
+    await until(() => progress.at(-1)?.state === "ready");
+    expect(progress.at(-1)).toMatchObject({ resident: ["base", "0,0"], placements: 2, triangles: 2 });
   } finally {
     stream.dispose();
   }

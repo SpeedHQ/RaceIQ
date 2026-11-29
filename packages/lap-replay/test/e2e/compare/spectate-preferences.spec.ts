@@ -392,6 +392,82 @@ test("Spectate categories filter channels and browser remembers the selected tim
   await expect(page.locator("[data-battery-mode-a]")).toHaveCount(0);
 });
 
+for (const view of ["Replay", "Spectate"] as const) {
+  test(`${view} starts selected scenery before lap telemetry finishes`, async ({ page, request, baseURL }) => {
+    const pair = await getDistinctPair(request, "f1-2025");
+    const path = view === "Spectate" ? `/f125/compare?${compareQuery(pair)}&view=spectate`
+      : `/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
+    await page.addInitScript(() => localStorage.setItem("spectate-scenery", "true"));
+    const gate = Promise.withResolvers<void>();
+    await page.route("**/api/laps/*/semantic-telemetry*", async route => {
+      await gate.promise;
+      await route.continue();
+    });
+    const counts = { venue: 0, base: 0 };
+    const meshes = new Map<string, number>();
+    const stalled = Promise.withResolvers<void>();
+    let heldMesh: string | undefined;
+    await page.route("**/f1-scene/resources/*/mesh/*", async route => {
+      const path = new URL(route.request().url()).pathname;
+      heldMesh ??= path;
+      if (path === heldMesh) await stalled.promise;
+      await route.continue();
+    });
+    page.on("request", req => {
+      const url = new URL(req.url());
+      if (url.pathname === "/api/replay/f1-scene/venue") counts.venue++;
+      if (/^\/api\/replay\/f1-scene\/resources\/[^/]+\/cell\/base$/.test(url.pathname)) counts.base++;
+      if (/^\/api\/replay\/f1-scene\/resources\/[^/]+\/mesh\/\d+$/.test(url.pathname)) {
+        meshes.set(url.pathname, (meshes.get(url.pathname) ?? 0) + 1);
+      }
+    });
+    const venue = page.waitForResponse(res => {
+      const url = new URL(res.url());
+      return url.pathname === "/api/replay/f1-scene/venue" && url.searchParams.get("trackId") === pair.lapA.trackId;
+    });
+    let installed = false;
+    let firstMesh: string | undefined;
+    try {
+      const url = new URL(path, baseURL);
+      url.hostname = "127.0.0.1";
+      url.searchParams.set("forceWebGL", "true");
+      await page.goto(url.href, { waitUntil: "domcontentloaded" });
+      const response = await venue;
+      installed = response.ok();
+      if (process.env.F1_25_DIR) expect(response.status()).toBe(200);
+      if (installed) {
+        await expect.poll(() => meshes.size).toBeGreaterThan(0);
+        firstMesh = meshes.keys().next().value;
+      }
+    } finally {
+      gate.resolve();
+    }
+    try {
+      await expect(page.locator("[data-spectate-scene], [data-replay-scene]").first()).toBeVisible();
+      if (installed) {
+        const canvas = page.locator("canvas[data-evo-scene-visible=true]");
+        await expect(canvas).toBeVisible({ timeout: 45_000 });
+        await expect(canvas).not.toHaveAttribute("data-evo-scene-resident-cells", /(?:^| )base(?: |$)/);
+        expect(counts).toEqual({ venue: 1, base: 1 });
+        expect(meshes.get(firstMesh!)).toBe(1);
+      }
+    } finally {
+      stalled.resolve();
+    }
+  });
+}
+
+test("Replay requests no installed scenery when scenery was not selected", async ({ page, request }) => {
+  const pair = await getDistinctPair(request, "f1-2025");
+  const requests: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname.startsWith("/api/replay/f1-scene/venue")) requests.push(req.url());
+  });
+  await page.goto(`/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}?forceWebGL=true`);
+  await expect(page.locator("[data-replay-scene] canvas[data-renderer-backend]")).toBeVisible({ timeout: 30_000 });
+  expect(requests).toEqual([]);
+});
+
 test("F1 Spectate displays recorded string enum modes and keeps locked B motion registered", async ({ page, request }, testInfo) => {
   test.setTimeout(180_000);
   const pair = await getDistinctPair(request, "f1-2025");

@@ -76,6 +76,7 @@ export interface ReplayHost {
   useTrackBoundaries: (id: string | undefined, gameId?: GameId) => { data: unknown };
   spectateWorker: {
     create: () => Worker;
+    requestScenery: (path: string, init?: RequestInit) => Promise<Response>;
     onAuthResponse: (effects: ReplaySceneAuthEffects) => void;
   };
   getLocale: () => string;

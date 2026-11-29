@@ -4,6 +4,7 @@ import type { CarModelMode, EvoSceneState, SpectateSceneRuntime, TireTrailMode }
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";
 import type { RaceLineSpread } from "./spectate-line-spread";
+import type { ReplaySceneryPreload } from "./replay-scenery-source";
 
 export type SpectateSceneFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Theme = Record<string, string>;
@@ -25,7 +26,8 @@ export type SpectateSceneRequest =
   | { type: "tire-trail-mode"; mode: TireTrailMode }
   | { type: "car-model-mode"; mode: CarModelMode }
   | { type: "tire-info"; enabled: boolean; options: TireInfoSettings }
-  | { type: "start-scenery"; id: number; trackId: string }
+  | { type: "start-scenery"; id: number; trackId: string; preload?: ReplaySceneryPreload; warmAssetPaths?: string[] }
+  | { type: "scenery-asset"; id: number; path: string; data: ArrayBuffer | undefined }
   | { type: "stop-scenery"; id: number }
   | { type: "frame"; id: number; index: number }
   | { type: "bitmap"; id: number }

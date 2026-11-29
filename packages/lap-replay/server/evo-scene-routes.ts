@@ -109,7 +109,7 @@ export const evoSceneRoutes = new Hono()
         let lines: EvoVenueLines = {};
         let seenLayout = false;
         const layoutName = layout.key.slice(layout.key.indexOf("/") + 1).replace(/^layout_/, "");
-        const indexed = indexVenue(source.archive.read, layout, (data, parent) => {
+        const indexed = indexVenue(source.archive.readIndex ?? source.archive.read, layout, (data, parent) => {
           lines = seenLayout ? {} : authoredVenueLines(data, parent, layoutName);
           seenLayout = true;
         });

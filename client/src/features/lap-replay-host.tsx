@@ -20,7 +20,7 @@ import { loadCarModelConfigs } from "@/data/car-models";
 import { resolveCarModelSelection } from "@/components/wireframe/resolve-car-model";
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { formatLapTime } from "@/lib/format";
-import { applyFetchAuthEffects } from "@/lib/rpc";
+import { applyFetchAuthEffects, authenticatedFetch } from "@/lib/rpc";
 import { getLocale } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
 
@@ -35,6 +35,7 @@ const host: ReplayHost = {
   useSettings, useUnits, useLocalStorage, useLapSemanticTelemetry, useOpponentLapSemanticTelemetry, useCompareLineSpread, useTrackBoundaries, useTirePressureOptimal,
   spectateWorker: {
     create: () => new Worker(new URL("./lap-replay-scene.worker.ts", import.meta.url), { type: "module", name: "raceiq-replay-renderer" }),
+    requestScenery: authenticatedFetch,
     onAuthResponse: ({ csrfToken, unauthorized }) => applyFetchAuthEffects(csrfToken, unauthorized === true),
   },
   getLocale, formatLapTime, syncCanvasSize,

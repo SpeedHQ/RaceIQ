@@ -1,6 +1,7 @@
 import { installRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { ReplayModelResources } from "../contracts/host";
 import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectate";
+import { createWarmSceneryRequest, type WarmSceneryRequest } from "./replay-scenery-assets";
 import { SpectateSceneRuntime, type SpectateRendererController } from "./SpectateSceneRuntime";
 import { buildSpectateFocus } from "./spectate-focus";
 import { createSpectateSampler, spectateTimeAt } from "./spectate-replay";
@@ -107,12 +108,13 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
     orbit: SpectateSceneOrbitSurface;
     playback: RendererPlayback;
   } | undefined;
-  let scenery: { id: number; stop?: () => void } | undefined;
+  let scenery: { id: number; stop?: () => void; assets?: WarmSceneryRequest } | undefined;
   let disposing = false;
   const stopScenery = () => {
     const previous = scenery;
     scenery = undefined;
     previous?.stop?.();
+    previous?.assets?.close();
   };
   const resize = (runtime: SpectateSceneRuntime, orbit: SpectateSceneOrbitSurface, viewport: SpectateSceneViewport) => {
     orbit.resize(viewport);
@@ -134,6 +136,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
   const dispose = async () => {
     disposing = true;
     lifetime.abort();
+    scenery?.assets?.close();
     scenery = undefined;
     scene?.playback.dispose();
     try {
@@ -202,13 +205,19 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         }
         case "start-scenery": {
           stopScenery();
-          const active = { id: data.id, stop: undefined as (() => void) | undefined };
+          const assets = data.warmAssetPaths?.length ? createWarmSceneryRequest(data.warmAssetPaths, request) : undefined;
+          const active = { id: data.id, assets, stop: undefined as (() => void) | undefined };
           scenery = active;
-          active.stop = runtime.startEvoScene(data.trackId, request, state => {
-            if (scenery === active) send({ type: "scenery", id: data.id, state });
-          });
+          active.stop = runtime.startEvoScene(data.trackId, assets?.request ?? request, state => {
+            if (scenery !== active) return;
+            if (state !== "loading" && state !== "ready") assets?.close();
+            send({ type: "scenery", id: data.id, state });
+          }, data.preload);
           break;
         }
+        case "scenery-asset":
+          if (scenery?.id === data.id) scenery.assets?.accept(data.path, data.data);
+          break;
         case "stop-scenery": if (scenery?.id === data.id) stopScenery(); break;
         case "frame": void finish(data.id, runtime.requestFrame(data.index)); break;
         case "bitmap": void finish(data.id, runtime.captureBitmap()); break;

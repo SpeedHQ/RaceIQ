@@ -67,7 +67,6 @@ function isCollisionOnly(component: Buffer): boolean {
 }
 
 type Cell = { bounds: MeshBounds; batches: Map<number, Matrix[]> };
-type IndexedMesh = { id: number; bounds?: MeshBounds };
 
 export interface IndexedVenue {
   cellSize: number;
@@ -149,13 +148,14 @@ function placeInstances(component: Buffer, parent: Matrix, accept: (matrix: Matr
 }
 
 function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefined, place: (
-  path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds?: MeshBounds,
+  path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds: MeshBounds,
 ) => void, onLayoutScene?: (scene: Buffer, parent: Matrix) => void) {
   const curated = !layout || layout.curatedIndy;
   const start = layout?.worldScene ?? worldScene;
   const selectedLayout = layout?.layoutScene ?? (curated ? indyScene : undefined);
   const corridor = drivingCorridor(read, layout ?? indyDriving);
   const selections = new Map<string, Selection | null>();
+  const curatedBounds = new Map<string, MeshBounds>();
   const ancestors = new Set<string>();
   const candidate = emptyBounds();
   let foundLayout = false;
@@ -195,7 +195,12 @@ function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefin
             indyDistanceBoards[relative]?.test(block(object, 1)?.toString() ?? "") === true;
           const isBase = isRoad || isBoard || baseSurfaces.some(pattern => pattern.test(relative));
           if (isBase || localBoundaries.test(relative)) {
-            place(path, world ??= compose(parent, transform(block(object, 4))), isBase, isRoad);
+            let local = curatedBounds.get(path);
+            if (!local) curatedBounds.set(path, local = meshBounds(read(path)));
+            world ??= compose(parent, transform(block(object, 4)));
+            const bounds = worldBounds(local, world, candidate);
+            if (!bounds.every(Number.isFinite)) throw new Error(`Invalid EVO placement bounds: ${path}`);
+            if (corridor.near(bounds, 64, 24)) place(path, world, isBase, isRoad, bounds);
             continue;
           }
         }
@@ -235,43 +240,31 @@ export function indexVenue(
   onLayoutScene?: (scene: Buffer, parent: Matrix) => void,
 ): IndexedVenue {
   const paths: string[] = [];
-  const meshes = new Map<string, IndexedMesh>();
+  const meshes = new Map<string, number>();
   const base: Cell = { bounds: emptyBounds(), batches: new Map() };
   const cellsById = new Map([["base", base]]);
   const roadBounds = emptyBounds();
-  const placementBounds = emptyBounds();
   let placements = 0;
 
-  function place(path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, knownBounds?: MeshBounds) {
+  function place(path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds: MeshBounds) {
     let mesh = meshes.get(path);
-    if (!mesh) {
-      mesh = { id: paths.length };
+    if (mesh === undefined) {
+      mesh = paths.length;
       paths.push(path);
       meshes.set(path, mesh);
     }
     let cell = base;
-    if (isRoad || !isBase) {
-      if (!knownBounds) {
-        try {
-          mesh.bounds ??= meshBounds(read(path));
-        } catch (error) {
-          throw new Error(`Cannot index EVO mesh bounds: ${path}`, { cause: error });
-        }
-      }
-      const bounds = knownBounds ?? worldBounds(mesh.bounds!, matrix, placementBounds);
-      if (!bounds.every(Number.isFinite)) throw new Error(`Invalid EVO placement bounds: ${path}`);
-      if (isRoad) includeBounds(roadBounds, bounds);
-      if (!isBase) {
-        const [minX, , minZ, maxX, , maxZ] = bounds;
-        const id = `${Math.floor((minX + maxX) / (2 * cellSize))},${Math.floor((minZ + maxZ) / (2 * cellSize))}`;
-        let detail = cellsById.get(id);
-        if (!detail) cellsById.set(id, detail = { bounds: emptyBounds(), batches: new Map() });
-        cell = detail;
-        includeBounds(cell.bounds, bounds);
-      }
+    if (isRoad) includeBounds(roadBounds, bounds);
+    if (!isBase) {
+      const [minX, , minZ, maxX, , maxZ] = bounds;
+      const id = `${Math.floor((minX + maxX) / (2 * cellSize))},${Math.floor((minZ + maxZ) / (2 * cellSize))}`;
+      let detail = cellsById.get(id);
+      if (!detail) cellsById.set(id, detail = { bounds: emptyBounds(), batches: new Map() });
+      cell = detail;
+      includeBounds(cell.bounds, bounds);
     }
-    let batch = cell.batches.get(mesh.id);
-    if (!batch) cell.batches.set(mesh.id, batch = []);
+    let batch = cell.batches.get(mesh);
+    if (!batch) cell.batches.set(mesh, batch = []);
     batch.push(matrix);
     placements++;
   }

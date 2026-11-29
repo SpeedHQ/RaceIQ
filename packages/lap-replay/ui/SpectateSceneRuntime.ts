@@ -9,7 +9,7 @@ import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/
 
 
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
-import { loadVenue, streamVenue, VenueHttpError, type VenueLines, type VenueStream } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { streamVenue, type VenueLines, type VenueStream } from "@raceiq/scene-3d/rendering/evo-venue-stream";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
@@ -31,6 +31,8 @@ import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayEle
 const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "./telemetry-gap";
 import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
+import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
+import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
 const CHASE_CAMERA_PHI = 1.15;
 const OVERHEAD_CAMERA_PHI = 0.35;
@@ -107,11 +109,11 @@ type FocusRenderPoint = { x: number; y: number; z: number; color: THREE.ColorRep
 type FocusNativePoint = { x: number; y: number; z: number; distance: number };
 type FocusLaneSource = FocusRenderPoint & TimedFocusPoint & Pick<FocusCenterPoint, "tx" | "tz"> & { nativeX: number; nativeY: number; nativeZ: number };
 export type CarModelMode = "solid" | "wire" | "hidden";
-export type EvoSceneState = "loading" | "ready" | "not-found" | "unavailable" | "error";
-type EvoSceneFailure = Extract<EvoSceneState, "not-found" | "unavailable" | "error">;
+export type EvoSceneState = "loading" | "ready" | ReplaySceneryFailure;
 type ActiveEvoScene = {
   abort: AbortController;
   stream?: VenueStream;
+  roadVisible: boolean;
   baseReady: boolean;
   startedAt: number;
   metrics: { payloadBytes: number; geometryMs: number };
@@ -119,7 +121,6 @@ type ActiveEvoScene = {
   state: EvoSceneState;
   onState: (state: EvoSceneState) => void;
 };
-const sceneApis = { "ac-evo": "/api/replay/evo-scene", "f1-2025": "/api/replay/f1-scene" } as const;
 const f1InstalledCarPath = `${sceneApis["f1-2025"]}/car.glb`;
 // The decoder centers the body between the axle bones and exports in car-local meters.
 const f1InstalledCarAxles = { halfWheelbase: 1.79936, halfFrontTrack: 0.804, halfRearTrack: 0.7691 };
@@ -466,34 +467,35 @@ export class SpectateSceneRuntime {
     renderer.info.autoReset = false;
     return renderer;
   }
-  startEvoScene(trackId: string, request: NonNullable<Parameters<typeof loadVenue>[2]>, onState: ActiveEvoScene["onState"]) {
-    const game = this.pair.gameId;
-    if (this.disposed || (game !== "ac-evo" && game !== "f1-2025")) return;
-    const api = sceneApis[game];
+  startEvoScene(trackId: string, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
+    const source = replayScenerySource(this.pair.gameId, trackId);
+    if (this.disposed || !source) return;
     this.stopEvoScene();
     const active: ActiveEvoScene = {
-      abort: new AbortController(), baseReady: false, state: "loading",
+      abort: new AbortController(), roadVisible: false, baseReady: false, state: "loading",
       onState: (state) => { this.flushDataset(); onState(state); },
       startedAt: performance.now(), metrics: { payloadBytes: 0, geometryMs: 0 }, sceneryMeasured: false,
     };
     this.evoScene = active;
     this.canvas.dataset.evoSceneVisible = "false";
     active.onState("loading");
+    if (preload && "failure" in preload) {
+      this.failEvoScene(preload.failure);
+      return;
+    }
     const { signal } = active.abort;
-    void loadVenue(`${api}/venue?trackId=${encodeURIComponent(trackId)}`, signal, request).then(venue => {
+    const loading = preload ?? loadReplaySceneryVenue(source, signal, request);
+    void Promise.resolve(loading).then(({ venue, resourceBase }) => {
       signal.throwIfAborted();
-      const { resourceBase } = venue;
-      if (!resourceBase?.startsWith(`${api}/resources/`) || !/^[A-Za-z0-9_-]+$/.test(resourceBase.slice(`${api}/resources/`.length))) {
-        throw new Error("Invalid track scene resource base");
-      }
       active.stream = streamVenue(this.evoSceneRoot, venue, {
         resourceBase,
         request,
+        basePayload: preload?.base,
         metrics: active.metrics,
         invalidate: () => {
-          if (!this.drawing && active.baseReady) this.controllerChanged();
+          if (!this.drawing && active.roadVisible) this.controllerChanged();
         },
-        onProgress: ({ state, resident, placements, triangles }) => {
+        onProgress: ({ state, roadVisible, resident, placements, triangles }) => {
           if (this.evoScene !== active) return;
           if (state === "error") {
             this.failEvoScene("error");
@@ -501,15 +503,15 @@ export class SpectateSceneRuntime {
             this.canvas.dataset.evoSceneResidentCells = resident.join(" ");
             this.canvas.dataset.evoScenePlacements = String(placements);
             this.canvas.dataset.evoSceneTriangles = String(triangles);
-            const ready = resident.includes("base");
-            if (ready && state === "ready" && !active.sceneryMeasured) {
+            active.baseReady = resident.includes("base");
+            if (active.baseReady && state === "ready" && !active.sceneryMeasured) {
               active.sceneryMeasured = true;
               this.measureVenueLoad("scenery-ready", active);
             }
-            if (ready !== active.baseReady) {
-              this.setLineOcclusion(ready);
-              active.baseReady = ready;
-              this.setVenueLines(ready ? venue.lines ?? null : null);
+            if (roadVisible !== active.roadVisible) {
+              active.roadVisible = roadVisible;
+              this.setLineOcclusion(roadVisible);
+              this.setVenueLines(roadVisible ? venue.lines ?? null : null);
             }
           }
         },
@@ -517,8 +519,7 @@ export class SpectateSceneRuntime {
       this.controllerChanged();
     }).catch(error => {
       if (signal.aborted) return;
-      const status = error instanceof VenueHttpError ? error.status : undefined;
-      this.failEvoScene(status === 404 ? "not-found" : status === 503 ? "unavailable" : "error");
+      this.failEvoScene(replaySceneryFailure(error));
     });
     return () => {
       if (this.evoScene === active) this.stopEvoScene();
@@ -546,7 +547,7 @@ export class SpectateSceneRuntime {
       material.needsUpdate = true;
     }
   }
-  private failEvoScene(state: EvoSceneFailure) {
+  private failEvoScene(state: ReplaySceneryFailure) {
     const active = this.evoScene;
     if (!active) return;
     this.stopEvoScene();
@@ -1542,7 +1543,7 @@ export class SpectateSceneRuntime {
       second = snapshot.b?.pose ?? null;
     this.pose(this.groups[0], first, "a", firstY);
     this.pose(this.groups[1], second, "b", secondY);
-    const nativeEvo = this.evoScene?.baseReady === true;
+    const nativeEvo = this.evoScene?.roadVisible === true;
     const schematicAvailable = this.focusLaneAvailable && !nativeEvo;
     if (nativeEvo) {
       this.zoomIdleUntil = 0;
@@ -1677,7 +1678,7 @@ export class SpectateSceneRuntime {
           showLabels,
           this.camera,
         );
-        this.evoSceneRoot.visible = this.evoScene?.baseReady === true;
+        this.evoSceneRoot.visible = this.evoScene?.roadVisible === true;
         this.canvas.dataset.evoSceneOverview = nativeEvo ? String(showLabels) : "";
         this.selectTrackGeometry(this.evoSceneRoot.visible);
         this.groups[0].visible = !showLabels && !!first;
@@ -1792,10 +1793,12 @@ export class SpectateSceneRuntime {
           return;
         }
         const evoScene = this.evoScene;
-        if (evoScene?.baseReady && evoScene.state !== "ready") {
-          evoScene.state = "ready";
+        if (evoScene?.roadVisible && this.canvas.dataset.evoSceneVisible !== "true") {
           this.canvas.dataset.evoSceneVisible = "true";
           this.measureVenueLoad("first-road-frame", evoScene);
+        }
+        if (evoScene?.baseReady && evoScene.state !== "ready") {
+          evoScene.state = "ready";
           evoScene.onState("ready");
         }
         this.canvas.dataset.aMarkerVisible = String(this.markers[0].visible);

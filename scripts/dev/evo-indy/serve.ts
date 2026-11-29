@@ -6,7 +6,7 @@ import { latestIndyRecording } from "./recording";
 const [archivePath] = process.argv.slice(2);
 if (!archivePath || process.argv.length !== 3) throw new Error("Usage: bun scripts/dev/evo-indy/serve.ts <content.kspkg>");
 const archive = openEvoSceneArchive(resolve(archivePath));
-const venue = indexVenue(archive.read);
+const venue = indexVenue(archive.readIndex ?? archive.read);
 const resources = createEvoSceneResources(venue, archive);
 const recording = latestIndyRecording();
 const directory = JSON.stringify({

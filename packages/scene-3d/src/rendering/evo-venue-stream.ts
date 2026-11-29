@@ -35,7 +35,7 @@ export type VenueLines = {
   raceLine?: VenuePoint[];
   additionalSections?: { leftEdge: VenuePoint[]; rightEdge: VenuePoint[] }[];
 };
-type Venue = {
+export type Venue = {
   cellSize: number;
   cells: string[];
   cellBounds?: Record<string, Bounds>;
@@ -118,35 +118,54 @@ export async function loadVenue(path: string, signal: AbortSignal, request: Venu
 type LoadMetrics = { payloadBytes: number; geometryMs: number };
 
 function payloadLoader(request: VenueRequest, metrics?: LoadMetrics) {
-  const waiting = new Set<() => void>();
+  const baseQueue = new Set<() => void>();
+  const detailQueue = new Set<() => void>();
   let active = 0;
+  let activeDetails = 0;
+  let baseComplete = false;
   const pump = () => {
     while (active < 6) {
-      const next = waiting.values().next().value;
+      // Leave room for new base mesh and material requests even when detail materials fan out.
+      const queue = baseQueue.size ? baseQueue : baseComplete || activeDetails < 2 ? detailQueue : undefined;
+      if (!queue) return;
+      const next = queue.values().next().value;
       if (!next) return;
-      waiting.delete(next);
+      queue.delete(next);
       next();
     }
   };
-  return (path: string, signal: AbortSignal) => {
+  function load(path: string, signal: AbortSignal, base: boolean) {
     signal.throwIfAborted();
     const { promise, resolve, reject } = Promise.withResolvers<ArrayBuffer | null>();
-    const cancel = () => { waiting.delete(start); reject(signal.reason); };
+    const queue = base ? baseQueue : detailQueue;
+    const cancel = () => { queue.delete(start); reject(signal.reason); };
     const start = () => {
       signal.removeEventListener("abort", cancel);
       active++;
+      if (!base) activeDetails++;
       void get(request, path, signal)
         .then(response => response.status === 204 ? null : response.arrayBuffer())
         .then(data => {
           if (metrics && data) metrics.payloadBytes += data.byteLength;
           resolve(data);
         }, reject)
-        .finally(() => { active--; pump(); });
+        .finally(() => {
+          active--;
+          if (!base) activeDetails--;
+          pump();
+        });
     };
     signal.addEventListener("abort", cancel, { once: true });
-    waiting.add(start);
+    queue.add(start);
     pump();
     return promise;
+  }
+  return {
+    load,
+    finishBase() {
+      baseComplete = true;
+      pump();
+    },
   };
 }
 
@@ -166,13 +185,13 @@ function waitForLease<T>(lease: Lease<T>, signal: AbortSignal) {
   return promise;
 }
 
-function resourcePool<T>(load: (id: number, signal: AbortSignal) => Promise<T>, dispose: (value: T) => void) {
+function resourcePool<T>(load: (id: number, signal: AbortSignal, base: boolean) => Promise<T>, dispose: (value: T) => void) {
   const entries = new Map<number, { controller: AbortController; refs: number; value: Promise<T> }>();
-  return (id: number): Lease<T> => {
+  return (id: number, base: boolean): Lease<T> => {
     let entry = entries.get(id);
     if (!entry) {
       const controller = new AbortController();
-      entry = { controller, refs: 0, value: load(id, controller.signal) };
+      entry = { controller, refs: 0, value: load(id, controller.signal, base) };
       entries.set(id, entry);
     }
     entry.refs++;
@@ -200,7 +219,8 @@ function unpack<T>(data: ArrayBuffer) {
 
 function meshGeometryWorker() {
   type Job = { request: MeshGeometryRequest; resolve: (value: MeshGeometry) => void; reject: (reason: unknown) => void };
-  const waiting = new Set<Job>();
+  const baseQueue = new Set<Job>();
+  const detailQueue = new Set<Job>();
   let active: Job | undefined;
   let worker: Worker | undefined;
   let failure: Error | undefined;
@@ -211,12 +231,15 @@ function meshGeometryWorker() {
     worker = undefined;
     active?.reject(reason);
     active = undefined;
-    for (const job of waiting) job.reject(reason);
-    waiting.clear();
+    for (const queue of [baseQueue, detailQueue]) {
+      for (const job of queue) job.reject(reason);
+      queue.clear();
+    }
   }
 
   function pump() {
     if (active || !worker) return;
+    const waiting = baseQueue.size ? baseQueue : detailQueue;
     const job = waiting.values().next().value;
     if (!job) return;
     waiting.delete(job);
@@ -241,12 +264,13 @@ function meshGeometryWorker() {
   }
 
   return {
-    async prepare(request: MeshGeometryRequest, signal: AbortSignal) {
+    async prepare(request: MeshGeometryRequest, signal: AbortSignal, base: boolean) {
       signal.throwIfAborted();
       if (failure) throw failure;
       worker ??= open();
       const { promise, resolve, reject } = Promise.withResolvers<MeshGeometry>();
       const job = { request, resolve, reject };
+      const waiting = base ? baseQueue : detailQueue;
       const abort = () => { waiting.delete(job); reject(signal.reason); };
       signal.addEventListener("abort", abort, { once: true });
       waiting.add(job);
@@ -315,6 +339,7 @@ function readMaterial(data: ArrayBuffer, header: MaterialHeader, offset: number)
 
 type VenueProgress = {
   state: "error" | "loading" | "ready";
+  roadVisible: boolean;
   centerX: number;
   centerZ: number;
   resident: string[];
@@ -331,9 +356,10 @@ export interface VenueStream {
 export function streamVenue(
   root: THREE.Scene | THREE.Group,
   venue: Venue,
-  { resourceBase, request = fetch, invalidate, onProgress, metrics }: {
+  { resourceBase, request = fetch, basePayload, invalidate, onProgress, metrics }: {
     resourceBase: string;
     request?: VenueRequest;
+    basePayload?: ArrayBuffer;
     invalidate: () => void;
     onProgress: (progress: VenueProgress) => void;
     metrics?: LoadMetrics;
@@ -390,11 +416,12 @@ export function streamVenue(
   let coordinateSystem: THREE.Camera["coordinateSystem"];
   let reversedDepth: boolean;
   let orderDirty = false;
-  const fetchPayload = payloadLoader(request, metrics);
+  const payload = payloadLoader(request, metrics);
   const meshWorker = meshGeometryWorker();
   let centerX = Infinity, centerZ = Infinity;
   let sectorX = Infinity, sectorZ = Infinity;
   let overview = false;
+  let roadVisible = false;
   let disposed = false;
   let deadline = performance.now() + 6;
   let pause: Promise<void> | undefined;
@@ -416,9 +443,9 @@ export function streamVenue(
     if (!disposed) invalidate();
   }
 
-  const acquireMaterial = resourcePool<MaterialAsset>(async (id, signal) => {
+  const acquireMaterial = resourcePool<MaterialAsset>(async (id, signal, base) => {
     const path = `${resourceBase}/material/${id}`;
-    const data = await fetchPayload(path, signal);
+    const data = await payload.load(path, signal, base);
     if (!data) throw new Error(`${path}: empty response`);
     const turn = yieldForInput();
     if (turn) await turn;
@@ -427,9 +454,9 @@ export function streamVenue(
     return readMaterial(data, header, offset);
   }, resource => resource.dispose());
 
-  const acquireMesh = resourcePool<Asset>(async (id, signal) => {
+  const acquireMesh = resourcePool<Asset>(async (id, signal, base) => {
     const path = `${resourceBase}/mesh/${id}`;
-    const data = await fetchPayload(path, signal);
+    const data = await payload.load(path, signal, base);
     signal.throwIfAborted();
     if (!data) throw new Error(`${path}: empty response`);
     const { header, offset } = unpack<MeshHeader>(data);
@@ -447,7 +474,7 @@ export function streamVenue(
       for (const { material, start, count } of header.groups) {
         let binding = bindings.get(material);
         if (!binding) {
-          binding = { lease: acquireMaterial(material), index: bindings.size };
+          binding = { lease: acquireMaterial(material, base), index: bindings.size };
           bindings.set(material, binding);
         }
         geometry ??= new THREE.BufferGeometry();
@@ -462,7 +489,7 @@ export function streamVenue(
       const [materials, surface] = await Promise.all([
         Promise.all(Array.from(bindings.values(), async ({ lease }) => (await waitForLease(lease, signal)).material)),
         geometry && indexBytes !== undefined
-          ? meshWorker.prepare({ data, offset, positions: header.positions, indices: header.indices, indexBytes }, signal)
+          ? meshWorker.prepare({ data, offset, positions: header.positions, indices: header.indices, indexBytes }, signal, base)
           : null,
       ]);
       if (geometry) {
@@ -587,8 +614,16 @@ export function streamVenue(
 
   async function loadCell(id: string, tile: Tile) {
     const { signal } = tile.controller;
+    const base = id === "base";
     const path = `${resourceBase}/cell/${id}`;
-    const data = await fetchPayload(path, signal);
+    let data: ArrayBuffer | null;
+    if (base && basePayload) {
+      data = basePayload;
+      basePayload = undefined;
+      if (metrics) metrics.payloadBytes += data.byteLength;
+    } else {
+      data = await payload.load(path, signal, base);
+    }
     if (!data?.byteLength) throw new Error(`${path}: empty response`);
     const view = new DataView(data);
     let cursor = 0;
@@ -609,16 +644,23 @@ export function streamVenue(
         cursor += count * 64;
         let mesh = tile.meshes.get(meshId);
         if (!mesh) {
-          mesh = acquireMesh(meshId);
+          mesh = acquireMesh(meshId, base);
           tile.meshes.set(meshId, mesh);
         }
         const asset = await waitForLease(mesh, signal);
         signal.throwIfAborted();
         await place(tile, asset, matrices, signal);
+        signal.throwIfAborted();
+        if (base && !roadVisible && tile.triangles > 0) {
+          roadVisible = true;
+          updateDetails();
+          report();
+        }
         draw();
       }
     }
     await Promise.all([worker(), worker()]);
+    if (base && !roadVisible) throw new Error("No renderable base geometry");
   }
 
   function evict(tile: Tile) {
@@ -641,7 +683,7 @@ export function streamVenue(
       triangles += tile.triangles;
     }
     const state = error ? "error" : !pendingDetails.length && resident.length === tiles.size ? "ready" : "loading";
-    onProgress({ state, centerX, centerZ, resident, placements, triangles, error });
+    onProgress({ state, roadVisible, centerX, centerZ, resident, placements, triangles, error });
   }
 
   function failTile(id: string, tile: Tile, error: unknown) {
@@ -649,6 +691,16 @@ export function streamVenue(
     tile.error = `Cell ${id} failed: ${error instanceof Error ? error.message : String(error)}`;
     tile.loaded = false;
     evict(tile);
+    if (id === "base") {
+      roadVisible = false;
+      pendingDetails.length = 0;
+      drivingDetails.clear();
+      for (const [detailId, detailTile] of tiles) {
+        if (detailId === "base") continue;
+        tiles.delete(detailId);
+        evict(detailTile);
+      }
+    }
     report();
     draw();
     if (id !== "base") pumpDetails();
@@ -667,8 +719,10 @@ export function streamVenue(
     void loadCell(id, tile).then(() => {
       if (tile.controller.signal.aborted) return;
       tile.loaded = true;
-      if (id === "base") updateDetails();
-      else {
+      if (id === "base") {
+        payload.finishBase();
+        updateDetails();
+      } else {
         activeDetails.delete(tile);
         pumpDetails();
       }
@@ -678,7 +732,8 @@ export function streamVenue(
   }
 
   function pumpDetails() {
-    if (disposed || !pendingDetails.length || activeDetails.size >= maxActiveDetails) return;
+    const limit = tiles.get("base")?.loaded ? maxActiveDetails : 1;
+    if (disposed || !pendingDetails.length || activeDetails.size >= limit) return;
     if (camera) {
       camera.updateWorldMatrix(true, false);
       root.updateWorldMatrix(true, false);
@@ -710,13 +765,14 @@ export function streamVenue(
       pendingDetails.sort((a, b) => Number(a.visible) - Number(b.visible) || b.distanceSquared - a.distanceSquared);
       orderDirty = false;
     }
-    while (activeDetails.size < maxActiveDetails && pendingDetails.length) loadTile(pendingDetails.pop()!.id);
+    while (activeDetails.size < limit && pendingDetails.length) loadTile(pendingDetails.pop()!.id);
   }
 
   function updateDetails() {
     pendingDetails.length = 0;
     orderDirty = true;
-    if (overview) {
+    // Until base completes, restrict overview to the same nearby cells as the driving view.
+    if (overview && tiles.get("base")?.loaded) {
       drivingDetails.clear();
       for (const detail of details) if (!tiles.has(detail.id)) pendingDetails.push(detail);
       pumpDetails();
@@ -765,12 +821,12 @@ export function streamVenue(
     sectorZ = sz;
     centerX = Math.floor(sx / 2);
     centerZ = Math.floor(sz / 2);
-    if (overview && !modeChanged) {
+    const base = tiles.get("base");
+    if (overview && !modeChanged && base?.loaded) {
       orderDirty = true;
       return;
     }
-    // Details must not consume fetch slots before the driving surface is ready.
-    if (tiles.get("base")?.loaded) updateDetails();
+    if (roadVisible) updateDetails();
     else loadTile("base");
     report();
     draw();

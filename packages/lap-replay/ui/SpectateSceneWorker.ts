@@ -6,6 +6,7 @@ import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
 import type { RaceLineSpread } from "./spectate-line-spread";
+import { takeReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 type SceneCallbacks = {
   ready: (ready: boolean, canvas: HTMLCanvasElement) => void;
@@ -25,7 +26,7 @@ export class SpectateSceneWorker {
   private unsubscribe?: () => void;
   private applyingControllerAction = false;
   private nextId = 0;
-  private scenery?: { id: number; onState: (state: EvoSceneState) => void };
+  private scenery?: { id: number; onState: (state: EvoSceneState) => void; abort?: AbortController };
   private readonly requests = new Map<number, {
     resolve: (bitmap?: ImageBitmap) => void;
     reject: (error: Error) => void;
@@ -34,11 +35,13 @@ export class SpectateSceneWorker {
 
   private readonly controller: SpectateController;
   private readonly host: ReplayHost["spectateWorker"];
+  private readonly gameId: ReplaySession["gameId"];
   private readonly callbacks: SceneCallbacks;
   constructor(container: HTMLElement, pair: ReplaySession, controller: SpectateController,
     host: ReplayHost["spectateWorker"], callbacks: SceneCallbacks, forceWebGL: boolean, fpsCap: number) {
     this.controller = controller;
     this.host = host;
+    this.gameId = pair.gameId;
     this.callbacks = callbacks;
     const canvas = this.canvas = container.ownerDocument.createElement("canvas");
     canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:none";
@@ -82,12 +85,38 @@ export class SpectateSceneWorker {
   setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
   startEvoScene(trackId: string, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;
+    const previous = this.scenery;
+    if (previous) {
+      previous.abort?.abort();
+      this.send({ type: "stop-scenery", id: previous.id });
+      if (!this.worker) return;
+    }
     const id = ++this.nextId;
-    this.scenery = { id, onState };
+    const preload = takeReplaySceneryPreload(this.host.requestScenery, this.gameId, trackId);
+    const active = this.scenery = { id, onState, abort: preload?.abort };
     onState("loading");
-    this.send({ type: "start-scenery", id, trackId });
+    if (preload) {
+      void preload.result.then(result => {
+        if (this.scenery !== active) return;
+        const assets = preload.takeAssets();
+        this.send({
+          type: "start-scenery", id, trackId, preload: result,
+          warmAssetPaths: assets.length ? assets.map(([path]) => path) : undefined,
+        }, "base" in result ? [result.base] : undefined);
+        for (const [path, pending] of assets) {
+          void pending.then(data => {
+            if (this.scenery === active && !preload.abort.signal.aborted) {
+              this.send({ type: "scenery-asset", id, path, data }, data ? [data] : undefined);
+            }
+          });
+        }
+      });
+    } else {
+      this.send({ type: "start-scenery", id, trackId });
+    }
     return () => {
       if (this.scenery?.id !== id) return;
+      active.abort?.abort();
       this.scenery = undefined;
       this.send({ type: "stop-scenery", id });
     };
@@ -114,9 +143,10 @@ export class SpectateSceneWorker {
     this.send(message);
     return promise;
   }
-  private send = (message: SpectateSceneRequest) => {
+  private send = (message: SpectateSceneRequest, transfer?: Transferable[]) => {
     try {
-      this.worker?.postMessage(message);
+      if (transfer) this.worker?.postMessage(message, transfer);
+      else this.worker?.postMessage(message);
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error(String(error)));
     }
@@ -134,7 +164,16 @@ export class SpectateSceneWorker {
       case "racing-line": this.callbacks.racingLine(data.available, data.spread); break;
       case "zoom": this.callbacks.zoom(data.position, data.available); break;
       case "pointer-capture": this.pointerCapture?.(data.pointerId, data.capture); break;
-      case "scenery": if (this.scenery?.id === data.id) this.scenery.onState(data.state); break;
+      case "scenery": {
+        const active = this.scenery;
+        if (active?.id !== data.id) break;
+        if (data.state !== "loading" && data.state !== "ready") {
+          active.abort?.abort();
+          active.abort = undefined;
+        }
+        active.onState(data.state);
+        break;
+      }
       case "auth": this.host.onAuthResponse(data.effects); break;
       case "measure":
         if (this.scenery?.id !== data.id) break;
@@ -171,6 +210,7 @@ export class SpectateSceneWorker {
   };
   private detach(error: Error) {
     this.frameError = error;
+    this.scenery?.abort?.abort();
     this.scenery = undefined;
     for (const request of this.requests.values()) request.reject(error);
     this.requests.clear();

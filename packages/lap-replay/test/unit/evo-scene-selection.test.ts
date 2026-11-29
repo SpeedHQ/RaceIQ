@@ -217,6 +217,26 @@ test.each([["GP", gpRoad, indyRoad], ["Indy", indyRoad, gpRoad]])(
   },
 );
 
+test("Indy excludes distant curated surfaces and barriers before assigning resource IDs", () => {
+  const nearby = mesh("barriers_base_1");
+  const distant = mesh("top_far1");
+  const boundary = mesh("wall-box001");
+  const { entries, read } = makeArchive(0, {
+    [primaryWorld]: Buffer.concat([
+      sceneObject(100, road), sceneObject(121, layout("layout_indy")),
+      sceneObject(100, nearby, 60), sceneObject(100, nearby, 900),
+      sceneObject(100, distant, 900), sceneObject(100, boundary, 900),
+    ]),
+    [nearby]: boundsMesh("rail.material"), [distant]: boundsMesh("grass.material"),
+    [boundary]: boundsMesh("wall.material"),
+  });
+  const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "Indy"]));
+  expect(scene?.curatedIndy).toBe(true);
+  const index = indexVenue(read, scene);
+  expect(index.paths.sort()).toEqual([nearby, road, indyRoad].sort());
+  expect(index.placements).toBe(3);
+});
+
 test("serves the authored tree LOD and its matching cutout material", async () => {
   const { entries, read } = makeArchive();
   const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"]));

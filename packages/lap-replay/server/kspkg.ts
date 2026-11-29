@@ -32,8 +32,8 @@ export function findContentKspkg(explicit?: string): string | null {
   return candidates.find(candidate => candidate && existsSync(candidate)) ?? null;
 }
 
-function xorInPlace(buffer: Buffer): Buffer {
-  for (let index = 0; index < buffer.length; index++) buffer[index] ^= XOR_KEY[index % 8];
+function xorInPlace(buffer: Buffer, entryOffset = 0): Buffer {
+  for (let index = 0; index < buffer.length; index++) buffer[index] ^= XOR_KEY[(entryOffset + index) & 7];
   return buffer;
 }
 
@@ -116,9 +116,19 @@ export class Kspkg {
   readFile(entry: KspkgEntry | string): Buffer {
     const found = typeof entry === "string" ? this.find(entry) : entry;
     if (!found) throw new Error(`kspkg entry not found: ${String(entry)}`);
-    if (found.isDirectory) throw new Error(`kspkg entry is a directory: ${found.path}`);
-    const data = this.readAt(found.offset, found.size);
-    return (found.flags & FLAG_XOR_CIPHER) !== 0 ? xorInPlace(data) : data;
+    return this.readRange(found, 0, found.size);
+  }
+
+  readRange(entry: KspkgEntry, offset: number, length: number): Buffer {
+    if (entry.isDirectory) throw new Error(`kspkg entry is a directory: ${entry.path}`);
+    if (!Number.isSafeInteger(entry.offset) || entry.offset < 0 ||
+        !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > this.fileSize - entry.offset ||
+        !Number.isSafeInteger(offset) || offset < 0 ||
+        !Number.isSafeInteger(length) || length < 0 || length > entry.size - offset) {
+      throw new RangeError(`kspkg range out of bounds: ${entry.path}`);
+    }
+    const data = this.readAt(entry.offset + offset, length);
+    return (entry.flags & FLAG_XOR_CIPHER) !== 0 ? xorInPlace(data, offset) : data;
   }
 
   close(): void { closeSync(this.fd); }

@@ -13,6 +13,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host
 import { useSceneMode } from "./useSceneMode";
 import { SpectateLineScore } from "./SpectateLineScore";
 import type { RaceLineSpread } from "./spectate-line-spread";
+import { replayScenerySetting } from "./replay-scenery-source";
+import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
@@ -70,7 +72,7 @@ const runtime = useRef<SpectateSceneWorker | null>(null);
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
 const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025" ? "F1 25" : null;
-const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle("spectate-scenery", false);
+const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle(replayScenerySetting, false);
 const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
 const showEvoScene = sceneGame !== null && evoSceneEnabled;
 const evoSceneMessage = !showEvoScene ? null :
@@ -284,6 +286,7 @@ return (
             tooltip={m.spectate_track_scene({ game: sceneGame })}
             onClick={() => {
               if (!evoSceneEnabled) setEvoSceneState("loading");
+              else cancelReplaySceneryPreload(spectateWorker.requestScenery, pair.gameId, trackId);
               setEvoSceneEnabled(!evoSceneEnabled);
             }}
             className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${evoSceneEnabled ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}

@@ -3,11 +3,14 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { findContentKspkg, Kspkg, type KspkgEntry } from "./kspkg";
+import { readMeshMetadata } from "./evo-scene/mesh";
 import { manualGameDirectory } from "./game-install-settings";
 
 export interface EvoSceneArchive {
   entries: readonly KspkgEntry[];
   read(path: string): Buffer;
+  /** Read mesh metadata for indexing; return full data for other entries. */
+  readIndex?(path: string): Buffer;
   exists(path: string): boolean;
   close(): void;
 }
@@ -83,6 +86,13 @@ export function openEvoSceneArchive(path: string): EvoSceneArchive {
   return {
     entries: archive.entries,
     read: entry => archive.readFile(evoArchivePath(entry)),
+    readIndex: entry => {
+      const key = evoArchivePath(entry);
+      if (!/\.mesh$/i.test(key)) return archive.readFile(key);
+      const mesh = archive.find(key);
+      if (!mesh || mesh.isDirectory) return archive.readFile(mesh ?? key);
+      return readMeshMetadata(mesh.size, (offset, length) => archive.readRange(mesh, offset, length));
+    },
     exists: entry => archive.find(evoArchivePath(entry))?.isDirectory === false,
     close: () => archive.close(),
   };
