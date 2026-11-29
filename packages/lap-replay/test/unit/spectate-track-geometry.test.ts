@@ -27,7 +27,7 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     slots: [{ springs: [], wheels: [] }, { springs: [], wheels: [] }],
     modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
-    renderer: { render: () => {} }, trails: [null, null], pendingFrames: [],
+    renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
     edgePool: createRibbonPool(), centerLinePool: createRibbonPool(),
     linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()],
     targetScratch: new THREE.Vector3(), positionScratch: new THREE.Vector3(), deltaScratch: new THREE.Vector3(),

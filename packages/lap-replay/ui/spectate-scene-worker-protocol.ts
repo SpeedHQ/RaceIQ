@@ -18,6 +18,7 @@ export type SpectateSceneRequest =
   | { type: "init"; canvas: OffscreenCanvas; pair: ReplaySession; playback: SpectatePlaybackUpdate; timeOrigin: number; forceWebGL: boolean; fpsCap: number; viewport: SpectateSceneViewport; visible: boolean; theme: Theme }
   | SpectateSceneWorkerInput
   | { type: "theme"; theme: Theme }
+  | { type: "telemetry"; pair: ReplaySession }
   | { type: "snapshot"; playback: SpectatePlaybackUpdate }
   | { type: "controller-ack"; id: number; playback: SpectatePlaybackUpdate; error?: string }
   | { type: "outline"; outline: Outline; boundaries: TrackMapBoundaries | null }

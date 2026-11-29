@@ -16,12 +16,13 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 interface RendererPlayback {
   controller: SpectateRendererController;
   update(value: SpectatePlaybackUpdate): void;
+  updateTelemetry(pair: Pick<ReplaySession, "a" | "b">): void;
   acknowledge(id: number, value: SpectatePlaybackUpdate, error?: string): void;
   dispose(): void;
 }
 
 export function createRendererPlayback(pair: Pick<ReplaySession, "a" | "b">, initial: SpectatePlaybackUpdate, pageTimeOffset: number, send: Send): RendererPlayback {
-  const { readFrame } = createSpectateSampler(pair.a, pair.b);
+  let { readFrame } = createSpectateSampler(pair.a, pair.b);
   const listeners = new Set<() => void>();
   const seeks = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
   let latest = initial;
@@ -63,6 +64,9 @@ export function createRendererPlayback(pair: Pick<ReplaySession, "a" | "b">, ini
     update(value) {
       latest = value;
       publish();
+    },
+    updateTelemetry(pair) {
+      ({ readFrame } = createSpectateSampler(pair.a, pair.b));
     },
     acknowledge(id, value, error) {
       if (playback?.id === id) playback = undefined;
@@ -185,6 +189,11 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         case "viewport": resize(runtime, orbit, data.viewport); break;
         case "visibility": runtime.setVisible(data.visible); break;
         case "theme": installRendererTheme(data.theme); runtime.refreshTheme(); break;
+        case "telemetry":
+          scene.pair = data.pair;
+          playback.updateTelemetry(data.pair);
+          runtime.updateTelemetry(data.pair);
+          break;
         case "snapshot": playback.update(data.playback); break;
         case "controller-ack": playback.acknowledge(data.id, data.playback, data.error); break;
         case "outline": runtime.setOutline(data.outline, data.boundaries); break;

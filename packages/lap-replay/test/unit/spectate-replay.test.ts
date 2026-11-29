@@ -541,12 +541,14 @@ test("insight seek handles coalesced ticks, excluded tails, and invalid indices"
   } finally { controller.dispose(); }
 });
 
-test("worker paint preserves a locked selected frame across separate replay and update clones", async () => {
+test("worker hydration adds detail without losing the locked selected frame", async () => {
   const a = recordedLap(2, time => Math.min(time * 100, 50));
   const b = recordedLap(2, time => time * 50);
   const controller = createSpectateController(a, b);
   const actions: number[] = [];
-  const worker = createRendererPlayback(structuredClone({ a, b }), structuredClone(controller.getPlaybackUpdate()), 700, message => {
+  const motion = structuredClone({ a, b });
+  for (const sample of motion.a.samples) delete sample.values["tires.test"];
+  const worker = createRendererPlayback(motion, structuredClone(controller.getPlaybackUpdate()), 700, message => {
     if (message.type === "controller-action") actions.push(message.id);
   });
   try {
@@ -559,9 +561,11 @@ test("worker paint preserves a locked selected frame across separate replay and 
       frameAnchor: 1000,
     }));
     await seek;
+    expect(worker.controller.getFrameSnapshot(335).a?.values["tires.test"]).toBeUndefined();
+    worker.updateTelemetry(structuredClone({ a, b }));
     const paint = worker.controller.getFrameSnapshot(335);
     expect(paint.time).toBeCloseTo(0.57);
-    expect((paint.a?.values["tires.test"] as number[])[0]).toBeCloseTo(0.57);
+    expect((paint.a?.values["tires.test"] as number[] | undefined)?.[0]).toBeCloseTo(0.57);
     expect(paint.b?.time).toBe(1);
     expect(paint.b?.distance).toBe(paint.a?.distance);
     expect(paint.b?.frame?.sequence).toBe(b.replay.envelopes[20]!.sequence);

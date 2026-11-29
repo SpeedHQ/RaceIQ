@@ -37,11 +37,13 @@ export class SpectateSceneWorker {
   private readonly host: ReplayHost["spectateWorker"];
   private readonly gameId: ReplaySession["gameId"];
   private readonly callbacks: SceneCallbacks;
+  private pair: ReplaySession;
   constructor(container: HTMLElement, pair: ReplaySession, controller: SpectateController,
     host: ReplayHost["spectateWorker"], callbacks: SceneCallbacks, forceWebGL: boolean, fpsCap: number) {
     this.controller = controller;
     this.host = host;
     this.gameId = pair.gameId;
+    this.pair = pair;
     this.callbacks = callbacks;
     const canvas = this.canvas = container.ownerDocument.createElement("canvas");
     canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:none";
@@ -72,6 +74,12 @@ export class SpectateSceneWorker {
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error(String(error)));
     }
+  }
+
+  updateTelemetry(pair: ReplaySession) {
+    if (this.pair === pair) return;
+    this.pair = pair;
+    this.send({ type: "telemetry", pair });
   }
 
   setOutline(outline: readonly { x: number; z: number }[] | null, boundaries: TrackMapBoundaries | null) {
