@@ -16,8 +16,7 @@ import { loadSessionCapture, resolveLapCaptureArtifact, resolveLiveLapCaptureArt
 import { createRawCaptureIdentity, loadRawCaptureIdentity } from "@raceiq/backend-core/session-capture/identity";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { opponentRoutes } from "./opponent-routes";
-import { evoSceneRoutes } from "./evo-scene-routes";
-import { f1SceneRoutes } from "./f1-scene-routes";
+import { sceneRoutes } from "./scene-host";
 import { resolveTelemetryReplay, visitTelemetryReplayFrames } from "@raceiq/backend-core/telemetry/replay";
 import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
 import { createLmuContextEncoder } from "@raceiq/shared/telemetry/lmu-context";
@@ -28,8 +27,8 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 export function semanticReplayIds(gameId: GameId): readonly string[] {
   const ids = analyseSemanticIds(getGame(gameId));
-  // The installed EVO world and replay cars must share recorded elevation.
-  return gameId === "ac-evo" && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
+  // Installed circuit geometry uses native elevation, even when Analyse only needs the XZ map.
+  return (gameId === "ac-evo" || gameId === "f1-2025") && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
 }
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;
@@ -172,6 +171,5 @@ export const replayRoutes = new Hono()
     if (blocked) return c.json({ code: blocked.code, error: blocked.error }, blocked.status);
     return c.json({ insights: await getOrComputeLapInsights(id) ?? [] });
   })
-  .route("/", evoSceneRoutes)
-  .route("/", f1SceneRoutes)
+  .route("/", sceneRoutes)
   .route("/", opponentRoutes);

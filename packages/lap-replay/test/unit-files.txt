@@ -1,3 +1,4 @@
+packages/lap-replay/test/unit/evo-car-wheels.test.ts
 packages/lap-replay/test/unit/evo-scene-selection.test.ts
 packages/lap-replay/test/unit/f1-scene-geometry.test.ts
 packages/lap-replay/test/unit/f1-scene-routes.test.ts

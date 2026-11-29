@@ -5,7 +5,8 @@ import type { TrackMapBoundaries } from "../contracts/host"
 import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./host"
 import { useTrackBoundaries } from "./host"
 import { useMessages } from "./host"
-import { SpectateSceneRuntime, type CarModelMode, type EvoSceneState } from "./SpectateSceneRuntime"
+import { SpectateSceneWorker } from "./SpectateSceneWorker";
+import type { CarModelMode, EvoSceneState } from "./SpectateSceneRuntime";
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
@@ -56,13 +57,13 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, overview, focus }: SpectateSceneProps) { const { models, getLocale, fetchEvoScene } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, overview, focus }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
 const trackId = pair.comparison.lapA.trackId;
 const boundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
 const canLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().canLock, () => controller.getSnapshot().canLock);
 const host = useRef<HTMLDivElement>(null);
-const runtime = useRef<SpectateSceneRuntime | null>(null);
+const runtime = useRef<SpectateSceneWorker | null>(null);
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
 const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025" ? "F1 25" : null;
@@ -90,81 +91,87 @@ const [hasRacingLine, setHasRacingLine] = useState(false);
 const [error, setError] = useState<string | null>(null);
 const [sideAState, setSideAState] = useState("loading");
 const [sideBState, setSideBState] = useState("loading");
-const key = `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}`;
+const [workerRevision, setWorkerRevision] = useState(0);
+const key = `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}:${workerRevision}`;
+const retry = () => {
+  if (!runtime.current?.retry()) setWorkerRevision(revision => revision + 1);
+};
 useEffect(() => {
   setReady(false);
   setError(null);
   setSideAState("loading");
   setSideBState("loading");
+  setEvoSceneState("loading");
+  setHasRacingLine(false);
+  if (zoomIndicator.current) zoomIndicator.current.style.display = "none";
   const node = host.current;
   if (!node) return;
   let mounted = true;
-  const current = new SpectateSceneRuntime(node,
-  pair,
-  controller,
-  (value) => {
-    if (mounted) {
-      setReady(value);
-      setSideAState(runtime.current?.canvas.dataset.sideAState ?? "loading");
-      setSideBState(runtime.current?.canvas.dataset.sideBState ?? "loading");
-    }
-  },
-  (message) => {
-    if (mounted) {
-      setError(message || null);
-      setSideAState(runtime.current?.canvas.dataset.sideAState ?? "unavailable");
-      setSideBState(runtime.current?.canvas.dataset.sideBState ?? "unavailable");
-    }
-  },
-  (position, available) => {
-    const indicator = zoomIndicator.current;
-    if (!indicator) return;
-    indicator.dataset.zoomPosition = String(position);
-    indicator.style.display = available ? "block" : "none";
-    indicator.style.setProperty("--zoom-position", `${position * 100}%`);
-  },
-  new URLSearchParams(location.search).get("forceWebGL") === "true",
-  displaySettings.renderFpsCap, models, setHasRacingLine);
+  const current = new SpectateSceneWorker(node, pair, controller, spectateWorker, {
+    ready(value, canvas) {
+      if (mounted) {
+        setReady(value);
+        setSideAState(canvas.dataset.sideAState ?? "loading");
+        setSideBState(canvas.dataset.sideBState ?? "loading");
+      }
+    },
+    error(message, canvas) {
+      if (mounted) {
+        setError(message || null);
+        setSideAState(canvas.dataset.sideAState ?? "unavailable");
+        setSideBState(canvas.dataset.sideBState ?? "unavailable");
+      }
+    },
+    zoom(position, available) {
+      const indicator = zoomIndicator.current;
+      if (!indicator) return;
+      indicator.dataset.zoomPosition = String(position);
+      indicator.style.display = available ? "block" : "none";
+      indicator.style.setProperty("--zoom-position", `${position * 100}%`);
+    },
+    racingLine: setHasRacingLine,
+  }, new URLSearchParams(location.search).get("forceWebGL") === "true", displaySettings.renderFpsCap);
   runtime.current = current;
   return () => {
     mounted = false;
     runtime.current = null;
     current.dispose();
   };
-}, [key, controller, displaySettings.renderFpsCap]);
+}, [key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   const current = runtime.current;
   if (!showEvoScene || !ready || current?.canvas.dataset.sceneRendered !== "true") return;
-  return current.startEvoScene(trackId, fetchEvoScene, setEvoSceneState);
-}, [showEvoScene, ready, trackId, fetchEvoScene, key, controller, displaySettings.renderFpsCap]);
+  return current.startEvoScene(trackId, setEvoSceneState);
+}, [showEvoScene, ready, trackId, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setOutline(outline, boundaries ?? null);
-}, [outline, boundaries, key, controller, displaySettings.renderFpsCap]);
+}, [outline, boundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
-  runtime.current?.setFocus(focus);
-}, [focus, key, controller, displaySettings.renderFpsCap]);
+  runtime.current?.setFocus(focus.mode);
+}, [focus.mode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setDirectionLock(directionLock);
-}, [directionLock, key, controller, displaySettings.renderFpsCap]);
+}, [directionLock, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setCarModelMode(carModelMode);
-}, [carModelMode, key, controller, displaySettings.renderFpsCap]);
+}, [carModelMode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setTireTrails(tireTrails);
-}, [tireTrails, key, controller, displaySettings.renderFpsCap]);
+}, [tireTrails, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setTireInfo(tireInfo, {
-    fmtTemp: (value) => `${units.temp(value).toFixed(0)}${units.tempLabel}`,
+    temperatureLabel: units.tempLabel,
+    temperatureUnit: units.temperatureUnit,
     temperatureLabels: {
       inner: m.label_inner(), middle: m.label_middle(), outer: m.label_outer(),
       core: m.label_core(), carcass: m.label_carcass(), surface: m.label_surface(),
     },
     pressureOptimal: [pressureA, pressureB],
   });
-}, [tireInfo, units.temp, units.tempLabel, pressureA, pressureB, m, locale, key, controller, displaySettings.renderFpsCap]);
+}, [tireInfo, units.tempLabel, units.temperatureUnit, pressureA, pressureB, m, locale, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setRacingLine(racingLine);
-}, [racingLine, key, controller, displaySettings.renderFpsCap]);
+}, [racingLine, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   controller.setPositionLock(pair.b !== null && positionLockPreferred);
 }, [controller, canLock, positionLockPreferred, pair.b]);
@@ -353,7 +360,7 @@ return (
             detail: error === "scene.model-unavailable" ? m.spectate_model_unavailable() : error === "scene.pose-unavailable" ? m.spectate_pose_unavailable() : m.spectate_renderer_unavailable(),
           })}
         </span>
-        <button type="button" className="rounded-sm border border-app-border-input px-3 py-1 text-app-label text-app-text-secondary hover:text-app-accent" onClick={() => runtime.current?.retry()}>
+        <button type="button" className="rounded-sm border border-app-border-input px-3 py-1 text-app-label text-app-text-secondary hover:text-app-accent" onClick={retry}>
           {m.spectate_retry()}
         </button>
       </div>
@@ -367,7 +374,7 @@ return (
             </p>
           ) : null,
         )}
-        <button type="button" className="mt-1 text-app-accent" onClick={() => runtime.current?.retry()}>
+        <button type="button" className="mt-1 text-app-accent" onClick={retry}>
           {m.spectate_retry()}
         </button>
       </div>

@@ -161,7 +161,7 @@ async function show() {
         status.textContent = `Original EVO Brands Hatch · ${error ?? (state === "loading" ? "streaming" : "ready")} · resident ${resident.length} of ${venue.cells.length} cells · ${placements.toLocaleString("en-US")} placements · ${triangles.toLocaleString("en-US")} triangles · Drag to orbit · Scroll to zoom · WASD to move`;
       },
     });
-    const update = () => stream.update(runtime.controls.target.x, runtime.controls.target.z);
+    const update = () => stream.update(runtime.controls.target.x, runtime.controls.target.z, false, runtime.camera);
     runtime.controls.addEventListener("change", update);
     stopStreaming = () => {
       runtime.controls.removeEventListener("change", update);

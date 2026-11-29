@@ -12,12 +12,12 @@ type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): v
 const sample = (time: number, x: number, run = 0): SpectateSample => ({ time, distance: x, run, values: {
   "motion.position-x": x, "motion.position-y": 0, "motion.position-z": 0, "motion.yaw": Math.PI / 2,
 } });
-function probe(samples: SpectateSample[], motionSamples?: SpectateSample[], gameId = "f1-2025"): TrailProbe {
+function probe(samples: SpectateSample[], motionSamples?: SpectateSample[], gameId = "f1-2025", wheelCenters?: [number, number, number][]): TrailProbe {
   return Object.assign(Object.create(SpectateSceneRuntime.prototype) as TrailProbe, {
     scene: new THREE.Scene(), origin: new THREE.Vector3(), tireTrails: true,
     trails: [null, null], trailFrames: [[], []],
     pair: { gameId, a: { samples, motionSamples }, b: { samples, motionSamples } },
-    slots: [{ config: { carModel: { halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8 } } }],
+    slots: [{ config: { carModel: { halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8, frontTireRadius: 0.31, rearTireRadius: 0.36, wheelCenters } } }],
     trailHeads: [{ values: {}, states: {}, freshness: {} }, { values: {}, states: {}, freshness: {} }],
   });
 }
@@ -126,6 +126,30 @@ test("Spectate trail follows a crest through the interpolated downhill segment",
         const point = new THREE.Vector3(0, 0, z).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
         expect(point.y).toBeCloseTo(height - 0.42, 5);
       }
+    }
+  } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
+});
+
+const authoredCenters: [number, number, number][] = [[1.6, 0.05, -0.86], [1.65, 0.04, 0.82], [-1.64, -0.02, -0.9], [-1.61, -0.01, 0.88]];
+test.each([false, true])("AC EVO banked trail endpoints match wheel contacts (authored mounts: %s)", authored => {
+  const samples = [sample(0, 0), sample(1, 1), sample(2, 2)];
+  const runtime = probe(samples, undefined, "ac-evo", authored ? authoredCenters : undefined);
+  const pose = { x: 2.5, y: 4, z: 0.2, yaw: 1.2, pitch: 0.12, roll: 0.08 };
+  try {
+    runtime.updateTrail(0, { time: 2.5, distance: 2.5, pose, values: {} });
+    const mesh = runtime.trails[0]!.mesh;
+    mesh.updateMatrixWorld(true);
+    expect(mesh.count).toBe(12);
+    const orientation = new THREE.Euler(pose.roll, pose.yaw - Math.PI / 2, pose.pitch, "YZX");
+    const matrix = new THREE.Matrix4();
+    for (let wheel = 0; wheel < 4; wheel++) {
+      const front = wheel < 2;
+      const [x, y, z] = authored ? authoredCenters[wheel]! : [front ? 1.5 : -1.5, 0, wheel % 2 === 0 ? -0.8 : 0.8];
+      const expected = new THREE.Vector3(x, y - (front ? 0.31 : 0.36), z)
+        .applyEuler(orientation).add(new THREE.Vector3(pose.x, pose.y, pose.z));
+      mesh.getMatrixAt(wheel * 3 + 2, matrix);
+      const point = new THREE.Vector3(0, 0, 0.5).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+      expect(point.distanceTo(expected)).toBeLessThan(1e-5);
     }
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });

@@ -337,3 +337,81 @@ test("FM Spectate preserves camera orbit and layout boundaries", async ({ page, 
     ),
   ).toBe(true);
 });
+
+test("Spectate forwards native gestures and device pixel ratio changes", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const viewport = { width: 1440, height: 1000 };
+  await page.setViewportSize(viewport);
+  const pair = await getDistinctPair(request, game.gameId);
+  await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`, { waitUntil: "domcontentloaded" });
+  const scene = page.locator("[data-spectate-scene]");
+  await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  const canvas = scene.locator("canvas").first();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Spectate scene canvas has no layout");
+  const x = Math.round(box.x + box.width * 0.52);
+  const y = Math.round(box.y + box.height * 0.48);
+  const readCamera = async (field: "theta" | "radius") => Number(await canvas.getAttribute(`data-camera-${field}`));
+  const cdp = await page.context().newCDPSession(page);
+
+  await canvas.evaluate((node) => {
+    node.addEventListener("gotpointercapture", () => node.setAttribute("data-test-capture", "active"), { once: true });
+    node.addEventListener("lostpointercapture", () => node.setAttribute("data-test-capture", "released"), { once: true });
+  });
+  const theta = await readCamera("theta");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  // The only move is outside the canvas; it must still orbit using native capture.
+  expect(box.y).toBeGreaterThan(8);
+  await page.mouse.move(x + 48, box.y - 8);
+  await expect(canvas).toHaveAttribute("data-test-capture", "active");
+  await expect.poll(async () => Math.abs(await readCamera("theta") - theta)).toBeGreaterThan(0.05);
+  await page.mouse.up();
+  await expect(canvas).toHaveAttribute("data-test-capture", "released");
+
+  const wheelRatio = async (modifiers: number) => {
+    const before = await readCamera("radius");
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: -100, modifiers });
+    await expect.poll(() => readCamera("radius")).toBeLessThan(before * 0.99);
+    return (await readCamera("radius")) / before;
+  };
+  const plainWheel = await wheelRatio(0);
+  await page.keyboard.down("Control");
+  try {
+    expect(await wheelRatio(2)).toBeCloseTo(plainWheel, 2);
+  } finally {
+    await page.keyboard.up("Control");
+  }
+  // The same Ctrl flag without a physical keydown is Chrome's trackpad pinch signal.
+  expect(await wheelRatio(2)).toBeLessThan(plainWheel - 0.1);
+
+  const touchPoints = (distance: number) => [{ x: x - distance, y, id: 1 }, { x: x + distance, y, id: 2 }];
+  const beforePinch = await readCamera("radius");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchPoints(32) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchPoints(56) });
+  await expect.poll(() => readCamera("radius")).toBeLessThan(beforePinch * 0.85);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  expect(await wheelRatio(0)).toBeCloseTo(plainWheel, 2);
+
+  const bitmapRatio = () => canvas.evaluate(async (node) => {
+    const bitmap = await createImageBitmap(node as HTMLCanvasElement);
+    try {
+      const { width, height } = node.getBoundingClientRect();
+      return [bitmap.width / width, bitmap.height / height].map((ratio) => Math.round(ratio * 100) / 100);
+    } finally {
+      bitmap.close();
+    }
+  });
+  const beforeDpr = await page.evaluate(() => window.devicePixelRatio);
+  const afterDpr = Math.abs(beforeDpr - 1.5) < 0.01 ? 1 : 1.5;
+  await cdp.send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: afterDpr, mobile: false });
+  await expect.poll(() => page.evaluate(() => window.devicePixelRatio)).toBeCloseTo(afterDpr, 3);
+  await expect.poll(bitmapRatio).toEqual([afterDpr, afterDpr]);
+  expect(await canvas.boundingBox()).toMatchObject({ width: box.width, height: box.height });
+
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeLessThan(box.width);
+  const resizedDpr = Number(Math.min(await page.evaluate(() => window.devicePixelRatio), 2).toFixed(2));
+  await expect.poll(bitmapRatio).toEqual([resizedDpr, resizedDpr]);
+  await cdp.detach();
+});

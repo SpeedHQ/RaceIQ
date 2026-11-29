@@ -11,7 +11,10 @@ const TRAIL_LENGTH_M_DEFAULT = 4;
 const TRAIL_LENGTH_M_ACC = 2;
 const MAX_TRAIL_SAMPLES = 64;
 const MAX_TRAIL_INSTANCES = 256;
-export type TireTrailResource = { mesh: THREE.InstancedMesh; dummy: THREE.Object3D; offsets: [number, number][] };
+export type TireTrailResource = {
+  mesh: THREE.InstancedMesh; dummy: THREE.Object3D; offsets: [number, number][];
+  contactPoints?: [THREE.Vector3, THREE.Vector3];
+};
 export function createTireTrailResource(scene: THREE.Scene, carModel: CarModelEnrichment): TireTrailResource {
   // Traction is a telemetry overlay; terrain must not mask it or inherit its depth.
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
@@ -21,7 +24,17 @@ export function createTireTrailResource(scene: THREE.Scene, carModel: CarModelEn
   mesh.count = 0; mesh.frustumCulled = false; scene.add(mesh);
   return { mesh, dummy: new THREE.Object3D(), offsets: getWheelOffsets(carModel) };
 }
-export function updateTireTrailResource(resource: TireTrailResource, telemetry: SemanticAnalysisFrame[], cursorIdx: number, gameId: GameId): void {
+
+function wheelContact(point: THREE.Vector3, rotation: THREE.Euler, sample: SemanticAnalysisFrame, mount: [number, number], center: [number, number, number] | undefined, radius: number, cx: number, cy: number, cz: number) {
+  rotation.set(semanticNumber(sample, "motion.roll") ?? 0,
+    (semanticNumber(sample, "motion.yaw") ?? 0) - Math.PI / 2,
+    semanticNumber(sample, "motion.pitch") ?? 0, "YZX");
+  point.set(center?.[0] ?? mount[0], (center?.[1] ?? 0) - radius, center?.[2] ?? mount[1]).applyEuler(rotation);
+  point.x += (semanticNumber(sample, "motion.position-x") ?? cx) - cx;
+  point.y += (semanticNumber(sample, "motion.position-y") ?? cy) - cy;
+  point.z += (semanticNumber(sample, "motion.position-z") ?? cz) - cz;
+}
+export function updateTireTrailResource(resource: TireTrailResource, telemetry: SemanticAnalysisFrame[], cursorIdx: number, gameId: GameId, contactModel?: CarModelEnrichment): void {
   const mesh = resource.mesh, frame = telemetry[cursorIdx];
   if (!frame) { mesh.count = 0; return; }
   const analysis = resolveAnalysisTelemetry(getGame(gameId));
@@ -37,26 +50,39 @@ export function updateTireTrailResource(resource: TireTrailResource, telemetry: 
   const cx = semanticNumber(frame, "motion.position-x") ?? 0, cz = semanticNumber(frame, "motion.position-z") ?? 0;
   const cy = semanticNumber(frame, "motion.position-y");
   const s = Math.sin(semanticNumber(frame, "motion.yaw") ?? 0), c = Math.cos(semanticNumber(frame, "motion.yaw") ?? 0);
+  const contacts = contactModel && (resource.contactPoints ??= [new THREE.Vector3(), new THREE.Vector3()]);
   let instance = 0;
   for (let wheel = 0; wheel < 4 && instance < MAX_TRAIL_INSTANCES; wheel++) {
     const off = resource.offsets[wheel];
+    const radius = contactModel && ((wheel < 2 ? contactModel.frontTireRadius : contactModel.rearTireRadius) ?? contactModel.tireRadius);
+    const center = contactModel?.wheelCenters?.[wheel];
     for (let i = start; i < cursorIdx && instance < MAX_TRAIL_INSTANCES; i++) {
       const a = telemetry[i], b = telemetry[i + 1];
-      let ax = semanticNumber(a, "motion.position-x") ?? 0, az = semanticNumber(a, "motion.position-z") ?? 0;
-      if (i === start && fraction > 0) { ax += ((semanticNumber(b, "motion.position-x") ?? 0) - ax) * fraction; az += ((semanticNumber(b, "motion.position-z") ?? 0) - az) * fraction; }
-      const bx = semanticNumber(b, "motion.position-x") ?? 0, bz = semanticNumber(b, "motion.position-z") ?? 0;
-      const x0 = (ax - cx) * s + (az - cz) * c + off[0], z0 = (ax - cx) * c - (az - cz) * s + off[1];
-      const x1 = (bx - cx) * s + (bz - cz) * c + off[0], z1 = (bx - cx) * c - (bz - cz) * s + off[1];
-      const by = semanticNumber(b, "motion.position-y") ?? cy ?? 0;
-      const ay = semanticNumber(a, "motion.position-y") ?? cy ?? 0;
-      const y0 = cy === null || cy === undefined ? 0 : ay - cy + (i === start ? fraction * (by - ay) : 0);
-      const y1 = cy === null || cy === undefined ? 0 : by - cy;
+      let x0: number, y0: number, z0: number, x1: number, y1: number, z1: number;
+      if (contacts && radius !== undefined) {
+        const [from, to] = contacts;
+        wheelContact(from, resource.dummy.rotation, a, off, center, radius, cx, cy ?? 0, cz);
+        wheelContact(to, resource.dummy.rotation, b, off, center, radius, cx, cy ?? 0, cz);
+        if (i === start && fraction > 0) from.lerp(to, fraction);
+        x0 = from.x; y0 = from.y; z0 = from.z;
+        x1 = to.x; y1 = to.y; z1 = to.z;
+      } else {
+        const ax = semanticNumber(a, "motion.position-x") ?? 0, az = semanticNumber(a, "motion.position-z") ?? 0;
+        const bx = semanticNumber(b, "motion.position-x") ?? 0, bz = semanticNumber(b, "motion.position-z") ?? 0;
+        const blend = i === start ? fraction : 0;
+        const dx = ax + (bx - ax) * blend - cx, dz = az + (bz - az) * blend - cz;
+        x0 = dx * s + dz * c + off[0]; z0 = dx * c - dz * s + off[1];
+        x1 = (bx - cx) * s + (bz - cz) * c + off[0]; z1 = (bx - cx) * c - (bz - cz) * s + off[1];
+        const ay = semanticNumber(a, "motion.position-y") ?? cy ?? 0, by = semanticNumber(b, "motion.position-y") ?? cy ?? 0;
+        y0 = (cy == null ? 0 : ay - cy + blend * (by - ay)) - 0.42;
+        y1 = (cy == null ? 0 : by - cy) - 0.42;
+      }
       const dx = x1 - x0, dz = z1 - z0, length = Math.hypot(dx, dz); if (length < 0.001) continue;
       const state = resolveWheelStates(a, analysis.traction)[wheel];
       const slips = a.values["tires.tire-slip-ratio"];
       const slip = state?.slipRatio ?? (Array.isArray(slips) && typeof slips[wheel] === "number" ? slips[wheel] : 0);
       const dy = y1 - y0;
-      resource.dummy.position.set((x0 + x1) / 2, (y0 + y1) / 2 - 0.42, (z0 + z1) / 2);
+      resource.dummy.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       resource.dummy.rotation.set(-Math.atan2(dy, length), Math.atan2(dx, dz), 0, "YXZ");
       resource.dummy.scale.set(0.025, 0.01, Math.hypot(length, dy)); resource.dummy.updateMatrix();
       mesh.setMatrixAt(instance, resource.dummy.matrix);

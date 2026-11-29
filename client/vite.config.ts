@@ -161,6 +161,7 @@ export default defineConfig(({ command }) => {
       ...(isBuild ? [paraglideBuildPlugin()] : []),
     ],
     customLogger: logger,
+    worker: { format: "es" },
     define: {
       // Use the page origin so API and WebSocket share the same session cookie.
       __RACEIQ_DEV_WS_TARGET__: "undefined",

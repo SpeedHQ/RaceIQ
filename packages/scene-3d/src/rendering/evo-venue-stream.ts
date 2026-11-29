@@ -1,6 +1,7 @@
 /// <reference lib="es2024.promise" />
 
 import * as THREE from "three";
+import type { MeshGeometry, MeshGeometryReply, MeshGeometryRequest } from "./venue-geometry.worker";
 
 type Span = [offset: number, length: number];
 type ImageMap = {
@@ -22,6 +23,7 @@ type MeshHeader = {
   uvs?: Span;
   uvChannels?: (Span | null)[];
   indices: Span;
+  indexBytes?: MeshGeometryRequest["indexBytes"];
   groups: { material: number; start: number; count: number }[];
 };
 type Bounds = [minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number];
@@ -113,7 +115,9 @@ export async function loadVenue(path: string, signal: AbortSignal, request: Venu
   return venue;
 }
 
-function payloadLoader(request: VenueRequest) {
+type LoadMetrics = { payloadBytes: number; geometryMs: number };
+
+function payloadLoader(request: VenueRequest, metrics?: LoadMetrics) {
   const waiting = new Set<() => void>();
   let active = 0;
   const pump = () => {
@@ -133,7 +137,10 @@ function payloadLoader(request: VenueRequest) {
       active++;
       void get(request, path, signal)
         .then(response => response.status === 204 ? null : response.arrayBuffer())
-        .then(resolve, reject)
+        .then(data => {
+          if (metrics && data) metrics.payloadBytes += data.byteLength;
+          resolve(data);
+        }, reject)
         .finally(() => { active--; pump(); });
     };
     signal.addEventListener("abort", cancel, { once: true });
@@ -189,6 +196,66 @@ function unpack<T>(data: ArrayBuffer) {
   const offset = 4 + Math.ceil(size / 4) * 4;
   if (offset > data.byteLength) throw new Error("Truncated venue asset header");
   return { header: JSON.parse(decoder.decode(new Uint8Array(data, 4, size))) as T, offset };
+}
+
+function meshGeometryWorker() {
+  type Job = { request: MeshGeometryRequest; resolve: (value: MeshGeometry) => void; reject: (reason: unknown) => void };
+  const waiting = new Set<Job>();
+  let active: Job | undefined;
+  let worker: Worker | undefined;
+  let failure: Error | undefined;
+
+  function close(reason: Error) {
+    failure = reason;
+    worker?.terminate();
+    worker = undefined;
+    active?.reject(reason);
+    active = undefined;
+    for (const job of waiting) job.reject(reason);
+    waiting.clear();
+  }
+
+  function pump() {
+    if (active || !worker) return;
+    const job = waiting.values().next().value;
+    if (!job) return;
+    waiting.delete(job);
+    active = job;
+    // Keep queued packets here so eviction can discard them before they reach the worker.
+    try { worker.postMessage(job.request, [job.request.data]); }
+    catch (error) { close(error instanceof Error ? error : new Error(String(error))); }
+  }
+
+  function open() {
+    const instance = new Worker(new URL("./venue-geometry.worker.ts", import.meta.url), { type: "module" });
+    instance.onmessage = ({ data }: MessageEvent<MeshGeometryReply>) => {
+      const job = active;
+      active = undefined;
+      if ("error" in data) job?.reject(new Error(data.error));
+      else job?.resolve(data);
+      pump();
+    };
+    instance.onerror = event => close(new Error(event.message || "Venue geometry worker failed"));
+    instance.onmessageerror = () => close(new Error("Invalid venue geometry worker response"));
+    return instance;
+  }
+
+  return {
+    async prepare(request: MeshGeometryRequest, signal: AbortSignal) {
+      signal.throwIfAborted();
+      if (failure) throw failure;
+      worker ??= open();
+      const { promise, resolve, reject } = Promise.withResolvers<MeshGeometry>();
+      const job = { request, resolve, reject };
+      const abort = () => { waiting.delete(job); reject(signal.reason); };
+      signal.addEventListener("abort", abort, { once: true });
+      waiting.add(job);
+      pump();
+      try { return await promise; }
+      finally { signal.removeEventListener("abort", abort); }
+    },
+    close,
+  };
 }
 
 function makeMap(data: ArrayBuffer, offset: number, image: ImageMap, kind: "albedo" | "opaque-albedo" | "opacity") {
@@ -257,18 +324,19 @@ type VenueProgress = {
 };
 
 export interface VenueStream {
-  update(worldX: number, worldZ: number, overview?: boolean): void;
+  update(worldX: number, worldZ: number, overview?: boolean, camera?: THREE.Camera): void;
   dispose(): void;
 }
 
 export function streamVenue(
   root: THREE.Scene | THREE.Group,
   venue: Venue,
-  { resourceBase, request = fetch, invalidate, onProgress }: {
+  { resourceBase, request = fetch, invalidate, onProgress, metrics }: {
     resourceBase: string;
     request?: VenueRequest;
     invalidate: () => void;
     onProgress: (progress: VenueProgress) => void;
+    metrics?: LoadMetrics;
   },
 ): VenueStream {
   const { cellSize } = venue;
@@ -277,6 +345,8 @@ export function streamVenue(
   const loadRadiusSquared = (32 * cellSize) ** 2;
   const retainRadiusSquared = (40 * cellSize) ** 2;
   const maxDetails = 256;
+  // Each cell has two placement workers sharing the six payload slots.
+  const maxActiveDetails = 3;
   const maxOverhang = 4 * cellSize;
   const details: {
     id: string;
@@ -286,6 +356,9 @@ export function streamVenue(
     maxX: number;
     minZ: number;
     maxZ: number;
+    bounds: Bounds;
+    visible: boolean;
+    distanceSquared: number;
   }[] = [];
   for (const id of venue.cells) {
     if (id === "base") continue;
@@ -300,10 +373,25 @@ export function streamVenue(
       maxX: Math.min(homeX + cellSize + maxOverhang, bounds?.[3] ?? homeX + cellSize),
       minZ: Math.max(homeZ - maxOverhang, bounds?.[2] ?? homeZ),
       maxZ: Math.min(homeZ + cellSize + maxOverhang, bounds?.[5] ?? homeZ + cellSize),
+      bounds: bounds ?? [homeX, venue.roadBounds[1], homeZ, homeX + cellSize, venue.roadBounds[4], homeZ + cellSize],
+      visible: false, distanceSquared: 0,
     });
   }
   const tiles = new Map<string, Tile>();
-  const fetchPayload = payloadLoader(request);
+  const activeDetails = new Set<Tile>();
+  const drivingDetails = new Set<string>();
+  const pendingDetails: typeof details = [];
+  const localProjection = new THREE.Matrix4();
+  const previousProjection = new THREE.Matrix4();
+  const frustum = new THREE.Frustum();
+  const box = new THREE.Box3();
+  let camera: THREE.Camera | undefined;
+  let frustumActive = false;
+  let coordinateSystem: THREE.Camera["coordinateSystem"];
+  let reversedDepth: boolean;
+  let orderDirty = false;
+  const fetchPayload = payloadLoader(request, metrics);
+  const meshWorker = meshGeometryWorker();
   let centerX = Infinity, centerZ = Infinity;
   let sectorX = Infinity, sectorZ = Infinity;
   let overview = false;
@@ -345,6 +433,8 @@ export function streamVenue(
     signal.throwIfAborted();
     if (!data) throw new Error(`${path}: empty response`);
     const { header, offset } = unpack<MeshHeader>(data);
+    const { indexBytes } = header;
+    if (indexBytes !== undefined && indexBytes !== 2 && indexBytes !== 4) throw new Error(`${path}: invalid index width`);
     const bindings = new Map<number, { lease: Lease<MaterialAsset>; index: number }>();
     const releaseMaterials = () => {
       for (const { lease } of bindings.values()) lease.release();
@@ -369,21 +459,38 @@ export function streamVenue(
         }
         triangles += count / 3;
       }
-      const materials = await Promise.all(Array.from(bindings.values(), async ({ lease }) => (await waitForLease(lease, signal)).material));
+      const [materials, surface] = await Promise.all([
+        Promise.all(Array.from(bindings.values(), async ({ lease }) => (await waitForLease(lease, signal)).material)),
+        geometry && indexBytes !== undefined
+          ? meshWorker.prepare({ data, offset, positions: header.positions, indices: header.indices, indexBytes }, signal)
+          : null,
+      ]);
       if (geometry) {
         const turn = yieldForInput();
         if (turn) await turn;
         signal.throwIfAborted();
-        const floats = ([start, count]: Span, stride: number) => new THREE.BufferAttribute(new Float32Array(data, offset + start, count), stride);
+        const geometryStart = metrics ? performance.now() : 0;
+        const payload = surface?.data ?? data;
+        const floats = ([start, count]: Span, stride: number) => new THREE.BufferAttribute(new Float32Array(payload, offset + start, count), stride);
         geometry.setAttribute("position", floats(header.positions, 3));
         if (header.uvs) geometry.setAttribute("uv", floats(header.uvs, 2));
         header.uvChannels?.forEach((span, i) => {
           if (span) geometry!.setAttribute(`uv${i + 1}`, floats(span, 2));
         });
-        geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(data, offset + header.indices[0], header.indices[1]), 1));
-        if (header.normals) geometry.setAttribute("normal", floats(header.normals, 3));
-        else geometry.computeVertexNormals();
-        geometry.computeBoundingSphere();
+        const [indexStart, indexCount] = header.indices;
+        const indices = indexBytes === 2 ? new Uint16Array(payload, offset + indexStart, indexCount)
+          : new Uint32Array(payload, offset + indexStart, indexCount);
+        geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+        if (surface) {
+          geometry.setAttribute("normal", new THREE.BufferAttribute(surface.normals, 3));
+          const [x, y, z, radius] = surface.sphere;
+          geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), radius);
+        } else {
+          if (header.normals) geometry.setAttribute("normal", floats(header.normals, 3));
+          else geometry.computeVertexNormals();
+          geometry.computeBoundingSphere();
+        }
+        if (metrics) metrics.geometryMs += performance.now() - geometryStart;
         if (geometry.groups.length === 1) {
           const { start, count } = geometry.groups[0]!;
           geometry.setDrawRange(start, count);
@@ -515,6 +622,7 @@ export function streamVenue(
   }
 
   function evict(tile: Tile) {
+    activeDetails.delete(tile);
     tile.controller.abort();
     clearPlacement(tile.root);
     for (const mesh of tile.meshes.values()) mesh.release();
@@ -532,7 +640,7 @@ export function streamVenue(
       placements += tile.placements;
       triangles += tile.triangles;
     }
-    const state = error ? "error" : resident.length === tiles.size ? "ready" : "loading";
+    const state = error ? "error" : !pendingDetails.length && resident.length === tiles.size ? "ready" : "loading";
     onProgress({ state, centerX, centerZ, resident, placements, triangles, error });
   }
 
@@ -543,6 +651,7 @@ export function streamVenue(
     evict(tile);
     report();
     draw();
+    if (id !== "base") pumpDetails();
   }
 
   function loadTile(id: string) {
@@ -553,26 +662,71 @@ export function streamVenue(
     };
     tile.root.matrixAutoUpdate = false;
     tiles.set(id, tile);
+    if (id !== "base") activeDetails.add(tile);
     root.add(tile.root);
     void loadCell(id, tile).then(() => {
       if (tile.controller.signal.aborted) return;
       tile.loaded = true;
       if (id === "base") updateDetails();
+      else {
+        activeDetails.delete(tile);
+        pumpDetails();
+      }
       report();
       draw();
     }, error => failTile(id, tile, error));
   }
 
+  function pumpDetails() {
+    if (disposed || !pendingDetails.length || activeDetails.size >= maxActiveDetails) return;
+    if (camera) {
+      camera.updateWorldMatrix(true, false);
+      root.updateWorldMatrix(true, false);
+      // Extract the frustum in venue coordinates, including the scene root's offset or reflection.
+      localProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
+      if (!frustumActive || !localProjection.equals(previousProjection)
+          || coordinateSystem !== camera.coordinateSystem || reversedDepth !== camera.reversedDepth) {
+        coordinateSystem = camera.coordinateSystem;
+        reversedDepth = camera.reversedDepth;
+        previousProjection.copy(localProjection);
+        frustum.setFromProjectionMatrix(localProjection, coordinateSystem, reversedDepth);
+        orderDirty = true;
+      }
+    } else if (frustumActive) {
+      orderDirty = true;
+    }
+    frustumActive = camera !== undefined;
+    if (orderDirty) {
+      const x = (sectorX + 0.5) * step;
+      const z = (sectorZ + 0.5) * step;
+      for (const detail of pendingDetails) {
+        const [minX, minY, minZ, maxX, maxY, maxZ] = detail.bounds;
+        box.min.set(minX, minY, minZ);
+        box.max.set(maxX, maxY, maxZ);
+        detail.visible = frustumActive && frustum.intersectsBox(box);
+        detail.distanceSquared = (detail.centerX - x) ** 2 + (detail.centerZ - z) ** 2;
+      }
+      // Keep the next request at the tail so draining slots does not shift the queue.
+      pendingDetails.sort((a, b) => Number(a.visible) - Number(b.visible) || b.distanceSquared - a.distanceSquared);
+      orderDirty = false;
+    }
+    while (activeDetails.size < maxActiveDetails && pendingDetails.length) loadTile(pendingDetails.pop()!.id);
+  }
+
   function updateDetails() {
+    pendingDetails.length = 0;
+    orderDirty = true;
     if (overview) {
-      for (const { id } of details) loadTile(id);
+      drivingDetails.clear();
+      for (const detail of details) if (!tiles.has(detail.id)) pendingDetails.push(detail);
+      pumpDetails();
       return;
     }
     const x = (sectorX + 0.5) * step;
     const z = (sectorZ + 0.5) * step;
-    const candidates: { id: string; priority: number; homeDistanceSquared: number }[] = [];
+    const candidates: { detail: (typeof details)[number]; priority: number; homeDistanceSquared: number }[] = [];
     for (const detail of details) {
-      const resident = tiles.has(detail.id);
+      const resident = tiles.has(detail.id) || drivingDetails.has(detail.id);
       const radiusSquared = resident ? retainRadiusSquared : loadRadiusSquared;
       const dx = Math.max(0, detail.minX - x, x - detail.maxX);
       const dz = Math.max(0, detail.minZ - z, z - detail.maxZ);
@@ -581,29 +735,40 @@ export function streamVenue(
       // Keep existing cells across small moves, including when the budget is full.
       const priority = Math.max(0, Math.sqrt(distanceSquared) - (resident ? step : 0));
       const homeDistanceSquared = (detail.centerX - x) ** 2 + (detail.centerZ - z) ** 2;
-      candidates.push({ id: detail.id, priority, homeDistanceSquared });
+      candidates.push({ detail, priority, homeDistanceSquared });
     }
     candidates.sort((a, b) => a.priority - b.priority || a.homeDistanceSquared - b.homeDistanceSquared);
-    const wanted = new Set(candidates.slice(0, maxDetails).map(({ id }) => id));
+    drivingDetails.clear();
+    for (let i = 0; i < Math.min(candidates.length, maxDetails); i++) {
+      const { detail } = candidates[i]!;
+      drivingDetails.add(detail.id);
+      if (!tiles.has(detail.id)) pendingDetails.push(detail);
+    }
     for (const [id, tile] of tiles) {
-      if (id === "base" || wanted.has(id)) continue;
+      if (id === "base" || drivingDetails.has(id)) continue;
       tiles.delete(id);
       evict(tile);
     }
-    for (const id of wanted) loadTile(id);
+    pumpDetails();
   }
 
-  function update(worldX: number, worldZ: number, showWholeLayout = false) {
+  function update(worldX: number, worldZ: number, showWholeLayout = false, view?: THREE.Camera) {
     if (disposed || !Number.isFinite(worldX) || !Number.isFinite(worldZ)) return;
     const sx = Math.floor(worldX / step);
     const sz = Math.floor(worldZ / step);
     if (!Number.isSafeInteger(sx) || !Number.isSafeInteger(sz)) return;
-    if (overview === showWholeLayout && (overview || (sx === sectorX && sz === sectorZ))) return;
+    camera = view;
+    const modeChanged = overview !== showWholeLayout;
+    if (!modeChanged && sx === sectorX && sz === sectorZ) return;
     overview = showWholeLayout;
     sectorX = sx;
     sectorZ = sz;
     centerX = Math.floor(sx / 2);
     centerZ = Math.floor(sz / 2);
+    if (overview && !modeChanged) {
+      orderDirty = true;
+      return;
+    }
     // Details must not consume fetch slots before the driving surface is ready.
     if (tiles.get("base")?.loaded) updateDetails();
     else loadTile("base");
@@ -618,6 +783,10 @@ export function streamVenue(
       disposed = true;
       for (const tile of tiles.values()) evict(tile);
       tiles.clear();
+      meshWorker.close(new Error("Venue geometry worker disposed"));
+      pendingDetails.length = 0;
+      drivingDetails.clear();
+      camera = undefined;
     },
   };
 }

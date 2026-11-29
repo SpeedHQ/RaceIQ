@@ -130,6 +130,20 @@ test("unregistered geometry retains validated coordinate fitting", () => {
   expect(runtime.edgeRuns[0][0].z).toBeCloseTo(leftEdge[0].z - origin.z, 6);
 });
 
+test("both F1 track edges follow the recorded lap uphill instead of passing beneath asphalt", () => {
+  const runtime = geometry("f1-2025", [0, 5, 10].map(z => ({ x: 0, z })));
+  const { a, b } = Reflect.get(runtime, "pair") as SpectatePair;
+  const samples = a.samples.map((s, i) => ({ ...s, values: { ...s.values, "motion.position-y": 100 + i } }));
+  for (const lap of [a, b]) Object.assign(lap, { samples });
+  const edge = (x: number) => [0, 5, 10].map(z => ({ x, z }));
+  runtime.setOutline(null, { coordSystem: "f1-2025", leftEdge: edge(-4), rightEdge: edge(4), centerLine: edge(0), pitLane: null });
+  expect(runtime.edgeRuns).toHaveLength(2);
+  for (const run of runtime.edgeRuns) {
+    expect(run[0]!.y + origin.y).toBe(100);
+    expect(run.at(-1)!.y + origin.y).toBe(102);
+  }
+});
+
 test("schematic F1 geometry interpolates held moving packets without freezing badges", () => {
   const positions = [0, 2, 2, 6, 8];
   const runtime = geometry("f1-2025", positions.map(z => ({ x: 0, z })));

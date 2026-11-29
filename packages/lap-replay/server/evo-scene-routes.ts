@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
+import { evoCarGlb } from "./evo-scene/car-glb";
 import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
 import { indexVenue } from "./evo-scene/world";
@@ -59,6 +61,22 @@ function touchScene(source: SceneSource, generation: SceneGeneration): void {
 }
 
 export const evoSceneRoutes = new Hono()
+  .get(`${scenePrefix}/car.glb`, c => {
+    const ids = c.req.queries("carId");
+    const id = ids?.[0];
+    if (ids?.length !== 1 || !id?.trim() || id.length > 512) return evoSceneError(400, "Expected one EVO car ID");
+    const model = getAcEvoCarByDisplayName(id)?.model;
+    if (!model || !/^[a-z0-9_]+$/.test(model)) return evoSceneError(404, "No installed EVO car for this recording");
+    try {
+      const source = sceneSource();
+      const glb = source && evoCarGlb(source.archive, model);
+      return glb
+        ? new Response(glb, { headers: { ...evoSceneHeaders, "Content-Type": "model/gltf-binary" } })
+        : evoSceneError(404, "No installed EVO car for this recording");
+    } catch {
+      return evoSceneError(422, "Cannot decode installed EVO car");
+    }
+  })
   .get(`${scenePrefix}/venue`, c => {
     const trackIds = c.req.queries("trackId");
     const trackId = trackIds?.[0];

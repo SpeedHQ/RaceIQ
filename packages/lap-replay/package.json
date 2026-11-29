@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./ui": "./ui/index.ts",
+    "./spectate-scene-worker": "./ui/spectate-scene-worker.ts",
     "./server": "./server/index.ts",
     "./dev/evo-scene": "./server/evo-scene-dev.ts",
     "./contracts": "./contracts/index.ts",

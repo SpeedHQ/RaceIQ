@@ -42,7 +42,7 @@ const child = Bun.spawn([
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
-  "packages/lap-replay/server/f1-scene-worker.ts",
+  "packages/lap-replay/server/scene-worker.ts",
   "server/session-capture/lmu-opponent-index-worker.ts",
   "--outfile",
   "dist/raceiq.exe",

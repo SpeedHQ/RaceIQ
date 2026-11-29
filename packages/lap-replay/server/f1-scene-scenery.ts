@@ -1,18 +1,21 @@
 import type { F1SceneMesh, ReadF1Resource } from "./f1-scene-geometry.js";
+import type { F1TrackCorridor } from "./f1-track-corridor.js";
 
 interface Instance {
   name: string;
+  binding: string | undefined;
   transform: Float32Array | undefined;
 }
 
-interface ModelGeometry {
-  positions: Float32Array;
-  indices: Uint32Array;
+type SceneGeometry = Pick<F1SceneMesh, "positions" | "indices" | "uvs" | "groups">;
+
+interface ModelGeometry extends Omit<SceneGeometry, "groups"> {
+  slots: { start: number; count: number; slot: string }[];
 }
 
 interface Placement {
   instance: Instance;
-  geometry: ModelGeometry;
+  geometry: SceneGeometry;
 }
 
 const addressMask = 0x7fffffff;
@@ -28,6 +31,56 @@ function referenceString(data: Buffer, start: number): string | undefined {
   const end = data.indexOf(0, start);
   if (end <= start || !tag(data, start, "eaid://")) return undefined;
   return data.toString("utf8", start, end);
+}
+
+function tableString(data: Buffer, table: number, limit: number, relative: number): string | undefined {
+  const start = table + relative;
+  if (start >= limit || (relative && data[start - 1] !== 0)) return undefined;
+  const end = data.indexOf(0, start);
+  if (end > start && end < limit) return data.toString("utf8", start, end);
+}
+
+async function readMaterialBindings(name: string, read: ReadF1Resource): Promise<Map<string, string> | undefined> {
+  const data = await read(name, "GfxMatBindRes").catch(() => undefined);
+  if (!data || data.length < 12) return undefined;
+  const count = data.readUInt32LE(0);
+  const names = 12 + count * 8;
+  const materials = 12 + data.readUInt32LE(8);
+  if (names > materials || materials > data.length) return undefined;
+  const bindings = new Map<string, string>();
+  for (let i = 0; i < count; i++) {
+    const row = 12 + i * 8;
+    const slot = tableString(data, names, materials, data.readUInt32LE(row));
+    const material = referenceString(data, materials + data.readUInt32LE(row + 4));
+    if (slot && material) bindings.set(slot, material);
+  }
+  return bindings;
+}
+
+// Game UI regions are not physical road paint or DRS boards.
+const drsZone = "eaid://environment_package/core_assets/ui/materials/drs.material";
+
+function bindScenery(mesh: SceneGeometry, slots: ModelGeometry["slots"], binding: Map<string, string>): SceneGeometry | null {
+  const groups: NonNullable<SceneGeometry["groups"]> = [];
+  let removed = 0;
+  for (const { slot, start, count } of slots) {
+    const material = binding.get(slot);
+    if (material === drsZone) removed += count;
+    else if (material) groups.push({ start: start - removed, count, material });
+  }
+  if (!removed) return { ...mesh, groups };
+  if (removed === mesh.indices.length) return null;
+  // Keep unbound ranges in mixed meshes; only marker triangles disappear.
+  const indices = new Uint32Array(mesh.indices.length - removed);
+  let from = 0, to = 0;
+  for (const { slot, start, count } of slots) {
+    if (binding.get(slot) !== drsZone) continue;
+    indices.set(mesh.indices.subarray(from, start), to);
+    to += start - from;
+    from = start + count;
+  }
+  indices.set(mesh.indices.subarray(from), to);
+  return { ...mesh, indices, groups };
 }
 
 function identityMatrix(data: Buffer, offset: number): boolean {
@@ -81,7 +134,21 @@ function readInstances(data: Buffer, models: Map<string, Instance[]>): number {
   for (let i = 0; i < count; i++) {
     const reference = data.readUInt32LE(list + 8 + 4 * i);
     const overrides = field(reference, "overrides");
-    const model = field(field(overrides, "Model"), "model");
+    const modelFields = field(overrides, "Model");
+    // Hidden render models include trigger surfaces laid directly over the asphalt.
+    const visible = field(modelFields, "isVisible");
+    if (visible !== undefined) {
+      const tableIndex = visible >>> 24;
+      const index = visible & 0xffffff;
+      if (tableIndex < valueCount) {
+        const table = data.readUInt32LE(values + 8 + 4 * tableIndex) & addressMask;
+        const at = table + 16 + index;
+        if (at < data.length && tag(data, table, "!vbibool")
+          && data.readUInt32LE(table + 12) === 1 && index < data.readUInt32LE(table + 8)
+          && data[at] === 0) continue;
+      }
+    }
+    const model = field(modelFields, "model");
     if (model === undefined) continue;
     const uri = text(model);
     if (!uri?.startsWith("eaid://") || !uri.endsWith("?context=render")) {
@@ -111,11 +178,13 @@ function readInstances(data: Buffer, models: Map<string, Instance[]>): number {
       }
     }
     const nameRef = field(reference, "name");
+    const bindingRef = field(modelFields, "mat binding");
+    const binding = bindingRef === undefined ? undefined : text(bindingRef);
     const name = nameRef === undefined ? uri : text(nameRef) ?? uri;
     const key = uri.replace(/\?context=render$/, "?model");
     let instances = models.get(key);
     if (!instances) models.set(key, instances = []);
-    instances.push({ name, transform });
+    instances.push({ name, transform, binding: binding?.startsWith("eaid://") ? binding : undefined });
   }
   return omitted;
 }
@@ -149,6 +218,8 @@ async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeomet
   const indexBuffers = mesh.readUInt32LE(8);
   const references = 76 + mesh.readUInt32LE(20);
   const indexReference = 76 + mesh.readUInt32LE(24);
+  const slotTable = 76 + mesh.readUInt32LE(28);
+  const slotEnd = 76 + mesh.readUInt32LE(32);
   const elementCount = mesh.readUInt32LE(36);
   const elements = 76 + mesh.readUInt32LE(40);
   const elementEnd = 76 + mesh.readUInt32LE(44);
@@ -167,32 +238,64 @@ async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeomet
     bufferUris.push(uri);
   }
 
-  // EGO declaration format 47 is a float32 XYZ position. Only support standalone position streams.
-  const positionStreams = new Map<number, boolean>();
-  for (let i = 0; i < elementCount; i++) {
-    const offset = elements + 20 * i;
-    const stream = mesh.readUInt32LE(offset);
-    const position = mesh.readUInt32LE(offset + 4) === 0 && mesh.readUInt32LE(offset + 8) === 1
-      && mesh.readUInt32LE(offset + 12) === 0 && mesh.readUInt32LE(offset + 16) === 47;
-    positionStreams.set(stream, !positionStreams.has(stream) && position);
+  // Physical buffer descriptors select elements from the declaration table. The declared
+  // stream numbers are local to each layout and can repeat across physical buffers.
+  const positionStreams = new Set<number>();
+  const uvWidths = new Map<number, number>();
+  for (let stream = 0; stream < bufferCount; stream++) {
+    const descriptor = elementEnd + 8 * stream;
+    if (descriptor + 8 > mesh.length || mesh.readUInt32LE(descriptor) !== 1) continue;
+    const offset = elements + 20 * mesh.readUInt32LE(descriptor + 4);
+    if (offset >= elementEnd || mesh.readUInt32LE(offset + 4) !== 0 || mesh.readUInt32LE(offset + 12) !== 0) continue;
+    const usage = mesh.readUInt32LE(offset + 8);
+    const format = mesh.readUInt32LE(offset + 16);
+    if (usage === 1 && format === 47) positionStreams.add(stream);
+    // TEXCOORD0 uses half2, half4 or float4. Keep only its primary UV pair.
+    if (usage === 5 && (format === 29 || format === 35 || format === 51)) {
+      uvWidths.set(stream, format === 29 ? 4 : format === 35 ? 8 : 16);
+    }
   }
   const buffers = new Map<number, Buffer>();
   const drawTable = Array.from({ length: draws }, (_, i) => {
     const at = 60 + 88 * i;
     return {
+      at,
       topology: mesh.readUInt32LE(at + 20), width: mesh.readUInt32LE(at + 24), start: mesh.readUInt32LE(at + 28),
       count: mesh.readUInt32LE(at + 32), base: mesh.readInt32LE(at + 36), stream: mesh.readUInt32LE(at + 72),
     };
   });
+  const slots: ModelGeometry["slots"] = [];
+  const uvByPosition = new Map<number, number>();
+  let completeUvs = true;
   let indexCount = 0;
-  for (const { topology, width, start, count, stream } of drawTable) {
+  for (const { at, topology, width, start, count, stream } of drawTable) {
     if (!count) continue;
     if (topology !== 4 || width !== 2 || count % 3 || start + count > indexData.length / 2
-      || !positionStreams.get(stream) || stream >= bufferUris.length) return undefined;
+      || !positionStreams.has(stream)) return undefined;
     if (!buffers.has(stream)) {
       const positions = await read(bufferUris[stream]!, "GfxBufferRes");
       if (!positions || positions.length % 12) return undefined;
       buffers.set(stream, positions);
+    }
+    if (slotTable > indexReference && slotEnd <= elements) {
+      const slot = tableString(mesh, slotTable, slotEnd, mesh.readUInt32LE(at + 64));
+      if (slot) slots.push({ start: indexCount, count, slot });
+    }
+    if (completeUvs) {
+      const streamCount = mesh.readUInt32LE(at + 16);
+      let uvStream: number | undefined;
+      completeUvs = streamCount > 0 && stream + streamCount <= bufferCount;
+      // A draw's stream run starts at its position buffer; up to four indices are inline.
+      for (let i = 0; completeUvs && i < streamCount; i++) {
+        const buffer = stream + i;
+        if (i < 4 && mesh.readUInt32LE(at + 72 + 4 * i) !== buffer) completeUvs = false;
+        if (!uvWidths.has(buffer)) continue;
+        if (uvStream !== undefined) completeUvs = false;
+        uvStream = buffer;
+      }
+      const previous = uvByPosition.get(stream);
+      if (uvStream === undefined || (previous !== undefined && previous !== uvStream)) completeUvs = false;
+      if (completeUvs) uvByPosition.set(stream, uvStream!);
     }
     indexCount += count;
   }
@@ -215,25 +318,45 @@ async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeomet
     }
   }
   const positions = new Float32Array(vertices * 3);
+  let uvs = completeUvs ? new Float32Array(vertices * 2) : undefined;
   for (const [stream, local] of remap) {
     const buffer = buffers.get(stream)!;
+    let uvData: DataView | undefined;
+    let uvStride = 0;
+    if (uvs) {
+      const uvStream = uvByPosition.get(stream)!;
+      uvStride = uvWidths.get(uvStream)!;
+      const source = await read(bufferUris[uvStream]!, "GfxBufferRes").catch(() => undefined);
+      if (source && source.length / uvStride === buffer.length / 12) {
+        uvData = new DataView(source.buffer, source.byteOffset, source.byteLength);
+      } else uvs = undefined;
+    }
     for (const [vertex, mapped] of local) {
       for (let i = 0; i < 3; i++) {
         const position = buffer.readFloatLE(vertex * 12 + 4 * i);
         if (!Number.isFinite(position)) return undefined;
         positions[mapped * 3 + i] = position;
       }
+      if (uvs && uvData) {
+        const at = vertex * uvStride;
+        const u = uvStride === 16 ? uvData.getFloat32(at, true) : uvData.getFloat16(at, true);
+        const v = uvStride === 16 ? uvData.getFloat32(at + 4, true) : uvData.getFloat16(at + 2, true);
+        if (!Number.isFinite(u) || !Number.isFinite(v)) uvs = undefined;
+        else {
+          uvs[mapped * 2] = u;
+          uvs[mapped * 2 + 1] = v;
+        }
+      }
     }
   }
-  return { positions, indices };
+  return { positions, indices, uvs, slots };
 }
 
 function buildBatch(name: string, placements: Placement[]): F1SceneMesh {
-  if (placements.length === 1 && !placements[0]!.instance.transform) {
-    return { name, kind: "scenery", ...placements[0]!.geometry };
-  }
   const positions = new Float32Array(placements.reduce((total, placement) => total + placement.geometry.positions.length, 0));
   const indices = new Uint32Array(placements.reduce((total, placement) => total + placement.geometry.indices.length, 0));
+  const uvs = placements[0]!.geometry.uvs ? new Float32Array(positions.length / 3 * 2) : undefined;
+  const groups: NonNullable<SceneGeometry["groups"]> = [];
   let positionOffset = 0;
   let indexOffset = 0;
   for (const { geometry, instance } of placements) {
@@ -260,13 +383,38 @@ function buildBatch(name: string, placements: Placement[]): F1SceneMesh {
       indices[indexOffset + j + 1] = vertexOffset + geometry.indices[j + (mirror ? 2 : 1)]!;
       indices[indexOffset + j + 2] = vertexOffset + geometry.indices[j + (mirror ? 1 : 2)]!;
     }
+    if (uvs) uvs.set(geometry.uvs!, vertexOffset * 2);
+    if (geometry.groups) {
+      for (const { start, count, material } of geometry.groups) {
+        groups.push({ start: indexOffset + start, count, material });
+      }
+    }
     positionOffset += geometry.positions.length;
     indexOffset += geometry.indices.length;
   }
-  return { name, kind: "scenery", positions, indices };
+  return { name, kind: "scenery", positions, indices, uvs, groups: groups.length ? groups : undefined };
 }
 
-export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<string>, meshes: F1SceneMesh[]): Promise<number> {
+// GfxModelRes stores the local AABB at bytes 36..59. Project its half-extents
+// through each placement, including rotation, nonuniform scale and reflection.
+function nearbyInstances(model: Buffer, instances: Instance[], corridor: F1TrackCorridor): Instance[] {
+  if (model.length < 60) return instances;
+  const x0 = model.readFloatLE(36), y0 = model.readFloatLE(40), z0 = model.readFloatLE(44);
+  const x1 = model.readFloatLE(48), y1 = model.readFloatLE(52), z1 = model.readFloatLE(56);
+  if (![x0, y0, z0, x1, y1, z1].every(Number.isFinite) || x1 < x0 || y1 < y0 || z1 < z0) return instances;
+  const dx = (x1 - x0) / 2, dy = (y1 - y0) / 2, dz = (z1 - z0) / 2;
+  const x = x0 + dx, y = y0 + dy, z = z0 + dz;
+  return instances.filter(({ transform: m }) => {
+    if (!m) return corridor.intersects(x0, z0, x1, z1);
+    const cx = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
+    const cz = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!;
+    const rx = Math.abs(m[0]!) * dx + Math.abs(m[4]!) * dy + Math.abs(m[8]!) * dz;
+    const rz = Math.abs(m[2]!) * dx + Math.abs(m[6]!) * dy + Math.abs(m[10]!) * dz;
+    return corridor.intersects(cx - rx, cz - rz, cx + rx, cz + rz);
+  });
+}
+
+export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<string>, meshes: F1SceneMesh[], corridor: F1TrackCorridor): Promise<number> {
   const models = new Map<string, Instance[]>();
   let omitted = 0;
   for (const layer of layers) {
@@ -274,8 +422,11 @@ export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<st
     if (data) omitted += readInstances(data, models);
   }
   const cells = new Map<string, Placement[]>();
+  const bindings = new Map<string, Map<string, string> | undefined>();
   for (const [name, instances] of models) {
     const model = await read(name, "GfxModelRes");
+    const nearby = model ? nearbyInstances(model, instances, corridor) : instances;
+    if (!nearby.length) continue;
     const refs = model && meshReferences(model);
     let geometry: ModelGeometry | undefined;
     if (refs) {
@@ -287,20 +438,39 @@ export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<st
       }
     }
     if (!geometry) {
-      omitted += instances.length;
+      omitted += nearby.length;
       continue;
     }
-    for (const instance of instances) {
+    const { slots, ...unbound } = geometry;
+    const variants = new Map<string, SceneGeometry | null>();
+    for (const instance of nearby) {
+      let bound: SceneGeometry = unbound;
+      const key = instance.binding;
+      if (key && slots.length) {
+        let variant = variants.get(key);
+        if (variant === undefined) {
+          if (!bindings.has(key)) bindings.set(key, await readMaterialBindings(key, read));
+          const binding = bindings.get(key);
+          variant = binding ? bindScenery(unbound, slots, binding) : unbound;
+          variants.set(key, variant);
+        }
+        if (!variant) continue;
+        bound = variant;
+      }
       if (!instance.transform) {
-        meshes.push({ name: instance.name, kind: "scenery", ...geometry });
+        const selected = corridor.trim({ name: instance.name, kind: "scenery", ...bound });
+        if (selected) meshes.push(selected);
         continue;
       }
-      const key = `${Math.floor(instance.transform[12]! / cellSize)},${Math.floor(instance.transform[14]! / cellSize)}`;
-      let cell = cells.get(key);
-      if (!cell) cells.set(key, cell = []);
-      cell.push({ instance, geometry });
+      const cellKey = `${Math.floor(instance.transform[12]! / cellSize)},${Math.floor(instance.transform[14]! / cellSize)}${bound.uvs ? "" : ":plain"}`;
+      let cell = cells.get(cellKey);
+      if (!cell) cells.set(cellKey, cell = []);
+      cell.push({ instance, geometry: bound });
     }
   }
-  for (const [cell, placements] of cells) meshes.push(buildBatch(`scenery:${cell}`, placements));
+  for (const [cell, placements] of cells) {
+    const selected = corridor.trim(buildBatch(`scenery:${cell}`, placements));
+    if (selected) meshes.push(selected);
+  }
   return omitted;
 }

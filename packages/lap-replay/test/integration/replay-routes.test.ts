@@ -15,7 +15,7 @@ import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
 initGameAdapters();
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");
-  expect(ids).toEqual(analyseSemanticIds(getGame("f1-2025")));
+  expect(ids).toEqual(expect.arrayContaining(analyseSemanticIds(getGame("f1-2025"))));
   expect(ids).toContain("timing.current-lap");
   expect(ids).toContain("timing.lap-fraction");
   expect(ids).toContain("tire.temperature.surface.representative");
@@ -39,7 +39,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
       [18, 60],
       [71.598, 70],
     ].map(([time, speed]) => packet("f1-2025", {
-      LapNumber: 3, CurrentLap: time, TimestampMS: Math.round(time * 1000), Speed: speed,
+      LapNumber: 3, CurrentLap: time, TimestampMS: Math.round(time * 1000), Speed: speed, PositionY: speed / 10 - 4,
     })));
     try {
       for (const accept of ["application/json", SEMANTIC_REPLAY_MEDIA_TYPE]) {
@@ -51,6 +51,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
         const replay = prepareSpectateLap(body);
         expect(replay.duration).toBeCloseTo(71.598, 3);
         expect(replay.samples.map(({ values }) => values["motion.speed"])).toEqual([10, 20, 50, 60, 70]);
+        expect(replay.samples.map(({ values }) => values["motion.position-y"])).toEqual([-3, -2, 1, 2, 3]);
       }
     } finally {
       cacheDelete(lapId);
@@ -79,7 +80,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
       };
       expect(body.lapId).toBe(lapId);
       expect(body.parseError).toBeNull();
-      expect(body.requestedSemanticIds).toEqual(analyseSemanticIds(getGame("f1-2025")));
+      expect(body.requestedSemanticIds).toEqual(semanticReplayIds("f1-2025"));
       expect(body.envelopes).toHaveLength(2);
       expect(body.envelopes.map((envelope) => envelope.sequence)).toEqual([0, 1]);
       expect(body.envelopes[0]?.values).toEqual(

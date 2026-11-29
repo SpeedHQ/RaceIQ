@@ -1,4 +1,5 @@
 import type { F1SceneGeometry } from "./f1-scene-geometry";
+import type { F1SceneTexture } from "./f1-scene-texture";
 import { packet, evoSceneError, evoSceneHeaders, type EvoSceneResources } from "./evo-scene-resources";
 
 type Bounds = [number, number, number, number, number, number];
@@ -19,40 +20,69 @@ export function meshBounds(p: Float32Array): Bounds {
 }
 const headers = { ...evoSceneHeaders, "Content-Type": "application/octet-stream" };
 
-export type BoundedGeometry = F1SceneGeometry & { bounds: Bounds[] };
+export type BoundedGeometry = F1SceneGeometry & { bounds: Bounds[]; textures: ReadonlyMap<string, F1SceneTexture> };
 
-// Matte finishes distinguish surfaces without claiming to reproduce game textures.
-const matte = { road: [0.11, 0.11, 0.12, 1], terrain: [0.27, 0.30, 0.26, 1], scenery: [0.46, 0.46, 0.45, 1] } as const;
+// Keep a readable surface when the installed material has no supported color map.
+const matte = { road: [0.11, 0.11, 0.12, 1], kerb: [0.4, 0.4, 0.4, 1], terrain: [0.27, 0.30, 0.26, 1], scenery: [0.46, 0.46, 0.45, 1] } as const;
 
-export function f1SceneResources({ meshes, bounds }: BoundedGeometry): EvoSceneResources {
+export function f1SceneResources({ meshes, bounds, textures }: BoundedGeometry): EvoSceneResources {
   const roadBounds = empty();
   const cells = new Map<string, number[]>([["base", []]]);
   const cellBounds: Record<string, Bounds> = {};
   const materials: Blob[] = [];
-  const materialIds = new Map<string, number>();
-  const bindings: number[] = [];
+  const materialIds = new Map<F1SceneTexture | string, number>();
+  const bindings: { material: number; start: number; count: number }[][] = [];
+  const worldUvs = new Map<number, Float32Array>();
+  function bind(mesh: F1SceneGeometry["meshes"][number], name?: string) {
+    const texture = name ? textures.get(name) : undefined;
+    const color = mesh.uvs || texture?.worldSpace ? texture : undefined;
+    const tint = mesh.tint ?? matte[mesh.kind];
+    const key = color ?? tint.join(",");
+    let id = materialIds.get(key);
+    if (id === undefined) {
+      id = materials.length;
+      materialIds.set(key, id);
+      materials.push(packet(append => color
+        ? { doubleSide: true, transparent: color.transparent, color: { width: color.width, height: color.height, repeat: color.repeat,
+          channel: color.worldSpace ? 1 : undefined, bytes: append(color.rgba) } }
+        : { doubleSide: true, tint }));
+    }
+    return id;
+  }
   for (const [id, mesh] of meshes.entries()) {
     const b = bounds[id]!;
     let cell = "base";
     if (mesh.kind === "road") include(roadBounds, b);
-    else {
+    else if (mesh.kind !== "kerb") {
       cell = `${Math.floor((b[0] + b[3]) / (2 * cellSize))},${Math.floor((b[2] + b[5]) / (2 * cellSize))}`;
       include(cellBounds[cell] ??= empty(), b);
     }
     let ids = cells.get(cell);
     if (!ids) cells.set(cell, ids = []);
     ids.push(id);
-    const tint = mesh.tint ?? matte[mesh.kind];
-    const key = tint.join(",");
-    let material = materialIds.get(key);
-    if (material === undefined) {
-      material = materials.length;
-      materialIds.set(key, material);
-      materials.push(packet(() => ({ tint, doubleSide: true })));
+    const groups: (typeof bindings)[number] = [];
+    let end = 0;
+    for (const { material, start, count } of mesh.groups ?? []) {
+      if (!worldUvs.has(id) && textures.get(material)?.worldSpace) {
+        // F1 ribbon shaders sample world XZ; scenery vertices already include their placement transform.
+        const coords = new Float32Array(mesh.positions.length / 3 * 2);
+        for (let p = 0, t = 0; p < mesh.positions.length; p += 3) {
+          coords[t++] = mesh.positions[p]!;
+          coords[t++] = mesh.positions[p + 2]!;
+        }
+        worldUvs.set(id, coords);
+      }
+      if (start > end) groups.push({ material: bind(mesh), start: end, count: start - end });
+      groups.push({ material: bind(mesh, material), start, count });
+      end = start + count;
     }
-    bindings.push(material);
+    if (end < mesh.indices.length) groups.push({ material: bind(mesh), start: end, count: mesh.indices.length - end });
+    bindings.push(groups);
   }
   if (!roadBounds.every(Number.isFinite)) throw new Error("F1 circuit has no driving surface");
+  const geometry = meshes.map<{
+    positions: Float32Array; uvs?: Float32Array; indices: Uint16Array | Uint32Array; indexBytes?: 2 | 4;
+  }>(({ positions, uvs, indices }) => ({ positions, uvs, indices }));
   return {
     directory: { cellSize, cells: [...cells.keys()], cellBounds, roadBounds, placements: meshes.length, meshCount: meshes.length },
     resource(kind, id) {
@@ -71,9 +101,23 @@ export function f1SceneResources({ meshes, bounds }: BoundedGeometry): EvoSceneR
       } else if (/^(?:0|[1-9]\d*)$/.test(id)) {
         const index = Number(id);
         if (kind === "mesh") {
-          const mesh = meshes[index];
-          if (mesh) return new Response(packet(append => ({ positions: append(mesh.positions), indices: append(mesh.indices),
-            groups: [{ material: bindings[index], start: 0, count: mesh.indices.length }] })), { headers });
+          const mesh = geometry[index];
+          if (mesh) {
+            if (mesh.indexBytes === undefined) {
+              // WebGL reserves 0xffff as the fixed primitive-restart index.
+              if (mesh.indices.some(value => value >= 0xffff)) {
+                mesh.indexBytes = 4;
+              } else {
+                mesh.indices = new Uint16Array(mesh.indices);
+                mesh.indexBytes = 2;
+              }
+            }
+            return new Response(packet(append => {
+              const world = worldUvs.get(index);
+              return { positions: append(mesh.positions), indices: append(mesh.indices), indexBytes: mesh.indexBytes,
+                groups: bindings[index], uvs: mesh.uvs ? append(mesh.uvs) : undefined, uvChannels: world ? [append(world)] : undefined };
+            }), { headers });
+          }
         } else if (kind === "material" && materials[index]) return new Response(materials[index], { headers });
       }
       return evoSceneError(404, "F1 scene resource not found");

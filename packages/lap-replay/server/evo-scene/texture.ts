@@ -8,7 +8,7 @@ type Read = (path: string) => Buffer;
 type DecodedTexture = { width: number; height: number; rgba: Uint8Array; colorSpace?: "linear" };
 type DecodedMap = DecodedTexture & TextureBinding;
 const SURFACE_MAPS = ["color", "opacity"] as const;
-type SurfaceMap = typeof SURFACE_MAPS[number];
+type SurfaceMap = Exclude<MaterialMap, "splat">;
 export type Surface = SurfaceProperties & Partial<Record<SurfaceMap, DecodedMap>>;
 
 // BC7 subset labels (one or two bits per texel) and fix-up index masks, in raster order.
@@ -212,6 +212,35 @@ function bcColorDecoder(data: Buffer, block: Uint8Array, bc3: boolean, opaque: b
   };
 }
 
+/** Decode one tightly packed mip, without the EVO archive's fixed-size tile layout. */
+export function decodeBcColorMip(data: Buffer, width: number, height: number, format: "bc1" | "bc3" | "bc4" | "bc7"): Uint8Array {
+  const rgba = new Uint8Array(width * height * 4);
+  const pixels = new Uint32Array(rgba.buffer);
+  const block = new Uint8Array(64);
+  const blockPixels = new Uint32Array(block.buffer);
+  const gray = format === "bc4";
+  const blockBytes = gray || format === "bc1" ? 8 : 16;
+  const decode = gray ? bcRedDecoder(data, block, false)
+    : format === "bc7" ? bc7Decoder(data, block) : bcColorDecoder(data, block, format === "bc3", false);
+  let offset = 0;
+  for (let y = 0; y < height; y += 4) {
+    const rows = Math.min(4, height - y);
+    for (let x = 0; x < width; x += 4) {
+      decode(offset);
+      offset += blockBytes;
+      const columns = Math.min(4, width - x);
+      for (let row = 0; row < rows; row++) {
+        const dest = (y + row) * width + x;
+        for (let col = 0; col < columns; col++) {
+          const texel = row * 4 + col;
+          pixels[dest + col] = gray ? (0xff000000 | (block[texel * 4]! * 0x010101)) : blockPixels[texel]!;
+        }
+      }
+    }
+  }
+  return rgba;
+}
+
 function readOptional(read: Read, path: string): Buffer | undefined {
   try {
     return read(path);
@@ -310,7 +339,7 @@ function optionalMip(read: Read, path: string, maxSize: number, kind: MaterialMa
   }
 }
 
-export function decodeMaterial(read: Read, path: string, exists: (path: string) => boolean) {
+export function decodeMaterial(read: Read, path: string, exists: (path: string) => boolean, maps: readonly SurfaceMap[] = SURFACE_MAPS) {
   let info: MaterialTextures | undefined;
   let unavailable: "missing-material" | "invalid-material" | undefined;
   const bytes = readOptional(read, path);
@@ -332,7 +361,7 @@ export function decodeMaterial(read: Read, path: string, exists: (path: string) 
 
   const colorSize = /asph|grass|terrain|topograph|curb|brake/i.test(path) ? 1024 : 512;
   const surface: Surface = materialSurface(info);
-  for (const kind of SURFACE_MAPS) {
+  for (const kind of maps) {
     for (const binding of textureBindings(info, kind)) {
       if (!exists(binding.path) || !exists(`${binding.path}mips`)) continue;
       const mip = optionalMip(read, binding.path, kind === "color" ? colorSize : 512, kind);

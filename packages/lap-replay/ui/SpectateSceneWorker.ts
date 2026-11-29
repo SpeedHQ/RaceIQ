@@ -1,0 +1,215 @@
+import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
+import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
+import type { ReplaySession, SpectateController } from "../contracts/spectate";
+import type { CarModelMode, EvoSceneState } from "./SpectateSceneRuntime";
+import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
+import type { SpectateFocusMode } from "./spectate-focus";
+import type { SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
+
+type SceneCallbacks = {
+  ready: (ready: boolean, canvas: HTMLCanvasElement) => void;
+  error: (message: string, canvas: HTMLCanvasElement) => void;
+  zoom: (position: number, available: boolean) => void;
+  racingLine: (available: boolean) => void;
+};
+
+/** Keeps DOM and the authoritative playback controller on the page. */
+export class SpectateSceneWorker {
+  readonly canvas: HTMLCanvasElement;
+  private worker: Worker | null = null;
+  private disposed = false;
+  private cleanupInput?: () => void;
+  private pointerCapture?: (pointerId: number, capture: boolean) => void;
+  private cleanupTheme?: () => void;
+  private unsubscribe?: () => void;
+  private applyingControllerAction = false;
+  private nextId = 0;
+  private scenery?: { id: number; onState: (state: EvoSceneState) => void };
+  private readonly requests = new Map<number, {
+    resolve: (bitmap?: ImageBitmap) => void;
+    reject: (error: Error) => void;
+  }>();
+  private frameError = new Error("Scene runtime unavailable");
+
+  private readonly controller: SpectateController;
+  private readonly host: ReplayHost["spectateWorker"];
+  private readonly callbacks: SceneCallbacks;
+  constructor(container: HTMLElement, pair: ReplaySession, controller: SpectateController,
+    host: ReplayHost["spectateWorker"], callbacks: SceneCallbacks, forceWebGL: boolean, fpsCap: number) {
+    this.controller = controller;
+    this.host = host;
+    this.callbacks = callbacks;
+    const canvas = this.canvas = container.ownerDocument.createElement("canvas");
+    canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:none";
+    canvas.dataset.evoSceneVisible = "false";
+    container.append(canvas);
+    try {
+      const viewport = readSpectateSceneViewport(container, canvas);
+      const theme = captureRendererTheme();
+      const worker = this.worker = host.create();
+      worker.onmessage = this.receive;
+      worker.onerror = event => {
+        event.preventDefault();
+        this.fail(event.error instanceof Error ? event.error : new Error(event.message || "Replay renderer worker failed"));
+      };
+      worker.onmessageerror = () => this.fail(new Error("Replay renderer worker response unavailable"));
+      const offscreen = canvas.transferControlToOffscreen();
+      worker.postMessage({
+        type: "init", canvas: offscreen, pair, snapshot: controller.getSnapshot(), forceWebGL, fpsCap, theme, viewport,
+        visible: !canvas.ownerDocument.hidden,
+      } satisfies SpectateSceneRequest, [offscreen]);
+      const input = attachSpectateSceneInput(container, canvas, this.send);
+      this.cleanupInput = input.dispose;
+      this.pointerCapture = input.setPointerCapture;
+      this.cleanupTheme = observeRendererTheme(theme => this.send({ type: "theme", theme }));
+      this.unsubscribe = controller.subscribe(() => {
+        if (!this.applyingControllerAction) this.send({ type: "snapshot", snapshot: controller.getSnapshot() });
+      });
+    } catch (error) {
+      this.fail(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  setOutline(outline: readonly { x: number; z: number }[] | null, boundaries: TrackMapBoundaries | null) {
+    this.send({ type: "outline", outline, boundaries });
+  }
+  setFocus(mode: SpectateFocusMode) { this.send({ type: "focus", mode }); }
+  setDirectionLock(enabled: boolean) { this.send({ type: "indicator-setting", setting: "direction-lock", enabled }); }
+  setCarModelMode(mode: CarModelMode) { this.send({ type: "car-model-mode", mode }); }
+  setTireTrails(enabled: boolean) { this.send({ type: "indicator-setting", setting: "tire-trails", enabled }); }
+  setTireInfo(enabled: boolean, options: TireInfoSettings) { this.send({ type: "tire-info", enabled, options }); }
+  setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
+  startEvoScene(trackId: string, onState: (state: EvoSceneState) => void) {
+    if (!this.worker) return;
+    const id = ++this.nextId;
+    this.scenery = { id, onState };
+    onState("loading");
+    this.send({ type: "start-scenery", id, trackId });
+    return () => {
+      if (this.scenery?.id !== id) return;
+      this.scenery = undefined;
+      this.send({ type: "stop-scenery", id });
+    };
+  }
+
+  async requestFrame(index: number): Promise<void> {
+    await this.request({ type: "frame", id: ++this.nextId, index });
+  }
+  async captureBitmap(): Promise<ImageBitmap> {
+    const bitmap = await this.request({ type: "bitmap", id: ++this.nextId });
+    if (!bitmap) throw new Error("Scene capture unavailable");
+    return bitmap;
+  }
+  retry() {
+    if (!this.worker) return false;
+    this.send({ type: "retry" });
+    return this.worker !== null;
+  }
+
+  private request(message: Extract<SpectateSceneRequest, { type: "frame" | "bitmap" }>): Promise<ImageBitmap | undefined> {
+    if (!this.worker) return Promise.reject(this.frameError);
+    const { promise, resolve, reject } = Promise.withResolvers<ImageBitmap | undefined>();
+    this.requests.set(message.id, { resolve, reject });
+    this.send(message);
+    return promise;
+  }
+  private send = (message: SpectateSceneRequest) => {
+    try {
+      this.worker?.postMessage(message);
+    } catch (error) {
+      this.fail(error instanceof Error ? error : new Error(String(error)));
+    }
+  };
+  private receive = ({ data }: MessageEvent<SpectateSceneReply>) => {
+    if (this.disposed || !this.worker) {
+      if (data.type === "response") data.bitmap?.close();
+      return;
+    }
+    switch (data.type) {
+      case "dataset": Object.assign(this.canvas.dataset, data.changed); break;
+      case "ready": this.callbacks.ready(data.ready, this.canvas); break;
+      case "error": this.callbacks.error(data.message, this.canvas); break;
+      case "fatal": this.fail(data.error); break;
+      case "racing-line": this.callbacks.racingLine(data.available); break;
+      case "zoom": this.callbacks.zoom(data.position, data.available); break;
+      case "pointer-capture": this.pointerCapture?.(data.pointerId, data.capture); break;
+      case "scenery": if (this.scenery?.id === data.id) this.scenery.onState(data.state); break;
+      case "auth": this.host.onAuthResponse(data.effects); break;
+      case "measure":
+        if (this.scenery?.id !== data.id) break;
+        performance.clearMeasures(data.name);
+        performance.measure(data.name, { start: Math.max(0, data.start - performance.timeOrigin), duration: data.duration, detail: data.detail });
+        break;
+      case "controller-action": {
+        // The ack replaces the snapshot published synchronously by this command.
+        this.applyingControllerAction = true;
+        let error: string | undefined;
+        try {
+          if (data.action === "seek") this.controller.seekFrame(data.side, data.index);
+          else this.controller[data.action]();
+        } catch (reason) {
+          error = reason instanceof Error ? reason.message : String(reason);
+        } finally {
+          this.applyingControllerAction = false;
+        }
+        this.send({ type: "controller-ack", id: data.id, snapshot: this.controller.getSnapshot(), error });
+        break;
+      }
+      case "response": {
+        const pending = this.requests.get(data.id);
+        if (!pending) {
+          data.bitmap?.close();
+          break;
+        }
+        this.requests.delete(data.id);
+        if (data.error !== undefined) pending.reject(new Error(data.error));
+        else pending.resolve(data.bitmap);
+        break;
+      }
+    }
+  };
+  private detach(error: Error) {
+    this.frameError = error;
+    this.scenery = undefined;
+    for (const request of this.requests.values()) request.reject(error);
+    this.requests.clear();
+    this.unsubscribe?.();
+    this.cleanupTheme?.();
+    this.cleanupInput?.();
+    this.unsubscribe = this.cleanupTheme = this.cleanupInput = this.pointerCapture = undefined;
+  }
+  private fail(error: Error) {
+    const worker = this.worker;
+    this.worker = null;
+    worker?.terminate();
+    this.detach(error);
+    console.error("Spectate renderer worker failed", error);
+    this.callbacks.ready(false, this.canvas);
+    this.callbacks.error("scene.renderer-init", this.canvas);
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    const worker = this.worker;
+    this.worker = null;
+    this.detach(new Error("Scene runtime disposed"));
+    this.canvas.remove();
+    if (!worker) return;
+    // Release worker resources normally; don't keep a wedged GPU worker alive.
+    const terminate = () => {
+      clearTimeout(deadline);
+      worker.terminate();
+    };
+    const deadline = setTimeout(terminate, 5000);
+    worker.onerror = worker.onmessageerror = terminate;
+    worker.onmessage = ({ data }: MessageEvent<SpectateSceneReply>) => {
+      if (data.type === "disposed") terminate();
+      else if (data.type === "response") data.bitmap?.close();
+    };
+    try {
+      worker.postMessage({ type: "dispose" } satisfies SpectateSceneRequest);
+    } catch {
+      terminate();
+    }
+  }
+}

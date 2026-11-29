@@ -1,0 +1,47 @@
+import type { ReplaySceneAuthEffects, ReplayUnits, TrackMapBoundaries } from "../contracts/host";
+import type { ReplaySession, SpectateSnapshot } from "../contracts/spectate";
+import type { CarModelMode, EvoSceneState, SpectateSceneRuntime } from "./SpectateSceneRuntime";
+import type { SpectateFocusMode } from "./spectate-focus";
+import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";
+
+export type SpectateSceneFetch = (path: string, init?: RequestInit) => Promise<Response>;
+type Theme = Record<string, string>;
+type Outline = Parameters<SpectateSceneRuntime["setOutline"]>[0];
+export type TireInfoSettings = Omit<Parameters<SpectateSceneRuntime["setTireInfo"]>[1], "fmtTemp"> & {
+  temperatureLabel: string;
+  temperatureUnit: ReplayUnits["temperatureUnit"];
+};
+
+export type SpectateSceneRequest =
+  | { type: "init"; canvas: OffscreenCanvas; pair: ReplaySession; snapshot: SpectateSnapshot; forceWebGL: boolean; fpsCap: number; viewport: SpectateSceneViewport; visible: boolean; theme: Theme }
+  | SpectateSceneWorkerInput
+  | { type: "theme"; theme: Theme }
+  | { type: "snapshot"; snapshot: SpectateSnapshot }
+  | { type: "controller-ack"; id: number; snapshot: SpectateSnapshot; error?: string }
+  | { type: "outline"; outline: Outline; boundaries: TrackMapBoundaries | null }
+  | { type: "focus"; mode: SpectateFocusMode }
+  | { type: "indicator-setting"; setting: "direction-lock" | "tire-trails" | "racing-line"; enabled: boolean }
+  | { type: "car-model-mode"; mode: CarModelMode }
+  | { type: "tire-info"; enabled: boolean; options: TireInfoSettings }
+  | { type: "start-scenery"; id: number; trackId: string }
+  | { type: "stop-scenery"; id: number }
+  | { type: "frame"; id: number; index: number }
+  | { type: "bitmap"; id: number }
+  | { type: "retry" }
+  | { type: "dispose" };
+
+export type SpectateSceneReply =
+  | { type: "dataset"; changed: Record<string, string> }
+  | { type: "ready"; ready: boolean }
+  | { type: "error"; message: string }
+  | { type: "fatal"; error: Error }
+  | { type: "racing-line"; available: boolean }
+  | { type: "zoom"; position: number; available: boolean }
+  | { type: "pointer-capture"; pointerId: number; capture: boolean }
+  | { type: "scenery"; id: number; state: EvoSceneState }
+  | { type: "measure"; id: number; name: string; start: number; duration: number; detail: unknown }
+  | { type: "auth"; effects: ReplaySceneAuthEffects }
+  | { type: "controller-action"; id: number; action: "pause" | "play" }
+  | { type: "controller-action"; id: number; action: "seek"; side: "a" | "b"; index: number }
+  | { type: "response"; id: number; bitmap?: ImageBitmap; error?: string }
+  | { type: "disposed" };
