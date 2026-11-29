@@ -10,6 +10,17 @@ bun run ai:model-eval --provider=chatgpt-subscription --model=gpt-6-luna --serve
 
 Compact trials regenerate the production report and update its normal lap-analysis cache. `--full` adds one complete-frame trial per lap through the development Studio endpoint. Output is JSON Lines: each trial includes its status, model and report or error. Failed trials return a nonzero exit status; do not score them as incorrect diagnoses or zero-token responses. Verify findings against the recording, not another model's prose. The default runner without the provider flag still uses LM Studio.
 
+### LMU lap chat followed by one report
+
+Use a dedicated eval `DATA_DIR` with a recorded LMU lap and no saved analysis for that lap. Connect ChatGPT Subscription in that instance and select `gpt-6-luna` for both chat and analysis. Keep a snapshot of the report-free fixture for repeat runs.
+
+```sh
+DATA_DIR="$EVAL_DATA_DIR" SERVER_HOST=127.0.0.1 RACEIQ_CHATGPT_LOCAL=1 \
+  bun apps/backend/scripts/quality/lap-question-eval.ts --lmu-lap="$LAP_ID"
+```
+
+Six coaching cases run three times before one production report trial on the same lap. Inspect the `phase: "chat"` answers against their rubrics and the `phase: "analysis"` report against recorded telemetry. `completed` means the trial returned a verified response, not that its coaching was correct. Failed trials set a nonzero exit code. The report remains in the eval database; restore the fixture before rerunning.
+
 ## 1. Scope and evidence
 
 | Field | Value |

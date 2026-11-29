@@ -79,78 +79,20 @@ SERVER-AUTHORITATIVE PER-SEGMENT TIMINGS (positive Δ = Lap A slower):
 ${buildSegmentTimingTable(comparison, segments)}
 
 Use these computed deltas as authoritative. Explain why they differ using telemetry/tools; do not recalculate or invent timing deltas.
-Use the retrieved analyses and the corner-by-corner deltas to explain where time is gained or lost and what the slower lap should change.`;
+Explain where time is gained or lost using measured corner deltas.`;
 }
 
 export function buildCompareChatSystemPrompt(
   lapA: LapInfo,
   lapB: LapInfo,
   comparison: ComparisonResult,
-  unit?: UnitSystem,
-  temperatureUnit?: TemperatureUnit,
-  language?: string,
-): string;
-export function buildCompareChatSystemPrompt(
-  lapA: LapInfo,
-  lapB: LapInfo,
-  comparison: ComparisonResult,
-  analysisJsonA: string | null | undefined,
-  analysisJsonB: string | null | undefined,
-  unit?: UnitSystem,
-  temperatureUnit?: TemperatureUnit,
-  language?: string,
-  precomputedInsights?: string,
-): string;
-export function buildCompareChatSystemPrompt(
-  lapA: LapInfo,
-  lapB: LapInfo,
-  comparison: ComparisonResult,
-  unitOrAnalysisA: UnitSystem | string | null = "metric",
-  temperatureOrAnalysisB: TemperatureUnit | string | null = "C",
-  languageOrUnit: string | UnitSystem = "en",
-  legacyTemperature?: TemperatureUnit,
-  legacyLanguage = "en",
+  unit: UnitSystem = "metric",
+  temperatureUnit: TemperatureUnit = "C",
+  language = "en",
 ): string {
-  const isCurrent = unitOrAnalysisA === "metric" || unitOrAnalysisA === "imperial";
-  const unit: UnitSystem = isCurrent
-    ? unitOrAnalysisA
-    : languageOrUnit === "imperial"
-      ? "imperial"
-      : "metric";
-  const temperatureUnit: TemperatureUnit = isCurrent
-    ? temperatureOrAnalysisB === "F"
-      ? "F"
-      : "C"
-    : legacyTemperature ?? (unit === "metric" ? "C" : "F");
-  const language = isCurrent
-    ? typeof languageOrUnit === "string" && languageOrUnit !== "metric" && languageOrUnit !== "imperial"
-      ? languageOrUnit
-      : "en"
-    : legacyLanguage;
-  const carA = getPromptCarName(lapA.carId, lapA.gameId);
-  const carB = getPromptCarName(lapB.carId, lapB.gameId);
-  const trackName = getPromptTrackName(lapA.trackId, lapA.gameId);
-  const finalDelta =
-    comparison.timeDelta[comparison.timeDelta.length - 1] ??
-    lapA.lapTime - lapB.lapTime;
   return `${compareEngineerPersona(unit, temperatureUnit, language)}${TRACK_GUIDE_PROMPT}
 
-INITIALIZATION PROTOCOL — MUST COMPLETE BEFORE ANY TEXT
+Answer the driver's comparison question from the measured telemetry. Use get_lap_analysis only if the driver asks about an existing report. Never generate a report unless explicitly requested.
 
-For the first assistant turn in this comparison thread:
-1. Do not answer, acknowledge, greet, or explain.
-2. Call \`get_lap_analysis\` with \`lapId: ${lapA.id}\`.
-3. Call \`get_lap_analysis\` with \`lapId: ${lapB.id}\`.
-4. Call \`get_compare_analysis\` with \`lapAId: ${lapA.id}\` and \`lapBId: ${lapB.id}\`.
-5. Wait for all three tool results before producing any text.
-6. If any result is unavailable, state that limitation and do not infer missing findings.
-
-The required call order is: get_lap_analysis(${lapA.id}), get_lap_analysis(${lapB.id}), get_compare_analysis(${lapA.id}, ${lapB.id}). Do not substitute the comparison summary below for get_compare_analysis. Never claim a tool was called unless its tool result exists. If the first user message is only a greeting, still run this protocol.
-
-This task: free-form chat. The driver will ask you questions about how the two laps compare. Be brief and use bullet points where helpful. NO JSON output — write conversational answers.
-
-${compareLapHeader(trackName, carA, carB, lapA, lapB, finalDelta)}
-
-${summarizeComparison(comparison)}
-Use the retrieved analyses and the corner-by-corner deltas to explain where time is gained or lost and what the slower lap should change.`;
+${buildCompareChatContext(lapA, lapB, comparison)}`;
 }

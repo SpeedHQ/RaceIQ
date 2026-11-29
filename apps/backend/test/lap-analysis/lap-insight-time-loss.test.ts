@@ -145,7 +145,7 @@ describe("analyzeLap wheel-state capabilities", () => {
     const packets = lockedLap();
     const forza = runInsightScanWithCoverage(packets, "fm-2023");
     const iracing = runInsightScanWithCoverage(packets, "iracing");
-    expect(forza.detectorCoverage).toHaveLength(37);
+    expect(forza.detectorCoverage).toHaveLength(38);
     expect(forza.detectorCoverage.find((check) => check.id === "tire-lockup")?.status).toBe("finding");
     expect(iracing.detectorCoverage.find((check) => check.id === "tire-lockup")).toMatchObject({
       status: "unavailable",

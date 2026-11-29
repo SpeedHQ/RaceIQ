@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { AnalystOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { freshLapReport } from "./fresh-lap-report";
 
 const { values } = parseArgs({ args: process.argv.slice(2), options: {
   provider: { type: "string" }, model: { type: "string", default: "gpt-6-luna" },
@@ -32,12 +32,8 @@ for (const { gameId, lapId } of cases) {
     try {
       await checkProvider();
       if (mode === "compact") {
-        const lines = (await (await request(`/api/laps/${lapId}/analyse?regenerate=true`, { method: "POST" })).text()).trim().split("\n").map(line => JSON.parse(line));
-        const result = lines.findLast(item => item.type === "result");
-        if (!result) throw new Error(lines.findLast(item => item.type === "error")?.message ?? "No completed report");
-        if (result.cached || result.usage?.model !== values.model) throw new Error("Cached run or unexpected response model");
-        const report = AnalystOutputSchema.parse(JSON.parse(result.analysis));
-        console.log(JSON.stringify({ ...identity, status: "completed", usage: result.usage, report }));
+        const result = await freshLapReport(server, lapId, values.model!);
+        console.log(JSON.stringify({ ...identity, status: "completed", ...result }));
       } else {
         const lap = await (await request(`/api/laps/${lapId}`, { headers: { "X-Game-Id": gameId } })).json();
         if (!Array.isArray(lap.telemetry) || !lap.telemetry.length) throw new Error("No recorded frames");

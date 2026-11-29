@@ -8,8 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
 import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
-import { deleteCompareAnalysis, getAnalysis, getCompareAnalysis, saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
-import { sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
+import { deleteCompareAnalysis, getCompareAnalysis, saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { extractJson } from "@raceiq/assistant/ai/extract-json";
 import { compareLaps } from "@raceiq/backend-core/lap-analysis/comparison";
 import { getOrComputeLapInsightsBatch } from "@raceiq/backend-core/lap-analysis/metrics-store";
@@ -35,8 +34,6 @@ import {
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { AnalyseQuerySchema, ChatBodySchema, CompareParamsSchema } from "./support";
-import { linkedTuneSetupForLap, setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { consumeMastraGeneration } from "@raceiq/assistant/ai/stream-mastra-generation";
@@ -49,29 +46,6 @@ async function loadComparisonLaps(id1: number, id2: number) {
   const laps = await getLapsByIds([id1, id2], { parallelSessionDecodes: true });
   const byId = new Map(laps.map((lap) => [lap.id, lap]));
   return [byId.get(id1) ?? null, byId.get(id2) ?? null] as const;
-}
-type ComparisonLapContext = {
-  id: number;
-  gameId?: GameId | null;
-  carId?: string | null;
-  trackId?: string | null;
-  carSetup?: string | null;
-  telemetry: TelemetryPacket[];
-  tuneId?: number | null;
-};
-
-async function sanitizeLapAnalysis(lap: ComparisonLapContext, analysis: string): Promise<string | undefined> {
-  const linkedTune = await linkedTuneSetupForLap({ ...lap, gameId: lap.gameId ?? undefined });
-  const context = setupContextForLap({
-    id: lap.id,
-    gameId: lap.gameId ?? undefined,
-    carId: lap.carId,
-    trackId: lap.trackId,
-    carSetup: lap.carSetup,
-    telemetry: lap.telemetry,
-  }, undefined, linkedTune);
-  const sanitized = sanitizeAnalystOutput(analysis, context, { requireMatchingProvenance: true });
-  return sanitized.success ? JSON.stringify(sanitized.data) : undefined;
 }
 
 export const comparisonRoutes = new Hono()
@@ -319,26 +293,11 @@ export const comparisonRoutes = new Hono()
     if (!lapB) return c.json({ error: `Lap ${id2} not found` }, 404);
     if (lapA.telemetry.length === 0 || lapB.telemetry.length === 0) return c.json({ error: "One or both laps have no telemetry data" }, 400);
 
-    const cachedA = await getAnalysis(id1);
-    const cachedB = await getAnalysis(id2);
-    if (!cachedA || !cachedB) {
-      return c.json({ error: "Both laps must be analysed before chatting. Run analysis on each lap first." }, 400);
-    }
-
     const trackIdentity = lapA.trackId;
     const corners = await resolveLapCorners(trackIdentity, lapA.gameId, lapA.telemetry);
 
     const comparison = compareLaps(lapA.telemetry, lapB.telemetry, corners);
 
-    const insights = await getOrComputeLapInsightsBatch([id1, id2]);
-
-    const [analysisA, analysisB] = await Promise.all([
-      sanitizeLapAnalysis(lapA, cachedA.analysis),
-      sanitizeLapAnalysis(lapB, cachedB.analysis),
-    ]);
-    if (!analysisA || !analysisB) {
-      return c.json({ error: "One or both cached analyses are invalid. Run analysis again before chatting." }, 400);
-    }
     const settings = loadSettings();
     const systemPrompt = buildCompareChatSystemPrompt(
       {
@@ -360,13 +319,9 @@ export const comparisonRoutes = new Hono()
         gameId: lapB.gameId as GameId | undefined,
       },
       comparison,
-      analysisA,
-      analysisB,
       settings.unit,
       settings.temperatureUnit,
       settings.language,
-      buildCompareInsightsBlock("Lap A", lapA.telemetry, insights.get(id1) ?? []) +
-        buildCompareInsightsBlock("Lap B", lapB.telemetry, insights.get(id2) ?? []),
     );
 
     const chatProvider = settings.chatProvider;

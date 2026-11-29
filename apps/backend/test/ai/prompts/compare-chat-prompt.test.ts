@@ -7,7 +7,7 @@ initGameAdapters();
 initServerGameAdapters();
 
 describe("compare chat initialization prompt", () => {
-  test("requires all comparison tools before any response", () => {
+  test("provides measured deltas without individual reports", () => {
     const prompt = buildCompareChatSystemPrompt(
       { id: 13, lapNumber: 1, lapTime: 97.932, isValid: true, carId: "", trackId: "" },
       { id: 14, lapNumber: 2, lapTime: 98.706, isValid: false, carId: "", trackId: "" },
@@ -18,22 +18,9 @@ describe("compare chat initialization prompt", () => {
       } as any,
     );
 
-    expect(prompt).toContain("INITIALIZATION PROTOCOL");
-    expect(prompt).toContain("Do not answer, acknowledge, greet, or explain");
-    expect(prompt).toContain("`get_lap_analysis` with `lapId: 13`");
-    expect(prompt).toContain("`get_lap_analysis` with `lapId: 14`");
-    expect(prompt).toContain(
-      "`get_compare_analysis` with `lapAId: 13` and `lapBId: 14`",
-    );
-    expect(prompt.indexOf("`get_lap_analysis` with `lapId: 13`")).toBeLessThan(
-      prompt.indexOf("`get_lap_analysis` with `lapId: 14`"),
-    );
-    expect(prompt.indexOf("`get_lap_analysis` with `lapId: 14`")).toBeLessThan(
-      prompt.indexOf(
-        "`get_compare_analysis` with `lapAId: 13` and `lapBId: 14`",
-      ),
-    );
-    expect(prompt).toContain("Never claim a tool was called unless its tool result exists");
+    expect(prompt).toContain("Final time delta (A − B): +0.004s");
+    expect(prompt).toContain("Lap A ID: 13");
+    expect(prompt).toContain("Lap B ID: 14");
   });
 
   test("includes database lap IDs in dynamic context", () => {

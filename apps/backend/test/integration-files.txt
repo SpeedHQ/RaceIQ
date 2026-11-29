@@ -11,6 +11,7 @@ apps/backend/test/ai/chat/tune-chat-message.test.ts
 apps/backend/test/ai/chatgpt-subscription-routes.test.ts
 apps/backend/test/ai/context-window.test.ts
 apps/backend/test/ai/evals/drill-quality-scorer.test.ts
+apps/backend/test/ai/evals/model-eval-mastra.test.ts
 apps/backend/test/ai/extract-json.test.ts
 apps/backend/test/ai/mastra-agents.test.ts
 apps/backend/test/ai/prompts/chat-prompt.test.ts

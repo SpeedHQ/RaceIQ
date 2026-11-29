@@ -25,19 +25,12 @@ async function sendThroughChatUi(page: Page, path: string): Promise<{ ok: boolea
   await page.getByRole("textbox", { name: "Message input" }).fill("Reply briefly: OK");
   await page.getByRole("button", { name: "Send message" }).click();
   const response = await responsePromise;
-  await expect(page.locator(".aui-composer-send")).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeVisible({ timeout: 180_000 });
   await expect(page.locator('[data-slot="aui-message-error-message"]')).toHaveCount(0);
-  await expect(page.locator('[data-slot="aui_assistant-message-content"]').last()).not.toBeEmpty();
+  await expect(page.locator('[data-slot="aui_assistant-message-content"]:visible').last()).not.toBeEmpty();
   return { ok: response.ok(), status: response.status() };
 }
 
-async function generateAnalysis(request: APIRequestContext, lapId: number): Promise<void> {
-  const result = await request.post(`/api/laps/${lapId}/analyse?regenerate=true`, { timeout: 120_000 });
-  expect(result.ok(), `Analyse request failed (${result.status()})`).toBe(true);
-  const body = await result.text();
-  const event = body.trim().split("\n").map((line) => JSON.parse(line)).findLast((item: { type?: string }) => item.type === "result") as { analysis?: string } | undefined;
-  expect(event?.analysis, `Analyse returned no result for lap ${lapId}`).toBeTruthy();
-}
 
 test("Analyse calls Qwen through frontend and returns structured output", async ({ page, request }) => {
   test.skip(!runQwenE2E, "LM_STUDIO_E2E=1 and CI unset required");
@@ -64,14 +57,31 @@ test("Analyse calls Qwen through frontend and returns structured output", async 
 
 test("Analyse lap chat calls Qwen through frontend", async ({ page, request }) => {
   test.skip(!runQwenE2E, "LM_STUDIO_E2E=1 and CI unset required");
-  test.setTimeout(200_000);
+  test.setTimeout(320_000);
   const original = await configureQwen(request);
   const lap = await getSeededLapTarget(request, "fm-2023");
   try {
-    await generateAnalysis(request, lap.id);
+    expect((await request.delete(`/api/laps/${lap.id}/chat`)).ok()).toBe(true);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}?ai=1`, { waitUntil: "domcontentloaded" });
     const response = await sendThroughChatUi(page, `/api/laps/${lap.id}/chat`);
     expect(response.ok, `Lap chat failed (${response.status})`).toBe(true);
+    const reportUrl = `/api/laps/${lap.id}/analyse`;
+    const cached = await request.post(`${reportUrl}?cacheOnly=true`);
+    expect((await cached.json()).cached).toBe(false);
+    const answer = page.locator('[data-slot="aui_assistant-message-content"]').last();
+    const text = await answer.innerText();
+    const button = page.getByRole("button", { name: "Analyse Lap", exact: true });
+    await page.route(`**${reportUrl}`, route => route.fulfill({ status: 503, json: { error: "Report unavailable" } }), { times: 1 });
+    await button.click();
+    await expect(page.getByText("Report unavailable")).toBeVisible();
+    await expect(answer).toHaveText(text);
+    await expect(page.getByRole("textbox", { name: "Message input" })).toBeEditable();
+    const finished = page.waitForResponse(response => response.url().endsWith(reportUrl) && response.request().method() === "POST");
+    await page.getByRole("button", { name: "Retry" }).click();
+    const events = (await (await finished).text()).trim().split("\n").map(line => JSON.parse(line));
+    expect(events.findLast(event => event.type === "result")?.cached).toBe(false);
+    await expect(answer).toHaveText(text);
+    await expect(page.getByRole("textbox", { name: "Message input" })).toBeEditable();
   } finally {
     await request.delete(`/api/laps/${lap.id}/chat`);
     await request.put("/api/settings", { data: original });
@@ -85,13 +95,18 @@ test("Compare chat calls Qwen through frontend", async ({ page, request }) => {
   const lap = await getSeededLapTarget(request, "fm-2023");
   const alternate = await getAlternateSeededLap(request, lap);
   try {
-    await request.delete(`/api/laps/${lap.id}/analyse`);
-    await request.delete(`/api/laps/${alternate.id}/analyse`);
-    await generateAnalysis(request, lap.id);
-    await generateAnalysis(request, alternate.id);
+    for (const id of [lap.id, alternate.id]) {
+      expect((await request.delete(`/api/laps/${id}/analyse`)).ok()).toBe(true);
+    }
+    expect((await request.delete(`/api/laps/${lap.id}/compare/${alternate.id}/chat`)).ok()).toBe(true);
     await page.goto(`/fm23/compare?track=${encodeURIComponent(lap.trackId)}&carA=${encodeURIComponent(lap.carId)}&carB=${encodeURIComponent(alternate.carId)}&lapA=${lap.id}&lapB=${alternate.id}&ai=1`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("button", { name: "Analyse Lap", exact: true })).toHaveCount(0);
     const response = await sendThroughChatUi(page, `/api/laps/${lap.id}/compare/${alternate.id}/chat`);
     expect(response.ok, `Compare chat failed (${response.status})`).toBe(true);
+    for (const id of [lap.id, alternate.id]) {
+      const report = await request.post(`/api/laps/${id}/analyse?cacheOnly=true`);
+      expect(await report.json()).toMatchObject({ cached: false });
+    }
   } finally {
     await request.delete(`/api/laps/${lap.id}/compare/${alternate.id}/chat`);
     await request.delete(`/api/laps/${lap.id}/analyse`);

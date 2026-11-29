@@ -53,7 +53,7 @@ export function lapEvidencePrompt(evidence: LapEvidence, unit: string, temperatu
 }
 
 export function attachMeasuredFindings(report: AnalystOutput, evidence: LapEvidence, lapId: number): AnalystOutput {
-  const referencesMeasured = (text: string) => [...text.matchAll(/\[([^\[\]]+)\]/g)].some(([, id]) => Object.hasOwn(evidence.measured, id));
+  const referencesMeasured = (text: string) => [...text.matchAll(/\[([^[\]]+)\]/g)].some(([, id]) => Object.hasOwn(evidence.measured, id));
   const keep = (item: Record<string, string>) => !Object.values(item).some(referencesMeasured);
   const verdict = referencesMeasured(report.verdict)
     ? Object.entries(evidence.measured).filter(([id]) => report.verdict.includes(`[${id}]`)).map(([, item]) => item.detail).join(" ")
@@ -82,7 +82,7 @@ export function hasGroundedReferences(report: AnalystOutput, evidence: LapEviden
   const cited = new Set<string>();
   const observations = [report.verdict, ...report.pace.map(x => x.detail), ...report.handling.map(x => x.detail), ...report.corners.map(x => x.issue), ...report.technique.map(x => x.detail), ...report.setup.map(x => x.symptom)];
   for (const text of observations) {
-    const refs = [...text.matchAll(/\[([^\[\]]+)\]/g)];
+    const refs = [...text.matchAll(/\[([^[\]]+)\]/g)];
     if (!refs.length) return false;
     for (const [, id] of refs) {
       if (id !== "detectorStatus" && !Object.hasOwn(evidence.facts, id) && !Object.hasOwn(evidence.measured, id)) return false;

@@ -1,7 +1,4 @@
 import type { UIMessage } from "ai";
-import type { AnalysisData } from "@/components/ai/analysis-types";
-
-export type ParsedAnalysis = Partial<AnalysisData>;
 
 export interface LapHeader {
   id: number;
@@ -40,15 +37,6 @@ export interface CompareAiPanelHandle {
   clearAll: () => void;
 }
 
-export interface AnalysisSummary {
-  verdict: string;
-  cornerCount: number;
-  brakingCount: number;
-  throttleCount: number;
-  coachingCount: number;
-  setupCount: number;
-  raw: ParsedAnalysis;
-}
 
 export async function fetchCompareChatHistory(lapAId: number, lapBId: number, gen?: number): Promise<UIMessage[]> {
   const url = gen && gen > 1 ? `/api/laps/${lapAId}/compare/${lapBId}/chat?gen=${gen}` : `/api/laps/${lapAId}/compare/${lapBId}/chat`;
@@ -56,16 +44,4 @@ export async function fetchCompareChatHistory(lapAId: number, lapBId: number, ge
   if (!res.ok) throw new Error(`Chat history failed (${res.status})`);
   const data = (await res.json()) as { messages?: UIMessage[] };
   return (data.messages ?? []).filter((m) => m.role === "user" || m.role === "assistant");
-}
-
-export function summarize(parsed: ParsedAnalysis): AnalysisSummary {
-  return {
-    verdict: parsed?.verdict ?? "",
-    cornerCount: parsed?.corners?.length ?? 0,
-    brakingCount: parsed?.braking?.length ?? 0,
-    throttleCount: parsed?.throttle?.length ?? 0,
-    coachingCount: parsed?.coaching?.length ?? 0,
-    setupCount: parsed?.setup?.length ?? 0,
-    raw: parsed,
-  };
 }

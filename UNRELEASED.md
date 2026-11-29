@@ -1,4 +1,6 @@
 ### Features
+- On Compare, ask about the two laps without generating a report for either lap. Inputs Analysis remains available separately.
+- Ask about a recorded lap before generating an AI report. Generating a report keeps your lap chat history.
 - In lap chat, ask about any occurrence of a detector alert to inspect the recorded inputs at its start.
 - AI agents can inspect a specific stretch of a lap and compare the driven line with a reference racing line where available.
 - Single-lap AI analysis uses measured corner and sector summaries and cites detector findings without sending lap traces.
