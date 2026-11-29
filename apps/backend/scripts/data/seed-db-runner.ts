@@ -1,7 +1,6 @@
 import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
 import { createReadStream, existsSync, readFileSync } from "node:fs";
-import { link, mkdir, unlink } from "node:fs/promises";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
 import { db, closeDb, initDb } from "@raceiq/backend-core/db/index";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
@@ -22,7 +21,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { profiles, sessions } from "@raceiq/backend-core/db/schema";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { assertSafeTarget, seedRowCount } from "@raceiq/tooling-data/data/seed-db-safety";
@@ -32,40 +31,9 @@ import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS, PROFILE_NAME, parseOpti
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { importSeedSplits } from "./import-seed-splits";
-import { detectSeedFixture } from "./prepare-seed-splits";
 
-async function placeSeedRecordingsInLegacyLayout(): Promise<void> {
-  const root = resolveRecordingDirectory();
-  const rows = await db.select({ gameId: sessions.gameId, rawFile: sessions.rawFile })
-    .from(sessions).where(like(sessions.notes, `%${SEED_MARKER}%`)).all();
-  const moved = new Set<string>();
-  for (const row of rows) {
-    if (!row.rawFile || moved.has(row.rawFile)) continue;
-    const source = resolve(row.rawFile);
-    const parts = relative(root, source).split(sep);
-    if (parts.length === 2 && parts[0] === row.gameId) continue;
-    if (parts.length !== 3 || parts[0] !== row.gameId || !["own", "others"].includes(parts[1]!)) {
-      throw new Error(`Seed recording is outside the organized recording layout: ${source}`);
-    }
-    const destination = join(root, row.gameId, basename(source));
-    await mkdir(join(root, row.gameId), { recursive: true });
-    // Exclusive publication: never replace a recording already in the old layout.
-    await link(source, destination);
-    try {
-      await db.update(sessions).set({ rawFile: destination })
-        .where(and(eq(sessions.rawFile, row.rawFile), like(sessions.notes, `%${SEED_MARKER}%`))).run();
-    } catch (error) {
-      await unlink(destination);
-      throw error;
-    }
-    await unlink(source);
-    moved.add(row.rawFile);
-  }
-  console.log(`[DB Seed] Legacy recording layout ready: ${moved.size} files moved. Open RaceIQ to organize recordings.`);
-}
 async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
   const source = createReadStream(path);
   const stream = path.toLowerCase().endsWith(".gz") ? source.pipe(createGunzip({ chunkSize: 512 * 1024 })) : source;
@@ -107,13 +75,13 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
   }
 }
 
-async function importLMUSeedFrames(frames: AsyncGenerator<Buffer>, path: string, legacyRecordings: boolean) {
+async function importLMUSeedFrames(frames: AsyncGenerator<Buffer>, path: string) {
   try {
     const first = await frames.next();
     if (first.done) throw new Error(`No LMU source frames in ${path}`);
     const native = decodeLMUSourceFrame(first.value);
     if (!native) throw new Error(`Invalid LMU source frame in ${path}`);
-    const partitioned = !legacyRecordings && (native.schemaVersion === 2 || native.schemaVersion === 3);
+    const partitioned = native.schemaVersion === 2 || native.schemaVersion === 3;
     async function* source() {
       yield first.value;
       yield* frames;
@@ -165,7 +133,6 @@ async function main(): Promise<void> {
   await assertSafeTarget(options.force);
   if (options.reset) await removeSeedData();
   if (await seedRowCount()) {
-    if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
     markOnboardingComplete();
     const indexDurationMs = await reconcileSeedLmuOpponentIndexes();
     const seedDurationMs = performance.now() - seedStartedAt;
@@ -185,11 +152,8 @@ async function main(): Promise<void> {
       if (basename(fixture) === "fixture.json") {
         const path = resolve(ROOT_DIR, fixture);
         const started = performance.now();
-        const result = options.legacyRecordings ? await detectSeedFixture(path, game, true) : await importSeedSplits(path, game);
+        const result = await importSeedSplits(path, game);
         if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
-        if (options.legacyRecordings) {
-          await db.update(sessions).set({ notes: SEED_MARKER }).where(inArray(sessions.id, result.sessionIds)).run();
-        }
         if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
         importDurationMs += performance.now() - started;
         console.log(`[DB Seed] ${game}: ${result.packetCount} packets, ${result.laps.length} laps from ${fixture}`);
@@ -235,7 +199,7 @@ async function main(): Promise<void> {
           };
           const result = converted
             ? await importSessionBin(readFileSync(converted.path), game, importOptions)
-            : await importLMUSeedFrames(streamLMUSeedFrames(fixturePath), fixturePath, options.legacyRecordings);
+            : await importLMUSeedFrames(streamLMUSeedFrames(fixturePath), fixturePath);
           importDurationMs += performance.now() - importStartedAt;
           const seededSessionIds = (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, game)).all())
             .map((row) => row.id)
@@ -260,7 +224,6 @@ async function main(): Promise<void> {
     await insertDemoRows(profile.id, importedLapIds);
     console.log("[DB Seed] Demo rows ready.");
   }
-  if (options.legacyRecordings) await placeSeedRecordingsInLegacyLayout();
   markOnboardingComplete();
   const indexDurationMs = await reconcileSeedLmuOpponentIndexes();
   const seedDurationMs = performance.now() - seedStartedAt;

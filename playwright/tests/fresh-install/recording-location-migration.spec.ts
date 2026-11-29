@@ -1,10 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { createClient } from "@libsql/client";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
 import { runtime } from "../../config/runtime";
 
 test.describe.configure({ retries: 0 });
@@ -24,13 +22,12 @@ test("an empty recording folder does not show a migration dialog", async ({ page
 });
 
 test("legacy recordings automatically prompt for consent and migrate to the user-selected folder", async ({ page, request }) => {
-  // Fixture conversion and browser setup run before the 60-second migration wait.
   test.setTimeout(120_000);
   const api = `http://localhost:${runtime.freshInstall.port}`;
   const settingsPath = join(runtime.freshInstall.dataDir, "settings.json");
   const originalSettings = readFileSync(settingsPath, "utf8");
   const workspace = realpathSync(mkdtempSync(join(tmpdir(), "raceiq-location-migration-")));
-  const offlineDataDir = join(workspace, "offline");
+  const fixture = "fm-2023-2026-04-09T21-55-03-186Z";
   const source = join(runtime.freshInstall.dataDir, "sessions");
   const legacySource = join(source, "fm-2023");
   const occupied = join(workspace, "occupied");
@@ -39,20 +36,9 @@ test("legacy recordings automatically prompt for consent and migrate to the user
   let originalCaptures: Buffer[] = [];
   try {
     mkdirSync(occupied);
-    mkdirSync(offlineDataDir);
     mkdirSync(legacySource, { recursive: true });
     writeFileSync(join(occupied, "keep.txt"), "Do not overwrite");
     writeFileSync(settingsPath, JSON.stringify({ ...JSON.parse(originalSettings), onboardingComplete: true }));
-    // Convert fixture offline; only import its resulting capture into the running app.
-    await promisify(execFile)("bun", [
-      "run", "apps/backend/scripts/data/seed-db.ts",
-      "--games=fm-2023",
-      "--fixtures=test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/fixture.json",
-      "--legacy-recordings",
-    ], { cwd: resolve(__dirname, "../../.."), env: { ...process.env, DATA_DIR: offlineDataDir }, encoding: "utf8" });
-    const offlineCaptureDir = join(offlineDataDir, "sessions", "fm-2023");
-    const captureFiles = readdirSync(offlineCaptureDir).filter((entry) => entry.endsWith(".bin"));
-    expect(captureFiles.length).toBeGreaterThan(0);
     const access = await request.get(`${api}/api/auth/status`);
     expect(access.ok()).toBe(true);
     if ((await access.json() as { pending: boolean }).pending) {
@@ -62,9 +48,9 @@ test("legacy recordings automatically prompt for consent and migrate to the user
     const importResponse = await request.post(`${api}/api/laps/import`, {
       multipart: {
         file: {
-          name: captureFiles[0]!,
+          name: `${fixture}.bin.gz`,
           mimeType: "application/octet-stream",
-          buffer: readFileSync(join(offlineCaptureDir, captureFiles[0]!)),
+          buffer: readFileSync(resolve(__dirname, "../../../test/artifacts/sessions", fixture, `${fixture}.bin.gz`)),
         },
         ownership: "mine",
       },
@@ -154,7 +140,7 @@ test("legacy recordings automatically prompt for consent and migrate to the user
     await expect(success).toContainText(occupied);
     await success.getByRole("button", { name: "Close", exact: true }).click();
     const reloadedStatus = page.waitForResponse((response) => response.url().endsWith("/api/storage/layout-migration") && response.request().method() === "GET");
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "domcontentloaded" });
     expect(await (await reloadedStatus).json()).toMatchObject({ fileCount: 0 });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(readFileSync(join(occupied, "keep.txt"), "utf8")).toBe("Do not overwrite");

@@ -22,11 +22,11 @@ import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeli
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplit } from "../../src/session-capture/split-runner";
 
-export async function detectSeedFixture(path: string, gameId: GameId, legacy: boolean) {
+async function detectSeedFixture(path: string, gameId: GameId) {
   const index = await readRecordingFixtureIndex(path);
   if (index.gameId !== gameId) throw new Error(`Expected ${gameId} recording in ${path}`);
   const records = recordingFixtureFrames(path, index);
-  const options = { notifyDriverProfile: false, enqueueCaptureSplits: legacy };
+  const options = { notifyDriverProfile: false, enqueueCaptureSplits: false };
   const recorder = new SparseSessionRecorderAdapter("mine", {}, "offline");
   async function* nativeFrames() {
     for await (const { frame } of records) yield frame;
@@ -38,7 +38,7 @@ export async function detectSeedFixture(path: string, gameId: GameId, legacy: bo
     const first = await records.next();
     const native = first.done ? null : decodeLMUSourceFrame(first.value.frame);
     if (!native) throw new Error(`Invalid LMU source frame in ${path}`);
-    const retained = !legacy && (native.schemaVersion === 2 || native.schemaVersion === 3);
+    const retained = native.schemaVersion === 2 || native.schemaVersion === 3;
     async function* source() {
       if (!first.done) yield first.value;
       yield* records;
@@ -62,7 +62,7 @@ export interface PreparedSeedFixture {
 }
 
 async function prepareSeedSplits(path: string, gameId: GameId): Promise<PreparedSeedFixture> {
-  const result = await detectSeedFixture(path, gameId, false);
+  const result = await detectSeedFixture(path, gameId);
   if (!result.sessionIds.length) throw new Error(`No ${gameId} telemetry detected in ${path}`);
   const sessionRows = await readDb.select().from(sessions).where(inArray(sessions.id, result.sessionIds)).orderBy(sessions.id).all();
   const preparedSessions: PreparedSeedFixture["sessions"] = [];

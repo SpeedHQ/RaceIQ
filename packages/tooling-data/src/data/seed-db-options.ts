@@ -20,7 +20,6 @@ export type SeedOptions = {
   clean: boolean;
   reset: boolean;
   force: boolean;
-  legacyRecordings: boolean;
   games: GameId[];
   fixtures?: string[];
   excludedFixtures: string[];
@@ -63,7 +62,6 @@ export function parseOptions(argv = process.argv): SeedOptions {
   let clean = false;
   let reset = false;
   let force = false;
-  let legacyRecordings = false;
   let playwright = false;
   let inlineGames: string | undefined;
   let separateGames: string | undefined;
@@ -92,9 +90,6 @@ export function parseOptions(argv = process.argv): SeedOptions {
       case "--force":
         force = true;
         break;
-      case "--legacy-recordings":
-        legacyRecordings = true;
-        break;
       case "--games":
         separateGames ??= argv[index + 1];
         break;
@@ -107,6 +102,8 @@ export function parseOptions(argv = process.argv): SeedOptions {
       case "--exclude-fixture=":
         excludedPaths.push(value);
         break;
+      default:
+        if (index >= 2 && option.startsWith("--")) throw new Error(`Unknown seed option: ${argument}`);
     }
   }
 
@@ -114,5 +111,5 @@ export function parseOptions(argv = process.argv): SeedOptions {
   const fixtures = parseFixtures(fixturePaths, games);
   const excludedFixtures = parseExcludedFixtures(excludedPaths);
 
-  return { clean, reset, force, legacyRecordings, games, fixtures, excludedFixtures, playwright };
+  return { clean, reset, force, games, fixtures, excludedFixtures, playwright };
 }

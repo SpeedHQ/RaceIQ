@@ -9,3 +9,4 @@
 ### Internal
 
 - Prepare and verify lap files before importing demo recordings with `db:seed`.
+- Remove the legacy recording layout option from `db:seed`.

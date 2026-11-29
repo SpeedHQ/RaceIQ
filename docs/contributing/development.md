@@ -45,13 +45,11 @@ Seed is idempotent. Seeded sessions retain live `source` metadata (`NULL`); seed
 LMU tests and recordings are owned by `packages/game-lmu/test/`; fixtures live in
 `fixtures/sessions/` and `fixtures/laps/`. Default LMU seeds omit the broken
 Spa recording and retain the complete 22 October multiplayer recording:
-30,957 native frames packaged as 11 gzip parts, each strictly below
-100,000,000 bytes. Together the parts are 1,076,532,236 bytes and decode to
-16,629,389,274 bytes, so allow disk space for reassembly and saved captures.
-The seed streams native input rather than buffering the complete recording.
-Native v2/v3 seeds use the production direct recorder's player/opponent
-partition; compact v1 fixtures and explicit `--legacy-recordings` retain
-offline sparse storage. Screenshot seeds exclude the large multipart captures
+30,957 native frames stored as one sparse gzip stream in five numbered byte
+parts, each below 100,000,000 bytes. The seed streams the recording and validates
+lap splits before importing. Native v2/v3 seeds retain player and opponent data
+separately; compact v1 fixtures use offline sparse storage. Screenshot seeds
+exclude the large multipart capture
 and use bounded fixtures instead. Existing seeded databases remain no-ops; use
 `--reset` in a disposable database to include new fixtures.
 
