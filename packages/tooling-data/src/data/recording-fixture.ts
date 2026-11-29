@@ -9,54 +9,50 @@ import { encodeFrameLength, iterateSessionCaptureRecordsAsync } from "@raceiq/ca
 import type { GameId } from "@raceiq/shared/games/ids";
 
 export interface RecordingFixtureIndex {
-  version: 1;
+  version: 2;
   gameId: GameId;
   rawHeader: string;
   rawFraming: "capture" | "typed-dump" | "length-dump";
   rawSha256: string;
-  chunks: { file: string; parts?: number; firstFrame: number; frameCount: number }[];
+  file: string;
+  parts: number;
+  frameCount: number;
 }
 
 export async function readRecordingFixtureIndex(path: string): Promise<RecordingFixtureIndex> {
   const index: RecordingFixtureIndex = JSON.parse(await readFile(path, "utf8"));
-  if (index.version !== 1 || !["capture", "typed-dump", "length-dump"].includes(index.rawFraming) ||
-      !/^(?:[a-f0-9]{2})*$/.test(index.rawHeader) || !/^[a-f0-9]{64}$/.test(index.rawSha256) || !index.chunks.length) {
+  if (index.version !== 2 || !["capture", "typed-dump", "length-dump"].includes(index.rawFraming) ||
+      !/^(?:[a-f0-9]{2})*$/.test(index.rawHeader) || !/^[a-f0-9]{64}$/.test(index.rawSha256) ||
+      typeof index.file !== "string" || basename(index.file) !== index.file || !index.file.endsWith(".bin.gz") ||
+      !Number.isSafeInteger(index.parts) || index.parts < 1 ||
+      !Number.isSafeInteger(index.frameCount) || index.frameCount < 1) {
     throw new Error(`Invalid recording fixture index: ${path}`);
-  }
-  for (const chunk of index.chunks) {
-    if (basename(chunk.file) !== chunk.file || !chunk.file.endsWith(".bin.gz") ||
-        (chunk.parts !== undefined && (!Number.isSafeInteger(chunk.parts) || chunk.parts < 2)) ||
-        !Number.isSafeInteger(chunk.firstFrame) || chunk.firstFrame < 0 ||
-        !Number.isSafeInteger(chunk.frameCount) || chunk.frameCount <= 0) throw new Error(`Invalid fixture chunk: ${chunk.file}`);
   }
   return index;
 }
 
 export async function* recordingFixtureFrames(path: string, index: RecordingFixtureIndex) {
-  for (const chunk of index.chunks) {
-    async function* compressedBytes() {
-      for (let part = 1; part <= (chunk.parts ?? 1); part++) {
-        const suffix = chunk.parts ? `.part${part}` : "";
-        yield* createReadStream(join(dirname(path), chunk.file + suffix));
-      }
+  async function* compressedBytes() {
+    const file = join(dirname(path), index.file);
+    for (let part = 1; part <= index.parts; part++) {
+      yield* createReadStream(index.parts === 1 ? file : `${file}.part${part}`);
     }
-    const input = Readable.from(compressedBytes());
-    const decoded = createGunzip();
-    input.on("error", error => decoded.destroy(error));
-    input.pipe(decoded);
-    let ordinal = 0;
-    let emitted = 0;
-    try {
-      for await (const record of iterateSessionCaptureRecordsAsync(decoded, { strict: true })) {
-        if (record.kind !== "frame" || ordinal++ < chunk.firstFrame || emitted === chunk.frameCount) continue;
-        emitted++;
-        yield record;
-      }
-    } finally {
-      input.destroy();
-      decoded.destroy();
+  }
+  const input = Readable.from(compressedBytes());
+  const decoded = createGunzip();
+  input.on("error", error => decoded.destroy(error));
+  input.pipe(decoded);
+  let frameCount = 0;
+  try {
+    for await (const record of iterateSessionCaptureRecordsAsync(decoded, { strict: true })) {
+      if (record.kind !== "frame") throw new Error(`Unexpected ${record.kind} in fixture: ${path}`);
+      frameCount++;
+      yield record;
     }
-    if (emitted !== chunk.frameCount) throw new Error(`Incomplete recording fixture chunk: ${chunk.file}`);
+    if (frameCount !== index.frameCount) throw new Error(`Frame count mismatch in fixture: ${path}`);
+  } finally {
+    input.destroy();
+    decoded.destroy();
   }
 }
 

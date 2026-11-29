@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import splitRace from "../../../../test/artifacts/split/ams2-race-pit-stop/fixture.json";
+import sparseRace from "../../../../test/artifacts/sessions/ams2-race-pit-stop/fixture.json";
 import manifest from "../../../../test/artifacts/sessions/ams2-fixtures.json";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
@@ -26,7 +26,7 @@ async function replay(name: string) {
   const compressed = readFileSync(fixturePath);
   expect(compressed.length).toBeLessThan(100_000_000);
   if (name === "race-pit-stop") {
-    expect(createHash("sha256").update(gunzipSync(compressed)).digest("hex")).toBe(splitRace.rawSha256);
+    expect(createHash("sha256").update(gunzipSync(compressed)).digest("hex")).toBe(sparseRace.rawSha256);
   } else {
     expect(compressed.length).toBe(provenance.bytes);
     expect(createHash("sha256").update(compressed).digest("hex")).toBe(provenance.sha256);

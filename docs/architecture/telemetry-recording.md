@@ -166,11 +166,11 @@ LMU live capture and committed replay fixtures use native shared-memory source f
 
 `server/session-capture/reprocess.ts` opens a supported sparse capture, gunzips it when needed, walks length-prefixed records, calls the registered game parser, and feeds a fresh lap detector backed by a capturing database adapter. Matching lap windows update raw indexes and metadata in place; changed windows rebuild detected lap rows. Replacement matching uses source-window overlap rather than lap numbers, which can repeat for open-route attempts. Matched replacements preserve notes, favorites, and tune links; session identity and user metadata remain intact.
 
-`server/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Default seeds stream native frames from split fixture chunks through the import pipeline and publish the new session's lap bindings before returning.
+`server/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Default seeds detect laps and verify split bundles in an isolated workspace, then import the completed split files and their lap bindings into the app database without queuing a split.
 
 Development dump files are different, adapter-specific capture formats. Use [Telemetry recordings](../contributing/telemetry-recordings.md) for fixture capture and import commands; do not treat those dump containers as production session framing.
 
-Recording tests and live UDP benchmarks use the original raw containers. For split fixtures, `bun run fixtures:raw` reconstructs those containers and verifies the uncompressed digest. Seed import does not depend on this cache.
+Recording tests and live UDP benchmarks use the original raw containers. `bun run fixtures:raw` reconstructs those containers from sparse fixtures and verifies the uncompressed digest. Seed import does not depend on this cache.
 
 ### Physical completed-session lap files
 

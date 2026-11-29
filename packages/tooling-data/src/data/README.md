@@ -18,11 +18,13 @@ Database and lap-file maintenance commands. Run from repository root; `DATA_DIR`
 | `bun run packages/tooling-data/src/data/reprocess-today-f1.ts` | Optional `SERVER` URL (default `http://localhost:3117`) | POSTs reprocess requests for today's F1 2025 sessions with raw captures |
 | `bun run apps/backend/scripts/data/split-seed-recordings.ts` | Disposable upgrade fixture preparation `DATA_DIR`, populated by the release's `db:seed` | Publishes per-lap files and verifies each seeded session and its lap bindings before the prepared data is installed in the base app |
 
-`seed-db-options.ts` lists the split sparse captures in `test/artifacts/split/`. Each fixture includes lap and auxiliary chunks, a split manifest and a reconstruction index for the original raw container.
+`seed-db-options.ts` lists intact sparse captures in `test/artifacts/sessions/`. Each fixture has one gzip stream and metadata for restoring the original raw container. Streams that exceed the repository file limit are stored in numbered byte parts, not split into laps.
 Seed options accept both `--games=<list>` and `--games <list>`; an inline value takes precedence when both are supplied. Unknown game IDs are filtered out, and a list with no supported games is rejected. `--fixtures=<paths>` requires exactly one selected game and a nonempty value. Repeat `--exclude-fixture=<path>` to omit known seed fixtures. `--playwright` selects bounded LMU fixtures for browser seeds while normal seeds retain full multiplayer captures.
-`db:seed` streams the fixture frames and publishes the imported laps before it exits. A fresh development database does not need startup split consent. Historical recordings remain subject to the normal migration policy.
+`db:seed` detects laps and prepares verified split bundles in an isolated workspace. It imports the completed files and their lap bindings into the app database in one transaction per fixture, without a post-import split job. Historical recordings and explicit legacy-layout seeds retain their existing behavior.
 
 Recording tests reconstruct the original raw frame stream and verify its SHA-256 before caching it under `test/artifacts/.raw/`. Bun tests and Playwright prepare the standard session filenames automatically. Run `bun run fixtures:raw` before standalone recording tools. The LMU recording test materializes its larger fixture separately.
+
+To prepare a fixture from a normalized `source.bin` and its `source.json` metadata, run `bun apps/backend/scripts/data/prepare-recording-fixture.ts <source-directory> <game> <output-directory>`. The output includes numbered gzip parts only when the intact stream reaches 100,000,000 bytes.
 
 To exercise the recording-location migration prompt, stop the app, run `bun run db:seed --legacy-recordings`, then start RaceIQ. The flag uses the configured recording root (including a custom folder), preserves capture bytes, and refuses to overwrite existing files. Existing seed rows are reused; no `--reset` is needed. Normal seeding and Playwright setup continue using the organized `<recording-root>/<game>/own/` layout.
 

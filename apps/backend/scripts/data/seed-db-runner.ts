@@ -14,8 +14,6 @@ import {
   SESSION_SEGMENT_CONTEXT_END,
 } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { readRecordingFixtureIndex, recordingFixtureFrames } from "@raceiq/tooling-data/data/recording-fixture";
-import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
@@ -23,10 +21,10 @@ import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
-import { laps, profiles, sessions } from "@raceiq/backend-core/db/schema";
+import { profiles, sessions } from "@raceiq/backend-core/db/schema";
 import { and, eq, inArray, like } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { registerSeedIRacingFrames, seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
+import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { assertSafeTarget, seedRowCount } from "@raceiq/tooling-data/data/seed-db-safety";
 import { insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
@@ -36,6 +34,8 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
+import { importSeedSplits } from "./import-seed-splits";
+import { detectSeedFixture } from "./prepare-seed-splits";
 
 async function placeSeedRecordingsInLegacyLayout(): Promise<void> {
   const root = resolveRecordingDirectory();
@@ -174,7 +174,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  const profile = await db.insert(profiles).values({ name: PROFILE_NAME }).returning({ id: profiles.id }).get();
   const importedLapIds: number[] = [];
   const excludedFixtures = new Set(options.excludedFixtures);
   for (const game of options.games) {
@@ -185,27 +184,11 @@ async function main(): Promise<void> {
     for (const fixture of fixtures) {
       if (basename(fixture) === "fixture.json") {
         const path = resolve(ROOT_DIR, fixture);
-        const index = await readRecordingFixtureIndex(path);
-        if (index.gameId !== game) throw new Error(`Expected ${game} recording in ${fixture}`);
         const started = performance.now();
-        const frames = recordingFixtureFrames(path, index);
-        async function* nativeFrames() {
-          for await (const { frame } of frames) yield frame;
-        }
-        const result = game === "lmu"
-          ? await importLMUSeedFrames(nativeFrames(), path, options.legacyRecordings)
-          : await importSessionFrames(game === "iracing" ? registerSeedIRacingFrames(nativeFrames()) : frames, game, {
-            notifyDriverProfile: false,
-            recorder: new SparseSessionRecorderAdapter("mine", {}, "offline"),
-          });
+        const result = options.legacyRecordings ? await detectSeedFixture(path, game, true) : await importSeedSplits(path, game);
         if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
-        await db.update(sessions).set({ notes: SEED_MARKER }).where(inArray(sessions.id, result.sessionIds)).run();
-        if (!options.legacyRecordings) {
-          const ids = new Set(result.sessionIds);
-          while (await runSessionCaptureSplitQueueOnce(ids)) {}
-          const withLaps = await db.selectDistinct({ id: sessions.id, layout: sessions.captureLayoutVersion })
-            .from(sessions).innerJoin(laps, eq(laps.sessionId, sessions.id)).where(inArray(sessions.id, result.sessionIds)).all();
-          if (withLaps.some(session => session.layout !== 1)) throw new Error(`Unpublished session in ${fixture}`);
+        if (options.legacyRecordings) {
+          await db.update(sessions).set({ notes: SEED_MARKER }).where(inArray(sessions.id, result.sessionIds)).run();
         }
         if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
         importDurationMs += performance.now() - started;
@@ -271,6 +254,7 @@ async function main(): Promise<void> {
       }
     }
   }
+  const profile = await db.insert(profiles).values({ name: PROFILE_NAME }).returning({ id: profiles.id }).get();
   if (importedLapIds.length) {
     console.log(`[DB Seed] Adding demo rows for ${importedLapIds.length} imported laps.`);
     await insertDemoRows(profile.id, importedLapIds);

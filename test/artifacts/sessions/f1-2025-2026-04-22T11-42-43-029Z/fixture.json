@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "f1-2025",
+  "rawHeader": "ffffffff0400000000000000",
+  "rawFraming": "capture",
+  "rawSha256": "a357c6a98435da0fdc5755a5f84c5670e4133553235ff232f2b6d54597686165",
+  "file": "f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
+  "parts": 1,
+  "frameCount": 137403
+}

@@ -223,7 +223,7 @@ describe("affected verification selector", () => {
         "packages/game-f1-2025/test/e2e/f1-2025-recording.test.ts",
         "apps/backend/test/benchmarks/replay-process-bench.ts",
         "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
-        "test/artifacts/split/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
+        "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
         "server/session-capture/direct-recorder.ts",
         "apps/backend/test/session-capture/direct-recorder.test.ts",
         "packages/game-lmu/test/e2e/browser/settings/lmu-recording-policy.spec.ts",
@@ -318,7 +318,7 @@ describe("affected verification selector", () => {
         "packages/game-ac-evo/src/game-parser.ts",
         "packages/capture-formats/src/session/framing.ts",
         "apps/backend/test/benchmarks/replay-process-bench.ts",
-        "test/artifacts/split/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
+        "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
       ]) {
         const affected = select(path);
         expect(affected.mode, `${path}: ${affected.reason}`).toBe("affected");

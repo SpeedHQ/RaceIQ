@@ -47,7 +47,7 @@ test("legacy recordings automatically prompt for consent and migrate to the user
     await promisify(execFile)("bun", [
       "run", "apps/backend/scripts/data/seed-db.ts",
       "--games=fm-2023",
-      "--fixtures=test/artifacts/split/fm-2023-2026-04-09T21-55-03-186Z/fixture.json",
+      "--fixtures=test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/fixture.json",
       "--legacy-recordings",
     ], { cwd: resolve(__dirname, "../../.."), env: { ...process.env, DATA_DIR: offlineDataDir }, encoding: "utf8" });
     const offlineCaptureDir = join(offlineDataDir, "sessions", "fm-2023");
