@@ -3,6 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { findContentKspkg, Kspkg, type KspkgEntry } from "./kspkg";
+import { manualGameDirectory } from "./game-install-settings";
 
 export interface EvoSceneArchive {
   entries: readonly KspkgEntry[];
@@ -11,8 +12,8 @@ export interface EvoSceneArchive {
   close(): void;
 }
 
-function isLocalAbsolute(path: string): boolean {
-  return process.platform === "win32" ? /^[A-Za-z]:[\\/]/.test(path) : isAbsolute(path);
+export function isLocalAbsolute(path: string): boolean {
+  return !path.includes("\0") && (process.platform === "win32" ? /^[A-Za-z]:[\\/]/.test(path) : isAbsolute(path));
 }
 
 export function archiveIdentity(path: string): string | undefined {
@@ -55,6 +56,11 @@ export function* steamGameDirectories(name: string) {
       yield join(library, "steamapps", "common", name);
     }
   }
+}
+
+export function evoArchiveOverride() {
+  const manual = manualGameDirectory("ac-evo");
+  return manual === undefined ? process.env.AC_EVO_KSPKG : join(manual, "content.kspkg");
 }
 
 export function findEvoSceneArchive(explicit: string | undefined): string | undefined {

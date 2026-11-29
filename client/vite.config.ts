@@ -31,7 +31,7 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
     const throughPortless = portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
       && incoming.headers.host === portlessUrl.host;
     const directVite = incoming.headers.host === `127.0.0.1:${incoming.socket.localPort}`;
-    const scene = /^\/api\/replay\/(?:evo|f1)-scene\//.test(incoming.url ?? "");
+    const scene = /^\/api\/replay\/(?:(?:evo|f1)-scene|game-installs)\//.test(incoming.url ?? "");
     const trustedRoute = scene ? throughPortless || directVite
       : process.platform === "darwin" && throughPortless && incoming.url?.startsWith("/api/");
     if (localAiProxyToken && trustedRoute && remoteAddress === "127.0.0.1"

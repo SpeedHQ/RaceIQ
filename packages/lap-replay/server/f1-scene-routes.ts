@@ -1,7 +1,8 @@
-import { statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { Hono } from "hono";
-import { archiveIdentity, steamGameDirectories } from "./evo-scene-install";
+import { archiveIdentity } from "./evo-scene-install";
+import { f1CarArchive, f1DirectoryOverride, f1GameRoots, f1TracksDirectory } from "./f1-scene-install";
+import { gameInstallRevision } from "./game-install-settings";
 import { evoSceneError, evoSceneHeaders } from "./evo-scene-resources";
 import { f1CarGlb } from "./f1-car-glb";
 import { loadF1SceneGeometry } from "./f1-scene-geometry";
@@ -17,17 +18,10 @@ const folders: Readonly<Record<string, string>> = {
   41: "zandvoort_reverse", 42: "madrid",
 };
 const prefix = "/api/replay/f1-scene";
-function* gameRoots() {
-  const override = process.env.F1_25_DIR;
-  for (const root of override === undefined ? steamGameDirectories("F1 25") : [override]) {
-    if (!isAbsolute(root) || (process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(root))) continue;
-    yield root;
-  }
-}
-function findTracks() {
-  for (const root of gameRoots()) {
-    const path = join(root, "2025_asset_groups", "environment_package", "tracks");
-    if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) return path;
+function findTracks(override: string | undefined) {
+  for (const root of f1GameRoots(override)) {
+    const tracks = f1TracksDirectory(root);
+    if (tracks) return tracks;
   }
 }
 
@@ -47,8 +41,8 @@ async function load(common: string, variant?: string) {
 let car: { identity: string; glb: ReturnType<typeof f1CarGlb> } | undefined;
 
 async function installedCar(): Promise<Response> {
-  for (const root of gameRoots()) {
-    const carErp = join(root, "2025_asset_groups", "f1_2025_vehicle_package", "teams", "mclaren", "wep", "mclaren.erp");
+  for (const root of f1GameRoots()) {
+    const carErp = f1CarArchive(root);
     const identity = archiveIdentity(carErp);
     if (!identity) continue;
     const entry = car?.identity === identity ? car : (car = { identity, glb: f1CarGlb(carErp) });
@@ -62,14 +56,15 @@ async function installedCar(): Promise<Response> {
   return evoSceneError(404, "F1 25 McLaren not installed");
 }
 
-type Source = { token: string; override: string | undefined; common: string; variant: string; identity: string; ready: boolean; resources: ReturnType<typeof load> };
+type Source = { token: string; override: string | undefined; installRevision: number; common: string; variant: string; identity: string; ready: boolean; resources: ReturnType<typeof load> };
 const sources = new Map<string, Source>();
 function identity(common: string, variant: string) {
   const id = archiveIdentity(common);
   return id && `${id}|${archiveIdentity(variant) ?? ""}`;
 }
 function current(source: Source) {
-  return source.override === process.env.F1_25_DIR && source.identity === identity(source.common, source.variant);
+  return source.installRevision === gameInstallRevision("f1-2025")
+    && source.override === f1DirectoryOverride() && source.identity === identity(source.common, source.variant);
 }
 
 export const f1SceneRoutes = new Hono()
@@ -80,14 +75,15 @@ export const f1SceneRoutes = new Hono()
     if (ids?.length !== 1 || !id || !/^(0|[1-9]\d{0,2})$/.test(id)) return evoSceneError(400, "Expected one F1 track ordinal");
     const folder = folders[id];
     if (!folder) return evoSceneError(404, "No installed F1 layout for this ordinal");
-    let root: string | undefined;
-    try { root = findTracks(); } catch { /* The installation may have moved. */ }
+    const override = f1DirectoryOverride();
+    const installRevision = gameInstallRevision("f1-2025");
+    const root = findTracks(override);
     if (!root) return evoSceneError(503, "F1 installation unavailable");
     const dir = join(root, folder, "wep");
     const common = join(dir, `${folder}_common.erp`), variant = join(dir, `${folder}_f1.erp`);
     const key = identity(common, variant);
     if (!key) return evoSceneError(404, "F1 track layout not installed");
-    let source = [...sources.values()].find(s => s.common === common && s.identity === key && s.override === process.env.F1_25_DIR);
+    let source = [...sources.values()].find(s => s.common === common && s.identity === key && s.override === override && s.installRevision === installRevision);
     if (!source) {
       if (sources.size >= 2) {
         const idle = [...sources.values()].find(s => s.ready);
@@ -95,7 +91,7 @@ export const f1SceneRoutes = new Hono()
         sources.delete(idle.token);
       }
       const token = crypto.randomUUID();
-      source = { token, override: process.env.F1_25_DIR, common, variant, identity: key, ready: false,
+      source = { token, override, installRevision, common, variant, identity: key, ready: false,
         resources: load(common, archiveIdentity(variant) ? variant : undefined) };
       sources.set(source.token, source);
     }

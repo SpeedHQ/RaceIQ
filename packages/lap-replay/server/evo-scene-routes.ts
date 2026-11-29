@@ -5,10 +5,11 @@ import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
 import { indexVenue } from "./evo-scene/world";
 import {
-  archiveIdentity, findEvoSceneArchive, openEvoSceneArchive,
+  archiveIdentity, evoArchiveOverride, findEvoSceneArchive, openEvoSceneArchive,
   type EvoSceneArchive,
 } from "./evo-scene-install";
 import { createEvoSceneResources, evoSceneError, evoSceneHeaders, type EvoSceneResources } from "./evo-scene-resources";
+import { gameInstallRevision } from "./game-install-settings";
 
 const scenePrefix = "/api/replay/evo-scene";
 const maxScenes = 4;
@@ -23,6 +24,7 @@ interface SceneGeneration {
 
 interface SceneSource {
   archiveOverride: string | undefined;
+  installRevision: number;
   path: string;
   identity: string;
   archive: EvoSceneArchive;
@@ -32,7 +34,8 @@ interface SceneSource {
 let active: SceneSource | undefined;
 
 function isCurrent(source: SceneSource): boolean {
-  return source.archiveOverride === process.env.AC_EVO_KSPKG && archiveIdentity(source.path) === source.identity;
+  return source.installRevision === gameInstallRevision("ac-evo")
+    && source.archiveOverride === evoArchiveOverride() && archiveIdentity(source.path) === source.identity;
 }
 
 function retireSource(source: SceneSource): void {
@@ -45,12 +48,12 @@ function sceneSource(): SceneSource | undefined {
     if (isCurrent(active)) return active;
     retireSource(active);
   }
-  const archiveOverride = process.env.AC_EVO_KSPKG;
+  const archiveOverride = evoArchiveOverride();
   const path = findEvoSceneArchive(archiveOverride);
   if (!path) return;
   const identity = archiveIdentity(path);
   if (!identity) return;
-  active = { archiveOverride, path, identity, archive: openEvoSceneArchive(path), scenes: new Map() };
+  active = { archiveOverride, installRevision: gameInstallRevision("ac-evo"), path, identity, archive: openEvoSceneArchive(path), scenes: new Map() };
   return active;
 }
 
