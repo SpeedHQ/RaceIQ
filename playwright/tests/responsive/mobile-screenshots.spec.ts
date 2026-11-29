@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
+import { mockLiveScreenshotTelemetry } from "../support/responsive/live-screenshot";
 import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS } from "../support/responsive/cases";
 import { getSeededLapTarget } from "../support/seeded/laps";
+import { startSparseSplitMigration } from "../support/sparse-split-migration";
 // Responsive screenshot tests.
 //
 // Runs against seeded webServer with isolated DATA_DIR. Screenshot workflows
@@ -38,9 +40,14 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
     for (const page of RESPONSIVE_PAGES) {
       if (page.viewports && !page.viewports.includes(viewport.name)) continue;
 
-      test(page.name, async ({ page: p }) => {
+      test(page.name, async ({ page: p, request }) => {
+        if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
         await p.goto(page.path, { waitUntil: "networkidle" });
+        await startSparseSplitMigration(p);
         await expect(p.locator("[data-responsive-workspace]")).toBeVisible();
+        if (page.liveGameId) {
+          await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
+        }
         if (page.readyText) {
           await expect(p.getByText(page.readyText, { exact: false }).first()).toBeVisible();
         }
@@ -61,9 +68,17 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
       if (screenshotCase.mobileOnly && viewport.width >= 768) continue;
 
       test(screenshotCase.name, async ({ page: p, request }) => {
-        const target = screenshotCase.kind === "analyse-data-panel-loaded" ? await getSeededLapTarget(request, "f1-2025") : null;
-        const path = target ? `/${"f125"}/analyse?${new URLSearchParams({ track: String(target.trackOrdinal), car: String(target.carOrdinal), lap: String(target.id) })}` : screenshotCase.path;
-        await p.goto(path, { waitUntil: "networkidle" });
+        const replayGame = screenshotCase.kind === "analyse-actions" ? "fm-2023" : screenshotCase.kind === "analyse-data-panel-loaded" ? "f1-2025" : null;
+        const replayPrefix = screenshotCase.kind === "analyse-actions" ? "fm23" : "f125";
+        const target = replayGame ? await getSeededLapTarget(request, replayGame) : null;
+        const path = target ? `/${replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
+        await p.goto(path, { waitUntil: replayGame ? "domcontentloaded" : "networkidle" });
+        if (replayGame) {
+          await expect(p.getByRole("button", { name: "Actions", exact: true })).toBeVisible();
+          const notice = p.getByRole("dialog").filter({ has: p.getByRole("heading", { name: "Historical lap classification" }) });
+          if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click();
+        }
+        await startSparseSplitMigration(p);
         await dismissTransientNotification(p);
         if (screenshotCase.kind === "analyse-data-panel-loaded") await expect(p.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible();
         if (screenshotCase.kind === "nav-drawer") {
@@ -83,8 +98,13 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
           }
         } else if (screenshotCase.kind === "settings-language") {
           await openSettings(p, viewport.width);
-          await p.getByRole("combobox", { name: "Language", exact: true }).click();
+          await p.getByRole("combobox", { name: "Search language...", exact: true }).click();
           await expect(p.getByRole("listbox", { name: "Search language..." })).toBeVisible();
+        } else if (screenshotCase.kind === "analyse-actions") {
+          await p.getByRole("button", { name: "Actions", exact: true }).click();
+          await expect(p.getByRole("menu")).toBeVisible();
+        } else if (screenshotCase.kind === "analyse-data-panel-loaded") {
+          // The loaded panel itself is the screenshot target.
         } else {
           await p.getByRole("button", { name: "Export / Import" }).click();
           await expect(p.getByRole("menu")).toBeVisible();

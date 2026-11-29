@@ -1,15 +1,84 @@
-import { createStore, useSelector, type StoreActionMap } from "@tanstack/react-store";
-import type { GameId } from "../../../shared/games/ids";
+import { createContext, useContext } from "react";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { routePrefixForGameId } from "../lib/game-routes";
+import { create } from "zustand";
 import { telemetryStore } from "./telemetry";
-const GAME_ROUTES: Record<string, string> = { "fm-2023": "/fm23", "f1-2025": "/f125", acc: "/acc", "ac-evo": "/ac-evo", iracing: "/iracing" };
-export interface GameState { gameId: GameId | null }
-export interface GameActions extends StoreActionMap { setGameId: (id: GameId | null) => void }
-const initialGameState: GameState = { gameId: null };
-export const gameStore = createStore(initialGameState, (store): GameActions => ({
-  setGameId: (gameId) => { const prev = store.get().gameId; store.setState((state) => ({ ...state, gameId })); if (prev && gameId && prev !== gameId) telemetryStore.actions.setSessionLaps([]); },
+
+export interface GameState {
+  gameId: GameId | null;
+  setGameId: (id: GameId | null) => void;
+}
+
+export const useGameStore = create<GameState>((set, get) => ({
+  gameId: null,
+  setGameId: (gameId) => {
+    const prev = get().gameId;
+    if (prev === gameId) return;
+    set({ gameId });
+    // Clear stale session laps when switching between games
+    if (prev && gameId && prev !== gameId) {
+      telemetryStore.actions.setSessionLaps([]);
+    }
+  },
 }));
-export function useGameStore<T>(selector: (state: GameState) => T): T { return useSelector(gameStore, selector, { compare: Object.is }); }
-export function useGameId(): GameId | null { return useGameStore((s) => s.gameId); }
-export function useRequiredGameId(): GameId { const stored = useGameStore((s) => s.gameId); if (stored) return stored; const path = typeof window !== "undefined" ? window.location.pathname : ""; for (const [id, prefix] of Object.entries(GAME_ROUTES)) if (path === prefix || path.startsWith(`${prefix}/`)) return id as GameId; throw new Error(`useRequiredGameId: no gameId in store and URL (${path}) does not match any game route`); }
-export function useGameRoute(): string { const gameId = useGameId(); return gameId ? (GAME_ROUTES[gameId] ?? `/${gameId}`) : "/fm23"; }
-export function getGameRoute(gameId: string): string { return GAME_ROUTES[gameId] ?? `/${gameId}`; }
+type GameStoreApi = {
+  get: () => GameState;
+  setState: (state: GameState | Partial<GameState>) => void;
+  subscribe: (listener: (state: GameState) => void) => () => void;
+  actions: { setGameId: (gameId: GameId | null) => void };
+};
+
+const gameStoreApi = useGameStore as unknown as {
+  getState: () => GameState;
+  setState: (state: GameState | Partial<GameState>) => void;
+  subscribe: (listener: (state: GameState) => void) => () => void;
+};
+
+export const gameStore: GameStoreApi = {
+  get: () => gameStoreApi.getState(),
+  setState: (state) => gameStoreApi.setState(state),
+  subscribe: (listener) => gameStoreApi.subscribe(listener),
+  actions: {
+    setGameId: (gameId) => gameStoreApi.getState().setGameId(gameId),
+  },
+};
+
+const STORE_GAME_CONTEXT_PATHS: Readonly<Record<string, true>> = {
+  "/live": true,
+  "/live/pit": true,
+  "/portable/combo-1": true,
+  "/portable/combo-2": true,
+};
+
+export function usesStoreGameContext(pathname: string): boolean {
+  return STORE_GAME_CONTEXT_PATHS[pathname] === true;
+}
+
+const GameRouteContext = createContext<GameId | null | undefined>(undefined);
+
+export const GameRouteProvider = GameRouteContext.Provider;
+
+export function useGameId(): GameId | null {
+  const routeGameId = useContext(GameRouteContext);
+  const storedGameId = useGameStore((state) => state.gameId);
+  return routeGameId === undefined ? storedGameId : routeGameId;
+}
+
+/** Strict variant — throws when called outside a game route. */
+export function useRequiredGameId(): GameId {
+  const gameId = useGameId();
+  if (gameId) return gameId;
+  const path = typeof window !== "undefined" ? window.location.pathname : "";
+  throw new Error(`useRequiredGameId: no gameId in store and URL (${path}) does not match any game route`);
+}
+
+/** Get the route path for the current game (e.g. "/fm23", "/f125", "/acc") */
+export function useGameRoute(): string {
+  const gameId = useGameId();
+  return gameId ? `/${routePrefixForGameId(gameId) ?? gameId}` : "/fm23";
+}
+
+/** Get the route path for any gameId */
+export function getGameRoute(gameId: string): string {
+  return `/${routePrefixForGameId(gameId) ?? gameId}`;
+}

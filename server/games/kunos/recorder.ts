@@ -20,9 +20,10 @@
  * Reader must accept both versions. Frames are self-describing (length per frame),
  * so V2 bins parse fine — tail fields just return null on V2 buffers.
  */
-import { existsSync, mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { timestampForFilename } from "../../session-capture/filename";
+import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 
 // Header: magic(8) + version(4) + frameCount(4) = 16 bytes (same layout v2 and v3)
 const HEADER_SIZE = 16;
@@ -33,13 +34,14 @@ function defaultRecordingDir(): string {
 }
 
 export class KunosRecorder {
-  private _file: Bun.FileSink | null = null;
+  private _writer: WorkerSessionRecorder | null = null;
   private _path: string | null = null;
   private _frameCount = 0;
   private _lastStatic: Buffer | null = null;
+  private _stopping: Promise<void> | null = null;
 
   get recording(): boolean {
-    return this._file !== null;
+    return this._writer?.recording ?? false;
   }
 
   get frameCount(): number {
@@ -52,29 +54,32 @@ export class KunosRecorder {
 
   /** Start recording to a new file. Returns the file path. */
   start(dir?: string, prefix = "acc"): string {
-    if (this._file) this.stop();
-
-    const outDir = dir ?? defaultRecordingDir();
-    if (!existsSync(outDir)) {
-      mkdirSync(outDir, { recursive: true });
+    if (this._writer) {
+      void this.stop().catch((error) => {
+        console.error("[ACC Recorder] Failed to stop previous recording:", error);
+      });
     }
 
-    const timestamp = timestampForFilename();
-    const filename = `${prefix}-${timestamp}.bin`;
+    const outDir = dir ?? defaultRecordingDir();
+    const filename = `${prefix}-${timestampForFilename()}-${randomUUID()}.bin`;
     this._path = resolve(outDir, filename);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    this._file = (Bun.file(this._path) as any).writer({ append: true });
+    this._writer = new WorkerSessionRecorder("acc", {
+      headerCountOffset: 12,
+      patchCountOnClose: true,
+      exclusiveFile: true,
+      maxBatchBytes: 4 * 1024 * 1024,
+    });
+    this._writer.start(this._path);
     this._frameCount = 0;
     this._lastStatic = null;
 
-    // Write header with placeholder frameCount (will update on close)
     const header = Buffer.alloc(HEADER_SIZE);
     Buffer.from("ACCTEST\0", "ascii").copy(header, 0);
     header.writeUInt32LE(RECORDER_VERSION, 8);
-    header.writeUInt32LE(0, 12); // frameCount (placeholder)
-    this._file!.write(header);
+    header.writeUInt32LE(0, 12);
+    this._writer.writeRawCaptureBytes(header);
 
-    console.log(`[ACC Recorder] Dump file created: ${filename}`);
+    console.log(`[ACC Recorder] Dump file queued: ${filename}`);
     return this._path;
   }
 
@@ -99,53 +104,54 @@ export class KunosRecorder {
    */
   writeStatic(buffer: Buffer): void {
     if (this._lastStatic?.equals(buffer)) return;
-    this._lastStatic = Buffer.from(buffer);
-    this._writeBufferFrame(2, buffer);
+    if (this._writeBufferFrame(2, buffer)) this._lastStatic = Buffer.from(buffer);
   }
 
   /** Stop recording and flush to disk */
   async stop(): Promise<void> {
-    if (!this._file) return;
+    if (!this._writer) return this._stopping ?? undefined;
 
-    await this._file.end();
-
-    // Update frameCount in header and get final file size
-    if (this._path) {
-      const file = Bun.file(this._path);
-      const data = await file.arrayBuffer();
-      const buf = Buffer.from(data);
-      buf.writeUInt32LE(this._frameCount, 12);
-      await Bun.write(this._path, buf);
-
-      const fileSizeKb = (buf.length / 1024).toFixed(2);
-      const filename = this._path.split(/[\\/]/).pop();
-      console.log(`[ACC Recorder] Stopped. ${this._frameCount} frames (${fileSizeKb}KB) written to ${filename}`);
-    }
-
-    this._file = null;
+    const writer = this._writer;
+    const path = this._path!;
+    const frameCount = this._frameCount;
+    const fileSize = writer.getCurrentByteOffset();
+    this._writer = null;
     this._lastStatic = null;
+
+    const stopping = (async () => {
+      await writer.stop();
+      const fileSizeKb = (fileSize / 1024).toFixed(2);
+      const filename = path.split(/[\\/]/).pop();
+      console.log(`[ACC Recorder] Stopped. ${frameCount} frames (${fileSizeKb}KB) written to ${filename}`);
+    })();
+    this._stopping = stopping;
+    try {
+      await stopping;
+    } finally {
+      if (this._stopping === stopping) this._stopping = null;
+    }
   }
 
-  private _writeBufferFrame(type: number, buffer: Buffer): void {
-    if (!this._file) {
-      console.warn("[ACC Recorder] _file is null, cannot write");
-      return;
+  private _writeBufferFrame(type: number, buffer: Buffer): boolean {
+    const writer = this._writer;
+    if (!writer?.recording) {
+      console.warn("[ACC Recorder] recorder is inactive, cannot write");
+      return false;
     }
 
     const typeNames = ["physics", "graphics", "static"];
-    const frameHeader = Buffer.alloc(5);
-    frameHeader.writeUInt8(type, 0);
-    frameHeader.writeUInt32LE(buffer.length, 1);
+    const record = Buffer.allocUnsafe(5 + buffer.length);
+    record.writeUInt8(type, 0);
+    record.writeUInt32LE(buffer.length, 1);
+    buffer.copy(record, 5);
 
     if (this._frameCount % 100 === 0) {
-      console.log(
-        `[ACC Recorder] Writing frame ${this._frameCount}: type=${typeNames[type]} size=${buffer.length}`
-      );
+      console.log(`[ACC Recorder] Writing frame ${this._frameCount}: type=${typeNames[type]} size=${buffer.length}`);
     }
 
-    this._file.write(frameHeader);
-    this._file.write(buffer);
+    writer.writeRawCaptureRecord(record);
     this._frameCount++;
+    return true;
   }
 }
 

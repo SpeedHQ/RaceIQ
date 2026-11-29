@@ -1,18 +1,22 @@
 import { eq, and } from "drizzle-orm";
-import { db } from "./index";
+import { readDb as db } from "./index";
 import { sessions, laps } from "./schema";
-import type { TelemetryPacket } from "../../shared/telemetry/types";
-import type { GameId } from "../../shared/games/ids";
-import type { TelemetryVersionIdentity } from "../../shared/telemetry/version";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { getServerGame } from "../games/registry";
-import { isIRacingSessionFrame } from "../games/iracing/source-frame";
-import { normalizeTelemetryPacket } from "../telemetry/normalization";
+import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
+import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
+import type { LapSetAlignmentIndex } from "@raceiq/analysis-core/racing/laps/alignment/build";
 import type { ComparisonAlignmentIndex } from "../lap-analysis/comparison";
-import { iterateSessionCaptureRecords } from "../session-capture/framing";
-import { loadSessionSource, iterateSessionCaptureFrames, indexCaptureFrames, clearRawFileCacheForTest as clearSourceCaptureCache, type SessionCaptureSource, type SessionCaptureFrameRecord } from "../session-capture/source-loader";
+import { loadSessionSource, iterateSessionCaptureRecordsFromSource, clearSessionCaptureCache, type SessionCaptureSource } from "../session-capture/source-loader";
+import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
+import { applyFrameTime } from "../session-capture/frame-time";
 import { legacyMotecOffsetToPacketIndex } from "../motec/source-archive";
-import { countFullPacketMaterialized, countParserStatePrime } from "../session-capture/test-instrumentation";
+import { countFullPacketMaterialized, countParserStatePrime, countSourceFrameScanned } from "../session-capture/test-instrumentation";
+import { runningStartPacketIndex } from "@raceiq/telemetry-core/processor/ordinal-engine";
 
+import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 // Rough per-packet byte estimate. TelemetryPacket has ~50–80 numeric fields
 // plus optional game-specific extensions (f1/acc/setup). Sniffing the first
 // packet to pick a tighter estimate is precise enough for an eviction budget
@@ -27,6 +31,7 @@ interface TelemetryCacheEntry {
   kind: "telemetry";
   packets: TelemetryPacket[];
   bytes: number;
+  publicationIdentity?: string;
 }
 
 interface ComparisonCacheEntry {
@@ -37,8 +42,15 @@ interface ComparisonCacheEntry {
   idA: number;
   idB: number;
 }
+interface AlignedTelemetryCacheEntry {
+  kind: "aligned";
+  body?: string;
+  alignmentIndex?: LapSetAlignmentIndex;
+  bytes: number;
+  ids: number[];
+}
 
-type CacheEntry = TelemetryCacheEntry | ComparisonCacheEntry;
+type CacheEntry = TelemetryCacheEntry | ComparisonCacheEntry | AlignedTelemetryCacheEntry;
 
 const telemetryCache = new Map<string, CacheEntry>();
 let cacheMaxBytes = DEFAULT_CACHE_MAX_BYTES;
@@ -64,15 +76,19 @@ function touch(key: string, entry: CacheEntry): void {
   telemetryCache.set(key, entry);
 }
 
-export function cacheGet(id: number): TelemetryPacket[] | undefined {
+export function cacheGet(id: number, publicationIdentity?: string): TelemetryPacket[] | undefined {
   const key = lapKey(id);
   const entry = telemetryCache.get(key);
   if (entry?.kind !== "telemetry") return undefined;
+  if (publicationIdentity !== undefined && entry.publicationIdentity !== publicationIdentity) {
+    cacheDelete(id);
+    return undefined;
+  }
   touch(key, entry);
   return entry.packets;
 }
 
-export function cacheSet(id: number, packets: TelemetryPacket[]): void {
+export function cacheSet(id: number, packets: TelemetryPacket[], publicationIdentity?: string): void {
   const key = lapKey(id);
   const existing = telemetryCache.get(key);
   if (existing) {
@@ -80,7 +96,7 @@ export function cacheSet(id: number, packets: TelemetryPacket[]): void {
     telemetryCache.delete(key);
   }
   const bytes = estimateBytes(packets);
-  telemetryCache.set(key, { kind: "telemetry", packets, bytes });
+  telemetryCache.set(key, { kind: "telemetry", packets, bytes, publicationIdentity });
   cacheBytesUsed += bytes;
   evictUntilWithinBudget();
 }
@@ -132,6 +148,35 @@ export function comparisonAlignmentIndexCacheSet(idA: number, idB: number, index
   replaceComparisonEntry(idA, idB, { alignmentIndex: index });
 }
 
+
+function alignedKey(ids: readonly number[]): string { return `aligned:${ids.join(",")}`; }
+function alignedBytes(body: string | undefined, index: LapSetAlignmentIndex | undefined): number {
+  return (body ? Buffer.byteLength(body, "utf8") : 0) + (index ? [...index.distancesByLapId.values()].reduce((sum, values) => sum + values.length * 8, 0) : 0);
+}
+export function alignedTelemetryCacheGet(ids: readonly number[]): string | undefined {
+  const entry = telemetryCache.get(alignedKey(ids));
+  if (entry?.kind !== "aligned" || entry.body === undefined) return undefined;
+  touch(alignedKey(ids), entry); return entry.body;
+}
+export function alignedTelemetryCacheSet(ids: readonly number[], body: string): void {
+  const key = alignedKey(ids); const existing = telemetryCache.get(key);
+  if (existing) cacheBytesUsed -= existing.bytes;
+  const alignmentIndex = existing?.kind === "aligned" ? existing.alignmentIndex : undefined;
+  const entry: AlignedTelemetryCacheEntry = { kind: "aligned", body, alignmentIndex, bytes: alignedBytes(body, alignmentIndex), ids: [...ids] };
+  telemetryCache.set(key, entry); cacheBytesUsed += entry.bytes; evictUntilWithinBudget();
+}
+export function lapSetAlignmentIndexCacheGet(ids: readonly number[]): LapSetAlignmentIndex | undefined {
+  const entry = telemetryCache.get(alignedKey(ids));
+  if (entry?.kind !== "aligned" || !entry.alignmentIndex) return undefined;
+  touch(alignedKey(ids), entry); return entry.alignmentIndex;
+}
+export function lapSetAlignmentIndexCacheSet(ids: readonly number[], alignmentIndex: LapSetAlignmentIndex): void {
+  const key = alignedKey(ids); const existing = telemetryCache.get(key);
+  if (existing) cacheBytesUsed -= existing.bytes;
+  const body = existing?.kind === "aligned" ? existing.body : undefined;
+  const entry: AlignedTelemetryCacheEntry = { kind: "aligned", body, alignmentIndex, bytes: alignedBytes(body, alignmentIndex), ids: [...ids] };
+  telemetryCache.set(key, entry); cacheBytesUsed += entry.bytes; evictUntilWithinBudget();
+}
 export function cacheDelete(id: number): boolean {
   let deleted = false;
   const key = lapKey(id);
@@ -142,7 +187,7 @@ export function cacheDelete(id: number): boolean {
     deleted = true;
   }
   for (const [entryKey, entry] of telemetryCache) {
-    if (entry.kind === "comparison" && (entry.idA === id || entry.idB === id)) {
+    if ((entry.kind === "comparison" && (entry.idA === id || entry.idB === id)) || (entry.kind === "aligned" && entry.ids.includes(id))) {
       cacheBytesUsed -= entry.bytes;
       telemetryCache.delete(entryKey);
       deleted = true;
@@ -222,7 +267,7 @@ export class LapParseError extends Error {
 // re-gunzip the whole session raw file; a stint of N laps then paid N full
 
 /** Compatibility hook for callers that clear replay source caches. */
-export function clearRawFileCacheForTest(): void { clearSourceCaptureCache(); }
+export function clearRawFileCacheForTest(): void { clearSessionCaptureCache(); }
 
 type ReplayGame = ReturnType<typeof getServerGame>;
 function packetIndexForOffset(gameId: GameId, offset: number, encoding: "packet-index" | "legacy-bin-byte-offset"): number {
@@ -238,13 +283,21 @@ function normalizeReplayPacket(packet: TelemetryPacket, game: ReplayGame): void 
   normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
 }
 
+type FinishTiming = Pick<TelemetryPacket, "LastLap" | "CurrentLap" | "LapNumber">;
+
+/** Shared replay/export rule: following frames are context only when they expose a delayed finish. */
+export function isDelayedFinishContext(last: FinishTiming, trailing: FinishTiming): boolean {
+  const finishTime = trailing.LastLap ?? 0;
+  const boundaryAdvanced = (trailing.LapNumber ?? 0) > (last.LapNumber ?? 0);
+  return !(finishTime <= (last.CurrentLap ?? 0) || (finishTime === last.LastLap && !boundaryAdvanced));
+}
+
 function appendDelayedFinishPacket(packets: TelemetryPacket[], trailing: TelemetryPacket | null, game: ReplayGame): void {
   const last = packets[packets.length - 1];
   if (!game.appendsDelayedFinishFrame || !trailing || !last) return;
 
   const finishTime = trailing.LastLap ?? 0;
-  if (finishTime <= (last.CurrentLap ?? 0)) return;
-
+  if (!isDelayedFinishContext(last, trailing)) return;
   packets.push({
     ...trailing,
     CurrentLap: finishTime,
@@ -252,6 +305,15 @@ function appendDelayedFinishPacket(packets: TelemetryPacket[], trailing: Telemet
     DistanceTraveled: Math.max(trailing.DistanceTraveled, last.DistanceTraveled),
   });
 }
+
+function trimRunningStartPackets(packets: TelemetryPacket[]): void {
+  const start = runningStartPacketIndex(packets);
+  if (start > 0) {
+    packets.copyWithin(0, start);
+    packets.length -= start;
+  }
+}
+
 
 function replayCanonicalLap(
   sourcePackets: TelemetryPacket[],
@@ -267,6 +329,7 @@ function replayCanonicalLap(
   const trailingSource = sourcePackets[start + frameCount];
   const trailing = trailingSource ? freshReplayPacket(trailingSource) : null;
   if (trailing) normalizeReplayPacket(trailing, game);
+  trimRunningStartPackets(packets);
   appendDelayedFinishPacket(packets, trailing, game);
   return packets;
 }
@@ -282,31 +345,34 @@ export async function getSessionRawFile(sessionId: number, gameId: GameId): Prom
 }
 
 /**
- * Re-parse every frame from a completed session capture. Result reconciliation
- * needs the session tail because authoritative finish packets may arrive after
- * the final persisted lap range.
+ * Stream every parsed packet from a completed session, including the session
+ * tail where authoritative finish packets may arrive after the final lap.
  */
-export async function getSessionTelemetry(sessionId: number, gameId: GameId): Promise<TelemetryPacket[]> {
+export async function* iterateSessionTelemetry(sessionId: number, gameId: GameId): AsyncGenerator<TelemetryPacket> {
   const session = await db.select({
     rawFile: sessions.rawFile, source: sessions.source, gameId: sessions.gameId,
-    carOrdinal: sessions.carOrdinal, trackOrdinal: sessions.trackOrdinal,
+    carId: sessions.carId, trackId: sessions.trackId, captureFormatVersion: sessions.captureFormatVersion,
   }).from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.gameId, gameId))).get();
-  if (!session?.rawFile) return [];
-  const loaded = await loadSessionSource({
+  if (!session?.rawFile) return;
+  const source = {
     rawFile: session.rawFile, source: session.source, gameId: session.gameId as GameId,
-    carOrdinal: session.carOrdinal, trackOrdinal: session.trackOrdinal,
-  });
-  if (loaded.kind === "packets") {
-    const packets = loaded.packets.map(freshReplayPacket);
-    for (const packet of packets) normalizeReplayPacket(packet, getServerGame(gameId));
-    return packets;
+    carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion,
+  };
+  if (session.rawFile.endsWith(".motec.zip")) {
+    const loaded = await loadSessionSource(source);
+    if (loaded.kind !== "packets") throw new Error("Expected canonical packet source");
+    const serverGame = getServerGame(gameId);
+    for (const original of loaded.packets) {
+      const packet = freshReplayPacket(original);
+      normalizeReplayPacket(packet, serverGame);
+      yield packet;
+    }
+    return;
   }
   const serverGame = getServerGame(gameId);
-  let state = serverGame.createParserState?.() ?? null;
-  const buf = loaded.buffer;
-  const packets: TelemetryPacket[] = [];
+  let state: unknown = serverGame.createParserState?.() ?? null;
   let inContext = false;
-  for (const record of iterateSessionCaptureRecords(buf)) {
+  for await (const record of iterateSessionCaptureRecordsFromSource(source)) {
     if (record.kind === "segment-boundary") {
       state = serverGame.createParserState?.() ?? null;
       inContext = false;
@@ -320,23 +386,43 @@ export async function getSessionTelemetry(sessionId: number, gameId: GameId): Pr
       inContext = false;
       continue;
     }
+    if (record.kind === "parser-bootstrap") {
+      if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
+        throw new Error("Parser bootstrap does not match replay game");
+      }
+      if (!serverGame.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
+      state = serverGame.restoreParserCheckpoint(state, record.payload);
+      inContext = false;
+      continue;
+    }
     if (record.kind !== "frame") continue;
+    let packet: TelemetryPacket | null;
     try {
-      const packet = serverGame.tryParse(record.frame, state);
-      if (!packet) continue;
-      normalizeReplayPacket(packet, serverGame);
-      if (!inContext) packets.push(packet);
+      packet = serverGame.tryParse(record.frame, state);
+      if (packet) {
+        applyFrameTime(packet, record.frameTimeMs);
+        normalizeReplayPacket(packet, serverGame);
+      }
     } catch {
       // Match lap replay: one malformed native frame does not discard session.
+      continue;
     }
+    if (packet && !inContext) yield packet;
   }
-  return packets;
 }
-function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown): TelemetryPacket | null {
+function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown, frameTimeMs?: number): TelemetryPacket | null {
   try {
     countFullPacketMaterialized();
     const packet = serverGame.tryParse(frame, state);
-    if (packet) normalizeReplayPacket(packet, serverGame);
+    if (packet) {
+      applyFrameTime(packet, frameTimeMs);
+      // Legacy ACC captures have no recorder timestamps. Parsing them in a tight
+      // loop collapses Date.now() to milliseconds; use the simulator lap clock.
+      if (frameTimeMs === undefined && serverGame.id === "acc" && Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0) {
+        packet.TimestampMS = packet.CurrentLap * 1000;
+      }
+      normalizeReplayPacket(packet, serverGame);
+    }
     return packet;
   } catch { return null; }
 }
@@ -347,16 +433,46 @@ async function parseRawLapFramesFromSource(
   rawFrameCount: number,
 ): Promise<TelemetryPacket[]> {
   const serverGame = getServerGame(source.gameId);
-  const state = serverGame.createParserState?.() ?? null;
+  let state: unknown = serverGame.createParserState?.() ?? null;
+  let inContext = false;
   let fileSize = source.rawFile.endsWith(".gz") ? 0 : Bun.file(source.rawFile).size;
   const packets: TelemetryPacket[] = [];
   let found = false;
   let targetCount = 0;
-  for await (const { offset, frame } of iterateSessionCaptureFrames(source)) {
-    fileSize = Math.max(fileSize, offset + 4 + frame.length);
+  let trailingPacket: TelemetryPacket | null = null;
+  let windowComplete = false;
+  for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: source.artifact !== undefined })) {
+    // Drain the selected member to EOF so CRC/size validation completes before returning.
+    if (windowComplete) continue;
+    if (record.kind === "segment-boundary") {
+      state = serverGame.createParserState?.() ?? null;
+      inContext = false;
+      continue;
+    }
+    if (record.kind === "parser-bootstrap") {
+      if (record.gameId !== source.gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION ||
+          !serverGame.restoreParserCheckpoint) {
+        throw new Error(`Parser checkpoint restore unavailable for ${source.gameId}`);
+      }
+      state = serverGame.restoreParserCheckpoint(state, record.payload);
+      inContext = false;
+      continue;
+    }
+    if (record.kind === "segment-context") {
+      inContext = true;
+      continue;
+    }
+    if (record.kind === "segment-context-end") {
+      inContext = false;
+      continue;
+    }
+    const { offset, frame, frameTimeMs } = record;
+    fileSize = Math.max(fileSize, offset + (frameTimeMs === undefined ? 4 : 12) + frame.length);
     if (!found) {
       if (offset < rawByteOffset) {
-        if (state != null && serverGame.primeParserState) {
+        if (inContext && state != null) {
+          parseReplayFrame(frame, serverGame, state, frameTimeMs);
+        } else if (state != null && serverGame.primeParserState) {
           try { countParserStatePrime(); serverGame.primeParserState(frame, state); } catch {}
         }
         continue;
@@ -368,14 +484,15 @@ async function parseRawLapFramesFromSource(
       }
       found = true;
     }
-    const packet = parseReplayFrame(frame, serverGame, state);
+    const packet = parseReplayFrame(frame, serverGame, state, frameTimeMs);
     if (targetCount < rawFrameCount) {
       if (packet) packets.push(packet);
       targetCount++;
       continue;
     }
-    appendDelayedFinishPacket(packets, packet, serverGame);
-    break;
+    trailingPacket = packet;
+    if (!source.artifact) break;
+    windowComplete = true;
   }
   if (!found || targetCount < rawFrameCount) {
     if (!found && rawByteOffset >= fileSize) {
@@ -392,6 +509,8 @@ async function parseRawLapFramesFromSource(
       rawFile: source.rawFile, rawByteOffset, rawFrameCount, fileSize, framesParsed: 0, reason: "no-packets-parsed",
     });
   }
+  trimRunningStartPackets(packets);
+  appendDelayedFinishPacket(packets, trailingPacket, serverGame);
   return packets;
 }
 
@@ -411,96 +530,54 @@ export async function parseRawLapFrames(source: SessionCaptureSource, rawByteOff
 }
 export function parseRawLapFramesFromBuffer(buf: Buffer, rawByteOffset: number, rawFrameCount: number, gameId: GameId, rawFile = "<preloaded capture>"): TelemetryPacket[] {
   const serverGame = getServerGame(gameId);
-  let state = serverGame.createParserState?.() ?? null;
+  const state = serverGame.createParserState?.() ?? null;
   const fileSize = buf.length;
-
-  // rawByteOffset past EOF means the lap row was written before the
-  // corresponding bytes made it to disk (old bug), or something stomped
-  // the file. Fail loudly so the client can surface a useful message.
   if (rawByteOffset >= fileSize) {
     throw new LapParseError(`Lap raw byte offset ${rawByteOffset} is past EOF (file is ${fileSize} bytes) in ${rawFile}`, {
-      rawFile,
-      rawByteOffset,
-      rawFrameCount,
-      fileSize,
-      framesParsed: 0,
-      reason: "offset-past-eof",
+      rawFile, rawByteOffset, rawFrameCount, fileSize, framesParsed: 0, reason: "offset-past-eof",
     });
   }
 
-  const frameIndex = indexCaptureFrames(buf);
-  const startRecord = frameIndex.byOffset.get(rawByteOffset);
-  const warmupRecords = startRecord
-    ? frameIndex.records.slice(0, startRecord.frameIndex)
-    : frameIndex.records.filter((record) => record.offset < rawByteOffset);
-  if (state != null) for (const record of warmupRecords) {
-    const wBuf = buf.subarray(record.offset + 4, record.offset + 4 + record.length);
-    try {
-      countParserStatePrime();
-      serverGame.primeParserState(wBuf, state);
-    } catch { /* warmup best-effort */ }
-  }
-  let offset = rawByteOffset;
   const packets: TelemetryPacket[] = [];
-  // returned to the caller.
-  const readCount = rawFrameCount + 1;
-
-  for (let i = 0; i < readCount; i++) {
-    if (offset + 4 > buf.length) {
-      // Extra frame may legitimately not exist (end of file). Only complain
-      // about missing frames within rawFrameCount itself.
-      if (i >= rawFrameCount) break;
-      throw new LapParseError(`Truncated frame header at offset ${offset} (file ${fileSize} bytes, wanted frame ${i + 1}/${rawFrameCount})`, {
-        rawFile,
-        rawByteOffset,
-        rawFrameCount,
-        fileSize,
-        framesParsed: packets.length,
-        reason: "truncated-frame",
-      });
+  let found = false;
+  let targetCount = 0;
+  let trailingPacket: TelemetryPacket | null = null;
+  for (const { offset, frame, frameTimeMs } of iterateSessionFrameRecords(buf, state == null ? rawByteOffset : undefined)) {
+    if (!found) {
+      if (offset < rawByteOffset) {
+        if (state != null && serverGame.primeParserState) {
+          try { countParserStatePrime(); serverGame.primeParserState(frame, state); } catch {}
+        }
+        continue;
+      }
+      if (offset !== rawByteOffset) {
+        throw new LapParseError(`Lap raw byte offset ${rawByteOffset} is not aligned to a capture frame in ${rawFile}`, {
+          rawFile, rawByteOffset, rawFrameCount, fileSize, framesParsed: 0, reason: "truncated-frame",
+        });
+      }
+      found = true;
     }
-    const frameLen = buf.readUInt32LE(offset);
-    // NOTE: we do not check for META_FRAME_MAGIC here — the meta frame only
-    // exists at file offset 0, which laps never start at. Treating any
-    // mid-lap 0xFFFFFFFF as a meta frame would false-positive on legitimate
-    // packet data containing that byte pattern and drift the frame reader
-    // out of alignment.
-    offset += 4;
-    if (offset + frameLen > buf.length) {
-      if (i >= rawFrameCount) break;
-      throw new LapParseError(`Frame ${i + 1}/${rawFrameCount} at offset ${offset} claims ${frameLen} bytes but only ${buf.length - offset} remain`, {
-        rawFile,
-        rawByteOffset,
-        rawFrameCount,
-        fileSize,
-        framesParsed: packets.length,
-        reason: "truncated-frame",
-      });
+    const packet = parseReplayFrame(frame, serverGame, state, frameTimeMs);
+    if (targetCount < rawFrameCount) {
+      if (packet) packets.push(packet);
+      targetCount++;
+      continue;
     }
-    const sourceFrame = buf.subarray(offset, offset + frameLen);
-    offset += frameLen;
-    const packet = parseReplayFrame(sourceFrame, serverGame, state);
-    if (!packet) continue;
-    if (i < rawFrameCount) {
-      packets.push(packet);
-    } else {
-      appendDelayedFinishPacket(packets, packet, serverGame);
-    }
+    trailingPacket = packet;
+    break;
   }
-
-  // Parsed every frame successfully but the game adapter rejected all of
-  // them — the state accumulator never built a complete packet. Surface it.
+  if (!found || targetCount < rawFrameCount) {
+    throw new LapParseError(`Capture ended before ${rawFrameCount} lap frames were read`, {
+      rawFile, rawByteOffset, rawFrameCount, fileSize, framesParsed: packets.length, reason: "truncated-frame",
+    });
+  }
   if (packets.length === 0 && rawFrameCount > 0) {
     throw new LapParseError(`Parsed ${rawFrameCount} frames but produced 0 telemetry packets (gameId=${gameId})`, {
-      rawFile,
-      rawByteOffset,
-      rawFrameCount,
-      fileSize,
-      framesParsed: 0,
-      reason: "no-packets-parsed",
+      rawFile, rawByteOffset, rawFrameCount, fileSize, framesParsed: 0, reason: "no-packets-parsed",
     });
   }
-
+  trimRunningStartPackets(packets);
+  appendDelayedFinishPacket(packets, trailingPacket, serverGame);
   return packets;
 }
 
@@ -512,8 +589,16 @@ export interface LapReplaySource {
   createdAt: string;
   gameId: GameId;
   rawFile: string | null;
+  source: string | null;
+  carId: string;
+  trackId: string;
   rawByteOffset: number | null;
   rawFrameCount: number | null;
+  captureManifestFile?: string | null;
+  captureLayoutVersion?: number | null;
+  captureArchiveFile?: string | null;
+  captureChunkId?: string | null;
+  captureFormatVersion: number | null;
   versionIdentity?: TelemetryVersionIdentity;
 }
 
@@ -527,8 +612,16 @@ export async function getLapReplaySource(id: number): Promise<LapReplaySource | 
       createdAt: laps.createdAt,
       gameId: sessions.gameId,
       rawFile: sessions.rawFile,
+      source: sessions.source,
+      carId: sessions.carId,
+      trackId: sessions.trackId,
       rawByteOffset: laps.rawByteOffset,
       rawFrameCount: laps.rawFrameCount,
+      captureManifestFile: sessions.captureManifestFile,
+      captureArchiveFile: sessions.captureArchiveFile,
+      captureLayoutVersion: sessions.captureLayoutVersion,
+      captureChunkId: laps.captureChunkId,
+      captureFormatVersion: sessions.captureFormatVersion,
       catalogVersion: laps.catalogVersion,
       catalogHash: laps.catalogHash,
       catalogSchemaVersion: laps.catalogSchemaVersion,
@@ -549,8 +642,16 @@ export async function getLapReplaySource(id: number): Promise<LapReplaySource | 
     createdAt: row.createdAt,
     gameId: row.gameId as GameId,
     rawFile: row.rawFile,
+    source: row.source,
+    carId: row.carId,
+    trackId: row.trackId,
     rawByteOffset: row.rawByteOffset,
     rawFrameCount: row.rawFrameCount,
+    captureManifestFile: row.captureManifestFile,
+    captureArchiveFile: row.captureArchiveFile,
+    captureLayoutVersion: row.captureLayoutVersion,
+    captureChunkId: row.captureChunkId,
+    captureFormatVersion: row.captureFormatVersion,
     versionIdentity: hasVersionIdentity
       ? {
           catalogVersion: row.catalogVersion!,
@@ -608,53 +709,84 @@ export async function parseSessionLapsBatched(source: SessionCaptureSource, lapM
     }
     return out;
   }
-  const loaded = await loadSessionSource(source);
-  if (loaded.kind !== "capture") throw new Error("Expected BIN capture source");
-  let state = serverGame.createParserState?.() ?? null;
-  const metas = lapMetas
-    .map((meta) => ({ meta, record: loaded.frameIndex.byOffset.get(meta.rawByteOffset) }))
-    .filter((item): item is { meta: (typeof lapMetas)[number]; record: SessionCaptureFrameRecord } => item.record !== undefined)
-    .sort((a, b) => a.record.frameIndex - b.record.frameIndex);
+  let state: unknown = serverGame.createParserState?.() ?? null;
+  let inContext = false;
+  const metas = [...lapMetas].sort((a, b) => a.rawByteOffset - b.rawByteOffset);
   const active: Array<{ meta: (typeof lapMetas)[number]; packets: TelemetryPacket[]; end: number }> = [];
   let nextMeta = 0;
-  for (const record of loaded.frameIndex.records) {
-    while (nextMeta < metas.length && metas[nextMeta]!.record.frameIndex === record.frameIndex) {
-      const item = metas[nextMeta++]!;
-      active.push({ meta: item.meta, packets: [], end: record.frameIndex + item.meta.rawFrameCount });
+  let frameIndex = 0;
+  for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: source.artifact !== undefined })) {
+    if (record.kind === "segment-boundary") {
+      state = serverGame.createParserState?.() ?? null;
+      inContext = false;
+      continue;
     }
-    if (nextMeta === metas.length && active.length === 0) break;
-    const needsFull = active.some((lap) => record.frameIndex <= lap.end);
-    if (!needsFull && state == null) continue;
+    if (record.kind === "segment-context") {
+      inContext = true;
+      continue;
+    }
+    if (record.kind === "segment-context-end") {
+      inContext = false;
+      continue;
+    }
+    if (record.kind === "parser-bootstrap") {
+      if (record.gameId !== source.gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION ||
+          !serverGame.restoreParserCheckpoint) {
+        throw new Error(`Parser checkpoint restore unavailable for ${source.gameId}`);
+      }
+      state = serverGame.restoreParserCheckpoint(state, record.payload);
+      inContext = false;
+      continue;
+    }
+    if (record.kind !== "frame") continue;
+    const { offset, frame, frameTimeMs } = record;
+    countSourceFrameScanned();
+    while (nextMeta < metas.length && metas[nextMeta]!.rawByteOffset < offset) nextMeta++;
+    while (nextMeta < metas.length && metas[nextMeta]!.rawByteOffset === offset) {
+      const meta = metas[nextMeta++]!;
+      active.push({ meta, packets: [], end: frameIndex + meta.rawFrameCount });
+    }
+    if (nextMeta === metas.length && active.length === 0) {
+      if (!source.artifact) break;
+      continue;
+    }
+    const needsFull = active.some((lap) => frameIndex <= lap.end);
+    if (!needsFull && state == null) {
+      frameIndex++;
+      continue;
+    }
     let packet: TelemetryPacket | null = null;
     try {
-      const frame = loaded.buffer.subarray(record.offset + 4, record.offset + 4 + record.length);
       if (source.gameId === "iracing" && isIRacingSessionFrame(frame)) {
         state = serverGame.createParserState?.() ?? null;
       }
       if (needsFull) {
-        countFullPacketMaterialized();
-        packet = serverGame.tryParse(frame, state);
-        if (packet) normalizeReplayPacket(packet, serverGame);
+        packet = parseReplayFrame(frame, serverGame, state, frameTimeMs);
       } else {
         countParserStatePrime();
         serverGame.primeParserState(frame, state);
       }
     } catch { /* malformed frame */ }
     for (const lap of active) {
-      if (record.frameIndex < lap.end) {
-        if (packet) lap.packets.push(packet);
-      } else if (record.frameIndex === lap.end) {
+      if (frameIndex < lap.end) {
+        if (packet && !inContext) lap.packets.push(packet);
+      } else if (frameIndex === lap.end) {
+        trimRunningStartPackets(lap.packets);
         appendDelayedFinishPacket(lap.packets, packet, serverGame);
       }
     }
     for (let index = active.length - 1; index >= 0; index--) {
       const lap = active[index]!;
-      if (record.frameIndex >= lap.end) {
+      if (frameIndex >= lap.end) {
         if (lap.packets.length > 0) out.set(lap.meta.id, lap.packets);
         active.splice(index, 1);
       }
     }
+    frameIndex++;
   }
-  for (const lap of active) if (lap.packets.length > 0) out.set(lap.meta.id, lap.packets);
+  for (const lap of active) {
+    trimRunningStartPackets(lap.packets);
+    if (lap.packets.length > 0) out.set(lap.meta.id, lap.packets);
+  }
   return out;
 }

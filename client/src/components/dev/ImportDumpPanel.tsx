@@ -1,19 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import type { SessionOwnership } from "../../../../shared/racing/sessions/types";
+import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { OwnershipChoice } from "../import/OwnershipChoice";
 import { formatLapTime } from "@/lib/format";
 import { m } from "@/paraglide/messages";
 import { Button } from "../ui/button";
+import { queryKeys } from "@/hooks/query-keys";
+import { authenticatedFetch } from "@/lib/rpc";
 interface ImportedLap {
   lapId: number;
   sessionId: number;
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
-  carOrdinal: number;
-  trackOrdinal: number;
+  carId: string;
+  trackId: string;
 }
 
 interface ImportResult {
@@ -39,18 +41,13 @@ export function ImportDumpPanel() {
   const navigate = useNavigate();
 
   const openInAnalyse = (lap: ImportedLap) => {
-    if (!result) return;
-    // Route is /{routePrefix}/analyse with ?track&car&lap search params
+    if (!result || lap.sessionId == null || !hasIdentity(lap.trackId) || !hasIdentity(lap.carId)) return;
     navigate({
-      to: `/${result.routePrefix}/analyse`,
-      search: {
-        track: lap.trackOrdinal || undefined,
-        car: lap.carOrdinal || undefined,
-        lap: lap.lapId,
-      },
+      to: `/${result.routePrefix}/sessions/${lap.sessionId}/replay/${lap.lapId}`,
     });
   };
 
+  const hasIdentity = (value: string) => value.length > 0;
   const handleSelect = (f: File | null) => {
     setFile(f);
     setResult(null);
@@ -66,7 +63,7 @@ export function ImportDumpPanel() {
       const form = new FormData();
       form.append("file", file);
       form.append("ownership", ownership);
-      const res = await fetch("/api/dev/import-dump", {
+      const res = await authenticatedFetch("/api/dev/import-dump", {
         method: "POST",
         body: form,
       });
@@ -79,6 +76,7 @@ export function ImportDumpPanel() {
         // Refresh lap/session lists so new data appears in the app
         qc.invalidateQueries({ queryKey: ["laps"] });
         qc.invalidateQueries({ queryKey: ["sessions"] });
+        qc.invalidateQueries({ queryKey: queryKeys.userTunes });
       }
     } catch (e) {
       setError((e as Error).message);
@@ -185,8 +183,14 @@ export function ImportDumpPanel() {
                       <span className="text-app-text-muted">#{lap.lapNumber}</span> <span>{formatLapTime(lap.lapTime)}</span>
                       {!lap.isValid && <span className="ml-2 px-1.5 py-0.5 rounded bg-status-danger/15 text-status-danger text-app-caption">invalid</span>}
                     </div>
-                    <Button type="button" onClick={() => openInAnalyse(lap)} className="px-2.5 py-1 text-xs rounded bg-app-accent text-app-on-filled hover:opacity-90 transition-opacity">
-                      {m.dev_open_analyse()}
+                    <Button
+                      type="button"
+                      disabled={!lap.sessionId || !hasIdentity(lap.trackId) || !hasIdentity(lap.carId)}
+                      title={!lap.sessionId ? "Analyse unavailable: session missing" : !hasIdentity(lap.trackId) || !hasIdentity(lap.carId) ? "Analyse unavailable: track/car identity unresolved" : undefined}
+                      onClick={() => openInAnalyse(lap)}
+                      className="px-2.5 py-1 text-xs rounded bg-app-accent text-app-on-filled hover:opacity-90 transition-opacity"
+                    >
+                      {!lap.sessionId ? "Session unavailable" : !hasIdentity(lap.trackId) || !hasIdentity(lap.carId) ? "Identity unavailable" : m.dev_open_analyse()}
                     </Button>
                   </div>
                 ))}

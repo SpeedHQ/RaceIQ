@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { drawStaticTrack } from "../src/components/analyse/track-map/static-drawing";
-import { needsTrackFlip } from "../../shared/racing/tracks/coords";
-import { initGameAdapters } from "../../shared/games/init";
+import { needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { Point, TrackMapBoundaries, TrackTransform } from "../src/components/analyse/track-map/types";
 import { resolveTrackPositions } from "../src/components/analyse/track-map/path";
 
@@ -42,7 +42,11 @@ test("projects telemetry without world coordinates onto the track outline", () =
     states: {},
     freshness: {},
   });
-  const outline = [{ x: 0, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 100 }];
+  const outline = [
+    { x: 0, z: 0 },
+    { x: 100, z: 0 },
+    { x: 100, z: 100 },
+  ];
 
   expect(resolveTrackPositions([frame(0), frame(0.25), frame(0.75), frame(1)], outline)).toEqual([
     { x: 0, z: 0 },
@@ -59,10 +63,18 @@ test("prefers recorded world coordinates over lap-fraction projection", () => {
     freshness: {},
   });
 
-  expect(resolveTrackPositions(
-    [frame(20, 30, 0), frame(40, 50, 1)],
-    [{ x: 0, z: 0 }, { x: 100, z: 0 }],
-  )).toEqual([{ x: 20, z: 30 }, { x: 40, z: 50 }]);
+  expect(
+    resolveTrackPositions(
+      [frame(20, 30, 0), frame(40, 50, 1)],
+      [
+        { x: 0, z: 0 },
+        { x: 100, z: 0 },
+      ],
+    ),
+  ).toEqual([
+    { x: 20, z: 30 },
+    { x: 40, z: 50 },
+  ]);
 });
 
 test("draws throttle input traces in the throttle channel color", () => {
@@ -136,6 +148,8 @@ interface StrokeRecord {
   commands: PathCommand[];
 }
 
+interface FillRecord { color: string; commands: PathCommand[] }
+
 const outlineFixture: Point[] = [
   { x: -4, z: 0 },
   { x: -2, z: 4 },
@@ -162,8 +176,10 @@ function boundaryFixture(raceLine?: Point[] | null, includeRaceLine = true): Tra
   return boundaries;
 }
 
-function createDrawingHarness(): { canvas: HTMLCanvasElement; strokes: StrokeRecord[] } {
+function createDrawingHarness(): { canvas: HTMLCanvasElement; strokes: StrokeRecord[]; fills: FillRecord[]; texts: string[] } {
   const strokes: StrokeRecord[] = [];
+  const fills: FillRecord[] = [];
+  const texts: string[] = [];
   let commands: PathCommand[] = [];
   const context = {
     strokeStyle: "",
@@ -189,7 +205,9 @@ function createDrawingHarness(): { canvas: HTMLCanvasElement; strokes: StrokeRec
     arc(x: number, y: number, radius: number, startAngle: number, endAngle: number) {
       commands.push({ kind: "arc", values: [x, y, radius, startAngle, endAngle] });
     },
-    fill() {},
+    fill() {
+      fills.push({ color: String(this.fillStyle), commands: commands.map((command) => ({ ...command, values: [...command.values] }) as PathCommand) });
+    },
     stroke() {
       strokes.push({
         color: String(this.strokeStyle),
@@ -203,6 +221,7 @@ function createDrawingHarness(): { canvas: HTMLCanvasElement; strokes: StrokeRec
     save() {},
     restore() {},
     drawImage() {},
+    fillText(text: string) { texts.push(text); },
   } as unknown as CanvasRenderingContext2D;
   const canvas = {
     width: 0,
@@ -211,8 +230,38 @@ function createDrawingHarness(): { canvas: HTMLCanvasElement; strokes: StrokeRec
     getBoundingClientRect: () => ({ width: 800, height: 600 }),
     getContext: () => context,
   } as unknown as HTMLCanvasElement;
-  return { canvas, strokes };
+  return { canvas, strokes, fills, texts };
 }
+test("marks open route endpoints with Start and Finish", () => {
+  const previousWindow = globalThis.window;
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { devicePixelRatio: 1 } });
+  try {
+    const { canvas, fills, texts } = createDrawingHarness();
+    const result = drawStaticTrack({
+      canvas,
+      bufferCanvas: canvas,
+      telemetry: [],
+      gameId: "ac-evo",
+      resolvedPositions: [],
+      outline: [{ x: 0, z: 0 }, { x: 10, z: 2 }, { x: 20, z: 0 }],
+      closed: false,
+      boundaries: null,
+      sectors: null,
+      segments: null,
+      showTrace: false,
+      rotateWithCar: false,
+      zoom: 1,
+    });
+    const markers = fills.filter(({ commands }) => commands.some(({ kind }) => kind === "arc"));
+    expect(markers).toHaveLength(2);
+    expect(markers[0]!.color).not.toBe(markers[1]!.color);
+    expect(markers[0]!.commands[0]!.values.slice(0, 2)).not.toEqual(markers[1]!.commands[0]!.values.slice(0, 2));
+    expect(texts).toEqual(["Start", "Finish"]);
+    expect(result.transform).not.toBeNull();
+  } finally {
+    Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
+  }
+});
 
 function drawRaceLineCase(boundaries: TrackMapBoundaries | null, showRaceLine: boolean, gameId: "acc" | "ac-evo" = "acc") {
   const harness = createDrawingHarness();
@@ -239,7 +288,12 @@ test("keeps telemetry traces open while closing reference outlines", () => {
   const previousWindow = globalThis.window;
   Object.defineProperty(globalThis, "window", { configurable: true, value: { devicePixelRatio: 1 } });
   try {
-    const resolvedPositions = [{ x: 1, z: 1 }, { x: 2, z: 2 }, { x: 3, z: 3 }, { x: 4, z: 4 }];
+    const resolvedPositions = [
+      { x: 1, z: 1 },
+      { x: 2, z: 2 },
+      { x: 3, z: 3 },
+      { x: 4, z: 4 },
+    ];
     const trace = createDrawingHarness();
     drawStaticTrack({
       canvas: trace.canvas,
@@ -280,7 +334,6 @@ test("keeps telemetry traces open while closing reference outlines", () => {
     Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
   }
 });
-
 
 test("draws input, segment, and racing-line overlays together", () => {
   const previousWindow = globalThis.window;
@@ -434,11 +487,11 @@ test("does not draw missing, null, or one-point racing-line data", () => {
 });
 
 for (const gameId of ["acc", "ac-evo"] as const) {
-  test(`draws a closed, flipped, transformed ${gameId} racing line`, () => {
+  test(`draws a closed ${gameId} racing line in telemetry coordinates`, () => {
     const previousWindow = globalThis.window;
     Object.defineProperty(globalThis, "window", { configurable: true, value: { devicePixelRatio: 1 } });
     try {
-      expect(needsTrackFlip(gameId)).toBe(true);
+      expect(needsTrackFlip(gameId)).toBe(false);
       const raceLine = [
         { x: 3.5, z: 1 },
         { x: 2.5, z: 3 },

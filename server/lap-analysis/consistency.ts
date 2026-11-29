@@ -1,5 +1,5 @@
-import type { TelemetryPacket } from "../../shared/telemetry/types";
-import { lapPath } from "../../shared/racing/tracks/path";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { lapPath } from "@raceiq/shared/racing/tracks/path";
 import type { Corner } from "./corners";
 import { populationVariance } from "./stats";
 
@@ -22,37 +22,31 @@ export interface LapConsistencyDelta {
   overall: { lateralSpreadM: number; brakeVar: number; throttleVar: number; lowTrust: boolean };
 }
 
-/** Per-corner trimmed (10th-90th percentile) racing-line spread, plus the
- *  full per-bin trace for charting. */
+/** Per-corner racing-line spread: full width for two laps, otherwise p10–p90,
+ *  plus the full per-bin trace for charting. */
 export interface CornerLineSpread {
   corner: string; // Corner.label
-  lateralSpreadM: number; // trimmed (p90-p10) racing-line spread, metres
+  lateralSpreadM: number; // racing-line bundle width, metres
   lowTrust: boolean;
 }
 
 export interface LineSpreadTrace {
   /** Lap-distance fraction (0..1) for each bin, RESAMPLE_BINS entries. */
   fracs: number[];
-  /** Trimmed (p90-p10) lateral spread in metres at each bin. */
+  /** Lateral spread in metres: full width for two laps, otherwise p10–p90. */
   spreadM: number[];
   perCorner: CornerLineSpread[];
-  /** True when the overall trimmed spread (or any corner) exceeds LINE_SPREAD_THRESHOLD_M. */
+  /** True when the overall spread (or any corner) exceeds LINE_SPREAD_THRESHOLD_M. */
   lowTrust: boolean;
   /** 0-100 racing-line consistency: how repeatable the driven line is across
    *  the pool. 100 = laps trace the same line; falls linearly with the mean
    *  lateral spread, reaching 0 at LINE_SPREAD_FULL_SCALE_M. */
   consistencyScore: number;
-  /** Mean trimmed lateral spread across the lap (metres) — the raw figure the
-   *  score is derived from. */
+  /** Mean lateral spread across the lap (metres), from which the score is derived. */
   overallSpreadM: number;
   /** Number of laps that fed the trace (after resampling). */
   lapCount: number;
-  /** Per-lap RAW per-frame racing line (full resolution, variable length — for
-   *  the zoom window), one per lap that survived resampling. World-space metres.
-   *  `brake`/`throttle` are 0..1 per frame, used to color the zoom by input state.
-   *  `frac` is each frame's normalized distance fraction (0..1 by DistanceTraveled)
-   *  so the zoom can locate a distance-fraction cursor without assuming uniform
-   *  frame spacing. */
+  /** Internal zoom paths; stripped from API responses. */
   lapLines: { lapId: number; x: number[]; z: number[]; brake: number[]; throttle: number[]; frac: number[] }[];
 }
 
@@ -70,9 +64,7 @@ interface ResampledLap {
 function medianSpan(laps: ResampledLap[]): number {
   const spans = laps.map((lap) => lap.span).sort((a, b) => a - b);
   const middle = Math.floor(spans.length / 2);
-  return spans.length % 2 === 0
-    ? (spans[middle - 1] + spans[middle]) / 2
-    : spans[middle];
+  return spans.length % 2 === 0 ? (spans[middle - 1] + spans[middle]) / 2 : spans[middle];
 }
 
 function normChannel(v: number): number {
@@ -139,7 +131,6 @@ function resampleLap(packets: TelemetryPacket[], lapId: number): ResampledLap | 
   return { lapId, x: rx, z: rz, brake: rBrake, throttle: rThrottle, span };
 }
 
-
 function round3(v: number): number {
   return Math.round(v * 1000) / 1000;
 }
@@ -147,15 +138,15 @@ function round3(v: number): number {
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
-
-/** Shortest distance from point P to segment AB. */
-function pointSegmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+/** Distance from point P to segment AB, optionally signed by travel direction. */
+function pointSegmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number, signed: boolean): number {
   const dx = bx - ax;
   const dz = bz - az;
   const l2 = dx * dx + dz * dz;
   let t = l2 > 0 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0;
   t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+  const distance = Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+  return signed && dx * (pz - az) - dz * (px - ax) < 0 ? -distance : distance;
 }
 
 /** Half-window (in bins) searched for each lap's nearest point to a mean-line
@@ -176,9 +167,10 @@ const NEAREST_WINDOW = RESAMPLE_BINS / 10;
  * polyline instead cancels the longitudinal component entirely, leaving the
  * true lateral (racing-line) deviation — which is what this metric is about.
  *
- * Returns `distances[bin]` = one unsigned metre value per lap.
+ * Signed offsets preserve opposite sides of the mean line when measuring bundle
+ * width. Unsigned distances remain available for mean-deviation consumers.
  */
-function lateralDistancesPerBin(resampled: ResampledLap[]): number[][] {
+function lateralDistancesPerBin(resampled: ResampledLap[], signed = false): number[][] {
   const meanX = new Array<number>(RESAMPLE_BINS);
   const meanZ = new Array<number>(RESAMPLE_BINS);
   for (let i = 0; i < RESAMPLE_BINS; i++) {
@@ -196,8 +188,8 @@ function lateralDistancesPerBin(resampled: ResampledLap[]): number[][] {
       resampled.map((r) => {
         let best = Number.POSITIVE_INFINITY;
         for (let k = lo; k < hi; k++) {
-          const d = pointSegmentDistance(px, pz, r.x[k], r.z[k], r.x[k + 1], r.z[k + 1]);
-          if (d < best) best = d;
+          const d = pointSegmentDistance(px, pz, r.x[k], r.z[k], r.x[k + 1], r.z[k + 1], signed);
+          if (Math.abs(d) < Math.abs(best)) best = d;
         }
         return best;
       }),
@@ -217,29 +209,25 @@ function percentile(sortedAsc: number[], p: number): number {
   return sortedAsc[lo] + (sortedAsc[hi] - sortedAsc[lo]) * (idx - lo);
 }
 
-const MIN_LINE_SPREAD_LAPS = 3;
+const MIN_LINE_SPREAD_LAPS = 2;
 
 /**
- * Full per-bin racing-line spread trace, trimmed to the 10th-90th percentile
- * range of each bin's per-lap lateral deviations from the mean line — this
- * suppresses a single blunder/outlier lap from dominating the metre figure
- * the way a plain mean or min/max would. Returns null when fewer than 3
- * valid resampled laps are available (need enough laps for a meaningful
- * percentile trim).
+ * Full per-bin racing-line spread trace over every valid resampled lap.
+ * One lap produces zero spread; additional laps expose lap-to-lap variation.
  */
 export function computeLineSpreadTrace(laps: TelemetryPacket[][], lapIds: number[], corners: Corner[]): LineSpreadTrace | null {
   const resampled = laps.map((packets, i) => resampleLap(packets, lapIds[i])).filter((r): r is ResampledLap => r !== null);
   if (resampled.length < MIN_LINE_SPREAD_LAPS) return null;
 
-  const offsets = lateralDistancesPerBin(resampled);
+  const offsets = lateralDistancesPerBin(resampled, true);
   const fracs: number[] = [];
   const spreadM: number[] = [];
   for (let i = 0; i < RESAMPLE_BINS; i++) {
     fracs.push(i / (RESAMPLE_BINS - 1));
-    // Trimmed p90-p10 range of the per-lap lateral distances = the width of the
-    // racing-line bundle at this point, with one blunder lap suppressed.
+    // Preserve the signed bundle width; unsigned distances cancel symmetric
+    // lines. Two laps have no outliers to trim, so retain their full separation.
     const dev = offsets[i].slice().sort((a, b) => a - b);
-    spreadM.push(percentile(dev, 0.9) - percentile(dev, 0.1));
+    spreadM.push(dev.length === 2 ? dev[1] - dev[0] : percentile(dev, 0.9) - percentile(dev, 0.1));
   }
 
   // Median lap length keeps corner fractions aligned to resampled bins.
@@ -266,33 +254,26 @@ export function computeLineSpreadTrace(laps: TelemetryPacket[][], lapIds: number
   const lowTrust = overallSpreadM > LINE_SPREAD_THRESHOLD_M || perCorner.some((c) => c.lowTrust);
   const consistencyScore = Math.max(0, Math.min(100, Math.round(100 - (overallSpreadM / LINE_SPREAD_FULL_SCALE_M) * 100)));
 
-  // lapLines are drawn in a small zoomed window, so they use the RAW per-frame
-  // path (not the 200-bin metric resample, which is ~15-25m/point — far too
-  // coarse for a ±30m zoom). Only laps that survived resampling are included,
-  // in the same order.
   const round2 = (v: number) => Math.round(v * 100) / 100;
   const round4 = (v: number) => Math.round(v * 10000) / 10000;
   const survivingIds = new Set(resampled.map((r) => r.lapId));
   const lapLines: LineSpreadTrace["lapLines"] = [];
   for (let i = 0; i < laps.length; i++) {
     if (!survivingIds.has(lapIds[i])) continue;
-    const packets = laps[i];
+    const packets = laps[i]!;
     const { x, z } = lapPath(packets);
-    // Per-frame normalized distance fraction (matches the resample's DistanceTraveled
-    // basis) so the zoom locates a distance-fraction cursor at the right physical point.
-    const base = packets[0].DistanceTraveled;
-    const span = packets[packets.length - 1].DistanceTraveled - base;
-    const frac = span > 0 ? packets.map((p) => round4(clamp01((p.DistanceTraveled - base) / span))) : packets.map((_, k) => round4(k / Math.max(1, packets.length - 1)));
+    const base = packets[0]!.DistanceTraveled;
+    const span = packets.at(-1)!.DistanceTraveled - base;
+    const frac = span > 0 ? packets.map((packet) => round4(clamp01((packet.DistanceTraveled - base) / span))) : packets.map((_, index) => round4(index / Math.max(1, packets.length - 1)));
     lapLines.push({
-      lapId: lapIds[i],
+      lapId: lapIds[i]!,
       x: x.map(round2),
       z: z.map(round2),
-      brake: packets.map((p) => round2(normChannel(p.Brake))),
-      throttle: packets.map((p) => round2(normChannel(p.Accel))),
+      brake: packets.map((packet) => round2(normChannel(packet.Brake))),
+      throttle: packets.map((packet) => round2(normChannel(packet.Accel))),
       frac,
     });
   }
-
   return {
     fracs,
     spreadM: spreadM.map(round3),

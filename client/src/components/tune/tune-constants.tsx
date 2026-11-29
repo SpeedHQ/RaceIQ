@@ -1,5 +1,5 @@
 import type React from "react";
-import type { TuneCategory } from "../../../../shared/racing/tuning/types";
+import type { TuneCategory } from "@raceiq/shared/racing/tuning/types";
 
 export const CONDITION_COLORS: Record<string, string> = {
   Dry: "bg-(--tune-condition-dry)/20 text-(--tune-condition-dry)",
@@ -36,13 +36,6 @@ export const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   ),
 };
 
-export const CATEGORY_LABELS: Record<string, string> = {
-  circuit: "Circuit",
-  wet: "Wet",
-  "low-drag": "Low Drag",
-  stable: "Stable",
-  "track-specific": "Track Specific",
-};
 
 export const CATEGORY_COLORS: Record<string, string> = {
   circuit: "bg-(--tune-category-circuit)/20 text-(--tune-category-circuit)",

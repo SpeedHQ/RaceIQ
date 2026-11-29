@@ -1,4 +1,4 @@
-import { DELTA_COLOR_VARS } from "@/lib/colors";
+import { DELTA_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import type { ChartRange } from "@/lib/chart-range";
 import { TelemetryChart } from "./TelemetryChart";
 interface Props {
@@ -12,7 +12,6 @@ interface Props {
   visibleRange?: ChartRange | null;
   onZoomOut?: () => void;
 }
-
 
 export function TimeDelta({ distances, timeDelta, syncKey, height = 160, title, onCursorMove, onRangeSelect, visibleRange, onZoomOut }: Props) {
   // Split positive (losing) and negative (gaining) values for theme-owned fills.

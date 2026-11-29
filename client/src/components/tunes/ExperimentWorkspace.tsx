@@ -1,7 +1,7 @@
-import { getGame } from "@shared/games/registry";
-import { EXPERIMENT_FOCUS_AGENT_LABELS } from "@shared/racing/experiments/focus";
-import { isPitCycleLap } from "@shared/racing/laps/pit-cycle";
-import type { LapMeta } from "@shared/racing/sessions/types";
+import { isPaceLap } from "@raceiq/shared/racing/lap-classification"
+import { m } from "@/paraglide/messages";
+import { getGame } from "@raceiq/shared/games/registry"
+import { isPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle"
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { useExperiment, useExperimentLapMetrics, useExperimentVersions, useAddBa
 import { useLaps } from "@/hooks/laps";
 import { formatLapTime } from "@/lib/format";
 import { client } from "@/lib/rpc";
+import { groupExperimentLaps, mergeExperimentLaps } from "@/lib/experiment-laps";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { AddBaseModal } from "./AddBaseModal";
 import { BackButton } from "./BackButton";
@@ -22,6 +23,7 @@ import { HistoryPanel } from "./HistoryPanel";
 import { ImportLapsModal } from "./ImportLapsModal";
 import { LiveTestDashboard } from "./LiveTestDashboard";
 import { TuneSetupChat } from "./TuneSetupChat";
+import { ExperimentGuideModal } from "./ExperimentGuideModal";
 
 /**
  * ExperimentWorkspace — the live-first workspace that opens *inside* a tuning
@@ -39,7 +41,7 @@ import { TuneSetupChat } from "./TuneSetupChat";
  * symptoms itself via tools and calls apply_changes when the driver confirms,
  * so this component no longer drives a separate generate-from-chat mutation.
  */
-export function ExperimentWorkspace({ gameId, experimentId }: { gameId: ExperimentGameId; experimentId: number }) {
+export function ExperimentWorkspace({ gameId, experimentId, manageActivation = true }: { gameId: ExperimentGameId; experimentId: number; manageActivation?: boolean }) {
   const navigate = useNavigate();
   const [showAddBase, setShowAddBase] = useState(false);
   const [showImportLaps, setShowImportLaps] = useState(false);
@@ -70,6 +72,7 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
       const res = await api.experiments[":id"].activate.$post({ param: { id: String(experimentId) } });
       return res.json() as Promise<{ active: number | null }>;
     },
+    enabled: manageActivation,
     refetchInterval: 5000,
     refetchIntervalInBackground: true,
     staleTime: 0,
@@ -80,10 +83,11 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
   // an effect. The call is id-guarded server-side so a stale unmount can't
   // clobber a session the driver has since switched to.
   useEffect(() => {
+    if (!manageActivation) return;
     return () => {
       (client.api as any).experiments[":id"].deactivate.$post({ param: { id: String(experimentId) } }).catch(() => {});
     };
-  }, [experimentId]);
+  }, [experimentId, manageActivation]);
   // A setup-backed session must always expose its selected file as v1. Older
   // sessions and interrupted creates can leave the session row ahead of its
   // version row; repair that invariant before rendering an empty graph.
@@ -99,34 +103,11 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
   }, [addBase, loadingVersions, session, tests.length]);
 
   // Header car/track labels: setup-file-seeded sessions carry names directly;
-  // ordinal-seeded ones resolve names from the ordinals.
-  const { data: names } = useResolveNames(session?.trackOrdinal != null ? [session.trackOrdinal] : [], session?.carOrdinal != null ? [session.carOrdinal] : []);
+  // IDs resolve names for older rows without labels.
+  const { data: names } = useResolveNames(session?.trackId != null ? [session.trackId] : [], session?.carId != null ? [session.carId] : []);
 
-  // The session's lap pool: persisted laps explicitly linked to this tuning
-  // session (experimentId stamped server-side, spanning any number of race
-  // sessions) merged with the live stint. Live laps belong to this session by
-  // definition — the workspace activated it on mount, so the server is stamping
-  // them — and are included even before the persisted query refetches. Laps
-  // recorded before this feature have experimentId = null and won't appear.
-  const sessionLapPool = useMemo<LapMeta[]>(() => {
-    const byId = new Map<number, LapMeta>();
-    for (const l of allLaps) {
-      if (l.experimentId === experimentId) byId.set(l.id, l);
-    }
-    for (const l of liveSessionLaps) {
-      // Live lap objects from the telemetry pipeline never carry the exclusion
-      // fields (server/telemetry/live-pipeline.ts builds them without them), so keep the
-      // persisted lap's flag AND its source when both exist — otherwise the
-      // exclude toggle looks dead for laps of the current stint.
-      // The source must survive: selectEvaluationLaps only reads a lap as
-      // manually excluded when experimentExcludedSource === "manual", so dropping
-      // it leaves the lap ranked in the fastest-N (stale "Eval" badge, no
-      // replacement lap promoted).
-      const persisted = byId.get(l.id);
-      byId.set(l.id, persisted ? { ...l, experimentExcluded: persisted.experimentExcluded, experimentExcludedSource: persisted.experimentExcludedSource } : l);
-    }
-    return [...byId.values()];
-  }, [allLaps, liveSessionLaps, experimentId]);
+  // Persisted membership is authoritative when live metadata overlaps it.
+  const sessionLapPool = useMemo(() => mergeExperimentLaps(allLaps, liveSessionLaps, experimentId), [allLaps, liveSessionLaps, experimentId]);
 
   // Server-derived per-lap metrics (fuel/lap + worst-tyre wear),
   // keyed by lap id for the table + the session Fuel/lap card.
@@ -136,37 +117,12 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
     return m;
   }, [lapMetrics]);
 
-  // Group the pool by tuning test using the createdAt window (plan §2):
-  // a lap belongs to the newest test created at/before it; live laps land on the
-  // latest (active) test.
+  // Test membership follows the server stamp, not creation time or current HEAD.
   // Outlaps/inlaps/pit laps carry no tuning signal — excluded outright from
   // grouping, counts, and aggregates below.
-  const experimentLapPool = useMemo(() => sessionLapPool.filter((l) => !isPitCycleLap(l)), [sessionLapPool]);
+  const experimentLapPool = useMemo(() => sessionLapPool.filter((l) => isPaceLap(l.classification) && !isPitCycleLap(l)), [sessionLapPool]);
 
-  const lapsByTest = useMemo(() => {
-    const sorted = [...tests].sort((a, b) => a.version - b.version);
-    const testForLap = (lap: LapMeta): number | null => {
-      let match: number | null = sorted[0]?.id ?? null;
-      const lapMs = new Date(lap.createdAt).getTime();
-      for (const t of sorted) {
-        if (new Date(t.createdAt).getTime() <= lapMs) match = t.id;
-        else break;
-      }
-      return match;
-    };
-    const map = new Map<number, LapMeta[]>();
-    for (const l of experimentLapPool) {
-      const tid = testForLap(l);
-      if (tid == null) continue;
-      const arr = map.get(tid);
-      if (arr) arr.push(l);
-      else map.set(tid, [l]);
-    }
-    // Laps imported from several driving sessions restart lapNumber at 1, so
-    // order by source session id first, then lap number within that session.
-    for (const arr of map.values()) arr.sort((a, b) => a.sessionId - b.sessionId || a.lapNumber - b.lapNumber);
-    return map;
-  }, [experimentLapPool, tests]);
+  const lapsByTest = useMemo(() => groupExperimentLaps(experimentLapPool, tests), [experimentLapPool, tests]);
 
   // Session-wide stat rollups (hide a card when its value is unavailable).
   const validLaps = useMemo(() => experimentLapPool.filter((l) => l.isValid && l.lapTime > 0), [experimentLapPool]);
@@ -191,7 +147,7 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
   }, [tests, lapsByTest]);
 
   // Live stint summary (right panel) straight from the telemetry store.
-  const liveValid = useMemo(() => liveSessionLaps.filter((l) => l.isValid && l.lapTime > 0), [liveSessionLaps]);
+  const liveValid = useMemo(() => liveSessionLaps.filter((l) => l.isValid && isPaceLap(l.classification) && l.lapTime > 0), [liveSessionLaps]);
   const liveBest = liveValid.length ? Math.min(...liveValid.map((l) => l.lapTime)) : null;
   const liveAvg = liveValid.length ? liveValid.reduce((s, l) => s + l.lapTime, 0) / liveValid.length : null;
   // Both ACC and AC-Evo populate acc.fuelPerLap; live-only (per-lap fuel for
@@ -203,6 +159,7 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
   const lapTarget = session?.lapTarget ?? 3;
 
   const [testPhase, setTestPhase] = useState<"idle" | "live">("idle");
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const routePrefix = getGame(gameId).routePrefix;
   const clearSession = () =>
@@ -214,15 +171,15 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
       <div className="flex-1 p-3">
         <BackButton onClick={clearSession} className="mb-3" />
         <div role={sessionError ? "alert" : undefined} className={`text-sm mt-3 ${sessionError ? "text-status-danger" : "text-app-text-dim"}`}>
-          {loadingSession ? "Loading experiment…" : sessionError ? "Could not load experiment. Try again." : "Experiment not found."}
+          {loadingSession ? m.tunes_loading_experiment() : sessionError ? m.tunes_load_experiment_error() : m.tunes_experiment_not_found()}
         </div>
       </div>
     );
   }
 
-  const rawCarLabel = session.carName ?? (session.carOrdinal != null ? names?.carNames[String(session.carOrdinal)] : undefined) ?? null;
+  const rawCarLabel = session.carName ?? (session.carId != null ? names?.carNames[session.carId] : undefined) ?? null;
   const carLabel = gameId === "acc" ? accCarName(rawCarLabel) : rawCarLabel;
-  const rawTrackLabel = session.trackName ?? (session.trackOrdinal != null ? names?.trackNames[String(session.trackOrdinal)] : undefined) ?? null;
+  const rawTrackLabel = session.trackName ?? (session.trackId != null ? names?.trackNames[session.trackId] : undefined) ?? null;
   // Session trackName can be a raw folder slug (e.g. "brands_hatch") — turn
   // slug-looking values into a friendly title-cased label.
   const trackLabel = rawTrackLabel && /^[a-z0-9_-]+$/.test(rawTrackLabel) ? rawTrackLabel.replace(/[_-]+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase()) : rawTrackLabel;
@@ -231,17 +188,20 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
   return (
     <div className="h-full flex flex-col overflow-hidden p-3 gap-3">
       {/* Header */}
-      <div className="shrink-0">
-        <BackButton onClick={clearSession} className="mb-2" />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-app-title font-semibold text-app-text">
-            <span className="text-app-text-muted font-mono mr-2">#{session.seq}</span>
-            {session.name}
-          </h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-app-title font-semibold text-app-text">
+          <span className="text-app-text-muted font-mono mr-2">#{session.seq}</span>
+          {session.name}
+        </h1>
+        <div className="flex items-center gap-2">
+          <Button variant="app-outline" size="app-sm" onClick={() => setGuideOpen(true)}>
+            Guide
+          </Button>
           <FocusSwitcher experimentId={session.id} focus={session.focus} />
         </div>
-        {subtitle && <div className="mt-0.5 text-app-subtext text-app-text-muted">{subtitle}</div>}
       </div>
+      {subtitle && <div className="mt-0.5 text-app-subtext text-app-text-muted">{subtitle}</div>}
+      {guideOpen && <ExperimentGuideModal onClose={() => setGuideOpen(false)} />}
 
       {/* Main row fills the remaining height. Left column scrolls; the right
           panel (Recommend + chat) is permanent and full-height. */}
@@ -258,32 +218,32 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
                 {/* Session overview — always rendered as placeholders ("—") so
                     the row layout doesn't jump once laps start landing. */}
                 <div className="grid grid-cols-2 @3xl/workspace:grid-cols-3 @5xl/workspace:grid-cols-6 gap-2 p-2 border-b border-app-border">
-                  <StatCard label="Laps" value={String(lapCount)} />
-                  <StatCard label="Best lap" value={bestLap != null ? formatLapTime(bestLap) : "—"} />
-                  <StatCard label="Best setup" value={bestTest ? `${bestTest.test.label} · ${formatLapTime(bestTest.lapTime)}` : "—"} />
-                  <StatCard label="Avg (valid) lap" value={avgLap != null ? formatLapTime(avgLap) : "—"} />
-                  <StatCard label="Drive time" value={driveTime > 0 ? formatDuration(driveTime) : "—"} />
-                  <StatCard label="Fuel/lap" value={avgFuel != null ? `${avgFuel.toFixed(2)} L` : "—"} />
+                  <StatCard label={m.tunes_laps_heading()} value={String(lapCount)} />
+                  <StatCard label={m.tunes_best_lap()} value={bestLap != null ? formatLapTime(bestLap) : "—"} />
+                  <StatCard label={m.tunes_best_setup()} value={bestTest ? `${bestTest.test.label} · ${formatLapTime(bestTest.lapTime)}` : "—"} />
+                  <StatCard label={m.tunes_average_valid_lap()} value={avgLap != null ? formatLapTime(avgLap) : "—"} />
+                  <StatCard label={m.tunes_drive_time()} value={driveTime > 0 ? formatDuration(driveTime) : "—"} />
+                  <StatCard label={m.tunes_fuel_per_lap()} value={avgFuel != null ? `${avgFuel.toFixed(2)} L` : "—"} />
                   {/* Tyre deg card omitted — ACC/AC-Evo expose no genuine tyre-wear channel. */}
                   {versionsError && (
                     <div role="alert" className="mx-2 mt-2 rounded border border-status-danger/40 bg-status-danger/10 px-2 py-1 text-app-compact text-status-danger">
-                      Could not load version history.
+                      {m.tunes_load_version_history_error()}
                     </div>
                   )}
                 </div>
                 <div className="flex items-center justify-between px-2 pt-2 flex-wrap gap-1">
-                  <span className="text-app-caption uppercase tracking-wider text-app-text-muted">Version tree</span>
+                  <span className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.tunes_version_tree()}</span>
                   <div className="flex items-center gap-2">
                     <Button variant="app-outline" size="app-sm" onClick={() => setShowImportLaps(true)}>
-                      Add laps from history
+                      {m.tunes_add_laps_from_history()}
                     </Button>
                     {gameId !== "f1-2025" && (
                       <Button variant="app-outline" size="app-sm" onClick={() => setShowAddBase(true)}>
-                        + Add base
+                        {m.tunes_add_base_title()}
                       </Button>
                     )}
                     <Button variant="app-outline" size="app-sm" onClick={() => setShowHistory(true)}>
-                      History
+                      {m.tunes_history()}
                     </Button>
                   </div>
                 </div>
@@ -316,19 +276,19 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
                     follow-up) since it's specifically about the live test run. */}
                 <div className="shrink-0 flex items-center justify-between gap-3 flex-wrap px-3 py-2 border-b border-app-border">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-app-caption uppercase tracking-wider text-app-text-muted">Current stint</span>
+                    <span className="text-app-caption uppercase tracking-wider text-app-text-muted">{m.tunes_current_stint()}</span>
                     <span className={`text-xs ${lapsDone < lapTarget ? "text-status-warning" : "text-app-text-dim"}`}>
                       {lapsDone === 0
-                        ? `No live laps yet — run ${lapTarget} clean laps this run for a reliable recommendation.`
+                        ? m.tunes_no_live_laps({ count: lapTarget })
                         : lapsDone < lapTarget
-                          ? `${lapsDone} / ${lapTarget} laps this run`
-                          : `${lapsDone} laps`}
+                          ? m.tunes_laps_this_run_progress({ done: lapsDone, target: lapTarget })
+                          : m.tunes_laps_this_run({ count: lapsDone })}
                     </span>
                   </div>
                   <div className="flex items-center gap-4">
-                    <InlineStat label="Best" value={liveBest != null ? formatLapTime(liveBest) : "—"} />
-                    <InlineStat label="Avg" value={liveAvg != null ? formatLapTime(liveAvg) : "—"} />
-                    <InlineStat label="Fuel/lap" value={liveFuelPerLap != null ? `${liveFuelPerLap.toFixed(2)} L` : "—"} />
+                    <InlineStat label={m.tunes_best()} value={liveBest != null ? formatLapTime(liveBest) : "—"} />
+                    <InlineStat label={m.tunes_average()} value={liveAvg != null ? formatLapTime(liveAvg) : "—"} />
+                    <InlineStat label={m.tunes_fuel_per_lap()} value={liveFuelPerLap != null ? `${liveFuelPerLap.toFixed(2)} L` : "—"} />
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
@@ -344,15 +304,15 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
                         } as any);
                       }}
                     >
-                      Review laps
+                      {m.tunes_review_laps()}
                     </Button>
                     <Button variant="app-outline" size="app-sm" onClick={() => setTestPhase("idle")}>
-                      Close
+                      {m.common_close()}
                     </Button>
                   </div>
                 </div>
                 <div className="flex-1 min-h-0 p-2">
-                  <LiveTestDashboard gameId={gameId} trackOrdinal={session.trackOrdinal ?? null} />
+                  <LiveTestDashboard gameId={gameId} trackId={session.trackId ?? null} />
                 </div>
               </div>
             )}
@@ -366,9 +326,9 @@ export function ExperimentWorkspace({ gameId, experimentId }: { gameId: Experime
         {testPhase === "idle" && (
           <div className="min-h-0 flex flex-col border border-app-border rounded-lg overflow-hidden">
             <div className="shrink-0 border-b border-app-border px-2 py-1.5">
-              <PanelSectionHeader title={EXPERIMENT_FOCUS_AGENT_LABELS[session.focus]}>
+              <PanelSectionHeader title={session.focus === "driver" ? m.experiment_focus_driver_agent_label() : m.experiment_focus_car_agent_label()}>
                 <Button variant="app-primary" size="app-sm" onClick={() => setTestPhase("live")}>
-                  Dashboard
+                  {m.nav_dashboard()}
                 </Button>
               </PanelSectionHeader>
             </div>

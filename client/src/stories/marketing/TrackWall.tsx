@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { TRACK_CARD_SHELL_CLASS, TrackCardVisual } from "../../components/track/TrackCard";
-import type { TrackInfo } from "../../components/track/types";
+import { TRACK_CARD_SHELL_CLASS, TrackCardVisual } from "@raceiq/tracks-catalogue/ui"
+import type { TrackInfo } from "@raceiq/tracks-catalogue/contracts"
 import fixture from "./track-wall.generated.json" with { type: "json" };
+import { TracksCatalogueHostProvider } from "../../features/tracks-catalogue-host";
 
 type WallTrack = (typeof fixture.tracks)[number];
 
@@ -11,7 +12,7 @@ const wallTracks = fixture.tracks
 
 function trackInfo(track: WallTrack): TrackInfo {
   return {
-    ordinal: track.ordinal,
+    id: track.trackId,
     name: track.name,
     location: track.location,
     country: track.country,
@@ -28,16 +29,26 @@ function trackInfo(track: WallTrack): TrackInfo {
 
 function mapFor(track: WallTrack): ReactNode {
   if (!track.mapSrc) return undefined;
-  return <img src={track.mapSrc} alt={`${track.name} ${track.variant} map`} className="w-full h-full object-contain p-3" loading="lazy" decoding="async" onError={(event) => {
-    const fallback = document.createElement("div");
-    fallback.className = "flex items-center justify-center h-full text-app-subtext text-app-text-dim";
-    fallback.textContent = "No outline available";
-    event.currentTarget.replaceWith(fallback);
-  }} />;
+  return (
+    <img
+      src={track.mapSrc}
+      alt={`${track.name} ${track.variant} map`}
+      className="w-full h-full object-contain p-3"
+      loading="lazy"
+      decoding="async"
+      onError={(event) => {
+        const fallback = document.createElement("div");
+        fallback.className = "flex items-center justify-center h-full text-app-subtext text-app-text-dim";
+        fallback.textContent = "No outline available";
+        event.currentTarget.replaceWith(fallback);
+      }}
+    />
+  );
 }
 
 export function TrackWall() {
   return (
+    <TracksCatalogueHostProvider>
     <main
       data-marketing-track-wall
       data-track-count={wallTracks.length}
@@ -53,16 +64,12 @@ export function TrackWall() {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2 p-3 pt-12">
           {wallTracks.map((track) => (
             <article key={track.key} data-track-key={track.key} data-game-id={track.gameId} className={TRACK_CARD_SHELL_CLASS}>
-              <TrackCardVisual
-                track={trackInfo(track)}
-                map={mapFor(track)}
-                setupCount={track.setupCount}
-                guideCount={track.lapCount}
-              />
+              <TrackCardVisual track={trackInfo(track)} map={mapFor(track)} setupCount={track.setupCount} guideCount={track.lapCount} />
             </article>
           ))}
         </div>
       </div>
     </main>
+    </TracksCatalogueHostProvider>
   );
 }

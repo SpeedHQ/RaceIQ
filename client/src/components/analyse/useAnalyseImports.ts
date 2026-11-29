@@ -1,7 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../../hooks/query-keys";
+import { invalidateDashboardQueries } from "../../hooks/dashboard";
 import { useCallback, useState } from "react";
-import type { SessionOwnership } from "../../../../shared/racing/sessions/types";
-import { client } from "../../lib/rpc";
+import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import { authenticatedFetch, client } from "../../lib/rpc";
 import type { IbtImportPreview } from "./IbtImportPreviewModal";
 
 export interface ImportedLap {
@@ -10,8 +12,8 @@ export interface ImportedLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
-  carOrdinal: number;
-  trackOrdinal: number;
+  carId: string;
+  trackId: string;
 }
 export interface AnalyseImportResult {
   fileName: string;
@@ -27,26 +29,23 @@ export interface IbtPreviewState {
 
 export function useAnalyseImports(args: {
   queryClient: QueryClient;
-  gameId: string;
-  setSelectedTrack: (value: number) => void;
-  setSelectedCar: (value: number) => void;
-  setSelectedLapId: (value: number) => void;
 }) {
-  const { queryClient, gameId, setSelectedTrack, setSelectedCar, setSelectedLapId } = args;
+  const { queryClient } = args;
   const [exportingBin, setExportingBin] = useState(false);
   const [importingBin, setImportingBin] = useState(false);
   const [ownership, setOwnership] = useState<SessionOwnership>("mine");
   const [importResult, setImportResult] = useState<AnalyseImportResult | null>(null);
   const [ibtPreview, setIbtPreview] = useState<IbtPreviewState | null>(null);
-  const selectLastLap = useCallback(
-    (laps: ImportedLap[], importedGameId: string | undefined) => {
-      if (importedGameId !== gameId || laps.length === 0) return;
-      const last = laps[laps.length - 1];
-      setSelectedTrack(last.trackOrdinal);
-      setSelectedCar(last.carOrdinal);
-      setSelectedLapId(last.lapId);
+  const finalizeImport = useCallback(
+    (result: AnalyseImportResult) => {
+      void queryClient.invalidateQueries({ queryKey: ["laps"] });
+      void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      void queryClient.invalidateQueries({ queryKey: ["tracks"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
+      invalidateDashboardQueries();
+      setImportResult(result);
     },
-    [gameId, setSelectedTrack, setSelectedCar, setSelectedLapId],
+    [queryClient],
   );
   const handleExportBin = useCallback(async (selectedLapId: number | null) => {
     if (selectedLapId == null) return;
@@ -81,7 +80,7 @@ export function useAnalyseImports(args: {
       setImportingBin(true);
       try {
         if (file.name.toLowerCase().endsWith(".ibt")) {
-          const res = await fetch("/api/laps/import-ibt/preview", {
+          const res = await authenticatedFetch("/api/laps/import-ibt/preview", {
             method: "POST",
             headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name), "X-File-Size": String(file.size) },
             body: file,
@@ -97,25 +96,21 @@ export function useAnalyseImports(args: {
         const body = new FormData();
         body.append("file", file);
         body.append("ownership", ownership);
-        const res = await fetch("/api/laps/import", { method: "POST", body });
+        const res = await authenticatedFetch("/api/laps/import", { method: "POST", body });
         const data = (await res.json().catch(() => null)) as { error?: string; packetCount?: number; laps?: ImportedLap[]; gameId?: string; routePrefix?: string } | null;
         if (!res.ok) {
           window.alert(data?.error ?? `Import failed (${res.status})`);
           return;
         }
-        void queryClient.invalidateQueries({ queryKey: ["laps"] });
-        void queryClient.invalidateQueries({ queryKey: ["sessions"] });
-        void queryClient.invalidateQueries({ queryKey: ["tracks"] });
         const laps = data?.laps ?? [];
-        setImportResult({ fileName: file.name, packetCount: data?.packetCount ?? 0, laps, gameId: data?.gameId ?? "", routePrefix: data?.routePrefix ?? "" });
-        selectLastLap(laps, data?.gameId);
+        finalizeImport({ fileName: file.name, packetCount: data?.packetCount ?? 0, laps, gameId: data?.gameId ?? "", routePrefix: data?.routePrefix ?? "" });
       } catch (e) {
         window.alert(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         setImportingBin(false);
       }
     },
-    [queryClient, ownership, selectLastLap],
+    [ownership, finalizeImport],
   );
   const handleCancelIbt = useCallback(() => {
     const token = ibtPreview?.token;
@@ -135,18 +130,14 @@ export function useAnalyseImports(args: {
         return;
       }
       setIbtPreview(null);
-      void queryClient.invalidateQueries({ queryKey: ["laps"] });
-      void queryClient.invalidateQueries({ queryKey: ["sessions"] });
-      void queryClient.invalidateQueries({ queryKey: ["tracks"] });
       const laps = data?.laps ?? [];
-      setImportResult({ fileName: staged.preview.fileName, packetCount: data?.packetCount ?? 0, laps, gameId: data?.gameId ?? "", routePrefix: data?.routePrefix ?? "" });
-      selectLastLap(laps, data?.gameId);
+      finalizeImport({ fileName: staged.preview.fileName, packetCount: data?.packetCount ?? 0, laps, gameId: data?.gameId ?? "", routePrefix: data?.routePrefix ?? "" });
     } catch (e) {
       setIbtPreview(null);
       window.alert(`IBT import failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setImportingBin(false);
     }
-  }, [ibtPreview, ownership, queryClient, selectLastLap]);
+  }, [ibtPreview, ownership, finalizeImport]);
   return { exportingBin, importingBin, ownership, setOwnership, importResult, ibtPreview, handleExportBin, handleImportBin, handleCancelIbt, handleCommitIbt, setImportResult };
 }

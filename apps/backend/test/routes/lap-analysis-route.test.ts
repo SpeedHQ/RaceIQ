@@ -1,0 +1,212 @@
+import { describe, expect, test } from "bun:test";
+
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { decodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
+import type { EncodedAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
+
+import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
+import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
+import { lapRoutes } from "../../src/routes/laps/index";
+import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
+import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+initGameAdapters();
+
+
+describe("GET /api/laps/review", () => {
+  test("returns only top valid metadata laps for a track/car", async () => {
+    const sessionId = await insertSession("10", "20", "acc");
+    await updateSessionRawFile(sessionId, "review-capture.bin", "test");
+    const noCaptureSession = await insertSession("10", "20", "acc");
+    await insertLap(noCaptureSession, 1, 55, true, null, 0, null, null, null, null, null);
+    const lapIds = await Promise.all([61, 59, 62, 58, 60, 57].map((time, index) => insertLap(sessionId, index + 1, time, true, null, 0, null, null, null, null, null)));
+    try {
+      const response = await lapRoutes.request("/api/laps/review?gameId=acc&trackId=20&carId=10");
+      expect(response.status).toBe(200);
+      const body = await response.json() as { id: number; lapTime: number }[];
+      expect(body).toHaveLength(5);
+      expect(body.map((lap) => lap.lapTime)).toEqual([57, 58, 59, 60, 61]);
+      expect(body.map((lap) => lap.id)).toEqual([lapIds[5], lapIds[3], lapIds[1], lapIds[4], lapIds[0]]);
+    } finally {
+      await deleteSession(noCaptureSession);
+      await deleteSession(sessionId);
+    }
+  });
+});
+
+describe("GET /api/laps/compare-line-spread", () => {
+  test("returns null for zero-filled position telemetry across compatible sessions", async () => {
+    const sessionA = await insertSession("10", "20", "acc");
+    const sessionB = await insertSession("10", "20", "acc");
+    const lapA = await insertLap(sessionA, 1, 61, true, null, 0, null, null, null, null, null);
+    const lapB = await insertLap(sessionB, 1, 62, true, null, 0, null, null, null, null, null);
+    const missingPositionTelemetry = () => Array.from({ length: 30 }, (_, index) => packet("acc", {
+      DistanceTraveled: index,
+      CurrentLap: index,
+      TimestampMS: index * 1_000,
+      PositionX: 0,
+      PositionZ: 0,
+    }));
+    cacheSet(lapA, missingPositionTelemetry());
+    cacheSet(lapB, missingPositionTelemetry());
+    try {
+      const response = await lapRoutes.request(`/api/laps/compare-line-spread?gameId=acc&lapIds=${lapA},${lapB}`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toBeNull();
+    } finally {
+      cacheDelete(lapA);
+      cacheDelete(lapB);
+      await deleteSession(sessionA);
+      await deleteSession(sessionB);
+    }
+  });
+
+  test("rejects malformed, missing, and incompatible lap pairs", async () => {
+    expect((await lapRoutes.request("/api/laps/compare-line-spread?gameId=acc&lapIds=1,1")).status).toBe(400);
+    expect((await lapRoutes.request("/api/laps/compare-line-spread?gameId=acc&lapIds=1")).status).toBe(400);
+    expect((await lapRoutes.request("/api/laps/compare-line-spread?gameId=acc&lapIds=999999,999998")).status).toBe(400);
+
+    const sessionA = await insertSession("10", "20", "acc");
+    const sessionB = await insertSession("10", "21", "acc");
+    const lapA = await insertLap(sessionA, 1, 61, true, null, 0, null, null, null, null, null);
+    const lapB = await insertLap(sessionB, 1, 62, true, null, 0, null, null, null, null, null);
+    try {
+      expect((await lapRoutes.request(`/api/laps/compare-line-spread?gameId=acc&lapIds=${lapA},${lapB}`)).status).toBe(400);
+      expect((await lapRoutes.request(`/api/laps/compare-line-spread?gameId=f1-2025&lapIds=${lapA},${lapB}`)).status).toBe(400);
+    } finally {
+      await deleteSession(sessionA);
+      await deleteSession(sessionB);
+    }
+  });
+});
+
+describe("POST /api/laps/aligned-telemetry", () => {
+  test("preserves requested order, wheel wear, sectors, and base cache identity", async () => {
+    const sessionId = await insertSession("10", "20", "acc");
+    const lapA = await insertLap(sessionId, 1, 61, true, null, 0, null, null, null, [20, 21, 20], null);
+    const lapB = await insertLap(sessionId, 2, 60, true, null, 0, null, null, null, [19, 21, 20], null);
+    const telemetry = (offset: number) => [0, 1, 2].map((distance, index) => packet("acc", {
+      DistanceTraveled: distance,
+      CurrentLap: index,
+      TimestampMS: index * 1_000,
+      PositionX: distance,
+      PositionZ: distance,
+      TireWearFL: offset + index / 10,
+      TireWearFR: offset + index / 10 + 0.01,
+      TireWearRL: offset + index / 10 + 0.02,
+      TireWearRR: offset + index / 10 + 0.03,
+    }));
+    cacheSet(lapA, telemetry(0));
+    cacheSet(lapB, telemetry(0.1));
+    const request = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [lapB, lapA], step: 1 }) };
+    try {
+      const response = await lapRoutes.request("/api/laps/aligned-telemetry", request);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("X-RaceIQ-Cache")).toBe("MISS");
+      const set = decodeAlignedLapSet((await response.json()) as EncodedAlignedLapSet);
+      expect(set.laps.map((lap) => lap.lapId)).toEqual([lapB, lapA]);
+      expect(set.laps[0]!.sectorTimes).toEqual([19, 21, 20]);
+      expect(set.laps[0]!.tireWear).not.toBeNull();
+      expect(set.laps[0]!.tireWear!.RR.length).toBe(set.distanceMeters.length);
+
+      const repeated = await lapRoutes.request("/api/laps/aligned-telemetry", request);
+      expect(repeated.status).toBe(200);
+      expect(repeated.headers.get("X-RaceIQ-Cache")).toBe("HIT");
+    } finally {
+      cacheDelete(lapA);
+      cacheDelete(lapB);
+      await deleteSession(sessionId);
+    }
+  });
+});
+
+  test("rejects malformed and missing alignment requests and returns empty spread", async () => {
+    const malformed = await lapRoutes.request("/api/laps/aligned-telemetry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [], step: 1 }),
+    });
+    expect(malformed.status).toBe(400);
+
+    const missing = await lapRoutes.request("/api/laps/aligned-telemetry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [999999], step: 1 }),
+    });
+    expect(missing.status).toBe(404);
+
+  });
+
+describe("POST /api/laps/:id/analyse", () => {
+  test.each(["f1-2025", "fm-2023"] as const)("sends evidence without source rows and reuses the generated %s report", async game => {
+    const session = await insertSession("10", "20", game);
+    const id = await insertLap(session, 1, 61, true, null, 0, null, null, null, null, null);
+    const original = loadSettings();
+    const requests: string[] = [];
+    const report = { verdict: "Recorded 61 seconds [lap]", pace: [], handling: [], corners: [], technique: [], setup: [] };
+    const upstream = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      async fetch(request) {
+        requests.push(await request.text());
+        return Response.json({ id: "fixture", object: "chat.completion", created: 1, model: "fixture", choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(report) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+      },
+    });
+    try {
+      saveSettings({ ...original, aiProvider: "openai-compatible", aiModel: "fixture", localEndpoint: `${upstream.url}v1` });
+      cacheSet(id, [packet(game, { DistanceTraveled: 987654321, CurrentLap: 0, TimestampMS: 1000 })]);
+      const generate = () => lapRoutes.request(`/api/laps/${id}/analyse`, { method: "POST" });
+      const first = await (await generate()).text();
+      expect(first).toContain(report.verdict);
+      expect(requests.some(text => text.includes("detectorStatus"))).toBe(true);
+      for (const request of requests) expect(request).not.toMatch(/987654321|DistanceTraveled|TimestampMS|get_corner_metrics/);
+      const count = requests.length;
+      expect(await (await generate()).text()).toContain(report.verdict);
+      expect(requests).toHaveLength(count);
+    } finally {
+      upstream.stop(true);
+      saveSettings(original);
+      cacheDelete(id);
+      await deleteSession(session);
+    }
+  });
+  test("keeps missing-lap HTTP error before regenerate stream", async () => {
+    const response = await lapRoutes.request(
+      "/api/laps/999999/analyse?regenerate=true",
+      { method: "POST" },
+    );
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Lap not found" });
+  });
+});
+
+describe("DELETE /api/laps/:id/analyse", () => {
+  test("clears only the lap analysis record", async () => {
+    const response = await lapRoutes.request("/api/laps/999999/analyse", {
+      method: "DELETE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+  });
+});
+
+describe("GET /api/laps/:id/analyse/status", () => {
+  test("reports no active run for idle lap", async () => {
+    const response = await lapRoutes.request("/api/laps/999999/analyse/status");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "none" });
+  });
+});
+
+describe("GET /api/laps/:id1/compare/:id2/inputs-analyse/status", () => {
+  test("reports no active run for idle comparison", async () => {
+    const response = await lapRoutes.request(
+      "/api/laps/1/compare/2/inputs-analyse/status",
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "none" });
+  });
+});

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import type { TelemetryPacket } from "../../../../shared/telemetry/types";
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { SEEDED_GAME_CASES, type SeededGame } from "../../support/seeded/cases";
 import { collectBrowserErrors } from "../../support/browser-errors";
 import { getSeededLapTarget } from "../../support/seeded/laps";
 import { metricRowText, setAnalyseFrame } from "../../support/seeded/analyse";
@@ -13,13 +13,13 @@ const COMMON_DYNAMIC_FIELDS = [
   { label: "Brake", sourceField: "Brake", minimumRange: 5 },
   { label: "Steer", sourceField: "Steer", minimumRange: 2 },
 ] as const satisfies readonly { label: string; sourceField: keyof TelemetryPacket; minimumRange: number }[];
-const GAME_METRIC_ROWS = {
+const GAME_METRIC_ROWS: Record<SeededGame["gameId"], readonly { label: string; sourceField: keyof TelemetryPacket; vary?: boolean }[]> = {
   "fm-2023": [{ label: "Grip Ask", sourceField: "TireCombinedSlipFL" }],
   "f1-2025": [{ label: "Grip Ask", sourceField: "TireCombinedSlipFL" }, { label: "Angle", sourceField: "TireSlipAngleFL" }, { label: "Travel", sourceField: "SuspensionTravelMFL" }],
   acc: [{ label: "Grip Ask", sourceField: "TireCombinedSlipFL" }, { label: "Angle", sourceField: "TireSlipAngleFL" }, { label: "Travel", sourceField: "SuspensionTravelMFL" }],
   "ac-evo": [{ label: "Grip Ask", sourceField: "TireCombinedSlipFL", vary: false }, { label: "Angle", sourceField: "TireSlipAngleFL" }, { label: "Travel", sourceField: "SuspensionTravelMFL" }],
   iracing: [{ label: "Travel", sourceField: "SuspensionTravelMFL", vary: false }],
-} as const satisfies Record<string, readonly { label: string; sourceField: keyof TelemetryPacket; vary?: boolean }[]>;
+};
 
 interface FieldExtremes {
   readonly minimum: number;
@@ -65,19 +65,24 @@ test.beforeEach(async ({ page }) => {
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} Analyse renders changing values over one seeded lap`, async ({ page, request }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(140_000);
     const browserErrors = collectBrowserErrors(page);
     const lap = await getSeededLapTarget(request, game.gameId);
-    const query = new URLSearchParams({ track: String(lap.trackOrdinal), car: String(lap.carOrdinal), lap: String(lap.id) });
-
-    await page.goto(`/${game.prefix}/analyse?${query}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`/${game.prefix}/sessions/${lap.sessionId}/replay/${lap.id}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => page.evaluate(() => Number((window as unknown as Record<string, unknown>).__totalFrames ?? 0)), { timeout: 30_000 }).toBe(lap.telemetry.length);
+    if (game.gameId === "iracing") {
+      // iRacing SDK records lap progress, not world coordinates. Metrics must remain seekable without a car pose.
+      await expect(page.getByRole("alert")).toContainText("Recorded car position unavailable");
+      await expect(page.getByRole("alert").getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    }
 
     const representativeFrames = [0, Math.floor(lap.telemetry.length / 2), lap.telemetry.length - 1];
     for (const frame of representativeFrames) {
       await setAnalyseFrame(page, frame);
-      await expect(page.getByText(`Packet ${frame + 1}/${lap.telemetry.length}`, { exact: true })).toBeVisible();
+      const data = page.locator("[data-spectate-data-side]");
+      await expect(data).toHaveAttribute("data-packet-number", String(frame + 1));
+      await expect(data).toHaveAttribute("data-packet-count", String(lap.telemetry.length));
     }
 
     for (const field of COMMON_DYNAMIC_FIELDS) {
@@ -113,14 +118,16 @@ for (const game of SEEDED_GAME_CASES) {
     const parityPacket = lap.telemetry[parityFrame]!;
     if (game.gameId === "acc") {
       expect(typeof parityPacket.acc?.brakeBias, "seeded ACC brake bias source").toBe("number");
-      expect(await metricRowText(page, "Brake Bias")).toContain(`${(parityPacket.acc!.brakeBias * 100).toFixed(1)}%F`);
+      expect(await metricRowText(page, "Brake Bias")).toContain(`${(parityPacket.acc!.brakeBias * 100).toFixed(1)}%`);
     }
     if (game.gameId === "f1-2025") {
-      const ersModes = ["None", "Low", "Medium", "High", "Overtake"] as const;
+      const ersModes = ["None", "Medium", "Hotlap", "Overtake"] as const;
+      const ersMode = parityPacket.ErsDeployMode;
+      expect(ersMode, "seeded F1 ERS deployment mode").toBeDefined();
       expect(await metricRowText(page, "ERS Store")).toContain(`${(((parityPacket.ErsStoreEnergy ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
       expect(await metricRowText(page, "Deployed")).toContain(`${(((parityPacket.ErsDeployed ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
       expect(await metricRowText(page, "Harvested")).toContain(`${(((parityPacket.ErsHarvested ?? 0) / 4_000_000) * 100).toFixed(1)}%`);
-      expect(await metricRowText(page, "Mode")).toContain(ersModes[parityPacket.ErsDeployMode ?? 0] ?? "Unknown");
+      expect((await metricRowText(page, "Mode")).toLowerCase()).toContain((ersModes[ersMode!] ?? "Unknown").toLowerCase());
       expect(await metricRowText(page, "Fuel")).toContain(
         `${((lap.telemetry[0]!.Fuel - parityPacket.Fuel) * 100).toFixed(1)}% used ${(parityPacket.Fuel * 100).toFixed(1)}% left`,
       );

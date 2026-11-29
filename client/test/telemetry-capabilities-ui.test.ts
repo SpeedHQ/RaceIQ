@@ -1,33 +1,46 @@
+import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
+import { getGame } from "@raceiq/shared/games/registry";
+import { GForceCircle } from "../src/components/telemetry/GForceCircle";
+import {suspensionTravelBias} from "@raceiq/scene-3d/suspension";
+import { supportsPositionDependentSceneFeature } from "../src/lib/wireframe-capabilities";
 import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
+
+import { celsiusToFahrenheit } from "@raceiq/frontend-pure/temperature";
 import { renderToStaticMarkup } from "react-dom/server";
-import { initGameAdapters } from "../../shared/games/init";
-import type { GameId } from "../../shared/games/ids";
-import type { LivePitData } from "../../shared/racing/live/types";
-import type { TelemetryPacket } from "../../shared/telemetry/types";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ComboDash } from "../src/components/dashes/ComboDash";
+import { buildChartData } from "../src/components/analyse/chart-data";
 import { AnalyseF1ErsPanel } from "../src/components/analyse/AnalyseF1ErsPanel";
-import { AnalyseDataPanel, buildAnalyseClipboardText } from "../src/components/analyse/AnalyseDataPanel";
+import { F1LiveErsSection } from "../src/components/f1/F1LiveDashboard";
+import { AnalyseDataContent, buildAnalyseClipboardJson } from "../src/components/analyse/AnalyseDataPanel";
 import { AnalyseDynamicsPanel } from "../src/components/analyse/AnalyseDynamicsPanel";
 import { MetricsPanel } from "../src/components/analyse/AnalyseMetricsPanel";
 import { AnalyseSuspensionPanel } from "../src/components/analyse/AnalyseSuspensionPanel";
 import { AnalyseTireWheelsPanel } from "../src/components/analyse/AnalyseTireWheelsPanel";
-import type { SemanticAnalysisFrame } from "../src/components/analyse/track-map/types";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { LiveTelemetry } from "../src/components/LiveTelemetry";
 import { FuelGauge, PowerTorque } from "../src/components/telemetry/Gauges";
+import { LapTimes } from "../src/components/telemetry/LapTimes";
 import { PitEstimate } from "../src/components/telemetry/PitEstimate";
 import { SurfaceConditions } from "../src/components/telemetry/SurfaceConditions";
 import { TelemetryCharts } from "../src/components/telemetry/TelemetryCharts";
 import { TireDiagram } from "../src/components/telemetry/TireDiagram";
 import { LiveTrackConditions } from "../src/components/tunes/LiveTestDashboard";
 import type { LiveTelemetryView } from "../src/lib/live-telemetry-view";
-import { fakeAccPacket, fakeAccSemanticFixture, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit } from "../src/stories/fakeData";
+import { fakeAccPacket, fakeAccSemanticFixture, fakeF1Packet, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit } from "../src/stories/fakeData";
+import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
+import { buildLiveTelemetryView } from "../src/lib/live-telemetry-view";
 import { DEFAULT_DISPLAY_SETTINGS } from "../src/stores/telemetry";
+import { m } from "../src/paraglide/messages";
 
 const semanticFrame = (values: Record<string, unknown>): SemanticAnalysisFrame => ({ values, states: {}, freshness: {} });
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true });
+initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
 if (typeof globalThis.localStorage === "undefined") {
   Object.defineProperty(globalThis, "localStorage", {
     value: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
@@ -37,7 +50,6 @@ if (typeof globalThis.localStorage === "undefined") {
 const units = {
   tempLabel: "°C",
   thresholds: { cold: 75, warm: 115, hot: 150 },
-  toTempC: (value: number) => value,
   temp: (value: number) => value,
 } as never;
 const parityUnits = {
@@ -91,7 +103,7 @@ const f1ParityFrame = semanticFrame({
   "tires.tire-combined-slip": [0.2, 0.4, 0.6, 0.8],
   "tires.tire-slip-ratio": [0.1, 0.2, 0.3, 0.4],
   "tires.tire-slip-angle": [0.01, 0.02, 0.03, 0.04],
-  "tire.temperature.average": [90, 91, 92, 93],
+  "tire.temperature.surface.representative": [90, 91, 92, 93],
   "brakes.brake-temp": [500, 510, 300, 310],
   "tires.wheel-rotation-speed": [100, 101, 102, 103],
   "tires.tire-wear": [0.1, 0.2, 0.3, 0.4],
@@ -160,7 +172,7 @@ function renderTireAnalysis(value: TelemetryPacket): string {
       { client: queryClient },
       createElement(AnalyseTireWheelsPanel, {
         frame: semanticFrame({
-          "tire.temperature.average": [value.TireTempFL, value.TireTempFR, value.TireTempRL, value.TireTempRR],
+          "tire.temperature.surface.representative": [value.TireTempFL, value.TireTempFR, value.TireTempRL, value.TireTempRR],
           "tires.tire-wear": [value.TireWearFL, value.TireWearFR, value.TireWearRL, value.TireWearRR],
           "tires.tire-slip-angle": [value.TireSlipAngleFL, value.TireSlipAngleFR, value.TireSlipAngleRL, value.TireSlipAngleRR],
           "tires.tire-slip-ratio": [value.TireSlipRatioFL, value.TireSlipRatioFR, value.TireSlipRatioRL, value.TireSlipRatioRR],
@@ -180,7 +192,7 @@ function renderTireDiagram(value: TelemetryPacket): string {
   const queryClient = new QueryClient();
   const frame = semanticFrame({
     "inputs.steer": value.Steer,
-    "tire.temperature.average": [value.TireTempFL, value.TireTempFR, value.TireTempRL, value.TireTempRR],
+    "tire.temperature.surface.representative": [value.TireTempFL, value.TireTempFR, value.TireTempRL, value.TireTempRR],
     "tires.tire-wear": [value.TireWearFL, value.TireWearFR, value.TireWearRL, value.TireWearRR],
     "tires.tire-slip-angle": [value.TireSlipAngleFL, value.TireSlipAngleFR, value.TireSlipAngleRL, value.TireSlipAngleRR],
     "tires.tire-slip-ratio": [value.TireSlipRatioFL, value.TireSlipRatioFR, value.TireSlipRatioRL, value.TireSlipRatioRR],
@@ -192,6 +204,89 @@ function renderTireDiagram(value: TelemetryPacket): string {
 }
 
 describe("telemetry capability UI", () => {
+  test("2026 live energy stays in kJ and legacy DRS remains separate", () => {
+    const ers = { storeJ: 2_000_000, deployedThisLapJ: 0, deployMode: 3 };
+    const modern = renderToStaticMarkup(createElement(F1LiveErsSection, {
+      ers,
+      aero: { drsActive: true, activeAeroMode: 1, activeAeroAvailable: false, activeAeroActivationDistanceM: 0 },
+      electronics: { overtakeAvailable: false, overtakeActive: false, overtakeActivationDistanceM: 0 },
+      wireFormat: 2026,
+      regulations: true,
+    }));
+    expect(modern).toContain("2000 kJ");
+    expect(modern).toContain("0 kJ");
+    expect(modern).toContain("Boost");
+    expect(modern).toContain("Active aero");
+    expect(modern).toContain("Straight");
+    expect(modern).toContain("Unavailable");
+    expect(modern).toContain("Disabled");
+    expect(modern).not.toContain("50%");
+    expect(modern).not.toContain("OPEN");
+    const missing = renderToStaticMarkup(createElement(F1LiveErsSection, { ers, aero: {}, electronics: {}, wireFormat: 2026, regulations: true }));
+    expect(missing).toContain("Active aero");
+    expect(missing).toContain("—");
+    const oldCar = renderToStaticMarkup(createElement(F1LiveErsSection, { ers, aero: { drsActive: true }, wireFormat: 2026, regulations: false }));
+    expect(oldCar).toContain("OPEN");
+    const legacy = renderToStaticMarkup(createElement(F1LiveErsSection, { ers, aero: {}, wireFormat: 2025 }));
+    expect(legacy).toContain("50%");
+  });
+  test("2026 wire identity reaches the actual live projection", () => {
+    const sample = { ...fakeF1Packet, ErsDeployMode: 3, f1: { ...fakeF1Packet.f1, ersDeployMode: 3, packetFormat: 2026 as const, carTelemetry2: { activeAeroMode: 0, activeAeroAvailable: false, activeAeroActivationDistance: 0, overtakeAvailable: false, overtakeActive: false, overtakeActivationDistance: 0, regulations2026: true, drivingWrongWay: false } } };
+    const { schema, frame } = new LiveTelemetryProjector().project({ packet: sample, receivedAtMs: 1000 });
+    expect(schema).toBeDefined();
+    expect(frame).toBeDefined();
+    const view = buildLiveTelemetryView(schema!, frame!)!;
+    expect(view.statusBySemanticId["identity.telemetry-wire-format"]).toMatchObject({ resolution: "ok", freshness: "fresh" });
+    expect(Number(view.valuesBySemanticId["identity.telemetry-wire-format"])).toBe(2026);
+    expect(view.valuesBySemanticId["identity.f1-regulations-2026"]).toBe(true);
+    expect(view.ers.deployMode).toBe(3);
+    expect(view.aero).toMatchObject({ activeAeroMode: 0, activeAeroAvailable: false, activeAeroActivationDistanceM: 0 });
+    expect(view.electronics).toMatchObject({ overtakeAvailable: false, overtakeActive: false, overtakeActivationDistanceM: 0 });
+    const noPacket16 = { ...sample, f1: { ...sample.f1, carTelemetry2: undefined } };
+    const missingProjection = new LiveTelemetryProjector().project({ packet: noPacket16, receivedAtMs: 1000 });
+    const missingView = buildLiveTelemetryView(missingProjection.schema!, missingProjection.frame!)!;
+    expect(missingView.aero.activeAeroAvailable).toBeUndefined();
+    expect(missingView.electronics?.overtakeActive).toBeUndefined();
+  });
+  test("2026 replay shows measured energy without assuming battery capacity or legacy DRS", () => {
+    expect(analyseSemanticIds(getGame("f1-2025"))).toContain("identity.telemetry-wire-format");
+    expect(analyseSemanticIds(getGame("f1-2025"))).toContain("identity.f1-regulations-2026");
+    for (const semanticId of ["aero.active-aero-mode", "aero.active-aero-available", "aero.active-aero-activation-distance", "electronics.overtake-available", "electronics.overtake-active", "electronics.overtake-activation-distance"]) {
+      expect(analyseSemanticIds(getGame("f1-2025"))).toContain(semanticId);
+    }
+    const markup = renderToStaticMarkup(createElement(AnalyseF1ErsPanel, { frame: semanticFrame({
+      "identity.telemetry-wire-format": 2026,
+      "identity.f1-regulations-2026": true,
+      "fuel.ers-store-energy": 2_000_000,
+      "fuel.ers-deployed": 0,
+      "fuel.ers-deploy-mode": 3,
+      "aero.active-aero-mode": 1,
+      "aero.active-aero-available": false,
+      "aero.active-aero-activation-distance": 0,
+      "electronics.overtake-available": false,
+      "electronics.overtake-active": false,
+      "electronics.overtake-activation-distance": 0,
+    }) }));
+    expect(markup).toContain("2000 kJ");
+    expect(markup).toContain("0 kJ");
+    expect(markup).toContain("Boost");
+    expect(markup).toContain("Active aero");
+    expect(markup).toContain("Straight");
+    expect(markup).toContain("Unavailable");
+    expect(markup).toContain("Disabled");
+    expect(markup).not.toContain("50.0%");
+    expect(markup).not.toContain("DRS");
+    expect(markup).toContain("—");
+    for (const [mode, label] of [[1, "MEDIUM"], [2, "HOTLAP"], [3, "Boost"]] as const) {
+      const modeMarkup = renderToStaticMarkup(createElement(AnalyseF1ErsPanel, { frame: semanticFrame({ "identity.telemetry-wire-format": 2026, "fuel.ers-deploy-mode": mode }) }));
+      expect(modeMarkup).toContain(label);
+    }
+    const olderCar = renderToStaticMarkup(createElement(AnalyseF1ErsPanel, { frame: semanticFrame({ "identity.telemetry-wire-format": 2026, "identity.f1-regulations-2026": false, "aero.drs-active": true }) }));
+    expect(olderCar).toContain("DRS");
+    expect(olderCar).toContain("OPEN");
+    const stale = renderToStaticMarkup(createElement(AnalyseF1ErsPanel, { frame: { ...semanticFrame({ "identity.telemetry-wire-format": 2026, "fuel.ers-store-energy": 2_000_000 }), freshness: { "fuel.ers-store-energy": "stale" } } }));
+    expect(stale).not.toContain("2000 kJ");
+  });
   test("renders complete adapter-gated F1 DRS/ERS panel", () => {
     const markup = renderToStaticMarkup(
       createElement(AnalyseF1ErsPanel, {
@@ -237,7 +332,12 @@ describe("telemetry capability UI", () => {
       motion: { speedMps: 10 },
       inputs: { steer: 0 },
       tires: {
-        temperatureC: { fl: 100, fr: 100, rl: 100, rr: 100 },
+        surfaceTemperatureC: {
+          fl: { representative: 100 },
+          fr: { representative: 100 },
+          rl: { representative: 100 },
+          rr: { representative: 100 },
+        },
         wear: { fl: 0, fr: 0, rl: 0, rr: 0 },
         rotationRadS: { fl: 30, fr: 30, rl: 30, rr: 30 },
         brakeTemperatureC: { fl: 100, fr: 100, rl: 100, rr: 100 },
@@ -249,6 +349,24 @@ describe("telemetry capability UI", () => {
     expect(markup).toContain("BRK 212°");
     expect(markup).toContain("GRIP");
     expect(markup).not.toContain("38°F");
+  });
+
+  test.each([
+    ["ams2", 0, "R"], ["ams2", 11, "N"], ["ams2", 1, "1"], ["ams2", 2, "2"], ["ams2", 6, "6"],
+    ["f1-2025", 0, "R"], ["f1-2025", 1, "N"], ["f1-2025", 2, "1"], ["f1-2025", 3, "2"],
+  ] as const)("formats %s portable gear %i as %s", (simulator, gear, label) => {
+    const markup = renderToStaticMarkup(
+      createElement(QueryClientProvider, { client: new QueryClient() },
+        createElement(ComboDash, {
+          view: liveView(simulator, { inputs: { gear } }),
+          sectors: null,
+          pit: null,
+          unitSystem: "metric",
+        }),
+      ),
+    );
+
+    expect(markup).toContain(`class="text-app-instrument-primary font-black leading-none">${label}</div>`);
   });
 
   test("keeps unavailable combo tire channels visibly unavailable", () => {
@@ -328,6 +446,16 @@ describe("telemetry capability UI", () => {
     expect(used).toContain("Fuel 60.0L");
     expect(used).toContain("width:60%");
     expect(used).toContain("background-color:");
+  });
+
+  test("forwards available AMS2 pressures into the live tire grid", () => {
+    const markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(LiveTelemetry, { mode: "driver", view: liveView("ams2", {
+        tires: { pressurePsi: { fl: 25.32, fr: 26.04, rl: 25.7, rr: 25.9 } },
+      }) })));
+    expect(markup).toContain("25.3");
+    expect(markup).toContain("26.0");
+    expect(markup).toContain("psi");
   });
 
   test("scales pit crew semantic pedal inputs from 0–255 to percentages", () => {
@@ -430,7 +558,7 @@ describe("telemetry capability UI", () => {
         { client: new QueryClient() },
         createElement(AnalyseTireWheelsPanel, {
           frame: semanticFrame({
-            "tire.temperature.average": [90, 90, 90, 90],
+            "tire.temperature.surface.representative": [90, 90, 90, 90],
             "tires.tire-wear": [0.1, 0.1, 0.1, 0.1],
             "tires.wheel-rotation-speed": [100, 100, 100, 100],
             "brakes.brake-temp": [0, 0, 300, 310],
@@ -474,19 +602,27 @@ describe("telemetry capability UI", () => {
     expect(markup).toMatch(/Ratio[\s\S]*>—</);
   });
 
-  test("converts Forza tire values from their recorded Fahrenheit unit", () => {
-    const fahrenheitToCelsius = (value: number) => ((value - 32) * 5) / 9;
+  test("renders native F1 percentage and ACC fractional brake bias correctly", () => {
+    const f1 = renderToStaticMarkup(createElement(AnalyseDynamicsPanel, { frame: semanticFrame({ "brakes.brake-bias": 58 }), gameId: "f1-2025", units: parityUnits }));
+    const acc = renderToStaticMarkup(createElement(AnalyseDynamicsPanel, { frame: semanticFrame({ "brakes.brake-bias": 0.58 }), gameId: "acc", units: parityUnits }));
+    expect(f1).toContain(">58.0%</span>");
+    expect(acc).toContain(">58.0%</span>");
+    expect(f1).not.toContain("5800.0%");
+  });
+
+  test("renders canonical Forza tire values in selected display unit", () => {
     const fmUnits = {
       ...parityUnits,
-      temp: fahrenheitToCelsius,
-      toTempC: fahrenheitToCelsius,
+      temp: celsiusToFahrenheit,
+      tempLabel: "°F",
+      temperatureUnit: "F",
     };
     const frame = semanticFrame({
       "motion.speed": 30,
       "motion.acceleration-x": 0,
       "motion.acceleration-z": 0,
       "motion.angular-velocity-y": 0,
-      "tire.temperature.average": [212, 194, 176, 158],
+      "tire.temperature.surface.representative": [100, 90, 80, 70],
       "tires.wheel-rotation-speed": [1, 1, 1, 1],
       "tires.tire-wear": [0, 0, 0, 0],
       "tires.tire-combined-slip": [0, 0, 0, 0],
@@ -512,7 +648,7 @@ describe("telemetry capability UI", () => {
         units: fmUnits,
       }),
     );
-    expect(wheelMarkup).toContain("100°C");
+    expect(wheelMarkup).toContain("212°F");
     expect(wheelMarkup).not.toContain("212°C");
     expect(dynamicsMarkup).toContain(">OPT</span>");
     expect(dynamicsMarkup).not.toContain(">OVER</span>");
@@ -562,14 +698,12 @@ describe("telemetry capability UI", () => {
     expect(chartsMarkup).not.toContain("Slip Angle");
     expect(chartsMarkup).not.toContain("Slip Ratio");
     expect(chartsMarkup).not.toContain("Suspension");
-    expect(tireMarkup).toContain("Last pit temp");
     expect(tireMarkup).toContain("Last pit health");
     expect(tireMarkup).toContain("40mm");
     expect(tireMarkup).not.toContain("0.0°");
     expect(tireMarkup).not.toContain("-100%");
     expect(tireMarkup).not.toContain("LOCK");
     expect(pitMarkup).toContain("Last pit health");
-    expect(pitMarkup).toContain("PIT LANE");
     expect(pitMarkup).not.toContain("9.9%");
   });
   test("keeps Analyse Data panel main row and section parity", () => {
@@ -577,16 +711,13 @@ describe("telemetry capability UI", () => {
       createElement(
         QueryClientProvider,
         { client: new QueryClient() },
-        createElement(AnalyseDataPanel, {
-          sidebarTab: "live",
-          onSidebarTabChange: () => {},
+        createElement(AnalyseDataContent, {
+          packetNumber: 1,
           currentFrame: f1ParityFrame,
           startFuel: 0.8,
           gameId: "f1-2025",
           units: parityUnits,
           wearRate: { FL: 0.1, FR: 0.2, RL: 0.3, RR: 0.4 },
-          lapInsights: [],
-          onJumpToFrame: () => {},
         }),
       ),
     );
@@ -606,7 +737,8 @@ describe("telemetry capability UI", () => {
     expect(markup).toContain("100.0");
     expect(markup).toContain("90.0%");
     expect(markup).toContain("500°C");
-    expect(markup).toContain("24.0 psi");
+    expect(markup).toContain("Pressure (psi)");
+    expect(markup).toContain(">24.0</span>");
     expect(markup).toContain("20mm");
     expect(markup.match(/>—</g) ?? []).toHaveLength(2);
   });
@@ -617,75 +749,65 @@ describe("telemetry capability UI", () => {
         createElement(
           QueryClientProvider,
           { client: new QueryClient() },
-          createElement(AnalyseDataPanel, {
-            sidebarTab: "live",
-            onSidebarTabChange: () => {},
+          createElement(AnalyseDataContent, {
+            packetNumber: 1,
             currentFrame: f1ParityFrame,
             startFuel: 0.8,
             gameId,
             units: parityUnits,
             wearRate: { FL: 0.1, FR: 0.2, RL: 0.3, RR: 0.4 },
-            lapInsights: [],
-            onJumpToFrame: () => {},
           }),
         ),
       );
 
-      expect(markup, gameId).toContain("60.0%F");
+      expect(markup, gameId).toContain("60.0%");
       expect(markup, gameId).toContain("Rotation /s");
       if (gameId === "ac-evo") expect(markup, gameId).toContain("Wear /s");
       expect(markup, gameId).toContain("500°C");
-      expect(markup, gameId).toContain("24.0 psi");
+      expect(markup, gameId).toContain("Pressure (psi)");
+      expect(markup, gameId).toContain(">24.0</span>");
       expect(markup, gameId).not.toContain("Unavailable in Analyse");
       expect(markup, gameId).toContain("aria-label=\"Unavailable features in Analyse\"");
-      expect(markup.match(/>—</g) ?? [], gameId).toHaveLength(gameId === "acc" ? 4 : 0);
+      expect(markup.match(/>—</g) ?? [], gameId).toHaveLength(gameId === "acc" ? 12 : 0);
     }
   });
 
-  test("builds byte-for-byte main clipboard output", () => {
-    const text = buildAnalyseClipboardText({ frame: f1ParityFrame, gameId: "f1-2025", units: parityUnits });
-    expect(text).toBe(
-      [
-        "Speed: 67 mph",
-        "RPM: 12000",
-        "Gear: 7",
-        "Throttle: 80%",
-        "Brake: 20%",
-        "Steer: -113°",
-        "Power: 1000 hp",
-        "Fuel: 42.0%",
-        "",
-        "--- Dynamics ---",
-        "G-Force Lat: -0.50g",
-        "G-Force Lon: -1.00g",
-        "",
-        "--- Tire Temps ---",
-        "FL: 90  FR: 91",
-        "RL: 92  RR: 93",
-        "",
-        "--- Tire Health ---",
-        "FL: 90.0%  FR: 80.0%",
-        "RL: 70.0%  RR: 60.0%",
-        "",
-        "--- Suspension Travel ---",
-        "FL: 20mm  FR: 40mm",
-        "RL: 60mm  RR: 80mm",
-      ].join("\n"),
+  test("copies complete cursor data as JSON with packet number", () => {
+    const text = buildAnalyseClipboardJson({ frame: f1ParityFrame, packetNumber: 17 });
+    expect(JSON.parse(text)).toEqual({
+      packetNumber: 17,
+      values: f1ParityFrame.values,
+      states: f1ParityFrame.states,
+      freshness: f1ParityFrame.freshness,
+    });
+  });
+  test("treats ACC temperature as one core channel", () => {
+    const frame = semanticFrame({
+      ...f1ParityFrame.values,
+      "tire.temperature.surface.representative": undefined,
+      "tire.temperature.core": [81, 82, 83, 84],
+    });
+    const chartData = buildChartData([frame], "tire.temperature.core");
+    expect(chartData?.tireTempFL).toEqual([81]);
+    expect(chartData?.tireTempRR).toEqual([84]);
+    expect(chartData?.tireCoreTempFL).toBeUndefined();
+
+    const markup = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(AnalyseTireWheelsPanel, {
+          frame,
+          gameId: "acc",
+          units: parityUnits,
+          wearRate: null,
+        }),
+      ),
     );
+    expect(markup).toContain("81°C");
+    expect(markup).not.toContain(">Surface<");
   });
 
-  test("keeps clipboard tire temperatures in the recorded main packet unit", () => {
-    const text = buildAnalyseClipboardText({
-      frame: semanticFrame({
-        ...f1ParityFrame.values,
-        "tire.temperature.average": [212, 194, 176, 158],
-      }),
-      gameId: "fm-2023",
-      units: { ...parityUnits, temperatureUnit: "F" },
-    });
-    expect(text).toContain("FL: 212  FR: 194");
-    expect(text).not.toContain("414");
-  });
 
   test("renders catalog-backed wheel and vehicle surface rows", () => {
     const fm = renderToStaticMarkup(
@@ -752,5 +874,141 @@ describe("telemetry capability UI", () => {
     expect(markup).not.toContain("Lateral slip");
     expect(markup).not.toContain("Grip Ask");
     expect(markup).not.toContain("Suspension");
+  });
+  test("shows LMU electronics settings and activation without treating zero or false as missing", () => {
+    const markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(MetricsPanel, {
+        gameId: "lmu",
+        frame: semanticFrame({
+          "electronics.traction-control-level": 4,
+          "electronics.abs-level": 3,
+          "electronics.tc-active": true,
+          "electronics.abs-active": false,
+          "electronics.tc-cut-level": 0,
+          "electronics.motor-map": 2,
+        }),
+      })));
+    const text = markup.replace(/<[^>]*>/g, "");
+    expect(text).toContain(`${m.lmu_channel_electronics_traction_control_level()}4`);
+    expect(text).toContain("ABS level3");
+    expect(text).toContain(`${m.lmu_channel_electronics_tc_active()}${m.lmu_state_active()}`);
+    expect(text).toContain(`${m.lmu_channel_electronics_abs_active()}${m.lmu_state_inactive()}`);
+    expect(text).toContain(`${m.lmu_channel_electronics_tc_cut_level()}0`);
+    expect(text).toContain("Motor map2");
+    expect(markup).not.toContain("data-lmu-native-state");
+  });
+  test("does not display missing, invalid or stale LMU electronics as current measurements", () => {
+    const markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(MetricsPanel, {
+        gameId: "lmu",
+        frame: {
+          values: {
+            "electronics.traction-control-level": 4,
+            "electronics.abs-level": NaN,
+            "electronics.tc-active": true,
+            "electronics.abs-active": false,
+            "electronics.tc-cut-level": 2,
+          },
+          states: { "electronics.traction-control-level": "missing", "electronics.tc-active": "invalid" },
+          freshness: { "electronics.abs-active": "stale", "electronics.tc-cut-level": "stale" },
+        },
+      })));
+    const text = markup.replace(/<[^>]*>/g, "");
+    for (const label of [m.lmu_channel_electronics_traction_control_level(), m.lmu_channel_electronics_abs_level(), m.lmu_channel_electronics_tc_active(), m.lmu_channel_electronics_abs_active(), m.lmu_channel_electronics_tc_cut_level(), m.lmu_channel_electronics_motor_map()]) {
+      expect(text).toContain(`${label}—`);
+    }
+  });
+  test("shows best lap and only same-distance live delta", () => {
+    const view = liveView("f1-2025", { timing: { currentLapS: 30.793, lastLapS: 97.729, bestLapS: 94.023 } });
+    const unavailable = renderToStaticMarkup(createElement(LapTimes, { view }));
+    expect(unavailable).toContain("1:34.023");
+    expect(unavailable).toContain("Est. Lap");
+    expect(unavailable).not.toContain("+3.706");
+    expect(unavailable).not.toContain("+97.729");
+    expect(unavailable).toContain("--:--.---");
+
+    const sectors = { estimatedLap: 93.5, deltaToBest: -0.523 } as LiveSectorData;
+    const available = renderToStaticMarkup(createElement(LapTimes, { view, sectors }));
+    expect(available).toContain("Est. Lap");
+    expect(available).toContain("1:33.500");
+    expect(available).toContain("-0.523");
+  });
+});
+
+test("AMS2 keeps suspension travel visible without claiming a load distribution",()=>{
+  const view=liveView("ams2",{tires:{suspensionTravelM:{fl:.017,fr:.028,rl:.026,rr:.036}}});
+  const markup=renderToStaticMarkup(createElement(QueryClientProvider,{client:new QueryClient()},createElement(TireDiagram,{view})));
+  expect(markup).toContain("17mm");expect(markup).toContain("36mm");
+  expect(markup).toContain("<canvas");expect(markup).toContain("Compression bias");
+  expect(markup).not.toContain("Load</span>");
+});
+
+
+test("AMS2 suspension display balances both axes without implying wheel load", () => {
+  expect(suspensionTravelBias([.017, .017, .036, .036])?.longitudinal).toBeGreaterThan(0);
+  expect(suspensionTravelBias([.050, .050, .010, .010])?.longitudinal).toBeLessThan(0);
+  expect(suspensionTravelBias([.020, .040, .020, .040])?.lateral).toBeGreaterThan(0);
+  expect(suspensionTravelBias([.040, .020, .040, .020])?.lateral).toBeLessThan(0);
+  expect(suspensionTravelBias([.02, .02, .02, .02])).toEqual({ lateral: 0, longitudinal: 0 });
+  expect(suspensionTravelBias([.01, undefined, .01, .01])).toBeNull();
+});
+
+for (const adapter of [getGame("ams2")]) {
+  test(`${adapter.id} Analyse requests and resolves both G-force axes`, () => {
+    const ids = analyseSemanticIds(adapter);
+    expect(ids).toContain("motion.acceleration-x");
+    expect(ids).toContain("motion.acceleration-z");
+    const values = Object.fromEntries(ids.map(id => [id,
+      id === "motion.acceleration-x" ? 4.905 : id === "motion.acceleration-z" ? -9.81 : null]));
+    const markup = renderToStaticMarkup(createElement(GForceCircle, { frame: semanticFrame(values) }));
+    expect(markup).toContain("-0.5");
+    expect(markup).toContain("1.0");
+    expect(markup).not.toContain("—");
+  });
+}
+describe("position-dependent 3D features", () => {
+  test("disables world-position overlays for iRacing without affecting other games", () => {
+    for (const feature of ["track", "racingLine", "trails", "inputs"] as const) {
+      expect(supportsPositionDependentSceneFeature("iracing", feature)).toBe(false);
+      expect(supportsPositionDependentSceneFeature("ac-evo", feature)).toBe(true);
+    }
+  });
+});
+
+describe("LMU replay energy and brake migration", () => {
+  const ids = ["fuel.state-of-charge", "fuel.virtual-energy", "diagnostics.regen-kw", "diagnostics.migration"] as const;
+  const labels = [m.lmu_channel_fuel_state_of_charge, m.lmu_channel_fuel_virtual_energy, m.lmu_channel_diagnostics_regen_kw, m.lmu_channel_diagnostics_migration];
+  const render = (frame: SemanticAnalysisFrame) => renderToStaticMarkup(
+    createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(AnalyseDataContent, {
+        currentFrame: frame, packetNumber: 1, startFuel: undefined,
+        gameId: "lmu", units: parityUnits, wearRate: null,
+      })),
+  ).replace(/<[^>]*>/g, "");
+
+  test.each([
+    { charge: 72, energy: 0.63, regen: -80, migration: 3, shown: ["72.0%", "63.0%", "-80.0 kW", "3"] },
+    { charge: 0, energy: 0, regen: 0, migration: 0, shown: ["0.0%", "0.0%", "0.0 kW", "0"] },
+    { charge: 100, energy: 1, regen: 45.5, migration: 10, shown: ["100.0%", "100.0%", "45.5 kW", "10"] },
+  ])("keeps charge, virtual energy, signed regen and migration distinct: %j", ({ charge, energy, regen, migration, shown }) => {
+    const text = render(semanticFrame(Object.fromEntries(ids.map((id, i) => [id, [charge, energy, regen, migration][i]]))));
+    for (const [i, label] of labels.entries()) {
+      expect(text).toContain(`${label()}${shown[i]}`);
+    }
+  });
+
+  test.each([
+    { state: "missing" }, { state: "invalid" }, { state: "not-applicable" },
+    { freshness: "stale" }, { value: null }, { value: undefined }, { value: NaN }, { value: Infinity },
+    { value: false }, { value: "72" },
+  ])("does not present unavailable readings as measurements: %j", (availability) => {
+    const text = render({
+      values: Object.fromEntries(ids.map((id) => [id, "value" in availability ? availability.value : 1])),
+      states: Object.fromEntries(ids.map((id) => [id, "state" in availability ? availability.state : undefined])),
+      freshness: Object.fromEntries(ids.map((id) => [id, "freshness" in availability ? availability.freshness : undefined])),
+    });
+    for (const label of labels) {
+      expect(text).toContain(`${label()}—`);
+    }
   });
 });

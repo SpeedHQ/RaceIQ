@@ -5,7 +5,7 @@
  * A `experiment_versions` row is an experiment arm. Until now the only thing the app
  * could compare arms on was lap time, and the lap pool feeding any comparison
  * was curated by one global rule: the fastest 5 (`server/experiments/auto-exclude.ts`
- * / `fastestLaps` in `shared/racing/laps/review-selection.ts`).
+ * / `fastestLaps` in `@raceiq/analysis-core/racing/laps/review-selection`).
  *
  * ⚠️ **That rule is metric-specific, and treating it as global is a real bug.**
  * A consistency drill's whole outcome is the width of the lap distribution, and
@@ -28,7 +28,7 @@
  * outcome metric uses it. See `lapTimeSec` below for the full argument.
  *
  * Eligibility itself is NOT re-derived here: it routes through
- * `selectEvaluationLaps` in `shared/racing/laps/review-selection.ts`, the canonical filter
+ * `selectEvaluationLaps` in `@raceiq/analysis-core/racing/laps/review-selection`, the canonical filter
  * (manual pins win, then invalid/pit, then the ranking). `all-valid` passes
  * `n = Infinity`, so nothing is ranked away and the persisted fastest-5 `auto`
  * exclusions are deliberately *ignored* — an `auto` stamp is a cached artefact
@@ -53,10 +53,10 @@
  * distinguishable, and a human writes `experiment_versions.verdict`.
  */
 
-import type { TelemetryPacket } from "../../../shared/telemetry/types";
-import { type EvaluableLap, type EvaluationReason, REVIEW_LAP_CAP, selectEvaluationLaps } from "../../../shared/racing/laps/review-selection";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { type EvaluableLap, type EvaluationReason, REVIEW_LAP_CAP, selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 import type { Corner } from "../../lap-analysis/corners";
-import { computeLapConsistencyDelta, LINE_SPREAD_FULL_SCALE_M } from "../../lap-analysis/consistency";
+import { computeLapConsistencyDelta, computeLineSpreadTrace } from "../../lap-analysis/consistency";
 import { medianSorted, percentileSorted } from "../statistics";
 import { MIN_TELEMETRY_FRAMES } from "../lap-policy";
 
@@ -503,9 +503,7 @@ function inputVarianceMetric(channel: InputChannel): PairwiseFramesOutcomeMetric
 
 /**
  * Racing-line repeatability, 0-100, per lap against the arm's reference lap.
- * Same scale as `LineSpreadTrace.consistencyScore`: 100 = identical line, 0 at
- * `LINE_SPREAD_FULL_SCALE_M` of lateral scatter. Higher-better, so it also
- * exercises the non-lap-time direction end to end.
+ * Uses the same signed bundle spread and score as Compare and Session Analysis.
  */
 const lineSpreadScore: PairwiseFramesOutcomeMetric = {
   id: "lineSpreadScore",
@@ -515,9 +513,11 @@ const lineSpreadScore: PairwiseFramesOutcomeMetric = {
   curation: { mode: "all-valid", outlierRule: "blunder-fence" },
   sampling: "pairwise-frames",
   reduce: (input) => {
-    const spread = pairwiseDelta(input).overall.lateralSpreadM;
-    const frac = Math.min(1, Math.max(0, spread / LINE_SPREAD_FULL_SCALE_M));
-    return 100 * (1 - frac);
+    return computeLineSpreadTrace(
+      [input.telemetry, input.referenceTelemetry],
+      [0, 1],
+      input.corners,
+    )?.consistencyScore ?? null;
   },
 };
 

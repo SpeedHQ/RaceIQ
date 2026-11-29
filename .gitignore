@@ -1,9 +1,13 @@
 node_modules/
 dist/
+.turbo/
 /data/*
 !/data/diagnostics/
 /data/diagnostics/*
 !/data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json
+!/data/diagnostics/iracing-session-info/
+/data/diagnostics/iracing-session-info/*
+!/data/diagnostics/iracing-session-info/racinginsights-v1-6d9873a-paths.json
 /.data-test/
 /.data-test-*/
 *.db
@@ -28,15 +32,15 @@ test-results/
 laps.json
 client/debug-storybook.log
 client/src/stories/__snapshots__/results/
+client/src/stories/__snapshots__/*.png
 bench-results.json
 replay-io-results.json
 client/storybook-static/
 .superset/
 
 playwright/test-data/
-playwright/test-data-tunes/
+playwright/test-data-*/
 playwright/test-results/
-playwright/test-data-seeded/
 
 # Generated SQLite sidecars and local audit data
 *.db-shm
@@ -55,7 +59,7 @@ playwright/screenshots/
 
 # Dev dump recordings — track gzipped fixtures only
 test/artifacts/sessions/*.bin
-/test/artifacts/model-evals/
+packages/game-lmu/test/fixtures/**/*.bin
 .claude/scheduled_tasks.lock
 .claude/worktrees/
 /.crew
@@ -67,14 +71,26 @@ scout-*.png
 hero-compare.png
 raceiq-home.png
 
-# Graphify: publish root graph, keep local build state untracked
-**/graphify-out/
-!/graphify-out/
-/graphify-out/*
-!/graphify-out/graph.json
-!/graphify-out/graph.html
-!/graphify-out/GRAPH_REPORT.md
-!/graphify-out/manifest.json
-!/graphify-out/.graphify_labels.json
-!/graphify-out/.graphify_labels.json.sig
-!/graphify-out/.graphify_analysis.json
+/.superpowers/
+test/e2e/output/
+
+# Local agent checkpoints and verification evidence
+/.omp/checkpoint/
+/.omp/checkpoints/
+/.omp/evidence/
+
+# Oversized Tourist fixture is committed as ordered gzip parts.
+/test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz
+
+# Local AMS2 thumbnails and extraction work
+/packages/game-ams2/assets/cars/
+/artifacts/ams2-car*
+/artifacts/ams2-image-tools/
+/artifacts/select-ams2-car-images.py
+/artifacts/convert-ams2-car-images.py
+/artifacts/*Pak*.txt
+/artifacts/*HashCode.cs.txt
+/artifacts/ScribeDecrypt.cs.txt
+/apps/desktop/src-tauri/target/
+/apps/desktop/src-tauri/gen/
+/test/artifacts/model-evals/

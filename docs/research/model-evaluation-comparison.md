@@ -1,5 +1,15 @@
 # OSS Model Evaluation Comparison
 
+## ChatGPT subscription: recorded laps
+
+Start a development RaceIQ server with the desired recordings. Connect ChatGPT Subscription in Settings and select the analysis model. Use the direct loopback server port, not a hosted proxy.
+
+```sh
+bun run ai:model-eval --provider=chatgpt-subscription --model=gpt-6-luna --server=http://127.0.0.1:3117 --laps=f1-2025:9,ac-evo:18 --repeats=2 --full
+```
+
+Compact trials regenerate the production report and update its normal lap-analysis cache. `--full` adds one complete-frame trial per lap through the development Studio endpoint. Output is JSON Lines: each trial includes its status, model and report or error. Failed trials return a nonzero exit status; do not score them as incorrect diagnoses or zero-token responses. Verify findings against the recording, not another model's prose. The default runner without the provider flag still uses LM Studio.
+
 ## 1. Scope and evidence
 
 | Field | Value |

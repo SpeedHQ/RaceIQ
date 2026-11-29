@@ -28,6 +28,7 @@ const frame = {
   observedAt: { domain: "session", milliseconds: 1 },
   receivedAtMs: 1,
   values: [],
+  context: {},
 } as const;
 
 describe("TanStack store contracts", () => {
@@ -85,9 +86,47 @@ describe("TanStack store contracts", () => {
     expect(telemetryStore.get().devState).toEqual({ value: "after" });
   });
 
+  it("retains debug demand until all viewers close, including across reconnect", () => {
+    const releasePage = telemetryStore.actions.acquireDevState();
+    const releaseDevtools = telemetryStore.actions.acquireDevState();
+    try {
+      telemetryStore.actions.setConnected(false);
+      telemetryStore.actions.setConnected(true);
+      expect(telemetryStore.get().devStateConsumers).toBe(2);
+      releasePage();
+      releasePage();
+      expect(telemetryStore.get().devStateConsumers).toBe(1);
+      releaseDevtools();
+      expect(telemetryStore.get().devStateConsumers).toBe(0);
+    } finally {
+      releasePage();
+      releaseDevtools();
+    }
+  });
+
   it("exposes game and telemetry instances with actions", () => {
     gameStore.actions.setGameId("acc");
     expect(gameStore.get().gameId).toBe("acc");
     gameStore.actions.setGameId(null);
   });
+});
+
+
+it("clears idle live readings while preserving the schema and recorded laps for resumption", () => {
+  telemetryStore.actions.setTelemetrySchema(schema);
+  telemetryStore.actions.setTelemetryFrame(frame);
+  telemetryStore.actions.setSessionLaps([{ lapId: 42, lapNumber: 4 } as never]);
+  const laps = telemetryStore.get().sessionLaps;
+  expect(telemetryStore.get().telemetryView).not.toBeNull();
+  telemetryStore.actions.clearTelemetry(true);
+  expect(telemetryStore.get().telemetryView).toBeNull();
+  expect(telemetryStore.get().sectors).toBeNull();
+  expect(telemetryStore.get().pit).toBeNull();
+  expect(telemetryStore.get().telemetrySchema).toBe(schema);
+  expect(telemetryStore.get().sessionLaps).toBe(laps);
+  telemetryStore.actions.setTelemetryFrame({ ...frame, sequence: 2 });
+  expect(telemetryStore.get().telemetryView).not.toBeNull();
+  telemetryStore.actions.clearTelemetry();
+  expect(telemetryStore.get().telemetrySchema).toBeNull();
+  telemetryStore.actions.setSessionLaps([]);
 });

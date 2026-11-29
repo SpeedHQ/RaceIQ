@@ -1,6 +1,6 @@
-import { LOCALES } from "@shared/platform/i18n/locales";
+import { LOCALES } from "@raceiq/shared/platform/i18n/locales";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { LaunchOnLoginControl } from "./LaunchOnLoginControl";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
@@ -11,6 +11,8 @@ export function GeneralSection() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const [languageError, setLanguageError] = useState("");
+  const desktopOwned = displaySettings.launchOnLoginOwner === "desktop";
+  const startupSupported = displaySettings.launchOnLoginSupported ?? !!displaySettings.isCompiled;
 
   return (
     <section>
@@ -35,7 +37,6 @@ export function GeneralSection() {
             }}
             options={LOCALES.map((loc) => ({ value: loc.code, label: `${loc.label} (${loc.code})` }))}
             placeholder={m.settings_language_search_placeholder()}
-            focusColor="app-accent"
           />
         </div>
         <p className="text-app-text-muted text-xs mt-1">{m.settings_language_desc()}</p>
@@ -46,37 +47,19 @@ export function GeneralSection() {
         )}
       </div>
       <div className="max-w-xs">
-        <Label htmlFor="launch-on-login" className={`${displaySettings.isCompiled ? "text-app-text-secondary" : "text-app-text-muted"}`}>
+        <Label htmlFor={desktopOwned ? undefined : "launch-on-login"} className={startupSupported && !desktopOwned ? "text-app-text-secondary" : "text-app-text-muted"}>
           {m.label_launch_on_login()}
         </Label>
-        <div className="flex items-center gap-3 mt-1.5">
-          <Button
+        <div className="mt-1.5">
+          <LaunchOnLoginControl
             id="launch-on-login"
-            type="button"
-            role="switch"
-            aria-label={m.label_launch_on_login()}
-            disabled={!displaySettings.isCompiled}
-            aria-checked={!!displaySettings.launchOnLogin}
-            onClick={() => displaySettings.isCompiled && saveSettings.mutate({ launchOnLogin: !displaySettings.launchOnLogin })}
-            className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent ${
-              !displaySettings.isCompiled
-                ? "opacity-40 cursor-not-allowed bg-app-surface-alt border border-app-border-input"
-                : displaySettings.launchOnLogin
-                  ? "cursor-pointer bg-app-accent"
-                  : "cursor-pointer bg-app-surface-alt border border-app-border-input"
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-app-text shadow-lg ring-0 transition-transform ${
-                displaySettings.launchOnLogin ? "translate-x-4" : "translate-x-0"
-              }`}
-            />
-          </Button>
-          <span className="text-sm text-app-text-muted">
-            {!displaySettings.isCompiled ? m.settings_launch_installed_only() : displaySettings.launchOnLogin ? m.common_enabled() : m.common_disabled()}
-          </span>
+            desktopOwned={desktopOwned}
+            supported={startupSupported}
+            checked={!!displaySettings.launchOnLogin}
+            onChange={(checked) => saveSettings.mutate({ launchOnLogin: checked })}
+          />
         </div>
-        <p className="text-app-text-muted text-xs mt-1">{m.settings_launch_on_login_desc()}</p>
+        {!desktopOwned && <p className="text-app-text-muted text-xs mt-1">{m.settings_launch_on_login_desc()}</p>}
       </div>
     </section>
   );
