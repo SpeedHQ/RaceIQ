@@ -29,14 +29,14 @@ describe("steeringAngleRadians", () => {
   }
 
   test("uses metadata center and range rather than assuming zero and 127", () => {
-    const metadata = { steeringCenter: 12, steeringRange: 40 };
+    const metadata = { id: f1Adapter.id, steeringCenter: 12, steeringRange: 40 };
     expect(steeringAngleRadians(12, metadata)).toBeCloseTo(0);
     expect(steeringAngleRadians(52, metadata)).toBeGreaterThan(0);
     expect(steeringAngleRadians(-28, metadata)).toBeLessThan(0);
   });
 
   test("bounds asymmetric signed input to steering limit", () => {
-    const metadata = { steeringCenter: 0, steeringRange: 127 };
+    const metadata = { id: f1Adapter.id, steeringCenter: 0, steeringRange: 127 };
     expect(steeringAngleRadians(-128, metadata)).toBeCloseTo(-0.35);
     expect(steeringAngleRadians(127, metadata)).toBeCloseTo(0.35);
   });
@@ -48,6 +48,6 @@ describe("steeringAngleRadians", () => {
     [0, { steeringCenter: 0, steeringRange: Number.POSITIVE_INFINITY }],
     [1, { steeringCenter: 0, steeringRange: 0 }],
   ] as const)("returns safe straight angle for invalid input or metadata", (input, metadata) => {
-    expect(steeringAngleRadians(input, metadata)).toBe(0);
+    expect(steeringAngleRadians(input, { id: f1Adapter.id, ...metadata })).toBe(0);
   });
 });

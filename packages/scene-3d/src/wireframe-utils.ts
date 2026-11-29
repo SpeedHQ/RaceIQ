@@ -43,7 +43,7 @@ export function makeWheelGeometries(radius: number, width: number) {
 }
 
 /** Convert steering telemetry to wheel yaw before applying view-specific transforms. */
-export function steeringAngleRadians(input: number, steering: { id?: GameId; steeringCenter: number; steeringRange: number }): number {
+export function steeringAngleRadians(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
   const { id, steeringCenter, steeringRange } = steering;
   if (!Number.isFinite(input) || !Number.isFinite(steeringCenter) || !Number.isFinite(steeringRange) || steeringRange <= 0) return 0;
   const normalized = (input - steeringCenter) / (steeringRange / 2);
