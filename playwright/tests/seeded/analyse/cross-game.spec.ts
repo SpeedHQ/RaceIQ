@@ -69,6 +69,35 @@ test("F1 MoTeC import searches team cars and tracks without a setup picker", asy
   await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
 });
 
+test("Replay shows line similarity only with a track racing line", async ({ page, request }) => {
+  const observed = new Set<boolean>();
+  for (const [gameId, prefix] of [["fm-2023", "fm23"], ["ac-evo", "ac-evo"]] as const) {
+    const target = await getSeededLapTarget(request, gameId);
+    const response = await request.get(`/api/track-boundaries/${encodeURIComponent(target.trackId)}?gameId=${gameId}`);
+    expect(response.ok()).toBe(true);
+    const boundaries = await response.json() as { raceLine?: unknown[] } | null;
+    const hasRacingLine = (boundaries?.raceLine?.length ?? 0) > 1;
+    await openAnalyseLap(page, target, prefix);
+    const scene = page.locator("[data-replay-scene]");
+    const canvas = scene.locator("canvas[data-renderer-backend]");
+    await expect(canvas).toHaveAttribute("data-track-racing-line-dots", hasRacingLine ? /^[1-9]\d*$/ : "0");
+    const widget = scene.getByRole("region", { name: "Line similarity · Racing line" });
+    if (hasRacingLine) {
+      await expect(widget).toBeVisible();
+      const seek = page.getByRole("slider", { name: "Replay position" });
+      const box = (await seek.boundingBox())!;
+      await seek.click({ position: { x: box.width / 2, y: box.height / 2 } });
+      await expect(widget).toContainText(/\d+%/);
+      await expect(widget).toContainText(/Mean spread: \d+\.\d{2} m/);
+    } else {
+      await expect(scene).toHaveAttribute("data-scene-ready", "true");
+      await expect(widget).toHaveCount(0);
+    }
+    observed.add(hasRacingLine);
+  }
+  expect(observed).toEqual(new Set([true, false]));
+});
+
 test("Replay model modes preserve wheels and racing-line overlays follow seeded availability", async ({ page, request }, testInfo) => {
   test.setTimeout(260_000);
   const browserErrors = collectBrowserErrors(page);

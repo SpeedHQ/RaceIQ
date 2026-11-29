@@ -169,7 +169,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         ready => send({ type: "ready", ready }), message => send({ type: "error", message }),
         (position, available) => send({ type: "zoom", position, available }),
         data.forceWebGL, data.fpsCap, modelResources(request, data.pair.gameId),
-        available => send({ type: "racing-line", available }));
+        (available, spread) => send({ type: "racing-line", available, spread }));
         scene = { pair: data.pair, runtime, orbit, playback };
         runtime.resize(data.viewport.width, data.viewport.height, data.viewport.dpr);
         runtime.setVisible(data.visible);

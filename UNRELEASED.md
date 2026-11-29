@@ -8,6 +8,7 @@
 - In close-up Replay and Compare without scenery, virtual track and lap lines now stop near the cars instead of showing distant sections through the foreground.
 - In Settings → Games, see which games RaceIQ found and view or change each install folder in its game row. Replay and Spectate use these folders for Assetto Corsa EVO and F1 25.
   The Windows shortcut opens the local dashboard at `127.0.0.1` so these settings are available immediately.
+- In single-lap Replay, see how closely your driving line matches the track's racing line when one is available.
 
 ### Fixes
 - F1 25 Replay and Spectate no longer draw DRS and speed-measurement zones as gray rectangles over the asphalt. Track boundary lines follow recorded elevation like the replay line.

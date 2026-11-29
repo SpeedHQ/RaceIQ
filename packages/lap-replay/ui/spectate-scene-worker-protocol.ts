@@ -3,6 +3,7 @@ import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectat
 import type { CarModelMode, EvoSceneState, SpectateSceneRuntime } from "./SpectateSceneRuntime";
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";
+import type { RaceLineSpread } from "./spectate-line-spread";
 
 export type SpectateSceneFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Theme = Record<string, string>;
@@ -35,7 +36,7 @@ export type SpectateSceneReply =
   | { type: "ready"; ready: boolean }
   | { type: "error"; message: string }
   | { type: "fatal"; error: Error }
-  | { type: "racing-line"; available: boolean }
+  | { type: "racing-line"; available: boolean; spread: RaceLineSpread | null }
   | { type: "zoom"; position: number; available: boolean }
   | { type: "pointer-capture"; pointerId: number; capture: boolean }
   | { type: "scenery"; id: number; state: EvoSceneState }

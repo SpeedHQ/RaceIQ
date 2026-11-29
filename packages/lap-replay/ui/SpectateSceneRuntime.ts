@@ -30,6 +30,7 @@ import { sampleMotion } from "./spectate-replay";
 import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
 const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "./telemetry-gap";
+import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
 
 const CHASE_CAMERA_PHI = 1.15;
 const OVERHEAD_CAMERA_PHI = 0.35;
@@ -65,6 +66,7 @@ type TrackGeometry = {
   edgeRuns: RibbonRun[];
   edgeCount: number;
   dots: number[];
+  raceLine: readonly TrackPoint[];
   centerRuns: RibbonRun[];
   source: string;
 };
@@ -334,9 +336,9 @@ export class SpectateSceneRuntime {
   private readonly resources: ReplayModelResources;
   private readonly flipSceneX: boolean;
   private drawing = false;
-  private readonly onTrackRacingLine?: (available: boolean) => void;
+  private readonly onTrackRacingLine?: (available: boolean, spread: RaceLineSpread | null) => void;
   private readonly surface: SpectateRendererSurface;
-  constructor(surface: SpectateRendererSurface, pair: ReplaySession, controller: SpectateRendererController, onReady: (ready: boolean) => void, onError: (message: string) => void, zoomIndicator: (position: number, available: boolean) => void, forceWebGL = false, fpsCap = 30, resources: ReplayModelResources, onTrackRacingLine?: (available: boolean) => void) {
+  constructor(surface: SpectateRendererSurface, pair: ReplaySession, controller: SpectateRendererController, onReady: (ready: boolean) => void, onError: (message: string) => void, zoomIndicator: (position: number, available: boolean) => void, forceWebGL = false, fpsCap = 30, resources: ReplayModelResources, onTrackRacingLine?: (available: boolean, spread: RaceLineSpread | null) => void) {
     this.surface = surface;
     this.onTrackRacingLine = onTrackRacingLine;
     this.resources = resources;
@@ -710,7 +712,7 @@ export class SpectateSceneRuntime {
       drawEdge(aligned(outline, validOutlineAlignment), calibratedRuns, false);
       source = "calibrated-outline";
     }
-    this.calibratedTrackGeometry = { edgeRuns: calibratedRuns, edgeCount, dots: racingDots(standardRace), centerRuns: [], source };
+    this.calibratedTrackGeometry = { edgeRuns: calibratedRuns, edgeCount, dots: racingDots(standardRace), raceLine: standardRace, centerRuns: [], source };
     this.venueTrackGeometry = null;
     const lines = this.venueLines;
     const venueLine = (points?: readonly TrackPoint3[]) => points && points.length > 1
@@ -729,6 +731,7 @@ export class SpectateSceneRuntime {
       this.venueTrackGeometry = {
         edgeRuns, edgeCount,
         dots: race ? racingDots(race) : this.calibratedTrackGeometry.dots,
+        raceLine: race ?? standardRace,
         centerRuns: center ? [center.map(({ x, y, z }) => ({ x: x - this.origin.x, y: y - this.origin.y, z: z - this.origin.z, color: centerTint }))] : [],
         source: "native-venue",
       };
@@ -781,7 +784,9 @@ export class SpectateSceneRuntime {
       this.racingLinePoints.frustumCulled = false;
       this.racingLinePoints.material.color.set(color("--track-racing-line"));
       this.overlayWindow.add(this.racingLinePoints);
-      this.onTrackRacingLine?.(dots.length > 0);
+      const spread = !this.pair.b && dots.length > 0 && this.onTrackRacingLine
+        ? buildRaceLineSpread(this.pair.a, geometry.raceLine, this.flipSceneX) : null;
+      this.onTrackRacingLine?.(dots.length > 0, spread);
     }
     let edgeMin = Infinity, edgeMax = -Infinity, dotMin = Infinity, dotMax = -Infinity;
     for (const run of edgeRuns) for (const p of run) { edgeMin = Math.min(edgeMin, p.y); edgeMax = Math.max(edgeMax, p.y); }

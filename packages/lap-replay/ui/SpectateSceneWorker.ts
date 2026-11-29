@@ -5,12 +5,13 @@ import type { CarModelMode, EvoSceneState } from "./SpectateSceneRuntime";
 import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
+import type { RaceLineSpread } from "./spectate-line-spread";
 
 type SceneCallbacks = {
   ready: (ready: boolean, canvas: HTMLCanvasElement) => void;
   error: (message: string, canvas: HTMLCanvasElement) => void;
   zoom: (position: number, available: boolean) => void;
-  racingLine: (available: boolean) => void;
+  racingLine: (available: boolean, spread: RaceLineSpread | null) => void;
 };
 
 /** Keeps DOM and the authoritative playback controller on the page. */
@@ -130,7 +131,7 @@ export class SpectateSceneWorker {
       case "ready": this.callbacks.ready(data.ready, this.canvas); break;
       case "error": this.callbacks.error(data.message, this.canvas); break;
       case "fatal": this.fail(data.error); break;
-      case "racing-line": this.callbacks.racingLine(data.available); break;
+      case "racing-line": this.callbacks.racingLine(data.available, data.spread); break;
       case "zoom": this.callbacks.zoom(data.position, data.available); break;
       case "pointer-capture": this.pointerCapture?.(data.pointerId, data.capture); break;
       case "scenery": if (this.scenery?.id === data.id) this.scenery.onState(data.state); break;

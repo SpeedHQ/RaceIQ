@@ -11,6 +11,8 @@ import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
 import { useSceneMode } from "./useSceneMode";
+import { SpectateLineScore } from "./SpectateLineScore";
+import type { RaceLineSpread } from "./spectate-line-spread";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 
@@ -87,7 +89,7 @@ const [racingLine, setRacingLine] = useToolbarToggle(opponentReplay ? "spectate-
 const [positionLockPreferred, setPositionLockPreferred] = useToolbarToggle("spectate-position-lock", true);
 const [overviewVisible, setOverviewVisible] = useToolbarToggle("spectate-track-overview", true);
 const [carModelMode, setCarModelMode] = useSceneMode<CarModelMode>("spectate-car-model-mode", "solid", CAR_MODEL_MODES);
-const [hasRacingLine, setHasRacingLine] = useState(false);
+const [trackRacingLine, setTrackRacingLine] = useState<{ available: boolean; spread: RaceLineSpread | null } | null>(null);
 const [error, setError] = useState<string | null>(null);
 const [sideAState, setSideAState] = useState("loading");
 const [sideBState, setSideBState] = useState("loading");
@@ -102,7 +104,7 @@ useEffect(() => {
   setSideAState("loading");
   setSideBState("loading");
   setEvoSceneState("loading");
-  setHasRacingLine(false);
+  setTrackRacingLine(null);
   if (zoomIndicator.current) zoomIndicator.current.style.display = "none";
   const node = host.current;
   if (!node) return;
@@ -129,7 +131,9 @@ useEffect(() => {
       indicator.style.display = available ? "block" : "none";
       indicator.style.setProperty("--zoom-position", `${position * 100}%`);
     },
-    racingLine: setHasRacingLine,
+    racingLine(available, spread) {
+      if (mounted) setTrackRacingLine({ available, spread });
+    },
   }, new URLSearchParams(location.search).get("forceWebGL") === "true", displaySettings.renderFpsCap);
   runtime.current = current;
   return () => {
@@ -244,6 +248,7 @@ return (
         <div className="absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-app-bg bg-app-text" style={{ top: "var(--zoom-position)" }} />
       </div>
     </div>
+    {!pair.b && ready && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
     {overviewVisible && <>{overview}
       <button type="button" aria-label={`${m.common_close()} ${m.spectate_overview()}`} onClick={() => setOverviewVisible(false)}
         className="absolute right-5 top-5 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">
@@ -334,7 +339,7 @@ return (
             onClick={() => setRacingLine((shown) => !shown)}
             className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${racingLine ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
-            <Route size={16} className={hasRacingLine ? undefined : "opacity-40"} aria-hidden="true" />
+            <Route size={16} className={trackRacingLine?.available ? undefined : "opacity-40"} aria-hidden="true" />
           </ToolbarTooltip>
           {pair.b && <ToolbarTooltip
             type="button"
