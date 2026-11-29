@@ -27,7 +27,7 @@ import { normalizeSuspensionTravel, sceneSuspensionRange } from "@raceiq/scene-3
 import { inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { FOCUS_ZOOM_NEAR, FOCUS_ZOOM_SNAP_OUT, focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
 import { sampleMotion } from "./spectate-replay";
-import { liftTrackLine, recordedTrackElevation, replayElevations, type TrackPoint3 } from "./spectate-elevation";
+import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
 const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "./telemetry-gap";
 
@@ -182,6 +182,7 @@ export class SpectateSceneRuntime {
   private venueTrackGeometry: TrackGeometry | null = null;
   private visibleTrackGeometry: TrackGeometry | null = null;
   private lapElevations: [number[], number[]] = [[], []];
+  private motionElevations: [number[] | null, number[] | null] = [null, null];
   private lineRuns: [RibbonRun[], RibbonRun[]] = [[], []];
   private focusCenterPoints: [(FocusCenterPoint | null)[], (FocusCenterPoint | null)[]] = [[], []];
   private focusNativePoints: [FocusNativePoint[], FocusNativePoint[]] = [[], []];
@@ -578,12 +579,26 @@ export class SpectateSceneRuntime {
     const { outlineSource: outline, boundariesSource: boundaries } = this;
     const isEvo = this.pair.gameId === "ac-evo";
     const useRecordedElevation = isEvo || this.pair.gameId === "f1-2025";
-    const elevationAt = useRecordedElevation ? recordedTrackElevation(this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a], this.flipSceneX) : undefined;
+    const elevated = (lap: ReplaySession["a"]) => isEvo || !("opponentLapId" in lap.replay);
+    const elevationAt = useRecordedElevation
+      ? recordedTrackElevation((this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a]).filter(elevated), this.flipSceneX)
+      : undefined;
     const fallback = useRecordedElevation ? this.origin.y : 0;
     const lapElevation = (lap: ReplaySession["a"]) => replayElevations(
-      lap.samples, isEvo || !("opponentLapId" in lap.replay), this.origin.y, elevationAt, this.flipSceneX,
+      lap.samples, elevated(lap), this.origin.y, elevationAt, this.flipSceneX,
     );
     this.lapElevations = [lapElevation(this.pair.a), this.pair.b ? lapElevation(this.pair.b) : []];
+    const motionElevation = (lap: ReplaySession["a"], side: 0 | 1) => {
+      if (!useRecordedElevation || !elevated(lap)) return null;
+      if (!lap.motionSamples) return this.lapElevations[side];
+      // F1 motion samples are an ordered subset of the path's telemetry samples.
+      let index = 0;
+      return lap.motionSamples.map(sample => {
+        while (lap.samples[index]!.time < sample.time) index++;
+        return this.lapElevations[side][index]!;
+      });
+    };
+    this.motionElevations = [motionElevation(this.pair.a, 0), this.pair.b ? motionElevation(this.pair.b, 1) : null];
     const native: TrackPoint[] = [];
     for (const sample of this.pair.a.samples) {
       const x = sample.values["motion.position-x"],
@@ -1158,7 +1173,7 @@ export class SpectateSceneRuntime {
     }
     if (refresh) { info.lastUpdate = now; info.labelGeneration = labelGeneration; info.playing = playing; }
   }
-  private updateTrail(side: 0 | 1, reading: SpectateReading | null) {
+  private updateTrail(side: 0 | 1, reading: SpectateReading | null, worldY = reading?.pose?.y) {
     let trail = this.trails[side];
     const config = this.slots[side].config;
     if (!this.tireTrails || !reading?.pose || !config) {
@@ -1208,7 +1223,7 @@ export class SpectateSceneRuntime {
     // Keep recorded history fixed in world space instead of moving it with the car.
     const head = this.trailHeads[side];
     head.values["motion.position-x"] = reading.pose.x;
-    head.values["motion.position-y"] = reading.pose.y;
+    head.values["motion.position-y"] = worldY;
     head.values["motion.position-z"] = reading.pose.z;
     head.values["motion.yaw"] = reading.pose.yaw;
     const evo = this.pair.gameId === "ac-evo";
@@ -1217,11 +1232,12 @@ export class SpectateSceneRuntime {
       head.values["motion.roll"] = reading.pose.roll;
     }
     if (samples[end].time < reading.time) frames.push(head);
+    else if (count && worldY !== reading.pose.y) frames[count - 1]!.values = head.values;
     updateTireTrailResource(trail, frames, frames.length - 1, this.pair.gameId, evo ? config.carModel : undefined);
     frames.length = count;
     trail.mesh.visible = trail.mesh.count > 0;
     if (trail.mesh.visible) {
-      trail.mesh.position.set((this.flipSceneX ? -reading.pose.x : reading.pose.x) - this.origin.x, reading.pose.y - this.origin.y, reading.pose.z - this.origin.z);
+      trail.mesh.position.set((this.flipSceneX ? -reading.pose.x : reading.pose.x) - this.origin.x, worldY! - this.origin.y, reading.pose.z - this.origin.z);
       // Reflect lateral history only in unmirrored scenes. F1 already reflects world X.
       trail.mesh.rotation.y = evo ? 0 : (this.flipSceneX ? -reading.pose.yaw : reading.pose.yaw) - Math.PI / 2;
       trail.mesh.scale.z = evo || this.flipSceneX ? 1 : -1;
@@ -1291,10 +1307,23 @@ export class SpectateSceneRuntime {
     this.camera.lookAt(this.controls.target);
     this.controls.update();
   }
-  private pose(group: THREE.Group, pose: SpectatePose | null, side: "a" | "b") {
+  private poseElevation(reading: SpectateReading | null, side: 0 | 1): number | undefined {
+    if (!reading?.pose) return undefined;
+    const pose = reading.pose;
+    const elevations = this.motionElevations[side];
+    const lap = side === 0 ? this.pair.a : this.pair.b;
+    if (!elevations || !lap) return pose.y;
+    if (!lap.motionSamples || reading.exactFrame) {
+      const y = reading.values["motion.position-y"];
+      if (typeof y === "number" && Number.isFinite(y)) return y;
+      if (reading.exactFrame) return replayElevationAtTime(lap.samples, this.lapElevations[side], reading.time) ?? pose.y;
+    }
+    return replayElevationAtTime(lap.motionSamples ?? lap.samples, elevations, reading.time) ?? pose.y;
+  }
+  private pose(group: THREE.Group, pose: SpectatePose | null, side: "a" | "b", worldY = pose?.y) {
     // CarBody's canonical front is +X; Analyse's semantic yaw points [sin(yaw), cos(yaw)].
     if (pose) {
-      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, pose.y - this.origin.y, pose.z - this.origin.z);
+      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, worldY! - this.origin.y, pose.z - this.origin.z);
       const yaw = (this.flipSceneX ? -pose.yaw : pose.yaw) - Math.PI / 2;
       if (this.pair.gameId === "ac-evo") {
         // EVO positive pitch raises the nose (+X); positive roll lowers the right side (+Z).
@@ -1473,10 +1502,11 @@ export class SpectateSceneRuntime {
     }
     this.drawing = true;
     const snapshot = this.controller.getFrameSnapshot(now);
-    this.pose(this.groups[0], snapshot.a?.pose ?? null, "a");
-    this.pose(this.groups[1], snapshot.b?.pose ?? null, "b");
+    const firstY = this.poseElevation(snapshot.a, 0), secondY = this.poseElevation(snapshot.b, 1);
     const first = snapshot.a?.pose ?? null,
       second = snapshot.b?.pose ?? null;
+    this.pose(this.groups[0], first, "a", firstY);
+    this.pose(this.groups[1], second, "b", secondY);
     const nativeEvo = this.evoScene?.baseReady === true;
     const schematicAvailable = this.focusLaneAvailable && !nativeEvo;
     if (nativeEvo) {
@@ -1511,7 +1541,7 @@ export class SpectateSceneRuntime {
       this.lastZoomIndicatorAvailable = schematicAvailable;
       this.zoomIndicator(zoomPosition, schematicAvailable);
     }
-    const focusBlend = this.focusLaneAvailable ? focusZoomBlend(modelPixels) : 0;
+    const focusBlend = focusZoomBlend(modelPixels);
     const blend = schematicAvailable ? focusBlend : 0;
     // Resizing or newly arriving geometry can enter the band without a wheel event.
     if (blend > 0 && blend < 1 && !this.zoomIdleUntil && !this.zoomSnap) {
@@ -1524,8 +1554,8 @@ export class SpectateSceneRuntime {
     for (let side = 0; side < 2; side++) {
       const reading = side === 0 ? snapshot.a : snapshot.b;
       if (!reading?.pose) continue;
-      const pose = reading.pose, byDistance = this.laneHasProgress[side] && reading.distance !== null;
-      this.positionScratch.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, pose.y - this.origin.y, pose.z - this.origin.z);
+      const byDistance = this.laneHasProgress[side] && reading.distance !== null;
+      this.positionScratch.copy(this.groups[side].position);
       if (blend > 0 && sampleFocusLane(this.centerScratch, this.projectedLaneSources[side], byDistance ? reading.distance! : reading.time, byDistance ? "distance" : "time")) this.positionScratch.lerp(this.centerScratch, blend);
       this.targetScratch.add(this.positionScratch);
       poseCount++;
@@ -1549,7 +1579,7 @@ export class SpectateSceneRuntime {
     }
     this.pairFitRadius = 0;
     if (first && second) {
-      this.separationScratch.set(second.x - first.x, second.y - first.y, second.z - first.z).applyQuaternion(this.quaternionScratch.copy(this.camera.quaternion).invert());
+      this.separationScratch.set(second.x - first.x, this.groups[1].position.y - this.groups[0].position.y, second.z - first.z).applyQuaternion(this.quaternionScratch.copy(this.camera.quaternion).invert());
       const verticalHalfTangent = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const horizontalHalfTangent = verticalHalfTangent * Math.max(this.camera.aspect, 0.25);
       const requiredDistance =
@@ -1587,13 +1617,14 @@ export class SpectateSceneRuntime {
         this.canvas.dataset.zoomSnapping = String(this.zoomSnap !== null);
         const nativeViewVisible = nativeEvo || !showLabels;
         // Clip only the close-up overlays. Keep both cars inside the window on split comparisons.
-        this.overlayWindow.enabled = !nativeEvo && blend < 1 && !!headingPose;
+        const overlayBlend = this.pairFitRadius > radius ? focusZoomBlend(modelScale / this.pairFitRadius) : focusBlend;
+        this.overlayWindow.enabled = !nativeEvo && overlayBlend < 1 && !!headingPose;
         if (this.overlayWindow.enabled && headingPose) {
           const other = second ?? headingPose;
           const xSign = this.flipSceneX ? -1 : 1;
           const x1 = xSign * headingPose.x - this.origin.x, x2 = xSign * other.x - this.origin.x;
           const z1 = headingPose.z - this.origin.z, z2 = other.z - this.origin.z;
-          const reach = 100 / (1 - blend);
+          const reach = 100 / (1 - overlayBlend);
           const planes = this.overlayWindow.clippingPlanes;
           planes[0]!.constant = reach - Math.min(x1, x2);
           planes[1]!.constant = reach + Math.max(x1, x2);
@@ -1691,8 +1722,8 @@ export class SpectateSceneRuntime {
           if (this.trails[0]) this.trails[0].mesh.visible = false;
           if (this.trails[1]) this.trails[1].mesh.visible = false;
         } else {
-          this.updateTrail(0, snapshot.a);
-          this.updateTrail(1, snapshot.b);
+          this.updateTrail(0, snapshot.a, firstY);
+          this.updateTrail(1, snapshot.b, secondY);
         }
         const renderedRuns = this.schematicLinesActive ? this.schematicLaneRuns : this.lineRuns;
         this.linePools[0].group.visible = !this.schematicLinesActive;
@@ -1809,7 +1840,7 @@ export class SpectateSceneRuntime {
     }
   }
   private projectPose(side: "a" | "b", pose: SpectatePose | null) {
-    if (pose) this.positionScratch.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, pose.y - this.origin.y, pose.z - this.origin.z).project(this.camera);
+    if (pose) this.positionScratch.copy(this.groups[side === "a" ? 0 : 1].position).project(this.camera);
     this.canvas.dataset[side === "a" ? "aScreenX" : "bScreenX"] = pose ? String(this.positionScratch.x) : "";
     this.canvas.dataset[side === "a" ? "aScreenY" : "bScreenY"] = pose ? String(this.positionScratch.y) : "";
     this.canvas.dataset[side === "a" ? "aScreenZ" : "bScreenZ"] = pose ? String(this.positionScratch.z) : "";

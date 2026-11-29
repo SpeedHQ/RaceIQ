@@ -88,7 +88,7 @@ function treeMesh(...lods: [material: string, triangles: number][]): Buffer {
   ]);
 }
 
-function makeArchive(layoutOffset = 0) {
+function makeArchive(layoutOffset = 0, topLevelScenes: Readonly<Record<string, Buffer>> = {}) {
   const raceProps = layout("box_race_3");
   const scenery = Buffer.concat([
     field(2, floats(-180, 0, 0, 2000, 0, 0)),
@@ -139,6 +139,7 @@ function makeArchive(layoutOffset = 0) {
       field(4, Buffer.concat([field(1, "Basecolor"), field(2, field(4, Buffer.alloc(0)))])),
       field(4, Buffer.concat([field(1, "Base_Basecolor"), field(2, field(4, point([0.25, 0.5, 0.75])))])),
     ])],
+    ...Object.entries(topLevelScenes),
   ]);
   return {
     entries: [...files.keys()].map(path => ({ path, isDirectory: false })),
@@ -149,6 +150,37 @@ function makeArchive(layoutOffset = 0) {
     },
   };
 }
+
+const primaryWorld = `${root}brands_hatch.scene`;
+const wrapper = `${root}wrapper.scene`;
+const outer = `${root}outer.scene`;
+
+test("selects the outer primary world despite an ambiguous unrelated scene", () => {
+  const unrelated = `${root}background.scene`;
+  const { entries, read } = makeArchive(0, {
+    [`${root}background_a.scene`]: sceneObject(121, unrelated),
+    [`${root}background_b.scene`]: sceneObject(121, unrelated),
+    [unrelated]: Buffer.alloc(0),
+    [wrapper]: sceneObject(121, primaryWorld),
+    [outer]: sceneObject(121, wrapper),
+  });
+  expect(resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"]))?.worldScene).toBe(outer);
+});
+
+test.each([
+  ["multiple parents", {
+    [wrapper]: sceneObject(121, primaryWorld),
+    [outer]: sceneObject(121, wrapper),
+    [`${root}other.scene`]: sceneObject(121, wrapper),
+  }],
+  ["a cycle", {
+    [wrapper]: Buffer.concat([sceneObject(121, primaryWorld), sceneObject(121, outer)]),
+    [outer]: sceneObject(121, wrapper),
+  }],
+] as const)("rejects %s on the primary world's wrapper chain", (_, scenes) => {
+  const { entries, read } = makeArchive(0, scenes);
+  expect(resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"]))).toBeUndefined();
+});
 
 test.each([["GP", gpRoad, indyRoad], ["Indy", indyRoad, gpRoad]])(
   "%s puts structures, authored props, and bounded tree instances in detail cells only",

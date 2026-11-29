@@ -103,7 +103,7 @@ export function liftTrackLine(points: readonly (TrackPoint & { y?: number })[], 
   return points.map(({ x, z }, i) => ({ x, y: elevations[i]!, z }));
 }
 
-/** Resolve missing elevations consistently for the recorded ribbon and estimated gaps. */
+/** Resolve missing elevations for replay motion and paths. */
 export function replayElevations(samples: readonly SpectateSample[], elevated: boolean, fallback = 0, elevationAt?: ElevationAt, flipX = false): number[] {
   if (!elevated) return new Array<number>(samples.length).fill(0);
   const elevations = samples.map(sample => {
@@ -119,4 +119,20 @@ export function replayElevations(samples: readonly SpectateSample[], elevated: b
     start = i;
   }
   return elevations as number[];
+}
+
+/** Sample resolved heights at the same timestamps as the rendered motion. */
+export function replayElevationAtTime(samples: readonly SpectateSample[], elevations: readonly number[], time: number): number | undefined {
+  let lo = 0, hi = samples.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (samples[mid]!.time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  const right = samples[lo], left = samples[lo - 1];
+  if (!right) return elevations[lo - 1];
+  if (right.time === time || !left) return elevations[lo];
+  if (left.run !== right.run) return undefined;
+  const from = elevations[lo - 1]!, to = elevations[lo]!;
+  return from + (to - from) * ((time - left.time) / (right.time - left.time));
 }

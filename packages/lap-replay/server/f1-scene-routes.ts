@@ -57,7 +57,12 @@ async function installedCar(): Promise<Response> {
 }
 
 type Source = { token: string; override: string | undefined; installRevision: number; common: string; variant: string; identity: string; ready: boolean; resources: ReturnType<typeof load> };
+// Ready sources are ordered from least to most recently used.
 const sources = new Map<string, Source>();
+function touch(source: Source) {
+  if (sources.delete(source.token)) sources.set(source.token, source);
+}
+
 function identity(common: string, variant: string) {
   const id = archiveIdentity(common);
   return id && `${id}|${archiveIdentity(variant) ?? ""}`;
@@ -97,12 +102,14 @@ export const f1SceneRoutes = new Hono()
     }
     try {
       const { directory } = await source.resources;
-      source.ready = true;
       if (!current(source) || !sources.has(source.token)) {
         sources.delete(source.token);
         return evoSceneError(503, "F1 scene changed during loading");
       }
-      return Response.json({ ...directory, resourceBase: `${prefix}/resources/${source.token}` }, { headers: evoSceneHeaders });
+      const response = Response.json({ ...directory, resourceBase: `${prefix}/resources/${source.token}` }, { headers: evoSceneHeaders });
+      source.ready = true;
+      touch(source);
+      return response;
     } catch {
       sources.delete(source.token);
       return evoSceneError(422, "Cannot decode F1 track layout");
@@ -112,5 +119,7 @@ export const f1SceneRoutes = new Hono()
     const { token, kind, id } = c.req.param();
     const source = sources.get(token);
     if (!source || !current(source)) { sources.delete(token); return evoSceneError(404, "F1 scene expired"); }
-    return (await source.resources).resource(kind, id);
+    const response = (await source.resources).resource(kind, id);
+    if (response.ok) touch(source);
+    return response;
   });

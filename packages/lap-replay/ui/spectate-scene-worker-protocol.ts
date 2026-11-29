@@ -1,5 +1,5 @@
 import type { ReplaySceneAuthEffects, ReplayUnits, TrackMapBoundaries } from "../contracts/host";
-import type { ReplaySession, SpectateSnapshot } from "../contracts/spectate";
+import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectate";
 import type { CarModelMode, EvoSceneState, SpectateSceneRuntime } from "./SpectateSceneRuntime";
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";
@@ -13,11 +13,11 @@ export type TireInfoSettings = Omit<Parameters<SpectateSceneRuntime["setTireInfo
 };
 
 export type SpectateSceneRequest =
-  | { type: "init"; canvas: OffscreenCanvas; pair: ReplaySession; snapshot: SpectateSnapshot; forceWebGL: boolean; fpsCap: number; viewport: SpectateSceneViewport; visible: boolean; theme: Theme }
+  | { type: "init"; canvas: OffscreenCanvas; pair: ReplaySession; playback: SpectatePlaybackUpdate; timeOrigin: number; forceWebGL: boolean; fpsCap: number; viewport: SpectateSceneViewport; visible: boolean; theme: Theme }
   | SpectateSceneWorkerInput
   | { type: "theme"; theme: Theme }
-  | { type: "snapshot"; snapshot: SpectateSnapshot }
-  | { type: "controller-ack"; id: number; snapshot: SpectateSnapshot; error?: string }
+  | { type: "snapshot"; playback: SpectatePlaybackUpdate }
+  | { type: "controller-ack"; id: number; playback: SpectatePlaybackUpdate; error?: string }
   | { type: "outline"; outline: Outline; boundaries: TrackMapBoundaries | null }
   | { type: "focus"; mode: SpectateFocusMode }
   | { type: "indicator-setting"; setting: "direction-lock" | "tire-trails" | "racing-line"; enabled: boolean }

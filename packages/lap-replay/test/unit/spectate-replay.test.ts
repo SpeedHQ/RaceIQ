@@ -11,6 +11,7 @@ import { buildSpectateChannels } from "../../ui/spectate-channels"
 import type { SpectatePair } from "../../contracts/spectate"
 import type { OpponentSemanticLapTelemetry } from "../../contracts/opponents";
 import { alignLmuOpponentPositionTraces } from "../../server/opponent-routes";
+import { createRendererPlayback } from "../../ui/spectate-scene-worker";
 
 initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
 test("AMS2 dashboard metric descriptors retain canonical balance and traction outputs", () => {
@@ -506,9 +507,11 @@ test.each(["a", "b"] as const)("coalesced %s frame seeks release position lock w
     expect(snapshot[side]?.frame).toBe(frame);
     expect(snapshot[side]?.pose?.x).toBe(side === "a" ? 20 : 10);
     expect(snapshot[side]?.distance).toBeNull();
+    expect(snapshot[side]?.exactFrame).toBe(true);
     expect(snapshot[side === "a" ? "b" : "a"]?.time).toBeCloseTo(0.2);
     controller.scrub(0.2);
     expect(controller.getSnapshot()[side]?.distance).toBe(side === "a" ? 25 : 12.5);
+    expect(controller.getSnapshot()[side]?.exactFrame).toBeUndefined();
     controller.setPositionLock(true);
     controller.seekFrame(side, 6);
     expect(controller.getSnapshot().positionLock).toBe(true);
@@ -538,6 +541,47 @@ test("insight seek handles coalesced ticks, excluded tails, and invalid indices"
   } finally { controller.dispose(); }
 });
 
+test("worker paint preserves a locked selected frame across separate replay and update clones", async () => {
+  const a = recordedLap(2, time => Math.min(time * 100, 50));
+  const b = recordedLap(2, time => time * 50);
+  const controller = createSpectateController(a, b);
+  const actions: number[] = [];
+  const worker = createRendererPlayback(structuredClone({ a, b }), structuredClone(controller.getPlaybackUpdate()), 700, message => {
+    if (message.type === "controller-action") actions.push(message.id);
+  });
+  try {
+    const seek = worker.controller.seekFrame("b", 20);
+    controller.seekFrame("b", 20);
+    const selected = controller.getPlaybackUpdate();
+    worker.acknowledge(actions[0]!, structuredClone({
+      ...selected,
+      snapshot: { ...selected.snapshot, playing: true, speed: 2 },
+      frameAnchor: 1000,
+    }));
+    await seek;
+    const paint = worker.controller.getFrameSnapshot(335);
+    expect(paint.time).toBeCloseTo(0.57);
+    expect((paint.a?.values["tires.test"] as number[])[0]).toBeCloseTo(0.57);
+    expect(paint.b?.time).toBe(1);
+    expect(paint.b?.distance).toBe(paint.a?.distance);
+    expect(paint.b?.frame?.sequence).toBe(b.replay.envelopes[20]!.sequence);
+    expect(paint.b?.exactFrame).toBe(true);
+    expect(paint.seekGeneration).toBe(selected.snapshot.seekGeneration);
+
+    worker.controller.pause();
+    const pending = worker.controller.getSnapshot();
+    expect(pending.playing).toBe(false);
+    expect(worker.controller.getFrameSnapshot(400)).toBe(pending);
+    controller.pause();
+    worker.acknowledge(actions[1]!, structuredClone(controller.getPlaybackUpdate()));
+    expect(worker.controller.getFrameSnapshot(500)).toEqual(controller.getSnapshot());
+    expect(worker.controller.getFrameSnapshot(500).b?.exactFrame).toBeUndefined();
+  } finally {
+    worker.dispose();
+    controller.dispose();
+  }
+});
+
 test("seek transitions ease symmetrically and retarget from displayed time", () => {
   const originalRequest = globalThis.requestAnimationFrame,
     originalCancel = globalThis.cancelAnimationFrame,
@@ -560,12 +604,11 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     frames.delete(id);
     callback(timestamp);
   };
-  const controller = createSpectateController(
-    lap(10, (time) => time),
-    lap(10, (time) => time),
-    undefined,
-    1000,
-  );
+  const a = lap(10, time => time);
+  const b = lap(10, time => time * 2);
+  const controller = createSpectateController(a, b, undefined, 1000);
+  const worker = createRendererPlayback(structuredClone({ a, b }), structuredClone(controller.getPlaybackUpdate()), 200, () => {});
+  const unsubscribe = controller.subscribe(() => worker.update(structuredClone(controller.getPlaybackUpdate())));
   try {
     controller.setActive(true);
     controller.seekDistance(10);
@@ -575,6 +618,15 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     expect(forwardEarly).toBeCloseTo(0.625);
     expect(controller.getFrameSnapshot(450).time).toBeCloseTo(2.109375);
     expect(controller.getFrameSnapshot(450).a?.pose?.x).toBeCloseTo(2.109375);
+    const paint = worker.controller.getFrameSnapshot(250);
+    expect(paint.time).toBeCloseTo(2.109375);
+    expect(paint.a?.pose?.x).toBeCloseTo(2.109375);
+    expect(paint.b?.time).toBeCloseTo(1.0546875);
+    expect(paint.b?.distance).toBeCloseTo(2.109375);
+    expect(worker.controller.getSnapshot().time).toBeCloseTo(0.625);
+    controller.setPositionLock(false);
+    expect(worker.controller.getFrameSnapshot(250).b?.time).toBeCloseTo(paint.time);
+    controller.setPositionLock(true);
     expect(controller.getSnapshot().time).toBeCloseTo(0.625);
     tick(600);
     expect(controller.getSnapshot().time).toBeCloseTo(5);
@@ -589,11 +641,17 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
 
     controller.play();
     expect(controller.getFrameSnapshot(1250).a?.pose?.x).toBeCloseTo(0.05);
+    expect(worker.controller.getFrameSnapshot(990).time).toBe(0);
+    expect(worker.controller.getFrameSnapshot(1050).time).toBeCloseTo(0.05);
     expect(controller.getSnapshot().time).toBe(0);
+    now = 1225;
+    controller.setSpeed(2);
+    expect(worker.controller.getFrameSnapshot(1050).time).toBeCloseTo(0.075);
     now = 1250;
     controller.pause();
-    expect(controller.getSnapshot().time).toBeCloseTo(0.05);
-    expect(controller.getFrameSnapshot(1290).time).toBeCloseTo(0.05);
+    expect(controller.getSnapshot().time).toBeCloseTo(0.075);
+    expect(controller.getFrameSnapshot(1290).time).toBeCloseTo(0.075);
+    expect(worker.controller.getFrameSnapshot(1090).time).toBeCloseTo(0.075);
     controller.scrub(10);
     now = 1300;
     controller.seekDistance(0);
@@ -601,6 +659,7 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     tick(1600);
     const backwardEarly = controller.getSnapshot().time;
     expect(backwardEarly).toBeCloseTo(9.375);
+    expect(worker.controller.getFrameSnapshot(1700).time).toBeCloseTo(5);
     tick(1900);
     expect(controller.getSnapshot().time).toBeCloseTo(5);
     tick(2200);
@@ -625,6 +684,8 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     expect(frames.size).toBe(0);
   } finally {
     controller.dispose();
+    unsubscribe();
+    worker.dispose();
     globalThis.requestAnimationFrame = originalRequest;
     globalThis.cancelAnimationFrame = originalCancel;
     if (originalPerformance) Object.defineProperty(globalThis, "performance", originalPerformance);

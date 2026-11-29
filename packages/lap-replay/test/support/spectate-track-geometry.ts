@@ -7,7 +7,7 @@ import type { SpectateSample } from "../../contracts/spectate";
 import type { RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
 
 export type Point = { x: number; z: number };
-type GeometryProbe = Pick<SpectateSceneRuntime, "setOutline"> & {
+export type GeometryProbe = Pick<SpectateSceneRuntime, "setOutline"> & {
   edgeRuns: RibbonRun[];
   lineRuns: [RibbonRun[], RibbonRun[]];
   projectedCenterlinePoints: [(FocusCenterPoint | null)[], (FocusCenterPoint | null)[]];

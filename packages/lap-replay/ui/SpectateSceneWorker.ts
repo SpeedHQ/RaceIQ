@@ -55,7 +55,7 @@ export class SpectateSceneWorker {
       worker.onmessageerror = () => this.fail(new Error("Replay renderer worker response unavailable"));
       const offscreen = canvas.transferControlToOffscreen();
       worker.postMessage({
-        type: "init", canvas: offscreen, pair, snapshot: controller.getSnapshot(), forceWebGL, fpsCap, theme, viewport,
+        type: "init", canvas: offscreen, pair, playback: controller.getPlaybackUpdate(), timeOrigin: performance.timeOrigin, forceWebGL, fpsCap, theme, viewport,
         visible: !canvas.ownerDocument.hidden,
       } satisfies SpectateSceneRequest, [offscreen]);
       const input = attachSpectateSceneInput(container, canvas, this.send);
@@ -63,7 +63,7 @@ export class SpectateSceneWorker {
       this.pointerCapture = input.setPointerCapture;
       this.cleanupTheme = observeRendererTheme(theme => this.send({ type: "theme", theme }));
       this.unsubscribe = controller.subscribe(() => {
-        if (!this.applyingControllerAction) this.send({ type: "snapshot", snapshot: controller.getSnapshot() });
+        if (!this.applyingControllerAction) this.send({ type: "snapshot", playback: controller.getPlaybackUpdate() });
       });
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error(String(error)));
@@ -152,7 +152,7 @@ export class SpectateSceneWorker {
         } finally {
           this.applyingControllerAction = false;
         }
-        this.send({ type: "controller-ack", id: data.id, snapshot: this.controller.getSnapshot(), error });
+        this.send({ type: "controller-ack", id: data.id, playback: this.controller.getPlaybackUpdate(), error });
         break;
       }
       case "response": {

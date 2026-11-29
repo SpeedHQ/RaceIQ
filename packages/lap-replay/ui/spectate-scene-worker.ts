@@ -1,8 +1,9 @@
 import { installRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { ReplayModelResources } from "../contracts/host";
-import type { ReplaySession, SpectateSnapshot } from "../contracts/spectate";
+import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectate";
 import { SpectateSceneRuntime, type SpectateRendererController } from "./SpectateSceneRuntime";
 import { buildSpectateFocus } from "./spectate-focus";
+import { createSpectateSampler, spectateTimeAt } from "./spectate-replay";
 import { SpectateSceneOrbitSurface, type SpectateSceneViewport } from "./spectate-scene-worker-input";
 import type { SpectateSceneFetch, SpectateSceneReply, SpectateSceneRequest } from "./spectate-scene-worker-protocol";
 
@@ -13,20 +14,21 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 
 interface RendererPlayback {
   controller: SpectateRendererController;
-  update(snapshot: SpectateSnapshot): void;
-  acknowledge(id: number, snapshot: SpectateSnapshot, error?: string): void;
+  update(value: SpectatePlaybackUpdate): void;
+  acknowledge(id: number, value: SpectatePlaybackUpdate, error?: string): void;
   dispose(): void;
 }
 
-function createRendererController(initial: SpectateSnapshot, send: Send): RendererPlayback {
+export function createRendererPlayback(pair: Pick<ReplaySession, "a" | "b">, initial: SpectatePlaybackUpdate, pageTimeOffset: number, send: Send): RendererPlayback {
+  const { readFrame } = createSpectateSampler(pair.a, pair.b);
   const listeners = new Set<() => void>();
   const seeks = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
-  let snapshot = initial;
-  let latest = snapshot;
+  let latest = initial;
+  let snapshot = initial.snapshot;
   let playback: { id: number; playing: boolean } | undefined;
   let nextId = 0;
   const publish = () => {
-    snapshot = playback && latest.playing !== playback.playing ? { ...latest, playing: playback.playing } : latest;
+    snapshot = playback && latest.snapshot.playing !== playback.playing ? { ...latest.snapshot, playing: playback.playing } : latest.snapshot;
     for (const listener of listeners) listener();
   };
   const setPlaying = (playing: boolean) => {
@@ -36,7 +38,11 @@ function createRendererController(initial: SpectateSnapshot, send: Send): Render
   };
   const controller: SpectateRendererController = {
     getSnapshot: () => snapshot,
-    getFrameSnapshot: () => snapshot,
+    getFrameSnapshot: (now) => {
+      if (playback) return snapshot;
+      const time = spectateTimeAt(now + pageTimeOffset, snapshot.time, snapshot.duration, snapshot.speed, latest.frameAnchor, latest.transition);
+      return readFrame(snapshot, time, latest.selectedFrame);
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -53,11 +59,11 @@ function createRendererController(initial: SpectateSnapshot, send: Send): Render
   };
   return {
     controller,
-    update(value: SpectateSnapshot) {
+    update(value) {
       latest = value;
       publish();
     },
-    acknowledge(id: number, value: SpectateSnapshot, error?: string) {
+    acknowledge(id, value, error) {
       if (playback?.id === id) playback = undefined;
       latest = value;
       publish();
@@ -150,7 +156,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         installRendererTheme(data.theme);
         const orbit = new SpectateSceneOrbitSurface((pointerId, capture) => send({ type: "pointer-capture", pointerId, capture }));
         orbit.resize(data.viewport);
-        const playback = createRendererController(data.snapshot, send);
+        const playback = createRendererPlayback(data.pair, data.playback, performance.timeOrigin - data.timeOrigin, send);
         const runtime = new SpectateSceneRuntime({
           canvas: data.canvas,
           orbitElement: orbit.element,
@@ -176,8 +182,8 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         case "viewport": resize(runtime, orbit, data.viewport); break;
         case "visibility": runtime.setVisible(data.visible); break;
         case "theme": installRendererTheme(data.theme); runtime.refreshTheme(); break;
-        case "snapshot": playback.update(data.snapshot); break;
-        case "controller-ack": playback.acknowledge(data.id, data.snapshot, data.error); break;
+        case "snapshot": playback.update(data.playback); break;
+        case "controller-ack": playback.acknowledge(data.id, data.playback, data.error); break;
         case "outline": runtime.setOutline(data.outline, data.boundaries); break;
         case "focus": runtime.setFocus(buildSpectateFocus(pair, data.mode)); break;
         case "indicator-setting":

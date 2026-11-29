@@ -112,7 +112,7 @@ function isVariantContainer(venue: string, layout: string, stem: string): boolea
 }
 
 function rootScene(files: ReadonlySet<string>, root: string, primary: string, read: (path: string) => Buffer) {
-  const parents = new Map<string, string>();
+  const parents = new Map<string, string | null>();
   for (const file of files) {
     // A venue may wrap its main world in a second top-level scene with the game-space transform.
     if (!file.endsWith(".scene") || file.indexOf("/", root.length) !== -1 || file === primary) continue;
@@ -123,18 +123,18 @@ function rootScene(files: ReadonlySet<string>, root: string, primary: string, re
       if (!reference) continue;
       const child = archiveScenePath(reference.toString());
       if (!child.startsWith(root) || child.indexOf("/", root.length) !== -1 || !files.has(child)) continue;
-      if (parents.has(child)) return;
-      parents.set(child, file);
+      parents.set(child, parents.has(child) ? null : file);
     }
   }
   let outer = primary;
   const seen = new Set<string>();
-  while (parents.has(outer)) {
-    if (seen.has(outer)) return;
+  while (true) {
+    const parent = parents.get(outer);
+    if (parent === undefined) return outer;
+    if (parent === null || seen.has(outer)) return;
     seen.add(outer);
-    outer = parents.get(outer)!;
+    outer = parent;
   }
-  return outer;
 }
 
 export function resolveTrackScene(
