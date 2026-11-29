@@ -1,3 +1,5 @@
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { bindReportLap } from "../mastra/tools/lap-evidence";
 import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { setupContextForLap, type LinkedLapTuneSetup } from "@raceiq/assistant/ai/lap-setup-context";
@@ -247,8 +249,9 @@ return async function generateLapAnalysis(
     };
     logLlmEvent("llm-request", diagnostic);
     const generationOptions: Record<string, unknown> = {
-      maxSteps: 5,
-      activeTools: ["get_track_guide", "compare_f1_setup_to_catalog"],
+      maxSteps: 2,
+      activeTools: process.env.NODE_ENV !== "production" && process.env.RACEIQ_EVAL_DISABLE_LAP_DRILLDOWN === "1" ? [] : ["read_report_windows"],
+      prepareStep: ({ stepNumber }: { stepNumber: number }) => stepNumber === 0 ? {} : { activeTools: [], toolChoice: "none" },
       modelSettings: { maxOutputTokens: 8192, temperature: 0 },
       structuredOutput: {
         schema: AnalystModelOutputSchema,
@@ -273,7 +276,7 @@ return async function generateLapAnalysis(
       (ai.provider === "chatgpt-subscription" ? streamSubscription : generateDefault);
     const runStructured = deps.runAiStructured ?? runAiStructured;
     const result = await runStructured(ai, input, (requestContext) =>
-      generate(prompt, { ...generationOptions, requestContext }),
+      generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId]), lap, metrics?.insights ?? []) }),
     );
     const parsed = sanitizeAnalystOutput(result.analysis, setupContext);
     const report = parsed.success ? attachMeasuredFindings(parsed.data, evidence, lapId) : null;

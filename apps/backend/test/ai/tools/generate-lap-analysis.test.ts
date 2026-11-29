@@ -124,7 +124,9 @@ describe("generateLapAnalysis", () => {
       expect(prompt).not.toContain("rawSampleMarker");
       expect(prompt).not.toContain("987654321");
       const packet = JSON.parse(prompt.split("\n").at(-1)!);
-      expect(packet["alert-susp-overload"].firstLapM).toBe(0);
+      expect(packet["alert-susp-overload"]).toMatchObject({ count: 1 });
+      expect(packet["alert-susp-overload"]).not.toHaveProperty("locations");
+      expect(packet).not.toHaveProperty("racingLine");
       return { analysis: validAnalysis, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "test-model" } };
     };
     const stale = await generateLapAnalysis(7, { cacheOnly: true }, deps);
@@ -318,7 +320,7 @@ describe("generateLapAnalysis", () => {
         return Response.json({ error: { message: "This model does not support reasoning effort none.", param: "reasoning.effort" } }, { status: 400 });
       }
       const output = requests.length === 1 && rejection !== "sdk"
-        ? [{ type: "function_call", id: "fc_1", call_id: "call_1", name: "get_track_guide", arguments: '{"trackName":"Monza"}', status: "completed" }]
+        ? [{ type: "function_call", id: "fc_1", call_id: "call_1", name: "read_report_windows", arguments: '{"ranges":[{"start":0,"end":0.1}],"channels":["motion.speed"]}', status: "completed" }]
         : [{ type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: validAnalysis, annotations: [] }] }];
       return Response.json({
         id: `resp_${requests.length}`,
@@ -340,7 +342,7 @@ describe("generateLapAnalysis", () => {
         else expect(body).not.toHaveProperty("reasoning");
         expect(body).not.toHaveProperty("reasoning_effort");
       }
-      expect(requests[0].body.tools).toContainEqual(expect.objectContaining({ type: "function", name: "get_track_guide" }));
+      expect(requests[0].body.tools).toContainEqual(expect.objectContaining({ type: "function", name: "read_report_windows" }));
       if (rejection) {
         expect(requests).toHaveLength(1);
         expect(result.error).toContain("Choose another Reasoning level in Settings and retry.");
@@ -354,7 +356,7 @@ describe("generateLapAnalysis", () => {
       expect(requests[1].body.input).toContainEqual(expect.objectContaining({
         type: "function_call_output",
         call_id: "call_1",
-        output: expect.stringContaining('"available":true'),
+        output: expect.stringContaining('"windows":'),
       }));
     } finally {
       globalThis.fetch = originalFetch;

@@ -21,6 +21,7 @@
  * carries across so nothing is lost. `consult_lap_analyst` (one-directional,
  * already proven) covers the deeper telemetry read either agent may need.
  */
+import { agentToolRegistry } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 import type { ToolSet } from "@mastra/core/tools";
 
@@ -72,7 +73,7 @@ HOW TO ANSWER
 - Coach the driver, not the lap chart: they are trying to do this at 200 km/h. Give them something they can hold in their head for one lap.
 - Keep it tight: a couple of short paragraphs or a few bullets. Address the driver as "you". No JSON in your prose replies.
 
-LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues, call \`list_laps\` for the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_lap_issues\` for detected issues, and \`compare_laps\` for a head-to-head delta between two laps.`;
+LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues, call \`list_laps\` for the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_setup_issues\` for detected issues, and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 export function buildDriverCoachInstructions(requestContext?: Parameters<typeof getChatTurnContext>[0]): string {
   const context = getChatTurnContext(requestContext);
@@ -93,18 +94,7 @@ export function createDriverCoachAgent(driverCoachTools: ToolSet) {
   // Note what is absent: preview_change, apply_changes, delete_version. The
   // coach cannot touch the car — enforced by tool availability, not by asking
   // the prompt nicely.
-  tools: {
-    consult_lap_analyst: driverCoachTools.consultLapAnalystTool,
-    compare_lap_consistency: driverCoachTools.compareLapConsistencyTool,
-    record_drill: driverCoachTools.recordDrillTool,
-    set_lap_excluded: driverCoachTools.setLapExcludedTool,
-    update_notes: driverCoachTools.updateNotesTool,
-    record_driver_notes: driverCoachTools.recordDriverNotesTool,
-    list_laps: driverCoachTools.listLapsTool,
-    get_lap_detail: driverCoachTools.getLapDetailTool,
-    get_lap_issues: driverCoachTools.getLapIssuesTool,
-    compare_laps: driverCoachTools.compareLapsTool,
-  },
+  tools: agentToolRegistry.driverCoach(driverCoachTools),
   memory: getChatMemory(),
   // Live scoring in Studio. `drill-quality` is the one that matters here:
   // nothing else stops unmeasurable coaching becoming an experiment arm.

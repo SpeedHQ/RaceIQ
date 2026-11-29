@@ -1,3 +1,4 @@
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { resolveAi } from "./ai-runtime";
 import { createModelContext } from "./model-provider";
 /**
@@ -75,7 +76,7 @@ return async function consultLapAnalystForSession(
 
   const hideTools = provider === "openai-compatible";
   const result = await generate(prompt, {
-    requestContext: provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined,
+    requestContext: bindLapScope(provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined, [lap.id], lap.gameId),
     maxSteps: 5,
     ...(hideTools ? { activeTools: [] as never[] } : {}),
     modelSettings: { maxOutputTokens: 4096, temperature: 0 },

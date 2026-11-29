@@ -114,7 +114,7 @@ export function createBufferedScan(
           id: `susp-overload-${WHEELS[w]}`, category: "suspension",
           severity: events.length >= 3 ? "critical" : "warning", label: "Suspension Overload",
           detail: `${WHEELS[w]} reached more than 95% of suspension travel in ${events.length} zone${events.length > 1 ? "s" : ""}`,
-          frameIndices: midFrame(events),
+          frameIndices: midFrame(events), occurrencePackets: events.map(([start]) => start),
         });
       }
       const lockups: LapInsight[] = [], wheelspin: LapInsight[] = [];
@@ -124,12 +124,12 @@ export function createBufferedScan(
         if (locks.events.length > 0) lockups.push({
           id: `tire-lockup-${WHEELS[w]}`, category: "tires", severity: locks.acceptedSeconds >= 1 ? "critical" : "warning",
           label: "Wheel Lockup", detail: `${WHEELS[w]} locked ${locks.events.length} time${locks.events.length > 1 ? "s" : ""}`,
-          frameIndices: midFrame(locks.events),
+          frameIndices: midFrame(locks.events), occurrencePackets: locks.events.map(([start]) => start),
         });
         if (spins.events.length > 0) wheelspin.push({
           id: `tire-spin-${WHEELS[w]}`, category: "tires", severity: spins.acceptedSeconds >= 1 ? "critical" : "warning",
           label: "Wheelspin", detail: `${WHEELS[w]} spun ${spins.events.length} time${spins.events.length > 1 ? "s" : ""}`,
-          frameIndices: midFrame(spins.events),
+          frameIndices: midFrame(spins.events), occurrencePackets: spins.events.map(([start]) => start),
         });
       }
       brakeRun?.finish(); throttleRun?.finish();
@@ -137,19 +137,19 @@ export function createBufferedScan(
       const brakeTractionLoss: LapInsight | null = brakeEvents.length ? {
         id: "driving-brake-traction-loss", category: "driving",
         severity: brakeEvents.length >= 5 ? "critical" : brakeEvents.length >= 2 ? "warning" : "info",
-        label: "Brake Traction Loss", detail: `${brakeEvents.length} lockup${brakeEvents.length > 1 ? "s" : ""} under braking`, frameIndices: midFrame(brakeEvents),
+        label: "Brake Traction Loss", detail: `${brakeEvents.length} lockup${brakeEvents.length > 1 ? "s" : ""} under braking`, frameIndices: midFrame(brakeEvents), occurrencePackets: brakeEvents.map(([start]) => start),
       } : null;
       const throttleTractionLoss: LapInsight | null = throttleEvents.length ? {
         id: "driving-throttle-traction-loss", category: "driving",
         severity: throttleEvents.length >= 5 ? "critical" : throttleEvents.length >= 2 ? "warning" : "info",
-        label: "Throttle Traction Loss", detail: `${throttleEvents.length} wheelspin event${throttleEvents.length > 1 ? "s" : ""} under power`, frameIndices: midFrame(throttleEvents),
+        label: "Throttle Traction Loss", detail: `${throttleEvents.length} wheelspin event${throttleEvents.length > 1 ? "s" : ""} under power`, frameIndices: midFrame(throttleEvents), occurrencePackets: throttleEvents.map(([start]) => start),
       } : null;
       const avgDelta = totalDelta / seconds;
       const imbalance: LapInsight | null = seconds >= 2 && Math.abs(avgDelta) > 0.15 ? {
         id: "susp-imbalance", category: "suspension", severity: Math.abs(avgDelta) > 0.25 ? "critical" : "warning",
         label: "Suspension Imbalance",
         detail: `${avgDelta > 0 ? "left" : "right"} side compressed ${(Math.abs(avgDelta) * 100).toFixed(0)}% more during low-lateral-load running; road banking and setup can both contribute`,
-        frameIndices: [Math.round(telemetry.length / 2)],
+        frameIndices: [Math.round(telemetry.length / 2)], occurrencePackets: [],
       } : null;
       counterRun.finish();
       const corrections = counterRun.events;
@@ -166,7 +166,7 @@ export function createBufferedScan(
       const counterSteer: LapInsight | null = corrections.length ? {
         id: "driving-counter-steer", category: "driving",
         severity: corrections.length >= 5 ? "critical" : corrections.length >= 2 ? "warning" : "info",
-        label: "Counter-Steer", detail: `${corrections.length} steering reversal${corrections.length > 1 ? "s" : ""} against continuing corner rotation`, frameIndices: correctionFrames,
+        label: "Counter-Steer", detail: `${corrections.length} steering reversal${corrections.length > 1 ? "s" : ""} against continuing corner rotation`, frameIndices: correctionFrames, occurrencePackets: corrections.map(([start]) => start),
       } : null;
       const peakPower: LapInsight | null = peakVal !== 0 ? {
         id: "mech-peak-power", category: "mechanical", severity: "info", label: "Peak Power",

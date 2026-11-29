@@ -4,16 +4,14 @@
  * Used by the per-lap chat (POST /api/laps/:id/chat). Has Mastra memory so the
  * driver can ask follow-up questions and the model remembers earlier turns.
  */
+import { agentToolRegistry } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 import type { Processor } from "@mastra/core/processors";
 import { getChatTurnContext, getLatestChatTurnText } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { getTrackGuideTool, listTrackGuidesTool } from "@raceiq/assistant/mastra/tools/track-guide";
-import { compareF1SetupToCatalogTool } from "@raceiq/assistant/mastra/tools/f1-setup-compare";
-import { createCornerMetricsTool, type ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
-import { getLapInsightsTool } from "@raceiq/assistant/mastra/tools/lap-insights";
-import { getLapAnalysisTool, getGenerateLapAnalysisTool, type GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
+import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
+import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 const LAP_CHAT_INSTRUCTIONS = `You are a senior race engineer answering a driver's questions about a single lap of theirs. Lap context, telemetry summary, and (if available) the previous structured analysis are supplied per request via the system prompt. Be brief, use bullet points where helpful, cite specific numbers with units, and refer to the driver as "you". Do NOT output JSON.
@@ -22,9 +20,11 @@ Current request context is authoritative over all earlier chat history, assistan
 
 For requests about diagnosis, where time is lost, improvement, driving technique, or setup recommendations, retrieve \`get_lap_insights\` using the current internal lap reference on this turn before answering. Treat findings as automated, unverified hints rather than confirmed faults. If unavailable, state that limitation; an available empty result means no findings were detected. Never rely on findings from earlier turns.
 
+When asked for racing-line offset, distance or side, call get_racing_line_delta for the requested packet or range. A get_lap_window response contains inputs, not line measurements. If an occurrence identifies the packet, use its zero-based index for both lookups. Only report the reference unavailable after the line tool returns that result.
+
 Lap numbers are for conversation. The internal lap reference is only for RaceIQ tools; never ask the driver to find or provide an internal ID. When lap context changes, use only the current request's lap and setup context.
 
-For F1 2025 setup questions: when the driver asks about their car setup or how to tune it, call the \`compare-f1-setup-to-catalog\` tool with the internal lap reference supplied in the system prompt. It returns their current setup alongside the top-5 community setups for the same track with per-field deltas. Ground your answer in those comparisons — cite the reference team/driver and the delta — rather than offering generic advice.${TRACK_GUIDE_PROMPT}`;
+For F1 2025 setup questions, compare the current setup with the fastest catalog reference using compare_f1_setup_to_catalog with limit 1, unless the driver requests more references. A difference is not proof of a fault.${TRACK_GUIDE_PROMPT}`;
 
 export function buildLapChatInstructions(requestContext?: { get: (key: string) => unknown }): string {
   const context = getChatTurnContext(requestContext);
@@ -100,15 +100,7 @@ export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generat
     prepareStep: lapChatPrepareStep(requestContext),
     ...DEEPSEEK_AGENT_DEFAULTS,
   }),
-  tools: {
-    get_track_guide: getTrackGuideTool,
-    list_track_guides: listTrackGuidesTool,
-    compare_f1_setup_to_catalog: compareF1SetupToCatalogTool,
-    get_corner_metrics: createCornerMetricsTool(resolveLapCorners),
-    get_lap_insights: getLapInsightsTool,
-    get_lap_analysis: getLapAnalysisTool,
-    generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
-  },
+  tools: agentToolRegistry.lapChat(resolveLapCorners, generateLapAnalysis),
   memory: getChatMemory(),
   });
 }

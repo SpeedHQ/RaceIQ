@@ -78,6 +78,8 @@
     "./mastra/tools/compare-analysis": "./src/mastra/tools/compare-analysis.ts",
     "./mastra/tools/f1-setup-compare": "./src/mastra/tools/f1-setup-compare.ts",
     "./mastra/tools/lap-insights": "./src/mastra/tools/lap-insights.ts",
+    "./mastra/tools/setup-issues": "./src/mastra/tools/setup-issues.ts",
+    "./mastra/tools/lap-scope": "./src/mastra/tools/lap-scope.ts",
     "./mastra/workflows/compare-analyse": "./src/mastra/workflows/compare-analyse.ts",
     "./mastra/workflows/setup-engineer-turn": "./src/mastra/workflows/setup-engineer-turn.ts"
   },

@@ -1,4 +1,6 @@
 ### Features
+- In lap chat, ask about any occurrence of a detector alert to inspect the recorded inputs at its start.
+- AI agents can inspect a specific stretch of a lap and compare the driven line with a reference racing line where available.
 - Single-lap AI analysis uses measured corner and sector summaries and cites detector findings without sending lap traces.
 - Lap analysis identifies the longest measured low-pedal interval and distinguishes unavailable detector checks from absent findings.
 

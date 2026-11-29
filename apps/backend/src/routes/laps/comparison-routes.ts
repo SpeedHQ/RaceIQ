@@ -1,5 +1,5 @@
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
-import { RequestContext } from "@mastra/core/request-context";
 import { MessageList } from "@mastra/core/agent";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
@@ -176,7 +176,7 @@ export const comparisonRoutes = new Hono()
     try {
       const start = performance.now();
       const subscription = settings.aiProvider === "chatgpt-subscription";
-      const requestContext = subscription ? createModelContext(await resolveAi("analysis", settings)) : undefined;
+      const requestContext = bindLapScope(subscription ? createModelContext(await resolveAi("analysis", settings)) : undefined, [id1, id2], lapA.gameId === lapB.gameId ? lapA.gameId : undefined);
       const options = {
         requestContext,
         structuredOutput: {
@@ -388,7 +388,7 @@ export const comparisonRoutes = new Hono()
     await ensureSystemPrompt(threadId, systemPrompt);
     const turnStartedAt = Date.now();
     try {
-      const requestContext = new RequestContext();
+      const requestContext = bindLapScope(undefined, [id1, id2], lapA.gameId === lapB.gameId ? lapA.gameId : undefined);
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);

@@ -1,3 +1,4 @@
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import { getActiveRun, reserveChatRun, buildReplayStream, finishRun } from "@raceiq/assistant/ai/chat-run-registry";
 import { zValidator } from "@hono/zod-validator";
@@ -257,6 +258,7 @@ export const tuneChatRoutes = new Hono()
       reqCtx.set("gameId", gameId);
       reqCtx.set("sessionId", id);
       reqCtx.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, branch);
+      bindLapScope(reqCtx, branch.lapIds);
       let gatheredContext: string;
       try {
         const prereqRun = await setupEngineerTurnWorkflow.createRun();

@@ -57,8 +57,10 @@ export function createCoreDrivingScan(
   let exit: { direction: number; peakSteer: number; apexSpeed: number; elapsed: number; stableStart: number; stableEnd: number; stableSeconds: number } | undefined;
   let exitLookahead: { start: number; end: number; elapsed: number; direction: number } | undefined;
   const earlyEvents: [number, number][] = [];
+  const overSlowOnsets: number[] = [];
   const overSlowEvents: [number, number][] = [];
-  const earlyPending: { end: number; elapsed: number; coastSeconds: number }[] = [];
+  const earlyOnsets: number[] = [];
+  const earlyPending: { onset: number; end: number; elapsed: number; coastSeconds: number }[] = [];
   const durationAt = (i: number): number => {
     if (i + 1 >= telemetry.length) return 0;
     const delta = (telemetry[i + 1].TimestampMS - telemetry[i].TimestampMS) / 1000;
@@ -70,8 +72,8 @@ export function createCoreDrivingScan(
   let maxRpm = 0;
   let totalSeconds = 0;
   let trailZoneStart = -1;
-  let trailTurned = false;
-  let acceptedTrailCount = 0;
+  let trailOnset = -1;
+  const trailPackets: number[] = [];
 
   return {
     observe(index, seconds, previousSeconds, wheelState) {
@@ -118,16 +120,16 @@ export function createCoreDrivingScan(
       brakeSlow.feed(index, seconds, braking);
       if (brakeAfter.events.length > earlyCount) {
         const end = brakeAfter.events[brakeAfter.events.length - 1][1];
-        const state = { end, elapsed: 0, coastSeconds: 0 };
+        const state = { onset: -1, end, elapsed: 0, coastSeconds: 0 };
         let closed = false;
         for (let j = end + 1; j < index; j++) {
           const delta = (telemetry[j + 1].TimestampMS - telemetry[j].TimestampMS) / 1000;
           const prior = (telemetry[j].TimestampMS - telemetry[j - 1].TimestampMS) / 1000;
           if (!(delta > 0 && delta <= 0.1 && prior > 0 && prior <= 0.1) || telemetry[j].Brake > 25 || state.elapsed >= 1.5) { closed = true; break; }
           state.elapsed += delta;
-          if (telemetry[j].Accel < 50) state.coastSeconds += delta;
+          if (telemetry[j].Accel < 50) { if (state.onset < 0) state.onset = j; state.coastSeconds += delta; }
           else if (telemetry[j].Accel > 140 && Math.abs(telemetry[j].Steer) > 25) {
-            if (state.coastSeconds >= 0.25) earlyEvents.push([end, j]);
+            if (state.coastSeconds >= 0.25) { earlyEvents.push([end, j]); earlyOnsets.push(state.onset); }
             closed = true; break;
           }
         }
@@ -137,11 +139,11 @@ export function createCoreDrivingScan(
         const brakeEnd = brakeSlow.events[brakeSlow.events.length - 1][1];
         const releaseSpeed = telemetry[brakeEnd].Speed;
         if (releaseSpeed * 2.23694 >= 25) {
-          let minIdx = brakeEnd, minSpeed = releaseSpeed;
+          let minIdx = brakeEnd, minSpeed = releaseSpeed, onset = -1;
           for (let j = brakeEnd + 1, elapsed = 0; j < telemetry.length && elapsed < 2; j++) {
             if (durationAt(j - 1) <= 0 || durationAt(j) <= 0 || telemetry[j].Brake > 25) break;
             elapsed += durationAt(j);
-            if (telemetry[j].Speed < minSpeed) { minSpeed = telemetry[j].Speed; minIdx = j; }
+            if (telemetry[j].Speed < minSpeed) { if (onset < 0) onset = j; minSpeed = telemetry[j].Speed; minIdx = j; }
           }
           if ((releaseSpeed - minSpeed) / releaseSpeed >= 0.08) {
             for (let j = minIdx, elapsed = 0; j < telemetry.length && elapsed < 1; j++) {
@@ -149,7 +151,7 @@ export function createCoreDrivingScan(
               elapsed += durationAt(j);
               if (telemetry[j].Brake > 25) break;
               if (telemetry[j].Accel > 80 && Math.abs(telemetry[j].Steer) > 25) {
-                overSlowEvents.push([brakeEnd, minIdx]); break;
+                overSlowEvents.push([brakeEnd, minIdx]); overSlowOnsets.push(onset); break;
               }
             }
           }
@@ -162,9 +164,9 @@ export function createCoreDrivingScan(
           earlyPending.splice(pending, 1);
         } else {
           state.elapsed += seconds;
-          if (packet.Accel < 50) state.coastSeconds += seconds;
+          if (packet.Accel < 50) { if (state.onset < 0) state.onset = index; state.coastSeconds += seconds; }
           else if (packet.Accel > 140 && Math.abs(packet.Steer) > 25) {
-            if (state.coastSeconds >= 0.25) earlyEvents.push([state.end, index]);
+            if (state.coastSeconds >= 0.25) { earlyEvents.push([state.end, index]); earlyOnsets.push(state.onset); }
             earlyPending.splice(pending, 1);
           }
         }
@@ -173,19 +175,19 @@ export function createCoreDrivingScan(
       const brakeFlag = packet.Brake > 10;
       if (brakeFlag && trailZoneStart < 0) {
         trailZoneStart = index;
-        trailTurned = false;
+        trailOnset = -1;
       }
-      if (brakeFlag && Math.abs(packet.Steer) > 15) trailTurned = true;
+      if (trailOnset < 0 && brakeFlag && Math.abs(packet.Steer) > 15) trailOnset = index;
       const countBefore = brakeTrail.events.length;
       brakeTrail.feed(index, seconds, brakeFlag);
       if (brakeTrail.events.length > countBefore) {
-        if (trailTurned) acceptedTrailCount++;
+        if (trailOnset >= 0) trailPackets.push(trailOnset);
         trailZoneStart = -1;
-        trailTurned = false;
+        trailOnset = -1;
       }
       if (!brakeFlag || seconds <= 0) {
         trailZoneStart = -1;
-        trailTurned = false;
+        trailOnset = -1;
       }
 
       const slipping = wheelSlipping(wheelState ?? wheelStates?.[index]);
@@ -317,7 +319,7 @@ export function createCoreDrivingScan(
       coasting.finish();
       const trailCountBeforeFinish = brakeTrail.events.length;
       brakeTrail.finish();
-      if (brakeTrail.events.length > trailCountBeforeFinish && trailTurned) acceptedTrailCount++;
+      if (brakeTrail.events.length > trailCountBeforeFinish && trailOnset >= 0) trailPackets.push(trailOnset);
       brakeAfter.finish();
       brakeSlow.finish();
       earlyPower.finish();
@@ -341,7 +343,7 @@ export function createCoreDrivingScan(
         severity: limiterEvents.length >= 5 ? "warning" : "info",
         label: "Rev Limiter",
         detail: `Hit limiter ${limiterEvents.length} time${limiterEvents.length > 1 ? "s" : ""}`,
-        frameIndices: midFrame(limiterEvents),
+        frameIndices: midFrame(limiterEvents), occurrencePackets: limiterEvents.map(([start]) => start),
         timeLossS: reference ? reportableLoss(sumLosses(revLosses)) : undefined,
       } : null);
       appendInsights(output, INSIGHT_ORDER.coasting, coastEvents.length ? {
@@ -349,7 +351,7 @@ export function createCoreDrivingScan(
         severity: coasting.acceptedSeconds > 2 ? "warning" : "info",
         label: "Coasting",
         detail: `${coastEvents.length} zone${coastEvents.length > 1 ? "s" : ""}, ${((coasting.acceptedSeconds / totalSeconds) * 100).toFixed(1)}% of lap`,
-        frameIndices: midFrame(coastEvents),
+        frameIndices: midFrame(coastEvents), occurrencePackets: coastEvents.map(([start]) => start),
         timeLossS: reference ? reportableLoss(sumLosses(coastLosses)) : undefined,
       } : null);
       if (longestStart >= 0) {
@@ -357,22 +359,23 @@ export function createCoreDrivingScan(
         appendInsights(output, INSIGHT_ORDER.lowPedalWindow, {
           id: "driving-low-pedal-window", category: "driving", severity: "info", label: "Longest Low-Pedal Interval",
           detail: `${start.CurrentLap.toFixed(2)}–${end.CurrentLap.toFixed(2)} s (${longestSeconds.toFixed(2)} s): both pedals at or below 2%; speed ${Math.round(start.Speed * 3.6)} to ${Math.round(end.Speed * 3.6)} km/h. Not a measured time loss.`,
-          frameIndices: [longestStart, longestEnd],
+          frameIndices: [longestStart, longestEnd], occurrencePackets: [longestStart],
         });
       }
       appendInsights(output, INSIGHT_ORDER.trailBraking, trailEvents.length ? {
         id: "driving-trail-brake", category: "driving", severity: "info", label: "Trail Braking",
-        detail: `${acceptedTrailCount}/${trailEvents.length} brake zones (${((acceptedTrailCount / trailEvents.length) * 100).toFixed(0)}%)`,
-        frameIndices: midFrame(trailEvents),
+        detail: `${trailPackets.length}/${trailEvents.length} brake zones (${((trailPackets.length / trailEvents.length) * 100).toFixed(0)}%)`,
+        frameIndices: midFrame(trailEvents), occurrencePackets: trailPackets,
       } : null);
       appendInsights(output, INSIGHT_ORDER.earlyBraking, earlyEvents.length ? {
         id: "driving-early-braking", category: "driving", severity: "info", label: "Coast After Braking",
         detail: `${earlyEvents.length} corner${earlyEvents.length > 1 ? "s" : ""} — low throttle after brake release, then power while turning. Without a comparable corner reference, this does not establish early braking or lost time.`,
-        frameIndices: midFrame(earlyEvents),
+        frameIndices: midFrame(earlyEvents), occurrencePackets: earlyOnsets,
       } : null);
       appendInsights(output, INSIGHT_ORDER.overSlowing, overSlowEvents.length ? {
         id: "driving-over-slowing", category: "driving", severity: "info", label: "Corner Speed Reduction",
         detail: `${overSlowEvents.length} corner${overSlowEvents.length > 1 ? "s" : ""} — speed fell after brake release before power resumed while turning. Corner geometry and grip may require this; excess slowing or lost time is not established.`,
+        occurrencePackets: overSlowOnsets,
         frameIndices: overSlowEvents.map(([, minIndex]) => minIndex),
       } : null);
       appendInsights(output, INSIGHT_ORDER.earlyThrottle, throttleEvents.length ? {
@@ -380,20 +383,20 @@ export function createCoreDrivingScan(
         severity: throttleEvents.length >= 5 ? "warning" : "info",
         label: "Corner Throttle Correction",
         detail: `${throttleEvents.length} zone${throttleEvents.length > 1 ? "s" : ""} — corner power coincided with wheelspin, excess rotation, or an abrupt corrective lift`,
-        frameIndices: midFrame(throttleEvents),
+        frameIndices: midFrame(throttleEvents), occurrencePackets: throttleEvents.map(([start]) => start),
       } : null);
       appendInsights(output, INSIGHT_ORDER.binaryThrottle, binaryEvents.length ? {
         id: "driving-binary-throttle", category: "driving",
         severity: binaryEvents.length >= 3 ? "warning" : "info",
         label: "Abrupt Corner Throttle",
         detail: `${binaryEvents.length} corner power reversal${binaryEvents.length > 1 ? "s" : ""} — near-full throttle followed by a rapid lift while still turning`,
-        frameIndices: midFrame(binaryEvents),
+        frameIndices: midFrame(binaryEvents), occurrencePackets: binaryEvents.map(([start]) => start),
       } : null);
       appendInsights(output, INSIGHT_ORDER.delayedThrottlePickup, delayedEvents.length ? {
         id: "driving-delayed-throttle-pickup", category: "driving", severity: "info",
         label: "Low Throttle After Unwind",
         detail: `${delayedEvents.length} exit${delayedEvents.length > 1 ? "s" : ""} — low throttle continued after steering and lateral load reduced. No matched clean-corner reference; available grip and time loss are not established.`,
-        frameIndices: midFrame(delayedEvents),
+        frameIndices: midFrame(delayedEvents), occurrencePackets: delayedEvents.map(([start]) => start),
       } : null);
       return output;
     },

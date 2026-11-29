@@ -10,6 +10,7 @@
  * on every tool call. In Studio the operator supplies the sessionId by hand in
  * the tool-call args, which is exactly how any standalone playground call works.
  */
+import { agentToolRegistry } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 import type { ToolSet } from "@mastra/core/tools";
 
@@ -90,7 +91,7 @@ HOW TO ANSWER
 - Lead with the answer, not with questions. Do NOT end messages by asking "would you like me to suggest some directions?" — just make the recommendation. This is about giving setup ADVICE decisively — it does NOT override CLARIFY BEFORE ACTING: still ask before creating/branching/applying when the request is ambiguous or was only a question.
 - Keep it tight: a couple of short paragraphs or a few bullets. Address the driver as "you". No JSON in your prose replies.
 
-LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_lap_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
+LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_setup_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 
 export function createSetupEngineerAgent(setupEngineerTools: ToolSet) {
@@ -103,25 +104,7 @@ export function createSetupEngineerAgent(setupEngineerTools: ToolSet) {
   // All setup tools stay callable. Read tools provide a direct fallback when
   // deterministic prerequisite context is absent or stale; mutation tools
   // retain their own confirmation guards.
-  tools: {
-    get_setup: setupEngineerTools.getSetupTool,
-    get_symptoms: setupEngineerTools.getSymptomsTool,
-    get_track_conditions: setupEngineerTools.getTrackConditionsTool,
-    consult_lap_analyst: setupEngineerTools.consultLapAnalystTool,
-    get_version_history: setupEngineerTools.getVersionHistoryTool,
-    preview_change: setupEngineerTools.previewChangeTool,
-    apply_changes: setupEngineerTools.applyChangesTool,
-    set_lap_excluded: setupEngineerTools.setLapExcludedTool,
-    update_notes: setupEngineerTools.updateNotesTool,
-    record_driver_notes: setupEngineerTools.recordDriverNotesTool,
-    compare_lap_consistency: setupEngineerTools.compareLapConsistencyTool,
-    delete_version: setupEngineerTools.deleteVersionTool,
-    undo_last_action: setupEngineerTools.undoLastActionTool,
-    list_laps: setupEngineerTools.listLapsTool,
-    get_lap_detail: setupEngineerTools.getLapDetailTool,
-    get_lap_issues: setupEngineerTools.getLapIssuesTool,
-    compare_laps: setupEngineerTools.compareLapsTool,
-  },
+  tools: agentToolRegistry.setupEngineer(setupEngineerTools),
   memory: getChatMemory(),
   });
 }

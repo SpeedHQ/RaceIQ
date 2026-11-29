@@ -6,7 +6,7 @@ import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import type { PromptSectors } from "./analyst-prompt";
 import type { SetupValidationContext } from "@raceiq/backend-core/ai/schemas";
 
-export const lapEvidenceVersion = `1:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
+export const lapEvidenceVersion = `4:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
 
 export interface LapEvidence {
   facts: Record<string, unknown>;
@@ -15,9 +15,9 @@ export interface LapEvidence {
   measured: Record<string, AnalystOutput["handling"][number]>;
 }
 
-export function buildLapEvidence(lap: { lapTime: number; isValid: boolean; lapNumber: number; telemetry: readonly { DistanceTraveled: number }[] }, context: SetupValidationContext, metrics: LapMetrics | null, sectors?: PromptSectors): LapEvidence {
+export function buildLapEvidence(lap: { id: number; lapTime: number; isValid: boolean; lapNumber: number }, context: SetupValidationContext, metrics: LapMetrics | null, sectors?: PromptSectors): LapEvidence {
   const facts: Record<string, unknown> = {
-    lap: { number: lap.lapNumber, seconds: lap.lapTime, valid: lap.isValid, game: context.gameId, car: context.carModel, track: context.trackName },
+    lap: { lapId: lap.id, raceLapNumber: lap.lapNumber, seconds: lap.lapTime, valid: lap.isValid, game: context.gameId, car: context.carModel, track: context.trackName },
   };
   if (context.setupSnapshot && typeof context.setupSnapshot === "object") {
     const controls = Object.entries(context.setupSnapshot).filter(([, value]) => typeof value === "number" && Number.isFinite(value));
@@ -31,14 +31,15 @@ export function buildLapEvidence(lap: { lapTime: number; isValid: boolean; lapNu
   const critical: string[] = [];
   const measured: LapEvidence["measured"] = {};
   for (const insight of metrics?.insights ?? []) {
-    const { id, frameIndices, severity, label, category, detail, evidenceSource, timeLossS } = insight;
-    const distance = lap.telemetry[frameIndices[0]]?.DistanceTraveled - lap.telemetry[0]?.DistanceTraveled;
+    const { id, frameIndices, severity, label, detail, evidenceSource, timeLossS } = insight;
+    const count = (insight.occurrencePackets ?? frameIndices).length;
     const key = `alert-${id}`;
     if (/^tire-(?:core-)?overheat-(?:FL|FR|RL|RR)$/.test(id) || id === "driving-abs-activation" || id === "driving-traction-control-activation" || id === "driving-low-pedal-window") {
+      facts[key] = { severity, detail, count };
       measured[key] = { label, value: severity, assessment: severity === "critical" ? "critical" : "warning", detail: `${detail} [${key}]` };
       continue;
     }
-    facts[key] = { detector: id, severity, label, category, detail, evidenceSource, estimatedLossS: timeLossS, firstLapM: Number.isFinite(distance) ? Math.round(distance) : undefined };
+    facts[key] = { severity, detail, label, count, evidenceSource, estimatedLossS: timeLossS };
     if (severity === "critical") critical.push(key);
   }
   if (metrics?.unavailableDetectors) facts.unavailableDetectors = metrics.unavailableDetectors;
@@ -48,7 +49,7 @@ export function buildLapEvidence(lap: { lapTime: number; isValid: boolean; lapNu
 export function lapEvidencePrompt(evidence: LapEvidence, unit: string, temperatureUnit: string, language: string) {
   const facts = { ...evidence.facts, detectorStatus: evidence.detectorStatus };
   const required = evidence.critical.length ? ` Required findings: ${evidence.critical.join(", ")}.` : "";
-  return `Explain the supplied facts. Cite only the exact top-level keys below in square brackets, e.g. [lap], in the verdict and each detail, corner issue and setup symptom.${required} Give one justified next-lap experiment. Empty sections are valid. Only use supplied corner names. No comparison lap. Do not infer relative pace or causes from coincidence. Unavailable detectors did not assess the lap. Missing findings never prove clean driving. RaceIQ displays tyre heat, aid intervention and the longest low-pedal interval separately; do not diagnose or rule them out. Preserve inference qualifiers. Never add overlapping loss estimates. Use ${unit} units and °${temperatureUnit}. ${aiLanguageInstruction(language, { json: true })}\n${JSON.stringify(facts)}`;
+  return `Report directly from these measurements. Square brackets are only for exact top-level citation keys. Cite the verdict and each detail, corner issue and setup symptom.${required} Give one justified experiment. Empty sections are valid. Only if essential, request alert occurrences, telemetry or racing-line evidence in one read_report_windows call. Never assign a corner from proximity, infer seconds lost from offset, add overlapping loss estimates, or assume an unavailable detector found nothing. Preserve inference qualifiers. RaceIQ displays tyre heat, aid intervention and longest low-pedal interval separately; don't repeat or contradict them. Use ${unit} units and °${temperatureUnit}. ${aiLanguageInstruction(language, { json: true })}\n${JSON.stringify(facts)}`;
 }
 
 export function attachMeasuredFindings(report: AnalystOutput, evidence: LapEvidence, lapId: number): AnalystOutput {
@@ -58,11 +59,20 @@ export function attachMeasuredFindings(report: AnalystOutput, evidence: LapEvide
     ? Object.entries(evidence.measured).filter(([id]) => report.verdict.includes(`[${id}]`)).map(([, item]) => item.detail).join(" ")
     : report.verdict;
   const normalize = (text: string) => text.replaceAll(`[${lapId}]`, "[lap]");
+  const warningDetails = Object.entries(evidence.facts).flatMap(([key, fact]) => {
+    if (!key.startsWith("alert-") || key in evidence.measured || !fact || typeof fact !== "object" || !("severity" in fact) || fact.severity !== "warning" || !("detail" in fact) || typeof fact.detail !== "string") return [];
+    const cited = `[${key}]`;
+    if (verdict.includes(cited) || [...report.handling, ...report.pace, ...report.technique].some(item => keep(item) && item.detail.includes(cited))) return [];
+    return [{ label: "label" in fact ? String(fact.label) : key.slice(6), assessment: "warning" as const, value: "warning", detail: `${fact.detail} ${cited}` }];
+  });
   return {
     ...report, verdict: normalize(verdict),
     pace: report.pace.filter(keep).map(item => ({ ...item, detail: normalize(item.detail) })),
-    handling: [...Object.values(evidence.measured).filter(item => item.value !== "info"), ...report.handling.filter(keep).map(item => ({ ...item, detail: normalize(item.detail) }))],
-    corners: report.corners.filter(keep).map(item => ({ ...item, issue: normalize(item.issue) })),
+    handling: [...Object.values(evidence.measured).filter(item => item.value !== "info"), ...report.handling.filter(keep).map(item => ({ ...item, detail: normalize(item.detail) })), ...warningDetails],
+    corners: report.corners.filter(keep).filter(item => [...item.issue.matchAll(/\[(corner-\d+)\]/g)].some(([, key]) => {
+      const fact = evidence.facts[key];
+      return fact && typeof fact === "object" && "name" in fact && fact.name === item.name;
+    })).map(item => ({ ...item, issue: normalize(item.issue) })),
     technique: [...Object.values(evidence.measured).filter(item => item.value === "info").map(item => ({ tip: item.label, detail: item.detail })), ...report.technique.filter(keep).map(item => ({ ...item, detail: normalize(item.detail) }))],
     setup: report.setup.filter(keep).map(item => ({ ...item, symptom: normalize(item.symptom) })),
   };

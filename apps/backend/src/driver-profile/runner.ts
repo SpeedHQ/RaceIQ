@@ -1,3 +1,4 @@
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { createHash } from "node:crypto";
 
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -199,11 +200,12 @@ async function runDriverProfileInternal(
     });
     const result = subscription
       ? await consumeMastraGeneration(driverProfilerAgent.stream(prompt, {
-        requestContext: createModelContext(subscription),
+        requestContext: bindLapScope(createModelContext(subscription), fingerprint.laps.lapIds),
         modelSettings: { maxRetries: 0 },
         structuredOutput: { schema: getDriverProfileSummaryJsonSchema(), jsonPromptInjection: false },
       }), true).then(({ object, usage }) => ({ text: JSON.stringify(object), usage }))
       : await driverProfilerAgent.generate(prompt, {
+      requestContext: bindLapScope(undefined, fingerprint.laps.lapIds),
       modelSettings: { maxOutputTokens: loadSettings().driverProfileMaxOutputTokens, temperature: 0 },
       providerOptions: {
         openai: {

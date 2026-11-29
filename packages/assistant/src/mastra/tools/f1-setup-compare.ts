@@ -139,6 +139,7 @@ export const compareF1SetupToCatalogTool = createTool({
   },
 });
 
+
 function emptyResult(lapId: number, reason: string) {
   return {
     available: false,

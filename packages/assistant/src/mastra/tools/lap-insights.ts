@@ -10,6 +10,7 @@ const insightSchema = z.object({
   label: z.string(),
   detail: z.string(),
   frameIndices: z.array(z.number().int()),
+  occurrencePackets: z.array(z.number().int().nonnegative()),
   evidenceSource: z.enum(["native", "inferred"]).optional(),
   timeLossS: z.number().optional(),
 });
@@ -26,7 +27,7 @@ type Loader = typeof getOrComputeLapInsights;
 export function getLapInsightsToolFor(loadInsights: Loader = getOrComputeLapInsights) {
   return createTool({
     id: "get_lap_insights",
-    description: "Retrieve deterministic automated lap findings for this lap. These are unverified hints, not confirmed faults; use as evidence, not as diagnosis certainty. Always retrieve for current-turn diagnosis, improvement, technique, or setup recommendations. An empty available result means no findings were detected; unavailable means analysis could not be produced.",
+    description: "Retrieve deterministic automated lap findings for this lap. These are unverified hints, not confirmed faults; use as evidence, not as diagnosis certainty. occurrencePackets lists zero-based onsets; inspect any occurrence with get_lap_window. Empty means no local event. frameIndices are replay markers, not necessarily onsets. Always retrieve for current-turn diagnosis, improvement, technique, or setup recommendations. An empty available result means no findings were detected; unavailable means analysis could not be produced.",
     inputSchema: LapInsightsInput,
     outputSchema,
     execute: async ({ lapId }) => {
@@ -36,7 +37,7 @@ export function getLapInsightsToolFor(loadInsights: Loader = getOrComputeLapInsi
         if (findings == null) {
           return { available: false, reason: "lap not found or telemetry unavailable", lapId, warning, findings: [] };
         }
-        return { available: true, lapId, warning, findings };
+        return { available: true, lapId, warning, findings: findings.map(finding => ({ ...finding, occurrencePackets: finding.occurrencePackets ?? finding.frameIndices })) };
       } catch (error) {
         return {
           available: false,
