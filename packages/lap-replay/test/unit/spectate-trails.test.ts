@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as THREE from "three";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { trailColorFromState } from "@raceiq/scene-3d/wireframe-utils";
-import { disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
+import { createFullTireTrail, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
 import { SpectateSceneRuntime } from "../../ui/SpectateSceneRuntime"
 import type { SpectateReading, SpectateSample } from "../../contracts/spectate"
 
@@ -12,9 +12,36 @@ type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): v
 const sample = (time: number, x: number, run = 0): SpectateSample => ({ time, distance: x, run, values: {
   "motion.position-x": x, "motion.position-y": 0, "motion.position-z": 0, "motion.yaw": Math.PI / 2,
 } });
+
+test("full-lap tire trails retain distant wheel contacts without joining recorded gaps", () => {
+  const samples = [sample(0, 10), sample(0.05, 11), sample(2, 100), sample(2.05, 101), sample(2.1, 200, 1), sample(2.15, 201, 1)];
+  const trail = createFullTireTrail(new THREE.Scene(), {
+    modelPath: "", halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8, bodyLength: 4, tireRadius: 0.34,
+  }, samples, {
+    gameId: "f1-2025", origin: { x: -10, y: 20, z: 0 }, flipX: true,
+    elevations: [20, 21, 22, 23, 24, 25], maximumGap: 0.1,
+  });
+  try {
+    expect(trail.mesh.count).toBe(12);
+    const matrix = new THREE.Matrix4();
+    trail.mesh.getMatrixAt(0, matrix);
+    const first = new THREE.Vector3().setFromMatrixPosition(matrix);
+    expect(new THREE.Vector3().setFromMatrixScale(matrix).x).toBeCloseTo(0.025, 5);
+    expect(first.x).toBeCloseTo(-2, 5);
+    expect(first.y).toBeCloseTo(0.08, 5);
+    expect(Math.abs(first.z)).toBeCloseTo(0.8, 5);
+    trail.mesh.getMatrixAt(8, matrix);
+    const last = new THREE.Vector3().setFromMatrixPosition(matrix);
+    expect(last.x).toBeCloseTo(-192, 5);
+    expect(last.y).toBeCloseTo(4.08, 5);
+  } finally {
+    disposeTireTrailResource(trail);
+  }
+});
+
 function probe(samples: SpectateSample[], motionSamples?: SpectateSample[], gameId = "f1-2025", wheelCenters?: [number, number, number][]): TrailProbe {
   return Object.assign(Object.create(SpectateSceneRuntime.prototype) as TrailProbe, {
-    scene: new THREE.Scene(), origin: new THREE.Vector3(), tireTrails: true,
+    scene: new THREE.Scene(), origin: new THREE.Vector3(), tireTrailMode: "short",
     trails: [null, null], trailFrames: [[], []],
     pair: { gameId, a: { samples, motionSamples }, b: { samples, motionSamples } },
     slots: [{ config: { carModel: { halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8, frontTireRadius: 0.31, rearTireRadius: 0.36, wheelCenters } } }],

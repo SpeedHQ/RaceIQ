@@ -2976,6 +2976,7 @@
   "spectate_delta_trend_gaining": "최근 1초 동안 A가 B보다 {seconds}초 앞섬",
   "spectate_delta_trend_losing": "최근 1초 동안 A가 B보다 {seconds}초 뒤처짐",
   "spectate_tire_trails": "타이어 자국",
+  "spectate_full_tire_trails": "랩 전체 타이어 자국",
   "spectate_resize_telemetry": "텔레메트리 패널 크기 조절",
   "spectate_generic_model": "대표 차량 모델",
   "spectate_issue_info": "주의",

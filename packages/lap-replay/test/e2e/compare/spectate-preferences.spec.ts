@@ -169,7 +169,7 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   const split = page.getByRole("button", { name: "Split recordings", exact: true });
   await page.addLocatorHandler(split, () => split.click());
   const direction = page.getByRole("switch", { name: "Follow car A direction", exact: true });
-  const trails = page.getByRole("switch", { name: "Tire trails", exact: true });
+  const trails = page.locator("[data-tire-trail-mode]");
   const line = page.getByRole("switch", { name: "Racing line", exact: true });
   const position = page.getByRole("switch", { name: "Lock cars to same track position", exact: true });
   const overviewToggle = page.getByRole("switch", { name: "Circuit overview", exact: true });
@@ -179,7 +179,7 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await overviewToggle.click();
   await expect(overview).toHaveCount(0);
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await direction.click();
@@ -191,7 +191,7 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
     await expect(overviewToggle).not.toBeChecked();
     await expect(overview).toHaveCount(0);
     await expect(direction).toBeChecked();
-    await expect(trails).toBeChecked();
+    await expect(trails).toHaveAttribute("data-tire-trail-mode", "short");
     await expect(line).toBeChecked();
     await expect(position).not.toBeChecked();
     await expect(page.locator("[data-spectate-playback]")).toHaveAttribute("data-position-lock", "false");
@@ -221,31 +221,32 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await expectSaved();
   await direction.click();
   await trails.click();
+  await trails.click();
   await line.click();
   await position.click();
   await overviewToggle.focus();
   await page.keyboard.press("Enter");
   await expect(overview).toBeVisible();
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("spectate-racing-line"))).toBe("false");
   await page.reload();
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();
   await expect(overview).toBeVisible();
   await page.evaluate(() => {
-    for (const key of ["spectate-direction-lock", "spectate-tire-trails", "spectate-racing-line", "spectate-position-lock", "spectate-track-overview"]) {
+    for (const key of ["spectate-direction-lock", "spectate-tire-trail-mode", "spectate-racing-line", "spectate-position-lock", "spectate-track-overview"]) {
       localStorage.setItem(key, "invalid");
     }
   });
   await page.reload();
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();

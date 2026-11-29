@@ -20,7 +20,7 @@ import { disposeWheelResource, type WheelResource } from "@raceiq/scene-3d/wiref
 import { createAnalysisWheels, updateAnalysisWheels, type AnalysisWheelConfig } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
 import { createDrivetrainResource, type DrivetrainResource } from "@raceiq/scene-3d/wireframe/Drivetrain";
 import { createWheelLabelResource, disposeWheelLabelResource, updateWheelLabelResource, updateWheelLabelScale, type WheelLabelConfig, type WheelLabelResource } from "@raceiq/scene-3d/wireframe/WheelLabels";
-import { createTireTrailResource, updateTireTrailResource, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
+import { createFullTireTrail, createTireTrailResource, updateTireTrailResource, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
 import { createSuspensionSpringResource, disposeSuspensionSpringResource, updateSuspensionSpringResource, type SuspensionSpringResource } from "@raceiq/scene-3d/wireframe/SuspensionSpring";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { normalizeSuspensionTravel, sceneSuspensionRange } from "@raceiq/scene-3d/suspension";
@@ -147,6 +147,9 @@ type FrameRequest = {
   reject(error: Error): void;
 };
 
+type FullTrailCache = { elevations: readonly number[] | null; trail: TireTrailResource };
+export type TireTrailMode = "off" | "short" | "full";
+
 /** Owns one renderer and shared world; each car has independent model lifecycle. */
 export class SpectateSceneRuntime {
   private readonly canvas: { clientHeight: number; dataset: Record<string, string> };
@@ -209,15 +212,16 @@ export class SpectateSceneRuntime {
   }
   private groups: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
   private markers: [THREE.Sprite, THREE.Sprite];
-  private tireTrails = false;
+  private tireTrailMode: TireTrailMode = "off";
   private trails: [TireTrailResource | null, TireTrailResource | null] = [null, null];
+  private fullTrails: [FullTrailCache | null, FullTrailCache | null] = [null, null];
   private trailFrames: [SemanticAnalysisFrame[], SemanticAnalysisFrame[]] = [[], []];
   private trailHeads: [TrailHead, TrailHead] = [
     { values: {}, states: {}, freshness: {} },
     { values: {}, states: {}, freshness: {} },
   ];
-  setTireTrails(enabled: boolean) {
-    this.tireTrails = enabled;
+  setTireTrailMode(mode: TireTrailMode) {
+    this.tireTrailMode = mode;
     this.wake();
   }
   private modelLengths: [number, number] = [0, 0];
@@ -970,6 +974,9 @@ export class SpectateSceneRuntime {
     slot.config = null;
     if (this.trails[i]) disposeTireTrailResource(this.trails[i]);
     this.trails[i] = null;
+    const fullTrail = this.fullTrails[i];
+    if (fullTrail) disposeTireTrailResource(fullTrail.trail);
+    this.fullTrails[i] = null;
     const lap = i ? this.pair.b && this.pair.comparison.lapB : this.pair.comparison.lapA;
     if (!lap) return;
     const selection = this.resources.resolveCarModelSelection(this.pair.gameId, lap.carId);
@@ -1178,10 +1185,33 @@ export class SpectateSceneRuntime {
     }
     if (refresh) { info.lastUpdate = now; info.labelGeneration = labelGeneration; info.playing = playing; }
   }
+  private updateFullTrail(side: 0 | 1) {
+    const lap = side ? this.pair.b : this.pair.a;
+    const config = this.slots[side].config;
+    let cached = this.fullTrails[side];
+    if (this.tireTrailMode !== "full" || !lap || !config) {
+      if (cached) cached.trail.mesh.visible = false;
+      return 0;
+    }
+    const elevations = this.motionElevations[side];
+    if (!cached || cached.elevations !== elevations) {
+      if (cached) disposeTireTrailResource(cached.trail);
+      const trail = createFullTireTrail(this.scene, config.carModel, lap.motionSamples ?? lap.samples, {
+        gameId: this.pair.gameId, origin: this.origin, flipX: this.flipSceneX, elevations,
+        maximumGap: "opponentLapId" in lap.replay ? 0.3 : lap.maximumGapSeconds ?? 0.1,
+      });
+      this.fullTrails[side] = cached = { elevations, trail };
+    }
+    const { mesh } = cached.trail;
+    mesh.visible = mesh.count > 0;
+    mesh.scale.y = this.schematicLinesActive ? 0 : 1;
+    mesh.position.y = this.schematicLinesActive ? -this.origin.y : 0;
+    return mesh.count;
+  }
   private updateTrail(side: 0 | 1, reading: SpectateReading | null, worldY = reading?.pose?.y) {
     let trail = this.trails[side];
     const config = this.slots[side].config;
-    if (!this.tireTrails || !reading?.pose || !config) {
+    if (this.tireTrailMode !== "short" || !reading?.pose || !config) {
       if (trail) trail.mesh.visible = false;
       return;
     }
@@ -1750,6 +1780,8 @@ export class SpectateSceneRuntime {
         }
         this.canvas.dataset.aTrailCount = String(this.trails[0]?.mesh.visible ? this.trails[0].mesh.count : 0);
         this.canvas.dataset.bTrailCount = String(this.trails[1]?.mesh.visible ? this.trails[1].mesh.count : 0);
+        this.canvas.dataset.aFullTrailCount = String(this.updateFullTrail(0));
+        this.canvas.dataset.bFullTrailCount = String(this.updateFullTrail(1));
         try {
           this.renderer.render(this.scene, this.camera);
         } catch (error) {
@@ -1932,6 +1964,7 @@ export class SpectateSceneRuntime {
     }
     for (const pool of this.linePools) disposeRibbonPool(pool);
     for (const trail of this.trails) if (trail) disposeTireTrailResource(trail);
+    for (const cached of this.fullTrails) if (cached) disposeTireTrailResource(cached.trail);
     for (const marker of this.markers) {
       marker.material.map?.dispose();
       marker.material.dispose();

@@ -6,7 +6,7 @@ import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./
 import { useTrackBoundaries } from "./host"
 import { useMessages } from "./host"
 import { SpectateSceneWorker } from "./SpectateSceneWorker";
-import type { CarModelMode, EvoSceneState } from "./SpectateSceneRuntime";
+import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
@@ -15,6 +15,7 @@ import { SpectateLineScore } from "./SpectateLineScore";
 import type { RaceLineSpread } from "./spectate-line-spread";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
+const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
 
 type ToolbarTooltipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   tooltip: string;
@@ -78,7 +79,12 @@ const evoSceneMessage = !showEvoScene ? null :
   evoSceneState === "unavailable" ? m.spectate_track_scene_unavailable({ game: sceneGame }) :
   evoSceneState === "error" ? m.spectate_track_scene_error({ game: sceneGame }) : null;
 const [directionLock, setDirectionLock] = useToolbarToggle("spectate-direction-lock", false);
-const [tireTrails, setTireTrails] = useToolbarToggle("spectate-tire-trails", false);
+const [tireTrailMode, setTireTrailMode] = useSceneMode<TireTrailMode>("spectate-tire-trail-mode", "off", TIRE_TRAIL_MODES, () => {
+  if (localStorage.getItem("spectate-full-tire-trails") === "true") return "full";
+  if (localStorage.getItem("spectate-tire-trails") === "true") return "short";
+});
+const tireTrailLabel = tireTrailMode === "full" ? m.spectate_full_tire_trails()
+  : tireTrailMode === "short" ? m.spectate_tire_trails() : `${m.spectate_tire_trails()} · ${m.common_off()}`;
 const [tireInfo, setTireInfo] = useToolbarToggle("spectate-tire-info", false);
 const units = useUnits(pair.gameId);
 const locale = getLocale();
@@ -160,8 +166,8 @@ useEffect(() => {
   runtime.current?.setCarModelMode(carModelMode);
 }, [carModelMode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
-  runtime.current?.setTireTrails(tireTrails);
-}, [tireTrails, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+  runtime.current?.setTireTrailMode(tireTrailMode);
+}, [tireTrailMode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setTireInfo(tireInfo, {
     temperatureLabel: units.tempLabel,
@@ -321,14 +327,18 @@ return (
           </ToolbarTooltip>
           <ToolbarTooltip
             type="button"
-            role="switch"
-            aria-checked={tireTrails}
-            aria-label={m.spectate_tire_trails()}
-            tooltip={m.spectate_tire_trails()}
-            onClick={() => setTireTrails((shown) => !shown)}
-            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${tireTrails ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+            data-tire-trail-mode={tireTrailMode}
+            aria-label={tireTrailLabel}
+            tooltip={tireTrailLabel}
+            onClick={() => setTireTrailMode((mode) => mode === "off" ? "short" : mode === "short" ? "full" : "off")}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${tireTrailMode !== "off" ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
-            <Footprints size={16} aria-hidden="true" />
+            {tireTrailMode === "full" ? (
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 1.5v2M12 20.5v2" />
+                <path d="M10 13.5c0-1.5-1-2.6-1-4.3a3 3 0 0 1 6 0c0 1.7-.5 2.8-1 4.3zM10 16.5h4a2 2 0 0 1-4 0Z" />
+              </svg>
+            ) : <Footprints size={16} aria-hidden="true" />}
           </ToolbarTooltip>
           <ToolbarTooltip
             type="button"

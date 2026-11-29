@@ -1,6 +1,6 @@
 import type { ReplaySceneAuthEffects, ReplayUnits, TrackMapBoundaries } from "../contracts/host";
 import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectate";
-import type { CarModelMode, EvoSceneState, SpectateSceneRuntime } from "./SpectateSceneRuntime";
+import type { CarModelMode, EvoSceneState, SpectateSceneRuntime, TireTrailMode } from "./SpectateSceneRuntime";
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";
 import type { RaceLineSpread } from "./spectate-line-spread";
@@ -21,7 +21,8 @@ export type SpectateSceneRequest =
   | { type: "controller-ack"; id: number; playback: SpectatePlaybackUpdate; error?: string }
   | { type: "outline"; outline: Outline; boundaries: TrackMapBoundaries | null }
   | { type: "focus"; mode: SpectateFocusMode }
-  | { type: "indicator-setting"; setting: "direction-lock" | "tire-trails" | "racing-line"; enabled: boolean }
+  | { type: "indicator-setting"; setting: "direction-lock" | "racing-line"; enabled: boolean }
+  | { type: "tire-trail-mode"; mode: TireTrailMode }
   | { type: "car-model-mode"; mode: CarModelMode }
   | { type: "tire-info"; enabled: boolean; options: TireInfoSettings }
   | { type: "start-scenery"; id: number; trackId: string }

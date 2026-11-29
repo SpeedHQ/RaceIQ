@@ -2976,6 +2976,7 @@
   "spectate_delta_trend_gaining": "A saavutti B:tä {seconds} s viimeisen sekunnin aikana",
   "spectate_delta_trend_losing": "A menetti B:lle {seconds} s viimeisen sekunnin aikana",
   "spectate_tire_trails": "Rengasjäljet",
+  "spectate_full_tire_trails": "Koko kierroksen rengasjäljet",
   "spectate_resize_telemetry": "Muuta telemetriapaneelin kokoa",
   "spectate_generic_model": "Yleinen automalli",
   "spectate_issue_info": "Huomio",

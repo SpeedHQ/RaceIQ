@@ -2979,6 +2979,7 @@
   "spectate_delta_trend_gaining": "A hat B in der letzten Sekunde {seconds} s abgenommen",
   "spectate_delta_trend_losing": "A hat in der letzten Sekunde {seconds} s auf B verloren",
   "spectate_tire_trails": "Reifenspuren",
+  "spectate_full_tire_trails": "Reifenspuren der ganzen Runde",
   "spectate_resize_telemetry": "Telemetriegröße ändern",
   "spectate_generic_model": "Repräsentatives Fahrzeugmodell",
   "spectate_issue_info": "Achtung",

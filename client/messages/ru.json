@@ -2975,6 +2975,7 @@
   "spectate_delta_trend_gaining": "A отыграл у B {seconds} с за последнюю секунду",
   "spectate_delta_trend_losing": "A уступил B {seconds} с за последнюю секунду",
   "spectate_tire_trails": "Следы шин",
+  "spectate_full_tire_trails": "Следы шин за весь круг",
   "spectate_resize_telemetry": "Изменить размер панели телеметрии",
   "spectate_generic_model": "Типовая модель автомобиля",
   "spectate_issue_info": "Внимание",

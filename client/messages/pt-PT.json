@@ -2975,6 +2975,7 @@
   "spectate_delta_trend_gaining": "A ganhou {seconds} s a B no último segundo",
   "spectate_delta_trend_losing": "A perdeu {seconds} s para B no último segundo",
   "spectate_tire_trails": "Rastos dos pneus",
+  "spectate_full_tire_trails": "Rastos dos pneus da volta inteira",
   "spectate_resize_telemetry": "Redimensionar painel de telemetria",
   "spectate_generic_model": "Modelo representativo do carro",
   "spectate_issue_info": "Atenção",

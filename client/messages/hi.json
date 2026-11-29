@@ -2976,6 +2976,7 @@
   "spectate_delta_trend_gaining": "पिछले सेकंड में A ने B से {seconds} सेकंड हासिल किए",
   "spectate_delta_trend_losing": "पिछले सेकंड में A ने B से {seconds} सेकंड गंवाए",
   "spectate_tire_trails": "टायर के निशान",
+  "spectate_full_tire_trails": "पूरे लैप के टायर निशान",
   "spectate_resize_telemetry": "टेलीमेट्री पैनल का आकार बदलें",
   "spectate_generic_model": "प्रतिनिधि कार मॉडल",
   "spectate_issue_info": "सावधानी",

@@ -2975,6 +2975,7 @@
   "spectate_delta_trend_gaining": "过去一秒 A 比 B 快了 {seconds} 秒",
   "spectate_delta_trend_losing": "过去一秒 A 比 B 慢了 {seconds} 秒",
   "spectate_tire_trails": "轮胎轨迹",
+  "spectate_full_tire_trails": "整圈轮胎轨迹",
   "spectate_resize_telemetry": "调整遥测面板大小",
   "spectate_generic_model": "代表性车辆模型",
   "spectate_issue_info": "注意",

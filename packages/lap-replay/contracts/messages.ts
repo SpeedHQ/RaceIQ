@@ -1,5 +1,6 @@
 export interface ReplayMessages {
   common_close: () => string;
+  common_off: () => string;
   analyse_dynamics_traction: () => string;
   dataguide_desc_balance: () => string;
   dynamics_state_neutral: () => string;
@@ -113,6 +114,7 @@ export interface ReplayMessages {
   spectate_throttle: () => string;
   spectate_time_delta: () => string;
   spectate_tire_trails: () => string;
+  spectate_full_tire_trails: () => string;
   spectate_window_current: () => string;
   recording_processing_queued: () => string;
   recording_processing_running: () => string;

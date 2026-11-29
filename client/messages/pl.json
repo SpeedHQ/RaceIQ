@@ -2975,6 +2975,7 @@
   "spectate_delta_trend_gaining": "A zyskał {seconds} s względem B w ostatniej sekundzie",
   "spectate_delta_trend_losing": "A stracił {seconds} s do B w ostatniej sekundzie",
   "spectate_tire_trails": "Ślady opon",
+  "spectate_full_tire_trails": "Ślady opon z całego okrążenia",
   "spectate_resize_telemetry": "Zmień rozmiar panelu telemetrii",
   "spectate_generic_model": "Reprezentatywny model samochodu",
   "spectate_issue_info": "Uwaga",

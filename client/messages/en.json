@@ -1,6 +1,7 @@
 {
   "spectate_direction_lock": "Follow car A direction",
   "spectate_tire_trails": "Tire trails",
+  "spectate_full_tire_trails": "Full-lap tire trails",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "ai_chatgpt_continue": "Continue with ChatGPT",
   "ai_chatgpt_usage": "ChatGPT plan usage",

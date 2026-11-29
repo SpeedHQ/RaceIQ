@@ -9,6 +9,8 @@
 - In Settings → Games, see which games RaceIQ found and view or change each install folder in its game row. Replay and Spectate use these folders for Assetto Corsa EVO and F1 25.
   The Windows shortcut opens the local dashboard at `127.0.0.1` so these settings are available immediately.
 - In single-lap Replay, see how closely your driving line matches the track's racing line when one is available.
+- In Replay and Compare’s Spectate view, cycle Tire trails between off, short trails, and grip-colored tracks for the full lap.
+- In Replay and Compare’s Spectate view, color driving lines by recorded energy telemetry: F1 25 ERS mode, AC EVO KERS battery charge, or LMU battery charge, state of charge, and virtual energy. Controls appear only when a lap supplies the signal. Open the car layout from its panel tab.
 
 ### Fixes
 - F1 25 Replay and Spectate no longer draw DRS and speed-measurement zones as gray rectangles over the asphalt. Track boundary lines follow recorded elevation like the replay line.

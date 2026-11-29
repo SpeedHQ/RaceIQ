@@ -2975,6 +2975,7 @@
   "spectate_delta_trend_gaining": "直近1秒間にAはBから{seconds}秒を獲得しました",
   "spectate_delta_trend_losing": "直近1秒間にAはBに{seconds}秒遅れました",
   "spectate_tire_trails": "タイヤ痕",
+  "spectate_full_tire_trails": "ラップ全体のタイヤ痕",
   "spectate_resize_telemetry": "テレメトリーパネルのサイズを変更",
   "spectate_generic_model": "代表車両モデル",
   "spectate_issue_info": "注意",

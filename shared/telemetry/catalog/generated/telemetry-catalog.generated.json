@@ -6,11 +6,11 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.24.1",
-      "sourceHash": "470a86c7a7ba60465607c297f7099b1624df3ebfcd60d75154485d0afc3a6a67"
+      "sourceHash": "9d77034c2c4551fc9b8db221467fde46d176fc7fcc2c6346a10d50b25fc4e3d6"
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "c18e10f39668501f9c4742bec8999bc7faeeba2c8ea7b42d60accfbbe4e8f0c6",
-      "packages/game-ac-evo/src/parser.ts": "68a92e7f31d46c490d9df77cf30996449347868ff8accf6cdc4b6dd0756f952f",
+      "packages/game-ac-evo/src/parser.ts": "33b0e51efa9a3fc30d36b01440dc63ced61598dc08c962f32a1b217fcf71eaa3",
       "packages/game-acc/src/parser.ts": "023898c053304d28d17f340fb5b0c1cc31a5473eca096d2404377f5147dc0f6c",
       "packages/game-ams2/src/normalizer.ts": "0b3a2c0b5cad95cf117d7bd9b2b16f4c3bcf57461f206936b3fdf26bc5680dde",
       "packages/game-f1-2025/src/f1-state.ts": "e93c4d5304656e3064fe2e8032ab08af27231e2fd92051a303523f3433bfb5e9",
@@ -22,7 +22,7 @@
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "f9403d2f28fb9b67c098277bebb14dfbcdc9947db1023dd37f35cf8fe56c43a7"
+    "contentHash": "1b59f61e66c675e5e6a5ac1af4f8a29000c37641d7f3104aae65296ebd06ea9d"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -15218,7 +15218,7 @@
     {
       "id": "fuel.battery-charge-fraction",
       "label": "Battery Charge Fraction",
-      "description": "LMU player battery charge fraction.",
+      "description": "AC Evo KERS/ERS battery charge on cars with a native KERS capability flag.",
       "parentId": "fuel",
       "canonicalUnit": "fraction",
       "shape": "scalar",
@@ -15239,9 +15239,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "fraction",
+          "sources": [
+            "acc.acEvo.batteryChargeFraction"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",
@@ -80631,6 +80640,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.batteryChargeFraction",
+        "label": "Battery Charge Fraction",
+        "unit": "fraction",
+        "dataType": "number",
+        "count": 1,
+        "description": "AC Evo KERS/ERS battery charge on cars with a native KERS capability flag.",
+        "semanticId": "fuel.battery-charge-fraction",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.brakeDiscLife",
         "label": "Brake Disc Life",
         "unit": "%",
@@ -97452,13 +97473,13 @@
         "recorded": 172
       },
       "ac-evo": {
-        "total": 258,
+        "total": 259,
         "packet": 126,
-        "extension": 100,
+        "extension": 101,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 226
+        "recorded": 227
       },
       "iracing": {
         "total": 952,

@@ -2975,6 +2975,7 @@
   "spectate_delta_trend_gaining": "A won {seconds} s op B in de laatste seconde",
   "spectate_delta_trend_losing": "A verloor {seconds} s op B in de laatste seconde",
   "spectate_tire_trails": "Bandensporen",
+  "spectate_full_tire_trails": "Bandensporen van de hele ronde",
   "spectate_resize_telemetry": "Telemetriepaneel vergroten of verkleinen",
   "spectate_generic_model": "Representatief automodel",
   "spectate_issue_info": "Let op",

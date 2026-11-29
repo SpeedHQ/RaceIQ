@@ -28,7 +28,8 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 export function semanticReplayIds(gameId: GameId): readonly string[] {
   const ids = analyseSemanticIds(getGame(gameId));
   // Installed circuit geometry uses native elevation, even when Analyse only needs the XZ map.
-  return (gameId === "ac-evo" || gameId === "f1-2025") && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
+  if (gameId === "ac-evo") return [...new Set([...ids, "motion.position-y", "fuel.battery-charge-fraction"])];
+  return gameId === "f1-2025" && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
 }
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;

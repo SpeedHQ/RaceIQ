@@ -98,6 +98,48 @@ test("Replay shows line similarity only with a track racing line", async ({ page
   expect(observed).toEqual(new Set([true, false]));
 });
 
+test("Replay cycles tire trail modes and remembers full-lap trails", async ({ page, request }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem("spectate-focus-mode", "ers"));
+  await openAnalyseLap(page, await getSeededLapTarget(request, "fm-2023"), "fm23");
+  const scene = page.locator("[data-replay-scene]");
+  const canvas = scene.locator("canvas[data-renderer-backend]");
+  const trails = scene.locator("[data-tire-trail-mode]");
+  await expect(canvas).toHaveAttribute("data-scene-rendered", "true");
+  const focus = page.getByRole("toolbar", { name: "Focus mode", exact: true });
+  await expect(focus.getByRole("button", { name: "ERS mode", exact: true })).toHaveCount(0);
+  await expect(focus.getByRole("button", { name: "Inputs", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(trails).toHaveCount(1);
+  await expect(trails).toHaveAccessibleName("Tire trails · Off");
+  await expect(canvas).toHaveAttribute("data-a-full-trail-count", "0");
+  await trails.click();
+  await expect(trails).toHaveAccessibleName("Tire trails");
+  await expect(canvas).toHaveAttribute("data-a-full-trail-count", "0");
+  await trails.press("Enter");
+  await expect(trails).toHaveAccessibleName("Full-lap tire trails");
+  await expect.poll(async () => Number(await canvas.getAttribute("data-a-full-trail-count"))).toBeGreaterThan(256);
+  const fullCount = (await canvas.getAttribute("data-a-full-trail-count"))!;
+  const seek = page.getByRole("slider", { name: "Replay position" });
+  const box = (await seek.boundingBox())!;
+  await seek.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect.poll(async () => Number(await canvas.getAttribute("data-render-time"))).toBeGreaterThan(1);
+  await expect(canvas).toHaveAttribute("data-a-full-trail-count", fullCount);
+  await expect(canvas).toHaveAttribute("data-a-trail-count", "0");
+  await scene.screenshot({ path: testInfo.outputPath("replay-full-lap-tire-trails.png") });
+  await page.reload();
+  await expect(trails).toHaveAccessibleName("Full-lap tire trails");
+  await expect(canvas).toHaveAttribute("data-a-full-trail-count", fullCount);
+  await trails.click();
+  await expect(trails).toHaveAccessibleName("Tire trails · Off");
+  await expect(canvas).toHaveAttribute("data-a-full-trail-count", "0");
+  await page.evaluate(() => {
+    localStorage.removeItem("spectate-tire-trail-mode");
+    localStorage.setItem("spectate-tire-trails", "true");
+  });
+  await page.reload();
+  await expect(trails).toHaveAccessibleName("Tire trails");
+  await expect(canvas).toHaveAttribute("data-a-full-trail-count", "0");
+});
+
 test("Replay model modes preserve wheels and racing-line overlays follow seeded availability", async ({ page, request }, testInfo) => {
   test.setTimeout(260_000);
   const browserErrors = collectBrowserErrors(page);

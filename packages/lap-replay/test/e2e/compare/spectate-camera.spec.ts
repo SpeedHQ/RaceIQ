@@ -68,8 +68,8 @@ test("Spectate toggles paired tire trails and seeks recorded sector splits", asy
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const scene = page.locator("[data-spectate-scene]");
   await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-  const trails = page.getByRole("switch", { name: "Tire trails", exact: true });
-  await expect(trails).not.toBeChecked();
+  const trails = scene.locator("[data-tire-trail-mode]");
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   const split = page.locator("[data-sector-split]").first();
   await expect(split).toBeVisible();
   const splitTime = Number(await split.getAttribute("data-split-time"));
@@ -77,7 +77,7 @@ test("Spectate toggles paired tire trails and seeks recorded sector splits", asy
   await split.click();
   await expect.poll(async () => Number(await page.locator("[data-spectate-playback]").getAttribute("data-time"))).toBeCloseTo(splitTime, 2);
   await trails.click();
-  await expect(trails).toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "short");
   const canvas = scene.locator("canvas").first();
   for (let step = 0; step < 32 && await canvas.getAttribute("data-native-view-visible") !== "true"; step++) {
     const box = (await canvas.boundingBox())!;
@@ -90,8 +90,12 @@ test("Spectate toggles paired tire trails and seeks recorded sector splits", asy
   await page.screenshot({ path: testInfo.outputPath("spectate-trails-sector-splits.png"), animations: "disabled" });
   await trails.focus();
   await page.keyboard.press("Enter");
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "full");
+  for (const side of ["a", "b"]) await expect.poll(async () => Number(await canvas.getAttribute(`data-${side}-full-trail-count`))).toBeGreaterThan(256);
   for (const side of ["a", "b"]) await expect(canvas).toHaveAttribute(`data-${side}-trail-count`, "0");
+  await trails.press("Enter");
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
+  for (const side of ["a", "b"]) await expect(canvas).toHaveAttribute(`data-${side}-full-trail-count`, "0");
 });
 
 test("Spectate bottom balance follows both cars through playback and seeks", async ({ page, request }, testInfo) => {

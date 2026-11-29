@@ -1,7 +1,7 @@
 import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
 import type { ReplaySession, SpectateController } from "../contracts/spectate";
-import type { CarModelMode, EvoSceneState } from "./SpectateSceneRuntime";
+import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
@@ -77,7 +77,7 @@ export class SpectateSceneWorker {
   setFocus(mode: SpectateFocusMode) { this.send({ type: "focus", mode }); }
   setDirectionLock(enabled: boolean) { this.send({ type: "indicator-setting", setting: "direction-lock", enabled }); }
   setCarModelMode(mode: CarModelMode) { this.send({ type: "car-model-mode", mode }); }
-  setTireTrails(enabled: boolean) { this.send({ type: "indicator-setting", setting: "tire-trails", enabled }); }
+  setTireTrailMode(mode: TireTrailMode) { this.send({ type: "tire-trail-mode", mode }); }
   setTireInfo(enabled: boolean, options: TireInfoSettings) { this.send({ type: "tire-info", enabled, options }); }
   setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
   startEvoScene(trackId: string, onState: (state: EvoSceneState) => void) {

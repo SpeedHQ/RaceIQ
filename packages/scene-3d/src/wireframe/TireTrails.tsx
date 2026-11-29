@@ -11,18 +11,24 @@ const TRAIL_LENGTH_M_DEFAULT = 4;
 const TRAIL_LENGTH_M_ACC = 2;
 const MAX_TRAIL_SAMPLES = 64;
 const MAX_TRAIL_INSTANCES = 256;
+const TRAIL_WIDTH_M = 0.025;
 export type TireTrailResource = {
   mesh: THREE.InstancedMesh; dummy: THREE.Object3D; offsets: [number, number][];
   contactPoints?: [THREE.Vector3, THREE.Vector3];
 };
 export function createTireTrailResource(scene: THREE.Scene, carModel: CarModelEnrichment): TireTrailResource {
+  const mesh = createTrailMesh(scene, MAX_TRAIL_INSTANCES);
+  return { mesh, dummy: new THREE.Object3D(), offsets: getWheelOffsets(carModel) };
+}
+
+function createTrailMesh(scene: THREE.Scene, capacity: number) {
   // Traction is a telemetry overlay; terrain must not mask it or inherit its depth.
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, MAX_TRAIL_INSTANCES);
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, capacity);
   mesh.renderOrder = 1;
   mesh.setColorAt(0, trailColorFromState("nominal", 0, 0));
   mesh.count = 0; mesh.frustumCulled = false; scene.add(mesh);
-  return { mesh, dummy: new THREE.Object3D(), offsets: getWheelOffsets(carModel) };
+  return mesh;
 }
 
 function wheelContact(point: THREE.Vector3, rotation: THREE.Euler, sample: SemanticAnalysisFrame, mount: [number, number], center: [number, number, number] | undefined, radius: number, cx: number, cy: number, cz: number) {
@@ -84,11 +90,74 @@ export function updateTireTrailResource(resource: TireTrailResource, telemetry: 
       const dy = y1 - y0;
       resource.dummy.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       resource.dummy.rotation.set(-Math.atan2(dy, length), Math.atan2(dx, dz), 0, "YXZ");
-      resource.dummy.scale.set(0.025, 0.01, Math.hypot(length, dy)); resource.dummy.updateMatrix();
+      resource.dummy.scale.set(TRAIL_WIDTH_M, 0.01, Math.hypot(length, dy)); resource.dummy.updateMatrix();
       mesh.setMatrixAt(instance, resource.dummy.matrix);
       mesh.setColorAt(instance, trailColorFromState(state?.state ?? "nominal", slip, resolveTrailLateralUtilization(a, wheel))); instance++;
     }
   }
   mesh.count = instance; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}
+
+type FullTrailSample = Pick<SemanticAnalysisFrame, "values"> & { time: number; run: number };
+
+/** Bake world-space wheel tracks once from recorded motion, independent of playback. */
+export function createFullTireTrail(
+  scene: THREE.Scene, model: CarModelEnrichment, samples: readonly FullTrailSample[],
+  { gameId, origin, flipX, elevations, maximumGap }: {
+    gameId: GameId; origin: { x: number; y: number; z: number }; flipX: boolean;
+    elevations: readonly number[] | null; maximumGap: number;
+  },
+): TireTrailResource {
+  const mesh = createTrailMesh(scene, Math.max(1, (samples.length - 1) * 4));
+  const dummy = new THREE.Object3D(), offsets = getWheelOffsets(model);
+  const game = getGame(gameId), { traction } = resolveAnalysisTelemetry(game);
+  const evo = gameId === "ac-evo";
+  if (game.replayTrailMountSign === -1) for (const offset of offsets) offset[1] = -offset[1];
+  const frame: SemanticAnalysisFrame = { values: {}, states: {}, freshness: {} };
+  let previous = offsets.map(() => new THREE.Vector3()), current = offsets.map(() => new THREE.Vector3());
+  let previousSample: FullTrailSample | undefined, instance = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i]!;
+    frame.values = sample.values;
+    const x = semanticNumber(frame, "motion.position-x"), z = semanticNumber(frame, "motion.position-z"), yaw = semanticNumber(frame, "motion.yaw");
+    if (x === null || z === null || yaw === null) { previousSample = undefined; continue; }
+    const rawY = semanticNumber(frame, "motion.position-y") ?? 0;
+    const baseY = (elevations?.[i] ?? rawY) - origin.y;
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    for (let wheel = 0; wheel < offsets.length; wheel++) {
+      const point = current[wheel]!, mount = offsets[wheel]!;
+      if (evo) {
+        const radius = (wheel < 2 ? model.frontTireRadius : model.rearTireRadius) ?? model.tireRadius;
+        wheelContact(point, dummy.rotation, frame, mount, model.wheelCenters?.[wheel], radius, 0, rawY, 0);
+        point.y += baseY;
+      } else {
+        point.set(x + s * mount[0] + c * mount[1], baseY - 0.42, z + c * mount[0] - s * mount[1]);
+      }
+      point.x = (flipX ? -point.x : point.x) - origin.x;
+      point.z -= origin.z;
+    }
+    if (previousSample && previousSample.run === sample.run && sample.time - previousSample.time <= maximumGap + 0.001) {
+      frame.values = previousSample.values;
+      const states = resolveWheelStates(frame, traction), slips = frame.values["tires.tire-slip-ratio"];
+      for (let wheel = 0; wheel < offsets.length; wheel++) {
+        const a = previous[wheel]!, b = current[wheel]!;
+        const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, horizontal = Math.hypot(dx, dz);
+        if (horizontal < 0.001) continue;
+        const state = states[wheel];
+        const slip = state?.slipRatio ?? (Array.isArray(slips) && typeof slips[wheel] === "number" ? slips[wheel] : 0);
+        dummy.position.copy(a).lerp(b, 0.5);
+        dummy.rotation.set(-Math.atan2(dy, horizontal), Math.atan2(dx, dz), 0, "YXZ");
+        dummy.scale.set(TRAIL_WIDTH_M, 0.01, Math.hypot(horizontal, dy));
+        dummy.updateMatrix();
+        mesh.setMatrixAt(instance, dummy.matrix);
+        mesh.setColorAt(instance++, trailColorFromState(state?.state ?? "nominal", slip, resolveTrailLateralUtilization(frame, wheel)));
+      }
+    }
+    const swap = previous; previous = current; current = swap;
+    previousSample = sample;
+  }
+  mesh.count = instance;
+  mesh.visible = instance > 0;
+  return { mesh, dummy, offsets };
 }
 export function disposeTireTrailResource(resource: TireTrailResource): void { resource.mesh.removeFromParent(); resource.mesh.dispose(); resource.mesh.geometry.dispose(); (resource.mesh.material as THREE.Material).dispose(); }
