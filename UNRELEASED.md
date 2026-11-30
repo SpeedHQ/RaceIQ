@@ -4,4 +4,4 @@
 
 ### Internal
 
-- PR screenshot comparisons wait for populated content on both revisions instead of comparing loading states with loaded pages.
+- PR screenshot comparisons render both revisions with the same seeded data, community setups, and page readiness checks.

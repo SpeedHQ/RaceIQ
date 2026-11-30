@@ -6,8 +6,6 @@ import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-fea
 
 const [operation, ...args] = Bun.argv.slice(2);
 const env = process.env;
-// Responsive cases exercise these five games; both revisions use same seed set.
-const RESPONSIVE_SCREENSHOT_GAMES = "fm-2023,f1-2025,acc,ac-evo,iracing";
 
 function run(command: string[], cwd = process.cwd(), extraEnv: Record<string, string> = {}) {
   const result = Bun.spawnSync(command, {
@@ -48,74 +46,25 @@ switch (operation) {
   case "add-worktree":
     run(["git", "worktree", "add", "--detach", join(env.RUNNER_TEMP!, "raceiq-base"), env.BASE_SHA!]);
     break;
-  case "screenshot-current": {
-    run(["bun", "run", "build"], process.cwd(), { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
-    const status = Bun.spawnSync(["bun", "run", "../scripts/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], {
-      cwd: "playwright",
-      env: { ...env, E2E_SERVER_MODE: "compiled", RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true", PW_SCREENSHOT_WORKERS: "1", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", PW_SEED_GAMES: RESPONSIVE_SCREENSHOT_GAMES },
-      stdout: "inherit",
-      stderr: "inherit",
-    }).exitCode;
-    const screenshots = join("playwright", "screenshots", "mobile");
-    const output = join(env.RUNNER_TEMP!, "current-responsive");
-    rmSync(output, { recursive: true, force: true });
-    if (existsSync(screenshots)) {
-      cpSync(screenshots, output, { recursive: true });
-      rmSync(screenshots, { recursive: true, force: true });
-    }
-    if (status !== 0) process.exit(status);
-    break;
-  }
+  case "screenshot-current":
   case "screenshot-base": {
-    const base = join(env.RUNNER_TEMP!, "raceiq-base");
-    if (!existsSync(base)) throw new Error(`Base comparison worktree is missing: ${base}`);
-    run(["bun", "install"], base);
-    run(["bun", "run", "build"], base, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
-    const current = env.GITHUB_WORKSPACE!;
-    const basePlaywright = join(base, "playwright");
-    const output = join(current, "playwright/screenshots/mobile");
-    const config = join(basePlaywright, "responsive-screenshots.config.ts");
-    const comparisonSpec = join(basePlaywright, "tests/responsive/comparison-screenshots.spec.ts");
-    writeFileSync(config, `
-      import { devices, defineConfig } from "@playwright/test";
-      import { runtime } from ${JSON.stringify(join(current, "playwright/config/runtime.ts"))};
-      import { createWebServers } from ${JSON.stringify(join(current, "playwright/config/web-servers.ts"))};
-      export default defineConfig({
-        testDir: "tests/responsive",
-        testMatch: "comparison-screenshots.spec.ts",
-        outputDir: "./test-results/mobile-screenshots",
-        fullyParallel: runtime.parallelScreenshotRun,
-        workers: runtime.screenshotWorkers,
-        retries: process.env.CI ? 1 : 0,
-        reporter: process.env.CI ? [["list"], ["github"]] : "list",
-        timeout: 50_000,
-        expect: { timeout: 10_000 },
-        use: { ...devices["Desktop Chrome"], baseURL: \`http://localhost:\${runtime.seeded.port}\`, ignoreHTTPSErrors: true, colorScheme: "dark", actionTimeout: 10_000, navigationTimeout: 30_000, trace: "retain-on-failure" },
-        webServer: createWebServers(runtime),
-      });
-    `);
+    const isBase = operation === "screenshot-base";
+    const root = isBase ? join(env.RUNNER_TEMP!, "raceiq-base") : process.cwd();
+    if (isBase) run(["bun", "install"], root);
+    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
+    const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
-    mkdirSync(output, { recursive: true });
-    let status: number | null;
-    try {
-      cpSync(join(current, "playwright/tests/responsive/mobile-screenshots.spec.ts"), comparisonSpec);
-      status = Bun.spawnSync([
-        "bun", "run", join(current, "scripts/playwright-ci.ts"), "test",
-        `--config=${config}`, `--shard=${env.SHARD}/4`,
-      ], {
-        cwd: basePlaywright,
-        env: { ...env, RACEIQ_APP_ROOT: base, RACEIQ_SCREENSHOT_DIR: output, E2E_SERVER_MODE: "compiled", RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true", PW_SCREENSHOT_WORKERS: "1", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", PW_SEED_GAMES: RESPONSIVE_SCREENSHOT_GAMES },
-        stdout: "inherit",
-        stderr: "inherit",
-      }).exitCode;
-    } finally {
-      rmSync(comparisonSpec, { force: true });
-    }
-    const saved = join(env.RUNNER_TEMP!, "base-responsive");
-    rmSync(saved, { recursive: true, force: true });
-    if (existsSync(output)) cpSync(output, saved, { recursive: true });
-    rmSync(config, { force: true });
-    if (status !== 0) process.exit(status ?? 1);
+    run(["bun", "run", "../scripts/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "playwright", {
+      RACEIQ_APP_ROOT: root,
+      PW_COMPILED_BINARY: join(root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq"),
+      PW_SEEDED_DATABASE: join(env.RUNNER_TEMP!, "test-data-responsive-seed", "app.db"),
+      RACEIQ_SCREENSHOT_DIR: output,
+      E2E_SERVER_MODE: "compiled",
+      PW_SCREENSHOT_WORKERS: "1",
+      PW_SERVER_SET: "seeded",
+      PW_SCREENSHOT_ONLY: "1",
+      PW_SEED_SCREENSHOTS: "1",
+    });
     break;
   }
   case "save-render": {
