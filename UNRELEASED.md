@@ -10,3 +10,5 @@
 - Wheel temperature peaks and aid-intervention findings in single-lap reports come from the detectors rather than generated prose.
 
 ### Internal
+
+- Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.

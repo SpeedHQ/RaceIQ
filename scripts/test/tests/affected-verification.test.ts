@@ -458,7 +458,8 @@ describe("affected verification selector", () => {
       const shared = select("client/src/main.tsx");
       assertAffected(shared);
       expect(shared.browserMatrix).toHaveLength(10);
-      expect(shared.build && shared.desktop && shared.nativeWebgpu && shared.responsive && shared.storybook).toBe(true);
+      expect(shared.build && shared.nativeWebgpu && shared.responsive && shared.storybook).toBe(true);
+      expect(shared.desktop).toBe(false);
       const fresh = select("playwright/tests/fresh-install/fresh-install.spec.ts");
       assertAffected(fresh);
       expect(projects(fresh)).toEqual(new Set(["fresh-install"]));
@@ -499,6 +500,7 @@ describe("affected verification selector", () => {
         () => rmSync(unknown),
       );
       expect(unknownOnly.mode).toBe("full");
+      expect(unknownOnly.expected["macos-desktop"]).toBe(false);
       const mixed = selectChanges(
         () => { writeFileSync(unknown, "unknown\n"); writeFileSync(featurePath, Buffer.concat([originalFeature, Buffer.from("\n")])); },
         () => { rmSync(unknown); writeFileSync(featurePath, originalFeature); },

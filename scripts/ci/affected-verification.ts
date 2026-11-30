@@ -47,7 +47,7 @@ console.log(JSON.stringify(createProjects(runtime).map((project) => project.name
     throw new Error("Playwright project inventory does not match selector");
   }
 }
-function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "") {
+function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
   const browserMatrix: Row[] = [];
   const includes = (project: string) => selected.has(projectTasks.get(project)!);
   if (scope !== "non-pr") {
@@ -62,7 +62,6 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
   const nativeWebgpu = scope !== "non-pr" && includes("lap-replay-webgpu");
   const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded");
   const build = selected.has(jobs.build);
-  const desktop = selected.has(jobs.desktop);
   const responsive = scope !== "non-pr" && selected.has(jobs.responsive);
   const storybook = scope !== "non-pr" && selected.has(jobs.storybook);
   const benchmark = scope !== "non-pr" && selected.has(benchmarkTask);
@@ -164,6 +163,7 @@ function revisionInventory(cwd: string, base: string, head: string, paths: strin
     }
   }
   for (const id of mapped) {
+    if (id === jobs.desktop) continue;
     if (!inputsFor([id]).size) selected.delete(id);
     else if (!selected.has(id)) throw new Error(`Turbo omitted an affected input consumer: ${id}`);
   }
@@ -194,7 +194,23 @@ function baseInventory(base: string, head: string, paths: string[]) {
   }
 }
 
+function desktopPackagingChanged(paths: string[], base: string, head: string) {
+  const config = JSON.parse(readFileSync(join(root, "playwright/turbo.json"), "utf8"));
+  const inputs: string[] = config.tasks["verify:desktop:impact"].inputs;
+  if (inputs.some(input => {
+    if (!input.startsWith("$TURBO_ROOT$/")) throw new Error(`Unsupported desktop input: ${input}`);
+    const glob = new Bun.Glob(input.slice("$TURBO_ROOT$/".length));
+    return paths.some(path => glob.match(path));
+  })) return true;
+  if (!paths.includes("package.json")) return false;
+  const scripts = (ref: string) => JSON.parse(command(["git", "show", `${ref}:package.json`])).scripts;
+  const before = scripts(base);
+  const after = scripts(head);
+  return ["desktop:build", "build:browser"].some(key => before[key] !== after[key]);
+}
+
 function select(base: string | undefined, head: string | undefined, checkout: string, scope: Scope) {
+  let desktop: boolean | undefined;
   try {
     if (command(["git", "rev-parse", "--is-shallow-repository"]).trim() !== "false") throw new Error("shallow repository");
     if (!base || !head) throw new Error("affected mode requires both refs");
@@ -208,6 +224,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     if (mergeBases.length !== 1 || !mergeBases[0] || mergeBases[0] === headCommit) throw new Error("unusable merge base");
     const mergeBase = mergeBases[0];
     const diff = command(["git", "diff", "--name-status", "--no-renames", "-z", mergeBase, headCommit]).split("\0");
+    desktop = desktopPackagingChanged(diff.filter((_, i) => i % 2 === 1), mergeBase, headCommit);
     const current: string[] = [];
     const previous: string[] = [];
     for (let i = 0; i < diff.length - 1; i += 2) {
@@ -221,11 +238,11 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     }
     const selected = current.length || previous.length ? revisionInventory(root, mergeBase, headCommit, current) : new Set<string>();
     if (previous.length) for (const id of baseInventory(mergeBase, headCommit, previous)) selected.add(id);
-    return plan("affected", "validated affected task query", selected, scope, headCommit, baseCommit);
+    return plan("affected", "validated affected task query", selected, scope, headCommit, baseCommit, desktop);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`Affected verification: ${reason}; selecting full inventory`);
-    return plan("full", reason, mapped, scope, checkout);
+    return plan("full", reason, mapped, scope, checkout, "", desktop);
   }
 }
 try {
