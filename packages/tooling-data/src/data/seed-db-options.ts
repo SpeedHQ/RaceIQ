@@ -18,10 +18,7 @@ export const LMU_MULTIPLAYER_FIXTURE_PARTS = [
   "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part10",
   "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part11",
 ] as const;
-export const LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS = [
-  "packages/game-lmu/test/fixtures/laps/lmu-2026-09-22T21-18-23-218Z.bin.gz.part1",
-  "packages/game-lmu/test/fixtures/laps/lmu-2026-09-22T21-18-23-218Z.bin.gz.part2",
-] as const;
+export const LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS = [sparse("lmu-2026-09-22T21-18-23-218Z")] as const;
 export const FIXTURES: Record<GameId, string[]> = {
   "fm-2023": [sparse("fm-2023-2026-04-09T21-55-03-186Z"), sparse("fm-2023-with-pitting")],
   "f1-2025": [sparse("f1-2025-2026-04-22T11-42-43-029Z")],
