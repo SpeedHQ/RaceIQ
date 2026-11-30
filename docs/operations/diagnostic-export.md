@@ -1,5 +1,40 @@
 # Diagnostic export
 
+## Contents
+
+- [Find logs without launching RaceIQ](#find-logs-without-launching-raceiq)
+- [Archive contents](#archive-contents)
+- [Log retention and volume](#log-retention-and-volume)
+- [Diagnostic fields](#diagnostic-fields)
+- [Hardware detection limitations](#hardware-detection-limitations)
+- [AI provider errors](#ai-provider-errors)
+- [Browser and client errors](#browser-and-client-errors)
+- [Privacy and security boundary](#privacy-and-security-boundary)
+- [Useful additions](#useful-additions)
+- [Verification record](#verification-record)
+- [Source map](#source-map)
+
+## Find logs without launching RaceIQ
+
+Open the RaceIQ data folder in your file browser:
+
+- **Windows:** paste `%APPDATA%\RaceIQ` into File Explorer's address bar.
+- **macOS:** In Finder, press **Shift-Command-G**, enter `~/RaceIQ`, then press
+  **Return**.
+- **Linux:** In your file manager, press **Ctrl-L**, enter `~/RaceIQ`, then
+  press **Enter**. If that shortcut is unavailable, open your home folder and
+  open the `RaceIQ` folder.
+
+The current server log is `raceiq.log`. On Windows, also include `launcher.log`
+and `crash.log` when investigating startup failures. If you set `DATA_DIR`,
+open that folder instead. If `crash.log` is not there, check the folder
+containing `raceiq.exe`.
+
+Rotated server logs use names like `raceiq-<date>-<process>-<number>.log`.
+RaceIQ keeps them for about 25 hours, then removes them. Logs may contain
+personal or sensitive information; review files before sharing them.
+
+
 RaceIQ produces `raceiq-diagnostics.zip` from **Settings → Diagnostics**. The
 archive is intended for support and engineering investigation. Treat it as
 sensitive: it can contain AI prompts, conversations, responses, stack traces,
