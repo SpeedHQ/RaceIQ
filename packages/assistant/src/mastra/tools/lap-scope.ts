@@ -21,3 +21,7 @@ export function resolveScopedLap(context: object | undefined, requested?: number
   if (!ids.includes(id)) throw new Error("Lap outside this request.");
   return id;
 }
+
+export function assertLapInBoundScope(context: object | undefined, lapId: number) {
+  if (context && scopes.has(context)) resolveScopedLap(context, lapId);
+}

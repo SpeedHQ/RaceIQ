@@ -1,3 +1,4 @@
+import { assertLapInBoundScope } from "./lap-scope";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
@@ -82,7 +83,8 @@ export function getLapAnalysisToolFor(
       "If available is false, do not claim findings from the missing analysis.",
     inputSchema: LapAnalysisInput,
     outputSchema: LapAnalysisOutput,
-    execute: async ({ lapId }) => {
+    execute: async ({ lapId }, ctx) => {
+      assertLapInBoundScope(ctx?.requestContext, lapId);
       try {
         const row = await readAnalysis(lapId);
         if (!row) {
@@ -194,7 +196,8 @@ export function getGenerateLapAnalysisTool(
       "If this also reports unavailable, do not make lap-specific claims.",
     inputSchema: GenerateLapAnalysisInput,
     outputSchema: GenerateLapAnalysisOutput,
-    execute: async ({ lapId, regenerate }) => {
+    execute: async ({ lapId, regenerate }, ctx) => {
+      assertLapInBoundScope(ctx?.requestContext, lapId);
       try {
         const result = await generate(lapId, { regenerate });
         if (!result.analysis) {

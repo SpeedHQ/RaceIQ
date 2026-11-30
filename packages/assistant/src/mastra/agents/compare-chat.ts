@@ -28,6 +28,7 @@ export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, gen
       compareEngineerPersona(s.unit, s.temperatureUnit, s.language) +
       TRACK_GUIDE_PROMPT +
       "\nThe server provides lap IDs and authoritative per-segment timing deltas in context. Use those values; never ask the driver for IDs or recalculate timing deltas." +
+      "\nUse only the two selected laps, even for fastest-corner questions. If neither provides a usable reference, say so. Do not use other laps from history or claim a session best." +
       "\nAnswer from measured telemetry without requiring a report. Only generate a report when the driver explicitly requests one." +
       (context ? `\n\n${context}` : "")
     );

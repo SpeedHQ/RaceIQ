@@ -15,10 +15,9 @@ type Measurement = { A: number | null; B: number | null; aMinusB: number | null 
 type Identity = { id: number; lapNumber: number };
 interface Evidence {
   pair: { A: Identity; B: Identity; seconds: Measurement; faster: "A" | "B" | null; speedUnit: string; segments: { name: string; secondsAMinusB: number | null }[] };
-  rows: { name: string; type: PromptSegment["type"]; timing: Measurement; facts: Record<Metric, Measurement>; cue: CornerCue | null; coastAfterBrake?: true; supportingCorner?: { lapNumber: number; targetSeconds: number; referenceSeconds: number; quickerBySeconds: number } }[];
+  rows: { name: string; type: PromptSegment["type"]; timing: Measurement; facts: Record<Metric, Measurement>; cue: CornerCue | null; coastAfterBrake?: true }[];
 }
-export const CompareFocusSchema = z.object({ focus: z.array(z.string()).max(5), coastObservation: z.string().optional(), repeatMarker: z.string().optional(), supportingLabel: z.string().optional() });
-export const compareTask = "Read read_compare_pair then read_compare_segments for all segments. Rank up to five measured coaching cues by segment name. For supportingCorner rows translate the label 'Same-session reference' into supportingLabel. This is not the A/B result. For coastAfterBrake rows, translate these two fixed statements into the requested language: coastObservation: 'You coasted after releasing the brake, then reapplied throttle while turning.' repeatMarker: 'Keep the same brake marker and check whether the coast repeats.' Do not add directions, distances or claims of lost time. Code applies each statement only where supported.";
+export const compareTask = "Read read_compare_pair then read_compare_segments for all segments. Rank up to five measured coaching cues by segment name from the selected pair only. For coastAfterBrake rows, translate these two fixed statements into the requested language: coastObservation: 'You coasted after releasing the brake, then reapplied throttle while turning.' repeatMarker: 'Keep the same brake marker and check whether the coast repeats.' Do not add directions, distances or claims of lost time. Code applies each statement only where supported.";
 const round = (n: number, digits: number) => Number(n.toFixed(digits));
 function measurement(a: number | null, b: number | null, digits: number) {
   const A = a !== null && Number.isFinite(a) ? round(a, digits) : null;
@@ -113,6 +112,11 @@ export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imper
 }
 
 export function compareEvidenceSession(evidence: Evidence) {
+  const focusSchema = z.object({
+    focus: z.array(z.enum(evidence.rows.map(row => row.name), { error: "Unknown focus segment in selected pair" })).max(5),
+    coastObservation: z.string().optional(),
+    repeatMarker: z.string().optional(),
+  });
   let pairRead = false;
   const retrieved = new Set<string>();
   const tools = {
@@ -126,8 +130,8 @@ export function compareEvidenceSession(evidence: Evidence) {
     } }),
   };
   function render(input: unknown, language: string) {
-    const { focus, coastObservation, repeatMarker, supportingLabel } = CompareFocusSchema.parse(input);
     if (!pairRead || retrieved.size !== evidence.rows.length) throw Error("Comparison missing retrieved segment evidence");
+    const { focus, coastObservation, repeatMarker } = focusSchema.parse(input);
     const { pair, rows } = evidence, t = compareCopy(language);
     const labels = { fullThrottleDistancePct: t[0], brakeOnM: t[1], brakeReleaseM: t[2], minSpeed: t[3], meanAbsSteerPct: t[4] };
     const units = { fullThrottleDistancePct: "%", brakeOnM: "m", brakeReleaseM: "m", minSpeed: pair.speedUnit, meanAbsSteerPct: "%" };
@@ -145,9 +149,7 @@ export function compareEvidenceSession(evidence: Evidence) {
       const prose = row.coastAfterBrake && pair.faster && (cue?.kind === "brake" || !cue)
         ? [coastObservation, cue ? marker : repeatMarker].filter(Boolean).join(" ") || marker : marker;
       const provenance = cue ? `${target}→${pair.faster} @ ${cue.atM} m: Δ ${cue.changeM > 0 ? "+" : ""}${cue.changeM} m` : row.coastAfterBrake && pair.faster ? `${target}: ${row.name}` : "";
-      const context = row.supportingCorner;
-      const support = context ? ` [${supportingLabel || "Same-session reference"}: ${target} ${context.targetSeconds} s; #${context.lapNumber} ${context.referenceSeconds} s; Δ −${context.quickerBySeconds} s]` : "";
-      const action = (provenance ? `${prose} [${provenance}]` : prose) + support;
+      const action = provenance ? `${prose} [${provenance}]` : prose;
       if (cue || (row.coastAfterBrake && pair.faster)) coaching.push({ tip: row.name, detail: action, targetLap: target });
       return { name: row.name, type: row.type, ...(row.timing.aMinusB === null ? {} : { deltaSeconds: row.timing.aMinusB }), brake: `${fact("brakeOnM")}; ${fact("brakeReleaseM")}`, steering: fact("meanAbsSteerPct"), throttle: `${fact("fullThrottleDistancePct")}; ${fact("minSpeed")}`, action, severity: cue ? "moderate" : "minor" };
     });
@@ -156,7 +158,7 @@ export function compareEvidenceSession(evidence: Evidence) {
     const result = pair.faster ? `Lap ${pair.faster} ${t[6]}: ${Math.abs(pair.seconds.aMinusB!)} s.` : `A = B.`;
     return { verdict: `${result} A: ${pair.seconds.A} s; B: ${pair.seconds.B} s.${rows.some(row => row.timing.aMinusB === null) ? ` ${t[7]}` : ""}`, segments, coaching };
   }
-  return { tools, render };
+  return { tools, render, focusSchema };
 }
 
 export const compareEvidenceKey = "raceiq.compareEvidenceTools";

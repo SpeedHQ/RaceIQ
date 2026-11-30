@@ -86,7 +86,7 @@ export async function deleteAnalysis(lapId: number): Promise<void> {
  */
 
 function compareCacheKind(kind: string, idA: number, idB: number) {
-  return kind === "inputs" ? `inputs-evidence-v2-${idA < idB ? "forward" : "reverse"}` : kind;
+  return kind === "inputs" ? `inputs-evidence-v3-${idA < idB ? "forward" : "reverse"}` : kind;
 }
 
 export async function getCompareAnalysis(

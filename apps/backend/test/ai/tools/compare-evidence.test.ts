@@ -23,7 +23,8 @@ test("only retrieved facts can become advice; unknown, duplicate and unmeasured 
   await read({ names: ["Hairpin"] }, {});
   expect(() => session.render({ focus }, "en")).toThrow("missing retrieved segment evidence");
   await read({ names: ["Exit"] }, {});
-  const report = session.render({ focus }, "en");
+  expect(() => session.render({ focus }, "en")).toThrow("Unknown focus segment");
+  const report = session.render({ focus: ["Exit", "Hairpin", "Hairpin"] }, "en");
   expect(report.coaching).toEqual([{ targetLap: "A", tip: "Hairpin", detail: "Hairpin: Try braking 5 m later than your current marker. [A→B @ 120 m: Δ +5 m]" }]);
   expect(report.segments[0].deltaSeconds).toBe(0);
   expect(report.segments[1]).not.toHaveProperty("deltaSeconds");

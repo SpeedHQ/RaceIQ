@@ -7,12 +7,11 @@ import { Hono } from "hono";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
 import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
-import { getLapsByIds, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
-import { sessionCornerReferences } from "../../ai/corner-coaching";
+import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteCompareAnalysis, getCompareAnalysis, saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { extractJson } from "@raceiq/assistant/ai/extract-json";
 import { compareLaps } from "@raceiq/backend-core/lap-analysis/comparison";
-import { compareEvidence, compareEvidenceSession, compareEvidenceKey, compareTask, CompareFocusSchema } from "@raceiq/assistant/ai/compare-evidence";
+import { compareEvidence, compareEvidenceSession, compareEvidenceKey, compareTask } from "@raceiq/assistant/ai/compare-evidence";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
@@ -106,22 +105,12 @@ export const comparisonRoutes = new Hono()
         { ...lapA, gameId: lapA.gameId as GameId }, { ...lapB, gameId: lapB.gameId as GameId },
         trackSegments, settings.unit === "imperial",
       );
-      if (evidence.pair.faster) {
-        const [target, other] = evidence.pair.faster === "A" ? [lapB, lapA] : [lapA, lapB];
-        const roster = await getSessionLaps(target.gameId as GameId, target.sessionId);
-        const refs = await sessionCornerReferences(target, roster, trackSegments);
-        const corners = new Map(refs.map(r => [r.name, r]));
-        for (const row of evidence.rows) {
-          const r = corners.get(row.name);
-          if (r?.reference && r.reference.lapId !== other.id && r.targetSeconds !== null && r.quickerBySeconds !== null) row.supportingCorner = { lapNumber: r.reference.lapNumber, referenceSeconds: r.reference.seconds, targetSeconds: r.targetSeconds, quickerBySeconds: r.quickerBySeconds };
-        }
-      }
       const session = compareEvidenceSession(evidence);
       requestContext.set(compareEvidenceKey, session.tools);
       const options = {
         requestContext,
         structuredOutput: {
-          schema: CompareFocusSchema,
+          schema: session.focusSchema,
           // LM Studio only accepts `response_format: json_schema` (it rejects
           // json_object), and for reasoning models such as qwen3.5 it emits the
           // schema-constrained JSON into `reasoning_content` while leaving
@@ -163,7 +152,7 @@ export const comparisonRoutes = new Hono()
         const raw = typeof (result as any).text === "string" ? (result as any).text : "";
         if (raw.trim()) {
           try {
-            object = CompareFocusSchema.parse(JSON.parse(extractJson(raw)));
+            object = session.focusSchema.parse(JSON.parse(extractJson(raw)));
           } catch (parseError) {
             console.warn(
               "[InputsCompare] structured output fallback failed:",

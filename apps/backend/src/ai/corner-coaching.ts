@@ -90,6 +90,8 @@ export function bindCornerCoaching(context: RequestContext, scope: Scope) {
       const direction = cue && (kind === "brake" ? cue.changeM > 0 ? "later" : "earlier" : cue.changeM > 0 ? "wider" : "tighter");
       const coast = coasts?.has(start);
       return {
+        evidenceId: `corner:${id}:${start}:${kind}:${reference?.lapId ?? "solo"}`,
+        actionId: direction ? `${kind}.${direction}` : null,
         ...segment, referenceLap: reference?.lapNumber ?? null, referenceSeconds: reference?.seconds ?? null, referenceExitKmh: reference?.exitKmh ?? null,
         segmentTiming: reference ? `#${target.lapNumber}: ${segment.targetSeconds} s; #${reference.lapNumber}: ${reference.seconds} s; Δ ${segment.quickerBySeconds} s` : null,
         ...(coast ? { detector: "coast-after-brake-release-then-throttle-while-turning", quickerCornerReferenceSupportsMarker: Boolean(cue) } : {}),

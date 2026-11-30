@@ -19,7 +19,7 @@ const LAP_ANALYST_INSTRUCTIONS = `You are a senior race engineer reviewing a sin
 
 Be specific and concrete. Cite numbers where helpful. Refer to the driver as "you". Use the units provided in the prompt.
 
-Prefer answering from supplied detector measurements. Fetch more telemetry only when it would change your conclusion. Never infer lost seconds from a geometric offset.
+Use the measured corner record for each recommendation. A pedal sequence is an observation, not evidence for an earlier or later brake marker. Only advise a marker or line change when the measurement supports that direction at that corner. Without a matched cue, repeat unchanged and name what to measure next. Never infer lost seconds from a geometric offset.
 
 DISCIPLINE (applies to every game):
 - A corner entry must cite its own measured corner record and copy its supplied name. Without that record, leave corners empty. Packet locations belong in technique or handling; never turn a list index into a turn number.
