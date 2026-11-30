@@ -75,30 +75,14 @@ switch (operation) {
     const basePlaywright = join(base, "playwright");
     const output = join(current, "playwright/screenshots/mobile");
     const config = join(basePlaywright, "responsive-screenshots.config.ts");
-    // Repair the historical replay interaction without replacing baseline-owned helpers.
-    const baseSpec = join(basePlaywright, "tests/responsive/mobile-screenshots.spec.ts");
-    const legacyInteraction = `} else if (screenshotCase.kind === "analyse-actions" || screenshotCase.kind === "analyse-data-panel-loaded") {
-          // Base revision can overlap this trigger at phone width; keyboard still opens the menu for comparison.
-          await p.getByRole("button", { name: "Overlays", exact: true }).focus();
-          await p.keyboard.press("Enter");
-          await expect(p.getByRole("menu")).toBeVisible();`;
-    const correctedInteraction = `} else if (screenshotCase.kind === "analyse-actions") {
-          await p.getByRole("button", { name: "Actions", exact: true }).click();
-          await expect(p.getByRole("menu")).toBeVisible();
-        } else if (screenshotCase.kind === "analyse-data-panel-loaded") {
-          // The loaded panel itself is the screenshot target.`;
-    const baseSpecSource = readFileSync(baseSpec, "utf8");
-    if (baseSpecSource.includes(legacyInteraction)) {
-      writeFileSync(baseSpec, baseSpecSource.replace(legacyInteraction, correctedInteraction));
-    }
-    // Keep baseline-owned cases and helpers compatible with its historical API.
+    const comparisonSpec = join(basePlaywright, "tests/responsive/comparison-screenshots.spec.ts");
     writeFileSync(config, `
       import { devices, defineConfig } from "@playwright/test";
       import { runtime } from ${JSON.stringify(join(current, "playwright/config/runtime.ts"))};
       import { createWebServers } from ${JSON.stringify(join(current, "playwright/config/web-servers.ts"))};
       export default defineConfig({
         testDir: "tests/responsive",
-        testMatch: "mobile-screenshots.spec.ts",
+        testMatch: "comparison-screenshots.spec.ts",
         outputDir: "./test-results/mobile-screenshots",
         fullyParallel: runtime.parallelScreenshotRun,
         workers: runtime.screenshotWorkers,
@@ -112,14 +96,9 @@ switch (operation) {
     `);
     rmSync(output, { recursive: true, force: true });
     mkdirSync(output, { recursive: true });
-    const originalBaseSpec = readFileSync(baseSpec, "utf8");
     let status: number | null;
     try {
-      // Older baseline specs use the obsolete menu label even when the baseline app says Actions.
-      writeFileSync(baseSpec, originalBaseSpec.replace(
-        'getByRole("button", { name: "Overlays", exact: true })',
-        'getByRole("button", { name: /^(Actions|Overlays)$/ })',
-      ));
+      cpSync(join(current, "playwright/tests/responsive/mobile-screenshots.spec.ts"), comparisonSpec);
       status = Bun.spawnSync([
         "bun", "run", join(current, "scripts/playwright-ci.ts"), "test",
         `--config=${config}`, `--shard=${env.SHARD}/4`,
@@ -130,7 +109,7 @@ switch (operation) {
         stderr: "inherit",
       }).exitCode;
     } finally {
-      writeFileSync(baseSpec, baseSpecSource);
+      rmSync(comparisonSpec, { force: true });
     }
     const saved = join(env.RUNNER_TEMP!, "base-responsive");
     rmSync(saved, { recursive: true, force: true });
