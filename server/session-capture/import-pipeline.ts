@@ -260,6 +260,7 @@ export interface ImportSessionOptions {
   requireLaps?: boolean;
   /** Opt out of background profile generation for offline imports such as seeds. */
   notifyDriverProfile?: boolean;
+  enqueueCaptureSplits?: boolean;
   /** Ownership classification applied to every created session. */
   ownership?: SessionOwnership;
   /** Recorder used to persist the source representation. */
@@ -356,8 +357,8 @@ async function importTelemetrySource<T>(
   } catch (error) {
     await rollbackImport(db, error, deferredOpponentIndexRevocations);
   }
-  for (const sessionId of db.sessionIds) {
-    await enqueueSessionCaptureSplit(sessionId);
+  if (options.enqueueCaptureSplits !== false) {
+    for (const sessionId of db.sessionIds) await enqueueSessionCaptureSplit(sessionId);
   }
   if (finalizedOpponentSourcePath) enqueueLmuOpponentIndex(finalizedOpponentSourcePath);
 

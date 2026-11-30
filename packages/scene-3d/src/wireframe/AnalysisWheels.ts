@@ -43,7 +43,7 @@ export function updateAnalysisWheels(
     const x = isRear ? -model.halfWheelbase : model.halfWheelbase;
     const z = (side === "left" ? -1 : 1) * (isRear ? model.halfRearTrack : model.halfFrontTrack);
     const readings = tireTemperatureReadings(frame, index, side, config.temperatureSemanticId, config.temperatureSemanticId === "tire.temperature.core" ? "core" : config.temperatureSemanticId.includes("carcass") ? "carcass" : "surface");
-    updateWheelResource(wheel, { position: [x, 0, z], steerAngle: isRear ? 0 : steering, rimColor, temperatureReadings: readings, temperatureThresholds: config.temperatureThresholds, brakeTemp: wheelValue("brakes.brake-temp", index), side, isRear, onCurb: false, puddleDepth: wheelValue("tires.wheel-in-puddle-depth", index), tireRadius: radius, tireWidth: width });
+    updateWheelResource(wheel, { position: model.wheelCenters?.[index] ?? [x, 0, z], steerAngle: isRear ? 0 : steering, rimColor, temperatureReadings: readings, temperatureThresholds: config.temperatureThresholds, brakeTemp: wheelValue("brakes.brake-temp", index), side, isRear, onCurb: false, puddleDepth: wheelValue("tires.wheel-in-puddle-depth", index), tireRadius: radius, tireWidth: width });
     const lockup = states[index]?.state === "lockup";
     const rotationSpeed = lockup ? 0 : visualWheelRotationSpeed(Array.isArray(measured) ? measured[index] : undefined, speed, radius, analysis.wheelRotation.source !== "unavailable");
     setWheelSpin(wheel, reflectX ? -rotationSpeed : rotationSpeed, elapsed, playbackSpeed, playing);

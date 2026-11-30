@@ -14,6 +14,7 @@ import {
   SESSION_SEGMENT_CONTEXT_END,
 } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { materializeRawFixture } from "@raceiq/tooling-data/data/materialize-recording-fixtures";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
@@ -34,6 +35,7 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
+import { importSeedSplits } from "./import-seed-splits";
 
 async function placeSeedRecordingsInLegacyLayout(): Promise<void> {
   const root = resolveRecordingDirectory();
@@ -181,7 +183,19 @@ async function main(): Promise<void> {
       ? LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS
       : FIXTURES[game];
     const fixtures = (options.fixtures ?? defaultFixtures).filter((fixture) => !excludedFixtures.has(fixture));
-    for (const fixture of fixtures) {
+    for (const seedFixture of fixtures) {
+      const fixture = options.legacyRecordings && basename(seedFixture) === "fixture.json"
+        ? await materializeRawFixture(seedFixture)
+        : seedFixture;
+      if (basename(fixture) === "fixture.json") {
+        const started = performance.now();
+        const result = await importSeedSplits(resolve(ROOT_DIR, fixture), game);
+        if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
+        if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
+        importDurationMs += performance.now() - started;
+        console.log(`[DB Seed] ${game}: ${result.packetCount} packets, ${result.laps.length} laps from ${fixture}`);
+        continue;
+      }
       const partMatch = /^(.*)\.part(\d+)$/i.exec(fixture);
       if (partMatch && Number(partMatch[2]) !== 1) continue;
       const partPaths = (partMatch
