@@ -20,20 +20,27 @@ export async function importSeedSplits(path: string, gameId: GameId) {
   const scratch = await mkdtemp(join(tmpdir(), "raceiq-seed-split-"));
   try {
     const worker = Bun.spawn([process.execPath, join(import.meta.dir, "prepare-seed-splits.ts"), path, gameId, scratch], {
-      env: { ...process.env, DATA_DIR: scratch, DB_IN_MEMORY: "0" },
+      env: { ...process.env, DATA_DIR: scratch },
       stdout: "inherit",
       stderr: "inherit",
     });
     const exitCode = await worker.exited;
     if (exitCode !== 0) throw new Error(`Could not prepare splits for ${path} (exit ${exitCode})`);
     const prepared: PreparedSeedFixture = JSON.parse(await readFile(join(scratch, "fixture-result.json"), "utf8"));
+    return await publishSeedSplits(prepared, gameId);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId) {
     const written = new Set<string>();
     const sessionIds: number[] = [];
     const importedLaps: { lapId: number; isValid: boolean }[] = [];
     try {
       await withDatabaseWrite(() => db.transaction(async (tx) => {
-        for (const { id: _, ...car } of prepared.cars) await tx.insert(discoveredCars).values(car).onConflictDoNothing().run();
-        for (const { id: _, ...track } of prepared.tracks) await tx.insert(discoveredTracks).values(track).onConflictDoNothing().run();
+        for (const car of prepared.cars) await tx.insert(discoveredCars).values(car).onConflictDoNothing().run();
+        for (const track of prepared.tracks) await tx.insert(discoveredTracks).values(track).onConflictDoNothing().run();
         for (const entry of prepared.sessions) {
           const { id: _, rawFile, captureManifestFile: __, ...session } = entry.session;
           const { id: sessionId } = await tx.insert(sessions).values({ ...session, notes: SEED_MARKER }).returning({ id: sessions.id }).get();
@@ -50,10 +57,16 @@ export async function importSeedSplits(path: string, gameId: GameId) {
             written.add(publishedRaw);
           }
           const lapChunks = new Map(manifest?.chunks.flatMap(chunk => chunk.lapId == null ? [] : [[chunk.lapId, chunk]]));
+          const boundChunks = manifest?.chunks.filter(chunk => chunk.lapId != null).length ?? 0;
+          if (entry.session.gameId !== gameId || boundChunks !== entry.laps.length || lapChunks.size !== boundChunks) {
+            throw new Error(`Invalid prepared lap bindings for session ${entry.session.id}`);
+          }
           const lapIds = new Map<string, string>();
           for (const { id, sessionId: _, ...lap } of entry.laps) {
             const chunk = lapChunks.get(String(id));
-            if (chunk?.ownedFrameCount == null) throw new Error(`No prepared split for lap ${id}`);
+            if (lapIds.has(String(id)) || chunk?.ownedFrameCount == null || _ !== entry.session.id) {
+              throw new Error(`No unique prepared split for lap ${id}`);
+            }
             const { id: lapId } = await tx.insert(laps).values({
               ...lap,
               sessionId,
@@ -96,7 +109,4 @@ export async function importSeedSplits(path: string, gameId: GameId) {
       await processDashboardSession(sessionId);
     }
     return { packetCount: prepared.packetCount, laps: importedLaps, sessionIds };
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
 }

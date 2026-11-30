@@ -1,12 +1,12 @@
 # Convert seed recordings without a database
 
-Status: proposed. [Decision record](../adr/0019-database-free-seed-splits.md).
+Status: approved. [Decision record](../adr/0019-database-free-seed-splits.md).
 
 ## Boundary
 
 Today `apps/backend/scripts/data/prepare-seed-splits.ts` calls `initDb()` before replay. `server/session-capture/import-pipeline.ts` uses `ImportCaptureAdapter extends RealDbAdapter`: session and lap callbacks write rows during detection. Preparation reads those rows back to construct byte windows or verify an existing manifest. `apps/backend/src/session-capture/split-runner.ts` already accepts a source, windows and output directory. `apps/backend/scripts/data/import-seed-splits.ts` then creates real destination IDs and rewrites chunk bindings. Change how seed preparation obtains the windows and metadata, not the split algorithm.
 
-Scope: offline seed conversion and its handoff to the existing seed importer. Keep the seed CLI, game detectors, capture format, live recording, ordinary recording imports, and DB schema unchanged. Temporary capture files remain useful; temporary databases do not.
+Scope: offline seed conversion and its handoff to the existing seed importer. Share detector and direct recorder internals, separating AC Evo identity discovery and LMU chunk publication from persistence. Preserve the seed CLI, detection rules, capture format, live recording behavior, ordinary recording imports, and DB schema. Temporary capture files remain useful; temporary databases do not.
 
 ## Work
 
@@ -27,4 +27,4 @@ Use separate disposable source/output and import directories. Exercise the real 
 | A4: destination import | Run `bun db:seed` against an isolated destination containing unrelated rows and shifted IDs, using the supported nonempty-DB option. Import multiple fixtures with overlapping local keys. | Pre-existing rows remain unchanged. Each chunk resolves to the correct destination session/lap; imported capture frames, discoveries, race results and dashboard projections match baseline. Destination initialization is permitted; fixture workers run no migrations. |
 | A5: failure isolation | Feed a wrong-game fixture and an incomplete capture binding to the real preparation/import path; separately induce a publication failure after a file was copied. | Preparation rejects invalid input before publishing it. Failed publication rolls back that fixture's rows and removes files created for it. Earlier imports and unrelated files survive. Scratch files are cleaned by the owning importer. |
 
-After implementation, run the mapped scenarios, affected replay/import tests and `bun run typecheck`. Record fixture names, commands, outcomes and any blocked scenario in the implementation report. These tests are planned, not executed. Implementation requires separate approval.
+After implementation, run the mapped scenarios, affected replay/import tests and `bun run typecheck`. Record fixture names, commands, outcomes and any blocked scenario in the implementation report.

@@ -84,6 +84,7 @@ export interface PersistedLapBinding {
 }
 
 export interface DbAdapter {
+  resolveAcEvoIdentity?(carName: string, trackName: string, configuration: string): SessionIdentity | undefined;
   insertSession(
     carId: string,
     trackId: string,

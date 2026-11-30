@@ -10,7 +10,7 @@ import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pip
 import { convertSeedFramesToSparse } from "./seed-capture-conversion";
 import { SEED_MARKER } from "./seed-db-options";
 
-export async function* registerSeedIRacingFrames(frames: Iterable<Buffer> | AsyncIterable<Buffer>) {
+export async function* registerSeedIRacingFrames(frames: Iterable<Buffer> | AsyncIterable<Buffer>, register = registerImportedIRacingIdentity) {
   const adapter = getServerGame("iracing");
   const parserState = adapter.createParserState?.() ?? null;
   let identityRegistered = false;
@@ -18,7 +18,7 @@ export async function* registerSeedIRacingFrames(frames: Iterable<Buffer> | Asyn
   for await (const sourceFrame of frames) {
     const packet = adapter.tryParse(sourceFrame, parserState);
     if (!identityRegistered && packet?.iracing) {
-      await registerImportedIRacingIdentity({
+      await register({
         carId: Number(packet.carId),
         carName: packet.iracing.carName,
         trackId: Number(packet.trackId),
