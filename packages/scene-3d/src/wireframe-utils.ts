@@ -1,4 +1,5 @@
 import { SLIP_ANGLE_PEAK_RAD } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
+import type { GameId } from "@raceiq/shared/games/ids";
 import * as THREE from "three";
 import { operatingRangeColor } from "./colors";
 import { resolveCssColor } from "./rendering/css-values";
@@ -41,12 +42,13 @@ export function makeWheelGeometries(radius: number, width: number) {
   return { tire, surfaceBands, carcass, core, rim };
 }
 
-/** Convert steering telemetry to positive-right front-wheel yaw. */
-export function steeringAngleRadians(input: number, steering: { steeringCenter: number; steeringRange: number }): number {
-  const { steeringCenter, steeringRange } = steering;
+/** Convert steering telemetry to wheel yaw before applying view-specific transforms. */
+export function steeringAngleRadians(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
+  const { id, steeringCenter, steeringRange } = steering;
   if (!Number.isFinite(input) || !Number.isFinite(steeringCenter) || !Number.isFinite(steeringRange) || steeringRange <= 0) return 0;
   const normalized = (input - steeringCenter) / (steeringRange / 2);
-  return Math.max(-0.35, Math.min(0.35, normalized * 0.35));
+  const direction = id === "ac-evo" ? -1 : 1;
+  return Math.max(-0.35, Math.min(0.35, normalized * direction * 0.35));
 }
 
 /** Use measured wheel speed when supported; otherwise derive visual rolling from v = ωr. */

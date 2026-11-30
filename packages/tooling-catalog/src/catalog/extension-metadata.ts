@@ -110,6 +110,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.acEvo.tyreMiddleTempC": "tire.temperature.surface.middle",
   "acc.acEvo.isDrsOpen": "aero.drs-active",
   "acc.acEvo.engineMapLevel": "engine.engine-map",
+  "acc.acEvo.batteryChargeFraction": "fuel.battery-charge-fraction",
   "acc.acEvo.fuelLitersPerLap": "fuel.fuel-per-lap",
   "acc.acEvo.fuelPercent": "fuel.fuel-percent",
   "acc.acEvo.lapsPossibleWithFuel": "fuel.laps-remaining",
@@ -416,6 +417,10 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
   "acc.isValidLap": {
     unit: "boolean",
     description: "Whether source considers current lap valid.",
+  },
+  "acc.acEvo.batteryChargeFraction": {
+    unit: "fraction",
+    description: "AC Evo KERS/ERS battery charge on cars with a native KERS capability flag.",
   },
   "acc.acEvo.timingIsInvalid": {
     unit: "boolean",

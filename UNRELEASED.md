@@ -8,9 +8,17 @@
 - AI agents can inspect a specific stretch of a lap and compare the driven line with a reference racing line where available.
 - Single-lap AI analysis uses measured corner and sector summaries and cites detector findings without sending lap traces.
 - Lap analysis identifies the longest measured low-pedal interval and distinguishes unavailable detector checks from absent findings.
+- In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene.
+- In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
+- In single-lap Replay, compare your driving line with the track’s racing line when available.
+- In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
 
 ### Fixes
 - Wheel temperature peaks and aid-intervention findings in single-lap reports come from the detectors rather than generated prose.
+- AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
+- Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
+- Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
+- Defer comparison charts until Focus View opens. Production builds load route components on demand.
 
 ### Internal
 

@@ -185,7 +185,7 @@ function baseInventory(base: string, head: string, paths: string[]) {
     const archive = join(temp, "tree.tar");
     command(["git", "archive", `--output=${archive}`, base, "--", ...needed]);
     symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "junction");
-    command(["tar", "-xf", "../tree.tar"], cwd);
+    command(["tar", "-xf", relative(cwd, archive).replaceAll("\\", "/")], cwd);
     command(["git", "reset", "--mixed", base], cwd);
     validateProjects(cwd);
     return revisionInventory(cwd, base, head, paths);
