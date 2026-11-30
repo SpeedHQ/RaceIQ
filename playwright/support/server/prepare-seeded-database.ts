@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { resetTestDatabase } from "./reset-test-database";
 import { seedScreenshotData } from "./seed-screenshot-data";
 import { normalizeSeededCapturePaths } from "./seeded-database";
-import { iterateSessionCaptureRecordsFromSource, loadSessionSource } from "@raceiq/backend-core/session-capture/source-loader";
+import { iterateSessionCaptureRecordsFromSource, iterateImportedPackets } from "@raceiq/backend-core/session-capture/source-loader";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -60,8 +60,9 @@ try {
       carId: capture.car_id, trackId: capture.track_id, source: capture.source,
     };
     if (capture.raw_file.endsWith(".ibt")) {
-      const loaded = await loadSessionSource(source);
-      if (loaded.kind !== "packets" || loaded.packets.length === 0) throw new Error(`Seeded IBT has no telemetry: ${capture.raw_file}`);
+      let hasPacket = false;
+      for await (const _packet of iterateImportedPackets(source, { offset: 0, count: 1 })) hasPacket = true;
+      if (!hasPacket) throw new Error(`Seeded IBT has no telemetry: ${capture.raw_file}`);
       continue;
     }
     let hasFrame = false;

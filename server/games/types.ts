@@ -3,11 +3,10 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapDetectorFactory } from "../lap-detection/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 
-/** Decoded original-format import source. Array indices are persisted lap coordinates. */
-export interface ImportedTelemetrySource {
-  packets: TelemetryPacket[];
-  /** Original channel values aligned one-to-one with packets, when provided. */
-  nativeValues?: readonly Readonly<Record<string, unknown>>[];
+export interface ImportedPacketWindow { offset: number; count: number }
+export interface ImportedTelemetryRow {
+  packet: TelemetryPacket;
+  nativeValues: Readonly<Record<string, unknown>>;
 }
 /** Server-only runtime behavior owned by each game implementation. */
 export interface ServerGameRuntimePolicy {
@@ -67,7 +66,7 @@ export interface ServerGameAdapter extends GameAdapter {
   restoreParserCheckpoint?(state: unknown, payload: Uint8Array): unknown;
 
   /** Decode an original imported file without converting it into a BIN capture. */
-  loadImportedSource?(path: string): Promise<ImportedTelemetrySource>;
+  iterateImportedSource?(path: string, window?: ImportedPacketWindow): AsyncIterable<ImportedTelemetryRow>;
 
   /**
    * True only when parser state is stateless/frame-local and an empty checkpoint

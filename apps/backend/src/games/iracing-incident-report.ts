@@ -1,9 +1,11 @@
 import { and, eq, asc } from "drizzle-orm";
+import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
+import { restoreIRacingParserCheckpoint } from "@raceiq/game-iracing/normalizer";
 import { stat } from "node:fs/promises";
 import { db } from "@raceiq/backend-core/db/index";
 import { laps, sessions } from "@raceiq/backend-core/db/schema";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { importedNativeValuesFor, iterateSessionCaptureRecordsFromSource, loadSessionSource, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
+import { importedNativeValuesFor, iterateSessionCaptureRecordsFromSource, iterateImportedPackets, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { createIRacingSourceDecoderState, decodeIRacingSourceFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import { isPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { reduceIRacingIncidents, type IRacingIncidentInput, type IRacingIncidentLapInput } from "@raceiq/game-iracing/incident-report";
@@ -46,17 +48,9 @@ export async function getIRacingIncidentReport(sessionId: number): Promise<IRaci
   };
   async function* observations(): AsyncGenerator<IRacingIncidentInput> {
     if (source.rawFile.toLowerCase().endsWith(".ibt")) {
-      const loaded = await loadSessionSource(source);
-      if (loaded.kind !== "packets") throw new Error("Expected original IBT packet source");
       for (const window of windows) {
-        const end = window.offset + window.count;
-        for (let index = window.offset; index < end; index++) {
-          const packet = loaded.packets[index];
-          if (!packet) {
-            reasons.add("missing-lap-window");
-            yield { kind: "break", reason: "capture-gap", lapId: window.lapId };
-            break;
-          }
+        for await (const packet of iterateImportedPackets(source, window)) {
+          const index = window.offset + window.read;
           window.started = true;
           window.read++;
           if (window.read === window.count) window.resolved = true;
@@ -88,6 +82,10 @@ export async function getIRacingIncidentReport(sessionId: number): Promise<IRaci
     for (const lapId of missing) yield { kind: "break", reason: "capture-gap", lapId };
     for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
       if (record.kind !== "frame") {
+        if (record.kind === "parser-bootstrap") {
+          if (record.gameId !== "iracing" || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) throw new Error("Incompatible iRacing incident checkpoint");
+          decoder = restoreIRacingParserCheckpoint(record.payload).source;
+        }
         if (record.kind === "segment-boundary") decoder = createIRacingSourceDecoderState();
         if (record.kind === "segment-context") inContext = true;
         if (record.kind === "segment-context-end") inContext = false;

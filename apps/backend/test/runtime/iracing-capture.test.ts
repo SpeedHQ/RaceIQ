@@ -177,6 +177,24 @@ describe("automatic native iRacing capture", () => {
     expect(await readFile(live, "utf8")).toBe("new longer source after copy");
   });
 
+  test("an empty completed file does not block a valid capture or a later generation", async () => {
+    const h = await harness();
+    await h.manager.connect(true);
+    const empty = join(h.source, "a.ibt");
+    const valid = join(h.source, "b.ibt");
+    await writeFile(empty, "");
+    await h.manager.tick();
+    await writeFile(valid, "valid");
+    await h.settle();
+    expect(await readFile(h.manager.status().lastSavedFile!, "utf8")).toBe("valid");
+    expect(await readFile(empty, "utf8")).toBe("");
+    expect(await readFile(valid, "utf8")).toBe("valid");
+    await writeFile(empty, "recovered");
+    await h.settle();
+    expect(await readFile(h.manager.status().lastSavedFile!, "utf8")).toBe("recovered");
+    await h.manager.stop();
+  });
+
   test("unsupported or disabled native capture stays unavailable without opt-in", async () => {
     for (const reason of ["unsupported-platform", "feature-disabled"] as const) {
       const h = await harness({ availability: () => reason });

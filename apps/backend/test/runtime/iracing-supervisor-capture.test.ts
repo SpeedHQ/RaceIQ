@@ -79,7 +79,16 @@ for (const scenario of ["opted-in", "disabled", "user-owned", "dump-only"] as co
         expect(manager.status().state).toBe(scenario === "disabled" ? "disconnected" : scenario === "user-owned" ? "recording" : "waiting-for-recording");
       }
       expect(commands).toEqual(scenario === "opted-in" ? [true] : []);
-      await supervisor.stop();
+      const failure = new Error("reader finalization failed");
+      const stop = spyOn(source!, "stop");
+      if (scenario === "opted-in") {
+        const original = RealSource.prototype.stop;
+        stop.mockImplementationOnce(async () => { await original.call(source!); throw failure; });
+        const result = await supervisor.stop().catch(error => error);
+        expect(result).toBeInstanceOf(AggregateError);
+        expect(result.errors).toEqual([failure]);
+      } else await supervisor.stop();
+      expect(stop).toHaveBeenCalledTimes(1);
       supervisor = undefined;
       expect(commands).toEqual(scenario === "opted-in" ? [true, false] : []);
     } finally {

@@ -116,6 +116,35 @@ function* iterateIRacingNativeIdentities(source: LapReplaySource, capture: Buffe
 /** Test-only export for exact iRacing replay frame-window assertions. */
 export const iterateIRacingNativeFramesForTest = iterateIRacingNativeFrames;
 
+function replayIdentityKey(uid: string, tick: number, timeMs: number): string {
+  return `${uid}\0${tick}\0${timeMs}`;
+}
+
+function matchNativeFrames(source: LapReplaySource, capture: Buffer, packets: readonly TelemetryPacket[]) {
+  const byIdentity = new Map<string, number>();
+  for (let index = 0; index < packets.length; index++) {
+    const packet = packets[index];
+    const tick = packet.iracing?.sessionTick;
+    if (!packet.sessionUID || tick == null || !Number.isInteger(tick) || !Number.isFinite(packet.CurrentRaceTime)) continue;
+    const key = replayIdentityKey(packet.sessionUID, tick, Math.round(packet.CurrentRaceTime * 1000));
+    byIdentity.set(key, byIdentity.has(key) ? -1 : index);
+  }
+  const matches: (NativeReplayIdentity["values"] | undefined)[] = new Array(packets.length);
+  for (const native of iterateIRacingNativeIdentities(source, capture)) {
+    if (native.sessionTick === null || native.sessionTimeMs === null) continue;
+    const key = replayIdentityKey(native.sessionUID, native.sessionTick, native.sessionTimeMs);
+    const index = byIdentity.get(key);
+    if (index === undefined || index < 0) continue;
+    if (matches[index]) {
+      matches[index] = undefined;
+      byIdentity.delete(key);
+    } else {
+      matches[index] = { ...native.values };
+    }
+  }
+  return matches;
+}
+
 function resolveRawReference(source: LapReplaySource, capture: RawCaptureIdentity | undefined): TelemetryRawReference | undefined {
   if (!capture) return undefined;
   const base: TelemetryRawReference = {
@@ -180,7 +209,9 @@ export function visitTelemetryReplayFrames(
   });
   const slots = semanticIds.map((semanticId) => resolver.slot(semanticId));
   const receivedAt = receivedTimestamp(source.createdAt);
-  const nativeFrames = iterateIRacingNativeFrames(source, rawCapture?.bytes);
+  const nativeMatches = source.gameId === "iracing" && rawCapture?.bytes && !source.rawFile?.toLowerCase().endsWith(".ibt")
+    ? matchNativeFrames(source, rawCapture.bytes, packets)
+    : undefined;
   const nativeFrame: ReplayNativeFrame = { packet: packets[0] };
   let view: TelemetryFrameView<ReplayNativeFrame> | undefined;
   for (let sequence = 0; sequence < packets.length; sequence++) {
@@ -191,7 +222,7 @@ export function visitTelemetryReplayFrames(
       updateSequence: BigInt(sequence),
     };
     nativeFrame.packet = packet;
-    nativeFrame.nativeValues = nativeFrames.next().value ?? importedNativeValuesFor(packet) as Readonly<Record<string, IRacingValue>> | undefined;
+    nativeFrame.nativeValues = nativeMatches ? nativeMatches[sequence] : importedNativeValuesFor(packet) as Readonly<Record<string, IRacingValue>> | undefined;
     view = resolver.createFrameView(nativeFrame, observation, view, source.gameId === "lmu" ? lmuSourceTimestamp : undefined);
     visit({ sequence, observedAt, receivedAt, packet, view }, resolver, slots);
   }
@@ -283,7 +314,7 @@ export async function queryLapTelemetryBySemanticId(
   }
   if (lap.telemetry.length === 0) throw new Error(`Lap ${lapId} has no replayable telemetry`);
   const capturePath = source.captureLayoutVersion == null ? source.rawFile : undefined;
-  const needsRawCapture = rawCaptureRequirement === "provenance" || source.gameId === "iracing";
+  const needsRawCapture = rawCaptureRequirement === "provenance" || (source.gameId === "iracing" && !capturePath?.toLowerCase().endsWith(".ibt"));
   const rawCapture = needsRawCapture
     ? artifact
       ? createRawCaptureIdentity(

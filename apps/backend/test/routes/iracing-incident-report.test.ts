@@ -72,6 +72,22 @@ describe("iRacing incident report endpoint", () => {
     expect(replay!.telemetry[body.events[0]!.replay!.frameIndex]!.Speed).toBe(41.234);
   });
 
+  test("resolves an incident in owned deltas after a checkpoint without counting the checkpoint", async () => {
+    const fixture = createIRacingIncidentFixture({ firstSampleAsCheckpoint: true, records: [
+      sample(1, 0, { PlayerCarMyIncidentCount: 0 }),
+      sample(1, 1, { PlayerCarMyIncidentCount: 2 }),
+      sample(1, 2, { PlayerCarMyIncidentCount: 3, Speed: 37 }),
+    ] });
+    const { sessionId, lapIds } = await seed(fixture);
+    const response = await report(sessionId);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.observedIncidentPoints).toBe(1);
+    expect(body.events).toHaveLength(1);
+    const lap = await getLapById(lapIds[0]!);
+    expect(lap?.telemetry[body.events[0].replay.frameIndex]?.Speed).toBe(37);
+  });
+
   test("reports personal count increases and sampled spans from owned windows only", async () => {
     const seeded = await seed(createIRacingIncidentMainFixture());
     const response = await report(seeded.sessionId);

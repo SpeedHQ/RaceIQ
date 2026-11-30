@@ -108,7 +108,7 @@ export const replayRoutes = new Hono()
       const replaySource = artifact
         ? { ...source, rawByteOffset: artifact.chunk.ownedFrameByteOffset!, rawFrameCount: artifact.chunk.ownedFrameCount! }
         : source;
-      const rawCapture = source.gameId === "iracing"
+      const rawCapture = source.gameId === "iracing" && !source.rawFile?.toLowerCase().endsWith(".ibt")
         ? artifact
           ? createRawCaptureIdentity(
               await loadSessionCapture({ rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: source.gameId, carId: meta.carId, trackId: meta.trackId }),

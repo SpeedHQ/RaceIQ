@@ -75,6 +75,10 @@ function truthy(
     (typeof value === "number" && Number.isFinite(value) && value !== 0);
 }
 
+export function isDrivingRecord(values: Record<string, IRacingValue>): boolean {
+  return truthy(values, "IsOnTrack") && !truthy(values, "OnPitRoad") && numeric(values, "Speed") >= DRIVING_SPEED_MPS;
+}
+
 function safeUploadName(name: string): string {
   const decoded = (() => {
     try {
@@ -125,11 +129,8 @@ export async function previewIbtFile(
         sessionNum,
       );
 
-      const isDriving =
-        truthy(values, "IsOnTrack") &&
-        !truthy(values, "OnPitRoad") &&
-        speed >= DRIVING_SPEED_MPS;
-      if (!isDriving) continue;
+      if ((recordIndex & 255) === 0) await Bun.sleep(0);
+      if (!isDrivingRecord(values)) continue;
 
       drivingFrames++;
       firstDrivingRecord ??= recordIndex;

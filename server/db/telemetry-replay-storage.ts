@@ -13,7 +13,7 @@ import { loadSessionSource, iterateSessionCaptureRecordsFromSource, clearSession
 import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
 import { applyFrameTime } from "../session-capture/frame-time";
 import { legacyMotecOffsetToPacketIndex } from "../motec/source-archive";
-import { cloneSessionPacket } from "../session-capture/source-loader";
+import { cloneSessionPacket, iterateImportedPackets } from "../session-capture/source-loader";
 import { countFullPacketMaterialized, countParserStatePrime, countSourceFrameScanned } from "../session-capture/test-instrumentation";
 import { runningStartPacketIndex } from "@raceiq/telemetry-core/processor/ordinal-engine";
 
@@ -358,7 +358,15 @@ export async function* iterateSessionTelemetry(sessionId: number, gameId: GameId
     rawFile: session.rawFile, source: session.source, gameId: session.gameId as GameId,
     carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion,
   };
-  if (session.rawFile.endsWith(".motec.zip") || session.rawFile.toLowerCase().endsWith(".ibt")) {
+  if (session.rawFile.toLowerCase().endsWith(".ibt")) {
+    const game = getServerGame(gameId);
+    for await (const packet of iterateImportedPackets(source)) {
+      normalizeReplayPacket(packet, game);
+      yield packet;
+    }
+    return;
+  }
+  if (session.rawFile.endsWith(".motec.zip")) {
     const loaded = await loadSessionSource(source);
     if (loaded.kind !== "packets") throw new Error("Expected canonical packet source");
     const serverGame = getServerGame(gameId);
@@ -515,7 +523,20 @@ async function parseRawLapFramesFromSource(
 }
 
 export async function parseRawLapFrames(source: SessionCaptureSource, rawByteOffset: number, rawFrameCount: number): Promise<TelemetryPacket[]> {
-  if (!source.rawFile.endsWith(".motec.zip") && !source.rawFile.toLowerCase().endsWith(".ibt")) {
+  if (source.rawFile.toLowerCase().endsWith(".ibt")) {
+    const game = getServerGame(source.gameId);
+    const packets: TelemetryPacket[] = [];
+    let trailing: TelemetryPacket | null = null;
+    for await (const packet of iterateImportedPackets(source, { offset: rawByteOffset, count: rawFrameCount + 1 })) {
+      normalizeReplayPacket(packet, game);
+      if (packets.length === rawFrameCount) trailing = packet;
+      else packets.push(packet);
+    }
+    trimRunningStartPackets(packets);
+    appendDelayedFinishPacket(packets, trailing, game);
+    return packets;
+  }
+  if (!source.rawFile.endsWith(".motec.zip")) {
     return parseRawLapFramesFromSource(source, rawByteOffset, rawFrameCount);
   }
   const loaded = await loadSessionSource(source);
@@ -694,7 +715,14 @@ export async function parseSessionLapsBatched(source: SessionCaptureSource, lapM
   if (lapMetas.length === 0) return out;
   const serverGame = getServerGame(source.gameId);
 
-  if (source.rawFile.endsWith(".motec.zip") || source.rawFile.toLowerCase().endsWith(".ibt")) {
+  if (source.rawFile.toLowerCase().endsWith(".ibt")) {
+    for (const meta of lapMetas) {
+      const packets = await parseRawLapFrames(source, meta.rawByteOffset, meta.rawFrameCount);
+      if (packets.length) out.set(meta.id, packets);
+    }
+    return out;
+  }
+  if (source.rawFile.endsWith(".motec.zip")) {
     const loaded = await loadSessionSource(source);
     if (loaded.kind !== "packets") throw new Error("Expected canonical packet source");
     for (const meta of lapMetas) {

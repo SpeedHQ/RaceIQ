@@ -1,6 +1,8 @@
 import { gzipSync } from "node:zlib";
-import { IRacingSourceFrameEncoder, type IRacingSourceFrameV3 } from "@raceiq/capture-formats/iracing/source-frame";
+import { captureIRacingParserCheckpoint, createIRacingParserState } from "@raceiq/game-iracing/normalizer";
+import { decodeIRacingSourceFrame, IRacingSourceFrameEncoder, type IRacingSourceFrameV3 } from "@raceiq/capture-formats/iracing/source-frame";
 import {
+  encodeParserBootstrapFrame,
   encodeFrameLength,
   encodeMetaFrame,
   encodeSegmentBoundaryFrame,
@@ -107,6 +109,7 @@ export function createIRacingIncidentFixture(options: {
   gzip?: boolean;
   metadataFrames?: number;
   sparseFormatMarker?: boolean;
+  firstSampleAsCheckpoint?: boolean;
 }): IRacingIncidentFixture {
   const identity = { ...DEFAULT_IDENTITY, ...options.identity };
   const encoder = new IRacingSourceFrameEncoder();
@@ -150,6 +153,14 @@ export function createIRacingIncidentFixture(options: {
     }
     const frameValues = { ...sample.values };
     const frameBytes = encoder.encode(nativeFrame(sampleIdentity, sessionTick++, frameValues));
+    if (options.firstSampleAsCheckpoint && sessionTick === 1) {
+      const state = createIRacingParserState();
+      if (!decodeIRacingSourceFrame(frameBytes, state.source)) throw new Error("Invalid fixture checkpoint");
+      const bootstrap = encodeParserBootstrapFrame("iracing", captureIRacingParserCheckpoint(state));
+      chunks.push(bootstrap);
+      offset += bootstrap.length;
+      continue;
+    }
     const frameOffset = offset;
     const framed = Buffer.concat([encodeFrameLength(frameBytes.length, sample.frameTimeMs), frameBytes]);
     chunks.push(framed);

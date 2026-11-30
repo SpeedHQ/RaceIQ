@@ -8,7 +8,7 @@ import {
   previewIbtFile,
   type IbtImportPreview,
 } from "@raceiq/game-iracing/ibt-preview";
-import { readIbtSource } from "@raceiq/game-iracing/ibt-source";
+import { iterateIbtSource } from "@raceiq/game-iracing/ibt-source";
 import { registerImportedIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { importSessionPackets, ImportSourceRecorder, type ImportSessionResult } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { resolveRecordingGameDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
@@ -225,9 +225,11 @@ export async function commitStagedIbt(
     publishedPath = finalPath;
     await unlink(temporaryPath);
     temporaryOwned = false;
-    const source = await readIbtSource(publishedPath, manifest.preview);
+    async function* packets(path: string) {
+      for await (const row of iterateIbtSource(path, undefined, manifest.preview)) yield row.packet;
+    }
     const result = await importSessionPackets(
-      source.packets,
+      packets(publishedPath),
       "iracing",
       {
         requireLaps: true,

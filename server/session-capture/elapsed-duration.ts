@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetServerGame } from "../games/registry";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
-import { loadSessionSource, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
+import { iterateImportedPackets, loadSessionSource, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 
 type CachedDuration = { size: number; mtimeMs: number; elapsedSeconds: number | null };
 const durationCache = new Map<string, CachedDuration>();
@@ -48,15 +48,11 @@ export async function getRecordedElapsedSeconds(source: SessionCaptureSource): P
     };
     try {
       if (source.rawFile.toLowerCase().endsWith(".ibt")) {
-        const loaded = await loadSessionSource(source);
-        if (loaded.kind !== "packets" || loaded.packets.length === 0) known = false;
-        else {
-          for (const packet of loaded.packets) {
-            if (!Number.isFinite(packet.CurrentRaceTime) || packet.CurrentRaceTime < 0) { known = false; break; }
-            addTime(packet.CurrentRaceTime, "simulator");
-          }
-          finishSegment();
+        for await (const packet of iterateImportedPackets(source)) {
+          if (!Number.isFinite(packet.CurrentRaceTime) || packet.CurrentRaceTime < 0) { known = false; break; }
+          addTime(packet.CurrentRaceTime, "simulator");
         }
+        finishSegment();
       } else if (source.rawFile.endsWith(".motec.zip")) {
         // ACC MoTeC converter derives CurrentRaceTime from sample index × sample interval.
         if (source.gameId !== "acc") known = false;

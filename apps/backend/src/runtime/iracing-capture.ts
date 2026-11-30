@@ -246,18 +246,25 @@ export class IRacingCaptureManager {
           if (!pending || !sameMark(pending.mark, mark)) this.pending.set(name, { mark, stableSince: this.now() });
         }
       }
+      let failure: Error | undefined;
       for (const [name, candidate] of this.pending) {
         const mark = current.get(name);
         if (!mark) { this.pending.delete(name); continue; }
         if (!sameMark(candidate.mark, mark)) { this.pending.set(name, { mark, stableSince: this.now() }); continue; }
         if (this.now() - candidate.stableSince < this.settleMs) continue;
         const source = join(this.sourceDirectory, name);
-        if (!this.isFileClosed(source)) continue;
-        if (mark.size === 0n) throw new Error("Completed iRacing telemetry file is empty");
-        await this.archive(source, name, mark);
+        try {
+          if (!this.isFileClosed(source)) continue;
+          if (mark.size === 0n) failure ??= new Error("Completed iRacing telemetry file is empty");
+          else await this.archive(source, name, mark);
+        } catch (error) {
+          failure ??= error instanceof Error ? error : new Error(String(error));
+          continue;
+        }
         this.baseline.set(name, mark);
         this.pending.delete(name);
       }
+      if (failure) this.fail("archive-failed", failure);
     } catch (error) { this.fail("archive-failed", error); }
   }
 

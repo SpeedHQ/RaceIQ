@@ -1,3 +1,4 @@
+import type { ImportedPacketWindow } from "../games/types";
 import type { Stats } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -533,6 +534,16 @@ export async function* iterateSessionCaptureFrames(
     if (record.kind === "frame") yield record;
   }
 }
+export async function* iterateImportedPackets(source: SessionCaptureSource, window?: ImportedPacketWindow): AsyncGenerator<TelemetryPacket> {
+  if (source.gameId !== "iracing" || source.source !== "ibt") throw new Error("IBT source requires an iRacing session marked 'ibt'");
+  const game = getServerGame(source.gameId);
+  if (!game.iterateImportedSource) throw new Error("iRacing IBT source loader is unavailable");
+  for await (const { packet, nativeValues } of game.iterateImportedSource(source.rawFile, window)) {
+    importedNativeValues.set(packet, nativeValues);
+    yield packet;
+  }
+}
+
 export async function loadSessionSource(source: SessionCaptureSource): Promise<LoadedSessionSource> {
   const actualPath = source.artifact?.archivePath ?? source.rawFile;
   const liveSnapshot = source.artifact?.liveSnapshot;
@@ -540,17 +551,7 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
   const cacheKey = key(source);
   const hit = cache.get(cacheKey);
   if (hit && (!info || hit.size === info.size && hit.mtimeMs === info.mtimeMs && hit.dev === info.dev && hit.ino === info.ino)) return hit.loaded;
-  if (source.rawFile.toLowerCase().endsWith(".ibt")) {
-    if (source.gameId !== "iracing" || source.source !== "ibt") throw new Error("IBT source requires an iRacing session marked 'ibt'");
-    const adapter = getServerGame(source.gameId);
-    if (!adapter.loadImportedSource) throw new Error("iRacing IBT source loader is unavailable");
-    const imported = await adapter.loadImportedSource(source.rawFile);
-    attachImportedNativeValues(imported.packets, imported.nativeValues);
-    const loaded: LoadedSessionSource = { kind: "packets", packets: imported.packets, offsetEncoding: "packet-index" };
-    cache.set(cacheKey, { size: info?.size ?? 0, mtimeMs: info?.mtimeMs ?? 0, dev: info?.dev ?? 0, ino: info?.ino ?? 0, loaded });
-    while (cache.size > MAX_ENTRIES) { const oldest = cache.keys().next().value; if (oldest) cache.delete(oldest); }
-    return loaded;
-  }
+  if (source.rawFile.toLowerCase().endsWith(".ibt")) throw new Error("Use the IBT packet iterator for original recordings");
   if (source.rawFile.endsWith("manifest.json")) {
     const records: Buffer[] = [encodeMetaFrame()];
     const frameRecords: SessionCaptureFrameRecord[] = [];

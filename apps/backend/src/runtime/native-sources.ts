@@ -103,15 +103,11 @@ export function startNativeSourceSupervisor(
       setAcEvoReader(null);
       setIracingSource(null);
       setLmuSource(null);
-      for (const reader of readers) {
-        if (reader) trackStop(reader.stop());
-      }
-      await iracingCaptureManager.stop();
       setAms2Source(null);
-      await Promise.allSettled(pendingStops);
       const stopped = await Promise.allSettled([
         ...pendingStops,
         ...readers.filter(reader => reader !== null).map(async reader => { await reader.stop(); }),
+        iracingCaptureManager.stop(),
       ]);
       const failures = stopped.filter(result => result.status === "rejected").map(result => result.reason);
       if (failures.length) throw new AggregateError(failures, "Native source finalization failed");
