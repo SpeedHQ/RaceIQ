@@ -12,5 +12,8 @@
 
 ### Internal
 
-- Prepare and verify lap files before importing demo recordings with `db:seed`.
+- Allow `db:seed` to prepare and verify lap files from sparse recording fixtures before import.
+- Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
+- Store the LMU cold-load recording as a sparse fixture for browser seeds and replay tests.
+- Store the full LMU multiplayer demo recording as a sparse fixture.
 - Remove the legacy recording layout option from `db:seed`.
