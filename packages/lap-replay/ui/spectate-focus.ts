@@ -6,7 +6,13 @@ import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { spectateSamplePosition } from "./spectate-replay";
 import type { ReplaySession, SpectateSample } from "../contracts/spectate";
 
-export type SpectateFocusMode = "inputs" | "ers" | "balance" | "speed";
+const energyChannels = {
+  battery: { id: "fuel.battery-charge-fraction", maximum: 1 },
+  "state-of-charge": { id: "fuel.state-of-charge", maximum: 100 },
+  "virtual-energy": { id: "fuel.virtual-energy", maximum: 1 },
+} as const;
+type EnergyFocusMode = keyof typeof energyChannels;
+export type SpectateFocusMode = "inputs" | "ers" | EnergyFocusMode | "balance" | "speed";
 export interface FocusLegendEntry { label: string; token: string }
 export interface SpectateFocus {
   mode: SpectateFocusMode;
@@ -16,6 +22,9 @@ export interface SpectateFocus {
 export const FOCUS_MODES: readonly { mode: SpectateFocusMode; label: string }[] = [
   { mode: "inputs", label: "Inputs" },
   { mode: "ers", label: "ERS mode" },
+  { mode: "battery", label: "Battery charge" },
+  { mode: "state-of-charge", label: "Battery state of charge" },
+  { mode: "virtual-energy", label: "Virtual energy" },
   { mode: "balance", label: "Balance" },
   { mode: "speed", label: "Speed" },
 ];
@@ -35,6 +44,32 @@ function numeric(sample: SpectateSample, id: string): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function ersDeployMode(sample: SpectateSample): number | null {
+  const raw = sample.values["fuel.ers-deploy-mode"];
+  const value = typeof raw === "string" && /^[0-3]$/.test(raw) ? Number(raw) : raw;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 3 ? value : null;
+}
+
+function energyFraction(sample: SpectateSample, mode: EnergyFocusMode): number | null {
+  const { id, maximum } = energyChannels[mode];
+  const value = numeric(sample, id);
+  return value !== null && value >= 0 && value <= maximum ? value / maximum : null;
+}
+
+function isEnergyFocus(mode: SpectateFocusMode): mode is EnergyFocusMode {
+  return Object.hasOwn(energyChannels, mode);
+}
+
+export function availableSpectateFocusModes({ a, b }: ReplaySession): SpectateFocusMode[] {
+  const hasSample = (predicate: (sample: SpectateSample) => boolean) =>
+    a.samples.some(predicate) || (b?.samples.some(predicate) ?? false);
+  return FOCUS_MODES.map(({ mode }) => mode).filter((mode) => {
+    if (mode === "ers") return hasSample((sample) => ersDeployMode(sample) !== null);
+    if (isEnergyFocus(mode)) return hasSample((sample) => energyFraction(sample, mode) !== null);
+    return true;
+  });
+}
+
 /** One classifier and scale for both lap traces and both renderers. */
 export function buildSpectateFocus(pair: ReplaySession, mode: SpectateFocusMode): SpectateFocus {
   if (mode === "inputs") return { mode, legend: inputLegend, color: inputFocusColor };
@@ -46,9 +81,19 @@ export function buildSpectateFocus(pair: ReplaySession, mode: SpectateFocusMode)
       { label: "Overtake", token: "--telemetry-ers-mode-overtake" },
     ];
     return { mode, legend: [...legend, unavailable], color: (sample) => {
-      const raw = sample.values["fuel.ers-deploy-mode"];
-      const value = typeof raw === "string" && /^[0-3]$/.test(raw) ? Number(raw) : raw;
-      return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 3 ? legend[value].token : unavailable.token;
+      const mode = ersDeployMode(sample);
+      return mode === null ? unavailable.token : legend[mode].token;
+    } };
+  }
+  if (isEnergyFocus(mode)) {
+    const legend = [
+      { label: "Low · below ⅓", token: "--telemetry-ers-mode-medium" },
+      { label: "Mid · ⅓ to below ⅔", token: "--telemetry-ers-mode-hotlap" },
+      { label: "High · ⅔ to 100%", token: "--telemetry-ers-mode-overtake" },
+    ];
+    return { mode, legend: [...legend, unavailable], color: (sample) => {
+      const fraction = energyFraction(sample, mode);
+      return fraction === null ? unavailable.token : legend[fraction < 1 / 3 ? 0 : fraction < 2 / 3 ? 1 : 2].token;
     } };
   }
   if (mode === "balance") {

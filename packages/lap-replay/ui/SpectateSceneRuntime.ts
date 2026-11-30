@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { WebGPURenderer } from "three/webgpu";
+import { ClippingGroup, WebGPURenderer } from "three/webgpu";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
 import type { ReplaySession, SpectateController, SpectatePose, SpectateReading, SpectateSample, SpectateSnapshot } from "../contracts/spectate";
 import type { TrackMapBoundaries, Point } from "../contracts/host"
@@ -9,6 +9,7 @@ import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/
 
 
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
+import { streamVenue, type VenueLines, type VenueStream } from "@raceiq/scene-3d/rendering/evo-venue-stream";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
@@ -19,20 +20,24 @@ import { disposeWheelResource, type WheelResource } from "@raceiq/scene-3d/wiref
 import { createAnalysisWheels, updateAnalysisWheels, type AnalysisWheelConfig } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
 import { createDrivetrainResource, type DrivetrainResource } from "@raceiq/scene-3d/wireframe/Drivetrain";
 import { createWheelLabelResource, disposeWheelLabelResource, updateWheelLabelResource, updateWheelLabelScale, type WheelLabelConfig, type WheelLabelResource } from "@raceiq/scene-3d/wireframe/WheelLabels";
-import { createTireTrailResource, updateTireTrailResource, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
+import { createFullTireTrail, createTireTrailResource, updateTireTrailResource, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
 import { createSuspensionSpringResource, disposeSuspensionSpringResource, updateSuspensionSpringResource, type SuspensionSpringResource } from "@raceiq/scene-3d/wireframe/SuspensionSpring";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { normalizeSuspensionTravel, sceneSuspensionRange } from "@raceiq/scene-3d/suspension";
-import { inputFocusColor, type SpectateFocus } from "./spectate-focus";
+import { buildSpectateFocus, inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { FOCUS_ZOOM_NEAR, FOCUS_ZOOM_SNAP_OUT, focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
-import { sampleMotion, spectateSamplePosition } from "./spectate-replay"
+import { sampleMotion, spectateSamplePosition } from "./spectate-replay";
+import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
 const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "./telemetry-gap";
+import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
+import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
+import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
 const CHASE_CAMERA_PHI = 1.15;
 const OVERHEAD_CAMERA_PHI = 0.35;
 
-export function estimatedRaceLineSegments(samples: readonly SpectateSample[], opponent = false, maximumGapSeconds?: number): number[] {
+export function estimatedRaceLineSegments(samples: readonly SpectateSample[], opponent = false, maximumGapSeconds?: number, elevations = replayElevations(samples, !opponent)): number[] {
   const positions: number[] = [];
   for (let i = 1; i < samples.length; i++) {
     const previous = samples[i - 1]!, sample = samples[i]!;
@@ -44,14 +49,14 @@ export function estimatedRaceLineSegments(samples: readonly SpectateSample[], op
       || (opponent ? gap <= 0.1 || gap > 1 : !hasTelemetryGap(previous.time, sample.time, maximumGapSeconds) || gap > 1)
       || typeof px !== "number" || !Number.isFinite(px) || typeof pz !== "number" || !Number.isFinite(pz)
       || typeof x !== "number" || !Number.isFinite(x) || typeof z !== "number" || !Number.isFinite(z)) continue;
-    positions.push(px, 0, pz, x, 0, z);
+    positions.push(px, elevations[i - 1]!, pz, x, elevations[i]!, z);
   }
   return positions;
 }
-export function translateEstimatedRaceLineToScene(positions: number[], origin: TrackPoint, y: number, flipX = false): void {
+export function translateEstimatedRaceLineToScene(positions: number[], origin: TrackPoint3, flipX = false): void {
   for (let i = 0; i < positions.length; i += 3) {
     positions[i] = (flipX ? -positions[i]! : positions[i]!) - origin.x;
-    positions[i + 1] = y;
+    positions[i + 1] -= origin.y;
     positions[i + 2] -= origin.z;
   }
 }
@@ -59,6 +64,14 @@ export function translateEstimatedRaceLineToScene(positions: number[], origin: T
 type TrackPoint = { x: number; z: number };
 type TrackAlignment = NonNullable<ReturnType<typeof computeAlignment>>;
 const WORLD_ALIGNMENT: TrackAlignment = { scale: 1, cos: 1, sin: 0, tx: 0, tz: 0, flipX: false, flipZ: false };
+type TrackGeometry = {
+  edgeRuns: RibbonRun[];
+  edgeCount: number;
+  dots: number[];
+  raceLine: readonly TrackPoint[];
+  centerRuns: RibbonRun[];
+  source: string;
+};
 type TireInfoOptions = Pick<WheelLabelConfig, "fmtTemp" | "temperatureLabels" | "pitTemperatureLabel" | "carcassLabel" | "pitHealthLabel" | "coldPressureLabel" | "pressureLabel" | "brakeLabel" | "wearRateLabel" | "snapshotStaleLabel"> & {
   pressureOptimal: readonly [WheelLabelConfig["pressureOptimal"], WheelLabelConfig["pressureOptimal"]];
 };
@@ -96,20 +109,63 @@ type FocusRenderPoint = { x: number; y: number; z: number; color: THREE.ColorRep
 type FocusNativePoint = { x: number; y: number; z: number; distance: number };
 type FocusLaneSource = FocusRenderPoint & TimedFocusPoint & Pick<FocusCenterPoint, "tx" | "tz"> & { nativeX: number; nativeY: number; nativeZ: number };
 export type CarModelMode = "solid" | "wire" | "hidden";
+export type EvoSceneState = "loading" | "ready" | ReplaySceneryFailure;
+type ActiveEvoScene = {
+  abort: AbortController;
+  stream?: VenueStream;
+  roadVisible: boolean;
+  baseReady: boolean;
+  startedAt: number;
+  metrics: { payloadBytes: number; geometryMs: number };
+  sceneryMeasured: boolean;
+  state: EvoSceneState;
+  onState: (state: EvoSceneState) => void;
+};
+const f1InstalledCarPath = `${sceneApis["f1-2025"]}/car.glb`;
+// The decoder centers the body between the axle bones and exports in car-local meters.
+const f1InstalledCarAxles = { halfWheelbase: 1.79936, halfFrontTrack: 0.804, halfRearTrack: 0.7691 };
 const SCHEMATIC_LINE_WIDTH = 1.5;
 const SCHEMATIC_LANE_OFFSET = 3;
 const SCHEMATIC_TRACK_WIDTH = 3;
 
+export interface SpectateRendererSurface {
+  canvas: OffscreenCanvas;
+  orbitElement: NonNullable<ConstructorParameters<typeof OrbitControls>[1]>;
+  publishDataset(changed: Record<string, string>): void;
+  publishMeasure(measure: PerformanceMeasure): void;
+}
+
+export type SpectateRendererController = Pick<SpectateController, "subscribe" | "getSnapshot" | "getFrameSnapshot" | "pause" | "play"> & {
+  seekFrame(...args: Parameters<SpectateController["seekFrame"]>): void | Promise<void>;
+};
+
+type FrameRequest = {
+  index: number;
+  seeking: boolean;
+  targetTime: number | null;
+  seekGeneration?: number;
+  resolve(): void;
+  reject(error: Error): void;
+};
+
+type FullTrailCache = { samples: readonly SpectateSample[]; elevations: readonly number[] | null; trail: TireTrailResource };
+export type TireTrailMode = "off" | "short" | "full";
+
 /** Owns one renderer and shared world; each car has independent model lifecycle. */
 export class SpectateSceneRuntime {
-  readonly canvas: HTMLCanvasElement;
+  private readonly canvas: { clientHeight: number; dataset: Record<string, string> };
+  private pendingDataset: Record<string, string> | null = null;
+  private datasetFlushScheduled = false;
   private renderer: WebGPURenderer;
   private scene = new THREE.Scene();
+  private readonly hemisphereLight = new THREE.HemisphereLight(undefined, undefined, 2);
+  private readonly directionalLight = new THREE.DirectionalLight(undefined, 2);
+  private readonly overlayWindow = new ClippingGroup();
   private camera = new THREE.PerspectiveCamera(SCENE_PRESENTATION.fov, 1, 0.05, 50000);
   private controls: OrbitControls;
-  private observer: ResizeObserver;
+  private hidden = false;
   private edgePool: RibbonPool = createRibbonPool({ depthTest: false, opacity: SCENE_PRESENTATION.trackOpacity });
-  private racingLinePoints = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12), new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false }), 1);
+  private racingLinePoints = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }), 1);
   private estimatedLines: [THREE.LineSegments<THREE.BufferGeometry, THREE.LineDashedMaterial>, THREE.LineSegments<THREE.BufferGeometry, THREE.LineDashedMaterial>] = [
     new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ depthTest: false, depthWrite: false, dashSize: 1.5, gapSize: 1 })),
     new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ depthTest: false, depthWrite: false, dashSize: 1.5, gapSize: 1 })),
@@ -128,6 +184,11 @@ export class SpectateSceneRuntime {
   private centerLinePool: RibbonPool = createRibbonPool({ depthTest: false, opacity: 1 });
   private schematicLinePools: [RibbonPool, RibbonPool] = [createRibbonPool({ depthTest: false, opacity: 1 }), createRibbonPool({ depthTest: false, opacity: 1 })];
   private edgeRuns: RibbonRun[] = [];
+  private calibratedTrackGeometry!: TrackGeometry;
+  private venueTrackGeometry: TrackGeometry | null = null;
+  private visibleTrackGeometry: TrackGeometry | null = null;
+  private lapElevations: [number[], number[]] = [[], []];
+  private motionElevations: [number[] | null, number[] | null] = [null, null];
   private lineRuns: [RibbonRun[], RibbonRun[]] = [[], []];
   private focusCenterPoints: [(FocusCenterPoint | null)[], (FocusCenterPoint | null)[]] = [[], []];
   private focusNativePoints: [FocusNativePoint[], FocusNativePoint[]] = [[], []];
@@ -144,23 +205,30 @@ export class SpectateSceneRuntime {
   private focusLaneAvailable = false;
   private schematicLinesActive = false;
   private focus: SpectateFocus | null = null;
+  updateTelemetry(pair: ReplaySession) {
+    this.pair = pair;
+    if (this.focus) this.focus = buildSpectateFocus(pair, this.focus.mode);
+    if (this.outlineSource !== undefined) this.rebuildTrackGeometry();
+    else this.wake();
+  }
   setFocus(focus: SpectateFocus) {
     this.focus = focus;
     this.canvas.dataset.focusMode = focus.mode;
-    this.rebuildLines();
+    if (this.outlineSource !== undefined) this.rebuildLines();
     this.wake();
   }
   private groups: [THREE.Group, THREE.Group] = [new THREE.Group(), new THREE.Group()];
   private markers: [THREE.Sprite, THREE.Sprite];
-  private tireTrails = false;
+  private tireTrailMode: TireTrailMode = "off";
   private trails: [TireTrailResource | null, TireTrailResource | null] = [null, null];
+  private fullTrails: [FullTrailCache | null, FullTrailCache | null] = [null, null];
   private trailFrames: [SemanticAnalysisFrame[], SemanticAnalysisFrame[]] = [[], []];
   private trailHeads: [TrailHead, TrailHead] = [
     { values: {}, states: {}, freshness: {} },
     { values: {}, states: {}, freshness: {} },
   ];
-  setTireTrails(enabled: boolean) {
-    this.tireTrails = enabled;
+  setTireTrailMode(mode: TireTrailMode) {
+    this.tireTrailMode = mode;
     this.wake();
   }
   private modelLengths: [number, number] = [0, 0];
@@ -171,12 +239,16 @@ export class SpectateSceneRuntime {
     { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null },
     { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null },
   ];
-  private track = new THREE.Group();
+  private evoSceneRoot = new THREE.Group();
+  private evoScene: ActiveEvoScene | null = null;
+  private venueLines: VenueLines | null = null;
   private raf = 0;
-  private pendingFrames: { index: number; targetTime: number | null; resolve: () => void; reject: (error: Error) => void }[] = [];
+  private pendingFrames: FrameRequest[] = [];
   private resumePlaybackAfterFrames = false;
   private frameError: Error | null = null;
   private captureTarget: THREE.RenderTarget | null = null;
+  private captureFramePinned = false;
+  private readonly captureReads = new Map<Promise<unknown>, THREE.RenderTarget>();
   private captureCanvas: OffscreenCanvas | null = null;
   private captureImageData: ImageData | null = null;
   private lastWheelUpdate: number | null = null;
@@ -187,17 +259,19 @@ export class SpectateSceneRuntime {
   private lastRender = 0;
   private pendingWidth = 0;
   private pendingHeight = 0;
+  private pixelRatio = 1;
   private resizePending = false;
   private unsubscribe: () => void;
   private controllerChanged = () => {
     this.dirty = true;
-    if (!this.raf && !this.disposed) this.raf = requestAnimationFrame(this.drawFrame);
+    this.scheduleFrame();
   };
   private error: (message: string) => void;
   private ready: (ready: boolean) => void;
   private pair: ReplaySession;
-  private controller: SpectateController;
+  private controller: SpectateRendererController;
   private genericModels: [boolean, boolean] = [false, false];
+  private installedF1CarUnavailable = false;
   get hasGenericModel() {
     return this.genericModels[0] || (!!this.pair.b && this.genericModels[1]);
   }
@@ -240,10 +314,11 @@ export class SpectateSceneRuntime {
       this.wake();
       return;
     }
+    const generation = this.initGeneration;
     const loads = [this.loadCar(0)];
     if (this.pair.b) loads.push(this.loadCar(1));
     void Promise.allSettled(loads).then((results) => {
-      if (this.disposed) return;
+      if (this.disposed || generation !== this.initGeneration) return;
       const failed = results.map((result, index) => {
         if (result.status !== "rejected") return false;
         this.groups[index]!.visible = false;
@@ -272,70 +347,232 @@ export class SpectateSceneRuntime {
   private readonly resources: ReplayModelResources;
   private readonly flipSceneX: boolean;
   private drawing = false;
-  private visibilityChanged = () => {
-    if (document.hidden) this.lastWheelUpdate = null;
-    else this.wake();
-  };
-  constructor(container: HTMLElement, pair: ReplaySession, controller: SpectateController, onReady: (ready: boolean) => void, onError: (message: string) => void, zoomIndicator: (position: number, available: boolean) => void, forceWebGL = false, fpsCap = 30, resources: ReplayModelResources) {
+  private readonly onTrackRacingLine?: (available: boolean, spread: RaceLineSpread | null) => void;
+  private readonly surface: SpectateRendererSurface;
+  constructor(surface: SpectateRendererSurface, pair: ReplaySession, controller: SpectateRendererController, onReady: (ready: boolean) => void, onError: (message: string) => void, zoomIndicator: (position: number, available: boolean) => void, forceWebGL = false, fpsCap = 30, resources: ReplayModelResources, onTrackRacingLine?: (available: boolean, spread: RaceLineSpread | null) => void) {
+    this.surface = surface;
+    this.onTrackRacingLine = onTrackRacingLine;
     this.resources = resources;
     this.fpsCap = Number.isFinite(fpsCap) && fpsCap > 0 ? fpsCap : 30;
     this.forceWebGL = forceWebGL;
     this.pair = pair;
     this.flipSceneX = pair.gameId === "f1-2025";
     this.controller = controller;
-    this.ready = onReady;
+    this.ready = (ready) => { this.flushDataset(); onReady(ready); };
     this.zoomIndicator = zoomIndicator;
-    this.error = onError;
-    const initialPoses = [controller.getSnapshot().a?.pose, controller.getSnapshot().b?.pose].filter((pose): pose is SpectatePose => !!pose);
+    this.error = (message) => { this.flushDataset(); onError(message); };
+    const initial = controller.getSnapshot();
+    const initialPoses = [initial.a?.pose, initial.b?.pose].filter((pose): pose is SpectatePose => !!pose);
     if (initialPoses.length)
       this.origin.set(
         (initialPoses.reduce((sum, pose) => sum + pose.x, 0) / initialPoses.length) * (this.flipSceneX ? -1 : 1),
         initialPoses.reduce((sum, pose) => sum + pose.y, 0) / initialPoses.length,
         initialPoses.reduce((sum, pose) => sum + pose.z, 0) / initialPoses.length,
       );
-    this.canvas = document.createElement("canvas");
-    this.canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:none";
-    container.append(this.canvas);
+    this.evoSceneRoot.position.copy(this.origin).negate();
+    // F1 ERP world X already matches the replay's reflected UDP X.
+    this.evoSceneRoot.visible = false;
+    this.canvas = { clientHeight: surface.canvas.height, dataset: this.createCanvasDataset() };
+    this.canvas.dataset.evoSceneVisible = "false";
     this.renderer = this.createRenderer();
-    this.scene.add(new THREE.HemisphereLight(color("--app-text"), color("--app-surface"), 2));
-    const light = new THREE.DirectionalLight(color("--app-text"), 2);
-    light.position.set(5, 12, 8);
+    this.updateLightColors();
+    this.directionalLight.position.set(5, 12, 8);
     this.markers = [this.createPositionMarker(pair.b ? "A" : "", pair.b ? "--comparison-lap-a" : "--app-accent"), this.createPositionMarker("B", "--comparison-lap-b")];
+    const workerFonts = (globalThis as typeof globalThis & { fonts?: FontFaceSet }).fonts;
+    if (workerFonts?.status === "loading") void workerFonts.ready.then(() => {
+      if (this.disposed) return;
+      this.repaintMarkers();
+      this.tireInfoGeneration++;
+      this.wake();
+    });
     // Depth testing is disabled: the backbone must paint before both focus lanes.
     // Camera-dependent transparent sorting otherwise covers either lane while zooming.
     this.centerLinePool.group.renderOrder = -1;
-    this.scene.add(light, this.track, ...this.groups, ...this.markers, this.edgePool.group, ...this.linePools.map((pool) => pool.group));
-    this.scene.add(this.centerLinePool.group, ...this.schematicLinePools.map((pool) => pool.group));
-    this.scene.add(this.racingLinePoints);
-    this.scene.add(...this.estimatedLines);
-    this.controls = new OrbitControls(this.camera, this.canvas);
+    this.overlayWindow.clippingPlanes = [
+      new THREE.Plane(new THREE.Vector3(1, 0, 0)), new THREE.Plane(new THREE.Vector3(-1, 0, 0)),
+      new THREE.Plane(new THREE.Vector3(0, 0, 1)), new THREE.Plane(new THREE.Vector3(0, 0, -1)),
+    ];
+    this.scene.add(this.hemisphereLight, this.directionalLight, this.evoSceneRoot, ...this.groups, ...this.markers, this.overlayWindow);
+    this.overlayWindow.add(this.edgePool.group, this.centerLinePool.group, ...this.linePools.map(pool => pool.group),
+      ...this.schematicLinePools.map(pool => pool.group), this.racingLinePoints, ...this.estimatedLines);
+    this.controls = new OrbitControls(this.camera, surface.orbitElement);
     this.controls.enableDamping = false;
     this.controls.enablePan = false;
     this.controls.minDistance = 4;
     this.controls.maxDistance = 20000;
     this.controls.addEventListener("change", this.controlsChanged);
-    this.observer = new ResizeObserver(() => {
-      const r = container.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        this.camera.aspect = r.width / r.height;
-        this.camera.updateProjectionMatrix();
-        this.pendingWidth = r.width;
-        this.pendingHeight = r.height;
-        this.resizePending = true;
-        this.wake();
-      }
-    });
-    this.observer.observe(container);
-    document.addEventListener("visibilitychange", this.visibilityChanged);
     this.unsubscribe = controller.subscribe(this.controllerChanged);
-    this.setOutline(null);
     void this.initialize();
   }
+  private createCanvasDataset() {
+    // Publish changed DOM attributes together; worker has no access to the placeholder canvas.
+    return new Proxy<Record<string, string>>({}, {
+      set: (dataset, key, value: string) => {
+        if (typeof key !== "string" || dataset[key] === value) return true;
+        dataset[key] = value;
+        (this.pendingDataset ??= {})[key] = value;
+        if (!this.datasetFlushScheduled) {
+          this.datasetFlushScheduled = true;
+          queueMicrotask(() => {
+            this.datasetFlushScheduled = false;
+            this.flushDataset();
+          });
+        }
+        return true;
+      },
+    });
+  }
+  private flushDataset() {
+    const changed = this.pendingDataset;
+    this.pendingDataset = null;
+    if (changed && !this.disposed) this.surface.publishDataset(changed);
+  }
+  resize(width: number, height: number, pixelRatio: number) {
+    if (this.disposed || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
+    const ratio = Number.isFinite(pixelRatio) && pixelRatio > 0 ? Math.min(pixelRatio, 2) : 1;
+    if (width === this.pendingWidth && height === this.pendingHeight && ratio === this.pixelRatio) return;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.canvas.clientHeight = Math.round(height);
+    this.pendingHeight = height;
+    this.pendingWidth = width;
+    this.pixelRatio = ratio;
+    this.resizePending = true;
+    this.wake();
+  }
+  setVisible(visible: boolean) {
+    if (this.disposed || this.hidden === !visible) return;
+    this.hidden = !visible;
+    if (visible) {
+      this.wake();
+    } else {
+      this.lastWheelUpdate = null;
+      this.cancelFrame();
+    }
+  }
+  private updateLightColors() {
+    this.hemisphereLight.color.set(color("--app-text"));
+    this.hemisphereLight.groundColor.set(color("--app-surface"));
+    this.directionalLight.color.copy(this.hemisphereLight.color);
+  }
+  private repaintMarkers() {
+    this.paintPositionMarker(this.markers[0].material.map!, this.pair.b ? "A" : "", this.pair.b ? "--comparison-lap-a" : "--app-accent");
+    this.paintPositionMarker(this.markers[1].material.map!, "B", "--comparison-lap-b");
+  }
+  refreshTheme() {
+    if (this.disposed) return;
+    this.updateLightColors();
+    this.repaintMarkers();
+    for (const slot of this.slots) slot.body?.refreshTheme();
+    this.tireInfoGeneration++;
+    this.rebuildTrackGeometry();
+  }
   private createRenderer() {
-    const renderer = new WebGPURenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: "high-performance", forceWebGL: this.forceWebGL });
+    const renderer = new WebGPURenderer({ canvas: this.surface.canvas, antialias: true, alpha: true, powerPreference: "high-performance", forceWebGL: this.forceWebGL });
     renderer.info.autoReset = false;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     return renderer;
+  }
+  startEvoScene(trackId: string, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
+    const source = replayScenerySource(this.pair.gameId, trackId);
+    if (this.disposed || !source) return;
+    this.stopEvoScene();
+    const active: ActiveEvoScene = {
+      abort: new AbortController(), roadVisible: false, baseReady: false, state: "loading",
+      onState: (state) => { this.flushDataset(); onState(state); },
+      startedAt: performance.now(), metrics: { payloadBytes: 0, geometryMs: 0 }, sceneryMeasured: false,
+    };
+    this.evoScene = active;
+    this.canvas.dataset.evoSceneVisible = "false";
+    active.onState("loading");
+    if (preload && "failure" in preload) {
+      this.failEvoScene(preload.failure);
+      return;
+    }
+    const { signal } = active.abort;
+    const loading = preload ?? loadReplaySceneryVenue(source, signal, request);
+    void Promise.resolve(loading).then(({ venue, resourceBase }) => {
+      signal.throwIfAborted();
+      active.stream = streamVenue(this.evoSceneRoot, venue, {
+        resourceBase,
+        request,
+        basePayload: preload?.base,
+        metrics: active.metrics,
+        invalidate: () => {
+          if (!this.drawing && active.roadVisible) this.controllerChanged();
+        },
+        onProgress: ({ state, roadVisible, resident, placements, triangles }) => {
+          if (this.evoScene !== active) return;
+          if (state === "error") {
+            this.failEvoScene("error");
+          } else {
+            this.canvas.dataset.evoSceneResidentCells = resident.join(" ");
+            this.canvas.dataset.evoScenePlacements = String(placements);
+            this.canvas.dataset.evoSceneTriangles = String(triangles);
+            active.baseReady = resident.includes("base");
+            if (active.baseReady && state === "ready" && !active.sceneryMeasured) {
+              active.sceneryMeasured = true;
+              this.measureVenueLoad("scenery-ready", active);
+            }
+            if (roadVisible !== active.roadVisible) {
+              active.roadVisible = roadVisible;
+              this.setLineOcclusion(roadVisible);
+              this.setVenueLines(roadVisible ? venue.lines ?? null : null);
+            }
+          }
+        },
+      });
+      this.controllerChanged();
+    }).catch(error => {
+      if (signal.aborted) return;
+      this.failEvoScene(replaySceneryFailure(error));
+    });
+    return () => {
+      if (this.evoScene === active) this.stopEvoScene();
+    };
+  }
+  private measureVenueLoad(stage: "first-road-frame" | "scenery-ready", active: ActiveEvoScene) {
+    const name = `RaceIQ scene: ${stage}`;
+    performance.clearMeasures(name);
+    const measure = performance.measure(name, {
+      start: active.startedAt, end: performance.now(), detail: { game: this.pair.gameId, ...active.metrics },
+    });
+    this.surface.publishMeasure(measure);
+    console.info(`[RaceIQ load] ${stage} ${measure.duration.toFixed(0)}ms`, measure.detail);
+  }
+  private setLineOcclusion(enabled: boolean) {
+    for (const material of [
+      this.edgePool.material, this.centerLinePool.material, this.racingLinePoints.material,
+      ...this.linePools.map(pool => pool.material), ...this.estimatedLines.map(line => line.material),
+    ]) {
+      material.depthTest = enabled;
+      // Bias coplanar ribbons toward the camera without drawing through foreground geometry.
+      material.polygonOffset = enabled;
+      material.polygonOffsetFactor = -1;
+      material.polygonOffsetUnits = -1;
+      material.needsUpdate = true;
+    }
+  }
+  private failEvoScene(state: ReplaySceneryFailure) {
+    const active = this.evoScene;
+    if (!active) return;
+    this.stopEvoScene();
+    active.onState(state);
+  }
+  private stopEvoScene() {
+    const active = this.evoScene;
+    if (!active) return;
+    this.evoScene = null;
+    active.abort.abort();
+    active.stream?.dispose();
+    this.evoSceneRoot.visible = false;
+    this.setLineOcclusion(false);
+    this.canvas.dataset.evoSceneVisible = "false";
+    this.canvas.dataset.evoSceneOverview = "";
+    this.canvas.dataset.evoSceneResidentCells = "";
+    this.canvas.dataset.evoScenePlacements = "0";
+    this.canvas.dataset.evoSceneTriangles = "0";
+    if (!this.disposed) this.setVenueLines(null);
+    if (!this.drawing) this.controllerChanged();
   }
   private outlineSource: readonly TrackPoint[] | null | undefined;
   private boundariesSource: TrackMapBoundaries | null | undefined;
@@ -343,16 +580,44 @@ export class SpectateSceneRuntime {
     if (this.outlineSource === outline && this.boundariesSource === boundaries) return;
     this.outlineSource = outline;
     this.boundariesSource = boundaries;
-    this.edgeRuns = [];
-    this.lineRuns = [[], []];
-    const racingLinePositions: number[] = [];
-    const native: (TrackPoint & { y: number })[] = [];
+    this.rebuildTrackGeometry();
+  }
+  private setVenueLines(lines: VenueLines | null) {
+    if (this.venueLines === lines) return;
+    this.venueLines = lines;
+    this.rebuildTrackGeometry();
+  }
+  private rebuildTrackGeometry() {
+    const { outlineSource: outline, boundariesSource: boundaries } = this;
+    const isEvo = this.pair.gameId === "ac-evo";
+    const useRecordedElevation = isEvo || this.pair.gameId === "f1-2025";
+    const elevated = (lap: ReplaySession["a"]) => isEvo || !("opponentLapId" in lap.replay);
+    const elevationAt = useRecordedElevation
+      ? recordedTrackElevation((this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a]).filter(elevated), this.flipSceneX)
+      : undefined;
+    const fallback = useRecordedElevation ? this.origin.y : 0;
+    const lapElevation = (lap: ReplaySession["a"]) => this.pair.gameId === "iracing"
+      ? lap.samples.map(sample => spectateSamplePosition(sample)?.y ?? this.origin.y)
+      : replayElevations(lap.samples, elevated(lap), this.origin.y, elevationAt, this.flipSceneX);
+    this.lapElevations = [lapElevation(this.pair.a), this.pair.b ? lapElevation(this.pair.b) : []];
+    const motionElevation = (lap: ReplaySession["a"], side: 0 | 1) => {
+      if (!useRecordedElevation || !elevated(lap)) return null;
+      if (!lap.motionSamples) return this.lapElevations[side];
+      // F1 motion samples are an ordered subset of the path's telemetry samples.
+      let index = 0;
+      return lap.motionSamples.map(sample => {
+        while (lap.samples[index]!.time < sample.time) index++;
+        return this.lapElevations[side][index]!;
+      });
+    };
+    this.motionElevations = [motionElevation(this.pair.a, 0), this.pair.b ? motionElevation(this.pair.b, 1) : null];
+    const native: TrackPoint[] = [];
     for (const sample of this.pair.a.samples) {
       const pose = spectateSamplePosition(sample);
-      if (pose) native.push({ x: this.flipSceneX ? -pose.x : pose.x, y: pose.y, z: pose.z });
+      if (pose) native.push({ x: this.flipSceneX ? -pose.x : pose.x, z: pose.z });
     }
     let displayBoundaries = boundaries;
-    if (displayBoundaries && (needsTrackFlip(this.pair.gameId) || this.flipSceneX)) displayBoundaries = flipBoundaries(displayBoundaries);
+    if (displayBoundaries && (needsTrackFlip(this.pair.gameId) !== !!this.flipSceneX)) displayBoundaries = flipBoundaries(displayBoundaries);
     // These endpoints already return game-world metres. Fitting their centerline
     // to a driven lap moves the track toward the car and changes its scale.
     const worldBoundaries = displayBoundaries?.coordSystem === "forza" || displayBoundaries?.coordSystem === "f1-2025" || displayBoundaries?.coordSystem === "acc" || displayBoundaries?.coordSystem === "lmu" || displayBoundaries?.coordSystem === "ams2-world" || displayBoundaries?.coordSystem === "iracing-replay" || displayBoundaries?.coordSystem === "iracing-map";
@@ -381,103 +646,125 @@ export class SpectateSceneRuntime {
       return checks > 0 && error / checks <= Math.max(5, Math.max(maxX - minX, maxZ - minZ) * 0.025);
     };
     if (!worldBoundaries && !validAlignment(displayBoundaries?.centerLine ?? [], boundaryAlignment)) boundaryAlignment = null;
-    const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
-    const outlineAlignment = worldOutline ? WORLD_ALIGNMENT : this.pair.gameId === "iracing" ? null : computeAlignment([...(outline ?? [])], native);
-    const validOutlineAlignment = worldOutline || validAlignment(outline ?? [], outlineAlignment) ? outlineAlignment : null;
-    // Fixed reference elevations only; never drape map geometry from selected-lap GPS.
-    const referenceHeights = this.pair.gameId === "iracing" ? displayBoundaries?.vertexHeightsM : null;
-    const transform = (points: readonly Point[], alignment: TrackAlignment, heights: readonly number[] | null | undefined) => points.map((point, index) => {
-      const p = applyAlignment(point, alignment);
-      return { ...p, y: heights?.[index] ?? 0 };
-    });
-    const drawPoints = (points: readonly Point[], alignment: TrackAlignment, tint: string, runs: RibbonRun[], dashed = true, heights: readonly number[] | null | undefined = null) => {
-      const transformed = transform(points, alignment, heights);
-      const tintColor = new THREE.Color(color(tint));
-      let distance = 0, run: RibbonRun[number][] = [], count = 0;
-      const add = (x: number, y: number, z: number, alpha: number) => {
-        const localX = x - this.origin.x, localZ = z - this.origin.z, previous = run.at(-1);
-        if (previous?.x === localX && previous.z === localZ && previous.alpha === alpha) return;
-        run.push({ x: localX, y: y - this.origin.y, z: localZ, color: tintColor, alpha });
+    const isIRacing = this.pair.gameId === "iracing";
+    const referenceHeights = isIRacing ? displayBoundaries?.vertexHeightsM : null;
+    const aligned = (points: readonly (Point & { y?: number })[], alignment: TrackAlignment, heights?: readonly number[] | null): TrackPoint3[] =>
+      liftTrackLine(points.map((point, index) => ({ ...applyAlignment(point, alignment), y: heights?.[index] ?? point.y })), elevationAt, fallback);
+    const edgeColor = new THREE.Color(color("--app-text"));
+    const drawEdge = (points: readonly TrackPoint3[], runs: RibbonRun[], dashed = true) => {
+      const run: RibbonRun[number][] = [];
+      let phase = 0, count = 0;
+      const add = (a: TrackPoint3, b: TrackPoint3, t: number, alpha: number) => {
+        const x = a.x + (b.x - a.x) * t - this.origin.x;
+        const y = a.y + (b.y - a.y) * t - this.origin.y;
+        const z = a.z + (b.z - a.z) * t - this.origin.z;
+        const previous = run.at(-1);
+        if (previous?.x === x && previous.y === y && previous.z === z && previous.alpha === alpha) return;
+        run.push({ x, y, z, color: edgeColor, alpha });
       };
-      for (let i = 1; i < transformed.length; i++) {
-        const a = transformed[i - 1]!, b = transformed[i]!;
-        const length = Math.hypot(b.x - a.x, b.z - a.z);
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]!, b = points[i]!;
+        const length = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
         if (!Number.isFinite(length) || length === 0) continue;
-        let offset = 0;
-        while (offset < length) {
-          const phase = dashed ? distance % 7 : 0;
-          const step = dashed ? Math.min(length - offset, (phase < 6 ? 6 : 7) - phase) : length - offset;
-          const alpha = !dashed || phase < 6 ? 1 : 0;
-          add(a.x + (b.x - a.x) * offset / length, a.y + (b.y - a.y) * offset / length, a.z + (b.z - a.z) * offset / length, alpha);
-          offset += step;
-          distance += step;
-          add(a.x + (b.x - a.x) * offset / length, a.y + (b.y - a.y) * offset / length, a.z + (b.z - a.z) * offset / length, alpha);
+        if (!dashed) {
+          add(a, b, 0, 1);
+          add(a, b, 1, 1);
+          count++;
+          continue;
+        }
+        for (let offset = 0; offset < length;) {
+          const alpha = phase < 6 ? 1 : 0;
+          const phaseRemaining = (alpha ? 6 : 7) - phase;
+          const step = Math.min(length - offset, phaseRemaining);
+          const end = offset + step;
+          add(a, b, offset / length, alpha);
+          add(a, b, end / length, alpha);
+          phase = step === phaseRemaining ? (alpha ? 6 : 0) : phase + step;
+          offset = end;
           count++;
         }
       }
       if (run.length > 1) runs.push(run);
       return count;
     };
-    const edgeRuns: RibbonRun[] = [];
-    let edgeCount = 0;
-    if (displayBoundaries && boundaryAlignment) {
-      edgeCount += drawPoints(displayBoundaries.leftEdge, boundaryAlignment, "--app-text", edgeRuns, true, referenceHeights);
-      edgeCount += drawPoints(displayBoundaries.rightEdge, boundaryAlignment, "--app-text", edgeRuns, true, referenceHeights);
-      for (const section of displayBoundaries.additionalSections ?? []) {
-        edgeCount += drawPoints(section.leftEdge, boundaryAlignment, "--app-text", edgeRuns);
-        edgeCount += drawPoints(section.rightEdge, boundaryAlignment, "--app-text", edgeRuns);
-      }
-    }
-    if (displayBoundaries?.raceLine && boundaryAlignment) {
-      const points = transform(displayBoundaries.raceLine, boundaryAlignment, null);
+    const racingDots = (points: readonly TrackPoint3[]) => {
+      const positions: number[] = [];
       // Uniform metre spacing avoids clustering dots where source points are dense.
       let nextDot = 0;
       for (let i = 1; i < points.length; i++) {
         const a = points[i - 1]!, b = points[i]!;
-        const length = Math.hypot(b.x - a.x, b.z - a.z);
+        const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+        const length = Math.hypot(dx, dy, dz);
         if (!Number.isFinite(length) || length === 0) continue;
         while (nextDot < length) {
-          const fraction = nextDot / length;
-          racingLinePositions.push(a.x + (b.x - a.x) * fraction - this.origin.x, -this.origin.y, a.z + (b.z - a.z) * fraction - this.origin.z);
+          const t = nextDot / length;
+          positions.push(a.x + dx * t - this.origin.x, a.y + dy * t - this.origin.y, a.z + dz * t - this.origin.z);
           nextDot += 3;
         }
         nextDot -= length;
       }
+      return positions;
+    };
+    const calibrated = (points?: readonly Point[] | null, heights?: readonly number[] | null) =>
+      points && boundaryAlignment ? aligned(points, boundaryAlignment, heights) : [];
+    const standardLeft = calibrated(displayBoundaries?.leftEdge, referenceHeights), standardRight = calibrated(displayBoundaries?.rightEdge, referenceHeights);
+    const standardExtra = (displayBoundaries?.additionalSections ?? []).flatMap(section => [calibrated(section.leftEdge), calibrated(section.rightEdge)]);
+    const standardRace = calibrated(displayBoundaries?.raceLine);
+    const calibratedRuns: RibbonRun[] = [];
+    let edgeCount = drawEdge(standardLeft, calibratedRuns) + drawEdge(standardRight, calibratedRuns);
+    for (const edge of standardExtra) edgeCount += drawEdge(edge, calibratedRuns);
+    let source = native.length > 1 ? "recorded-trace" : "unavailable";
+    if (edgeCount) source = "calibrated-boundaries";
+    else if (outline && outline.length > 1) {
+      // ACC and LMU outlines are already oriented; fitting to a partial lap can mirror them.
+      const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
+      const alignment = worldOutline ? WORLD_ALIGNMENT : isIRacing ? null : computeAlignment([...outline], native);
+      if (alignment && (worldOutline || validAlignment(outline, alignment))) {
+        drawEdge(aligned(outline, alignment), calibratedRuns, false);
+        source = "calibrated-outline";
+      }
     }
-    this.racingLinePositions = racingLinePositions;
-    const previousDots = this.racingLinePoints;
-    this.scene.remove(previousDots);
-    previousDots.dispose();
-    this.racingLinePoints = new THREE.InstancedMesh(previousDots.geometry, previousDots.material, Math.max(1, racingLinePositions.length / 3));
-    this.racingLinePoints.count = racingLinePositions.length / 3;
-    this.racingLinePoints.frustumCulled = false;
-    this.racingLinePoints.material.color.set(color("--track-racing-line"));
-    this.scene.add(this.racingLinePoints);
-    this.canvas.dataset.trackRacingLineDots = String(racingLinePositions.length / 3);
-    this.canvas.dataset.trackEdgeCount = String(edgeCount);
-    let geometrySource = native.length > 1 ? "recorded-trace" : "unavailable";
-    if (edgeCount) geometrySource = "calibrated-boundaries";
-    else if (outline && outline.length > 1 && validOutlineAlignment) {
-      drawPoints(outline, validOutlineAlignment, "--app-text", edgeRuns, false);
-      geometrySource = "calibrated-outline";
+    this.calibratedTrackGeometry = { edgeRuns: calibratedRuns, edgeCount, dots: racingDots(standardRace), raceLine: standardRace, centerRuns: [], source };
+    this.venueTrackGeometry = null;
+    const lines = this.venueLines;
+    const venueLine = (points?: readonly TrackPoint3[]) => points && points.length > 1
+      ? points.map(({ x, y, z }) => ({ x: x * this.evoSceneRoot.scale.x, y, z }))
+      : null;
+    const left = venueLine(lines?.leftEdge), right = venueLine(lines?.rightEdge), race = venueLine(lines?.raceLine), center = venueLine(lines?.centerLine);
+    const extra = lines?.additionalSections?.flatMap(section => [venueLine(section.leftEdge), venueLine(section.rightEdge)]).filter(edge => edge !== null) ?? [];
+    if (left || right || extra.length || race || center) {
+      let edgeRuns = calibratedRuns;
+      if (left || right || extra.length) {
+        edgeRuns = [];
+        edgeCount = drawEdge(left ?? standardLeft, edgeRuns) + drawEdge(right ?? standardRight, edgeRuns);
+        for (const edge of extra.length ? extra : standardExtra) edgeCount += drawEdge(edge, edgeRuns);
+      }
+      const centerTint = new THREE.Color(color("--app-border"));
+      this.venueTrackGeometry = {
+        edgeRuns, edgeCount,
+        dots: race ? racingDots(race) : this.calibratedTrackGeometry.dots,
+        raceLine: race ?? standardRace,
+        centerRuns: center ? [center.map(({ x, y, z }) => ({ x: x - this.origin.x, y: y - this.origin.y, z: z - this.origin.z, color: centerTint }))] : [],
+        source: "native-venue",
+      };
     }
+    this.selectTrackGeometry(this.evoSceneRoot?.visible === true);
     this.focusLaneAvailable = false;
     this.focusCenterPoints = [[], []];
     this.focusNativePoints = [[], []];
     this.centerLineRuns = [];
-    if (displayBoundaries && boundaryAlignment && displayBoundaries.centerLine.length > 1) {
-      const centerLine = transform(displayBoundaries.centerLine, boundaryAlignment, referenceHeights);
-      const centerColor = new THREE.Color(color("--app-border"));
-      const center = centerLine.map((point) => ({ x: point.x - this.origin.x, y: point.y - this.origin.y, z: point.z - this.origin.z, color: centerColor }));
-      if (center.length > 1) this.centerLineRuns = [center];
+    const standardCenter = calibrated(displayBoundaries?.centerLine, referenceHeights);
+    const centerLine = standardCenter.length > 1 ? standardCenter : center ?? [];
+    if (centerLine.length > 1) {
+      const tint = new THREE.Color(color("--app-border"));
+      this.centerLineRuns = [centerLine.map(point => ({ x: point.x - this.origin.x, y: (isIRacing ? point.y : 0) - this.origin.y, z: point.z - this.origin.z, color: tint }))];
       const project = (lap: ReplaySession["a"], side: 0 | 1) => {
-        const points = lap.samples.map((sample): FocusNativePoint => {
+        const points = lap.samples.map((sample, i): FocusNativePoint => {
           const motion = lap.motionSamples ? sampleMotion(lap.motionSamples, sample.time, true, "opponentLapId" in lap.replay, lap.maximumGapSeconds) : null;
           const pose = motion ? motion.pose : spectateSamplePosition(sample);
-          const y = sample.values["motion.position-y"];
           return {
             x: pose ? (this.flipSceneX ? -pose.x : pose.x) : NaN,
-            y: motion ? pose?.y ?? NaN : sample.scenePose !== undefined ? pose?.y ?? this.origin.y : typeof y === "number" && Number.isFinite(y) ? y : this.origin.y,
+            y: this.lapElevations[side][i]!,
             z: pose?.z ?? NaN,
             distance: motion?.distance ?? sample.distance,
           };
@@ -489,10 +776,36 @@ export class SpectateSceneRuntime {
       this.focusLaneAvailable = this.focusCenterPoints.some((points) => points.some(Boolean));
     }
     this.canvas.dataset.focusLaneAvailable = String(this.focusLaneAvailable);
-    this.edgeRuns = edgeRuns;
-    this.canvas.dataset.trackGeometrySource = geometrySource;
     this.rebuildLines();
-    this.wake();
+  }
+  private selectTrackGeometry(nativeVisible: boolean) {
+    const geometry = (nativeVisible && this.venueTrackGeometry) || this.calibratedTrackGeometry;
+    if (geometry === this.visibleTrackGeometry) return;
+    this.visibleTrackGeometry = geometry;
+    const { edgeRuns, edgeCount, dots } = geometry;
+    this.edgeRuns = edgeRuns;
+    if (dots !== this.racingLinePositions) {
+      this.racingLinePositions = dots;
+      const previousDots = this.racingLinePoints;
+      previousDots.removeFromParent();
+      previousDots.dispose();
+      this.racingLinePoints = new THREE.InstancedMesh(previousDots.geometry, previousDots.material, Math.max(1, dots.length / 3));
+      this.racingLinePoints.count = dots.length / 3;
+      this.racingLinePoints.frustumCulled = false;
+      this.racingLinePoints.material.color.set(color("--track-racing-line"));
+      this.overlayWindow.add(this.racingLinePoints);
+      const spread = !this.pair.b && dots.length > 0 && this.onTrackRacingLine
+        ? buildRaceLineSpread(this.pair.a, geometry.raceLine, this.flipSceneX) : null;
+      this.onTrackRacingLine?.(dots.length > 0, spread);
+    }
+    let edgeMin = Infinity, edgeMax = -Infinity, dotMin = Infinity, dotMax = -Infinity;
+    for (const run of edgeRuns) for (const p of run) { edgeMin = Math.min(edgeMin, p.y); edgeMax = Math.max(edgeMax, p.y); }
+    for (let i = 1; i < dots.length; i += 3) { dotMin = Math.min(dotMin, dots[i]!); dotMax = Math.max(dotMax, dots[i]!); }
+    this.canvas.dataset.trackEdgeWorldYRange = edgeMin <= edgeMax ? `${edgeMin + this.origin.y},${edgeMax + this.origin.y}` : "";
+    this.canvas.dataset.trackRacingLineWorldYRange = dotMin <= dotMax ? `${dotMin + this.origin.y},${dotMax + this.origin.y}` : "";
+    this.canvas.dataset.trackRacingLineDots = String(dots.length / 3);
+    this.canvas.dataset.trackEdgeCount = String(edgeCount);
+    this.canvas.dataset.trackGeometrySource = geometry.source;
   }
   private rebuildLines() {
     const palette = new Map<string, THREE.ColorRepresentation>();
@@ -502,13 +815,11 @@ export class SpectateSceneRuntime {
       if (!resolved) { resolved = new THREE.Color(color(token)); palette.set(token, resolved); }
       return resolved;
     };
-    const nativePoint = (sample: SpectateSample, opponent: boolean): FocusRenderPoint => {
+    const nativePoint = (sample: SpectateSample, y: number): FocusRenderPoint => {
       const pose = spectateSamplePosition(sample);
-      const y = sample.values["motion.position-y"];
-      const height = sample.scenePose !== undefined ? pose?.y ?? this.origin.y : opponent ? 0 : typeof y === "number" && Number.isFinite(y) ? y : this.origin.y;
       return {
         x: (pose ? (this.flipSceneX ? -pose.x : pose.x) : NaN) - this.origin.x,
-        y: height - this.origin.y,
+        y: y - this.origin.y,
         z: (pose?.z ?? NaN) - this.origin.z,
         color: focusColor(sample),
       };
@@ -523,8 +834,8 @@ export class SpectateSceneRuntime {
       const opponent = side === "a"
         ? "kind" in this.pair.comparison.lapA && this.pair.comparison.lapA.kind === "opponent"
         : !!this.pair.comparison.lapB && "kind" in this.pair.comparison.lapB && this.pair.comparison.lapB.kind === "opponent";
-      const estimated = estimatedRaceLineSegments(samples, opponent, (side === "a" ? this.pair.a : this.pair.b)?.maximumGapSeconds);
-      this.canvas.dataset[`${side}EstimatedRacingLineSegments`] = String(estimated.length / 6);
+      const elevations = this.lapElevations[index];
+      const estimated = estimatedRaceLineSegments(samples, opponent, (side === "a" ? this.pair.a : this.pair.b)?.maximumGapSeconds, elevations);
       const recorded: RibbonRun[] = [], projected: FocusLaneSource[][] = [];
       let native: FocusRenderPoint[] = [], lane: FocusLaneSource[] = [];
       let prior: SpectateSample | null = null, priorCenter: FocusCenterPoint | null = null;
@@ -537,8 +848,8 @@ export class SpectateSceneRuntime {
         const valid = pose !== null;
         const connected = prior && valid && prior.run === sample.run && sample.time >= prior.time && !hasTelemetryGap(prior.time, sample.time, opponent ? 0.3 : (side === "a" ? this.pair.a : this.pair.b)?.maximumGapSeconds);
         if (prior && connected) {
-          if (!native.length) native.push(nativePoint(prior, opponent));
-          native.push(nativePoint(sample, opponent));
+          if (!native.length) native.push(nativePoint(prior, elevations[i - 1]!));
+          native.push(nativePoint(sample, elevations[i]!));
           nativeCount++;
           const brake = sample.values["inputs.brake"], throttle = sample.values["inputs.accel"];
           if (typeof brake === "number" && Number.isFinite(brake) && controlInputPercent(brake) > 0) brakeCount++;
@@ -575,7 +886,7 @@ export class SpectateSceneRuntime {
     for (const [index, lap] of [a, b].entries()) {
       const line = this.estimatedLines[index]!;
       const positions = lap.estimated;
-      translateEstimatedRaceLineToScene(positions, this.origin, -this.origin.y, this.flipSceneX);
+      translateEstimatedRaceLineToScene(positions, this.origin, this.flipSceneX);
       line.geometry.dispose();
       line.geometry = new THREE.BufferGeometry();
       line.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -595,20 +906,20 @@ export class SpectateSceneRuntime {
         return valid;
       }));
     }) as [boolean, boolean];
-    this.schematicLaneRuns = [
-      a.projected.map((run) => run.map(({ x, y, z, color, time, endTime, distance, endDistance }) => ({ x, y, z, color, time, endTime, distance, endDistance }))),
-      b.projected.map((run) => run.map(({ x, y, z, color, time, endTime, distance, endDistance }) => ({ x, y, z, color, time, endTime, distance, endDistance }))),
-    ];
+    this.schematicLaneRuns = [[], []];
     this.focusLaneAvailable = this.centerLineRuns.length > 0 && a.laneCount + b.laneCount > 0;
     this.schematicLinesActive &&= this.focusLaneAvailable;
     this.canvas.dataset.focusLaneAvailable = String(this.focusLaneAvailable);
     this.wake();
   }
   private initGeneration = 0;
+  private rendererInit: Promise<unknown> | null = null;
+  private rendererReset: Promise<void> | null = null;
+  private disposal: Promise<void> | null = null;
   private async initialize() {
     const generation = ++this.initGeneration;
     try {
-      await this.renderer.init();
+      await (this.rendererInit = this.renderer.init());
       if (this.disposed || generation !== this.initGeneration) return;
       await this.resources.loadCarModelConfigs();
       if (this.disposed || generation !== this.initGeneration) return;
@@ -617,7 +928,10 @@ export class SpectateSceneRuntime {
       const results = await Promise.allSettled(loads);
       if (this.disposed || generation !== this.initGeneration) return;
       const failures = results.map((result, index) => {
-        if (result.status === "rejected") this.groups[index]!.visible = false;
+        if (result.status === "rejected") {
+          console.error("Spectate car model initialization failed", result.reason);
+          this.groups[index]!.visible = false;
+        }
         return result.status === "rejected";
       });
       const initial = this.controller.getSnapshot();
@@ -637,15 +951,15 @@ export class SpectateSceneRuntime {
       this.fit();
       this.startNextFrameRequest();
       this.wake();
-    } catch {
+    } catch (error) {
+      if (this.disposed || generation !== this.initGeneration) return;
+      console.error("Spectate renderer initialization failed", error);
       this.rejectPendingFrames(new Error("Scene initialization failed"));
-      if (!this.disposed) {
-        this.initialized = false;
-        this.error("scene.renderer-init");
-      }
+      this.initialized = false;
+      this.error("scene.renderer-init");
     }
   }
-  private async loadCar(i: 0 | 1) {
+  private async loadCar(i: 0 | 1): Promise<void> {
     const slot = this.slots[i],
       gen = ++slot.generation;
     if (slot.body) {
@@ -664,23 +978,74 @@ export class SpectateSceneRuntime {
     slot.config = null;
     if (this.trails[i]) disposeTireTrailResource(this.trails[i]);
     this.trails[i] = null;
+    const fullTrail = this.fullTrails[i];
+    if (fullTrail) disposeTireTrailResource(fullTrail.trail);
+    this.fullTrails[i] = null;
     const lap = i ? this.pair.b && this.pair.comparison.lapB : this.pair.comparison.lapA;
     if (!lap) return;
     const selection = this.resources.resolveCarModelSelection(this.pair.gameId, lap.carId);
     if (!selection.model.hasModel) throw new Error("scene.model-unavailable");
-    this.genericModels[i] = selection.label === "generic";
-    const body = await createCarBody(selection.model, this.carModelMode === "hidden" ? "solid" : this.carModelMode, selection.model.glbOffsetX ?? 0, true);
+    let model = selection.model;
+    let generic = selection.label === "generic";
+    const mode = this.carModelMode === "hidden" ? "solid" : this.carModelMode;
+    let body: CarBodyInstance | undefined;
+    if (this.pair.gameId === "ac-evo" && lap.carId) {
+      const installed = { ...model, modelPath: `${sceneApis["ac-evo"]}/car.glb?carId=${encodeURIComponent(lap.carId)}` };
+      try {
+        body = await createCarBody(installed, mode, 0, true, { prealignedBody: true });
+        const dimensions: Partial<Pick<typeof model, "halfWheelbase" | "halfFrontTrack" | "halfRearTrack" | "bodyLength" |
+          "wheelCenters" | "frontTireRadius" | "rearTireRadius" | "frontTireWidth" | "rearTireWidth">> | undefined =
+          body.root.children[0]?.userData.evoChassis;
+        const { halfWheelbase, halfFrontTrack, halfRearTrack, bodyLength } = dimensions ?? {};
+        const positive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+        if (!positive(halfWheelbase) || !positive(halfFrontTrack) || !positive(halfRearTrack) || !positive(bodyLength)) {
+          throw new Error("Invalid installed EVO chassis dimensions");
+        }
+        const centers = dimensions?.wheelCenters;
+        model = {
+          ...installed, halfWheelbase, halfFrontTrack, halfRearTrack, bodyLength,
+          wheelCenters: Array.isArray(centers) && centers.length === 4 && centers.every(point =>
+            Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)) ? centers : undefined,
+          frontTireRadius: positive(dimensions?.frontTireRadius) ? dimensions.frontTireRadius : installed.frontTireRadius,
+          rearTireRadius: positive(dimensions?.rearTireRadius) ? dimensions.rearTireRadius : installed.rearTireRadius,
+          frontTireWidth: positive(dimensions?.frontTireWidth) ? dimensions.frontTireWidth : installed.frontTireWidth,
+          rearTireWidth: positive(dimensions?.rearTireWidth) ? dimensions.rearTireWidth : installed.rearTireWidth,
+        };
+        generic = false;
+      } catch {
+        body?.dispose();
+        body = undefined;
+      }
+      if (this.disposed || gen !== slot.generation) {
+        body?.dispose();
+        return;
+      }
+    } else if (this.pair.gameId === "f1-2025" && !this.installedF1CarUnavailable) {
+      const installed = { ...model, ...f1InstalledCarAxles, modelPath: f1InstalledCarPath };
+      try {
+        body = await createCarBody(installed, mode, 0, true, { prealignedBody: true });
+        model = installed;
+        // The 2025 McLaren has team ordinal 8; other recordings use a representative body.
+        generic = lap.carId !== "8";
+      } catch {
+        this.installedF1CarUnavailable = true;
+      }
+      if (this.disposed || gen !== slot.generation) {
+        body?.dispose();
+        return;
+      }
+    }
+    body ??= await createCarBody(model, mode, model.glbOffsetX ?? 0, true);
     if (this.disposed || gen !== slot.generation) {
       body.dispose();
       return;
     }
-    if (this.pair.b) body.root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        const mat = m as THREE.Material & { color?: THREE.Color };
-        if (mat.color) mat.color.set(color(i ? "--comparison-lap-b" : "--comparison-lap-a"));
-      }
-    });
+    if (this.carModelMode !== "hidden" && mode !== this.carModelMode) {
+      body.dispose();
+      return this.loadCar(i);
+    }
+    body.refreshTheme();
+    this.genericModels[i] = generic;
     slot.body = body;
     this.modelBoundsScratch.setFromObject(body.root).getSize(this.sizeScratch);
     const modelLength = Math.max(this.sizeScratch.x, this.sizeScratch.z);
@@ -688,7 +1053,7 @@ export class SpectateSceneRuntime {
     const adapter = getGame(this.pair.gameId);
     const temperature = resolveAnalysisTelemetry(adapter).tireTemperature;
     slot.config = {
-      carModel: selection.model,
+      carModel: model,
       gameId: this.pair.gameId,
       temperatureSemanticId: temperature.source !== "unavailable" && temperature.binding?.kind === "value"
         ? temperature.binding.semanticId : "tire.temperature.surface.representative",
@@ -696,14 +1061,14 @@ export class SpectateSceneRuntime {
     };
     // World position and heading already account for F1's reflected X axis.
     // Mirroring the car here would place its left wheels on the driver's right.
-    slot.wheels = createAnalysisWheels(this.groups[i], selection.model);
+    slot.wheels = createAnalysisWheels(this.groups[i], model);
     slot.springs = Array.from({ length: 4 }, () => createSuspensionSpringResource(this.scene));
     for (const spring of slot.springs) spring.spring.group.visible = spring.rod.group.visible = false;
     slot.drivetrain = createDrivetrainResource();
-    slot.drivetrain.update(selection.model);
+    slot.drivetrain.update(model);
     this.groups[i].add(slot.drivetrain.root);
     this.canvas.dataset[i === 0 ? "aWheelCount" : "bWheelCount"] = String(slot.wheels.length);
-    this.canvas.dataset[i === 0 ? "aModelPath" : "bModelPath"] = selection.model.modelPath;
+    this.canvas.dataset[i === 0 ? "aModelPath" : "bModelPath"] = model.modelPath;
     this.groups[i].add(body.root);
   }
   private updateWheelAnimations(snapshot: SpectateSnapshot, now: number, nativeViewVisible: boolean) {
@@ -742,11 +1107,14 @@ export class SpectateSceneRuntime {
         spring.spring.group.visible = spring.rod.group.visible = suspension !== null && this.groups[side].visible;
         if (!suspension) continue;
         const rear = index >= 2;
-        const x = rear ? -model.halfWheelbase : model.halfWheelbase;
-        const z = (index % 2 === 0 ? -1 : 1) * ((rear ? model.halfRearTrack : model.halfFrontTrack) - 0.35);
+        const center = model.wheelCenters?.[index];
+        const x = center?.[0] ?? (rear ? -model.halfWheelbase : model.halfWheelbase);
+        const y = center?.[1] ?? 0;
+        const sign = index % 2 === 0 ? -1 : 1;
+        const z = (center?.[2] ?? sign * (rear ? model.halfRearTrack : model.halfFrontTrack)) - sign * 0.35;
         const travel = nativeSuspension[index]!;
-        this.springBodyScratch.set(x, 0.23 - (travel - 0.5) * stroke, z);
-        this.springWheelScratch.set(x, 0, z);
+        this.springBodyScratch.set(x, y + 0.23 - (travel - 0.5) * stroke, z);
+        this.springWheelScratch.set(x, y, z);
         this.groups[side].localToWorld(this.springBodyScratch);
         this.groups[side].localToWorld(this.springWheelScratch);
         updateSuspensionSpringResource(spring, this.camera,
@@ -826,10 +1194,34 @@ export class SpectateSceneRuntime {
     }
     if (refresh) { info.lastUpdate = now; info.labelGeneration = labelGeneration; info.playing = playing; }
   }
-  private updateTrail(side: 0 | 1, reading: SpectateReading | null) {
+  private updateFullTrail(side: 0 | 1) {
+    const lap = side ? this.pair.b : this.pair.a;
+    const config = this.slots[side].config;
+    let cached = this.fullTrails[side];
+    if (this.tireTrailMode !== "full" || !lap || !config) {
+      if (cached) cached.trail.mesh.visible = false;
+      return 0;
+    }
+    const samples = lap.motionSamples ?? lap.samples;
+    const elevations = this.motionElevations[side];
+    if (!cached || cached.samples !== samples || cached.elevations !== elevations) {
+      if (cached) disposeTireTrailResource(cached.trail);
+      const trail = createFullTireTrail(this.scene, config.carModel, samples, {
+        gameId: this.pair.gameId, origin: this.origin, flipX: this.flipSceneX, elevations,
+        maximumGap: "opponentLapId" in lap.replay ? 0.3 : lap.maximumGapSeconds ?? 0.1,
+      });
+      this.fullTrails[side] = cached = { samples, elevations, trail };
+    }
+    const { mesh } = cached.trail;
+    mesh.visible = mesh.count > 0;
+    mesh.scale.y = this.schematicLinesActive ? 0 : 1;
+    mesh.position.y = this.schematicLinesActive ? -this.origin.y : 0;
+    return mesh.count;
+  }
+  private updateTrail(side: 0 | 1, reading: SpectateReading | null, worldY = reading?.pose?.y) {
     let trail = this.trails[side];
     const config = this.slots[side].config;
-    if (!this.tireTrails || !reading?.pose || !config) {
+    if (this.tireTrailMode !== "short" || !reading?.pose || !config) {
       if (trail) trail.mesh.visible = false;
       return;
     }
@@ -876,36 +1268,59 @@ export class SpectateSceneRuntime {
     // Keep recorded history fixed in world space instead of moving it with the car.
     const head = this.trailHeads[side];
     head.values["motion.position-x"] = reading.pose.x;
+    head.values["motion.position-y"] = worldY;
     head.values["motion.position-z"] = reading.pose.z;
     head.values["motion.yaw"] = reading.pose.yaw;
+    const evo = this.pair.gameId === "ac-evo";
+    if (evo) {
+      head.values["motion.pitch"] = reading.pose.pitch;
+      head.values["motion.roll"] = reading.pose.roll;
+    }
     if (samples[end].time < reading.time) frames.push(head);
-    updateTireTrailResource(trail, frames, frames.length - 1, this.pair.gameId);
+    else if (count && worldY !== reading.pose.y) frames[count - 1]!.values = head.values;
+    updateTireTrailResource(trail, frames, frames.length - 1, this.pair.gameId, evo ? config.carModel : undefined);
     frames.length = count;
     trail.mesh.visible = trail.mesh.count > 0;
     if (trail.mesh.visible) {
-      trail.mesh.position.set((this.flipSceneX ? -reading.pose.x : reading.pose.x) - this.origin.x, reading.pose.y - this.origin.y, reading.pose.z - this.origin.z);
+      trail.mesh.position.set((this.flipSceneX ? -reading.pose.x : reading.pose.x) - this.origin.x, worldY! - this.origin.y, reading.pose.z - this.origin.z);
       // Reflect lateral history only in unmirrored scenes. F1 already reflects world X.
-      trail.mesh.rotation.y = (this.flipSceneX ? -reading.pose.yaw : reading.pose.yaw) - Math.PI / 2;
-      trail.mesh.scale.z = this.flipSceneX ? 1 : -1;
+      trail.mesh.rotation.y = evo ? 0 : (this.flipSceneX ? -reading.pose.yaw : reading.pose.yaw) - Math.PI / 2;
+      trail.mesh.scale.z = evo || this.flipSceneX ? 1 : -1;
     }
   }
   retry = () => {
-    if (this.disposed) return;
+    if (this.disposed || this.rendererReset) return;
+    this.canvas.dataset.sceneRendered = "false";
     this.error("");
     this.ready(false);
-    this.canvas.dataset.sceneRendered = "false";
+    this.initialized = false;
+    this.frameError = null;
     this.initGeneration++;
-    this.renderer.dispose();
-    this.renderer = this.createRenderer();
+    this.cancelFrame();
+    this.releaseCaptureTarget();
     this.slots.forEach((slot, index) => {
+      slot.generation++;
       if (slot.body) {
         this.groups[index].remove(slot.body.root);
         slot.body.dispose();
         slot.body = null;
       }
     });
-    void this.initialize();
+    this.rendererReset = this.resetRenderer().finally(() => { this.rendererReset = null; });
   };
+  private async resetRenderer() {
+    try {
+      await this.disposeRenderer();
+      if (this.disposed) return;
+      this.renderer = this.createRenderer();
+      this.resizePending = this.pendingWidth > 0;
+      void this.initialize();
+    } catch (error) {
+      if (this.disposed) return;
+      this.rejectPendingFrames(new Error("Scene initialization failed", { cause: error }));
+      this.error("scene.renderer-init");
+    }
+  }
   private fit() {
     const box = new THREE.Box3();
     const point = this.positionScratch;
@@ -936,13 +1351,35 @@ export class SpectateSceneRuntime {
     this.camera.lookAt(this.controls.target);
     this.controls.update();
   }
-  private pose(group: THREE.Group, pose: SpectatePose | null, side: "a" | "b") {
+  private poseElevation(reading: SpectateReading | null, side: 0 | 1): number | undefined {
+    if (!reading?.pose) return undefined;
+    const pose = reading.pose;
+    const elevations = this.motionElevations[side];
+    const lap = side === 0 ? this.pair.a : this.pair.b;
+    if (this.pair.gameId === "f1-2025" && lap && "opponentLapId" in lap.replay) return 0;
+    if (!elevations || !lap) return pose.y;
+    if (!lap.motionSamples || reading.exactFrame) {
+      const y = reading.values["motion.position-y"];
+      if (typeof y === "number" && Number.isFinite(y)) return y;
+      if (reading.exactFrame) return replayElevationAtTime(lap.samples, this.lapElevations[side], reading.time) ?? pose.y;
+    }
+    return replayElevationAtTime(lap.motionSamples ?? lap.samples, elevations, reading.time) ?? pose.y;
+  }
+  private pose(group: THREE.Group, pose: SpectatePose | null, side: "a" | "b", worldY = pose?.y) {
     // CarBody's canonical front is +X; Analyse's semantic yaw points [sin(yaw), cos(yaw)].
     if (pose) {
-      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, pose.y - this.origin.y, pose.z - this.origin.z);
-      group.rotation.set(0, (this.flipSceneX ? -pose.yaw : pose.yaw) - Math.PI / 2, 0);
+      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, worldY! - this.origin.y, pose.z - this.origin.z);
+      const yaw = (this.flipSceneX ? -pose.yaw : pose.yaw) - Math.PI / 2;
+      if (this.pair.gameId === "ac-evo") {
+        // EVO positive pitch raises the nose (+X); positive roll lowers the right side (+Z).
+        group.rotation.set(pose.roll ?? 0, yaw, pose.pitch ?? 0, "YZX");
+      } else group.rotation.set(0, yaw, 0);
     }
     this.canvas.dataset[`${side}RenderedCarWorldY`] = pose ? String(group.position.y + this.origin.y) : "";
+    if (this.pair.gameId === "ac-evo") {
+      this.canvas.dataset[`${side}RenderedCarPitch`] = pose ? String(group.rotation.z) : "";
+      this.canvas.dataset[`${side}RenderedCarRoll`] = pose ? String(group.rotation.x) : "";
+    }
   }
   requestFrame(index: number): Promise<void> {
     if (this.disposed) return Promise.reject(new Error("Scene runtime disposed"));
@@ -953,29 +1390,51 @@ export class SpectateSceneRuntime {
       this.controller.pause();
     }
     const { promise, resolve, reject } = Promise.withResolvers<void>();
-    this.pendingFrames.push({ index, targetTime: null, resolve, reject });
+    this.pendingFrames.push({ index, seeking: false, targetTime: null, resolve, reject });
     this.startNextFrameRequest();
     this.wake();
     return promise;
   }
   private startNextFrameRequest() {
     const pending = this.pendingFrames[0];
-    if (!this.initialized || !pending || pending.targetTime !== null || this.disposed) return;
-    this.controller.seekFrame("a", pending.index);
-    pending.targetTime = this.controller.getSnapshot().a?.time ?? null;
-    if (pending.targetTime === null) {
-      this.pendingFrames.shift()!.reject(new Error("Replay frame unavailable"));
+    if (!this.initialized || !pending || pending.seeking || this.disposed) return;
+    pending.seeking = true;
+    const fail = (cause?: unknown) => {
+      if (this.disposed || this.pendingFrames[0] !== pending) return;
+      this.pendingFrames.shift()!.reject(new Error("Replay frame unavailable", { cause }));
       this.startNextFrameRequest();
       this.restorePlaybackAfterFrameRequests();
-      return;
+    };
+    const finish = () => {
+      if (this.disposed || this.pendingFrames[0] !== pending) return;
+      const snapshot = this.controller.getSnapshot();
+      pending.targetTime = snapshot.a?.time ?? null;
+      pending.seekGeneration = snapshot.seekGeneration;
+      if (pending.targetTime === null) fail();
+      else this.wake();
+    };
+    try {
+      const seeking = this.controller.seekFrame("a", pending.index);
+      if (seeking) void seeking.then(finish).catch(fail);
+      else finish();
+    } catch (error) {
+      fail(error);
     }
-    this.wake();
   }
-  private settleRenderedFrame(snapshot: Pick<SpectateSnapshot, "a">) {
+  private matchesFrameRequest(snapshot: Pick<SpectateSnapshot, "a" | "seekGeneration">) {
     const pending = this.pendingFrames[0];
-    if (pending && pending.targetTime !== null && snapshot.a?.time === pending.targetTime) {
+    return !!pending && pending.targetTime !== null && snapshot.a?.time === pending.targetTime && snapshot.seekGeneration === pending.seekGeneration;
+  }
+  private settleRenderedFrame(snapshot: Pick<SpectateSnapshot, "a" | "seekGeneration">) {
+    if (this.matchesFrameRequest(snapshot)) {
       this.pendingFrames.shift()!.resolve();
       this.startNextFrameRequest();
+    } else {
+      const pending = this.pendingFrames[0];
+      if (pending?.seekGeneration !== undefined && snapshot.seekGeneration > pending.seekGeneration) {
+        this.pendingFrames.shift()!.reject(new Error("Replay frame superseded by another seek"));
+        this.startNextFrameRequest();
+      }
     }
     this.restorePlaybackAfterFrameRequests();
   }
@@ -985,17 +1444,12 @@ export class SpectateSceneRuntime {
       if (!this.disposed) this.controller.play();
     }
   }
-  async captureBitmap(): Promise<ImageBitmap> {
-    if (this.disposed || !this.initialized) throw new Error("Scene runtime unavailable");
-    const width = this.canvas.width, height = this.canvas.height;
+  private renderCaptureTarget(): THREE.RenderTarget {
+    const { width, height } = this.surface.canvas;
     if (!width || !height) throw new Error("Scene canvas has no dimensions");
     if (!this.captureTarget || this.captureTarget.width !== width || this.captureTarget.height !== height) {
-      this.captureTarget?.dispose();
+      this.releaseCaptureTarget();
       this.captureTarget = new THREE.RenderTarget(width, height, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType });
-    }
-    if (!this.captureCanvas || this.captureCanvas.width !== width || this.captureCanvas.height !== height) {
-      this.captureCanvas = new OffscreenCanvas(width, height);
-      this.captureImageData = new ImageData(width, height);
     }
     const target = this.captureTarget;
     this.renderer.setRenderTarget(target);
@@ -1004,20 +1458,50 @@ export class SpectateSceneRuntime {
     } finally {
       this.renderer.setRenderTarget(null);
     }
-    const pixels = await this.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
-    if (this.disposed) throw new Error("Scene runtime disposed");
-    const context = this.captureCanvas.getContext("2d");
-    if (!context || !this.captureImageData) throw new Error("Unable to create scene capture canvas");
-    const rowBytes = width * 4;
-    const stride = pixels.length === rowBytes * height ? rowBytes : Math.ceil(rowBytes / 256) * 256;
-    const destination = this.captureImageData.data;
+    return target;
+  }
+  async captureBitmap(): Promise<ImageBitmap> {
+    if (this.disposed || !this.initialized) throw new Error("Scene runtime unavailable");
+    const target = this.captureFramePinned ? this.captureTarget! : this.renderCaptureTarget();
+    this.captureFramePinned = false;
+    const generation = this.initGeneration;
+    const { width, height } = target;
     const topFirst = this.canvas.dataset.rendererBackend === "webgpu";
-    for (let y = 0; y < height; y++) {
-      const destY = topFirst ? y : height - 1 - y;
-      destination.set(pixels.subarray(y * stride, y * stride + rowBytes), destY * rowBytes);
+    const readback = this.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+    this.captureReads.set(readback, target);
+    try {
+      const pixels = await readback;
+      if (this.disposed) throw new Error("Scene runtime disposed");
+      if (generation !== this.initGeneration) throw new Error("Scene runtime restarted");
+      if (!this.captureCanvas || this.captureCanvas.width !== width || this.captureCanvas.height !== height) {
+        this.captureCanvas = new OffscreenCanvas(width, height);
+        this.captureImageData = new ImageData(width, height);
+      }
+      const context = this.captureCanvas.getContext("2d");
+      if (!context || !this.captureImageData) throw new Error("Unable to create scene capture canvas");
+      const rowBytes = width * 4;
+      const stride = pixels.length === rowBytes * height ? rowBytes : Math.ceil(rowBytes / 256) * 256;
+      const destination = this.captureImageData.data;
+      for (let y = 0; y < height; y++) {
+        const destY = topFirst ? y : height - 1 - y;
+        destination.set(pixels.subarray(y * stride, y * stride + rowBytes), destY * rowBytes);
+      }
+      context.putImageData(this.captureImageData, 0, 0);
+      return this.captureCanvas.transferToImageBitmap();
+    } finally {
+      this.captureReads.delete(readback);
+      if (this.captureTarget !== target) this.disposeCaptureTarget(target);
     }
-    context.putImageData(this.captureImageData, 0, 0);
-    return createImageBitmap(this.captureCanvas);
+  }
+  private releaseCaptureTarget() {
+    const target = this.captureTarget;
+    this.captureTarget = null;
+    this.captureFramePinned = false;
+    if (target) this.disposeCaptureTarget(target);
+  }
+  private disposeCaptureTarget(target: THREE.RenderTarget) {
+    for (const reading of this.captureReads.values()) if (reading === target) return;
+    target.dispose();
   }
   private rejectPendingFrames(error: Error) {
     this.frameError = error;
@@ -1028,7 +1512,7 @@ export class SpectateSceneRuntime {
     this.dirty = true;
     this.interactionPending = true;
     this.settleFrames = 12;
-    if (!this.raf && !this.disposed) this.raf = requestAnimationFrame(this.drawFrame);
+    this.scheduleFrame();
   };
   private controlsChanged = () => {
     const radius = this.camera.position.distanceTo(this.controls.target);
@@ -1040,30 +1524,45 @@ export class SpectateSceneRuntime {
     this.lastControlRadius = radius;
     this.dirty = true;
     this.interactionPending = true;
-    if (!this.drawing && this.initialized && !this.raf && !this.disposed) this.raf = requestAnimationFrame(this.drawFrame);
+    if (!this.drawing) this.scheduleFrame();
   };
+  private scheduleFrame() {
+    if (!this.raf && !this.disposed && !this.hidden && this.initialized) this.raf = requestAnimationFrame(this.drawFrame);
+  }
+  private cancelFrame() {
+    if (!this.raf) return;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
   private drawFrame = (now: number) => this.draw(now);
   private draw(now: number) {
     this.raf = 0;
-    if (this.disposed || document.hidden || !this.initialized) return;
+    if (this.disposed || this.hidden || !this.initialized) return;
     const interval = 1000 / this.fpsCap;
     const current = this.controller.getSnapshot();
     if (!current.seeking && !this.interactionPending && !this.resizePending && !this.pendingFrames.length && now - this.lastRender < interval) {
       // Keep the idle timer and snap animation alive across FPS-capped frames.
-      if (current.playing || this.settleFrames > 0 || this.dirty || this.zoomIdleUntil > 0 || this.zoomSnap) this.raf = requestAnimationFrame(this.drawFrame);
+      if (current.playing || this.settleFrames > 0 || this.dirty || this.zoomIdleUntil > 0 || this.zoomSnap) this.scheduleFrame();
       return;
     }
     this.drawing = true;
     const snapshot = this.controller.getFrameSnapshot(now);
-    this.pose(this.groups[0], snapshot.a?.pose ?? null, "a");
-    this.pose(this.groups[1], snapshot.b?.pose ?? null, "b");
+    const firstY = this.poseElevation(snapshot.a, 0), secondY = this.poseElevation(snapshot.b, 1);
     const first = snapshot.a?.pose ?? null,
       second = snapshot.b?.pose ?? null;
+    this.pose(this.groups[0], first, "a", firstY);
+    this.pose(this.groups[1], second, "b", secondY);
+    const nativeEvo = this.evoScene?.roadVisible === true;
+    const schematicAvailable = this.focusLaneAvailable && !nativeEvo;
+    if (nativeEvo) {
+      this.zoomIdleUntil = 0;
+      this.zoomSnap = null;
+    }
     let radius = Math.max(0.1, this.camera.position.distanceTo(this.controls.target));
     const modelScale = smallestAvailableModelLength(this.modelLengths, !!first, !!second) * Math.max(1, this.canvas.clientHeight) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
     if (this.zoomIdleUntil && now >= this.zoomIdleUntil) {
       this.zoomIdleUntil = 0;
-      const partial = this.focusLaneAvailable ? focusZoomBlend(modelScale / radius) : 0;
+      const partial = schematicAvailable ? focusZoomBlend(modelScale / radius) : 0;
       if (partial > 0 && partial < 1) {
         const targetPixels = this.zoomDirection > 0 || this.pairFitRadius > modelScale / (FOCUS_ZOOM_NEAR * 1.01) ? FOCUS_ZOOM_SNAP_OUT * 0.99 : FOCUS_ZOOM_NEAR * 1.01;
         this.zoomSnap = { from: radius, to: THREE.MathUtils.clamp(modelScale / targetPixels, this.controls.minDistance, this.controls.maxDistance), start: now };
@@ -1082,12 +1581,13 @@ export class SpectateSceneRuntime {
     }
     const modelPixels = modelScale / radius;
     const zoomPosition = zoomIndicatorPosition(modelPixels);
-    if (Math.abs(zoomPosition - this.lastZoomIndicatorPosition) >= 0.01 || this.lastZoomIndicatorAvailable !== this.focusLaneAvailable) {
+    if (Math.abs(zoomPosition - this.lastZoomIndicatorPosition) >= 0.01 || this.lastZoomIndicatorAvailable !== schematicAvailable) {
       this.lastZoomIndicatorPosition = zoomPosition;
-      this.lastZoomIndicatorAvailable = this.focusLaneAvailable;
-      this.zoomIndicator(zoomPosition, this.focusLaneAvailable);
+      this.lastZoomIndicatorAvailable = schematicAvailable;
+      this.zoomIndicator(zoomPosition, schematicAvailable);
     }
-    const blend = this.focusLaneAvailable ? focusZoomBlend(modelPixels) : 0;
+    const focusBlend = focusZoomBlend(modelPixels);
+    const blend = schematicAvailable ? focusBlend : 0;
     // Resizing or newly arriving geometry can enter the band without a wheel event.
     if (blend > 0 && blend < 1 && !this.zoomIdleUntil && !this.zoomSnap) {
       this.zoomDirection = this.zoomBlend === 1 ? 1 : this.zoomBlend === 0 ? -1 : blend >= 0.5 ? 1 : -1;
@@ -1099,8 +1599,8 @@ export class SpectateSceneRuntime {
     for (let side = 0; side < 2; side++) {
       const reading = side === 0 ? snapshot.a : snapshot.b;
       if (!reading?.pose) continue;
-      const pose = reading.pose, byDistance = this.laneHasProgress[side] && reading.distance !== null;
-      this.positionScratch.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, pose.y - this.origin.y, pose.z - this.origin.z);
+      const byDistance = this.laneHasProgress[side] && reading.distance !== null;
+      this.positionScratch.copy(this.groups[side].position);
       if (blend > 0 && sampleFocusLane(this.centerScratch, this.projectedLaneSources[side], byDistance ? reading.distance! : reading.time, byDistance ? "distance" : "time")) this.positionScratch.lerp(this.centerScratch, blend);
       this.targetScratch.add(this.positionScratch);
       poseCount++;
@@ -1124,7 +1624,7 @@ export class SpectateSceneRuntime {
     }
     this.pairFitRadius = 0;
     if (first && second) {
-      this.separationScratch.set(second.x - first.x, second.y - first.y, second.z - first.z).applyQuaternion(this.quaternionScratch.copy(this.camera.quaternion).invert());
+      this.separationScratch.set(second.x - first.x, this.groups[1].position.y - this.groups[0].position.y, second.z - first.z).applyQuaternion(this.quaternionScratch.copy(this.camera.quaternion).invert());
       const verticalHalfTangent = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       const horizontalHalfTangent = verticalHalfTangent * Math.max(this.camera.aspect, 0.25);
       const requiredDistance =
@@ -1145,16 +1645,14 @@ export class SpectateSceneRuntime {
       try {
         // Resizing clears the drawing buffer. Keep the last frame until this
         // FPS-capped render can replace it, including during panel transitions.
-        const nativeRatio = Math.min(window.devicePixelRatio || 1, 2);
-        if (this.renderer.getPixelRatio() !== nativeRatio) this.renderer.setPixelRatio(nativeRatio);
         if (this.resizePending) {
-          this.renderer.setSize(this.pendingWidth, this.pendingHeight, false);
+          this.renderer.setDrawingBufferSize(this.pendingWidth, this.pendingHeight, this.pixelRatio);
           this.resizePending = false;
         }
         const compactA = this.updatePositionMarker(0, first);
         const compactB = this.updatePositionMarker(1, second);
-        const showLabels = this.focusLaneAvailable ? blend >= 0.5 : compactA || compactB;
-        this.schematicLinesActive = this.focusLaneAvailable && blend > 0;
+        const showLabels = this.focusLaneAvailable ? focusBlend >= 0.5 : compactA || compactB;
+        this.schematicLinesActive = blend > 0;
         this.markers[0].visible = showLabels && !!first;
         this.markers[1].visible = showLabels && !!second;
         this.markers[0].material.opacity = 1;
@@ -1162,13 +1660,36 @@ export class SpectateSceneRuntime {
         this.canvas.dataset.focusLaneActive = String(this.schematicLinesActive);
         this.canvas.dataset.zoomBlend = String(blend);
         this.canvas.dataset.zoomSnapping = String(this.zoomSnap !== null);
-        const nativeViewVisible = !showLabels;
+        const nativeViewVisible = nativeEvo || !showLabels;
+        // Clip only the close-up overlays. Keep both cars inside the window on split comparisons.
+        const overlayBlend = this.pairFitRadius > radius ? focusZoomBlend(modelScale / this.pairFitRadius) : focusBlend;
+        this.overlayWindow.enabled = !nativeEvo && overlayBlend < 1 && !!headingPose;
+        if (this.overlayWindow.enabled && headingPose) {
+          const other = second ?? headingPose;
+          const xSign = this.flipSceneX ? -1 : 1;
+          const x1 = xSign * headingPose.x - this.origin.x, x2 = xSign * other.x - this.origin.x;
+          const z1 = headingPose.z - this.origin.z, z2 = other.z - this.origin.z;
+          const reach = 100 / (1 - overlayBlend);
+          const planes = this.overlayWindow.clippingPlanes;
+          planes[0]!.constant = reach - Math.min(x1, x2);
+          planes[1]!.constant = reach + Math.max(x1, x2);
+          planes[2]!.constant = reach - Math.min(z1, z2);
+          planes[3]!.constant = reach + Math.max(z1, z2);
+        }
         const inputWidth = focusLaneWidth(THREE.MathUtils.lerp(SCENE_PRESENTATION.inputWidth, SCHEMATIC_LINE_WIDTH, blend), modelPixels);
         this.canvas.dataset.schematicLineWidth = this.schematicLinesActive ? String(inputWidth) : "";
         this.canvas.dataset.schematicLaneOffset = this.schematicLinesActive ? String(SCHEMATIC_LANE_OFFSET * blend) : "";
         this.canvas.dataset.nativeViewVisible = String(nativeViewVisible);
         this.canvas.dataset.lineLayout = nativeViewVisible ? "recorded" : "schematic";
-        this.track.visible = nativeViewVisible;
+        this.evoScene?.stream?.update(
+          (this.controls.target.x + this.origin.x) * this.evoSceneRoot.scale.x,
+          this.controls.target.z + this.origin.z,
+          showLabels,
+          this.camera,
+        );
+        this.evoSceneRoot.visible = this.evoScene?.roadVisible === true;
+        this.canvas.dataset.evoSceneOverview = nativeEvo ? String(showLabels) : "";
+        this.selectTrackGeometry(this.evoSceneRoot.visible);
         this.groups[0].visible = !showLabels && !!first;
         this.groups[1].visible = !showLabels && !!second;
         for (let side = 0; side < this.slots.length; side++) {
@@ -1180,13 +1701,18 @@ export class SpectateSceneRuntime {
         this.updateWheelAnimations(snapshot, now, nativeViewVisible);
         this.edgePool.group.visible = blend < 1;
         this.edgePool.material.opacity = SCENE_PRESENTATION.trackOpacity * (1 - blend);
-        this.centerLinePool.group.visible = blend > 0;
-        this.centerLinePool.material.opacity = blend;
+        const nativeCenter = this.visibleTrackGeometry?.centerRuns;
+        const hasNativeCenter = !!nativeCenter?.length;
+        this.centerLinePool.group.visible = hasNativeCenter || blend > 0;
+        this.centerLinePool.material.opacity = hasNativeCenter ? (1 - blend) * 0.5 : blend;
         if (blend < 1) updateRibbonPool(this.edgePool, this.camera, this.edgeRuns, SCENE_PRESENTATION.trackWidth, Math.max(1, this.canvas.clientHeight));
-        if (blend > 0) updateRibbonPool(this.centerLinePool, this.camera, this.centerLineRuns, Math.max(1, SCHEMATIC_TRACK_WIDTH * blend), Math.max(1, this.canvas.clientHeight));
+        if (this.centerLinePool.group.visible) updateRibbonPool(this.centerLinePool, this.camera, hasNativeCenter ? nativeCenter : this.centerLineRuns, hasNativeCenter ? SCENE_PRESENTATION.trackWidth : Math.max(1, SCHEMATIC_TRACK_WIDTH * blend), Math.max(1, this.canvas.clientHeight));
         for (const [index, line] of this.estimatedLines.entries()) {
           // Estimated opponent trajectories remain useful in schematic focus mode.
           line.visible = this.racingLine && this.estimatedLineCounts[index]! > 0;
+          // The distant focus model is deliberately planar.
+          line.scale.y = nativeViewVisible ? 1 : 0;
+          line.position.y = nativeViewVisible ? 0 : -this.origin.y;
           this.canvas.dataset[`${index === 0 ? "a" : "b"}EstimatedRacingLineVisible`] = String(line.visible);
         }
         this.canvas.dataset.estimatedRacingLineVisible = String(this.estimatedLines.some((line) => line.visible));
@@ -1217,8 +1743,9 @@ export class SpectateSceneRuntime {
           for (let side = 0; side < 2; side++) {
             const sources = this.projectedLaneSources[side], outputs = this.schematicLaneRuns[side];
             for (let r = 0; r < sources.length; r++) {
+              const run = outputs[r] ??= sources[r].map(({ x, y, z, color, time, endTime, distance, endDistance }) => ({ x, y, z, color, time, endTime, distance, endDistance }));
               for (let p = 0; p < sources[r].length; p++) {
-                const source = sources[r][p], output = outputs[r][p];
+                const source = sources[r][p], output = run[p];
                 const depth = (source.x - this.camera.position.x) * viewX + (source.y - this.camera.position.y) * viewY + (source.z - this.camera.position.z) * viewZ;
                 offsetFocusLane(this.laneOffset, source, this.laneRight, this.laneUp, side === 0 ? SCHEMATIC_LANE_OFFSET : -SCHEMATIC_LANE_OFFSET, Math.max(this.camera.near, depth) * pixelScale);
                 output.x = THREE.MathUtils.lerp(source.nativeX, source.x + this.laneOffset.x, blend);
@@ -1241,8 +1768,8 @@ export class SpectateSceneRuntime {
           if (this.trails[0]) this.trails[0].mesh.visible = false;
           if (this.trails[1]) this.trails[1].mesh.visible = false;
         } else {
-          this.updateTrail(0, snapshot.a);
-          this.updateTrail(1, snapshot.b);
+          this.updateTrail(0, snapshot.a, firstY);
+          this.updateTrail(1, snapshot.b, secondY);
         }
         const renderedRuns = this.schematicLinesActive ? this.schematicLaneRuns : this.lineRuns;
         this.linePools[0].group.visible = !this.schematicLinesActive;
@@ -1258,13 +1785,32 @@ export class SpectateSceneRuntime {
           const y = point
             ? point.y + this.origin.y
             : this.estimatedLines[side]!.visible && position.count
-              ? position.getY(0) + this.origin.y
+              ? nativeViewVisible ? position.getY(0) + this.origin.y : 0
               : null;
           this.canvas.dataset[side === 0 ? "aRenderedPathWorldY" : "bRenderedPathWorldY"] = y === null ? "" : String(y);
         }
         this.canvas.dataset.aTrailCount = String(this.trails[0]?.mesh.visible ? this.trails[0].mesh.count : 0);
         this.canvas.dataset.bTrailCount = String(this.trails[1]?.mesh.visible ? this.trails[1].mesh.count : 0);
-        this.renderer.render(this.scene, this.camera);
+        this.canvas.dataset.aFullTrailCount = String(this.updateFullTrail(0));
+        this.canvas.dataset.bFullTrailCount = String(this.updateFullTrail(1));
+        try {
+          this.renderer.render(this.scene, this.camera);
+        } catch (error) {
+          if (!this.evoSceneRoot.visible) throw error;
+          this.failEvoScene("error");
+          this.drawing = false;
+          this.controllerChanged();
+          return;
+        }
+        const evoScene = this.evoScene;
+        if (evoScene?.roadVisible && this.canvas.dataset.evoSceneVisible !== "true") {
+          this.canvas.dataset.evoSceneVisible = "true";
+          this.measureVenueLoad("first-road-frame", evoScene);
+        }
+        if (evoScene?.baseReady && evoScene.state !== "ready") {
+          evoScene.state = "ready";
+          evoScene.onState("ready");
+        }
         this.canvas.dataset.aMarkerVisible = String(this.markers[0].visible);
         this.canvas.dataset.bMarkerVisible = String(this.markers[1].visible);
         this.canvas.dataset.aMarkerOpacity = String(this.markers[0].material.opacity);
@@ -1313,19 +1859,24 @@ export class SpectateSceneRuntime {
         const stateChanged = this.canvas.dataset.sideAState !== stateA || (stateB !== undefined && this.canvas.dataset.sideBState !== stateB);
         this.canvas.dataset.sideAState = stateA;
         if (stateB !== undefined) this.canvas.dataset.sideBState = stateB;
-        if (stateChanged && this.canvas.dataset.sceneRendered === "true") this.ready(true);
+        const exactFrame = this.matchesFrameRequest(snapshot);
+        if (exactFrame) {
+          // Keep the exact rendered frame available across the separate capture request.
+          this.renderCaptureTarget();
+          this.captureFramePinned = true;
+        }
+        const firstRender = this.canvas.dataset.sceneRendered !== "true";
+        if (firstRender) this.canvas.dataset.sceneRendered = "true";
+        if (firstRender || stateChanged) this.ready(true);
+        else if (exactFrame) this.flushDataset();
         this.settleRenderedFrame(snapshot);
         this.lastRender = now;
         this.interactionPending = false;
-        this.dirty = this.pendingFrames.length > 0;
-        if (this.canvas.dataset.sceneRendered !== "true") {
-          this.canvas.dataset.sceneRendered = "true";
-          this.ready(true);
-        }
+        this.dirty = this.pendingFrames[0]?.targetTime != null;
       } catch (error) {
         console.error("Spectate frame rendering failed", error);
-        this.rejectPendingFrames(new Error("Scene rendering failed", { cause: error }));
         this.initialized = false;
+        this.rejectPendingFrames(new Error("Scene rendering failed", { cause: error }));
         this.drawing = false;
         this.ready(false);
         this.error("scene.renderer-init");
@@ -1333,21 +1884,29 @@ export class SpectateSceneRuntime {
       }
     }
     this.drawing = false;
-    if (snapshot.playing || this.pendingFrames.length > 0 || this.settleFrames > 0 || this.dirty || this.zoomIdleUntil > 0 || this.zoomSnap) {
+    if (snapshot.playing || this.settleFrames > 0 || this.dirty || this.zoomIdleUntil > 0 || this.zoomSnap) {
       if (this.settleFrames > 0) this.settleFrames--;
-      this.raf = requestAnimationFrame(this.drawFrame);
+      this.scheduleFrame();
     }
   }
   private projectPose(side: "a" | "b", pose: SpectatePose | null) {
-    if (pose) this.positionScratch.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, pose.y - this.origin.y, pose.z - this.origin.z).project(this.camera);
+    if (pose) this.positionScratch.copy(this.groups[side === "a" ? 0 : 1].position).project(this.camera);
     this.canvas.dataset[side === "a" ? "aScreenX" : "bScreenX"] = pose ? String(this.positionScratch.x) : "";
     this.canvas.dataset[side === "a" ? "aScreenY" : "bScreenY"] = pose ? String(this.positionScratch.y) : "";
     this.canvas.dataset[side === "a" ? "aScreenZ" : "bScreenZ"] = pose ? String(this.positionScratch.z) : "";
   }
   private createPositionMarker(label: string, token: string) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 96;
+    const texture = new THREE.CanvasTexture(new OffscreenCanvas(96, 96));
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.paintPositionMarker(texture, label, token);
+    const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
+    marker.renderOrder = 2;
+    return marker;
+  }
+  private paintPositionMarker(texture: THREE.Texture, label: string, token: string) {
+    const canvas = texture.image as OffscreenCanvas;
     const context = canvas.getContext("2d")!;
+    context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = color(token);
     context.beginPath();
     context.arc(48, 48, 34, 0, Math.PI * 2);
@@ -1357,11 +1916,7 @@ export class SpectateSceneRuntime {
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(label, 48, 50);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
-    marker.renderOrder = 2;
-    return marker;
+    texture.needsUpdate = true;
   }
   private updatePositionMarker(side: 0 | 1, pose: SpectatePose | null): boolean {
     const marker = this.markers[side];
@@ -1377,16 +1932,16 @@ export class SpectateSceneRuntime {
     this.canvas.dataset[side === 0 ? "aModelPixels" : "bModelPixels"] = String(modelPixels);
     return !!pose && modelPixels <= 32;
   }
-  dispose() {
-    if (this.disposed) return;
+  dispose(): Promise<void> {
+    return this.disposal ??= this.disposeResources();
+  }
+  private async disposeResources() {
     this.disposed = true;
+    this.stopEvoScene();
     this.rejectPendingFrames(new Error("Scene runtime disposed"));
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
+    this.cancelFrame();
     this.initGeneration++;
     this.unsubscribe();
-    document.removeEventListener("visibilitychange", this.visibilityChanged);
-    this.observer.disconnect();
     this.controls.removeEventListener("change", this.controlsChanged);
     this.controls.dispose();
     for (let i = 0; i < this.slots.length; i++) {
@@ -1407,13 +1962,9 @@ export class SpectateSceneRuntime {
       slot.wheelInfo = null;
       slot.config = null;
     }
-    this.captureTarget?.dispose();
-    this.captureTarget = null;
-    for (const child of this.track.children)
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        (child.material as THREE.Material).dispose();
-      }
+    this.releaseCaptureTarget();
+    this.captureCanvas = null;
+    this.captureImageData = null;
     disposeRibbonPool(this.edgePool);
     disposeRibbonPool(this.centerLinePool);
     for (const pool of this.schematicLinePools) disposeRibbonPool(pool);
@@ -1426,11 +1977,23 @@ export class SpectateSceneRuntime {
     }
     for (const pool of this.linePools) disposeRibbonPool(pool);
     for (const trail of this.trails) if (trail) disposeTireTrailResource(trail);
+    for (const cached of this.fullTrails) if (cached) disposeTireTrailResource(cached.trail);
     for (const marker of this.markers) {
       marker.material.map?.dispose();
       marker.material.dispose();
     }
-    this.renderer.dispose();
-    this.canvas.remove();
+    await (this.rendererReset ?? this.disposeRenderer());
+  }
+  private async disposeRenderer() {
+    if (this.captureReads.size) await Promise.allSettled(this.captureReads.keys());
+    try {
+      await this.rendererInit;
+    } catch {
+      // Three cannot dispose an uninitialized renderer after its init promise rejects.
+      const backend = this.renderer.backend as typeof this.renderer.backend & { dispose?: () => void | Promise<void> };
+      await backend.dispose?.();
+      return;
+    }
+    await this.renderer.dispose();
   }
 }

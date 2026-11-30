@@ -71,6 +71,51 @@ async function importFixture(request: APIRequestContext, identity: string, captu
   return { lap: lap!, sessionId: sessionIds[0]! };
 }
 
+test("LMU Replay and Spectate color recorded energy on separate native scales", async ({ page, request, baseURL }) => {
+  test.setTimeout(240_000);
+  const identity = `energy-${crypto.randomUUID()}`;
+  const fixture = await importFixture(request, identity, makeLmuOpponentCapture({
+    identity, opponents: false,
+    playerEnergy: { batteryChargeFraction: 0, stateOfCharge: 50, virtualEnergy: 0.875 },
+  }));
+  try {
+    const lap = await waitForLmuLapReadyAt(request, baseURL!, fixture.lap.id);
+    const other = ((await (await request.get("/api/laps?gameId=lmu")).json()) as LapMeta[])
+      .find((candidate) => candidate.sessionId === fixture.sessionId && candidate.id !== lap.id);
+    expect(other).toBeDefined();
+    await waitForLmuLapReadyAt(request, baseURL!, other!.id);
+    await page.addInitScript(() => localStorage.setItem("spectate-track-overview", "true"));
+    const identityDialog = page.getByRole("dialog", { name: "Assign session car and track" });
+    await page.addLocatorHandler(identityDialog, () => identityDialog.getByRole("button", { name: "Cancel", exact: true }).click());
+    const query = new URLSearchParams({
+      track: lap.trackId, carA: lap.carId, carB: other!.carId, lapA: String(lap.id), lapB: String(other!.id), view: "spectate",
+    });
+    const toolbar = page.getByRole("toolbar", { name: "Focus mode", exact: true });
+    const canvas = page.locator("[data-spectate-scene] canvas").first();
+    const overview = page.getByRole("region", { name: "Circuit overview", exact: true });
+    for (const [url, sides] of [
+      [`/lmu/sessions/${lap.sessionId}/replay/${lap.id}`, ["a"]],
+      [`/lmu/compare?${query}`, ["a", "b"]],
+    ] as const) {
+      await page.goto(url);
+      for (const [label, mode, color] of [
+        ["Battery charge", "battery", "--telemetry-ers-mode-medium"],
+        ["Battery state of charge", "state-of-charge", "--telemetry-ers-mode-hotlap"],
+        ["Virtual energy", "virtual-energy", "--telemetry-ers-mode-overtake"],
+      ]) {
+        await toolbar.getByRole("button", { name: label, exact: true }).click();
+        await expect(canvas).toHaveAttribute("data-focus-mode", mode, { timeout: 60_000 });
+        for (const side of sides) {
+          await expect(overview.locator(`[data-focus-lap="${side}"][data-focus-color="${color}"]`).first()).toBeVisible();
+        }
+      }
+      await expect(toolbar.getByRole("button", { name: "ERS mode", exact: true })).toHaveCount(0);
+    }
+  } finally {
+    await removeFixture(request, fixture.sessionId);
+  }
+});
+
 async function removeFixture(request: APIRequestContext, sessionId: number): Promise<void> {
   const response = await request.post("/api/sessions/bulk-delete", { data: { ids: [sessionId] } });
   expect(response.ok(), `remove isolated LMU fixture session ${sessionId}: ${await response.text()}`).toBe(true);

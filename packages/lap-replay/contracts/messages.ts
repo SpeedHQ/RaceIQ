@@ -1,5 +1,6 @@
 export interface ReplayMessages {
   common_close: () => string;
+  common_off: () => string;
   analyse_dynamics_traction: () => string;
   dataguide_desc_balance: () => string;
   dynamics_state_neutral: () => string;
@@ -104,6 +105,12 @@ export interface ReplayMessages {
   spectate_retry: () => string;
   spectate_scene_error: (input: { detail: string }) => string;
   spectate_scene_loading: () => string;
+  spectate_track_scene: (inputs: { game: string }) => string;
+  spectate_track_scene_loading: (inputs: { game: string }) => string;
+  spectate_track_scene_zoom: (inputs: { game: string }) => string;
+  spectate_track_scene_not_found: (inputs: { game: string }) => string;
+  spectate_track_scene_unavailable: (inputs: { game: string }) => string;
+  spectate_track_scene_error: (inputs: { game: string }) => string;
   spectate_seek: () => string;
   spectate_segment_map: () => string;
   spectate_segment_number: (input: { number: number }) => string;
@@ -116,6 +123,7 @@ export interface ReplayMessages {
   spectate_throttle: () => string;
   spectate_time_delta: () => string;
   spectate_tire_trails: () => string;
+  spectate_full_tire_trails: () => string;
   spectate_window_current: () => string;
   recording_processing_queued: () => string;
   recording_processing_running: () => string;

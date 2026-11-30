@@ -534,6 +534,13 @@ describe("telemetry capability UI", () => {
     expect(markup).toBe("");
   });
 
+  test.each([[-127, -20], [0, 0], [127, 20]])("AC EVO Car layout steering input %i turns only the front tires", (Steer, degrees) => {
+    const markup = renderTireDiagram(packet("ac-evo", { Steer }));
+    const wheelAngles = Array.from(markup.matchAll(/<svg\b[^>]*aria-label="(FL|FR|RL|RR) [^"]*"[^>]*>\s*<g(?: transform="rotate\((-?[\d.]+), [^"]+\)")?>/g))
+      .map(([, wheel, angle]) => [wheel, Number(angle ?? 0)]);
+    expect(wheelAngles).toEqual([["FL", degrees], ["FR", degrees], ["RL", 0], ["RR", 0]]);
+  });
+
   test("keeps semantic tire diagram independent from raw surface fields", () => {
     const value = packet("f1-2025", {
       BrakeTempFrontLeft: 0,

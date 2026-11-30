@@ -94,7 +94,7 @@ function TractionRail({ reading, metric, side, compare }: { reading: SpectateRea
   </div>;
 }
 
-export function SpectateInputs({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const { models } = useReplayHost(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+export function SpectateInputs({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const { models, SteeringWheel } = useReplayHost(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const [modelConfigsReady, setModelConfigsReady] = useState(false);
 useEffect(() => {
   if (pair.gameId !== "ams2") return;
@@ -246,11 +246,18 @@ return (
       <div className="order-last mt-1 text-app-text-secondary sm:whitespace-nowrap">
         {m.spectate_steering()}
       </div>
-      <svg viewBox="0 0 160 60" className="mx-auto my-auto h-8 w-full max-w-24 shrink-0 sm:h-12 sm:w-32 sm:max-w-none" role="img" aria-label={pair.b ? m.spectate_steering_readout({ a: display(steerA, 2), b: display(steerB, 2), unit: steeringUnit }) : m.spectate_steering()}>
-        <path d="M12 30H148M12 26v8m34-6v4m34-11v18m34-11v4m34-6v8" stroke="var(--app-border-input)" />
-        {steerA !== null && <line x1={markerX(steerA)} x2={markerX(steerA)} y1="8" y2="29" stroke={primaryColor} strokeWidth="3" />}
-        {pair.b && steerB !== null && <line x1={markerX(steerB)} x2={markerX(steerB)} y1="31" y2="52" stroke="var(--comparison-lap-b)" strokeWidth="3" />}
-      </svg>
+      {isF1 && (steerA !== null || steerB !== null) ? (
+        <div className="mx-auto my-auto flex shrink-0 items-center justify-center gap-2">
+          {steerA !== null && <div data-replay-steering-wheel="a"><SteeringWheel steer={steerA} size={44} /></div>}
+          {pair.b && steerB !== null && <div data-replay-steering-wheel="b"><SteeringWheel steer={steerB} size={44} /></div>}
+        </div>
+      ) : (
+        <svg viewBox="0 0 160 60" className="mx-auto my-auto h-8 w-full max-w-24 shrink-0 sm:h-12 sm:w-32 sm:max-w-none" role="img" aria-label={pair.b ? m.spectate_steering_readout({ a: display(steerA, 2), b: display(steerB, 2), unit: steeringUnit }) : m.spectate_steering()}>
+          <path d="M12 30H148M12 26v8m34-6v4m34-11v18m34-11v4m34-6v8" stroke="var(--app-border-input)" />
+          {steerA !== null && <line x1={markerX(steerA)} x2={markerX(steerA)} y1="8" y2="29" stroke={primaryColor} strokeWidth="3" />}
+          {pair.b && steerB !== null && <line x1={markerX(steerB)} x2={markerX(steerB)} y1="31" y2="52" stroke="var(--comparison-lap-b)" strokeWidth="3" />}
+        </svg>
+      )}
       <div className="flex justify-center gap-3 tabular-nums">
         <span style={{ color: primaryColor }}>{pair.b ? "A " : ""}{display(steerA, 2)}</span>
         {pair.b && <span style={{ color: "var(--comparison-lap-b)" }}>B {display(steerB, 2)}</span>}
