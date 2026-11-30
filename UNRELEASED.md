@@ -13,3 +13,4 @@
 ### Internal
 
 - Allow `db:seed` to prepare and verify lap files from sparse recording fixtures before import.
+- Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
