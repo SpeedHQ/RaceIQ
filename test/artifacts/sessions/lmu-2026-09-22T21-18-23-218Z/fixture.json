@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "lmu",
+  "rawHeader": "4c4d5551444d50000100000000000000",
+  "rawFraming": "typed-dump",
+  "rawSha256": "421249c4705edc06cd64dfdb674d4b3a75cfb9ae5c0ec818f717d8b2bc09ce67",
+  "file": "lmu-2026-09-22T21-18-23-218Z.bin.gz",
+  "parts": 1,
+  "frameCount": 47400
+}
