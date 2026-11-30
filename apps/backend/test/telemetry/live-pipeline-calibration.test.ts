@@ -64,11 +64,11 @@ describe("LiveTelemetryPipeline track calibration integration", () => {
     }
   });
 
-  test("does not sample calibration for adapters without requiresTrackCalibration", async () => {
+  test.each(["acc", "f1-2025"] as const)("does not sample calibration for %s", async (gameId) => {
     const feed = spyOn(calibration, "feedCalibrationPosition").mockImplementation(() => {});
     try {
       const pipeline = pipelineWithSession();
-      for (let i = 0; i < 6; i++) await pipeline.processPacket(packet("acc", 1250));
+      for (let i = 0; i < 6; i++) await pipeline.processPacket(packet(gameId, 1250));
       expect(feed).not.toHaveBeenCalled();
     } finally {
       feed.mockRestore();

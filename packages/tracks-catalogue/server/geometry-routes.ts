@@ -44,13 +44,14 @@ export const trackCalibrationRoutes = new Hono()
 
       const body = await c.req.json<{ lapId: number }>();
       if (!body?.lapId) return c.json({ error: "lapId required" }, 400);
+      const gameId = requireGameId(c);
+      if (gameId === "f1-2025") return c.json({ error: "F1 track boundaries already use telemetry coordinates" }, 400);
 
       const lapMeta = await getLapMetaById(body.lapId);
       if (!lapMeta) return c.json({ error: "Lap not found" }, 404);
       if (lapMeta.trackId !== trackId) return c.json({ error: "Lap is not from this track" }, 400);
       const processingFailure = recordingProcessingHttpError([lapMeta.processing]);
       if (processingFailure) {
-        requireGameId(c);
         return c.json(processingFailure.body, processingFailure.status);
       }
 
@@ -60,7 +61,6 @@ export const trackCalibrationRoutes = new Hono()
       if (!lapData.telemetry || lapData.telemetry.length < 50) {
         return c.json({ error: "Lap has insufficient telemetry data" }, 400);
       }
-      const gameId = requireGameId(c);
 
       // Get the track geometry
       const outline = (await resolveTrackOutline(trackId, gameId))?.points;

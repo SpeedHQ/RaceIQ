@@ -5,6 +5,7 @@
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
 
 ### Fixes
+- F1 25 uses the game’s track boundaries without recalibrating them from live or recorded laps.
 - AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
 - Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.

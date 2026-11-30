@@ -57,16 +57,16 @@ Calibration is selected by each server game adapter:
 
 | Game | `requiresTrackCalibration` | Runtime behavior |
 | --- | --- | --- |
-| F1 25 | `true` | Fit telemetry coordinates to bundled F1 geometry once per session. |
+| F1 25 | `false` | Use game-extracted boundaries in normalized telemetry coordinates without a lap fit. |
 | Forza Motorsport | `true` | Fit telemetry coordinates to bundled Forza geometry once per session. |
 | Assetto Corsa Competizione | `false` | Extracted boundaries already use ACC world coordinates; use identity alignment. |
 | Assetto Corsa EVO | `false` | Extracted boundaries already use AC EVO world coordinates; use identity alignment. |
 
-The fitting algorithm is game-independent. F1 and Forza supply the same canonical position/progress inputs and differ only in their track data. ACC and AC EVO bypass calibration deliberately; applying another fitted transform would distort geometry that already shares the telemetry frame.
+Forza fits external geometry to game coordinates. F1, ACC, and AC EVO use game-space boundaries directly.
 
 White lines below are bundled track edges, amber is previous behavior, green is current behavior, and cyan dots are representative telemetry positions. Rendering applies no pixel correction.
 
-#### F1 25 — Mexico
+#### F1 25 — Mexico (historical fit, no longer used)
 
 ![F1 25 Mexico lap 3 calibration comparison](../../artifacts/calibration-comparison/calibration-lap-3-correspondence-fit.svg)
 
