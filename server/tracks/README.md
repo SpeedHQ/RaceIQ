@@ -66,12 +66,6 @@ Forza fits external geometry to game coordinates. F1, ACC, and AC EVO use game-s
 
 White lines below are bundled track edges, amber is previous behavior, green is current behavior, and cyan dots are representative telemetry positions. Rendering applies no pixel correction.
 
-#### F1 25 — Mexico (historical fit, no longer used)
-
-![F1 25 Mexico lap 3 calibration comparison](../../artifacts/calibration-comparison/calibration-lap-3-correspondence-fit.svg)
-
-![F1 25 Mexico lap 4 calibration comparison](../../artifacts/calibration-comparison/calibration-lap-4-correspondence-fit.svg)
-
 #### Forza Motorsport — Road America East
 
 Amber shows the previous progress-paired fit. Green shows the boundary-aware, spatial-arc fit.
