@@ -16,15 +16,15 @@ Database and lap-file maintenance commands. Run from repository root; `DATA_DIR`
 | `bun run packages/tooling-data/src/data/extract-demo-lap.ts` | Lap `1337` in selected `DATA_DIR` | Writes `client/public/demo-lap.csv` |
 | `bun run packages/tooling-data/src/data/reprocess-today-f1.ts` | Optional `SERVER` URL (default `http://localhost:3117`) | POSTs reprocess requests for today's F1 2025 sessions with raw captures |
 | `bun run apps/backend/scripts/data/split-seed-recordings.ts` | Disposable upgrade fixture preparation `DATA_DIR`, populated by the release's `db:seed` | Publishes per-lap files and verifies each seeded session and its lap bindings before the prepared data is installed in the base app |
+| `bun run fixtures:raw` | Checked-in sparse fixtures listed in `seed-db-options.ts` | Restores raw recordings for replay tests; skips fixtures already stored in raw format |
 
 `seed-db-options.ts` lists intact sparse captures in `test/artifacts/sessions/`. Each fixture has one gzip stream and metadata for restoring the original raw container. Streams that exceed the repository file limit are stored in numbered byte parts, not split into laps.
 Seed options accept both `--games=<list>` and `--games <list>`; an inline value takes precedence when both are supplied. Unknown game IDs are filtered out, and a list with no supported games is rejected. `--fixtures=<paths>` requires exactly one selected game and a nonempty value. Repeat `--exclude-fixture=<path>` to omit known seed fixtures. `--playwright` selects bounded LMU fixtures for browser seeds while normal seeds retain full multiplayer captures.
-`db:seed` detects laps and prepares verified split bundles in an isolated workspace. It imports the completed files and their lap bindings into the app database in one transaction per fixture, without a post-import split job. Historical recordings and explicit legacy-layout seeds retain their existing behavior.
+`db:seed` detects laps and prepares verified split bundles in an isolated workspace. It imports the completed files and their lap bindings in one transaction per fixture, without a post-import split job. Historical recordings still use the startup consent flow when migration is required.
 
 Recording tests reconstruct the original raw frame stream and verify its SHA-256 before caching it under `test/artifacts/.raw/`. Bun tests and Playwright prepare the standard session filenames automatically. Run `bun run fixtures:raw` before standalone recording tools. The LMU recording test materializes its larger fixture separately.
 
 To prepare a fixture from a normalized `source.bin` and its `source.json` metadata, run `bun apps/backend/scripts/data/prepare-recording-fixture.ts <source-directory> <game> <output-directory>`. The output includes numbered gzip parts only when the intact stream reaches 100,000,000 bytes.
-
 
 Playwright uses the same seven-game seed list for local servers and CI artifact production. `playwright/support/server/prepare-seeded-database.ts` validates replayable captures and saved Analyse/Compare chat histories, then checkpoints both SQLite databases. Seed artifacts contain `app.db`, `chat-memory.db`, and `sessions/`; every seeded shard restores its own copies. Runtime settings and setup-home fixtures remain owned by the server launcher.
 

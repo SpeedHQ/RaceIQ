@@ -28,6 +28,7 @@ export async function prepareSessionTestFixtures(): Promise<void> {
   for (const [game, indexes] of Object.entries(FIXTURES)) {
     if (game === "lmu") continue;
     for (const index of indexes) {
+      if (basename(index) !== "fixture.json") continue;
       const cached = await materializeRawFixture(index);
       const target = join(root, "test/artifacts/sessions", basename(cached));
       if ((await stat(target).catch(() => null))?.ino === (await stat(cached)).ino) continue;
