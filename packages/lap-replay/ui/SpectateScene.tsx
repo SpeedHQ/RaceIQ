@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Navigation, Footprints, CarFront, Route, Map, Info, X } from "lucide-react";
+import { Navigation, Footprints, CarFront, Route, Map, Info, Mountain, X } from "lucide-react";
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
 import type { TrackMapBoundaries } from "../contracts/host"
 import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./host"
 import { useTrackBoundaries } from "./host"
 import { useMessages } from "./host"
-import { SpectateSceneRuntime, type CarModelMode } from "./SpectateSceneRuntime"
+import { SpectateSceneWorker } from "./SpectateSceneWorker";
+import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
 import { useSceneMode } from "./useSceneMode";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
+import { SpectateLineScore } from "./SpectateLineScore";
+import type { RaceLineSpread } from "./spectate-line-spread";
+import { replayScenerySetting } from "./replay-scenery-source";
+import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
+const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
 
 type ToolbarTooltipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   tooltip: string;
@@ -35,6 +41,7 @@ export interface SpectateSceneProps {
   focus: SpectateFocus;
   trackBoundaries?: TrackMapBoundaries | null;
   trackProjection?: TrackProjection | null;
+  onSceneSettled?: () => void;
 }
 
 function useToolbarToggle(key: string, defaultValue: boolean) {
@@ -59,8 +66,9 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus }: SpectateSceneProps) { const { models, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
-const fetchedBoundaries = useTrackBoundaries(pair.comparison.lapA.trackId, pair.gameId).data as TrackMapBoundaries | undefined;
+export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+const trackId = pair.comparison.lapA.trackId;
+const fetchedBoundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
 const hasMeasuredGPS = useMemo(() => pair.a.samples.some((sample) => sample.scenePose?.source === "measured")
   || !!pair.b?.samples.some((sample) => sample.scenePose?.source === "measured"), [pair.a, pair.b]);
 const boundaries = useMemo(() => pair.gameId === "iracing"
@@ -69,11 +77,27 @@ const boundaries = useMemo(() => pair.gameId === "iracing"
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
 const canLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().canLock, () => controller.getSnapshot().canLock);
 const host = useRef<HTMLDivElement>(null);
-const runtime = useRef<SpectateSceneRuntime | null>(null);
+const runtime = useRef<SpectateSceneWorker | null>(null);
+const sceneSettled = useRef(onSceneSettled);
+sceneSettled.current = onSceneSettled;
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
+const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025" ? "F1 25" : null;
+const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle(replayScenerySetting, false);
+const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
+const showEvoScene = sceneGame !== null && evoSceneEnabled;
+const evoSceneMessage = !showEvoScene ? null :
+  evoSceneState === "loading" ? m.spectate_track_scene_loading({ game: sceneGame }) :
+  evoSceneState === "not-found" ? m.spectate_track_scene_not_found({ game: sceneGame }) :
+  evoSceneState === "unavailable" ? m.spectate_track_scene_unavailable({ game: sceneGame }) :
+  evoSceneState === "error" ? m.spectate_track_scene_error({ game: sceneGame }) : null;
 const [directionLock, setDirectionLock] = useToolbarToggle("spectate-direction-lock", false);
-const [tireTrails, setTireTrails] = useToolbarToggle("spectate-tire-trails", false);
+const [tireTrailMode, setTireTrailMode] = useSceneMode<TireTrailMode>("spectate-tire-trail-mode", "off", TIRE_TRAIL_MODES, () => {
+  if (localStorage.getItem("spectate-full-tire-trails") === "true") return "full";
+  if (localStorage.getItem("spectate-tire-trails") === "true") return "short";
+});
+const tireTrailLabel = tireTrailMode === "full" ? m.spectate_full_tire_trails()
+  : tireTrailMode === "short" ? m.spectate_tire_trails() : `${m.spectate_tire_trails()} · ${m.common_off()}`;
 const [tireInfo, setTireInfo] = useToolbarToggle("spectate-tire-info", false);
 const units = useUnits(pair.gameId);
 const locale = getLocale();
@@ -84,70 +108,88 @@ const [racingLine, setRacingLine] = useToolbarToggle(opponentReplay ? "spectate-
 const [positionLockPreferred, setPositionLockPreferred] = useToolbarToggle("spectate-position-lock", true);
 const [overviewVisible, setOverviewVisible] = useToolbarToggle("spectate-track-overview", true);
 const [carModelMode, setCarModelMode] = useSceneMode<CarModelMode>("spectate-car-model-mode", "solid", CAR_MODEL_MODES);
-const hasRacingLine = Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1;
+const [trackRacingLine, setTrackRacingLine] = useState<{ available: boolean; spread: RaceLineSpread | null } | null>(null);
 const [error, setError] = useState<string | null>(null);
 const [sideAState, setSideAState] = useState("loading");
 const [sideBState, setSideBState] = useState("loading");
-const key = `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}`;
+const [workerRevision, setWorkerRevision] = useState(0);
+const key = `${pair.gameId}:${pair.comparison.lapA.id}:${pair.comparison.lapB?.id ?? "single"}:${workerRevision}`;
+const retry = () => {
+  if (!runtime.current?.retry()) setWorkerRevision(revision => revision + 1);
+};
 useEffect(() => {
   setReady(false);
   setError(null);
   setSideAState("loading");
   setSideBState("loading");
+  setEvoSceneState("loading");
+  setTrackRacingLine(null);
+  if (zoomIndicator.current) zoomIndicator.current.style.display = "none";
   const node = host.current;
   if (!node) return;
   let mounted = true;
-  const current = new SpectateSceneRuntime(node,
-  pair,
-  controller,
-  (value) => {
-    if (mounted) {
-      setReady(value);
-      setSideAState(runtime.current?.canvas.dataset.sideAState ?? "loading");
-      setSideBState(runtime.current?.canvas.dataset.sideBState ?? "loading");
-    }
-  },
-  (message) => {
-    if (mounted) {
-      setError(message || null);
-      setSideAState(runtime.current?.canvas.dataset.sideAState ?? "unavailable");
-      setSideBState(runtime.current?.canvas.dataset.sideBState ?? "unavailable");
-    }
-  },
-  (position, available) => {
-    const indicator = zoomIndicator.current;
-    if (!indicator) return;
-    indicator.dataset.zoomPosition = String(position);
-    indicator.style.display = available ? "block" : "none";
-    indicator.style.setProperty("--zoom-position", `${position * 100}%`);
-  },
-  new URLSearchParams(location.search).get("forceWebGL") === "true",
-  displaySettings.renderFpsCap, models);
+  const current = new SpectateSceneWorker(node, pair, controller, spectateWorker, {
+    ready(value, canvas) {
+      if (mounted) {
+        setReady(value);
+        if (value) sceneSettled.current?.();
+        setSideAState(canvas.dataset.sideAState ?? "loading");
+        setSideBState(canvas.dataset.sideBState ?? "loading");
+      }
+    },
+    error(message, canvas) {
+      if (mounted) {
+        setError(message || null);
+        if (message) sceneSettled.current?.();
+        setSideAState(canvas.dataset.sideAState ?? "unavailable");
+        setSideBState(canvas.dataset.sideBState ?? "unavailable");
+      }
+    },
+    zoom(position, available) {
+      const indicator = zoomIndicator.current;
+      if (!indicator) return;
+      indicator.dataset.zoomPosition = String(position);
+      indicator.style.display = available ? "block" : "none";
+      indicator.style.setProperty("--zoom-position", `${position * 100}%`);
+    },
+    racingLine(available, spread) {
+      if (mounted) setTrackRacingLine({ available, spread });
+    },
+  }, new URLSearchParams(location.search).get("forceWebGL") === "true", displaySettings.renderFpsCap);
   runtime.current = current;
   return () => {
     mounted = false;
     runtime.current = null;
     current.dispose();
   };
-}, [key, controller, displaySettings.renderFpsCap]);
+}, [key, controller, displaySettings.renderFpsCap, spectateWorker]);
+useEffect(() => {
+  const current = runtime.current;
+  if (!showEvoScene || !ready || current?.canvas.dataset.sceneRendered !== "true") return;
+  return current.startEvoScene(trackId, setEvoSceneState);
+}, [showEvoScene, ready, trackId, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+useEffect(() => {
+  runtime.current?.updateTelemetry(pair);
+}, [pair]);
+useEffect(() => {
+  runtime.current?.setFocus(focus.mode);
+}, [focus.mode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setOutline(pair.gameId === "iracing" ? null : outline, boundaries ?? null);
-}, [pair.gameId, outline, boundaries, key, controller, displaySettings.renderFpsCap]);
-useEffect(() => {
-  runtime.current?.setFocus(focus);
-}, [focus, key, controller, displaySettings.renderFpsCap]);
+}, [pair.gameId, outline, boundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setDirectionLock(directionLock);
-}, [directionLock, key, controller, displaySettings.renderFpsCap]);
+}, [directionLock, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setCarModelMode(carModelMode);
-}, [carModelMode, key, controller, displaySettings.renderFpsCap]);
+}, [carModelMode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
-  runtime.current?.setTireTrails(tireTrails);
-}, [tireTrails, key, controller, displaySettings.renderFpsCap]);
+  runtime.current?.setTireTrailMode(tireTrailMode);
+}, [tireTrailMode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setTireInfo(tireInfo, {
-    fmtTemp: (value) => `${units.temp(value).toFixed(0)}${units.tempLabel}`,
+    temperatureLabel: units.tempLabel,
+    temperatureUnit: units.temperatureUnit,
     temperatureLabels: {
       inner: m.label_inner(), middle: m.label_middle(), outer: m.label_outer(),
       core: m.label_core(), carcass: m.label_carcass(), surface: m.label_surface(),
@@ -158,10 +200,10 @@ useEffect(() => {
     wearRateLabel: m.analyse_wheels_wear_s(), snapshotStaleLabel: m.carwire_snapshot_stale(),
     pressureOptimal: [pressureA, pressureB],
   });
-}, [tireInfo, units.temp, units.tempLabel, pressureA, pressureB, m, locale, key, controller, displaySettings.renderFpsCap]);
+}, [tireInfo, units.tempLabel, units.temperatureUnit, pressureA, pressureB, m, locale, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setRacingLine(racingLine);
-}, [racingLine, key, controller, displaySettings.renderFpsCap]);
+}, [racingLine, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   controller.setPositionLock(pair.b !== null && positionLockPreferred);
 }, [controller, canLock, positionLockPreferred, pair.b]);
@@ -205,8 +247,18 @@ return (
     data-scene-ready={ready ? "true" : "false"}
     data-scene-error={error ?? ""}
     data-side-a-state={sideAState}
+    data-evo-scene-state={sceneGame ? (showEvoScene ? evoSceneState : "off") : undefined}
     data-side-b-state={pair.b ? sideBState : undefined}
   >
+    {sceneGame && (
+      <div role="status" data-evo-scene-status="" className="pointer-events-none absolute bottom-3 left-16 right-3 z-40 flex sm:right-auto">
+        {evoSceneMessage && (
+          <span className="max-w-sm rounded-sm border border-app-border bg-app-surface/90 p-2 text-app-label text-app-text-secondary">
+            {evoSceneMessage}
+          </span>
+        )}
+      </div>
+    )}
     <div ref={host} className="absolute inset-0" />
     {pair.gameId === "iracing" && (
       <div
@@ -236,6 +288,7 @@ return (
         <div className="absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-app-bg bg-app-text" style={{ top: "var(--zoom-position)" }} />
       </div>
     </div>
+    {!pair.b && ready && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
     {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-[calc(var(--spectate-inputs-height,8rem)+1.5rem)] max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
       <button type="button" aria-label={`${m.common_close()} ${m.spectate_overview()}`} onClick={() => setOverviewVisible(false)}
         className="absolute right-2 top-2 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">
@@ -255,6 +308,23 @@ return (
           >
             <Map size={16} aria-hidden="true" />
           </ToolbarTooltip>
+          {sceneGame && <ToolbarTooltip
+            type="button"
+            role="switch"
+            data-replay-scenery-toggle=""
+            data-replay-native-space=""
+            aria-checked={evoSceneEnabled}
+            aria-label={m.spectate_track_scene({ game: sceneGame })}
+            tooltip={m.spectate_track_scene({ game: sceneGame })}
+            onClick={() => {
+              if (!evoSceneEnabled) setEvoSceneState("loading");
+              else cancelReplaySceneryPreload(spectateWorker.requestScenery, pair.gameId, trackId);
+              setEvoSceneEnabled(!evoSceneEnabled);
+            }}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${evoSceneEnabled ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+          >
+            <Mountain size={16} aria-hidden="true" />
+          </ToolbarTooltip>}
           <ToolbarTooltip
             type="button"
             data-spectate-car-model-toggle=""
@@ -292,14 +362,18 @@ return (
           </ToolbarTooltip>
           <ToolbarTooltip
             type="button"
-            role="switch"
-            aria-checked={tireTrails}
-            aria-label={m.spectate_tire_trails()}
-            tooltip={m.spectate_tire_trails()}
-            onClick={() => setTireTrails((shown) => !shown)}
-            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${tireTrails ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+            data-tire-trail-mode={tireTrailMode}
+            aria-label={tireTrailLabel}
+            tooltip={tireTrailLabel}
+            onClick={() => setTireTrailMode((mode) => mode === "off" ? "short" : mode === "short" ? "full" : "off")}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${tireTrailMode !== "off" ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
-            <Footprints size={16} aria-hidden="true" />
+            {tireTrailMode === "full" ? (
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 1.5v2M12 20.5v2" />
+                <path d="M10 13.5c0-1.5-1-2.6-1-4.3a3 3 0 0 1 6 0c0 1.7-.5 2.8-1 4.3zM10 16.5h4a2 2 0 0 1-4 0Z" />
+              </svg>
+            ) : <Footprints size={16} aria-hidden="true" />}
           </ToolbarTooltip>
           <ToolbarTooltip
             type="button"
@@ -310,7 +384,7 @@ return (
             onClick={() => setRacingLine((shown) => !shown)}
             className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${racingLine ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
-            <Route size={16} className={hasRacingLine ? undefined : "opacity-40"} aria-hidden="true" />
+            <Route size={16} className={trackRacingLine?.available ? undefined : "opacity-40"} aria-hidden="true" />
           </ToolbarTooltip>
           {pair.b && <ToolbarTooltip
             type="button"
@@ -336,7 +410,7 @@ return (
             detail: error === "scene.model-unavailable" ? m.spectate_model_unavailable() : error === "scene.pose-unavailable" ? m.spectate_pose_unavailable() : m.spectate_renderer_unavailable(),
           })}
         </span>
-        <button type="button" className="rounded-sm border border-app-border-input px-3 py-1 text-app-label text-app-text-secondary hover:text-app-accent" onClick={() => runtime.current?.retry()}>
+        <button type="button" className="rounded-sm border border-app-border-input px-3 py-1 text-app-label text-app-text-secondary hover:text-app-accent" onClick={retry}>
           {m.spectate_retry()}
         </button>
       </div>
@@ -350,7 +424,7 @@ return (
             </p>
           ) : null,
         )}
-        <button type="button" className="mt-1 text-app-accent" onClick={() => runtime.current?.retry()}>
+        <button type="button" className="mt-1 text-app-accent" onClick={retry}>
           {m.spectate_retry()}
         </button>
       </div>

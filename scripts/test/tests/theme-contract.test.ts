@@ -283,8 +283,6 @@ describe("frontend theme contract", () => {
     expect(canvasAdapterSource).toContain('canvas.getContext("2d")');
     expect(canvasAdapterSource).toContain('property === "font"');
     expect(canvasAdapterSource).toContain("resolveCssFont(value)");
-    expect(canvasAdapterSource).not.toMatch(/\bcanvas:\s*OffscreenCanvas\b/);
-    expect(canvasAdapterSource).not.toContain("OffscreenCanvasRenderingContext2D");
     expect(cssValuesSource).toContain("getComputedStyle(");
   });
 

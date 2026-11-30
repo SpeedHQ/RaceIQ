@@ -2,7 +2,7 @@ Option Explicit
 
 Dim WshShell, Fso, appDir, WMI, procs, env, request, attempt, ready
 Dim logDir, logPath, logWritten, result, status, marker, processCount
-Const dashboardUrl = "http://localhost:3117"
+Const dashboardUrl = "http://127.0.0.1:3117"
 
 Set WshShell = CreateObject("WScript.Shell")
 Set Fso = CreateObject("Scripting.FileSystemObject")
@@ -46,7 +46,7 @@ On Error GoTo 0
 ready = False
 For attempt = 1 To 60
     On Error Resume Next
-    request.Open "GET", "http://127.0.0.1:3117/", False
+    request.Open "GET", dashboardUrl & "/", False
     If Err.Number = 0 Then request.Send
     If Err.Number = 0 Then status = request.Status
     If Err.Number <> 0 Then

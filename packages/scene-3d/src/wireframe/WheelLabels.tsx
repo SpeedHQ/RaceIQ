@@ -7,7 +7,7 @@ import { severityRangeColor } from "../colors";
 
 const CARD_W = 320, ROW_H = 36, SCALE = 2;
 const worldPosition = new THREE.Vector3();
-function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+function drawHeart(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, x: number, y: number, size: number): void {
   ctx.beginPath();
   ctx.moveTo(x, y + size * 0.8);
   ctx.bezierCurveTo(x, y + size * 0.3, x - size, y + size * 0.3, x - size, y - size * 0.2);
@@ -25,8 +25,8 @@ export type WheelLabelConfig = {
   side: "left" | "right"; isRear: boolean;
 };
 export type WheelLabelResource = {
-  sprite: THREE.Sprite; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D;
-  texture: THREE.CanvasTexture; material: THREE.SpriteMaterial; policy: WheelLabelRefreshPolicy<string>;
+  sprite: THREE.Sprite; canvas: HTMLCanvasElement | OffscreenCanvas; ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  texture: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>; material: THREE.SpriteMaterial; policy: WheelLabelRefreshPolicy<string>;
   contentKey: string; baseScale: number; cardHeight: number;
 };
 type LabelCell = { label: string; text: string; color: string };
@@ -60,7 +60,8 @@ export function wheelLabelRows(config: WheelLabelConfig): LabelRow[] {
   return rows;
 }
 export function createWheelLabelResource(scene: THREE.Scene, config: WheelLabelConfig): WheelLabelResource {
-  const canvas = document.createElement("canvas"); canvas.width = CARD_W * SCALE; canvas.height = 256 * SCALE;
+  const canvas = typeof document === "undefined" ? new OffscreenCanvas(CARD_W * SCALE, 256 * SCALE) : document.createElement("canvas");
+  canvas.width = CARD_W * SCALE; canvas.height = 256 * SCALE;
   const ctx = getSemanticCanvasContext(canvas);
   if (!ctx) throw new Error("Unable to create 3D wheel label canvas");
   const texture = new THREE.CanvasTexture(canvas);

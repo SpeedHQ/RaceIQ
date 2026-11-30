@@ -34,6 +34,9 @@ export interface SpectatePose {
   y: number;
   z: number;
   yaw: number;
+  /** Recorded attitude in radians, if available. */
+  pitch?: number;
+  roll?: number;
 }
 export interface SpectateReading {
   time: number;
@@ -42,6 +45,8 @@ export interface SpectateReading {
   values: Readonly<Record<string, unknown>>;
   /** Source packet selected by playback or an exact frame seek. */
   frame?: SemanticReplayFrame;
+  /** Reading overrides the ordinary samples with an explicitly selected source packet. */
+  exactFrame?: boolean;
 }
 export interface SpectateSnapshot {
   time: number;
@@ -57,10 +62,34 @@ export interface SpectateSnapshot {
   a: SpectateReading | null;
   b: SpectateReading | null;
 }
+
+export interface SpectateSeekTransition {
+  from: number;
+  to: number;
+  start: number;
+}
+
+export interface SpectateFrameSelection {
+  side: "a" | "b";
+  time: number;
+  index: number;
+  values: Readonly<Record<string, unknown>>;
+}
+
+/** Published state plus the clock inputs needed to sample an independent paint. */
+export interface SpectatePlaybackUpdate {
+  snapshot: SpectateSnapshot;
+  /** Anchor and transition timestamps are in the page's performance time origin. */
+  frameAnchor: number | null;
+  transition: SpectateSeekTransition | null;
+  selectedFrame: SpectateFrameSelection | null;
+}
+
 /** One animation driver; subscribers must not create replay clocks. */
 export interface SpectateController {
   getSnapshot(): SpectateSnapshot;
   getFrameSnapshot(now: number): SpectateSnapshot;
+  getPlaybackUpdate(): SpectatePlaybackUpdate;
   subscribe(listener: () => void): () => void;
   play(): void;
   pause(): void;

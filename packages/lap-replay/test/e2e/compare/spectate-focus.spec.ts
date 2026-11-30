@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
 import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { gunzipSync, gzipSync } from "node:zlib";
+import { GRAPHICS_EVO } from "../../../../capture-formats/src/ac-evo/structs";
+import { ACEVO_PACKED_MAGIC, unpackTriplet } from "../../../../capture-formats/src/kunos/pack-triplet";
+import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "../../../../capture-formats/src/session/framing";
+import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
+import { cleanDisposable, importDisposableLap, lapsFor, type DisposableImport } from "../../../../../playwright/tests/support/session-fixtures";
 
 for (const gameId of ["fm-2023", "f1-2025"] as const) {
   const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === gameId);
@@ -66,6 +72,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     const overview = page.getByRole("region", { name: "Circuit overview", exact: true });
     const toolbar = page.getByRole("toolbar", { name: "Focus mode", exact: true });
     await expect(toolbar).toHaveAttribute("aria-orientation", "vertical");
+    await expect(toolbar.getByRole("button", { name: "ERS mode", exact: true })).toHaveCount(gameId === "f1-2025" ? 1 : 0);
     const sceneBounds = await canvas.boundingBox();
     const toolbarBounds = await toolbar.boundingBox();
     expect(toolbarBounds!.height).toBeGreaterThan(toolbarBounds!.width);
@@ -86,7 +93,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     const scenarios = [
       { label: "Speed", mode: "speed", token: "--telemetry-ers-mode-hotlap" },
       { label: "Balance", mode: "balance", token: gameId === "fm-2023" ? "--balance-neutral" : null },
-      { label: "ERS mode", mode: "ers", token: null },
+      ...(gameId === "f1-2025" ? [{ label: "ERS mode", mode: "ers", token: null }] : []),
       { label: "Inputs", mode: "inputs", token: "--ch-throttle" },
     ];
     for (const scenario of scenarios) {
@@ -100,7 +107,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
       for (const side of ["a", "b"]) {
         if (scenario.token) await expect(overview.locator(`[data-focus-lap='${side}'][data-focus-color='${scenario.token}']`).first()).toBeVisible();
         if (scenario.mode === "ers") {
-          const mode = gameId === "f1-2025" ? await page.locator("[data-battery-mode-a]").getAttribute(`data-battery-mode-${side}`) : null;
+          const mode = await page.locator("[data-battery-mode-a]").getAttribute(`data-battery-mode-${side}`);
           const names = ["none", "medium", "hotlap", "overtake"];
           const expected = mode !== null && /^[0-3]$/.test(mode) ? `--telemetry-ers-mode-${names[Number(mode)]}` : "--app-text-muted";
           await expect(overview.locator(`[data-focus-lap='${side}'][data-focus-color='${expected}']`).first(), `${side} line agrees with recorded deployment mode in replay instruments`).toBeVisible();
@@ -194,7 +201,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     await expect(carPanel).toHaveAttribute("aria-pressed", "false");
     await toolbar.getByRole("button", { name: "Speed", exact: true }).click();
     await expect(toolbar.getByRole("button", { name: "Speed", exact: true })).toHaveAttribute("aria-pressed", "true");
-    for (const name of ["Inputs", "Balance", "Speed", "ERS mode"]) {
+    for (const { label: name } of scenarios) {
       await toolbar.getByRole("button", { name, exact: true }).focus();
       await page.keyboard.press("Enter");
       await expect(toolbar.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -256,6 +263,7 @@ for (const gameId of ["f1-2025", "fm-2023"] as const) {
       };
       await checkHotlapPlayback("spectate");
       await page.goto(`/${game.prefix}/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`);
+      await expect(page.getByRole("toolbar", { name: "Focus mode" }).getByRole("button", { name: "ERS mode", exact: true })).toBeVisible();
       await page.locator('[data-panel-toggle="replay-telemetry-panel"]').click();
       await page.getByRole("tab", { name: "Fuel", exact: true }).click();
       await checkHotlapPlayback("replay");
@@ -266,3 +274,61 @@ for (const gameId of ["f1-2025", "fm-2023"] as const) {
     }
   });
 }
+
+test("AC EVO Replay and Spectate use KERS charge from the native capture, including zero", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    localStorage.setItem("spectate-track-overview", "true");
+    if (localStorage.getItem("spectate-focus-mode") === null) localStorage.setItem("spectate-focus-mode", "battery");
+  });
+  const base = await getSeededLapMeta(request, "ac-evo");
+  const toolbar = page.getByRole("toolbar", { name: "Focus mode", exact: true });
+  const battery = toolbar.getByRole("button", { name: "Battery charge", exact: true });
+  await page.goto(`/ac-evo/sessions/${base.sessionId}/replay/${base.id}`);
+  await expect(toolbar.getByRole("button", { name: "Inputs", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(battery).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("spectate-focus-mode"))).toBe("battery");
+
+  let imported: DisposableImport | undefined;
+  try {
+    imported = await importDisposableLap(request, "ac-evo", "kers-charge", base.id, (source) => {
+      const raw = gunzipSync(source);
+      const parts = [encodeMetaFrame(), encodeSparseCaptureFormatFrame()];
+      let frameIndex = 0;
+      for (const record of iterateSessionCaptureRecords(raw, undefined, { strict: true })) {
+        if (record.kind !== "frame") {
+          parts.push(raw.subarray(record.offset, record.endOffset));
+          frameIndex = 0;
+          continue;
+        }
+        // Keep the native lap and framing without uploading every physics tick.
+        if (frameIndex++ % 5 !== 0) continue;
+        const frame = Buffer.from(record.frame);
+        expect(frame.readUInt32LE(0)).toBe(ACEVO_PACKED_MAGIC);
+        const { graphics } = unpackTriplet(frame)!;
+        graphics.writeUInt8(1, GRAPHICS_EVO.has_kers.offset);
+        graphics.writeFloatLE(0, GRAPHICS_EVO.kers_charge_perc.offset);
+        parts.push(encodeFrameLength(frame.length, record.frameTimeMs), frame);
+      }
+      return gzipSync(Buffer.concat(parts));
+    });
+    const hybrid = (await lapsFor(request, "ac-evo")).find((lap) => imported!.lapIds.includes(lap.id) && lap.lapNumber === base.lapNumber);
+    expect(hybrid).toBeDefined();
+    const scene = page.locator("[data-spectate-scene]");
+    const overview = page.getByRole("region", { name: "Circuit overview", exact: true });
+    await page.goto(`/ac-evo/sessions/${hybrid!.sessionId}/replay/${hybrid!.id}`);
+    await expect(battery).toHaveAttribute("aria-pressed", "true");
+    await expect(scene.locator("canvas").first()).toHaveAttribute("data-focus-mode", "battery", { timeout: 60_000 });
+    await expect(overview.locator('[data-focus-lap="a"][data-focus-color="--telemetry-ers-mode-medium"]').first()).toBeVisible();
+
+    const query = new URLSearchParams({ track: base.trackId, carA: base.carId, carB: hybrid!.carId, lapA: String(base.id), lapB: String(hybrid!.id), view: "spectate" });
+    await page.goto(`/ac-evo/compare?${query}`);
+    await expect(battery).toHaveAttribute("aria-pressed", "true");
+    await expect(scene.locator("canvas").first()).toHaveAttribute("data-focus-mode", "battery", { timeout: 60_000 });
+    await expect(overview.locator('[data-focus-lap="a"][data-focus-color="--app-text-muted"]').first()).toBeVisible();
+    await expect(overview.locator('[data-focus-lap="b"][data-focus-color="--telemetry-ers-mode-medium"]').first()).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "ERS mode", exact: true })).toHaveCount(0);
+  } finally {
+    await cleanDisposable(request, imported, "ac-evo");
+  }
+});

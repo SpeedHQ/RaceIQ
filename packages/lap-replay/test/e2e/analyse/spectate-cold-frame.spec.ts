@@ -3,9 +3,7 @@ import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded
 import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../../contracts";
 type Envelope = { values: { semanticId: string; value: unknown }[] };
 declare global {
-  interface Window {
-    __wearProbe: { draws: { id: number; rate: number }[]; latest: Record<number, number> };
-  }
+  var __wearProbe: { draws: { id: number; rate: number }[]; latest: Record<number, number> };
 }
 function lastRetainedPositionFrame(envelopes: Envelope[]) {
   const lastByClock = new Map<number, number>();
@@ -90,20 +88,19 @@ test("recording frame request rejects when scene unmounts before initialization"
 });
 
 test("tire labels retain playback wear history, cap refreshes and reset on a small seek", async ({ page, request }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("spectate-tire-info", "true");
-    window.__wearProbe = { draws: [], latest: {} };
-    const state = window.__wearProbe;
-    const ids = new WeakMap<HTMLCanvasElement, number>();
+  await page.addInitScript(() => localStorage.setItem("spectate-tire-info", "true"));
+  const installWearProbe = () => {
+    const state = globalThis.__wearProbe = { draws: [], latest: {} } as typeof globalThis.__wearProbe;
+    const ids = new WeakMap<OffscreenCanvas, number>();
     let nextId = 0;
-    const fillText = CanvasRenderingContext2D.prototype.fillText;
-    const clearRect = CanvasRenderingContext2D.prototype.clearRect;
-    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+    const fillText = OffscreenCanvasRenderingContext2D.prototype.fillText;
+    const clearRect = OffscreenCanvasRenderingContext2D.prototype.clearRect;
+    OffscreenCanvasRenderingContext2D.prototype.clearRect = function (...args) {
       const id = ids.get(this.canvas);
       if (id !== undefined) delete state.latest[id];
       return clearRect.apply(this, args);
     };
-    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+    OffscreenCanvasRenderingContext2D.prototype.fillText = function (...args) {
       if (/^-\d+\.\d{2}%\/s$/.test(args[0])) {
         let id = ids.get(this.canvas);
         if (id === undefined) { id = nextId++; ids.set(this.canvas, id); }
@@ -113,7 +110,7 @@ test("tire labels retain playback wear history, cap refreshes and reset on a sma
       }
       return fillText.apply(this, args);
     };
-  });
+  };
   const lap = await getSeededLapMeta(request, "fm-2023");
   await page.route(`**/api/laps/${lap.id}/semantic-telemetry`, async route => {
     expect(route.request().headers().accept).toContain(SEMANTIC_REPLAY_MEDIA_TYPE);
@@ -129,6 +126,13 @@ test("tire labels retain playback wear history, cap refreshes and reset on a sma
   await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
   const scene = page.locator("[data-replay-scene]");
   await expect(scene).toHaveAttribute("data-scene-ready", "true");
+  const workers = page.workers();
+  const names = await Promise.all(workers.map(worker => worker.evaluate(() => self.name)));
+  const renderer = workers[names.indexOf("raceiq-replay-renderer")];
+  expect(renderer, "wheel labels paint on the dedicated replay renderer").toBeDefined();
+  await renderer!.evaluate(installWearProbe);
+  const migrationClose = page.getByRole("dialog", { name: "Historical lap classification" }).getByRole("button", { name: "Close" });
+  if (await migrationClose.isVisible()) await migrationClose.click();
   const canvas = scene.locator("canvas[data-renderer-backend]");
   for (let step = 0; step < 32 && await canvas.getAttribute("data-native-view-visible") !== "true"; step++) {
     const box = (await canvas.boundingBox())!;
@@ -140,15 +144,15 @@ test("tire labels retain playback wear history, cap refreshes and reset on a sma
   await expect(canvas).toHaveAttribute("data-a-tire-info-visible-count", "4");
   const clock = page.locator("[data-spectate-playback]");
   await page.getByRole("button", { name: "Play replay", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => Math.max(0, ...Object.values(window.__wearProbe.latest)))).toBeGreaterThan(0.4);
+  await expect.poll(() => renderer!.evaluate(() => Math.max(0, ...Object.values(globalThis.__wearProbe.latest)))).toBeGreaterThan(0.4);
   const start = Number(await clock.getAttribute("data-time"));
-  const wallStart = await page.evaluate(() => {
-    window.__wearProbe.draws = [];
+  const wallStart = await renderer!.evaluate(() => {
+    globalThis.__wearProbe.draws = [];
     return performance.now();
   });
   await expect.poll(async () => Number(await clock.getAttribute("data-time"))).toBeGreaterThan(start + 1);
-  const paints = await page.evaluate((from) => {
-    const draws = window.__wearProbe.draws;
+  const paints = await renderer!.evaluate((from) => {
+    const draws = globalThis.__wearProbe.draws;
     return { count: draws.filter(draw => draw.id === 0).length, elapsed: performance.now() - from, maximum: Math.max(...draws.map(draw => draw.rate)) };
   }, wallStart);
   expect(paints.maximum).toBeLessThanOrEqual(0.51);
@@ -160,5 +164,5 @@ test("tire labels retain playback wear history, cap refreshes and reset on a sma
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   }, target);
-  await expect.poll(() => page.evaluate(() => Object.keys(window.__wearProbe.latest))).toEqual([]);
+  await expect.poll(() => renderer!.evaluate(() => Object.keys(globalThis.__wearProbe.latest))).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SpectateSceneRuntime, consumedWearRate, estimatedRaceLineSegments, translateEstimatedRaceLineToScene, wheelHistoryDiscontinuity, wheelLabelsNeedRefresh } from "../../ui/SpectateSceneRuntime";
-import type { SpectateSample, SpectateSnapshot } from "../../contracts/spectate";
+import type { SpectatePose, SpectateSample, SpectateSnapshot } from "../../contracts/spectate";
 import { Group, PerspectiveCamera, Scene, Vector3 } from "three";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { SpectateReading } from "../../contracts/spectate";
@@ -125,15 +125,15 @@ test("estimated race-line connectors bridge true gaps up to one second and rejec
 });
 
 test("estimated race-line coordinates remain unchanged while translated relative to scene origin", () => {
-  const sample = (time: number, x: number, z: number): SpectateSample => ({
-    time, run: 0, distance: null, values: { "motion.position-x": x, "motion.position-z": z },
+  const sample = (time: number, x: number, y: number, z: number): SpectateSample => ({
+    time, run: 0, distance: null, values: { "motion.position-x": x, "motion.position-y": y, "motion.position-z": z },
   } as SpectateSample);
-  const source = [sample(0, 120, -30), sample(1, 125, -24)];
+  const source = [sample(0, 120, 40, -30), sample(1, 125, 58, -24)];
   const estimated = estimatedRaceLineSegments(source);
   const origin = { x: 100, y: 7, z: -40 };
-  translateEstimatedRaceLineToScene(estimated, origin, -origin.y);
-  expect(estimated).toEqual([20, -7, 10, 25, -7, 16]);
-  expect(source.map(({ values }) => [values["motion.position-x"], values["motion.position-z"]])).toEqual([[120, -30], [125, -24]]);
+  translateEstimatedRaceLineToScene(estimated, origin, true);
+  expect(estimated).toEqual([-220, 33, 10, -225, 51, 16]);
+  expect(source.map(({ values }) => [values["motion.position-x"], values["motion.position-y"], values["motion.position-z"]])).toEqual([[120, 40, -30], [125, 58, -24]]);
 });
 test("wheel history ignores publications but resets for true seek discontinuities", () => {
   expect(wheelHistoryDiscontinuity(2, 2.05, 4, 4)).toBe(false);
@@ -270,6 +270,35 @@ test("capped runtime frame skips interpolation before render deadline but intera
     Object.defineProperty(globalThis, "document", { configurable: true, value: originalDocument });
     globalThis.requestAnimationFrame = originalRequestAnimationFrame;
   }
+});
+
+test("AC EVO replay applies nose-up pitch and right-down roll to the whole car without changing heading or wheel sides", () => {
+  const group = new Group(), body = new Group(), left = new Group(), right = new Group();
+  left.position.set(1, 0, -1);
+  right.position.set(1, 0, 1);
+  group.add(body, left, right);
+  body.rotation.set(0.02, 0, -0.03);
+  const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
+    pair: { gameId: "ac-evo" },
+    canvas: { dataset: {} },
+    origin: new Vector3(),
+  }) as { pose(group: Group, pose: SpectatePose | null, side: "a" | "b"): void };
+  const yaw = 0.7, pitch = 0.12, roll = 0.09;
+  runtime.pose(group, { x: 0, y: 0, z: 0, yaw, pitch, roll }, "a");
+  const forward = group.localToWorld(new Vector3(1, 0, 0));
+  expect(forward.y).toBeCloseTo(Math.sin(pitch));
+  expect(Math.atan2(forward.x, forward.z)).toBeCloseTo(yaw);
+  expect(left.getWorldPosition(new Vector3()).y - right.getWorldPosition(new Vector3()).y)
+    .toBeCloseTo(2 * Math.sin(roll) * Math.cos(pitch));
+  expect(body.rotation.x).toBe(0.02);
+  expect(body.rotation.z).toBe(-0.03);
+
+  runtime.pose(group, { x: 0, y: 0, z: 0, yaw, roll }, "a");
+  expect(group.rotation.z).toBe(0);
+  expect(group.rotation.x).toBe(roll);
+  runtime.pose(group, { x: 0, y: 0, z: 0, yaw }, "a");
+  expect(group.rotation.x).toBe(0);
+  expect(group.rotation.z).toBe(0);
 });
 
 test("runtime initializes without pose then applies recovered pose", async () => {

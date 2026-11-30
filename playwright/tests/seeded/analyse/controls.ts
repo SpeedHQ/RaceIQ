@@ -81,7 +81,7 @@ export async function exercise3dGuide(page: Page, assertClosed = true): Promise<
     await expect(page.locator("[data-iracing-replay-data]").locator("dt", { hasText: /^Speed$/ })).toBeVisible();
     await expect(page.locator("[data-iracing-replay-data]").locator("dt", { hasText: /^RPM$/ })).toBeVisible();
   } else {
-    const tires = page.locator("[data-tire-panel-toggle]");
+    const tires = page.locator('[data-panel-toggle="replay-car-panel"]');
     await tires.click();
     const panel = page.locator("#replay-car-panel");
     await expect(panel.getByRole("img", { name: /^FL (?:surface|core|carcass):/ })).toBeVisible();
