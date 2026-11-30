@@ -1,14 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import {
-  calibrateFromPositions,
-  computeStaticAlignment,
-  fitLapToTrack,
-  feedCalibrationPosition,
-  getCalibrationComparison,
-  getCalibrationStatus,
-  resetLiveCalibration,
-  transformToSourceSpace,
-} from "@raceiq/backend-core/tracks/calibration";
+import { fitLapToTrack } from "@raceiq/backend-core/tracks/calibration";
+import { forzaServerAdapter } from "@raceiq/game-fm-2023";
+
+const { calibrateFromPositions, computeStaticAlignment, feedCalibrationPosition, getCalibrationComparison,
+  getCalibrationStatus, resetLiveCalibration, transformToSourceSpace } = forzaServerAdapter.runtime.trackCalibration!;
 
 type Point = { x: number; z: number };
 

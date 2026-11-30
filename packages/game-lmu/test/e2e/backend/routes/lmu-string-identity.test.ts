@@ -16,8 +16,8 @@ import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta"
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 const sessionIds: number[] = [];
 
-async function createProcessingLap(status: "queued" | "failed") {
-  const sessionId = await insertSession("10", "20", "acc");
+async function createProcessingLap(status: "queued" | "failed", gameId: "acc" | "fm-2023" = "acc") {
+  const sessionId = await insertSession("10", "20", gameId);
   sessionIds.push(sessionId);
   const sourcePath = `track-processing-${sessionId}.bin`;
   await updateSessionRawFile(sessionId, sourcePath, "test");
@@ -282,11 +282,12 @@ describe("LMU string identity routes", () => {
 describe("processing-gated track reads", () => {
   test("queued laps block calibration and every telemetry-backed track route", async () => {
     const { lapId } = await createProcessingLap("queued");
+    const forza = await createProcessingLap("queued", "fm-2023");
     const requests = [
-      await trackRoutes.request("/api/track-calibration/20/from-lap?gameId=acc", {
+      await trackRoutes.request("/api/track-calibration/20/from-lap?gameId=fm-2023", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lapId }),
+        body: JSON.stringify({ lapId: forza.lapId }),
       }),
       await trackRoutes.request(`/api/tracks/20/recompute-outline?lapId=${lapId}&gameId=acc`, { method: "POST" }),
       await trackRoutes.request("/api/tracks/20/recompute-outline?gameId=acc", { method: "POST" }),

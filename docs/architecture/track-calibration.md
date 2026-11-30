@@ -1,6 +1,6 @@
 # Track calibration
 
-RaceIQ aligns a known track outline with simulator source coordinates so live telemetry can be projected onto the outline. Implementation lives in `server/tracks/calibration.ts` and is consumed by the live telemetry pipeline.
+Forza Motorsport aligns external track outlines with simulator coordinates. Its adapter owns calibration in `packages/game-fm-2023/src/track-calibration.ts`. MoTeC import uses only the stateless fit math in `server/tracks/calibration.ts`.
 
 ## State and lifecycle
 

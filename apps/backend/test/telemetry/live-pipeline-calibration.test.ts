@@ -6,7 +6,9 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import * as calibration from "@raceiq/backend-core/tracks/calibration";
+import { forzaServerAdapter } from "@raceiq/game-fm-2023";
+
+const calibration = forzaServerAdapter.runtime.trackCalibration!;
 
 initGameAdapters();
 initServerGameAdapters();

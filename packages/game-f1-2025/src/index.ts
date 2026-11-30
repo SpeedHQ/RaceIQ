@@ -64,7 +64,6 @@ export const f1ServerAdapter = {
       useDistanceBasedWearCurves: false,
     },
     bestLapFromSession: true,
-    requiresTrackCalibration: false,
     normSuspensionTravelMm: { min: 20, max: 80 },
   },
 

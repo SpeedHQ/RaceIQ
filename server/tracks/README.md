@@ -7,7 +7,7 @@ Resolve a game and track ordinal into shared track metadata, and align bundled t
 ## Structure
 
 - `info.ts` is the track-resolution entry point. `resolveTrack` returns names, facts, game geometry, labelled segments, sectors, and lazy outline/length accessors.
-- `calibration.ts` collects driven positions, computes live or static Procrustes transforms, refines static alignment with curb anchors, and transforms bundled geometry into source coordinates.
+- Forza owns live and static calibration in `packages/game-fm-2023/src/track-calibration.ts`. `server/tracks/calibration.ts` contains stateless fit math shared with MoTeC import.
 
 ## Boundaries and invariants
 
@@ -49,13 +49,13 @@ The fit intentionally uses the whole valid racing line rather than forcing every
 
 The first accepted live transform is frozen for the rest of the telemetry session. Later laps update neither rotation nor scale nor translation. `resetLiveCalibration` clears live evidence and the accepted transform at an independent session/import boundary while preserving static alignment. Static alignment remains the fallback until a live fit exists.
 
-`calibrateFromPositions` supports explicit stored-lap calibration. It spatially downsamples positions, fills the same 100-bin budget, applies boundary-aware fitting when boundaries exist, and records the accepted transform.
+`calibrateFromPositions` supports explicit stored-lap calibration. It spatially downsamples positions, fills the same 100-bin budget, applies boundary-aware fitting when boundaries exist, and records the accepted transform. The stored-lap endpoint accepts only Forza laps from the requested track.
 
 ### Game applicability and visual comparison
 
 Calibration is selected by each server game adapter:
 
-| Game | `requiresTrackCalibration` | Runtime behavior |
+| Game | Calibration adapter | Runtime behavior |
 | --- | --- | --- |
 | F1 25 | `false` | Use game-extracted boundaries in normalized telemetry coordinates without a lap fit. |
 | Forza Motorsport | `true` | Fit telemetry coordinates to bundled Forza geometry once per session. |
