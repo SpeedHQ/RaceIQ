@@ -281,7 +281,7 @@ type ImportItemHandler<T> = (
   item: T,
   packetIndex: number,
   pipeline: LiveTelemetryPipeline,
-  capture: ImportCaptureAdapter,
+  capture: Pick<ImportCaptureAdapter, "sessionIds" | "continueSessionOnNextInsert">,
 ) => Promise<boolean>;
 
 async function importTelemetrySource<T>(
@@ -390,6 +390,10 @@ export function importSessionFrames(
   gameId: GameId,
   options: ImportSessionOptions = {},
 ): Promise<ImportSessionResult> {
+  return importTelemetrySource(frames, gameId, options, createFrameReplay(gameId));
+}
+
+export function createFrameReplay(gameId: GameId): ImportItemHandler<SessionFrame> {
   const serverGame = getServerGame(gameId);
   let state: unknown = serverGame.createParserState?.() ?? null;
   let expectsSessionContext = gameId === "iracing";
@@ -397,11 +401,7 @@ export function importSessionFrames(
   let inParserContext = false;
   let lastOwnedPacket: LapIndexPacket | null = null;
   let sourceSequence = 0;
-  return importTelemetrySource(
-    frames,
-    gameId,
-    options,
-    async (sourceFrame, _packetIndex, pipeline, capture) => {
+  return async (sourceFrame, _packetIndex, pipeline, capture) => {
       countSourceFrameScanned();
       if (sourceFrame === SESSION_SEGMENT_BOUNDARY) {
         if (capture.sessionIds.size > 0) {
@@ -479,8 +479,7 @@ export function importSessionFrames(
       countIndexSampleMaterialized();
       await pipeline.processLapIndexPacket(packet, frame, frameTimeMs);
       return true;
-    },
-  );
+    };
 }
 
 export function importSessionPackets(
