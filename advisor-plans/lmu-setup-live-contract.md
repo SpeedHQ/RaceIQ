@@ -38,3 +38,11 @@ Supplemental gates:
 - `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000`: 11 passed.
 
 Updated existing responsive Playwright expectations for dedicated route and guarded exit; full Playwright suite not executed. Removed all four verification-created setup files; retained originally requested Ginetta/Fuji import.
+
+### Verification after integration with main
+
+On Windows, Chromium exercised the real application and backend against an isolated setup directory:
+
+- `playwright/tests/tunes/lmu-live.spec.ts`: passed. An import appeared in a second tab without refresh. While that tab's application socket was disconnected, duplicate save failed and save-new succeeded. Reconnect displayed the missed file exactly once. A missing editor path showed an error without stale content.
+- Both `LMU setup` cases in `playwright/tests/responsive/lmu-screenshots.spec.ts`: passed. Reload opened the editor, comparison and import dialogs rendered, and guarded navigation preserved or discarded pending edits as requested. Chromium downloaded `baseline-raceiq.svm`; the file saved to disk contained `FuelSetting=96`.
+- Backend and client typechecks passed. The four focused setup, assistant knowledge, driver coach, and Paraglide cache test files passed all 35 tests.

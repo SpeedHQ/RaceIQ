@@ -20,7 +20,7 @@ export function preventMacSleep(): void {
 export function openFirstRunDashboard(port: number): void {
   // Installed shortcuts wait for HTTP readiness and open the dashboard themselves.
   if (process.env.RACEIQ_LAUNCHER_OPENS_BROWSER === "1") return;
-  const url = `http://localhost:${port}`;
+  const url = `http://127.0.0.1:${port}`;
   console.log(`[Server] First run detected — opening ${url}`);
   try {
     if (IS_WINDOWS) {

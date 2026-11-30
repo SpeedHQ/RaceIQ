@@ -9,6 +9,9 @@ import { experiments } from "@raceiq/backend-core/db/schema";
 import { createExperiment } from "@raceiq/backend-core/db/experiment-queries";
 import { listExperimentVersions } from "@raceiq/backend-core/db/experiment-version-queries";
 import { getLmuSetupKnowledgeTool } from "../../../src/mastra/tools/lmu-setup-knowledge";
+import { resolveExperimentChatBranch } from "../../../src/experiments/chat-branch-context";
+import { EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY } from "../../../src/mastra/tools/setup-engineer-request-context";
+import { setupEngineerTurnWorkflow } from "../../../src/mastra/workflows/setup-engineer-turn";
 
 const fixturePath = new URL("../../../../../packages/game-lmu-metadata/test/fixtures/SECTORFLOW_DRY_LMP3DKR_FUJ_0904_V2_Q.svm", import.meta.url);
 let folder = "";
@@ -133,4 +136,19 @@ describe("LMU knowledge applicability", () => {
     expect(nonHybrid.applicability).toBe("unavailable");
     expect(hybrid.applicability).toBe("available");
   });
+});
+
+test("LMU prerequisite workflow reports editable setup values as click indices without bounds", async () => {
+  const requestContext = await contextFor("Fuji/lmp3.svm");
+  const sessionId = requestContext.get("sessionId") as number;
+  const resolved = await resolveExperimentChatBranch(sessionId, null);
+  if (!resolved.ok) throw new Error(resolved.error);
+  requestContext.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, resolved.branch);
+
+  const run = await setupEngineerTurnWorkflow.createRun();
+  const result = await run.start({ inputData: { sessionId }, requestContext });
+  if (result.status !== "success") throw new Error("Prerequisite workflow failed");
+
+  expect(result.result.context).toContain("(click index; no range metadata)");
+  expect(result.result.context).not.toContain("[null..null]");
 });

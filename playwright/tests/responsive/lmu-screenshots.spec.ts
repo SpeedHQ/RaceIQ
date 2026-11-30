@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const SCREENSHOT_DIR = process.env.RACEIQ_SCREENSHOT_DIR ?? "./screenshots/app";
 test.use({ viewport: { width: 1280, height: 800 }, contextOptions: { reducedMotion: "reduce" } });
@@ -8,15 +9,15 @@ async function capture(page: Page, name: string) {
 }
 
 async function openSetup(page: Page) {
-  await page.goto("/lmu/setups", { waitUntil: "networkidle" });
+  await page.goto("/lmu/setups");
   await page.getByRole("button", { name: /^baseline\.svm/ }).click();
   await expect(page).toHaveURL(/\/lmu\/setups\/edit\?path=/);
-  await page.reload({ waitUntil: "networkidle" });
+  await page.reload();
   await expect(page.getByRole("region", { name: "Active setup", exact: true })).toBeVisible();
 }
 
 async function openSetupEditor(page: Page, filename: string) {
-  await page.goto("/lmu/setups", { waitUntil: "networkidle" });
+  await page.goto("/lmu/setups");
   await page.getByRole("button", { name: new RegExp(`^${filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
   await expect(page).toHaveURL(/\/lmu\/setups\/edit\?path=/);
   await expect(page.getByRole("region", { name: "Active setup", exact: true })).toBeVisible();
@@ -45,7 +46,15 @@ test("LMU setup pages, pending edits, save and guarded navigation", async ({ pag
   await page.getByRole("button", { name: /Save.*Download/i }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await capture(page, "save-dialog");
-  await page.keyboard.press("Escape");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox").check();
+  const downloadEvent = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download new SVM" }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe("baseline-raceiq.svm");
+  const downloadedPath = test.info().outputPath(download.suggestedFilename());
+  await download.saveAs(downloadedPath);
+  expect(await readFile(downloadedPath, "latin1")).toMatch(/^FuelSetting=96\b/m);
   page.once("dialog", (dialog) => void dialog.dismiss());
   await page.getByRole("button", { name: "Setups", exact: true }).click();
   await expect(page).toHaveURL(/\/lmu\/setups\/edit\?path=/);
@@ -58,7 +67,7 @@ test("LMU setup pages, pending edits, save and guarded navigation", async ({ pag
 
 test("LMU setup comparison and import dialog", async ({ page }) => {
   test.skip(process.env.PW_BASE_MISSING_LMU_SETUPS === "1", "Route is absent from baseline");
-  await page.goto("/lmu/setups", { waitUntil: "networkidle" });
+  await page.goto("/lmu/setups");
   await page.getByRole("checkbox", { name: "baseline.svm", exact: true }).check();
   await page.getByRole("checkbox", { name: "comparison.svm", exact: true }).check();
   await page.getByRole("button", { name: "Compare", exact: true }).click();

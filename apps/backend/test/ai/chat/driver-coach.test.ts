@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
 import { buildDriverCoachInstructions, driverCoachAgent, DRIVER_COACH_INSTRUCTIONS } from "../../../src/mastra/agents/driver-coach";
 import { setupEngineerAgent } from "../../../src/mastra/agents/setup-engineer";
+import { lapAnalystAgent } from "../../../src/mastra/agents/lap-analyst";
+import { buildLapChatInstructions, lapChatAgent } from "../../../src/mastra/agents/lap-chat";
 import { sessionAgentForFocus } from "../../../src/ai/agents";
 import { buildSetupEngineerSystemPrompt } from "../../../src/mastra/agents/setup-engineer";
-import { createModelContext } from "../../../src/ai/model-provider";
-import { resolveAi } from "../../../src/ai/ai-runtime";
+import { createModelContext } from "@raceiq/assistant/ai/model-provider";
+import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/backend-core/ai/chat-message-context";
+import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
 /**
  * Two specialists, one session, no coordinator.
  *
@@ -85,6 +87,20 @@ describe("focus picks the agent", () => {
     // The routing decision in one place: a column lookup, no model involved.
     expect(sessionAgentForFocus("car").id).toBe("setup-engineer");
     expect(sessionAgentForFocus("driver").id).toBe("driver-coach");
+  });
+});
+
+describe("LMU setup knowledge", () => {
+  test("all four personas expose the read-only reference tool", async () => {
+    for (const agent of [setupEngineerAgent, driverCoachAgent, lapAnalystAgent, lapChatAgent]) {
+      expect(await toolNames(agent)).toContain("get_lmu_setup_knowledge");
+    }
+  });
+
+  test("chat instruction builders direct LMU questions to the reference tool", () => {
+    for (const instructions of [buildDriverCoachInstructions(), buildLapChatInstructions()]) {
+      expect(instructions).toContain("For LMU setup questions, call get_lmu_setup_knowledge");
+    }
   });
 });
 

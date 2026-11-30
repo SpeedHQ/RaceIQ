@@ -11,12 +11,6 @@ import { getOfficialLmuSetupKnowledge } from "@raceiq/game-lmu-metadata/setups/o
 import type { SvmDocument } from "@raceiq/game-lmu-metadata/setups/svm";
 import { loadActiveExperimentContext } from "../../experiments/setup-lineage";
 
-export const LMU_SETUP_KNOWLEDGE_PROMPT =
-  "For LMU setup questions, call get_lmu_setup_knowledge before stating setup facts, diagnosing setup symptoms, or explaining tuning. " +
-  "With no topicId, list available parameter and symptom topic IDs/names; retrieve only using an exact catalog ID. " +
-  "Present official LMU facts before community tuning advice. Community advice is qualitative and unverified; do not invent click scales, bounds, or universal values. " +
-  "Treat applicability 'unknown' as unknown and 'unavailable' as not applicable to this car. This read-only reference never bypasses change confirmations.";
-
 const InputSchema = z.object({
   topicId: z.string().trim().max(128).optional(),
 });

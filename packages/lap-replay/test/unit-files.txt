@@ -1,3 +1,9 @@
+packages/lap-replay/test/unit/evo-car-wheels.test.ts
+packages/lap-replay/test/unit/evo-mesh-metadata.test.ts
+packages/lap-replay/test/unit/evo-scene-selection.test.ts
+packages/lap-replay/test/unit/f1-scene-geometry.test.ts
+packages/lap-replay/test/unit/f1-scene-routes.test.ts
+packages/lap-replay/test/unit/replay-scenery-preload.test.ts
 packages/lap-replay/test/unit/replay-wire.test.ts
 packages/lap-replay/test/unit/segment-data.test.ts
 packages/lap-replay/test/unit/spectate-ers-mode.test.ts

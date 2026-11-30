@@ -89,40 +89,40 @@ switch (operation) {
     const config = join(configDir, "responsive-screenshots.config.ts");
     let status: number | null;
     try {
-    // Compare both revisions with the same screenshot cases and selectors.
-    for (const file of ["desktop-screenshots.spec.ts", "lmu-screenshots.spec.ts", "mobile-dashboard-screenshots.spec.ts"]) {
-      cpSync(join(current, "playwright/tests/responsive", file), join(basePlaywright, "tests/responsive", file));
-    }
-    cpSync(join(current, "playwright/tests/support/responsive/cases.ts"), join(basePlaywright, "tests/support/responsive/cases.ts"));
-    writeFileSync(config, `
-      import { devices, defineConfig } from "@playwright/test";
-      import { runtime } from ${JSON.stringify(join(current, "playwright/config/runtime.ts"))};
-      import { createWebServers } from ${JSON.stringify(join(current, "playwright/config/web-servers.ts"))};
-      export default defineConfig({
-        testDir: ${JSON.stringify(join(basePlaywright, "tests/responsive"))},
-        testMatch: ${JSON.stringify(["desktop-screenshots.spec.ts", "lmu-screenshots.spec.ts", "mobile-dashboard-screenshots.spec.ts"])},
-        outputDir: ${JSON.stringify(join(basePlaywright, "test-results/responsive-screenshots"))},
-        fullyParallel: runtime.parallelScreenshotRun,
-        workers: runtime.screenshotWorkers,
-        retries: process.env.CI ? 1 : 0,
-        reporter: process.env.CI ? [["list"], ["github"]] : "list",
-        timeout: 50_000,
-        expect: { timeout: 10_000 },
-        use: { ...devices["Desktop Chrome"], baseURL: \`http://localhost:\${runtime.seeded.port}\`, ignoreHTTPSErrors: true, colorScheme: "dark", actionTimeout: 10_000, navigationTimeout: 30_000, trace: "retain-on-failure" },
-        webServer: createWebServers(runtime),
-      });
-    `);
-    rmSync(output, { recursive: true, force: true });
-    mkdirSync(output, { recursive: true });
-    status = Bun.spawnSync([
-      "bun", "run", join(current, "scripts/playwright-ci.ts"), "test",
-      `--config=${config}`, `--shard=${env.SHARD}/4`,
-    ], {
-      cwd: basePlaywright,
-      env: { ...env, ...baseScreenshotFlags(), RACEIQ_APP_ROOT: base, RACEIQ_SCREENSHOT_DIR: output, E2E_SERVER_MODE: "compiled", RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true", PW_SCREENSHOT_WORKERS: "1", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", PW_SEED_GAMES: RESPONSIVE_SCREENSHOT_GAMES },
-      stdout: "inherit",
-      stderr: "inherit",
-    }).exitCode;
+      // Use the current cases and selectors with the baseline's API helpers.
+      for (const file of ["desktop-screenshots.spec.ts", "lmu-screenshots.spec.ts", "mobile-dashboard-screenshots.spec.ts"]) {
+        cpSync(join(current, "playwright/tests/responsive", file), join(basePlaywright, "tests/responsive", file));
+      }
+      cpSync(join(current, "playwright/tests/support/responsive/cases.ts"), join(basePlaywright, "tests/support/responsive/cases.ts"));
+      writeFileSync(config, `
+        import { devices, defineConfig } from "@playwright/test";
+        import { runtime } from ${JSON.stringify(join(current, "playwright/config/runtime.ts"))};
+        import { createWebServers } from ${JSON.stringify(join(current, "playwright/config/web-servers.ts"))};
+        export default defineConfig({
+          testDir: ${JSON.stringify(join(basePlaywright, "tests/responsive"))},
+          testMatch: ${JSON.stringify(["desktop-screenshots.spec.ts", "lmu-screenshots.spec.ts", "mobile-dashboard-screenshots.spec.ts"])},
+          outputDir: ${JSON.stringify(join(basePlaywright, "test-results/responsive-screenshots"))},
+          fullyParallel: runtime.parallelScreenshotRun,
+          workers: runtime.screenshotWorkers,
+          retries: process.env.CI ? 1 : 0,
+          reporter: process.env.CI ? [["list"], ["github"]] : "list",
+          timeout: 50_000,
+          expect: { timeout: 10_000 },
+          use: { ...devices["Desktop Chrome"], baseURL: \`http://localhost:\${runtime.seeded.port}\`, ignoreHTTPSErrors: true, colorScheme: "dark", actionTimeout: 10_000, navigationTimeout: 30_000, trace: "retain-on-failure" },
+          webServer: createWebServers(runtime).map((server) => ({ ...server, cwd: ${JSON.stringify(basePlaywright)} })),
+        });
+      `);
+      rmSync(output, { recursive: true, force: true });
+      mkdirSync(output, { recursive: true });
+      status = Bun.spawnSync([
+        "bun", "run", join(current, "scripts/playwright-ci.ts"), "test",
+        `--config=${config}`, `--shard=${env.SHARD}/4`,
+      ], {
+        cwd: basePlaywright,
+        env: { ...env, ...baseScreenshotFlags(), RACEIQ_APP_ROOT: base, RACEIQ_SCREENSHOT_DIR: output, E2E_SERVER_MODE: "compiled", RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true", PW_SCREENSHOT_WORKERS: "1", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", PW_SEED_GAMES: RESPONSIVE_SCREENSHOT_GAMES, PW_BASE_SCREENSHOT: "1" },
+        stdout: "inherit",
+        stderr: "inherit",
+      }).exitCode;
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }

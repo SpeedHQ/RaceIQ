@@ -14,6 +14,7 @@
     "./model-types": "./src/model-types.ts",
     "./rendering/css-values": "./src/rendering/css-values.ts",
     "./rendering/css-canvas": "./src/rendering/css-canvas.ts",
+    "./rendering/evo-venue-stream": "./src/rendering/evo-venue-stream.ts",
     "./wireframe/SceneRuntime": "./src/wireframe/SceneRuntime.ts",
     "./wireframe/SceneOverlays": "./src/wireframe/SceneOverlays.ts",
     "./wireframe/AnalysisWheels": "./src/wireframe/AnalysisWheels.ts",
@@ -40,10 +41,10 @@
   "dependencies": {
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "meshoptimizer": "1.2.0"
+    "meshoptimizer": "1.3.0"
   },
   "devDependencies": {
-    "@types/three": "^0.185.4",
+    "@types/three": "^0.187.0",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-fm-2023-metadata": "workspace:*",
@@ -51,5 +52,7 @@
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*"
   },
-  "peerDependencies": { "three": "^0.185.1" }
+  "peerDependencies": {
+    "three": "^0.187.0"
+  }
 }

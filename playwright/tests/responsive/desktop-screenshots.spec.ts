@@ -12,6 +12,7 @@ import { startSparseSplitMigration } from "../support/sparse-split-migration";
 // Output: playwright/screenshots/app/<viewport>/<page>.png (gitignored).
 
 const SCREENSHOT_DIR = process.env.RACEIQ_SCREENSHOT_DIR ?? "./screenshots/app";
+const BASE_SCREENSHOT = process.env.PW_BASE_SCREENSHOT === "1";
 
 async function dismissTransientNotification(page: Page) {
   await page.addStyleTag({
@@ -66,7 +67,13 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         const replayPrefix = screenshotCase.kind === "analyse-actions" ? "fm23" : "f125";
         const target = replayGame ? await getSeededLapTarget(request, replayGame) : null;
         const path = target ? `/${replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
-        await p.goto(path, { waitUntil: "networkidle" });
+        await p.goto(path, { waitUntil: replayGame ? "domcontentloaded" : "networkidle" });
+        const replayActions = p.getByRole("button", { name: BASE_SCREENSHOT ? /^(Actions|Overlays)$/ : "Actions", exact: true });
+        if (replayGame) {
+          await expect(replayActions).toBeVisible();
+          const notice = p.getByRole("dialog").filter({ has: p.getByRole("heading", { name: "Historical lap classification" }) });
+          if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click();
+        }
         await startSparseSplitMigration(p);
         await dismissTransientNotification(p);
         if (screenshotCase.kind === "analyse-data-panel-loaded") await expect(p.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible();
@@ -86,11 +93,13 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
           await openSettings(p);
           await p.getByRole("combobox", { name: "Search language...", exact: true }).click();
           await expect(p.getByRole("listbox", { name: "Search language..." })).toBeVisible();
-        } else if (screenshotCase.kind === "analyse-actions" || screenshotCase.kind === "analyse-data-panel-loaded") {
-          // Keyboard activation also works when a baseline revision overlaps the trigger.
-          await p.getByRole("button", { name: "Overlays", exact: true }).focus();
-          await p.keyboard.press("Enter");
+        } else if (screenshotCase.kind === "analyse-actions") {
+          // Historical layouts may overlap the trigger; keyboard activation still works.
+          if (BASE_SCREENSHOT) await replayActions.press("Enter");
+          else await replayActions.click();
           await expect(p.getByRole("menu")).toBeVisible();
+        } else if (screenshotCase.kind === "analyse-data-panel-loaded") {
+          // The loaded panel itself is the screenshot target.
         } else {
           await p.getByRole("button", { name: "Export / Import" }).click();
           await expect(p.getByRole("menu")).toBeVisible();
