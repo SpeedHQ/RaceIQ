@@ -70,19 +70,7 @@ White lines below are bundled track edges, amber is previous behavior, green is 
 
 Amber shows the previous progress-paired fit. Green shows the boundary-aware, spatial-arc fit.
 
-![Forza Road America East calibration comparison](../../artifacts/calibration-comparison/forza-old-new-fit.svg)
-
-#### Assetto Corsa Competizione — Brands Hatch GP
-
-Amber and green both use the identity transform and therefore overlap. The recorded racing line already sits between the exported ACC boundaries.
-
-![ACC Brands Hatch direct alignment](../../artifacts/calibration-comparison/acc-direct-alignment.svg)
-
-#### Assetto Corsa EVO — Brands Hatch GP
-
-Amber and green both use the identity transform and therefore overlap. The recorded racing line already sits between the exported AC EVO boundaries.
-
-![AC EVO Brands Hatch direct alignment](../../artifacts/calibration-comparison/ac-evo-direct-alignment.svg)
+![Forza Road America East calibration comparison](../../packages/game-fm-2023/docs/calibration-comparison/forza-old-new-fit.svg)
 
 ## Testing
 
