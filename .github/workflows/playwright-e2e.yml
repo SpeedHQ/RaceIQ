@@ -17,10 +17,15 @@ on:
         required: false
         type: string
       runner-labels:
-        description: "JSON list of runner labels for the seed job and E2E matrix"
+        description: "JSON list of runner labels for the E2E matrix"
         required: false
         type: string
         default: '["mars-ubuntu-2vcpu-6g", "mars-retry-3"]'
+      seed-runner:
+        description: "Runner label for the seed database job"
+        required: false
+        type: string
+        default: mars-ubuntu-2vcpu-3gmem
       hardware-webgpu:
         description: "Run the WebGPU gate (software adapters allowed; hardware not guaranteed)"
         required: false
@@ -54,7 +59,7 @@ jobs:
     name: Seed database
     needs: prepare
     if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'seeded') || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
-    runs-on: ${{ fromJSON(inputs.runner-labels)[0] }}
+    runs-on: ${{ inputs.seed-runner }}
     steps:
       - uses: actions/checkout@v7
         with:

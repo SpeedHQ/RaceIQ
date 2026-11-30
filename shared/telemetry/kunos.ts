@@ -152,6 +152,9 @@ export interface AcEvoExtendedData {
   engineMapLevel: number;
   isDrsOpen: boolean;
 
+  // Native KERS/ERS battery charge (GRAPHICS_EVO).
+  batteryChargeFraction?: number;
+
   // Engine health (GRAPHICS_EVO)
   clutchPercent: number;        // 0..1
   handbrakePercent: number;     // 0..1
