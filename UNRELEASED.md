@@ -17,3 +17,4 @@
 - Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
 - Store the LMU cold-load recording as a sparse fixture for browser seeds and replay tests.
 - Store the full LMU multiplayer demo recording as a sparse fixture.
+- Remove the legacy recording layout option from `db:seed`.
