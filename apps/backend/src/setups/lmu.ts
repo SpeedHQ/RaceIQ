@@ -8,6 +8,7 @@ import { parseSVM, writeSVM, type SvmDocument, type SvmEdit } from "@raceiq/game
 import { getSvmFieldAccess } from "@raceiq/game-lmu-metadata/setups/capabilities";
 import { sanitisePathSegment } from "../routes/tune-shared";
 import { isPathWithinSetupsFolder } from "./file-guard";
+import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 
 const MAX_SOURCE_BYTES = 1024 * 1024;
 
@@ -217,6 +218,8 @@ export async function saveLMUSetup(input: SaveLMUSetupInput): Promise<Result<{ f
     }
     const output = writeSVM(document, input.edits);
     const trackFolder = input.source.kind === "file" ? input.source.path.split("/").slice(0, -1).join("/") : input.source.trackFolder;
-    return saveExclusive(root, trackFolder, fileName, output);
+    const result = await saveExclusive(root, trackFolder, fileName, output);
+    if (result.ok) wsManager.broadcastNotification({ type: "lmu-setups-updated" });
+    return result;
   } catch (error) { return fail(400, error instanceof Error ? error.message : "Invalid SVM edit"); }
 }

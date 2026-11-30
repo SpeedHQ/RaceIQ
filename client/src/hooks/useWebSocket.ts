@@ -160,7 +160,7 @@ export function useWebSocket() {
         captureSnapshots.clear();
         telemetryStore.actions.setConnected(true);
 
-        startVersionRequest();
+        queryClient.invalidateQueries({ queryKey: ["lmu-setup-files"] });
         void refreshClassificationMigration();
         queryClient.invalidateQueries({ queryKey: ["track-laps"] });
         queryClient.invalidateQueries({ queryKey: queryKeys.laps });
@@ -197,6 +197,8 @@ export function useWebSocket() {
             invalidateDashboard();
           } else if (data.type === "lmu-opponent-catalog-updated") {
             queryClient.invalidateQueries({ queryKey: ["opponent-lap-catalog"] });
+          } else if (data.type === "lmu-setups-updated") {
+            queryClient.invalidateQueries({ queryKey: ["lmu-setup-files"] });
           } else if (data.type === "session-laps") {
             telemetryStore.actions.setSessionLaps(data.laps);
           } else if (data.type === "classification-migration-status") {

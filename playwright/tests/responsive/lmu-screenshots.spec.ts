@@ -10,10 +10,19 @@ async function capture(page: Page, name: string) {
 async function openSetup(page: Page) {
   await page.goto("/lmu/setups", { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /^baseline\.svm/ }).click();
+  await expect(page).toHaveURL(/\/lmu\/setups\/edit\?path=/);
+  await page.reload({ waitUntil: "networkidle" });
   await expect(page.getByRole("region", { name: "Active setup", exact: true })).toBeVisible();
 }
 
-test("LMU setup pages, pending edits, save and switch dialogs", async ({ page }) => {
+async function openSetupEditor(page: Page, filename: string) {
+  await page.goto("/lmu/setups", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: new RegExp(`^${filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
+  await expect(page).toHaveURL(/\/lmu\/setups\/edit\?path=/);
+  await expect(page.getByRole("region", { name: "Active setup", exact: true })).toBeVisible();
+}
+
+test("LMU setup pages, pending edits, save and guarded navigation", async ({ page }) => {
   test.skip(process.env.PW_BASE_MISSING_LMU_SETUPS === "1", "Route is absent from baseline");
   await openSetup(page);
   const tabs = page.getByRole("tab");
@@ -21,7 +30,13 @@ test("LMU setup pages, pending edits, save and switch dialogs", async ({ page })
   for (const [index, name] of names.entries()) {
     await tabs.nth(index).click();
     await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
-    await capture(page, `setup-${name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`);
+    await capture(
+      page,
+      `setup-${name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")}`,
+    );
   }
   await tabs.first().click();
   await page.getByRole("button", { name: /Increase.*GENERAL\.FuelSetting/ }).click();
@@ -31,9 +46,14 @@ test("LMU setup pages, pending edits, save and switch dialogs", async ({ page })
   await expect(page.getByRole("dialog")).toBeVisible();
   await capture(page, "save-dialog");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /^comparison\.svm/ }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await capture(page, "discard-dialog");
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByRole("button", { name: "Setups", exact: true }).click();
+  await expect(page).toHaveURL(/\/lmu\/setups\/edit\?path=/);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Setups", exact: true }).click();
+  await expect(page).toHaveURL(/\/lmu\/setups$/);
+  await openSetupEditor(page, "comparison.svm");
+  await expect(page.getByRole("region", { name: "Pending click preview" })).toHaveCount(0);
 });
 
 test("LMU setup comparison and import dialog", async ({ page }) => {

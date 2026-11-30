@@ -1,6 +1,8 @@
 ## Unreleased
 
 ### Features
+- Open LMU setups in a dedicated editor with reloadable links, guarded unsaved changes, and existing save-new and download controls.
+- Refresh the LMU Setups list automatically when another connected client imports or saves a setup, including changes missed while reconnecting.
 
 ### Fixes
 
