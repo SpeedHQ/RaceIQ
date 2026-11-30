@@ -6,6 +6,7 @@
  * looks for technique differences, and explains where time is gained or lost.
  */
 import { agentToolRegistry } from "../tools/agent-tool-registry";
+import { compareEvidenceKey, compareTask } from "../../ai/compare-evidence";
 import { Agent, type AgentExecutionOptions } from "@mastra/core/agent";
 import { providerConfigFromRequestContext } from "../model";
 import { buildCompareEngineerExecutionOptions } from "../../ai/analysis-agent-options";
@@ -17,11 +18,13 @@ import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-me
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: ToolSet) {
+  const legacyTools = agentToolRegistry.compareEngineer(resolveLapCorners, generateLapAnalysis, setupEngineerTools);
   return new Agent({
   id: "compare-engineer",
   name: "Compare Engineer",
   model: ({ requestContext }) => getModel("analysis", requestContext),
-  instructions: () => {
+  instructions: ({ requestContext }) => {
+    if (requestContext?.get(compareEvidenceKey)) return compareTask;
     const s = loadSettings();
     return (
       compareEngineerPersona(s.unit, s.temperatureUnit, s.language, { json: true }) +
@@ -34,6 +37,6 @@ export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners,
       ? buildCompareEngineerExecutionOptions(config)
       : DEEPSEEK_AGENT_DEFAULTS) as unknown as AgentExecutionOptions<undefined>;
   },
-  tools: agentToolRegistry.compareEngineer(resolveLapCorners, generateLapAnalysis, setupEngineerTools),
+  tools: (context) => (context.requestContext?.get(compareEvidenceKey) as ToolSet | undefined) ?? legacyTools(context),
   });
 }

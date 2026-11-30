@@ -14,12 +14,16 @@ import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-me
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
+import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
+
 const LAP_CHAT_INSTRUCTIONS = `You are a senior race engineer answering a driver's questions about a single lap of theirs. Lap context, telemetry summary, and (if available) the previous structured analysis are supplied per request via the system prompt. Be brief, use bullet points where helpful, cite specific numbers with units, and refer to the driver as "you". Do NOT output JSON.
 
 Current request context is authoritative over all earlier chat history, assistant claims, tool results, or cached analysis. When current context includes revised data, use it even if history contains older data; never repeat obsolete values as current.
 Answer coaching questions from lap telemetry even when no structured report exists. Only call generate_lap_analysis when the driver explicitly asks to generate a report.
 
-For requests about diagnosis, where time is lost, improvement, driving technique, or setup recommendations, retrieve \`get_lap_insights\` using the current internal lap reference on this turn before answering. Treat findings as automated, unverified hints rather than confirmed faults. If unavailable, state that limitation; an available empty result means no findings were detected. Never rely on findings from earlier turns.
+For diagnosis, setup or driving questions outside corner coaching, retrieve \`get_lap_insights\` using the current internal lap reference on this turn before answering. Treat findings as automated, unverified hints rather than confirmed faults. If unavailable, state that limitation; an available empty result means no findings were detected. Never rely on findings from earlier turns.
+
+${cornerAnswerRules}
 
 When asked for racing-line offset, distance or side, call get_racing_line_delta for the requested packet or range. A get_lap_window response contains inputs, not line measurements. If an occurrence identifies the packet, use its zero-based index for both lookups. Only report the reference unavailable after the line tool returns that result.
 
@@ -47,6 +51,11 @@ export function requiresLapInsightsLookup(requestContext?: { get: (key: string) 
 
 export function lapChatPrepareStep(requestContext?: { get: (key: string) => unknown }) {
   return ({ stepNumber }: { stepNumber: number }) => {
+    const coaching = cornerCoachingStep(requestContext, stepNumber);
+    if (coaching) return coaching;
+    if (stepNumber > 0 && cornerCoachingStep(requestContext, 0) && /\b(?:brake earlier|brake later|go wider|go tighter)\b/i.test(getLatestChatTurnText(requestContext))) {
+      return { toolChoice: "none" as const };
+    }
     if (stepNumber > 0) return { toolChoice: "auto" as const };
     if (requiresCornerMetricsLookup(requestContext)) {
       return { toolChoice: "required" as const, activeTools: ["get_corner_metrics"] };
@@ -78,6 +87,10 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
       if (current.role === "system") {
         ordered[index] = { ...current, content: current.content.slice(0, -context.length).trimEnd() };
       }
+    }
+    if (cornerCoachingStep(requestContext, 0)) {
+      const nextAction = stepNumber > 0 ? "Answer the driver now using this turn's tool output. If the lookup failed, explain the limitation." : driverRequest;
+      return { prompt: [...prompt, { role: "user" as const, content: [{ type: "text" as const, text: nextAction }] }] };
     }
     ordered.push({
       role: "user",

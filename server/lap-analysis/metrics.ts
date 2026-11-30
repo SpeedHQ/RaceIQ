@@ -269,7 +269,7 @@ function extractChannels(packets: TelemetryPacket[]): LapChannels {
  *
  * Pure: no DB, no track lookup. `getOrComputeLapMetrics` supplies the segments.
  */
-function computeLapSegmentStats(
+export function computeLapSegmentStats(
   packets: TelemetryPacket[],
   segments: NamedSegment[],
   steerScale: SteerScale,

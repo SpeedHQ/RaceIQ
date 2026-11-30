@@ -1,4 +1,5 @@
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { bindCornerCoaching } from "../../ai/corner-coaching";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import { RequestContext } from "@mastra/core/request-context";
 import { MessageList } from "@mastra/core/agent";
@@ -190,6 +191,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     const turnStartedAt = Date.now();
     try {
       const requestContext = bindLapScope(undefined, [id], lap.gameId);
+      bindCornerCoaching(requestContext, { lap });
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);

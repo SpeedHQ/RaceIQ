@@ -1,4 +1,5 @@
 import type { ToolSet } from "@mastra/core/tools";
+import { getCornerCoachingTool } from "./corner-coaching";
 import { compareF1SetupToCatalogTool } from "./f1-setup-compare";
 import { createCornerMetricsTool, type ResolveLapCorners } from "./corner-metrics";
 import { getCompareAnalysisTool } from "./compare-analysis";
@@ -18,6 +19,7 @@ export const agentToolRegistry = {
   lapChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
+      get_corner_coaching: getCornerCoachingTool,
       get_track_guide: getTrackGuideTool,
       list_track_guides: listTrackGuidesTool,
       get_corner_metrics: createCornerMetricsTool(resolveLapCorners),
@@ -86,6 +88,7 @@ export const agentToolRegistry = {
   driverCoach(driverCoachTools: ToolSet) {
     return {
       ...lapEvidenceTools,
+      get_corner_coaching: getCornerCoachingTool,
       consult_lap_analyst: driverCoachTools.consultLapAnalystTool,
       compare_lap_consistency: driverCoachTools.compareLapConsistencyTool,
       record_drill: driverCoachTools.recordDrillTool,

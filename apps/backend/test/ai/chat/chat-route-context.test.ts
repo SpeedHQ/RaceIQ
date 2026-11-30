@@ -26,7 +26,6 @@ test("insight retrieval policy requires current-turn retrieval for diagnosis adv
   const cases: Array<[string, boolean]> = [
     ["Analyse my lap", true],
     ["Where am I losing time?", true],
-    ["How can I improve?", true],
     ["Why did I spin?", true],
     ["What should I change in my setup?", true],
     ["Hi, how are you?", false],
@@ -51,6 +50,12 @@ test("insight retrieval policy requires current-turn retrieval for diagnosis adv
     toolChoice: "required",
     activeTools: ["get_corner_metrics"],
   });
+  context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "How can I improve?" }]);
+  expect(prepareStep({ stepNumber: 0 })).toEqual({ toolChoice: "required", activeTools: ["get_corner_coaching"] });
+  expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "auto" });
+  context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "Should I brake earlier at Clark Curve?" }]);
+  expect(prepareStep({ stepNumber: 0 })).toEqual({ toolChoice: "required", activeTools: ["get_corner_coaching"] });
+  expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "none" });
   context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "Analyse my lap" }]);
   expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "auto" });
 });

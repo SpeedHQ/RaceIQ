@@ -75,7 +75,7 @@
     "fixtures:iracing": "bun packages/tooling-data/src/iracing/generate-recording-fixture.ts",
     "fixtures:iracing:seed": "bun packages/tooling-data/src/iracing/generate-seed-fixture.ts",
     "build:installer": "bun packages/tooling-build/src/build/build-installer.ts",
-    "mastra:studio": "portless studio bun scripts/dev/mastra-studio.ts",
+    "mastra:studio": "portless run --name raceiq-studio bun scripts/dev/mastra-studio.ts",
     "mastra:migrate": "DATA_DIR=\"$PWD/data\" bunx --bun mastra migrate --dir apps/backend/src/mastra",
     "postinstall": "lefthook install",
     "effect:check": "effect-tsgo diagnostics --project server/tsconfig.json",

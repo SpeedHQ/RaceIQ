@@ -10,6 +10,7 @@ apps/backend/test/ai/chat/stream-deadline.test.ts
 apps/backend/test/ai/chat/tune-chat-message.test.ts
 apps/backend/test/ai/chatgpt-subscription-routes.test.ts
 apps/backend/test/ai/context-window.test.ts
+apps/backend/test/ai/evals/compare-claims.test.ts
 apps/backend/test/ai/evals/drill-quality-scorer.test.ts
 apps/backend/test/ai/evals/model-eval-mastra.test.ts
 apps/backend/test/ai/extract-json.test.ts
@@ -33,6 +34,7 @@ apps/backend/test/ai/providers/request-resilience.test.ts
 apps/backend/test/ai/providers/tune-intent-provider.test.ts
 apps/backend/test/ai/tools/compare-analysis-tool.test.ts
 apps/backend/test/ai/tools/compare-engineer-tools.test.ts
+apps/backend/test/ai/tools/compare-evidence.test.ts
 apps/backend/test/ai/tools/lap-analysis-generation-tool.test.ts
 apps/backend/test/ai/tools/lap-analysis-tool.test.ts
 apps/backend/test/analysis/data-panel-parity.test.ts

@@ -27,7 +27,7 @@ export const InputsCompareSchema = z.object({
     .array(
       z.object({
         name: z.string().describe("Segment name from the prompt's segment list."),
-        deltaSeconds: z.number().describe("Lap A time minus Lap B time for this segment, in seconds. Positive = A slower."),
+        deltaSeconds: z.number().optional().describe("Measured Lap A minus Lap B segment time in seconds. Omit when unavailable."),
         throttle: z.string().describe("1 sentence on throttle input differences."),
         brake: z.string().describe("1 sentence on brake input differences."),
         steering: z.string().describe("1 sentence on steering input differences."),
@@ -166,7 +166,7 @@ export function buildSegmentTimingTable(
 }
 
 /** Synthesise evenly spaced segments when the track has no metadata. */
-function fallbackSegments(count: number): PromptSegment[] {
+export function fallbackSegments(count: number): PromptSegment[] {
   const segs: PromptSegment[] = [];
   for (let i = 0; i < count; i++) {
     segs.push({

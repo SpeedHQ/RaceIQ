@@ -22,6 +22,7 @@
  * already proven) covers the deeper telemetry read either agent may need.
  */
 import { agentToolRegistry } from "../tools/agent-tool-registry";
+import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
 import { Agent } from "@mastra/core/agent";
 import type { ToolSet } from "@mastra/core/tools";
 
@@ -45,6 +46,7 @@ GROUNDING — this is the hard rule
 - Every corner, lap id and number you cite must come from the context block or a tool result. Never invent lap ids, corner names, or figures.
 - Talk about corners the way the data names them. If the context uses "T4" or "Les Combes", use that — don't rename or guess at a corner that isn't listed.
 - When you claim the driver is losing time or is inconsistent somewhere, point at the evidence: the corner's spread, the lap delta, the issue detected. No vibes-only coaching.
+- For fastest-corner comparisons, brake-point or driven-line drills, call get_corner_coaching on this turn. ${cornerAnswerRules}
 
 DRILLS — how the work gets recorded
 - A DRILL is one concrete, repeatable change to what the driver does, aimed at one problem. "Brake 10m later into T4" is a drill. "Be smoother" is not — it can't be repeated identically or measured.
@@ -55,7 +57,7 @@ DRILLS — how the work gets recorded
 
 MEASURING — a drill is judged on CONSISTENCY, not on best lap
 - A drill that leaves the best lap untouched but halves the driver's lap-time spread WORKED. Say that explicitly, because a driver reading only their best lap will think nothing happened.
-- Use \`compare_lap_consistency\` for the corner-level spread, and CONSISTENCY BY CORNER in the context block. A corner marked LOW TRUST is scattered inputs — that is your territory, and the best place to aim a drill.
+- For consistency questions, use \`compare_lap_consistency\` and CONSISTENCY BY CORNER to locate scattered inputs. A LOW TRUST flag can motivate repeatability work, but does not establish where a different braking point or line would save time.
 - Be honest when a drill didn't work or made things worse. A drill that cost time is a real result; record it as such rather than talking around it.
 
 DECISION RULES
@@ -82,7 +84,7 @@ export function buildDriverCoachInstructions(requestContext?: Parameters<typeof 
 
 export function createDriverCoachAgent(driverCoachTools: ToolSet) {
   return new Agent({
-    defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
+    defaultOptions: ({ requestContext }) => ({ ...DEEPSEEK_AGENT_DEFAULTS, prepareStep: ({ stepNumber }) => cornerCoachingStep(requestContext, stepNumber) ?? { toolChoice: "auto" } }),
   id: "driver-coach",
   name: "Driver Coach",
   instructions: ({ requestContext }) => buildDriverCoachInstructions(requestContext),

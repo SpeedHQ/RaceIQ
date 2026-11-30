@@ -1,4 +1,5 @@
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { bindCornerCoaching } from "../ai/corner-coaching";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import { getActiveRun, reserveChatRun, buildReplayStream, finishRun } from "@raceiq/assistant/ai/chat-run-registry";
 import { zValidator } from "@hono/zod-validator";
@@ -259,6 +260,7 @@ export const tuneChatRoutes = new Hono()
       reqCtx.set("sessionId", id);
       reqCtx.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, branch);
       bindLapScope(reqCtx, branch.lapIds);
+      if (focus === "driver") bindCornerCoaching(reqCtx, { branchLaps: branch.laps });
       let gatheredContext: string;
       try {
         const prereqRun = await setupEngineerTurnWorkflow.createRun();
@@ -307,6 +309,7 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
       const turnContext = [
         sessionSystemPrompt,
         branchEvidenceScope,
+        focus === "driver" && branch.laps.length ? `Driver-visible lap numbers and their tool IDs: ${branch.laps.map(lap => `Lap ${lap.lapNumber} (lapId ${lap.id}, recording ${lap.sessionId})`).join("; ")}. Resolve the requested lap number here, not from the ID list. If ambiguous, ask which recording.` : null,
         gatheredContext,
         extendedContext ? `SUPPLEMENTAL LAP REVIEW (does not change current branch evidence):\n${extendedContext}` : null,
       ]

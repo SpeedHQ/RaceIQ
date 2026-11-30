@@ -16,13 +16,13 @@ export const compareDirectionalityScorer = createScorer({
     const expected = run.groundTruth?.fasterLap as "A" | "B" | undefined;
     if (!expected) return 1;
 
-    const claimed = claimedFasterLap(String(run.output ?? ""));
+    const claimed = claimedFasterLap(run.output);
     if (!claimed) return 0;
     return claimed === expected ? 1 : 0;
   })
   .generateReason(({ run }) => {
     const expected = run.groundTruth?.fasterLap as "A" | "B" | undefined;
-    const claimed = claimedFasterLap(String(run.output ?? ""));
+    const claimed = claimedFasterLap(run.output);
     if (!expected) return "no ground truth set";
     if (!claimed) return "model did not clearly identify a faster lap";
     return claimed === expected
@@ -30,19 +30,19 @@ export const compareDirectionalityScorer = createScorer({
       : `wrong: model said Lap ${claimed}, fixture says Lap ${expected}`;
   });
 
-/**
- * Heuristic: find the first strong claim like "Lap A is faster",
- * "Lap B was quicker", "Lap A gains time", etc. Returns whichever lap
- * is attributed as faster, or null if none found.
- */
-function claimedFasterLap(text: string): "A" | "B" | null {
-  const pattern = /Lap\s+([AB])\s+(?:is|was|stays|runs|proves|ends up|finishes)\s+(?:\w+\s+){0,3}?(faster|quicker|ahead|the quicker|the faster)/i;
-  const match = text.match(pattern);
-  if (match) return match[1].toUpperCase() as "A" | "B";
-
-  const gainPattern = /Lap\s+([AB])\s+gains?\s+time/i;
-  const gainMatch = text.match(gainPattern);
-  if (gainMatch) return gainMatch[1].toUpperCase() as "A" | "B";
-
-  return null;
+export function claimedFasterLap(output: unknown): "A" | "B" | null {
+  if (typeof output === "object" && output !== null && "verdict" in output) {
+    return claimedFasterLap(output.verdict);
+  }
+  if (typeof output !== "string") return null;
+  if (output.trimStart().startsWith("{")) {
+    try { return claimedFasterLap(JSON.parse(output)); } catch { return null; }
+  }
+  const pattern = /\bLap\s+([AB])\s+(?:(?:is|was|stays|runs|proves|ends up|finishes)\s+)?(?:(?:the|overall|clearly|slightly|consistently|by)\s+)*(?:\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)\s+)?(faster|quicker|ahead|slower|behind)\b/gi;
+  const winners = new Set<"A" | "B">();
+  for (const match of output.matchAll(pattern)) {
+    const lap = match[1].toUpperCase() === "A" ? "A" : "B";
+    winners.add(/slower|behind/i.test(match[2]) ? (lap === "A" ? "B" : "A") : lap);
+  }
+  return winners.size === 1 ? [...winners][0] : null;
 }

@@ -1,3 +1,4 @@
+import { saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { describe, expect, test } from "bun:test";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -209,4 +210,23 @@ describe("GET /api/laps/:id1/compare/:id2/inputs-analyse/status", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "none" });
   });
+});
+
+test("reversing the lap order cannot return or delete the forward comparison", async () => {
+  const session = await insertSession("10", "20", "acc");
+  try {
+    const a = await insertLap(session, 1, 62, true, null, 0, null, null, null, null, null);
+    const b = await insertLap(session, 2, 60, true, null, 0, null, null, null, null, null);
+    const usage = { inputTokens: 0, outputTokens: 0, durationMs: 1, costUsd: 0, model: "fixture" };
+    const url = (x: number, y: number) => `/api/laps/${x}/compare/${y}/inputs-analyse`;
+    const cached = async (x: number, y: number) => (await lapRoutes.request(`${url(x, y)}?cacheOnly=true`, { method: "POST" })).json();
+    await saveCompareAnalysis(a, b, "B faster", usage);
+    expect(await cached(b, a)).toEqual({ analysis: null, cached: false });
+    await saveCompareAnalysis(b, a, "A faster", usage);
+    expect(await cached(b, a)).toMatchObject({ cached: true, analysis: "A faster" });
+    expect((await lapRoutes.request(url(b, a), { method: "DELETE" })).ok).toBe(true);
+    expect(await cached(a, b)).toMatchObject({ cached: true, analysis: "B faster" });
+  } finally {
+    await deleteSession(session);
+  }
 });
