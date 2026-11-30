@@ -37,10 +37,13 @@ switch (operation) {
     run(["bun", "install", "--no-save", "--ignore-scripts"], "base");
     mkdirSync("reports", { recursive: true });
     break;
-  case "bench-run":
-    run(["bun", "run", "packages/tooling-data/src/data/preload-recording-fixtures.ts"], "pr");
+  case "bench-run": {
+    const preload = "packages/tooling-data/src/data/preload-recording-fixtures.ts";
+    run(["bun", "run", preload], "pr");
+    if (existsSync(join("base", preload))) run(["bun", "run", preload], "base");
     run(["bun", "run", "scripts/quality/run-bench-ci.ts", "--base=../base", "--current=.", "--reports=../reports"], "pr");
     break;
+  }
   case "native-summary":
     summary(`## Native capture status\n\nCommitted replay lane ran for \`${env.GAME}\`.\n\nPhysical blocker: GitHub-hosted Windows runner has no installed game process, UDP/shared-memory telemetry provider, wheel hardware, or provider permissions. True unattended ACC, AC Evo, and iRacing capture (plus F1/FM UDP capture) cannot run here; this lane intentionally replays committed recordings only.`);
     break;
