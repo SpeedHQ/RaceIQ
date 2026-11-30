@@ -6,15 +6,12 @@ import { LMU_TELEMETRY, LMU_WHEEL, LMU_WHEEL_SIZE } from "@raceiq/capture-format
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { normalizeLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { combineRecordingParts, type CombinedRecording } from "@raceiq/backend-core/session-capture/combine-recording-parts";
+import { materializeRawFixture } from "@raceiq/tooling-data/data/materialize-recording-fixtures";
+import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/tooling-data/data/seed-db-options";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
-const FIXTURE_PARTS = [
-  "packages/game-lmu/test/fixtures/laps/lmu-2026-09-22T21-18-23-218Z.bin.gz.part1",
-  "packages/game-lmu/test/fixtures/laps/lmu-2026-09-22T21-18-23-218Z.bin.gz.part2",
-];
 const HEADER_SIZE = 16;
 const FRAME_HEADER_SIZE = 5;
 const SAMPLE_INDICES = [0, 500, 5_000, 10_000, 20_000, 30_000, 40_000];
@@ -100,16 +97,13 @@ async function readSamples(combinedPath: string): Promise<Sample[]> {
 }
 
 let samples: Sample[];
-let combinedFixture: CombinedRecording | null = null;
 
 beforeAll(async () => {
-  combinedFixture = await combineRecordingParts(FIXTURE_PARTS);
-  samples = await readSamples(combinedFixture.path);
+  samples = await readSamples(await materializeRawFixture(LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS[0]));
 }, 600_000);
 
 
 afterAll(async () => {
-  combinedFixture?.cleanup();
   await stopMaintenanceTasks();
 });
 

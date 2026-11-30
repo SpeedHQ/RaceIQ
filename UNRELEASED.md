@@ -25,3 +25,8 @@
 - Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.
 - `bun mastra:studio` connects to the running development backend for the current checkout without manual URL or API prefix configuration.
 - Mastra Studio shows saved model-eval datasets and experiments from the development data directory.
+- Allow `db:seed` to prepare and verify lap files from sparse recording fixtures before import.
+- Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
+- Store the LMU cold-load recording as a sparse fixture for browser seeds and replay tests.
+- Store the full LMU multiplayer demo recording as a sparse fixture.
+- Remove the legacy recording layout option from `db:seed`.
