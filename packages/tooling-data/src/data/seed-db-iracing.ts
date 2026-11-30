@@ -10,32 +10,33 @@ import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pip
 import { convertSeedFramesToSparse } from "./seed-capture-conversion";
 import { SEED_MARKER } from "./seed-db-options";
 
-export async function seedIRacingSession(fixturePath: string): Promise<void> {
-  const existingSessionIds = new Set(
-    (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, "iracing")).all()).map((row) => row.id),
-  );
+export async function* registerSeedIRacingFrames(frames: Iterable<Buffer> | AsyncIterable<Buffer>) {
   const adapter = getServerGame("iracing");
   const parserState = adapter.createParserState?.() ?? null;
   let identityRegistered = false;
 
-  async function* sourceFrames(): AsyncGenerator<Buffer> {
-    for (const sourceFrame of readIRacingFrames(fixturePath)) {
-      const packet = adapter.tryParse(sourceFrame, parserState);
-      if (!identityRegistered && packet?.iracing) {
-        await registerImportedIRacingIdentity({
-          carId: Number(packet.carId),
-          carName: packet.iracing.carName,
-          trackId: Number(packet.trackId),
-          trackName: packet.iracing.trackName,
-        });
-        identityRegistered = true;
-      }
-      yield sourceFrame;
+  for await (const sourceFrame of frames) {
+    const packet = adapter.tryParse(sourceFrame, parserState);
+    if (!identityRegistered && packet?.iracing) {
+      await registerImportedIRacingIdentity({
+        carId: Number(packet.carId),
+        carName: packet.iracing.carName,
+        trackId: Number(packet.trackId),
+        trackName: packet.iracing.trackName,
+      });
+      identityRegistered = true;
     }
+    yield sourceFrame;
   }
+}
+
+export async function seedIRacingSession(fixturePath: string): Promise<void> {
+  const existingSessionIds = new Set(
+    (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.gameId, "iracing")).all()).map((row) => row.id),
+  );
 
   console.log(`[DB Seed] iracing: converting ${fixturePath} to sparse format...`);
-  const converted = await convertSeedFramesToSparse("iracing", sourceFrames());
+  const converted = await convertSeedFramesToSparse("iracing", registerSeedIRacingFrames(readIRacingFrames(fixturePath)));
   try {
     const result = await importSessionBin(readFileSync(converted.path), "iracing", {
       notifyDriverProfile: false,

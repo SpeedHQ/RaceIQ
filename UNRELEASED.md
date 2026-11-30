@@ -11,3 +11,5 @@
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
 
 ### Internal
+
+- Allow `db:seed` to prepare and verify lap files from sparse recording fixtures before import.
