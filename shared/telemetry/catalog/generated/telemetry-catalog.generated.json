@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.24.1",
-      "sourceHash": "9d77034c2c4551fc9b8db221467fde46d176fc7fcc2c6346a10d50b25fc4e3d6"
+      "sourceHash": "d20b8b5a195f0c9a1d805f7516cc68555168fa1f07b26cd239969b4167ec507d"
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
@@ -22,7 +22,7 @@
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "ad4e40914cb2d991d9db5e1ff042f33d4fe85800f7272fe79ed7480dc5234138"
+    "contentHash": "83aa3cffc2771d2f66ad342be397c7c54e9c4af541d40cebae514931458881bf"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -7385,14 +7385,16 @@
           "kind": "derived",
           "nativeUnit": "ratio",
           "sources": [
-            "RaceIQ.ParserState.nativeInputs"
+            "AMS2.mUnfilteredSteering",
+            "AMS2.mUnfilteredThrottle",
+            "AMS2.mUnfilteredBrake"
           ],
           "freshness": "continuous",
           "normalization": "{ steering: memory.readFloatLE(L.mUnfilteredSteering), steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: memory.readFloatLE(L.mUnfilteredThrottle), throttleUnit: \"fraction\", brake: memory.readFloatLE(L.mUnfilteredBrake), brakeUnit: \"fraction\" }",
-          "description": "ams2 maps 1 native source channel into this value.",
+          "description": "ams2 maps 3 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
           },
           "limitations": [],
           "execution": {
@@ -7401,10 +7403,12 @@
             "version": "0.24.1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.nativeInputs"
+              "AMS2.mUnfilteredSteering",
+              "AMS2.mUnfilteredThrottle",
+              "AMS2.mUnfilteredBrake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "ac3833c43498c180e1028bb155ee784f35614ad69b3c62e5901be15193aa83f7"
+            "codeHash": "749c610bfc2282d79590d26b08da5de7afa15b83a0feb34b3c0a9da1c5b9e035"
           }
         }
       },
