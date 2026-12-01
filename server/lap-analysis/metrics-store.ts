@@ -2,6 +2,8 @@ import { and, asc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
+import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
+import { loadSettings } from "../runtime/config/settings";
 import { db, readDb } from "../db/index"
 import { withDatabaseWrite } from "../db/write-coordination";
 import { lapMetrics, laps } from "../db/schema";
@@ -48,7 +50,7 @@ function rowInsights(row: MetricsRow): LapInsight[] | null {
   if (row.insightVersion !== STATIC_LAP_ANALYSIS_VERSION) return null;
   try {
     const parsed = JSON.parse(row.insights) as unknown;
-    return Array.isArray(parsed) ? parsed as LapInsight[] : null;
+    return Array.isArray(parsed) ? localizeInsightSpeeds(parsed as LapInsight[], loadSettings().unit) : null;
   } catch {
     return null;
   }
@@ -125,7 +127,7 @@ async function persistInsights(lapId: number, scan: ReturnType<typeof scanRecord
 
 function computeForLap(lap: NonNullable<Awaited<ReturnType<typeof getLapById>>>, scan?: ReturnType<typeof scanRecordedLap>): LapMetrics {
   const segments = resolveLapSegments(lap.gameId as GameId, lap.trackId);
-  return computeLapMetrics(
+  const metrics = computeLapMetrics(
     lap.id,
     lap.telemetry,
     lap.gameId as GameId,
@@ -133,6 +135,7 @@ function computeForLap(lap: NonNullable<Awaited<ReturnType<typeof getLapById>>>,
     segments,
     scan,
   );
+  return { ...metrics, insights: localizeInsightSpeeds(metrics.insights, loadSettings().unit) };
 }
 
 /** Serialize reads and writes for each lap; an explicit rerun must not lose to an older computation. */
@@ -262,7 +265,7 @@ export async function getOrComputeLapInsightsBatch(lapIds: number[]): Promise<Ma
       const scan = scanRecordedLap(lap.telemetry, gameId, lap.trackId);
       if (current) await persistInsights(lap.id, scan);
       else await persist(computeForLap(lap, scan));
-      return scan.insights;
+      return localizeInsightSpeeds(scan.insights, loadSettings().unit);
     });
     output.set(lap.id, insights);
   }

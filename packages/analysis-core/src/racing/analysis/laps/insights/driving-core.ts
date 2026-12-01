@@ -1,10 +1,20 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { reportableLoss, accelDeficitLoss, speedDeficitLoss, sumLosses } from "../time-loss";
 import type { AllWheelStates } from "../physics/vehicle";
-import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type OrderedInsight, eventDurations, midFrame, EventRun, type TimeLossCtx } from "./types";
+import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type LowPedalWindowMeasure, type OrderedInsight, type SpeedUnitSystem, eventDurations, midFrame, EventRun, type TimeLossCtx } from "./types";
 import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
 
 const MIN_LOW_PEDAL_WINDOW_SECONDS = 0.5;
+
+function lowPedalWindowDetail(window: LowPedalWindowMeasure, unit: SpeedUnitSystem): string {
+  const factor = unit === "imperial" ? 2.23694 : 3.6;
+  return `${window.startLapS.toFixed(2)}–${window.endLapS.toFixed(2)} s (${window.seconds.toFixed(2)} s): both pedals at or below 2%; speed ${Math.round(window.startSpeedMps * factor)} to ${Math.round(window.endSpeedMps * factor)} ${unit === "imperial" ? "mph" : "km/h"}. Not a measured time loss.`;
+}
+
+/** Detectors write metric text; persisted insights are re-rendered in the user's unit system when read. */
+export function localizeInsightSpeeds(insights: LapInsight[], unit: SpeedUnitSystem): LapInsight[] {
+  return insights.map(insight => insight.lowPedalWindow ? { ...insight, detail: lowPedalWindowDetail(insight.lowPedalWindow, unit) } : insight);
+}
 
 function mergeThrottleEvents(
   events: [number, number][],
@@ -357,10 +367,11 @@ export function createCoreDrivingScan(
       } : null);
       if (longestStart >= 0) {
         const start = telemetry[longestStart], end = telemetry[longestEnd];
+        const lowPedalWindow = { startLapS: start.CurrentLap, endLapS: end.CurrentLap, seconds: longestSeconds, startSpeedMps: start.Speed, endSpeedMps: end.Speed };
         appendInsights(output, INSIGHT_ORDER.lowPedalWindow, {
           id: "driving-low-pedal-window", category: "driving", severity: "info", label: "Longest Low-Pedal Interval",
-          detail: `${start.CurrentLap.toFixed(2)}–${end.CurrentLap.toFixed(2)} s (${longestSeconds.toFixed(2)} s): both pedals at or below 2%; speed ${Math.round(start.Speed * 3.6)} to ${Math.round(end.Speed * 3.6)} km/h. Not a measured time loss.`,
-          frameIndices: [longestStart, longestEnd], occurrencePackets: [longestStart],
+          detail: lowPedalWindowDetail(lowPedalWindow, "metric"),
+          frameIndices: [longestStart, longestEnd], occurrencePackets: [longestStart], lowPedalWindow,
         });
       }
       appendInsights(output, INSIGHT_ORDER.trailBraking, trailEvents.length ? {

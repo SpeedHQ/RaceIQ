@@ -43,8 +43,11 @@ export function claimedFasterLap(output: unknown): "A" | "B" | null {
   const overall = new Set<"A" | "B">();
   const lapLevel = new Set<"A" | "B">();
   for (const match of output.matchAll(pattern)) {
-    const clause = output.slice(match.index! + match[0].length).split(/[.;,\n]|\b(?:but|while|and|whereas)\b/i)[0];
-    const isOverall = /\boverall\b/i.test(match[0]) || /\b(?:overall|over the lap|on the lap|lap times?|in total|across the lap)\b/i.test(clause);
+    const rest = output.slice(match.index! + match[0].length);
+    const clause = rest.split(/(?<!\d)\.|\.(?!\d)|[;,\n]|\b(?:but|while|and|whereas)\b/i)[0];
+    // A lap time directly after the claim ("faster at 1:37.9") names the whole lap; elapsed times ("at 0:45 into the lap") do not.
+    const quotesLapTime = /^\s*(?:at|on|with|,)?\s*\d+:\d{2}(?:\.\d+)?(?!\d|\.\d|\s*into\b)/i.test(rest);
+    const isOverall = quotesLapTime || /\boverall\b/i.test(match[0]) || /\b(?:overall|over the lap|on the lap|lap times?|in total|across the lap)\b/i.test(clause);
     if (!isOverall && /\b(?:through|at|into|in|out of|exiting|entering|around|T\d+|turns?|corners?|sectors?|segments?|straights?|braking|apex|entry|exit|chicane|hairpin)\b/i.test(clause)) continue;
     const lap = match[1].toUpperCase() === "A" ? "A" : "B";
     (isOverall ? overall : lapLevel).add(/slower|behind/i.test(match[2] ?? "") ? (lap === "A" ? "B" : "A") : lap);

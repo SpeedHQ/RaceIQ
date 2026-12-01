@@ -1,4 +1,4 @@
-import { assertLapInBoundScope } from "./lap-scope";
+import { assertLapInBoundScope, assertPrimaryLapInScope } from "./lap-scope";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
@@ -197,7 +197,7 @@ export function getGenerateLapAnalysisTool(
     inputSchema: GenerateLapAnalysisInput,
     outputSchema: GenerateLapAnalysisOutput,
     execute: async ({ lapId, regenerate }, ctx) => {
-      assertLapInBoundScope(ctx?.requestContext, lapId);
+      assertPrimaryLapInScope(ctx?.requestContext, lapId);
       try {
         const result = await generate(lapId, { regenerate });
         if (!result.analysis) {

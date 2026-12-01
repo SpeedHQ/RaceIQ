@@ -89,6 +89,18 @@ export interface LapInsight {
    * Never sum these into a lap total: detectors overlap in time.
    */
   timeLossS?: number;
+  /** Measurements behind the low-pedal detail, so it can be re-rendered in the user's speed unit. */
+  lowPedalWindow?: LowPedalWindowMeasure;
+}
+
+export type SpeedUnitSystem = "metric" | "imperial";
+
+export interface LowPedalWindowMeasure {
+  startLapS: number;
+  endLapS: number;
+  seconds: number;
+  startSpeedMps: number;
+  endSpeedMps: number;
 }
 export interface LapDetectorCoverage {
   id: string;

@@ -13,6 +13,15 @@ for (const [verdict, expected, score] of [
   ["Lap B is quicker through T3, but Lap A is faster overall.", "A", 1],
   ["Lap A gains time.", "A", 1],
   ["Lap A gains time.", "B", 0],
+  ["Lap A is faster at 1:37.9.", "A", 1],
+  ["Lap A is faster at 1:37.9.", "B", 0],
+  ["Lap B is faster in Turn 3.", "B", 0],
+  ["Lap B is faster in Turn 3, but Lap A is faster at 1:37.9.", "A", 1],
+  ["Lap B is quicker in sector 3 (1:05.2 vs 1:05.9).", "B", 0],
+  ["Lap B is faster at 0:45 into the lap.", "B", 0],
+  ["Lap B is faster in Turn 3 (exit at 1:02.3). Lap A is faster overall.", "A", 1],
+  ["Lap B is quicker in sector 3 (1:05.2 vs 1:05.9). Lap A is faster overall.", "A", 1],
+  ["Lap B is faster through T3 at 0:42.1. Lap A is faster at 1:37.9.", "A", 1],
   ["Cannot determine a winner.", "B", 0],
 ] as const) {
   test(`${expected}: ${verdict}`, async () => {
