@@ -10,7 +10,7 @@
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
-      "packages/game-ac-evo/src/parser.ts": "f7bde1bd8bf170b8a2ff4d546ee22f69c5a531811076c6717a811be16972905a",
+      "packages/game-ac-evo/src/parser.ts": "04d4f125fe2677d59b66a91f889a3b6a396cd9d653be9197bad0b39407298e42",
       "packages/game-acc/src/parser.ts": "95e3b10114996fe17386b381f80ad2ce6a836d8279c01bfb86f29459068a35e2",
       "packages/game-ams2/src/normalizer.ts": "1f00c7d9ccf0ed8c7dfc3e86b03b08dbd83323983e95f3b0a1b4d509d9710432",
       "packages/game-f1-2025/src/f1-state.ts": "3faff77fad9bb684e58d2f23fc11a4213d85f0f275436e4c8d8afac8e8653e4d",
@@ -22,7 +22,7 @@
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "75830e45dcbeffdd0f56156ce165f555f010fab642a31b21b4e23f66c779166f"
+    "contentHash": "614b8edd2e7b7394c1174c7e0e2fab50cc67b191aa78ba653696f24e849dbd1d"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -7304,7 +7304,7 @@
             "AC-Evo.Physics.brake"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"left\", throttle: gas, throttleUnit: \"fraction\", brake, brakeUnit: \"fraction\" }",
+          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: gas, throttleUnit: \"fraction\", brake, brakeUnit: \"fraction\" }",
           "description": "ac-evo maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -7322,7 +7322,7 @@
               "AC-Evo.Physics.brake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "a683146974212132c00858dd8c53e634ff9cf73c67434d23569d2b9db2778573"
+            "codeHash": "7db0e642569193eac9cf202fcb3fc9480e5ac6d93abed22ebb24ebe6b370a646"
           }
         },
         "iracing": {
