@@ -30,10 +30,7 @@ export function lapChannelReader(lap: Lap, selected: readonly TelemetryVariableI
   return { slots: selected.map(id => resolver.slot(id)), read(index: number) {
     const sample = lap.telemetry[index];
     frame = resolver.createFrameView(sample, { timestamp: { domain: "session", milliseconds: sample.TimestampMS }, updateSequence: BigInt(index) }, frame);
-    const spline = lap.gameId === "ac-evo" && sample.acc && "normalizedCarPosition" in sample.acc
-      ? sample.acc.normalizedCarPosition : undefined;
-    const value = typeof spline === "number" && Number.isFinite(spline) && spline >= 0 && spline <= 1
-      ? spline : frame.readNumber(progress);
+    const value = frame.readNumber(progress);
     return { frame, fraction: value !== undefined && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null };
   } };
 }
