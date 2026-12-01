@@ -132,7 +132,6 @@
   "ai_provider_label": "Провайдер",
   "ai_provider_none": "Немає",
   "ai_endpoint_label": "Кінцева точка API",
-  "ai_endpoint_presets_label": "ÐÑÐµÑÐµÑÐ¸",
   "ai_endpoint_desc": "URL сумісної з OpenAI кінцевої точки (наприклад, LM Studio, Ollama)",
   "ai_key_stored_placeholder": "••••••••  (ключ збережено)",
   "ai_clear_key_title": "Видалити збережений ключ",

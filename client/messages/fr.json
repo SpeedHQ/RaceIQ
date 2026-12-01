@@ -184,7 +184,6 @@
   "ai_provider_label": "Fournisseur",
   "ai_provider_none": "Aucun",
   "ai_endpoint_label": "Point de terminaison API",
-  "ai_endpoint_presets_label": "PrÃ©rÃ©glages",
   "ai_endpoint_desc": "URL d’un point de terminaison compatible avec OpenAI (par ex. LM Studio, Ollama)",
   "ai_key_stored_placeholder": "••••••••  (clé enregistrée)",
   "ai_clear_key_title": "Effacer la clé enregistrée",

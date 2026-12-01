@@ -20,7 +20,7 @@ Use LM Studio, Unsloth Studio, Ollama, OpenRouter, LiteLLM, or any OpenAI-compat
 
 1. Install and start Unsloth Studio from <https://unsloth.ai/>, then load a model.
 2. Create an API key in Studio's API settings.
-3. In RaceIQ, pick the **Unsloth Studio** endpoint preset (`http://localhost:8888/v1`). Studio started with a custom port (`unsloth studio -p <port>`) needs that port instead.
+3. In RaceIQ, set the endpoint to `http://localhost:8888/v1`. Studio started with a custom port (`unsloth studio -p <port>`) needs that port instead.
 4. Enter the Studio API key as the **OpenAI-compatible API Key**.
 
 ### Ollama
