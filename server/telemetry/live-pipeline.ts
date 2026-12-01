@@ -52,6 +52,7 @@ export class LiveTelemetryPipeline {
   private _bypassPacketRateFilter: boolean;
   private _skipHistorySeeding: boolean;
   private _skipDevState: boolean;
+  private readonly prepareOnly: boolean;
   private projector = new LiveTelemetryProjector();
   private _sessionLaps: LapMeta[] = [];
   /** Live Tuning Dashboard: gates the per-packet transient issue detector.
@@ -115,6 +116,7 @@ export class LiveTelemetryPipeline {
       bypassPacketRateFilter?: boolean;
       skipHistorySeeding?: boolean;
       skipDevState?: boolean;
+      prepareOnly?: boolean;
       recorder?: SessionRecorderAdapter;
       enqueueSessionCaptureSplits?: boolean;
       onSessionFinalized?: (sessionId: number, gameId: GameId) => Promise<void>;
@@ -122,6 +124,7 @@ export class LiveTelemetryPipeline {
   ) {
     this.db = db;
     this.ws = ws;
+    this.prepareOnly = options?.prepareOnly ?? false;
     this.recorder = options?.recorder ?? (db instanceof RealDbAdapter
       ? new DirectSessionRecorderAdapter()
       : new SparseSessionRecorderAdapter("mine", {}, "offline"));
@@ -379,6 +382,7 @@ export class LiveTelemetryPipeline {
 
   /** Persist packet-pass facts only after raw capture is closed and source revision checkpointed. */
   async finalizeDashboardCaptureFacts(sessionIds?: readonly number[]): Promise<void> {
+    if (this.prepareOnly) return;
     const requested = new Set(sessionIds ?? this._dashboardCaptureObservations.keys());
     const selected = new Set<number>();
     for (const id of requested) {
@@ -475,7 +479,7 @@ export class LiveTelemetryPipeline {
             recorderOwnsStart = true;
             this._pendingRecordingStarts--;
             const rawFile = this.recorder.path;
-            this._dashboardCaptureObservations.set(session.sessionId, {
+            if (!this.prepareOnly) this._dashboardCaptureObservations.set(session.sessionId, {
               observation: new DashboardCaptureObservation(session.gameId, session.trackId ?? null), rawFile,
             });
             if (rawFile) {
@@ -483,7 +487,7 @@ export class LiveTelemetryPipeline {
                 session.sessionId, rawFile, this._lapDetector?.detectorId ?? LAP_DETECTOR_ID,
                 this.recorder instanceof SparseSessionRecorderAdapter,
               );
-              if (this.db instanceof RealDbAdapter && this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.capture) {
+              if ((this.prepareOnly || this.db instanceof RealDbAdapter) && this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.capture) {
                 recording.directCapture = this.recorder.capture;
                 recording.directCapture.attachSession(session.sessionId, registration,
                   (event) => {
@@ -505,7 +509,7 @@ export class LiveTelemetryPipeline {
               this._writeProcessingTrigger();
               await registration;
               await recording.directCapture?.ready;
-              await markDashboardCaptureCheckpoint(session.sessionId, false);
+              if (!this.prepareOnly) await markDashboardCaptureCheckpoint(session.sessionId, false);
             }
           });
           } finally {
@@ -979,7 +983,7 @@ export class LiveTelemetryPipeline {
   flushSessionRecorderBuffer(): void {
     this.recorder.flush();
     const sessionId = this._recordingSession?.sessionId;
-    if (sessionId !== undefined) {
+    if (!this.prepareOnly && sessionId !== undefined) {
       void markDashboardCaptureCheckpoint(sessionId, false).catch((error) => {
         console.error(`[DashboardProcessor] Capture checkpoint failed for session ${sessionId}:`, error);
       });
