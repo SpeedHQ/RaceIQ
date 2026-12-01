@@ -93,7 +93,7 @@ test("Setup chat submits a prompt and renders a streamed response", async ({ pag
   expect(sendBounds.x).toBeGreaterThanOrEqual(inputBounds.x + inputBounds.width);
   expect(sendBounds.y).toBeLessThan(inputBounds.y + inputBounds.height);
   await expect(page.getByText("Model: gpt-6.2-sol", { exact: true })).toBeVisible();
-  await expect(page.getByText("Reasoning level: high", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reasoning level: High", { exact: true })).toBeVisible();
   await expect(page.getByText("8 / 922k", { exact: true })).toBeVisible();
   await messageInput.fill(prompt);
   const migrationClose = page.getByRole("dialog", { name: "Historical lap classification" }).getByRole("button", { name: "Close" });

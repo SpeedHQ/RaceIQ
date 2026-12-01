@@ -163,7 +163,12 @@ function revisionInventory(cwd: string, base: string, head: string, paths: strin
     }
   }
   for (const id of mapped) {
-    if (id === jobs.desktop) continue;
+    // Desktop inputs live outside the raceiq-e2e package, so Turbo's package-level query cannot vouch for them.
+    if (id === jobs.desktop) {
+      if (inputsFor([id]).size) selected.add(id);
+      else selected.delete(id);
+      continue;
+    }
     if (!inputsFor([id]).size) selected.delete(id);
     else if (!selected.has(id)) throw new Error(`Turbo omitted an affected input consumer: ${id}`);
   }
@@ -202,15 +207,11 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
     const glob = new Bun.Glob(input.slice("$TURBO_ROOT$/".length));
     return paths.some(path => glob.match(path));
   })) return true;
-  if (!paths.includes("package.json")) return false;
-  const scripts = (ref: string) => JSON.parse(command(["git", "show", `${ref}:package.json`])).scripts;
-  const before = scripts(base);
-  const after = scripts(head);
-  return ["desktop:build", "build:browser"].some(key => before[key] !== after[key]);
+  const scripts = (ref: string, path: string) => JSON.stringify(JSON.parse(command(["git", "show", `${ref}:${path}`])).scripts);
+  return paths.some(path => /(?:^|\/)package\.json$/.test(path) && scripts(base, path) !== scripts(head, path));
 }
 
 function select(base: string | undefined, head: string | undefined, checkout: string, scope: Scope) {
-  let desktop: boolean | undefined;
   try {
     if (command(["git", "rev-parse", "--is-shallow-repository"]).trim() !== "false") throw new Error("shallow repository");
     if (!base || !head) throw new Error("affected mode requires both refs");
@@ -224,7 +225,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     if (mergeBases.length !== 1 || !mergeBases[0] || mergeBases[0] === headCommit) throw new Error("unusable merge base");
     const mergeBase = mergeBases[0];
     const diff = command(["git", "diff", "--name-status", "--no-renames", "-z", mergeBase, headCommit]).split("\0");
-    desktop = desktopPackagingChanged(diff.filter((_, i) => i % 2 === 1), mergeBase, headCommit);
+    const desktop = desktopPackagingChanged(diff.filter((_, i) => i % 2 === 1), mergeBase, headCommit);
     const current: string[] = [];
     const previous: string[] = [];
     for (let i = 0; i < diff.length - 1; i += 2) {
@@ -238,11 +239,11 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     }
     const selected = current.length || previous.length ? revisionInventory(root, mergeBase, headCommit, current) : new Set<string>();
     if (previous.length) for (const id of baseInventory(mergeBase, headCommit, previous)) selected.add(id);
-    return plan("affected", "validated affected task query", selected, scope, headCommit, baseCommit, desktop);
+    return plan("affected", "validated affected task query", selected, scope, headCommit, baseCommit, desktop || selected.has(jobs.desktop));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`Affected verification: ${reason}; selecting full inventory`);
-    return plan("full", reason, mapped, scope, checkout, "", desktop);
+    return plan("full", reason, mapped, scope, checkout);
   }
 }
 try {

@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { Button } from "@/components/ui/button";
+import { labels as reasoningLevelLabels } from "@/components/settings/OpenAiReasoningLevel";
 import { useSettings } from "@/hooks/settings";
 import { authenticatedFetch, client } from "@/lib/rpc";
 import type { ChatGeneration } from "./chat-history";
@@ -56,10 +57,10 @@ export function TokenUsageFooter({
   const model = displaySettings.chatModel ?? "";
   const subscriptionEffort = displaySettings.chatSubscriptionReasoningLevel;
   const effort = provider === "openai"
-    ? openAiReasoningEffort(provider, displaySettings.chatReasoningLevel)
+    ? reasoningLevelLabels[openAiReasoningEffort(provider, displaySettings.chatReasoningLevel)]
     : provider === "chatgpt-subscription" && model
       ? subscriptionEffort && chatGptReasoningLevels(model).includes(subscriptionEffort)
-        ? subscriptionEffort : m.ai_chat_model_default_effort()
+        ? reasoningLevelLabels[subscriptionEffort] : m.ai_chat_model_default_effort()
       : null;
   const { data: openAiCompatibleModels } = useQuery({
     queryKey: ["ai-models", "openai-compatible-context"],

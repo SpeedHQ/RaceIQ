@@ -7,12 +7,15 @@ import type { ThreadGroupPart } from "./thread-context";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 
+function reasoningDurationMs(custom: Record<string, unknown>): number | undefined {
+  const ms = (custom.reasoning as { durationMs?: number } | undefined)?.durationMs;
+  return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
 export const ReasoningTimeLabel: FC = () => {
   const ms = useAuiState((s) => {
-    const timing = s.message.metadata.custom.reasoning as { durationMs?: number } | undefined;
-    if (!timing?.durationMs || !Number.isFinite(timing.durationMs) || timing.durationMs < 0) return undefined;
     if (s.message.parts.some((part) => part.type === "reasoning" && part.text.trim())) return undefined;
-    return timing.durationMs;
+    return reasoningDurationMs(s.message.metadata.custom);
   });
   if (ms === undefined) return null;
   const duration = new Intl.NumberFormat(getLocale(), {
@@ -23,8 +26,8 @@ export const ReasoningTimeLabel: FC = () => {
 
 function useReasoningDurationSec(): number | undefined {
   return useAuiState((s) => {
-    const ms = (s.message.metadata as { reasoning?: { durationMs?: number } } | undefined)?.reasoning?.durationMs;
-    return typeof ms === "number" && ms > 0 ? Math.max(1, Math.round(ms / 1000)) : undefined;
+    const ms = reasoningDurationMs(s.message.metadata.custom);
+    return ms === undefined ? undefined : Math.max(1, Math.round(ms / 1000));
   });
 }
 

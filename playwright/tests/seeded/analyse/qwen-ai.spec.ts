@@ -68,7 +68,7 @@ test("Analyse lap chat calls Qwen through frontend", async ({ page, request }) =
     const reportUrl = `/api/laps/${lap.id}/analyse`;
     const cached = await request.post(`${reportUrl}?cacheOnly=true`);
     expect((await cached.json()).cached).toBe(false);
-    const answer = page.locator('[data-slot="aui_assistant-message-content"]').last();
+    const answer = page.locator('[data-slot="aui_assistant-message-content"]:visible').last();
     const text = await answer.innerText();
     const button = page.getByRole("button", { name: "Analyse Lap", exact: true });
     await page.route(`**${reportUrl}`, route => route.fulfill({ status: 503, json: { error: "Report unavailable" } }), { times: 1 });

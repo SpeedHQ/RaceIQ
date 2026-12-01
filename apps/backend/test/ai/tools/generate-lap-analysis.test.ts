@@ -483,6 +483,8 @@ describe("generateLapAnalysis", () => {
 
 test("uses every native sector in iRacing analysis context", async () => {
   let prompt = "";
+  const times = [10, 11, 12, 13, 14, 15];
+  const sectorStarts = [0, 0.17, 0.34, 0.51, 0.68, 0.84];
   const deps = Object.assign(makeDeps(), {
     getLapById: async () =>
       ({
@@ -503,9 +505,9 @@ test("uses every native sector in iRacing analysis context", async () => {
     }),
     computeNativeSectorTimeline: () => ({
       sectorCount: 6,
-      times: [10, 11, 12, 13, 14, 15],
+      times,
       boundaryIndices: [10, 20, 30, 40, 50],
-      sectorStarts: [0, 0.17, 0.34, 0.51, 0.68, 0.84],
+      sectorStarts,
     }),
     resolveTrack: () => ({ segments: [], sectors: {} }),
     runAiStructured: async (_ai: unknown, input: { prompt: string }) => {
@@ -517,5 +519,7 @@ test("uses every native sector in iRacing analysis context", async () => {
   await generateLapAnalysis(7, { regenerate: true }, deps);
 
   const facts = JSON.parse(prompt.split("\n").at(-1)!);
-  expect(facts["sector-6"]).toEqual({ seconds: 15, startFraction: 0.84 });
+  times.forEach((seconds, index) => {
+    expect(facts[`sector-${index + 1}`]).toEqual({ seconds, startFraction: sectorStarts[index] });
+  });
 });

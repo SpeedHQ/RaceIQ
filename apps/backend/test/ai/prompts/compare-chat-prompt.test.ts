@@ -19,8 +19,7 @@ describe("compare chat initialization prompt", () => {
     );
 
     expect(prompt).toContain("Final time delta (A − B): +0.004s");
-    expect(prompt).toContain("Lap A ID: 13");
-    expect(prompt).toContain("Lap B ID: 14");
+    expect(prompt).not.toContain("Call `get_lap_analysis`");
   });
 
   test("includes database lap IDs in dynamic context", () => {

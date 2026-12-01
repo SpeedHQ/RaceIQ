@@ -517,7 +517,14 @@ describe("affected verification selector", () => {
         () => rmSync(unknown),
       );
       expect(unknownOnly.mode).toBe("full");
-      expect(unknownOnly.expected["macos-desktop"]).toBe(false);
+      expect(unknownOnly.expected["macos-desktop"]).toBe(true);
+      const clientManifest = resolve(fixture, "client/package.json");
+      const originalManifest = readFileSync(clientManifest, "utf8");
+      const buildScript = selectChanges(
+        () => writeFileSync(clientManifest, originalManifest.replace('"build": "vite build', '"build": "vite build --emptyOutDir')),
+        () => writeFileSync(clientManifest, originalManifest),
+      );
+      expect(buildScript.expected["macos-desktop"]).toBe(true);
       const mixed = selectChanges(
         () => { writeFileSync(unknown, "unknown\n"); writeFileSync(featurePath, Buffer.concat([originalFeature, Buffer.from("\n")])); },
         () => { rmSync(unknown); writeFileSync(featurePath, originalFeature); },
