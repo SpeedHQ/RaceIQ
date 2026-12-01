@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildSetupEngineerModelEvalDefinition, SETUP_ENGINEER_MODEL_EVAL_DATASET_ID } from "../../../scripts/quality/setup-engineer-model-eval";
+import { buildSetupEngineerModelEvalDefinition, SETUP_ENGINEER_MODEL_EVAL_DATASET_ID, setupEngineerModelEvalModelIds } from "../../../scripts/quality/setup-engineer-model-eval";
 
 describe("setup engineer model eval fixture", () => {
   test("creates stable dataset item with isolated context", () => {
@@ -23,8 +23,7 @@ describe("setup engineer model eval fixture", () => {
       driverConfirmed: true,
     }));
   });
-  test("selects positional candidates and defaults when omitted", async () => {
-    const { setupEngineerModelEvalModelIds } = await import("../../../scripts/quality/setup-engineer-model-eval");
+  test("selects positional candidates and defaults when omitted", () => {
     expect(setupEngineerModelEvalModelIds([])).toEqual(["qwen/qwen3.5-9b"]);
     expect(setupEngineerModelEvalModelIds(["foo/bar"])).toEqual(["foo/bar"]);
   });

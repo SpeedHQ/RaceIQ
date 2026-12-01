@@ -252,7 +252,7 @@ return async function generateLapAnalysis(
     logLlmEvent("llm-request", diagnostic);
     const generationOptions: Record<string, unknown> = {
       maxSteps: 2,
-      activeTools: process.env.NODE_ENV !== "production" && process.env.RACEIQ_EVAL_DISABLE_LAP_DRILLDOWN === "1" ? [] : ["read_report_windows", "get_lap_window"],
+      activeTools: ["read_report_windows", "get_lap_window"],
       prepareStep: ({ stepNumber }: { stepNumber: number }) => stepNumber === 0 ? {} : { activeTools: [], toolChoice: "none" },
       modelSettings: { maxOutputTokens: 8192, temperature: 0 },
       structuredOutput: {

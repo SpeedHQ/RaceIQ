@@ -10,4 +10,3 @@ apps/backend/test/ai/evals/model-eval-datasets.test.ts
 apps/backend/test/ai/evals/model-eval-lifecycle.test.ts
 apps/backend/test/ai/evals/model-eval-recommendation.test.ts
 apps/backend/test/ai/evals/setup-engineer-model-eval.test.ts
-apps/backend/test/ai/evals/setup-model-eval-runner.test.ts

@@ -4,9 +4,11 @@ import { createScorer } from "@mastra/core/evals";
 import { MastraServer } from "@mastra/hono";
 import { LibSQLStore } from "@mastra/libsql";
 import { Hono } from "hono";
+import { COACHING_SCENARIO_COUNT } from "./coaching-luna-scenarios";
 
 interface Observation { surface: string; scenario: string; selection: boolean; grounded: boolean; expected: unknown; answer: string }
 const observations: Observation[] = (await Bun.stdin.text()).trim().split("\n").map(line => JSON.parse(line));
+assert.equal(observations.length, COACHING_SCENARIO_COUNT, 'Incomplete live route run');
 const store = process.env.MASTRA_STORAGE_URL!;
 const scorer = (key: 'selection' | 'grounded', description: string) => createScorer({ id: key, description }).generateScore(({ run }) => Number((run.output as Observation)?.[key] === true));
 const scoring = { selection: scorer('selection', 'Route selected the expected corner reference or correctly returned none.'), grounded: scorer('grounded', 'Answer passed the evidence and behavior checks for this scenario.') };
@@ -43,4 +45,3 @@ for (const key of ['selection', 'grounded'] as const) {
   assert.equal(passed, observations.filter(r => r[key]).length);
   console.log(`Studio ${key}: ${passed}/${rows.length}`);
 }
-assert.equal(outputs.size, 29, 'Incomplete live route run');

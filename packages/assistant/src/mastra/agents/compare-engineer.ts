@@ -7,9 +7,7 @@
  */
 import { agentToolRegistry, type CompareEngineerToolInput } from "../tools/agent-tool-registry";
 import { compareEvidenceKey, compareTask } from "../../ai/compare-evidence";
-import { Agent, type AgentExecutionOptions } from "@mastra/core/agent";
-import { providerConfigFromRequestContext } from "../model";
-import { buildCompareEngineerExecutionOptions } from "../../ai/analysis-agent-options";
+import { Agent } from "@mastra/core/agent";
 import type { ToolSet } from "@mastra/core/tools";
 import { compareEngineerPersona } from "@raceiq/assistant/ai/compare-engineer";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
@@ -31,12 +29,7 @@ export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners,
       "\nFor each relevant lap, call `get_lap_analysis` first. Only when a lap's retrieval is unavailable, call `generate_lap_analysis` for that lap. If both report unavailable, state that limitation and do not invent findings."
     );
   },
-  defaultOptions: ({ requestContext }): AgentExecutionOptions<undefined> => {
-    const config = providerConfigFromRequestContext(requestContext);
-    return (config
-      ? buildCompareEngineerExecutionOptions(config)
-      : DEEPSEEK_AGENT_DEFAULTS) as unknown as AgentExecutionOptions<undefined>;
-  },
+  defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   tools: (context) => (context.requestContext?.get(compareEvidenceKey) as ToolSet | undefined) ?? legacyTools(context),
   });
 }

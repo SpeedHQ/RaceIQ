@@ -7,11 +7,15 @@ import { initServerGameAdapters } from "../../src/games/init";
 import { initDb, db } from "@raceiq/backend-core/db/index";
 import { sessions, laps } from "@raceiq/backend-core/db/schema";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";
-import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { MODEL_EVAL_FIXTURES, loadParsedModelEvalFixture, buildModelEvalDatasetDefinitions, syncModelEvalDataset } from "./model-eval-datasets";
+import { getMastraModelId } from "@raceiq/assistant/mastra/model";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { evalAgentExecutionOptions } from "@raceiq/assistant/mastra/evals/eval-agents";
+import { MODEL_EVAL_FIXTURES, loadParsedModelEvalFixture, buildModelEvalDatasetDefinitions, syncModelEvalDataset, type ModelEvalGroundTruth } from "./model-eval-datasets";
 import { modelEvalModelIds } from "./model-eval-config";
 import { RequestContext } from "@mastra/core/request-context";
 import { candidateLifecycleCommands } from "./model-eval-lifecycle";
+import { buildModelRecommendation, renderModelRecommendationMarkdown } from "./model-eval-recommendation";
+import { mastra } from "../../src/mastra/index";
 const REPEAT_COUNT = 3;
 const baseURL = (process.env.EVAL_LOCAL_ENDPOINT ?? "http://localhost:1234/v1").replace(/\/+$/, "");
 const judgeEnabled = process.env.EVAL_LOCAL_JUDGE === "1";
@@ -73,7 +77,6 @@ for (const lap of fixtureLaps) {
   await db.insert(laps).values({ id: lap.id, sessionId: 1, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, rawByteOffset: lap.rawByteOffset, rawFrameCount: lap.rawFrameCount, profileId: lap.profileId, tuneId: lap.tuneId, invalidReason: lap.invalidReason, sectorTimes: lap.sectors }).onConflictDoNothing().run();
 }
 const definitions = await buildModelEvalDatasetDefinitions(parsed, REPEAT_COUNT);
-const { mastra } = await import("../../src/mastra/index");
 const synced = await Promise.all(definitions.map(definition => syncModelEvalDataset(mastra, definition)));
 const sourceVersionResult = Bun.spawnSync(["git", "rev-parse", "HEAD"], { stdout: "pipe", stderr: "pipe" });
 const sourceVersion = sourceVersionResult.exitCode === 0 ? new TextDecoder().decode(sourceVersionResult.stdout).trim() : "";
@@ -86,10 +89,22 @@ for (const modelId of modelIds) {
   }
   for (let index = 0; index < synced.length; index++) {
   const definition = definitions[index]; const { dataset, version } = synced[index];
-  const requestContext = new RequestContext(); const modelConfig = { provider: "openai-compatible", model: modelId, localEndpoint: baseURL }; requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, modelConfig); const experimentRequestContext = { [RESOLVED_AI_MODEL_CONTEXT_KEY]: modelConfig };
+  const modelConfig = { provider: "openai-compatible", model: modelId, localEndpoint: baseURL }; const model = getMastraModelId(modelConfig);
+  const requestContext = new RequestContext(); requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, model); const experimentRequestContext = { [RESOLVED_AI_MODEL_CONTEXT_KEY]: model };
+  const lapIds = [...new Set(definition.items.flatMap(item => (item.groundTruth as ModelEvalGroundTruth).lapIds))];
+  const scopedContexts = new WeakSet<object>();
   const agent = mastra.getAgent(definition.targetId);
-  const originalModel = (agent as unknown as { model: unknown }).model;
-  (agent as unknown as { model: unknown }).model = getModel("analysis", requestContext);
+  // The eval swaps the registered agent's model and default options for one experiment, then restores them.
+  const patchableAgent = agent as unknown as { model: unknown; getDefaultOptions: unknown };
+  const originalModel = patchableAgent.model;
+  const originalDefaultOptions = patchableAgent.getDefaultOptions;
+  // Mastra copies the experiment's plain requestContext record into a fresh RequestContext per item and
+  // resolves the model with that instance, so lap scope can only be bound here.
+  patchableAgent.model = ({ requestContext: itemContext }: { requestContext: RequestContext }) => {
+    if (!scopedContexts.has(itemContext)) { scopedContexts.add(itemContext); bindLapScope(itemContext, lapIds, parsed.config.gameId); }
+    return model;
+  };
+  patchableAgent.getDefaultOptions = () => evalAgentExecutionOptions(definition.targetId, modelConfig);
   try {
     const instructions = await agent.getInstructions({ requestContext: requestContext as never });
     const promptFingerprint = createHash("sha256").update(canonical({ instructions, items: definition.items.map(({ externalId, input }) => ({ externalId, input })) })).digest("hex");
@@ -97,7 +112,8 @@ for (const modelId of modelIds) {
     experiments.push({ id: summary.experimentId, modelId, agent: definition.targetId, status: summary.status, promptFingerprint });
     console.log(`Experiment ${summary.experimentId}: ${modelId} ${definition.targetId} ${summary.status}`);
   } finally {
-    (agent as unknown as { model: unknown }).model = originalModel;
+    patchableAgent.model = originalModel;
+    patchableAgent.getDefaultOptions = originalDefaultOptions;
   }
 }
   Bun.spawnSync(["lms", "unload", modelId], { stdout: "ignore", stderr: "ignore" });
@@ -109,13 +125,13 @@ if (judgeEnabled) {
   for (const experiment of experiments) { const target = definitions.findIndex(definition => definition.targetId === experiment.agent); const results = await synced[target].dataset.listExperimentResults({ experimentId: experiment.id, page: 0, perPage: 1000 }); for (const result of results.results ?? []) if (result.output != null) await correctness.addItem({ input: { answer: result.output }, groundTruth: result.groundTruth, metadata: { candidateExperimentId: experiment.id, candidateResultId: String(result.id), candidateItemId: result.itemId, modelId: experiment.modelId, agent: experiment.agent, caseId: result.metadata?.caseId, repeat: result.metadata?.repeat } }); }
   const correctnessSummary = await correctness.startExperiment({ task: ({ input }) => (input as { answer: unknown }).answer, scorers: ["telemetry-correctness"], metadata: { experimentSetId, phase: "correctness", judgeModel }, grouping: { experimentSetId, comparisonId: correctness.id, variantId: `correctness@${experimentSetId}` }, maxConcurrency: 1, maxRetries: 0, itemTimeout: 300_000 });
   console.log(`Correctness experiment ${correctnessSummary.experimentId}: ${correctnessSummary.status}`);
-} else console.log("No recommendation: correctness judge disabled");
-const mod = await import("./model-eval-recommendation");
-const report = await mod.buildModelRecommendation(mastra, experimentSetId, compareToExperimentSetId);
+}
+const report = await buildModelRecommendation(mastra, experimentSetId, definitions.reduce((count, definition) => count + definition.items.length, 0), compareToExperimentSetId);
 const outDir = resolve(process.cwd(), "test/artifacts/model-evals"); await mkdir(outDir, { recursive: true });
 const stem = `${modelIds.map(m => m.replace(/[^A-Za-z0-9._-]+/g, "-")).join("__")}__${experimentSetId}`;
 await Bun.write(`${outDir}/${stem}.json`, JSON.stringify(report, null, 2));
-await Bun.write(`${outDir}/${stem}.md`, mod.renderModelRecommendationMarkdown(report));
+await Bun.write(`${outDir}/${stem}.md`, renderModelRecommendationMarkdown(report));
 console.log(`JSON: test/artifacts/model-evals/${stem}.json`); console.log(`Markdown: test/artifacts/model-evals/${stem}.md`);
-const summaries = report.summaries;
-if (experiments.some(e => e.status !== "completed") || !judgeEnabled || !summaries.some(summary => summary.eligible)) process.exitCode = 1;
+if (experiments.some(e => e.status !== "completed")) process.exitCode = 1;
+if (!judgeEnabled) console.log("No recommendation made: correctness judge disabled (set EVAL_LOCAL_JUDGE=1 to grade correctness and recommend a model).");
+else if (!report.summaries.some(summary => summary.eligible)) process.exitCode = 1;

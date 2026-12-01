@@ -1,5 +1,10 @@
 import type { InputsCompareResult } from "@raceiq/assistant/ai/inputs-compare-prompt";
 
+/** The compare renderer rounds A and B to 3 dp before subtracting, so its delta may differ from the prompt's rounded Δ by up to 1 ms. */
+export const SEGMENT_DELTA_TOLERANCE_S = 0.0011;
+/** The compare renderer omits a segment delta when either lap's segment time is missing (<= 0). */
+export const isTimedSegment = (secondsA: number, secondsB: number) => secondsA > 0 && secondsB > 0;
+
 export function auditGroundedCompare(prompt: string, report: InputsCompareResult, secondsA: number, secondsB: number, evidence: { name: string; coastAfterBrake?: true; cue: { kind: "brake" | "line"; phase: string; changeM: number; atM: number } | null }[]) {
   const blocks = [...prompt.matchAll(/^\[([^\]\n]+)\] \((?:corner|straight),[^\n]*\n(?:  [^\n]*\n?)+/gm)];
   const winner = secondsA < secondsB ? "A" : "B";
@@ -14,9 +19,9 @@ export function auditGroundedCompare(prompt: string, report: InputsCompareResult
     const source = block[0];
     const times = source.match(/Δ=([+-]?[\d.]+)s A=([\d.]+)s B=([\d.]+)s/);
     if (!times) throw Error(`Missing timing: ${row.name}`);
-    const timed = Number(times[2]) > 0 && Number(times[3]) > 0;
+    const timed = isTimedSegment(Number(times[2]), Number(times[3]));
     if (!timed) missingTime = true;
-    if (timed ? row.deltaSeconds === undefined || Math.abs(row.deltaSeconds - Number(times[1])) > 0.0011 : row.deltaSeconds !== undefined) throw Error(`Wrong segment time: ${row.name}`);
+    if (timed ? row.deltaSeconds === undefined || Math.abs(row.deltaSeconds - Number(times[1])) > SEGMENT_DELTA_TOLERANCE_S : row.deltaSeconds !== undefined) throw Error(`Wrong segment time: ${row.name}`);
     const fields = [
       ["Distance at full throttle", "%", /\/full ([\d.]+)%/g], ["Minimum speed", "km/h", / speed: min ([\d.]+) km\/h/g],
       ["First braking point", "m", /brake_on @(—|\d+)m?/g], ["Last braking point", "m", /brake_off @(—|\d+)m?/g],

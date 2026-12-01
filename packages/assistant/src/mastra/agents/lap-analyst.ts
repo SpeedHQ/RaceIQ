@@ -7,9 +7,7 @@
  * across two laps.
  */
 import { agentToolRegistry } from "../tools/agent-tool-registry";
-import { Agent, type AgentExecutionOptions } from "@mastra/core/agent";
-import { providerConfigFromRequestContext } from "../model";
-import { buildLapAnalystExecutionOptions } from "../../ai/analysis-agent-options";
+import { Agent } from "@mastra/core/agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import { liveAnalystScorers } from "@raceiq/assistant/mastra/evals/index";
@@ -35,12 +33,7 @@ export function createLapAnalystAgent(resolveLapCorners: ResolveLapCorners) {
   model: ({ requestContext }) => getModel("analysis", requestContext),
   name: "Lap Analyst",
   instructions: LAP_ANALYST_INSTRUCTIONS,
-  defaultOptions: ({ requestContext }): AgentExecutionOptions<undefined> => {
-    const config = providerConfigFromRequestContext(requestContext);
-    return (config
-      ? buildLapAnalystExecutionOptions(config)
-      : DEEPSEEK_AGENT_DEFAULTS) as unknown as AgentExecutionOptions<undefined>;
-  },
+  defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   // Tool stays registered for models that can tool-call reliably. On local
   // models (Gemma 4) that loop the tool, the analyse route inlines the
   // same data into the prompt — model can ignore the tool and still get

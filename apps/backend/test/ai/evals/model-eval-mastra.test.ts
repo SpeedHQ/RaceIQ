@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { Mastra } from "@mastra/core";
 import { MastraScorer } from "@mastra/core/evals";
 import { MastraCompositeStore } from "@mastra/core/storage";
@@ -9,37 +9,31 @@ import { DuckDBStore } from "@mastra/duckdb";
 import { LibSQLStore } from "@mastra/libsql";
 import { Observability, DefaultExporter } from "@mastra/observability";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";
-import { modelFromRequestContext, type MastraRequestContext } from "@raceiq/assistant/mastra/model";
-
-// @mastra/core's bundled mock imports Vitest as a side effect. Bun's module
-// mocking lets this test use the real Mastra mock model without adding Vitest.
-mock.module("vitest", () => ({
-  vi: {
-    fn: (implementation?: Function) => implementation ?? (() => undefined),
-  },
-}));
-// Load after mock.module so bundled Vitest side effect resolves under Bun.
-const { createMockModel } = await import("@mastra/core/test-utils/llm-mock");
-const deterministicModel = createMockModel({
-  mockText: "persistence test passed.",
-});
+import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { lapAnalystAgent } from "../../../src/mastra/agents/lap-analyst";
+
+const mockText = "persistence test passed.";
+const usage = {
+  inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 4, text: 4, reasoning: undefined },
+};
+const finishReason = { unified: "stop" as const, raw: "stop" };
+const deterministicModel = new MockLanguageModelV3({
+  doGenerate: { content: [{ type: "text", text: mockText }], finishReason, usage, warnings: [] },
+  doStream: async () => ({
+    stream: convertArrayToReadableStream([
+      { type: "stream-start" as const, warnings: [] },
+      { type: "text-start" as const, id: "text-1" },
+      { type: "text-delta" as const, id: "text-1", delta: mockText },
+      { type: "text-end" as const, id: "text-1" },
+      { type: "finish" as const, finishReason, usage },
+    ]),
+  }),
+});
 const originalLapAnalystModel = (lapAnalystAgent as unknown as { model: unknown }).model;
 // Keep transport deterministic while exercising production agent registration.
 (lapAnalystAgent as unknown as { model: unknown }).model = () => deterministicModel;
 
-  test("runner-shaped context resolves local model through production resolver", () => {
-    const requestContext = {
-      [RESOLVED_AI_MODEL_CONTEXT_KEY]: {
-        provider: "openai-compatible",
-        model: "local-model",
-        localEndpoint: "http://localhost:1234/v1",
-      },
-    } as unknown as MastraRequestContext;
-    const model = modelFromRequestContext(requestContext);
-    expect(model).toBeDefined();
-    expect(typeof model).toBe("object");
-  });
 describe("Mastra native evaluation targets", () => {
   test("persists production agent experiment result, trace, and score", async () => {
     const directory = await mkdtemp(join(tmpdir(), "raceiq-mastra-test-"));

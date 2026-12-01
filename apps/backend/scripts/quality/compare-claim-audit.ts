@@ -1,4 +1,5 @@
 import type { InputsCompareResult } from "@raceiq/assistant/ai/inputs-compare-prompt";
+import { SEGMENT_DELTA_TOLERANCE_S, isTimedSegment } from "./grounded-compare-audit";
 
 type Finding = { segment: string; check: string; status: "supported" | "incorrect" | "ungraded"; claim: string; evidence: string };
 
@@ -15,12 +16,12 @@ export function auditCompareClaims(prompt: string, report: InputsCompareResult):
     }
     const timing = block.match(/Δ=([+-]?\d+\.\d+)s A=(\d+\.\d+)s B=(\d+\.\d+)s/);
     if (!timing) throw new Error(`Missing source timing: ${row.name}`);
-    const noTiming = Number(timing[2]) === 0 && Number(timing[3]) === 0;
-    const timingCorrect = row.deltaSeconds === undefined ? noTiming : Math.abs(row.deltaSeconds - Number(timing[1])) < 0.00051;
+    const noTiming = !isTimedSegment(Number(timing[2]), Number(timing[3]));
+    const timingCorrect = row.deltaSeconds === undefined ? noTiming : !noTiming && Math.abs(row.deltaSeconds - Number(timing[1])) <= SEGMENT_DELTA_TOLERANCE_S;
     add("segment delta", timingCorrect ? "supported" : "incorrect", String(row.deltaSeconds), timing[0]);
     for (const claim of [row.throttle, row.brake, row.steering, row.action]) {
       if (noTiming && /(?:gain(?:ed|s)?|los(?:t|es)|costs?|sav(?:ed|es))\b[^.!?]{0,35}\b\d+(?:\.\d+)?\s*(?:s\b|seconds?)/i.test(claim)) {
-        add("time attribution", "incorrect", claim, "Both segment times are zero; measured gain is unavailable");
+        add("time attribution", "incorrect", claim, "A segment time is missing; measured gain is unavailable");
       }
     }
     const pct = [...block.matchAll(/^  ([AB]): thr [^\n]*?\/full (\d+\.\d+)%/gm)].map(m => Number(m[2]));

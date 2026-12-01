@@ -13,6 +13,15 @@ import { Agent } from "@mastra/core/agent";
 import { compareEngineerPersona } from "@raceiq/assistant/ai/compare-engineer";
 import { DEEPSEEK_AGENT_DEFAULTS, getMastraModelId } from "@raceiq/assistant/mastra/model";
 import { getAiProviderApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
+import { buildCompareEngineerExecutionOptions, buildLapAnalystExecutionOptions } from "../../ai/analysis-agent-options";
+
+/** Execution options the local model eval harness passes to the lap-analyst and compare-engineer agents. */
+export function evalAgentExecutionOptions(
+  targetId: "lap-analyst" | "compare-engineer",
+  config: { provider: string; model: string; thinkingBudget?: number },
+): Record<string, unknown> {
+  return targetId === "lap-analyst" ? buildLapAnalystExecutionOptions(config) : buildCompareEngineerExecutionOptions(config);
+}
 
 export function resolveEvalProvider(): "gemini" | "openai" | "deepseek" {
   const provider = process.env.EVALS_PROVIDER ?? "gemini";

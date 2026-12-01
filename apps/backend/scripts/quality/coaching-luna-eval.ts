@@ -20,6 +20,7 @@ import { resolveLapSegments } from "../../src/tracks/corner-resolution";
 import { tuneChatRoutes } from "../../src/routes/tune-chat-routes";
 import { initServerGameAdapters } from "../../src/games/init";
 import { ACC_MODEL_EVAL_CONFIG, loadParsedModelEvalFixture } from "./model-eval-datasets";
+import { CORNER_COACHING_SCENARIOS, COACHING_SURFACES, OPEN_COACHING_PROMPTS, SEGMENT_TIMING_CASES } from "./coaching-luna-scenarios";
 
 const { DATA_DIR, EVAL_RACEIQ_ACCOUNT_DIR } = process.env;
 if (!DATA_DIR || !EVAL_RACEIQ_ACCOUNT_DIR || resolve(DATA_DIR) === resolve(EVAL_RACEIQ_ACCOUNT_DIR) || dirname(resolve(DATA_DIR)) !== resolve(tmpdir()) || !/^raceiq-model-eval-[\w-]+$/.test(basename(DATA_DIR))) throw Error("Use ai:model-eval --coaching-luna");
@@ -75,7 +76,7 @@ function record(surface: string, scenario: string, selection: boolean, grounded:
 }
 try {
   for (const [surface, target] of [["laps", pair[slowIndex]], ["experiments", pairId]] as const) {
-    for (const prompt of ["where can i improve?", "how to go faster?"]) {
+    for (const prompt of OPEN_COACHING_PROMPTS) {
       try {
         const result = await turn(`/api/${surface}/${target}/chat`, prompt);
         const evidence: { corners?: { name: string; instruction?: { metres: number; directionToTryOnTarget: string } }[] }[] = result.evidence ?? [];
@@ -111,12 +112,10 @@ try {
     ids.push(lap.id);
     lapTimes.push(lap.lapTime);
   }
-  for (const [surface, id, number, corner, reference, status, rank, gap] of [
-    ["laps",ids[0],10,"Surtees",13,"quicker","slower",5.457], ["experiments",branch,10,"Surtees",12,"quicker","slower",3.97],
-    ["experiments",branch,10,"Clark Curve",11,"quicker","slower",3.25], ["experiments",branch,12,"Surtees",null,"no-quicker-corner","joint-fastest",null],
-    ["laps",ids[3],13,"Surtees",null,"no-quicker-corner","fastest",null], ["laps",ids[4],14,"Surtees",null,"timing-unavailable","unranked",null],
-    ["laps",solo[0],fixture.compareLaps[0].lapNumber,"Surtees",null,"no-comparable-lap","unranked",null],
-  ] as const) {
+  const segmentTargets = { lap10: ids[0], lap13: ids[3], lap14: ids[4], branch, solo: solo[0] };
+  for (const { surface, target, corner, reference, status, rank, gap, ...timingCase } of SEGMENT_TIMING_CASES) {
+    const id = segmentTargets[target];
+    const number = timingCase.number ?? fixture.compareLaps[0].lapNumber;
     const scenario = `segment timing: ${corner} lap ${number}`;
     const expected = { number, corner, reference, status, rank, gap };
     let row, answer = "", selection = false;
@@ -124,7 +123,8 @@ try {
       const result = await turn(`/api/${surface}/${id}/chat`, `For lap ${number} at ${corner}, compare segment times. Which lap had the fastest measured corner here, and how much quicker was it?`);
       answer = result.answer;
       row = result.evidence?.find((lookup: {available: boolean}) => lookup.available)?.corners.find((c: {name:string}) => c.name.includes(corner));
-      selection = row?.status === status && row.targetRank === rank && row.referenceLap === reference && row.quickerBySeconds === gap && (reference !== null || row.instruction === null);
+      const gapMatches = gap === null ? row?.quickerBySeconds === null : typeof row?.quickerBySeconds === "number" && Math.abs(row.quickerBySeconds - gap) < 0.0005;
+      selection = row?.status === status && row.targetRank === rank && row.referenceLap === reference && gapMatches && (reference !== null || row.instruction === null);
       assert(answer.includes(corner), answer);
       if (reference && gap) {
         assert(new RegExp(`(?:lap\\s*#?\\s*|#)${reference}\\b`, "i").test(answer), answer);
@@ -148,8 +148,8 @@ try {
   const report = JSON.parse(payload.analysis!);
   const compareRow = report.segments.find((s: {name:string}) => s.name.includes("Surtees"));
   record("compare", "third-lap support preserves pair", /#13\b/.test(compareRow?.action ?? ""), /Lap B/i.test(report.verdict) && report.verdict.includes(String(+(lapTimes[0] - lapTimes[1]).toFixed(3))), JSON.stringify(report), compareRow, { reference: 13, faster: "B" });
-  for (const surface of ["laps", "experiments"]) {
-    for (const scenario of ["matched brake", "switched target line", "single lap", "missing positions line", "coast agreement", "coast conflict", "coast alone", "missing positions brake"]) {
+  for (const surface of COACHING_SURFACES) {
+    for (const scenario of CORNER_COACHING_SCENARIOS) {
       let answer = "", evidence, selected = false;
       try {
         const single = scenario === "single lap" || scenario === "coast alone", absent = scenario.startsWith("missing"), line = scenario.includes("line") || scenario === "single lap";

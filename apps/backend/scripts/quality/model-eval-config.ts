@@ -5,8 +5,7 @@ export function modelEvalModelIds(
   judgeEnabled: boolean,
   judgeModel: string,
 ): string[] {
-  return [...new Set([
-    ...(requested.length ? requested : DEFAULT_MODEL_IDS),
-    ...(judgeEnabled ? [judgeModel] : []),
-  ])];
+  const candidates = [...new Set(requested.length ? requested : DEFAULT_MODEL_IDS)].filter((id) => !judgeEnabled || id !== judgeModel);
+  if (!candidates.length) throw new Error(`Model eval needs at least one candidate model other than the correctness judge ${judgeModel}`);
+  return candidates;
 }
