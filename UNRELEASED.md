@@ -9,6 +9,7 @@
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
 
 ### Fixes
+- F1 25 uses the game’s track boundaries without fitting them to live laps; only Forza Motorsport accepts calibration from a recorded lap.
 - AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
 - ACC steering traces and steering wheel readouts show right turns as positive, matching other games.
 - Wheelspin detection in corners no longer flags the outside wheels by mistake. Lap insights are recalculated.

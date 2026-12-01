@@ -41,6 +41,9 @@ switch (operation) {
     break;
   case "bench-run":
     run(["bun", "run", "packages/tooling-data/src/data/preload-recording-fixtures.ts"], "pr");
+    if (existsSync("base/packages/tooling-data/src/data/preload-recording-fixtures.ts")) {
+      run(["bun", "run", "packages/tooling-data/src/data/preload-recording-fixtures.ts"], "base");
+    }
     run(["bun", "run", "scripts/quality/run-bench-ci.ts", "--base=../base", "--current=.", "--reports=../reports"], "pr");
     break;
   case "native-summary":
