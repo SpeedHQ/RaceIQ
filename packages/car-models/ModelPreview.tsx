@@ -19,7 +19,7 @@ function release(scene: THREE.Object3D) {
   }
 }
 
-export function ShrinkComparison({ source, output, label, onReady }: { source: Blob; output: Blob; label: string; onReady: (ok: boolean) => void }) {
+export function ModelPreview({ source, output, label, onReady }: { source: Blob | string; output?: Blob; label: string; onReady: (ok: boolean) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!canvas.current) return;
@@ -32,7 +32,8 @@ export function ShrinkComparison({ source, output, label, onReady }: { source: B
       return;
     }
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const scenes = [new THREE.Scene(), new THREE.Scene()];
+    const inputs = output ? [source, output] : [source];
+    const scenes = inputs.map(() => new THREE.Scene());
     const camera = new THREE.PerspectiveCamera(36, 1, 0.001, 10000);
     const centre = new THREE.Vector3();
     let radius = 1,
@@ -42,7 +43,7 @@ export function ShrinkComparison({ source, output, label, onReady }: { source: B
         height = element.clientHeight;
       if (!width || !height) return;
       renderer.setSize(width, height, false);
-      camera.aspect = Math.floor(width / 2) / height;
+      camera.aspect = Math.floor(width / scenes.length) / height;
       const distance = (radius * 1.15) / Math.sin(Math.min(Math.atan(camera.aspect * Math.tan(Math.PI / 10)), Math.PI / 10));
       camera.near = distance / 1000;
       camera.far = distance * 10;
@@ -51,7 +52,7 @@ export function ShrinkComparison({ source, output, label, onReady }: { source: B
       camera.updateProjectionMatrix();
       renderer.setScissorTest(true);
       scenes.forEach((scene, index) => {
-        const w = Math.floor(width / 2);
+        const w = Math.floor(width / scenes.length);
         renderer.setViewport(index * w, 0, w, height);
         renderer.setScissor(index * w, 0, w, height);
         renderer.render(scene, camera);
@@ -60,8 +61,8 @@ export function ShrinkComparison({ source, output, label, onReady }: { source: B
     const observer = new ResizeObserver(draw);
     observer.observe(element);
     Promise.all(
-      [source, output].map(async (blob, i) => {
-        const gltf = await loader.parseAsync(await blob.arrayBuffer(), "");
+      inputs.map(async (input, i) => {
+        const gltf = typeof input === "string" ? await loader.loadAsync(input) : await loader.parseAsync(await input.arrayBuffer(), "");
         if (closed) {
           release(gltf.scene);
           return;

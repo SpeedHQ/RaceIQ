@@ -1,3 +1,7 @@
+## Unreleased
+
+- Align car models to wheelbase and outside tire widths before scaling the body. Wider tires grow inward, and front and rear wheel radii can be adjusted separately.
+
 ## v0.23.0 - 2026-11-22
 
 ### Features

@@ -45,6 +45,7 @@ test("save a separate stripped copy without assigning or replacing the source", 
   await expect(editor.getByRole("alert")).toBeVisible();
   await editor.getByLabel("Body", { exact: true }).uncheck();
   await save.click();
+  await expect(editor).not.toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
   const copyName = "Club racer (Optimised)";
   await expect(original).toBeVisible();
@@ -83,9 +84,11 @@ test("save a separate stripped copy without assigning or replacing the source", 
   await page.goto("/fm23/sessions/" + lap.sessionId + "/replay/" + lap.id + "?forceWebGL=true", { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-replay-scene] canvas[data-a-model-path]")).toHaveAttribute("data-a-model-path", /models\//, { timeout: 60000 });
   await page.getByRole("button", { name: "Car model", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Car model" }).getByRole("combobox");
-  await expect(picker).toHaveValue("");
-  await picker.selectOption({ label: copyName });
+  const picker = page.getByRole("combobox", { name: "Car model", exact: true });
+  await expect(picker).toHaveValue("Automatic (RaceIQ default)");
+  await picker.click();
+  await picker.fill(copyName);
+  await page.getByRole("option", { name: copyName, exact: true }).click();
   await page.getByRole("button", { name: "Use for this car" }).click();
   await expect(page.locator("[data-replay-scene] canvas[data-a-model-path]")).toHaveAttribute("data-a-model-path", /^blob:/);
 });

@@ -9,6 +9,12 @@ export interface Assignment {
   wheelbase?: number;
   frontTrack?: number;
   rearTrack?: number;
+  outsideWidths?: { front?: number; rear?: number };
+  useModelUnits?: boolean;
+  frontTireRadius?: number;
+  rearTireRadius?: number;
+  frontTireWidth?: number;
+  rearTireWidth?: number;
 }
 export interface LibraryModel {
   id: string;
@@ -53,7 +59,38 @@ export function loadLibrary() {
     }));
 }
 export const listModels = () => [...models.values()];
+const modelFitKey = (id: string) => `raceiq:model-fit:${id}`;
+export function modelDraft(id: string): Assignment {
+  const initial = { id, fit: neutralFit, outsideWidths: {}, useModelUnits: true };
+  try {
+    const saved: Assignment | null = JSON.parse(localStorage.getItem(modelFitKey(id)) ?? "null");
+    return saved?.id === id && saved.fit ? saved : initial;
+  } catch {
+    return initial;
+  }
+}
+export function saveModelFit(draft: Assignment) {
+  localStorage.setItem(modelFitKey(draft.id), JSON.stringify(draft));
+}
 const assignmentKey = (game: string, car: string) => `raceiq:model:${JSON.stringify([game, car])}`;
+export function assignedCars() {
+  const result = new Map<string, { game: string; car: string }[]>();
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key?.startsWith("raceiq:model:")) continue;
+    try {
+      const [game, car] = JSON.parse(key.slice("raceiq:model:".length));
+      const value = assignment(game, car);
+      if (!value || typeof game !== "string" || typeof car !== "string") continue;
+      const list = result.get(value.id) ?? [];
+      list.push({ game, car });
+      result.set(value.id, list);
+    } catch {
+      continue;
+    }
+  }
+  return result;
+}
 export function assignment(game: string, car?: string): Assignment | null {
   try {
     return car ? JSON.parse(localStorage.getItem(assignmentKey(game, car)) ?? "null") : null;
@@ -66,9 +103,40 @@ export function saveAssignment(game: string, car: string, choice: Assignment | n
   if (choice) localStorage.setItem(assignmentKey(game, car), JSON.stringify(choice));
   else localStorage.removeItem(assignmentKey(game, car));
 }
+export function saveAssignments(targets: readonly { game: string; car: string }[], choice: Assignment | null) {
+  const written: { game: string; car: string; previous: Assignment | null }[] = [];
+  try {
+    for (const { game, car } of targets) {
+      const previous = assignment(game, car);
+      saveAssignment(game, car, choice);
+      written.push({ game, car, previous });
+    }
+  } catch (error) {
+    for (const { game, car, previous } of written.reverse()) saveAssignment(game, car, previous);
+    throw error;
+  }
+}
+export function axleGuide(base: Model, config: Partial<Model>, choice: Assignment, axle: "front" | "rear") {
+  const front = axle === "front";
+  const track = 2 * (front ? base.halfFrontTrack : base.halfRearTrack);
+  const tireKey = front ? "frontTireWidth" : "rearTireWidth";
+  const radiusKey = front ? "frontTireRadius" : "rearTireRadius";
+  const legacy = choice.outsideWidths === undefined;
+  const defaultTire = (legacy ? config[tireKey] ?? base[tireKey] : base[tireKey] ?? config[tireKey]) ?? 0.3;
+  const defaultRadius = legacy
+    ? config[radiusKey] ?? base[radiusKey] ?? config.tireRadius ?? base.tireRadius
+    : base[radiusKey] ?? base.tireRadius;
+  const tire = choice[tireKey] ?? defaultTire;
+  const legacyTrack = front ? choice.frontTrack : choice.rearTrack;
+  const outside = legacy ? (legacyTrack ?? track) + tire : choice.outsideWidths?.[axle] ?? track + defaultTire;
+  return { tire, outside, defaultTire, defaultRadius, radius: choice[radiusKey] ?? defaultRadius,
+    defaultOutside: track + defaultTire, halfTrack: legacy ? (legacyTrack ?? track) / 2 : (outside - tire) / 2 };
+}
 export function fittedModel(base: Model, choice: Assignment | null): Model {
   const entry = choice && models.get(choice.id);
   if (!entry || !choice) return base;
+  const front = axleGuide(base, entry.config, choice, "front");
+  const rear = axleGuide(base, entry.config, choice, "rear");
   return {
     ...base,
     glbWheelbase: undefined,
@@ -79,9 +147,17 @@ export function fittedModel(base: Model, choice: Assignment | null): Model {
     ...entry.config,
     hasModel: true,
     bodyFit: choice.fit,
+    useModelUnits: choice.useModelUnits,
+    frontTireRadius: front.radius,
+    rearTireRadius: rear.radius,
+    tireRadius: choice.frontTireRadius !== undefined || choice.rearTireRadius !== undefined
+      ? Math.max(front.radius, rear.radius) : entry.config.tireRadius ?? base.tireRadius,
+    bodyWheelbase: (entry.config.halfWheelbase ?? base.halfWheelbase) * 2,
     halfWheelbase: choice.wheelbase === undefined ? base.halfWheelbase : choice.wheelbase / 2,
-    halfFrontTrack: choice.frontTrack === undefined ? base.halfFrontTrack : choice.frontTrack / 2,
-    halfRearTrack: choice.rearTrack === undefined ? base.halfRearTrack : choice.rearTrack / 2,
+    halfFrontTrack: front.halfTrack,
+    halfRearTrack: rear.halfTrack,
+    frontTireWidth: front.tire,
+    rearTireWidth: rear.tire,
   };
 }
 export interface ShrinkResult {

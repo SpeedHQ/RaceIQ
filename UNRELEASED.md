@@ -4,7 +4,8 @@
 - Record and replay F1 2026 Season Pack telemetry, including its new cars and circuits, energy recovery, active aero, and overtake data.
 - Show F1 2026 ERS mode, energy availability, active aero, and overtake data in live telemetry and lap analysis.
 
-- Preview GLB compression, resize textures, strip materials or remove selected parts before saving a separate copy. Browse built-in models and import GLBs from **Car models** in the main sidebar. Choose and align a model for each car in replay, or keep the RaceIQ default.
+- Open built-in cars and imported GLBs in a read-only 3D preview from **Car models**. Optimise a separate copy to resize textures or remove parts without changing the original. Align models in three linked views from the library or replay. Search for cars, copy a fit to selected cars across games, and see each model’s assignments. Unassigned cars keep the RaceIQ default.
+- Search Sketchfab from **Car models** to compare thumbnails and open listings, or search CGTrader and TurboSquid with the same query.
 
 ### Fixes
 - Show the full recorded AC Evo lap in Replay when the lap timer briefly jumps backward.

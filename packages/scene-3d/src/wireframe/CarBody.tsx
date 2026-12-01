@@ -104,8 +104,8 @@ export async function createCarBody(
   box.getSize(size);
   box.getCenter(center);
   const scale = carModel.glbWheelbase
-    ? (carModel.halfWheelbase * 2) / carModel.glbWheelbase
-    : carModel.bodyLength / Math.max(size.x, size.y, size.z);
+    ? (carModel.bodyWheelbase ?? carModel.halfWheelbase * 2) / carModel.glbWheelbase
+    : carModel.useModelUnits ? 1 : carModel.bodyLength / Math.max(size.x, size.y, size.z);
   const offset = center.multiplyScalar(-scale);
   if (yawAlignment === 0) offset.x += modelOffsetX;
   const root = new THREE.Group();

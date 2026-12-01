@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { previewShrink, saveModelCopy, type ShrinkResult } from "./library";
 import type { ShrinkOptions } from "./shrink";
-import { ShrinkComparison } from "./ShrinkComparison";
+import { ModelPreview } from "./ModelPreview";
 
 export interface ShrinkLabels {
   model_optimise: () => string;
@@ -121,7 +121,7 @@ export function ShrinkDialog({ file, copyName, m, close, saved }: { file: File; 
               {new Intl.NumberFormat(undefined, { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 2 }).format(result.blob.size / file.size - 1)})
             </span>
           </div>
-          <ShrinkComparison source={file} output={result.blob} label={m.model_optimise()} onReady={rendered} />
+          <ModelPreview source={file} output={result.blob} label={m.model_optimise()} onReady={rendered} />
         </>
       )}
       {!result && !error && <p role="status">{m.label_importing()}</p>}

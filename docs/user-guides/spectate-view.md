@@ -27,11 +27,19 @@ Available track edges use the authoritative game-world coordinates supplied by t
 
 ## Car model and fit
 
+Open **Car models → Align model**, or **Car model** in replay. In **3D orbit**, drag to orbit the camera without changing the fit. In an orthographic view, **Move** pans the camera unless you drag an axis handle. Choose **Rotate** or **Scale** to adjust the body, or enter exact values in the inspector. Hold Shift for fine adjustments. All views share one fit. Choose **Choose cars** to review destinations before saving. Unchecked cars keep their assignments.
+
+Set **Wheel guides** first. Wheelbase is the distance between axle centers. Front and rear widths run from the outside of one tire to the outside of the opposite tire. Widening a tire moves its inner edge inward without moving the outside edge. A tire cannot exceed half its axle’s outside width.
+
+Set front and rear wheel radii independently in metres. Then scale the body until its wheels meet the guides. **Fit wheelbase** matches known axle spacing; otherwise use the percentage field or **±0.1%** buttons. Body scale never changes the guides.
+
 Open **Car models** in the main sidebar to browse built-in models or import a GLB without opening a game. Importing opens a side-by-side preview. RaceIQ deduplicates, prunes and applies Meshopt compression. Keep original texture resolution or set a size limit. For a smaller replay-only copy, strip materials and surface detail or remove selected parts. Compare the byte counts before choosing **Save copy**. A positive percentage means the result is larger. Cancel discards the preview. Saving does not replace the source or assign it to a car.
+
+Under **Search online**, enter a car name to see downloadable Sketchfab listings with thumbnails. **View model** opens the original listing. CGTrader and TurboSquid links search those sites for the same name. Check the listing’s license and file format before downloading; search does not import the model.
 
 Replay uses RaceIQ's automatic model until you choose **Car model**, select a model, and press **Use for this car**. In comparisons, choose A or B. **Import GLB…** accepts a self-contained GLB up to 64 MiB. RaceIQ optimises a local copy once; moving the downloaded file does not break the import. Imported models and assignments belong to this browser. Clearing site data removes them.
 
-Use **Adjust fit** to align the body to the four virtual tires. Each tire follows its wheel-centre guide, independently of the body. The arrow points forward (+X); +Y is up and +Z is right. Compare the top, side, and front views while rotating, scaling, or moving the body. Under **Wheel guides**, enter full centre-to-centre distances in metres. Leave a dimension empty to use RaceIQ's value. These controls change the visualisation, not the recording.
+Use **Adjust fit** to align the body to the four virtual tires. The arrow points forward (+X); +Y is up and +Z is right. Compare the top, side, and front views while rotating, scaling, or moving the body. Clear a guide field to restore its default. These controls change the visualisation, not the recording.
 
 The same file can serve several cars with different fits. Cancelling a preview leaves the current assignment unchanged. Select **Automatic (RaceIQ default)** and apply to remove only this car's override. Recordings without a car ID support preview only.
 
