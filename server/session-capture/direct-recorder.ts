@@ -27,6 +27,7 @@ export interface DirectCaptureRecordingOptions {
   recordLmuOpponents?: boolean;
   opponentRetentionOverride?: "retained" | "removed" | "not-recorded";
   deferOpponentIndexEnqueue?: boolean;
+  preparedLap?: (binding: PersistedLapBinding, sourceFrameStart: number) => void;
 }
 type Owner = { binding?: PersistedLapBinding; startOrdinal: number; count: number; trailing: number; finalized: boolean; abandoned: boolean; ownedByteOffset: number };
 type Part = { info: PreopenedFileInfo; encoder: SparseCaptureEncoder | null; localOffset: number; prefixBytes: number; records: number; firstOrdinal: number; sourceStart: number; sourceEnd: number; kind: "lap" | "auxiliary"; owner?: Owner; bootstrapHash?: string; firstTimestamp?: number; lastTimestamp?: number; closed?: boolean; chunkId?: string };
@@ -73,6 +74,7 @@ export class DirectCaptureRecording {
   private readonly ignoredUncapturedWindows = new Set<string>();
   private readonly bindings = new Map<number, PersistedLapBinding>();
   private readonly publishedLapIds = new Set<number>();
+  private readonly preparedLap: DirectCaptureRecordingOptions["preparedLap"];
   private readonly manifestRevision = randomUUID();
   private manifest: Manifest;
   private persistedManifest: Manifest;
@@ -109,6 +111,7 @@ export class DirectCaptureRecording {
   constructor(gameId: GameId, directory: string, manifestPath: string, options: DirectCaptureRecordingOptions = {}) {
     this.gameId = gameId; this.manifestPath = manifestPath; this.sourcePath = manifestPath;
     this.opponentRetentionOverride = options.opponentRetentionOverride;
+    this.preparedLap = options.preparedLap;
     this.deferOpponentIndexEnqueue = options.deferOpponentIndexEnqueue ?? false;
     this.releaseActiveOpponentSource = gameId === "lmu"
       ? registerActiveLmuOpponentSource(manifestPath, this.deferOpponentIndexEnqueue ? "import" : "live")
@@ -167,8 +170,10 @@ export class DirectCaptureRecording {
       const snapshot = this.buildManifestSnapshot();
       await persistCaptureManifest(this.manifestPath, snapshot);
       this.persistedManifest = snapshot;
-      const updated = await withDatabaseWrite(() => db.update(sessions).set({ rawFile: this.manifestPath, captureManifestFile: this.manifestPath, captureLayoutVersion: 1, captureArchiveFile: null }).where(eq(sessions.id, sessionId)).run());
-      if (updated.rowsAffected !== 1) throw new Error(`Session ${sessionId} changed before direct capture publication`);
+      if (!this.preparedLap) {
+        const updated = await withDatabaseWrite(() => db.update(sessions).set({ rawFile: this.manifestPath, captureManifestFile: this.manifestPath, captureLayoutVersion: 1, captureArchiveFile: null }).where(eq(sessions.id, sessionId)).run());
+        if (updated.rowsAffected !== 1) throw new Error(`Session ${sessionId} changed before direct capture publication`);
+      }
       await this.publishReady(snapshot);
     }).catch((error) => this.fail(error));
   }
@@ -610,6 +615,11 @@ export class DirectCaptureRecording {
       if (!binding) continue;
       if (String(binding.lapId) !== chunk.lapId || chunk.ownedFrameCount !== binding.frameCount ||
           chunk.lapNumber !== binding.lapNumber) throw new Error(`Persisted lap ${binding.lapId} disagrees with direct capture ownership`);
+      if (this.preparedLap) {
+        this.preparedLap(binding, part!.owner!.startOrdinal);
+        this.publishedLapIds.add(binding.lapId);
+        continue;
+      }
       await withDatabaseWrite(() => db.transaction(async (tx) => {
         const updated = await tx.update(laps).set({
           captureChunkId: chunk.id, sourceFrameStart: part!.owner!.startOrdinal, sourceFrameCount: chunk.ownedFrameCount,
