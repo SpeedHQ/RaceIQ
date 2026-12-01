@@ -10,7 +10,8 @@ import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { createChatRoutes } from "../../../src/routes/laps/chat-routes";
-import { buildLapChatInstructions, lapChatGroundingProcessor, lapChatPrepareStep, requiresCornerMetricsLookup, requiresLapInsightsLookup } from "../../../src/mastra/agents/lap-chat";
+import { buildLapChatInstructions, lapChatAgent, lapChatGroundingProcessor, lapChatPrepareStep, requiresCornerMetricsLookup, requiresLapInsightsLookup } from "../../../src/mastra/agents/lap-chat";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { getLapInsightsToolFor } from "@raceiq/assistant/mastra/tools/lap-insights";
 import { lapOverviewContextKey, recalledLapOverview } from "@raceiq/assistant/mastra/tools/segment-gaps";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
@@ -23,7 +24,7 @@ initServerGameAdapters();
 
 test("insight retrieval policy requires current-turn retrieval for diagnosis advice", () => {
   const context = new RequestContext();
-  const prepareStep = lapChatPrepareStep(context);
+  const prepareStep = lapChatPrepareStep(context, []);
   const cases: Array<[string, boolean]> = [
     ["Analyse my lap", true],
     ["Where am I losing time?", true],
@@ -86,6 +87,26 @@ test("follow-ups reuse completed evidence and retrieve only missing overview res
   ] }])).toEqual({});
 });
 
+test("follow-up turns with a reused overview keep the lap chat agent's other tools active", async () => {
+  type PreparedStep = { toolChoice?: string; activeTools?: string[] } | undefined;
+  const agent = lapChatAgent as unknown as {
+    getDefaultOptions(options: { requestContext: RequestContext }): Promise<{ prepareStep?: (step: { stepNumber: number }) => PreparedStep }>;
+  };
+  for (const gameId of ["f1-2025", "ac-evo"]) {
+    const requestContext = bindLapScope(new RequestContext(), [1], gameId);
+    requestContext.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "Thanks. Anything else?" }]);
+    requestContext.set(lapOverviewContextKey, { get_lap_insights: { available: true }, get_segment_gaps: { available: true } });
+    const { prepareStep } = await agent.getDefaultOptions({ requestContext });
+    const step = prepareStep?.({ stepNumber: 0 });
+    expect(step?.toolChoice).toBe("auto");
+    expect(step?.activeTools).toContain("get_corner_metrics");
+    expect(step?.activeTools).toContain("get_racing_line_delta");
+    expect(step?.activeTools).not.toContain("get_lap_insights");
+    expect(step?.activeTools).not.toContain("get_segment_gaps");
+    expect(step?.activeTools?.includes("compare_f1_setup_to_catalog")).toBe(gameId === "f1-2025");
+  }
+});
+
 test("lap insights tool returns populated, empty, unavailable, and invalid results correctly", async () => {
   let requestedLapId = 0;
   const tool = getLapInsightsToolFor(async (lapId) => {
@@ -102,7 +123,8 @@ test("lap insights tool returns populated, empty, unavailable, and invalid resul
       timeLossS: 0.2,
     }];
   });
-  const populated = await tool.execute!({ lapId: 42 }, {} as never);
+  const scoped = { requestContext: bindLapScope(undefined, [42]) } as never;
+  const populated = await tool.execute!({ lapId: 42 }, scoped);
   expect(requestedLapId).toBe(42);
   expect(populated).toMatchObject({
     available: true,
@@ -111,15 +133,15 @@ test("lap insights tool returns populated, empty, unavailable, and invalid resul
     warning: expect.stringContaining("unverified hints"),
   });
   const emptyTool = getLapInsightsToolFor(async () => []);
-  expect(await emptyTool.execute!({ lapId: 42 }, {} as never)).toMatchObject({
+  expect(await emptyTool.execute!({ lapId: 42 }, scoped)).toMatchObject({
     available: true, lapId: 42, findings: [],
   });
   const missingTool = getLapInsightsToolFor(async () => null);
-  expect(await missingTool.execute!({ lapId: 42 }, {} as never)).toMatchObject({
+  expect(await missingTool.execute!({ lapId: 42 }, scoped)).toMatchObject({
     available: false, lapId: 42, findings: [], reason: expect.any(String),
   });
   const errorTool = getLapInsightsToolFor(async () => { throw new Error("analysis unavailable"); });
-  expect(await errorTool.execute!({ lapId: 42 }, {} as never)).toMatchObject({
+  expect(await errorTool.execute!({ lapId: 42 }, scoped)).toMatchObject({
     available: false, lapId: 42, findings: [], reason: "analysis unavailable",
   });
   const invalid = await tool.inputSchema!["~standard"].validate({ lapId: 0 });

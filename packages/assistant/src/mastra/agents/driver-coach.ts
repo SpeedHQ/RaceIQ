@@ -21,10 +21,9 @@
  * carries across so nothing is lost. `consult_lap_analyst` (one-directional,
  * already proven) covers the deeper telemetry read either agent may need.
  */
-import { agentToolRegistry } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type DriverCoachToolInput } from "../tools/agent-tool-registry";
 import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
 import { Agent } from "@mastra/core/agent";
-import type { ToolSet } from "@mastra/core/tools";
 
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
@@ -82,9 +81,11 @@ export function buildDriverCoachInstructions(requestContext?: Parameters<typeof 
   return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
-export function createDriverCoachAgent(driverCoachTools: ToolSet) {
+export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput) {
+  const tools = agentToolRegistry.driverCoach(driverCoachTools);
+  const toolNames = Object.keys(tools);
   return new Agent({
-    defaultOptions: ({ requestContext }) => ({ ...DEEPSEEK_AGENT_DEFAULTS, prepareStep: ({ stepNumber }) => cornerCoachingStep(requestContext, stepNumber) ?? { toolChoice: "auto" } }),
+    defaultOptions: ({ requestContext }) => ({ ...DEEPSEEK_AGENT_DEFAULTS, prepareStep: ({ stepNumber }) => cornerCoachingStep(requestContext, stepNumber, toolNames) ?? { toolChoice: "auto" } }),
   id: "driver-coach",
   name: "Driver Coach",
   instructions: ({ requestContext }) => buildDriverCoachInstructions(requestContext),
@@ -96,7 +97,7 @@ export function createDriverCoachAgent(driverCoachTools: ToolSet) {
   // Note what is absent: preview_change, apply_changes, delete_version. The
   // coach cannot touch the car — enforced by tool availability, not by asking
   // the prompt nicely.
-  tools: agentToolRegistry.driverCoach(driverCoachTools),
+  tools,
   memory: getChatMemory(),
   // Live scoring in Studio. `drill-quality` is the one that matters here:
   // nothing else stops unmeasurable coaching becoming an experiment arm.

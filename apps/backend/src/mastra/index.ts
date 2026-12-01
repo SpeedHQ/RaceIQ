@@ -28,7 +28,6 @@ import { driverCoachAgent } from "./agents/driver-coach";
 import { compareAnalyseWorkflow } from "@raceiq/assistant/mastra/workflows/compare-analyse";
 import { setupEngineerTurnWorkflow } from "./workflows/setup-engineer-turn";
 import { scorerRegistry } from "@raceiq/assistant/mastra/evals/index";
-import { evalStorageUrl } from "./eval-storage-url";
 
 /**
  * DuckDB observability store — anchored on an absolute path (DATA_DIR or
@@ -66,9 +65,7 @@ export const mastra = new Mastra({
     id: "raceiq-composite",
     default: new LibSQLStore({
       id: "mastra-storage",
-      url: (process.env.NODE_ENV === "test" || process.env.RACEIQ_TEST_MODE === "1")
-        ? process.env.MASTRA_STORAGE_URL ?? ":memory:"
-        : evalStorageUrl(),
+      url: process.env.MASTRA_STORAGE_URL ?? ":memory:",
     }),
     domains: {
       observability: await new DuckDBStore({ path: observabilityDuckDbPath }).getStore("observability"),

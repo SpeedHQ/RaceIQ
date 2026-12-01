@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 
 import { getGenerateLapAnalysisTool } from "../../../src/mastra/tools/lap-analysis";
 
@@ -61,7 +62,7 @@ describe("lap analysis generation tool", () => {
 
     const execute = tool.execute;
     if (!execute) throw new Error("Generate lap analysis tool has no execute function");
-    const rawResult = await execute({ lapId: 42 }, {} as never);
+    const rawResult = await execute({ lapId: 42 }, { requestContext: bindLapScope(undefined, [42]) } as never);
     if (!isGenerateResult(rawResult)) throw new Error("Unexpected generate lap analysis tool result");
     const result = rawResult;
 
@@ -110,7 +111,7 @@ describe("lap analysis generation tool", () => {
 
     const execute = tool.execute;
     if (!execute) throw new Error("Generate lap analysis tool has no execute function");
-    const rawResult = await execute({ lapId: 7, regenerate: true }, {} as never);
+    const rawResult = await execute({ lapId: 7, regenerate: true }, { requestContext: bindLapScope(undefined, [7]) } as never);
     if (!isGenerateResult(rawResult)) throw new Error("Unexpected generate lap analysis tool result");
     const result = rawResult;
 

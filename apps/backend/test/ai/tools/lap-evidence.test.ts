@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
 import { projectRacingLinePacket } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-advanced";
-import { bindLapScope, resolveScopedLap } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { allowReferenceLap, bindLapScope, resolveScopedLap } from "@raceiq/assistant/mastra/tools/lap-scope";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 const line = Array.from({ length: 64 }, (_, i) => ({ x: 100 + i, z: 50 }));
@@ -24,4 +24,14 @@ test("model-provided context cannot authorize laps or guess a comparison side", 
   expect(() => resolveScopedLap(context, 99)).toThrow("outside this request");
   expect(resolveScopedLap(context, 5)).toBe(5);
   expect(resolveScopedLap(bindLapScope(undefined, [4, 4]))).toBe(4);
+});
+
+test("a tool-resolved reference lap is readable without becoming the default lap", () => {
+  const context = bindLapScope(undefined, [4]);
+  allowReferenceLap(context, 9);
+  expect(resolveScopedLap(context, 9)).toBe(9);
+  expect(resolveScopedLap(context)).toBe(4);
+  expect(() => resolveScopedLap(context, 10)).toThrow("outside this request");
+  bindLapScope(context, [4]);
+  expect(() => resolveScopedLap(context, 9)).toThrow("outside this request");
 });

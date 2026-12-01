@@ -5,8 +5,9 @@ import { createScorer } from "@mastra/core/evals";
  * identify which of the two laps is faster?
  *
  * Compare output is free-form prose, so we scan for "Lap A is faster" /
- * "Lap B is faster" / equivalent phrasing and check against the fixture's
- * `groundTruth.fasterLap`.
+ * "Lap B is faster" / "Lap A gains time" / equivalent phrasing and check the
+ * lap-level verdict against the fixture's `groundTruth.fasterLap`. An explicit
+ * overall claim wins over corner-level claims ("Lap B is quicker through T3").
  */
 export const compareDirectionalityScorer = createScorer({
   id: "compare-directionality",
@@ -38,11 +39,16 @@ export function claimedFasterLap(output: unknown): "A" | "B" | null {
   if (output.trimStart().startsWith("{")) {
     try { return claimedFasterLap(JSON.parse(output)); } catch { return null; }
   }
-  const pattern = /\bLap\s+([AB])\s+(?:(?:is|was|stays|runs|proves|ends up|finishes)\s+)?(?:(?:the|overall|clearly|slightly|consistently|by)\s+)*(?:\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)\s+)?(faster|quicker|ahead|slower|behind)\b/gi;
-  const winners = new Set<"A" | "B">();
+  const pattern = /\bLap\s+([AB])\s+(?:(?:(?:is|was|stays|runs|proves|ends up|finishes)\s+)?(?:(?:the|overall|clearly|slightly|consistently|by)\s+)*(?:\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)\s+)?(faster|quicker|ahead|slower|behind)\b|gains?\s+time\b)/gi;
+  const overall = new Set<"A" | "B">();
+  const lapLevel = new Set<"A" | "B">();
   for (const match of output.matchAll(pattern)) {
+    const clause = output.slice(match.index! + match[0].length).split(/[.;,\n]|\b(?:but|while|and|whereas)\b/i)[0];
+    const isOverall = /\boverall\b/i.test(match[0]) || /\b(?:overall|over the lap|on the lap|lap times?|in total|across the lap)\b/i.test(clause);
+    if (!isOverall && /\b(?:through|at|into|in|out of|exiting|entering|around|T\d+|turns?|corners?|sectors?|segments?|straights?|braking|apex|entry|exit|chicane|hairpin)\b/i.test(clause)) continue;
     const lap = match[1].toUpperCase() === "A" ? "A" : "B";
-    winners.add(/slower|behind/i.test(match[2]) ? (lap === "A" ? "B" : "A") : lap);
+    (isOverall ? overall : lapLevel).add(/slower|behind/i.test(match[2] ?? "") ? (lap === "A" ? "B" : "A") : lap);
   }
+  const winners = overall.size ? overall : lapLevel;
   return winners.size === 1 ? [...winners][0] : null;
 }

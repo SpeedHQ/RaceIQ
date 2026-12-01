@@ -71,38 +71,31 @@ async function judge(source: string, answer: string): Promise<JudgeVerdict> {
   return { correct: parsed.correct, errors: parsed.errors };
 }
 
-const verdictCache = new WeakMap<object, JudgeVerdict>();
+interface Assessment {
+  failure?: string;
+  verdict?: JudgeVerdict;
+}
 
 export const telemetryCorrectnessScorer = createScorer({
   id: "telemetry-correctness",
   description: "Local LLM judge: validates telemetry values, units, corners, direction, and unsupported claims against fixture truth.",
 })
-  .generateScore(async ({ run }) => {
-    const truth = run.groundTruth && typeof run.groundTruth === "object"
-      ? (run.groundTruth as Record<string, unknown>).truth
+  .analyze(async ({ run }): Promise<Assessment> => {
+    const groundTruth = run.groundTruth && typeof run.groundTruth === "object"
+      ? run.groundTruth as Record<string, unknown>
       : undefined;
-    const sourceContext = run.groundTruth && typeof run.groundTruth === "object"
-      ? (run.groundTruth as Record<string, unknown>).sourceContext
-      : undefined;
-    if (truth === undefined || truth === null) return 0;
-    if (typeof sourceContext !== "string" || !sourceContext.trim()) return 0;
+    const truth = groundTruth?.truth;
+    const sourceContext = groundTruth?.sourceContext;
+    if (truth === undefined || truth === null) return { failure: "missing groundTruth.truth" };
+    if (typeof sourceContext !== "string" || !sourceContext.trim()) return { failure: "missing groundTruth.sourceContext" };
     const answer = outputToText(run.output);
-    if (!answer.trim()) return 0;
-    try {
-      const verdict = await judge(JSON.stringify({ truth, sourceContext }), answer);
-      if (run.groundTruth && typeof run.groundTruth === "object") verdictCache.set(run.groundTruth, verdict);
-      return verdict.correct ? 1 : 0;
-    } catch {
-      return 0;
-    }
+    if (!answer.trim()) return { failure: "empty output" };
+    return { verdict: await judge(JSON.stringify({ truth, sourceContext }), answer) };
   })
-  .generateReason(({ run, score }) => {
-    const truth = run.groundTruth && typeof run.groundTruth === "object" ? (run.groundTruth as Record<string, unknown>).truth : undefined;
-    const source = run.groundTruth && typeof run.groundTruth === "object" ? (run.groundTruth as Record<string, unknown>).sourceContext : undefined;
-    if (truth === undefined || truth === null) return "telemetry correctness failed: missing groundTruth.truth";
-    if (typeof source !== "string" || !source.trim()) return "telemetry correctness failed: missing groundTruth.sourceContext";
-    if (!outputToText(run.output).trim()) return "telemetry correctness failed: empty output";
-    const cached = run.groundTruth && typeof run.groundTruth === "object" ? verdictCache.get(run.groundTruth) : undefined;
-    if (cached?.errors.length) return `telemetry judge found errors: ${cached.errors.join("; ")}`;
-    return score >= 1 ? "telemetry judge: answer matches authoritative telemetry truth" : "telemetry correctness failed: judge request or JSON verdict failed";
+  .generateScore(({ results }) => results.analyzeStepResult.verdict?.correct ? 1 : 0)
+  .generateReason(({ results, score }) => {
+    const { failure, verdict } = results.analyzeStepResult;
+    if (failure) return `telemetry correctness failed: ${failure}`;
+    if (verdict?.errors.length) return `telemetry judge found errors: ${verdict.errors.join("; ")}`;
+    return score >= 1 ? "telemetry judge: answer matches authoritative telemetry truth" : "telemetry judge rejected the answer";
   });

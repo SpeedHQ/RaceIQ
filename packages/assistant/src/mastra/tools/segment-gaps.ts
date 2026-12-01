@@ -10,6 +10,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { segmentPromptNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { coachingTrace, firstLossWindow, segmentPassage } from "../../ai/coaching-trace";
+import { allowReferenceLap } from "./lap-scope";
 
 type Lap = LapMeta & { telemetry: TelemetryPacket[] };
 type ResolveSegments = (track: string, game: string) => Promise<NamedSegment[]>;
@@ -110,7 +111,11 @@ export const getSegmentGapsTool = createTool({
   description: "Measure segments against the fastest eligible valid reference, falling back to an invalid pace lap. Label practiceComparison results as practice comparisons involving an invalid lap, not valid benchmarks. Positive seconds mean slower; null means unmeasured. Time gaps do not establish a cause.",
   inputSchema: z.object({}),
   execute: async (_, context) => {
-    const scope = context?.requestContext && scopes.get(context.requestContext);
-    return scope ? sessionGaps(scope.lap, scope.resolveSegments) : { available: false, reason: "No current lap" };
+    const requestContext = context?.requestContext;
+    const scope = requestContext && scopes.get(requestContext);
+    if (!requestContext || !scope) return { available: false, reason: "No current lap" };
+    const gaps = await sessionGaps(scope.lap, scope.resolveSegments);
+    if ("referenceLapId" in gaps) allowReferenceLap(requestContext, gaps.referenceLapId);
+    return gaps;
   },
 });

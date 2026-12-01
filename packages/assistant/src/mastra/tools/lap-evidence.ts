@@ -38,7 +38,7 @@ export function lapChannelReader(lap: Lap, selected: readonly TelemetryVariableI
   } };
 }
 
-type ReportAlert = { id: string; frameIndices: readonly number[]; occurrencePackets?: readonly number[] };
+type ReportAlert = { id: string; frameIndices: readonly number[]; occurrencePackets: readonly number[] };
 const reportLaps = new WeakMap<object, { lap: Lap; alerts: readonly ReportAlert[] }>();
 
 export function bindReportLap<T extends object>(context: T, lap: Lap, alerts: readonly ReportAlert[]): T {
@@ -59,7 +59,7 @@ export const reportWindowsTool = createTool({
     const read = lapChannelReader(lap, input.channels);
     const occurrences = input.occurrences?.map(({ alert, ordinal }) => {
       const finding = alerts.find(item => `alert-${item.id}` === alert);
-      const index = finding?.occurrencePackets?.[ordinal - 1];
+      const index = finding?.occurrencePackets[ordinal - 1];
       if (index === undefined || !lap.telemetry[index]) return { alert, ordinal, available: false };
       const row = read.read(index);
       return { alert, ordinal, available: true, packet: index, fraction: row.fraction, inputs: driverInputs(lap.telemetry[index]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null), line: input.racingLine ? racingLineEvidence(lap, { packet: index }) : undefined };

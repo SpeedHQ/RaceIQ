@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { getCompareAnalysisToolFor } from "@raceiq/assistant/mastra/tools/compare-analysis";
 import type { InputsCompareResult } from "@raceiq/assistant/ai/inputs-compare-prompt";
 
@@ -50,7 +51,7 @@ describe("get_compare_analysis tool", () => {
 
     const execute = tool.execute;
     if (!execute) throw new Error("Compare analysis tool has no execute function");
-    const rawResult = await execute({ lapAId: 7, lapBId: 3 }, {} as never);
+    const rawResult = await execute({ lapAId: 7, lapBId: 3 }, { requestContext: bindLapScope(undefined, [7, 3]) } as never);
     if (!isCompareResult(rawResult)) throw new Error("Unexpected compare analysis tool result");
     const result = rawResult;
     expect(result).toMatchObject({
@@ -66,7 +67,8 @@ describe("get_compare_analysis tool", () => {
     const tool = getCompareAnalysisToolFor(async () => null);
     const execute = tool.execute;
     if (!execute) throw new Error("Compare analysis tool has no execute function");
-    const rawResult = await execute({ lapAId: 3, lapBId: 7 }, {} as never);
+    await expect(execute({ lapAId: 3, lapBId: 7 }, {} as never)).rejects.toThrow("No laps available in this request.");
+    const rawResult = await execute({ lapAId: 3, lapBId: 7 }, { requestContext: bindLapScope(undefined, [3, 7]) } as never);
     if (!isCompareResult(rawResult)) throw new Error("Unexpected compare analysis tool result");
     expect(rawResult).toEqual({
       available: false,

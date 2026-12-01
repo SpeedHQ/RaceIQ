@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 
 import {
   getLapAnalysisToolFor,
@@ -91,7 +92,7 @@ describe("lap analysis retrieval contract", () => {
       );
       const execute = tool.execute;
       if (!execute) throw new Error("Lap analysis tool has no execute function");
-      const rawResult = await execute({ lapId: 4 }, {} as never);
+      const rawResult = await execute({ lapId: 4 }, { requestContext: bindLapScope(undefined, [4]) } as never);
       if (!isLapResult(rawResult)) throw new Error("Unexpected lap analysis tool result");
       const result = rawResult;
       expect(result.available).toBe(false);
@@ -172,7 +173,7 @@ describe("lap analysis retrieval contract", () => {
     );
     const execute = tool.execute;
     if (!execute) throw new Error("Lap analysis tool has no execute function");
-    const rawResult = await execute({ lapId: 4 }, {} as never);
+    const rawResult = await execute({ lapId: 4 }, { requestContext: bindLapScope(undefined, [4]) } as never);
     if (!isLapResult(rawResult)) throw new Error("Unexpected lap analysis tool result");
     expect(rawResult.available).toBe(true);
     const output = rawResult.analysis;

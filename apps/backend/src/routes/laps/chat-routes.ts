@@ -1,4 +1,4 @@
-import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindCornerCoaching } from "../../ai/corner-coaching";
 import { bindSegmentGaps, recalledLapOverview, lapOverviewContextKey } from "@raceiq/assistant/mastra/tools/segment-gaps";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
@@ -192,6 +192,8 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       const history = await memoryProvider().recall({ threadId });
       const overview = await recalledLapOverview(lap, chatMemoryMessagesToUiMessages(history.messages ?? []));
       requestContext.set(lapOverviewContextKey, overview);
+      const recalledReference = (overview.get_segment_gaps as { referenceLapId?: number } | undefined)?.referenceLapId;
+      if (recalledReference) allowReferenceLap(requestContext, recalledReference);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, Object.keys(overview).length
         ? `${systemPrompt}\n\nPreviously measured overview for this lap and current reference (reuse without calling these tools):\n${JSON.stringify(overview)}`
         : systemPrompt);

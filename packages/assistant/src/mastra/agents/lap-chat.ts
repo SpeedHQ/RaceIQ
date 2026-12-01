@@ -52,16 +52,21 @@ export function requiresLapInsightsLookup(requestContext?: { get: (key: string) 
   return isGeneralPaceQuestion(text) || /\b(?:analyse|analyze|diagnos\w*|improv\w*|balanc\w*|understeer\w*|oversteer\w*|handling|pace|slower|slowest|losing time|time loss|why did i|why am i|spin(?:ned)?|what should i change|setup|tune|technique|driving style|weakness(?:es)?)\b/i.test(text);
 }
 
-export function lapChatPrepareStep(requestContext?: { get: (key: string) => unknown }, tools: string[] = []) {
+const LAP_CHAT_MAX_STEPS = 5;
+
+export function lapChatPrepareStep(requestContext: { get: (key: string) => unknown } | undefined, tools: readonly string[]) {
   return ({ stepNumber }: { stepNumber: number }) => {
+    // The last step must answer: a rejected corner selection would otherwise end the turn on a forced tool call.
+    if (stepNumber >= LAP_CHAT_MAX_STEPS - 1) return { toolChoice: "none" as const };
     const broad = requiresLapInsightsLookup(requestContext) && !requiresCornerMetricsLookup(requestContext);
     const reused = requestContext?.get(lapOverviewContextKey) as Record<string, unknown> | undefined;
     const required = broad ? lapOverviewTools.filter(tool => !reused?.[tool]) : [];
     if (stepNumber < required.length) return { toolChoice: "required" as const, activeTools: [required[stepNumber]!] };
     const coachingStep = stepNumber - required.length;
-    const coaching = cornerCoachingStep(requestContext, coachingStep);
+    const coaching = cornerCoachingStep(requestContext, coachingStep, tools);
+    if (coaching?.toolChoice === "auto") return { toolChoice: "none" as const };
     if (coaching) return coaching;
-    if (coachingStep > 0 && cornerCoachingStep(requestContext, 0) && /\b(?:brake earlier|brake later|go wider|go tighter)\b/i.test(getLatestChatTurnText(requestContext))) {
+    if (coachingStep > 0 && cornerCoachingStep(requestContext, 0, tools) && /\b(?:brake earlier|brake later|go wider|go tighter)\b/i.test(getLatestChatTurnText(requestContext))) {
       return { toolChoice: "none" as const };
     }
     if (stepNumber === 0 && requiresCornerMetricsLookup(requestContext)) {
@@ -93,7 +98,7 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
         ordered[index] = { ...current, content: current.content.slice(0, -context.length).trimEnd() };
       }
     }
-    if (cornerCoachingStep(requestContext, 0)) {
+    if (cornerCoachingStep(requestContext, 0, [])) {
       const nextAction = stepNumber > 0 ? `Current driver request: ${driverRequest}. Use this turn's evidence; distinguish measured time gaps from causes.` : driverRequest;
       return { prompt: [...prompt, { role: "user" as const, content: [{ type: "text" as const, text: nextAction }] }] };
     }
@@ -110,7 +115,6 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
 
 export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
   const tools = agentToolRegistry.lapChat(resolveLapCorners, generateLapAnalysis);
-  const toolNames = Object.keys(tools);
   return new Agent({
   id: "lap-chat",
   name: "Lap Chat",
@@ -118,7 +122,8 @@ export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generat
   model: ({ requestContext }) => getModel("chat", requestContext),
   inputProcessors: [lapChatGroundingProcessor],
   defaultOptions: ({ requestContext }) => ({
-    prepareStep: lapChatPrepareStep(requestContext, toolNames),
+    maxSteps: LAP_CHAT_MAX_STEPS,
+    prepareStep: lapChatPrepareStep(requestContext, Object.keys(tools({ requestContext }))),
     ...DEEPSEEK_AGENT_DEFAULTS,
   }),
   tools,

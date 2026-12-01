@@ -24,9 +24,14 @@ const paceQuestion = /\b(?:where|how|what)\s+(?:(?:can|could|should|do)\s+(?:i|w
 export function isGeneralPaceQuestion(text: string) {
   return paceQuestion.test(text);
 }
-export function cornerCoachingStep(context: Parameters<typeof getLatestChatTurnText>[0], step: number) {
+const cornerCoachingTools: readonly string[] = ["get_corner_coaching", "select_corner_action"];
+export function cornerCoachingStep(context: Parameters<typeof getLatestChatTurnText>[0], step: number, tools: readonly string[]) {
   const selection = context && selections.get(context);
-  if (step > 0 && selection) return selection.selected ? { toolChoice: "none" as const } : { toolChoice: "required" as const, activeTools: ["select_corner_action"] };
+  if (step > 0 && selection) {
+    return selection.selected
+      ? { toolChoice: "auto" as const, activeTools: tools.filter(tool => !cornerCoachingTools.includes(tool)) }
+      : { toolChoice: "required" as const, activeTools: ["select_corner_action"] };
+  }
   if (step !== 0) return;
   const text = getLatestChatTurnText(context);
   if (/\b(?:setup|bias|pressure|offset measurement)\b/i.test(text)) return;

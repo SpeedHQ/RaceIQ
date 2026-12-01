@@ -10,6 +10,13 @@ import { getTrackGuideTool, listTrackGuidesTool } from "./track-guide";
 import { lapEvidenceTools, reportWindowsTool } from "./lap-evidence";
 import { lapScopeGameId } from "./lap-scope";
 
+type NamedTools<K extends string> = Record<K, ToolSet[string]>;
+type SessionReadToolKey = "listLapsTool" | "getLapDetailTool" | "getSetupIssuesTool" | "compareLapsTool";
+type SessionToolKey = SessionReadToolKey | "consultLapAnalystTool" | "compareLapConsistencyTool" | "setLapExcludedTool" | "updateNotesTool" | "recordDriverNotesTool";
+export type CompareEngineerToolInput = NamedTools<SessionReadToolKey>;
+export type SetupEngineerToolInput = NamedTools<SessionToolKey | "getSetupTool" | "getSymptomsTool" | "getTrackConditionsTool" | "getVersionHistoryTool" | "previewChangeTool" | "applyChangesTool" | "deleteVersionTool" | "undoLastActionTool">;
+export type DriverCoachToolInput = NamedTools<SessionToolKey | "recordDrillTool">;
+
 function withF1SetupCatalog<T extends object>(baseTools: T) {
   const f1Tools = { ...baseTools, compare_f1_setup_to_catalog: compareF1SetupToCatalogTool };
   return ({ requestContext }: { requestContext?: { get(key: string): unknown } }): T =>
@@ -51,7 +58,7 @@ export const agentToolRegistry = {
       generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
     });
   },
-  compareEngineer(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: ToolSet) {
+  compareEngineer(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: CompareEngineerToolInput) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
       get_track_guide: getTrackGuideTool,
@@ -66,7 +73,7 @@ export const agentToolRegistry = {
       compare_laps: setupEngineerTools.compareLapsTool,
     });
   },
-  setupEngineer(setupEngineerTools: ToolSet) {
+  setupEngineer(setupEngineerTools: SetupEngineerToolInput) {
     return {
       ...lapEvidenceTools,
       get_setup: setupEngineerTools.getSetupTool,
@@ -88,7 +95,7 @@ export const agentToolRegistry = {
       compare_laps: setupEngineerTools.compareLapsTool,
     };
   },
-  driverCoach(driverCoachTools: ToolSet) {
+  driverCoach(driverCoachTools: DriverCoachToolInput) {
     return {
       ...lapEvidenceTools,
       get_corner_coaching: getCornerCoachingTool,
