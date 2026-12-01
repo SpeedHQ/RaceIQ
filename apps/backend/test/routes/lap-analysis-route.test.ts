@@ -157,11 +157,12 @@ describe("POST /api/laps/:id/analyse", () => {
       cacheSet(id, [packet(game, { DistanceTraveled: 987654321, CurrentLap: 0, TimestampMS: 1000 })]);
       const generate = () => lapRoutes.request(`/api/laps/${id}/analyse`, { method: "POST" });
       const first = await (await generate()).text();
-      expect(first).toContain(report.verdict);
+      expect(first).toContain("Recorded 61 seconds");
+      expect(first).not.toContain("[lap]");
       expect(requests.some(text => text.includes("detectorStatus"))).toBe(true);
       for (const request of requests) expect(request).not.toMatch(/987654321|DistanceTraveled|TimestampMS|get_corner_metrics/);
       const count = requests.length;
-      expect(await (await generate()).text()).toContain(report.verdict);
+      expect(await (await generate()).text()).toContain("Recorded 61 seconds");
       expect(requests).toHaveLength(count);
     } finally {
       upstream.stop(true);

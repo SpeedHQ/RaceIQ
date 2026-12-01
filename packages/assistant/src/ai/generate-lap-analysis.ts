@@ -11,7 +11,7 @@ import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
 import { getOrComputeLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import type { PromptSectors } from "./analyst-prompt";
-import { attachMeasuredFindings, buildLapEvidence, hasGroundedReferences, lapEvidencePrompt, lapEvidenceVersion } from "./lap-evidence";
+import { attachMeasuredFindings, buildLapEvidence, hasGroundedReferences, lapEvidencePrompt, lapEvidenceVersion, stripCitations } from "./lap-evidence";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -278,7 +278,7 @@ return async function generateLapAnalysis(
       (ai.provider === "chatgpt-subscription" ? streamSubscription : generateDefault);
     const runStructured = deps.runAiStructured ?? runAiStructured;
     const result = await runStructured(ai, input, (requestContext) =>
-      generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId]), lap, metrics?.insights ?? []) }),
+      generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId], lap.gameId), lap, metrics?.insights ?? []) }),
     );
     const parsed = sanitizeAnalystOutput(result.analysis, setupContext);
     const report = parsed.success ? attachMeasuredFindings(parsed.data, evidence, lapId) : null;
@@ -309,7 +309,7 @@ return async function generateLapAnalysis(
         error,
       };
     }
-    const text = JSON.stringify({ ...report, evidenceVersion: lapEvidenceVersion });
+    const text = JSON.stringify({ ...stripCitations(report, evidence), evidenceVersion: lapEvidenceVersion });
 
     const rawUsage = (result.usage ?? {}) as Record<string, unknown>;
     const numberFor = (...keys: string[]) =>

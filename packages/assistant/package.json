@@ -32,6 +32,7 @@
     "./mastra/evals/eval-agents": "./src/mastra/evals/eval-agents.ts",
     "./ai/compare-engineer": "./src/ai/compare-engineer.ts",
     "./ai/compare-evidence": "./src/ai/compare-evidence.ts",
+    "./ai/compare-corner-cues": "./src/ai/compare-corner-cues.ts",
     "./ai/compare-cue-copy": "./src/ai/compare-cue-copy.ts",
     "./mastra/tools/corner-coaching": "./src/mastra/tools/corner-coaching.ts",
     "./ai/provider-capabilities": "./src/ai/provider-capabilities.ts",

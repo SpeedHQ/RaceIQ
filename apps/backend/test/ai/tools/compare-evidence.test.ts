@@ -12,7 +12,7 @@ const facts = { fullThrottleDistancePct: equal, brakeOnM: missing, brakeReleaseM
 
 test("only retrieved facts can become advice; unknown, duplicate and unmeasured priorities never reach the driver", async () => {
   const session = compareEvidenceSession({
-    pair: { A: { id: 20, lapNumber: 1 }, B: { id: 12, lapNumber: 2 }, seconds: faster, faster: "B", speedUnit: "km/h", segments: [{ name: "Hairpin", secondsAMinusB: 0 }, { name: "Exit", secondsAMinusB: null }] },
+    pair: { A: { id: 20, lapNumber: 1 }, B: { id: 12, lapNumber: 2 }, seconds: faster, faster: "B", target: "A", speedUnit: "km/h", segments: [{ name: "Hairpin", secondsAMinusB: 0 }, { name: "Exit", secondsAMinusB: null }] },
     rows: [{ name: "Hairpin", type: "corner", timing: equal, facts, cue: { kind: "brake", phase: "entry", changeM: 5, atM: 120 } }, { name: "Exit", type: "straight", timing: missing, facts, cue: null }],
   });
   const focus = ["Unknown", "Exit", "Hairpin", "Hairpin"];
@@ -39,8 +39,8 @@ function lap(id: number, seconds: number, brakeAt: number, radialOffset: number,
   });
   return { id, gameId: "acc" as const, lapTime: seconds, lapNumber: id, telemetry };
 }
-async function coaching(a: ReturnType<typeof lap>, b: ReturnType<typeof lap>) {
-  const session = compareEvidenceSession(compareEvidence(a, b, corner, false));
+async function coaching(a: ReturnType<typeof lap>, b: ReturnType<typeof lap>, mode?: Parameters<typeof compareEvidence>[4]) {
+  const session = compareEvidenceSession(compareEvidence(a, b, corner, false, mode));
   await session.tools.read_compare_pair.execute!({}, {});
   await session.tools.read_compare_segments.execute!({ names: [] }, {});
   return session.render({ focus: ["Bend"] }, "en").coaching;
@@ -61,6 +61,13 @@ for (const [phase, phaseAt] of [["corner entry", 15], ["the geometric apex", 45]
     });
   }
 }
+test("coaching evidence keeps the forced target lap when lap A is faster", async () => {
+  const fast = lap(1, 88, 12, 1, 45), slow = lap(2, 90, 12, 0, 45);
+  const [tip] = await coaching(fast, slow, { target: "A", coastCorners: new Set() });
+  expect(tip.targetLap).toBe("A");
+  expect(tip.detail).toStartWith("Bend: Try a line 1 m tighter at the geometric apex. [A→B @ ");
+  expect(tip.detail).toEndWith(" m: Δ -1 m]");
+});
 test("matched brake onset produces earlier and later cues without positions; clipped, tied and missing events produce none", async () => {
   const slow = lap(1, 90, 12, 0, 45);
   for (const [brakeAt, instruction] of [[17, "later"], [7, "earlier"], [0, null], [100, null]] as const) {

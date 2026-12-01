@@ -2,6 +2,11 @@ import type { AlignedTrace } from "@raceiq/backend-core/lap-analysis/comparison"
 
 export type CornerPhase = "entry" | "apex" | "exit";
 export type CornerCue = { kind: "brake" | "line"; phase: CornerPhase; changeM: number; atM: number };
+type LineSource = { gameId?: string | null; source?: string | null };
+
+export function lineCuesAvailable(target: LineSource, reference: LineSource) {
+  return target.source !== "motec" && reference.source !== "motec" && target.gameId !== "iracing";
+}
 
 function entryOnset(brake: number[], distances: number[], from: number, end: number) {
   if (!(brake[from] <= 0.05)) return null;

@@ -113,7 +113,7 @@ function makeDeps(
 }
 
 describe("generateLapAnalysis", () => {
-  test.each(["f1-2025", "fm-2023"] as const)("excludes source frames and rejects a missing critical citation for %s", async gameId => {
+  test.each(["f1-2025", "fm-2023"] as const)("excludes source frames and attaches an uncited critical finding for %s", async gameId => {
     const deps = makeDeps({ cached: validAnalysis });
     deps.getLapById = async () => ({ ...lap, gameId, telemetry: [{ DistanceTraveled: 900, rawSampleMarker: 987654321 }] }) as never;
     deps.getOrComputeLapMetrics = async () => ({
@@ -132,8 +132,22 @@ describe("generateLapAnalysis", () => {
     const stale = await generateLapAnalysis(7, { cacheOnly: true }, deps);
     expect(stale.analysis).toBeNull();
     const result = await generateLapAnalysis(7, {}, deps);
-    expect(result.error).toContain("invalid analysis structure");
-    expect(deps.saves).toHaveLength(0);
+    expect(JSON.parse(result.analysis!).handling).toEqual([expect.objectContaining({ assessment: "critical", detail: "Suspension overloaded" })]);
+    expect(deps.saves).toHaveLength(1);
+  });
+  test("keeps grounded verdict sentences and drops only ungrounded items", async () => {
+    const deps = makeDeps({ generated: JSON.stringify({
+      ...JSON.parse(validAnalysis),
+      verdict: "Recorded lap [7] [sic]. Right-rear hot [alert-tire-overheat-RL].",
+      pace: [{ label: "Pace", value: "slow", detail: "Slow without a citation", assessment: "warning" }],
+    }) });
+    deps.getOrComputeLapMetrics = async () => ({
+      lapId: 7, algoVersion: 4, insightVersion: 12, computedAt: "", segmentStats: [],
+      insights: [{ id: "tire-overheat-RL", category: "tires", severity: "warning", label: "Tire Overheat", detail: "RL exceeded 110°C (peak 115°C)", frameIndices: [0], occurrencePackets: [0] }],
+    });
+    const report = JSON.parse((await generateLapAnalysis(7, {}, deps)).analysis!);
+    expect(report.verdict).toBe("Recorded lap [sic]. RL exceeded 110°C (peak 115°C)");
+    expect(report.pace).toEqual([]);
   });
   test("retains detector-owned temperature and inferred ABS when generated prose reverses the wheel", async () => {
     const wrong = "Right-rear reached 115°C [alert-tire-overheat-RL]";
@@ -291,7 +305,7 @@ describe("generateLapAnalysis", () => {
 
     expect(result.error).toBeUndefined();
     expect(result.cached).toBe(false);
-    expect(JSON.parse(result.analysis!)).toMatchObject(JSON.parse(validAnalysis));
+    expect(JSON.parse(result.analysis!)).toMatchObject({ ...JSON.parse(validAnalysis), verdict: "Recorded lap" });
     expect(deps.saves).toHaveLength(1);
   });
 
@@ -350,7 +364,7 @@ describe("generateLapAnalysis", () => {
         return;
       }
       expect(result.error).toBeUndefined();
-      expect(JSON.parse(result.analysis!)).toMatchObject(JSON.parse(validAnalysis));
+      expect(JSON.parse(result.analysis!)).toMatchObject({ ...JSON.parse(validAnalysis), verdict: "Recorded lap" });
       expect(deps.saves).toHaveLength(1);
       expect(requests).toHaveLength(2);
       expect(requests[1].body.input).toContainEqual(expect.objectContaining({
@@ -402,7 +416,7 @@ describe("generateLapAnalysis", () => {
     const result = await generateLapAnalysis(7, { regenerate: true }, deps);
 
     expect(result.cached).toBe(false);
-    expect(JSON.parse(result.analysis!).verdict).toBe("Regenerated [lap]");
+    expect(JSON.parse(result.analysis!).verdict).toBe("Regenerated");
     expect(deps.generateCalls).toBe(1);
     expect(deps.saves).toHaveLength(1);
   });

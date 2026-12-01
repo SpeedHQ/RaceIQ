@@ -2,7 +2,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { compareLaps, prepareComparisonAlignmentIndex } from "@raceiq/backend-core/lap-analysis/comparison";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { measuredCornerCues, type CornerCue } from "./compare-corner-cues";
+import { lineCuesAvailable, measuredCornerCues, type CornerCue } from "./compare-corner-cues";
 import { cornerInstruction } from "./compare-cue-copy";
 import { computeStatsRange, scanRecordedLap, steerScaleFor } from "@raceiq/backend-core/lap-analysis/metrics";
 import { segmentPromptNames } from "@raceiq/shared/racing/tracks/segment-label";
@@ -14,8 +14,8 @@ type Metric = typeof metrics[number];
 type Measurement = { A: number | null; B: number | null; aMinusB: number | null };
 type Identity = { id: number; lapNumber: number };
 interface Evidence {
-  pair: { A: Identity; B: Identity; seconds: Measurement; faster: "A" | "B" | null; speedUnit: string; segments: { name: string; secondsAMinusB: number | null }[] };
-  rows: { name: string; type: PromptSegment["type"]; timing: Measurement; facts: Record<Metric, Measurement>; cue: CornerCue | null; coastAfterBrake?: true }[];
+  pair: { A: Identity; B: Identity; seconds: Measurement; faster: "A" | "B" | null; target: "A" | "B"; speedUnit: string; segments: { name: string; secondsAMinusB: number | null }[] };
+  rows: { name: string; type: PromptSegment["type"]; timing: Measurement; facts: Record<Metric, Measurement>; cue: CornerCue | null; cues?: Record<CornerCue["kind"], CornerCue | null>; coastAfterBrake?: true }[];
 }
 export const compareTask = "Read read_compare_pair then read_compare_segments for all segments. Rank up to five measured coaching cues by segment name from the selected pair only. For coastAfterBrake rows, translate these two fixed statements into the requested language: coastObservation: 'You coasted after releasing the brake, then reapplied throttle while turning.' repeatMarker: 'Keep the same brake marker and check whether the coast repeats.' Do not add directions, distances or claims of lost time. Code applies each statement only where supported.";
 const round = (n: number, digits: number) => Number(n.toFixed(digits));
@@ -25,7 +25,7 @@ function measurement(a: number | null, b: number | null, digits: number) {
   return { A, B, aMinusB: A === null || B === null ? null : round(A - B, digits) };
 }
 
-type Lap = Pick<LapInfo, "gameId" | "lapTime" | "lapNumber"> & { id: number; telemetry: TelemetryPacket[] };
+type Lap = Pick<LapInfo, "gameId" | "lapTime" | "lapNumber"> & { id: number; telemetry: TelemetryPacket[]; source?: string | null };
 export function coastAfterBrakeCorners(lap: Pick<Lap, "gameId" | "telemetry">, segments: readonly PromptSegment[]) {
   const hits = new Set<number>();
   const packets = lap.telemetry;
@@ -58,7 +58,7 @@ export function cornerPassage(packets: TelemetryPacket[], segment: PromptSegment
   const speed = sampleAt(segment.endFrac, "Speed");
   return { seconds, exitKmh: Number.isFinite(speed) && speed >= 0 ? round(speed * 3.6, 1) : null };
 }
-export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imperial: boolean, coaching?: { target: "A"; kind?: CornerCue["kind"] }): Evidence {
+export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imperial: boolean, coaching?: { target: "A"; coastCorners: ReadonlySet<number> }): Evidence {
   const [first, second] = a.id < b.id ? [a, b] : [b, a];
   const alignmentIndex = prepareComparisonAlignmentIndex(first.telemetry, second.telemetry);
   const comparison = compareLaps(first.telemetry, second.telemetry, [], { alignmentIndex });
@@ -68,7 +68,7 @@ export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imper
   const lapA = first === a ? comparison.lapA : comparison.lapB;
   const lapB = first === a ? comparison.lapB : comparison.lapA;
   const targetA = coaching?.target === "A" || a.lapTime > b.lapTime;
-  const coastCorners = coaching?.kind === "line" ? null : coastAfterBrakeCorners(targetA ? a : b, segments);
+  const coastCorners = coaching ? coaching.coastCorners : coastAfterBrakeCorners(targetA ? a : b, segments);
   let previousCornerEnd = 0;
   const start = distances[0], span = distances[distances.length - 1] - start;
   const scales = [steerScaleFor(a.gameId), steerScaleFor(b.gameId)] as const;
@@ -83,22 +83,28 @@ export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imper
     const coast = coastCorners?.has(segment.startFrac);
     const [cornerA, cornerB] = coast && !(ta > 0 && tb > 0) ? [cornerPassage(a.telemetry, segment)?.seconds ?? 0, cornerPassage(b.telemetry, segment)?.seconds ?? 0] : [ta, tb];
     const quickerCorner = cornerA > 0 && cornerB > 0 && (targetA ? cornerA > cornerB : cornerB > cornerA);
-    let cue: CornerCue | null = null;
+    let cue: CornerCue | null = null, cues: Record<CornerCue["kind"], CornerCue | null> | undefined;
     if (segment.type === "corner" && (coaching || a.lapTime !== b.lapTime)) {
       const approach = Math.max(previousCornerEnd, lowerBound(from - 80));
-      const candidates = measuredCornerCues(targetA ? lapA : lapB, targetA ? lapB : lapA, distances, lo, hi, approach, alignmentIndex.worldProjected === true && a.gameId !== "iracing");
+      const candidates = measuredCornerCues(targetA ? lapA : lapB, targetA ? lapB : lapA, distances, lo, hi, approach, alignmentIndex.worldProjected === true && lineCuesAvailable(a, b));
       const strength = (c: CornerCue) => Math.abs(c.changeM) / (c.kind === "brake" ? 2 : 0.5);
-      for (const candidate of candidates) {
-        if (coaching?.kind && candidate.kind !== coaching.kind) continue;
-        if (coast && candidate.kind === "brake") {
-          if (quickerCorner) cue = candidate;
-          break;
+      const pick = (kind?: CornerCue["kind"]) => {
+        let best: CornerCue | null = null;
+        for (const candidate of candidates) {
+          if (kind && candidate.kind !== kind) continue;
+          if (coast && candidate.kind === "brake") {
+            if (quickerCorner) best = candidate;
+            break;
+          }
+          if (!best || strength(candidate) > strength(best)) best = candidate;
         }
-        if (!cue || strength(candidate) > strength(cue)) cue = candidate;
-      }
+        return best;
+      };
+      cue = pick();
+      if (coaching) cues = { brake: pick("brake"), line: pick("line") };
       previousCornerEnd = hi;
     }
-    return [{ name: names[index], type: segment.type, cue, ...(coast ? { coastAfterBrake: true as const } : {}), timing: measurement(ta > 0 ? ta : null, tb > 0 ? tb : null, 3), facts: {
+    return [{ name: names[index], type: segment.type, cue, ...(cues ? { cues } : {}), ...(coast ? { coastAfterBrake: true as const } : {}), timing: measurement(ta > 0 ? ta : null, tb > 0 ? tb : null, 3), facts: {
       fullThrottleDistancePct: measurement(x.fullThrottlePctDist * 100, y.fullThrottlePctDist * 100, 1), brakeOnM: measurement(x.brakeOnDist, y.brakeOnDist, 0),
       brakeReleaseM: measurement(x.brakeOffDist, y.brakeOffDist, 0), minSpeed: measurement(x.minSpeed * speedScale, y.minSpeed * speedScale, 1), meanAbsSteerPct: measurement(x.steerAbsAvg * 100, y.steerAbsAvg * 100, 1),
     } }];
@@ -107,7 +113,7 @@ export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imper
   const lapTime = measurement(a.lapTime, b.lapTime, 3);
   if (lapTime.aMinusB === null || a.lapTime <= 0 || b.lapTime <= 0) throw Error("No comparable lap times");
   const faster = lapTime.aMinusB < 0 ? "A" : lapTime.aMinusB > 0 ? "B" : null;
-  const pair: Evidence["pair"] = { A: { id: a.id, lapNumber: a.lapNumber }, B: { id: b.id, lapNumber: b.lapNumber }, seconds: lapTime, faster, speedUnit: imperial ? "mph" : "km/h", segments: rows.map(row => ({ name: row.name, secondsAMinusB: row.timing.aMinusB })) };
+  const pair: Evidence["pair"] = { A: { id: a.id, lapNumber: a.lapNumber }, B: { id: b.id, lapNumber: b.lapNumber }, seconds: lapTime, faster, target: targetA ? "A" : "B", speedUnit: imperial ? "mph" : "km/h", segments: rows.map(row => ({ name: row.name, secondsAMinusB: row.timing.aMinusB })) };
   return { pair, rows };
 }
 
@@ -135,7 +141,7 @@ export function compareEvidenceSession(evidence: Evidence) {
     const { pair, rows } = evidence, t = compareCopy(language);
     const labels = { fullThrottleDistancePct: t[0], brakeOnM: t[1], brakeReleaseM: t[2], minSpeed: t[3], meanAbsSteerPct: t[4] };
     const units = { fullThrottleDistancePct: "%", brakeOnM: "m", brakeReleaseM: "m", minSpeed: pair.speedUnit, meanAbsSteerPct: "%" };
-    const target = pair.faster === "A" ? "B" : "A";
+    const { target } = pair, reference = target === "A" ? "B" : "A";
     const coaching = [] as {tip: string; detail: string; targetLap: "A" | "B"}[];
     const segments = rows.map(row => {
       function fact(key: Metric) {
@@ -148,7 +154,7 @@ export function compareEvidenceSession(evidence: Evidence) {
       const marker = cue ? cornerInstruction(row.name, cue, language) : t[8];
       const prose = row.coastAfterBrake && pair.faster && (cue?.kind === "brake" || !cue)
         ? [coastObservation, cue ? marker : repeatMarker].filter(Boolean).join(" ") || marker : marker;
-      const provenance = cue ? `${target}→${pair.faster} @ ${cue.atM} m: Δ ${cue.changeM > 0 ? "+" : ""}${cue.changeM} m` : row.coastAfterBrake && pair.faster ? `${target}: ${row.name}` : "";
+      const provenance = cue ? `${target}→${reference} @ ${cue.atM} m: Δ ${cue.changeM > 0 ? "+" : ""}${cue.changeM} m` : row.coastAfterBrake && pair.faster ? `${target}: ${row.name}` : "";
       const action = provenance ? `${prose} [${provenance}]` : prose;
       if (cue || (row.coastAfterBrake && pair.faster)) coaching.push({ tip: row.name, detail: action, targetLap: target });
       return { name: row.name, type: row.type, ...(row.timing.aMinusB === null ? {} : { deltaSeconds: row.timing.aMinusB }), brake: `${fact("brakeOnM")}; ${fact("brakeReleaseM")}`, steering: fact("meanAbsSteerPct"), throttle: `${fact("fullThrottleDistancePct")}; ${fact("minSpeed")}`, action, severity: cue ? "moderate" : "minor" };

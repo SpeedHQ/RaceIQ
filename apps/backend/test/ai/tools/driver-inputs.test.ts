@@ -45,6 +45,7 @@ test("lap chat and paired tool read signed native inputs from replay, preserving
     const b = await record("b", [2, 4]);
     const lap = (await getLapById(a))!;
     const prompt = buildChatSystemPrompt({ id: a, lapTime: 90, lapNumber: 3, isValid: true, carId: "42", trackId: "99", gameId: "iracing" }, lap.telemetry, [{ label: "T1", index: 1, distanceStart: 0, distanceEnd: 4 }, { label: "T2", index: 2, distanceStart: 10, distanceEnd: 20 }]);
+    expect(prompt).toContain("native signed steering [unit; positive = left]");
     expect(prompt).toContain("turn-in 1.0m: 0.5 rad, 0, 0; apex 2.0m: -0.5 rad, 75, 0; exit 4.0m: 0 rad, 75, 0");
     expect(prompt).toContain("T2: turn-in unavailable; apex unavailable; exit unavailable");
     const requestContext = bindLapScope(undefined, [a, b], "iracing");

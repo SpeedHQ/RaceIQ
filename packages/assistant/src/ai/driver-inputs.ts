@@ -13,7 +13,8 @@ export function driverInputs(p: TelemetryPacket) {
 export function cornerInputSummary(packets: readonly TelemetryPacket[], corners: readonly Landmark[]) {
   if (!corners.length || !packets.length) return "\nCorner driver inputs unavailable: no recorded corner landmarks.";
   const origin = packets[0].DistanceTraveled;
-  const lines = ["Measured driver inputs (metres from recording start: native signed steering [unit], throttle %, brake %). Turn-in: first steering crossing of 15/127 magnitude in the corner. Apex: recorded apex or interior minimum-speed proxy, not a geometric apex. Exit: corner boundary. Unavailable means not measured."];
+  const positive = packets[0].gameId === "fm-2023" ? undefined : packets.find(p => p.nativeInputs)?.nativeInputs?.steeringPositive;
+  const lines = [`Measured driver inputs (metres from recording start: native signed steering [unit${positive ? `; positive = ${positive}` : ""}], throttle %, brake %). Turn-in: first steering crossing of 15/127 magnitude in the corner. Apex: recorded apex or interior minimum-speed proxy, not a geometric apex. Exit: corner boundary. Unavailable means not measured.`];
   const format = (p?: TelemetryPacket) => {
     if (!p) return "unavailable";
     const inputs = driverInputs(p);

@@ -1,6 +1,7 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { driverInputs } from "./driver-inputs";
 
-interface Sample { seconds: number; speedKmh: number; brakePct: number; throttlePct: number }
+interface Sample { seconds: number; speedKmh: number; brakePct: number | null; throttlePct: number | null }
 interface Trace { span: number; sample(frac: number): Sample | null }
 
 export function coachingTrace(packets: readonly TelemetryPacket[], lapSeconds: number): Trace | null {
@@ -22,7 +23,9 @@ export function coachingTrace(packets: readonly TelemetryPacket[], lapSeconds: n
     if (clock(b) - clock(a) > 1) return null;
     const ratio = a === b ? 0 : (distance - a.DistanceTraveled) / (b.DistanceTraveled - a.DistanceTraveled);
     const mix = (x: number, y: number) => x + (y - x) * ratio;
-    return { seconds: mix(clock(a), clock(b)), speedKmh: Math.round(mix(a.Speed, b.Speed) * 36) / 10, throttlePct: Math.round(mix(a.Accel, b.Accel) * 100 / 255), brakePct: Math.round(mix(a.Brake, b.Brake) * 100 / 255) };
+    const inputA = driverInputs(a), inputB = driverInputs(b);
+    const pct = (x: number | null, y: number | null) => x === null || y === null ? null : Math.round(mix(x, y));
+    return { seconds: mix(clock(a), clock(b)), speedKmh: Math.round(mix(a.Speed, b.Speed) * 36) / 10, throttlePct: pct(inputA.throttlePct, inputB.throttlePct), brakePct: pct(inputA.brakePct, inputB.brakePct) };
   };
   return { span, sample };
 }

@@ -1,5 +1,5 @@
 import { compareLaps, prepareComparisonAlignmentIndex } from "@raceiq/backend-core/lap-analysis/comparison";
-import { measuredCornerCues } from "../../ai/compare-corner-cues";
+import { lineCuesAvailable, measuredCornerCues } from "../../ai/compare-corner-cues";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { getLapById, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
@@ -30,7 +30,7 @@ async function fastestReference(target: Lap) {
 }
 
 function focusLine(target: Lap, reference: Lap, corner: NamedSegment) {
-  if (target.source === "motec" || reference.source === "motec" || target.gameId === "iracing") return [];
+  if (!lineCuesAvailable(target, reference)) return [];
   const targetFirst = target.id < reference.id;
   const [a, b] = targetFirst ? [target, reference] : [reference, target];
   const alignmentIndex = prepareComparisonAlignmentIndex(a.telemetry, b.telemetry);
