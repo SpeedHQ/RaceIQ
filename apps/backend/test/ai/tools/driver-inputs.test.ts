@@ -14,6 +14,9 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { sampleFrame } from "@raceiq/game-iracing/test-support/games/iracing-sdk";
 import { z } from "zod";
+import { convertAccMotecToPackets } from "@raceiq/game-acc/motec";
+import type { LdLog } from "@raceiq/backend-core/motec/ld";
+import { driverInputs } from "@raceiq/assistant/ai/driver-inputs";
 
 const trace = z.object({ lapId: z.number(), samples: z.array(z.object({ fraction: z.number(), inputs: z.object({ steering: z.number().nullable(), throttlePct: z.number().nullable(), brakePct: z.number().nullable() }) })) });
 
@@ -66,4 +69,19 @@ test("lap chat and paired tool read signed native inputs from replay, preserving
     for (const sid of sessionIds) await deleteSession(sid);
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("MoTeC pedal channels report driver input percentages for percent and fraction units", () => {
+  const channel = (name: string, unit: string, value: number) => ({ name, shortName: name, unit, declaredFreq: 60, effectiveFreq: 60, samples: new Float64Array(120).fill(value) });
+  const log = (unit: string, throttle: number, brake: number): LdLog => ({
+    device: "ADL", date: "", time: "", driver: "", vehicleId: "", venue: "", eventName: "", eventSession: "", eventComment: "", duration: 2,
+    channels: [channel("SPEED", "km/h", 100), channel("THROTTLE", unit, throttle), channel("BRAKE", unit, brake)],
+  });
+  const inputs = (ld: LdLog) => {
+    const p = convertAccMotecToPackets(ld, [], { carId: "", trackId: "", carModel: "", trackName: "" }).packets[30]!;
+    const { throttlePct, brakePct } = driverInputs(p);
+    return { throttlePct, brakePct };
+  };
+  expect(inputs(log("%", 80, 40))).toEqual({ throttlePct: 80, brakePct: 40 });
+  expect(inputs(log("", 0.8, 0.4))).toEqual({ throttlePct: 80, brakePct: 40 });
 });

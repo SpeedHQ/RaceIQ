@@ -1,5 +1,6 @@
 import type { LdChannel, LdLog } from "./ld";
 import { findChannel } from "./ld";
+import type { PedalUnit } from "@raceiq/shared/telemetry/types";
 import { fitLapToTrack } from "../tracks/calibration";
 import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 
@@ -50,7 +51,7 @@ export interface PreparedKunosMotecCapture {
   inputFrames: { steer: number; throttle: number; brake: number };
   frameCount: number; dt: number; windows: Array<[number, number]>; lapIndexOf: Int32Array;
   sessionDistanceM: Float64Array; lapDistanceM: Float64Array; lapLengthM: number;
-  path: DeadReckonedPath; speedKmh: Float64Array; throttle: Float64Array; brake: Float64Array; rawThrottle: Float64Array; rawBrake: Float64Array;
+  path: DeadReckonedPath; speedKmh: Float64Array; throttle: Float64Array; brake: Float64Array; rawThrottle: Float64Array; rawBrake: Float64Array; rawThrottleUnit: PedalUnit; rawBrakeUnit: PedalUnit;
   clutch: Float64Array; steerDegrees: Float64Array; rpm: Float64Array; gear: Float64Array;
   lateralG: Float64Array; longitudinalG: Float64Array; yawRate: Float64Array; fuel: Float64Array;
   tc: Float64Array; abs: Float64Array; brakeTemperature: Float64Array[];
@@ -77,8 +78,9 @@ function resample(channel: LdChannel | undefined, frames: number, dt: number): F
   }
   return out;
 }
+const pedalUnit = (values: Float64Array, unit?: string): PedalUnit => unit === "%" || peakAbs(values) > 1.5 ? "percent" : "fraction";
 function normalizePedal(values: Float64Array, unit?: string): Float64Array {
-  const scale = unit === "%" || peakAbs(values) > 1.5 ? 0.01 : 1;
+  const scale = pedalUnit(values, unit) === "percent" ? 0.01 : 1;
   const out = new Float64Array(values.length);
   for (let i = 0; i < values.length; i++) out[i] = Math.max(0, Math.min(1, values[i]! * scale));
   return out;
@@ -213,6 +215,7 @@ export function prepareKunosMotecCapture(log: LdLog, beacons: number[], profile:
   const availableFrames = (ch?: LdChannel) => ch && ch.effectiveFreq > 0 && ch.samples.length ? Math.ceil((ch.samples.length - 0.5) / (dt * ch.effectiveFreq)) : 0;
   const inputFrames = { steer: availableFrames(steerCh), throttle: availableFrames(throttleCh), brake: availableFrames(brakeCh) };
   const rawThrottle = resample(throttleCh, frameCount, dt), rawBrake = resample(brakeCh, frameCount, dt);
+  const rawThrottleUnit = pedalUnit(rawThrottle, throttleCh?.unit), rawBrakeUnit = pedalUnit(rawBrake, brakeCh?.unit);
   const throttle = normalizePedal(rawThrottle, throttleCh?.unit);
   const brake = normalizePedal(rawBrake, brakeCh?.unit);
   const clutch = normalizePedal(resample(pick(log, MOTEC_CHANNELS.clutch), frameCount, dt));
@@ -257,7 +260,7 @@ export function prepareKunosMotecCapture(log: LdLog, beacons: number[], profile:
     ? reconstructYawHeading(yawCh, frameCount, dt, windows, closedLapMask) : undefined;
   const path = deadReckonPath(speedKmh, yawRate, lateralG, lapIndexOf, dt, yawCh?.unit ?? "", reconstructedHeading, closedLapMask);
   if (profile.trackId !== undefined) alignPathToTrack(path, lapIndexOf, profile.gameId, profile.trackId, windows.length > 1);
-  return { inputFrames, frameCount, dt, windows, lapIndexOf, sessionDistanceM, lapDistanceM, lapLengthM, path, speedKmh, throttle, brake, rawThrottle, rawBrake, clutch, steerDegrees, rpm, gear, lateralG, longitudinalG, yawRate, fuel, tc, abs, brakeTemperature, tyrePressure, tyreTemperature, suspensionTravel, suspensionTravelUnits: findChannel(log, "SUS_TRAVEL_LF")?.unit ?? "", wheelSpeed, missingChannels };
+  return { inputFrames, frameCount, dt, windows, lapIndexOf, sessionDistanceM, lapDistanceM, lapLengthM, path, speedKmh, throttle, brake, rawThrottle, rawBrake, rawThrottleUnit, rawBrakeUnit, clutch, steerDegrees, rpm, gear, lateralG, longitudinalG, yawRate, fuel, tc, abs, brakeTemperature, tyrePressure, tyreTemperature, suspensionTravel, suspensionTravelUnits: findChannel(log, "SUS_TRAVEL_LF")?.unit ?? "", wheelSpeed, missingChannels };
 }
 
 export function reconstructYawHeading(channel: LdChannel, frames: number, dt: number, windows: ReadonlyArray<readonly [number, number]>, closedLapMask: Uint8Array): Float64Array {

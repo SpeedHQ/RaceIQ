@@ -13,7 +13,7 @@ Start local development services.
 
 Inputs: optional onboarding override, `SERVER_PORT` for a fixed backend port, `PORT` for Mastra Studio, and local source/dependencies. Outputs: inherited child-process logs and exit status from development process. Portless provides `http://<branch>.raceiq-<worktree-id>.localhost:1355` for linked worktrees (actual URL printed at startup) and `http://raceiq.localhost:1355` for main checkout.
 
-Studio and model-eval commands share `<DATA_DIR>/mastra-model-evals.db` by default (`DATA_DIR` defaults to `data/`). Saved datasets and experiments appear under Evaluation. Set `MASTRA_STORAGE_URL` on both commands to use another store.
+`bun dev` points the backend's Mastra storage at `<DATA_DIR>/mastra-model-evals.db` (`DATA_DIR` defaults to `data/`), the same store model-eval commands write. Studio connected to that backend shows saved datasets and experiments under Evaluation. Set `MASTRA_STORAGE_URL` before both commands to use another store. Standalone backends and production builds keep in-memory Mastra storage unless `MASTRA_STORAGE_URL` is set.
 
 Startup does not open a browser automatically. Open the printed Portless URL manually when needed.
 

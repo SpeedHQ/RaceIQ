@@ -277,17 +277,15 @@ export const tuneChatRoutes = new Hono()
         finishRun(run);
         return c.json({ error: "Could not gather grounded experiment context. Refresh and retry.", code: "branch_context_unavailable" }, 500);
       }
-      if (focus === "driver") {
-        try {
-          const representative = await loadRepresentativeLap(id, { lapIds: branch.lapIds });
-          if (representative) {
-            const corners = await resolveLapCorners(representative.trackId, representative.gameId, representative.telemetry);
-            gatheredContext += `\nRepresentative lap ${representative.id}:` + cornerInputSummary(representative.telemetry, corners);
-          } else gatheredContext += "\nCorner driver inputs unavailable: no eligible lap on this branch.";
-        } catch (err: unknown) {
-          console.error("[SetupEngineer] corner input summary failed:", err instanceof Error ? err.message : String(err));
-          gatheredContext += "\nCorner driver inputs unavailable: representative lap could not be loaded.";
-        }
+      try {
+        const representative = await loadRepresentativeLap(id, { lapIds: branch.lapIds });
+        if (representative) {
+          const corners = await resolveLapCorners(representative.trackId, representative.gameId, representative.telemetry);
+          gatheredContext += `\nRepresentative lap ${representative.id}:` + cornerInputSummary(representative.telemetry, corners);
+        } else gatheredContext += "\nCorner driver inputs unavailable: no eligible lap on this branch.";
+      } catch (err: unknown) {
+        console.error("[SetupEngineer] corner input summary failed:", err instanceof Error ? err.message : String(err));
+        gatheredContext += "\nCorner driver inputs unavailable: representative lap could not be loaded.";
       }
 
       // Provider/key/model plumbing — inlined from startChatStream (see

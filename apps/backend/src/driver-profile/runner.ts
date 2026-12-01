@@ -200,12 +200,12 @@ async function runDriverProfileInternal(
     });
     const result = subscription
       ? await consumeMastraGeneration(driverProfilerAgent.stream(prompt, {
-        requestContext: bindLapScope(createModelContext(subscription), fingerprint.laps.lapIds),
+        requestContext: bindLapScope(createModelContext(subscription), fingerprint.laps.lapIds, scope.gameId),
         modelSettings: { maxRetries: 0 },
         structuredOutput: { schema: getDriverProfileSummaryJsonSchema(), jsonPromptInjection: false },
       }), true).then(({ object, usage }) => ({ text: JSON.stringify(object), usage }))
       : await driverProfilerAgent.generate(prompt, {
-      requestContext: bindLapScope(undefined, fingerprint.laps.lapIds),
+      requestContext: bindLapScope(undefined, fingerprint.laps.lapIds, scope.gameId),
       modelSettings: { maxOutputTokens: loadSettings().driverProfileMaxOutputTokens, temperature: 0 },
       providerOptions: {
         openai: {

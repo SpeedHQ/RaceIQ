@@ -20,7 +20,7 @@
 - Single-lap reports take wheel temperature peaks and aid-intervention findings from telemetry detectors.
 - Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.
 - `bun mastra:studio` connects to the running development backend for the current checkout without manual URL or API prefix configuration.
-- Mastra Studio shows saved model-eval datasets and experiments from the development data directory.
+- With `bun dev`, Mastra Studio shows saved model-eval datasets and experiments from the development data directory.
 - `db:seed` prepares lap files without opening a database and runs migrations only on the destination database.
 - Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
 - Store the LMU cold-load recording as a sparse fixture for browser seeds and replay tests.

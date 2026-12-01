@@ -10,19 +10,19 @@
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
-      "packages/game-ac-evo/src/parser.ts": "449e8cd712ed98b2911f5b73c5d9c942b7769d0aee903b2bf89eb22923066cb1",
-      "packages/game-acc/src/parser.ts": "ae2788612157be5cffbd7c01e7f5411ac10a5c597bd65758c62f91393f6e4d4f",
-      "packages/game-ams2/src/normalizer.ts": "286df74f57eba4e4e09175552d3c5f732d2b322aaabdac6a9c72706437171891",
-      "packages/game-f1-2025/src/f1-state.ts": "b78bb11cc50dca1e91ef3567b82d015e40df73f8437d23369e40799aec8b1e89",
+      "packages/game-ac-evo/src/parser.ts": "f7bde1bd8bf170b8a2ff4d546ee22f69c5a531811076c6717a811be16972905a",
+      "packages/game-acc/src/parser.ts": "95e3b10114996fe17386b381f80ad2ce6a836d8279c01bfb86f29459068a35e2",
+      "packages/game-ams2/src/normalizer.ts": "1f00c7d9ccf0ed8c7dfc3e86b03b08dbd83323983e95f3b0a1b4d509d9710432",
+      "packages/game-f1-2025/src/f1-state.ts": "3faff77fad9bb684e58d2f23fc11a4213d85f0f275436e4c8d8afac8e8653e4d",
       "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
-      "packages/game-iracing/src/normalizer.ts": "21e0963df2cb5bfb90e48ba126b63bcf75960aa6291e0f1728f5f595a13b790a",
-      "packages/game-lmu/src/normalizer.ts": "e32ab33f84abd13cfce68f62477e20b9713c00438c2a6153624662f28c16a858",
+      "packages/game-iracing/src/normalizer.ts": "444068a72ebbae7c9df30a028fa933821a4e66d7f097312cca9caf45d23def1f",
+      "packages/game-lmu/src/normalizer.ts": "8d780b091e989ef1208115ab5f7320bde2946c08789fb2e6e55f2a80a0718275",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378",
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "1f031c2459ec763028c680bddc8bbe4afebdf44907eb7c4c4b6e2046c53df574"
+    "contentHash": "75830e45dcbeffdd0f56156ce165f555f010fab642a31b21b4e23f66c779166f"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -7244,7 +7244,7 @@
             "F1.CarTelemetry.brake"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: ct.steer, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: ct.throttle, brake: ct.brake }",
+          "normalization": "{ steering: ct.steer, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: ct.throttle, throttleUnit: \"fraction\", brake: ct.brake, brakeUnit: \"fraction\" }",
           "description": "f1-2025 maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -7262,7 +7262,7 @@
               "F1.CarTelemetry.brake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "bddd0224eee3c77d77393bd52b43893b2b782eba0596c373cfb7a384a9b441c1"
+            "codeHash": "cf5b9c3e27d531a7e6cad4e7f1c27ff0b3e72c95ba3fb757980f6ed7d7d4e3e9"
           }
         },
         "acc": {
@@ -7274,7 +7274,7 @@
             "ACC.Physics.brake"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"left\", throttle: gas, brake }",
+          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"left\", throttle: gas, throttleUnit: \"fraction\", brake, brakeUnit: \"fraction\" }",
           "description": "acc maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -7292,7 +7292,7 @@
               "ACC.Physics.brake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "2767d0b455ea89e17bcaf8a78f3cc550b5aa25b9d4f3dce11f776fa40e9a53d6"
+            "codeHash": "c2920fa74b9d200753e1ed730628bb61effd4313ac458e4f45cefeabc8cbc47b"
           }
         },
         "ac-evo": {
@@ -7304,7 +7304,7 @@
             "AC-Evo.Physics.brake"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"left\", throttle: gas, brake }",
+          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"left\", throttle: gas, throttleUnit: \"fraction\", brake, brakeUnit: \"fraction\" }",
           "description": "ac-evo maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -7322,7 +7322,7 @@
               "AC-Evo.Physics.brake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "368591170ba81ca958fe26e15dc3412a77514674206536ce4df34eb8cbee0b99"
+            "codeHash": "a683146974212132c00858dd8c53e634ff9cf73c67434d23569d2b9db2778573"
           }
         },
         "iracing": {
@@ -7334,7 +7334,7 @@
             "iRacing.Brake"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: scalar(values, \"SteeringWheelAngle\", NaN), steeringUnit: \"rad\", steeringPositive: \"left\", throttle: scalar(values, \"Throttle\", NaN), brake: scalar(values, \"Brake\", NaN) }",
+          "normalization": "{ steering: scalar(values, \"SteeringWheelAngle\", NaN), steeringUnit: \"rad\", steeringPositive: \"left\", throttle: scalar(values, \"Throttle\", NaN), throttleUnit: \"fraction\", brake: scalar(values, \"Brake\", NaN), brakeUnit: \"fraction\" }",
           "description": "iracing maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -7352,7 +7352,7 @@
               "iRacing.Brake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "711aec868ae9b5f00e4eb9b8d3c737c230acb715fde78db9bfadb5b71c632be9"
+            "codeHash": "a8ef9552eeed84a3fa6b2e846d9abe7233047bded4583499539e2709a2e8058d"
           }
         },
         "lmu": {
@@ -7362,7 +7362,7 @@
             "LMU.Telemetry.readDoubleLE"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: extensionAvailable(\"steering\") ? telemetry.readDoubleLE(LMU_TELEMETRY.steering) : NaN, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: extensionAvailable(\"throttle\") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN, brake: extensionAvailable(\"brake\") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN, }",
+          "normalization": "{ steering: extensionAvailable(\"steering\") ? telemetry.readDoubleLE(LMU_TELEMETRY.steering) : NaN, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: extensionAvailable(\"throttle\") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN, throttleUnit: \"fraction\", brake: extensionAvailable(\"brake\") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN, brakeUnit: \"fraction\", }",
           "description": "lmu maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -7378,7 +7378,7 @@
               "LMU.Telemetry.readDoubleLE"
             ],
             "missingDataPolicy": "drop-missing",
-            "codeHash": "0286cbe78be15034e1cee66e70a44221e0111835b4aa539d2d1ad0953f87e159"
+            "codeHash": "dc47effe036010aa4e85c4b61faea96056c9690e2e9220290a120663d493094c"
           }
         },
         "ams2": {
@@ -7388,7 +7388,7 @@
             "RaceIQ.ParserState.nativeInputs"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: memory.readFloatLE(L.mUnfilteredSteering), steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: memory.readFloatLE(L.mUnfilteredThrottle), brake: memory.readFloatLE(L.mUnfilteredBrake) }",
+          "normalization": "{ steering: memory.readFloatLE(L.mUnfilteredSteering), steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: memory.readFloatLE(L.mUnfilteredThrottle), throttleUnit: \"fraction\", brake: memory.readFloatLE(L.mUnfilteredBrake), brakeUnit: \"fraction\" }",
           "description": "ams2 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "derivation",
@@ -7404,7 +7404,7 @@
               "RaceIQ.ParserState.nativeInputs"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "7e3e635aef91b7edae74389d46847efe4f59d679b6406ce53aa56d6cbb4355d8"
+            "codeHash": "ac3833c43498c180e1028bb155ee784f35614ad69b3c62e5901be15193aa83f7"
           }
         }
       },
@@ -74194,7 +74194,7 @@
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
-        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; brake: number }",
+        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; throttleUnit: PedalUnit; brake: number; brakeUnit: PedalUnit }",
         "count": 1,
         "description": "Native Inputs emitted by f1-2025 parser.",
         "semanticId": "diagnostics.native-inputs",
@@ -78300,7 +78300,7 @@
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
-        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; brake: number }",
+        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; throttleUnit: PedalUnit; brake: number; brakeUnit: PedalUnit }",
         "count": 1,
         "description": "Native Inputs emitted by acc parser.",
         "semanticId": "diagnostics.native-inputs",
@@ -80786,7 +80786,7 @@
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
-        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; brake: number }",
+        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; throttleUnit: PedalUnit; brake: number; brakeUnit: PedalUnit }",
         "count": 1,
         "description": "Native Inputs emitted by ac-evo parser.",
         "semanticId": "diagnostics.native-inputs",
@@ -92548,7 +92548,7 @@
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
-        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; brake: number }",
+        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; throttleUnit: PedalUnit; brake: number; brakeUnit: PedalUnit }",
         "count": 1,
         "description": "Native Inputs emitted by iracing parser.",
         "semanticId": "diagnostics.native-inputs",
@@ -95321,7 +95321,7 @@
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
-        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; brake: number }",
+        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; throttleUnit: PedalUnit; brake: number; brakeUnit: PedalUnit }",
         "count": 1,
         "description": "Native Inputs emitted by lmu parser.",
         "semanticId": "diagnostics.native-inputs",
@@ -97637,7 +97637,7 @@
         "path": "TelemetryPacket.nativeInputs",
         "label": "Native Inputs",
         "unit": "ratio",
-        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; brake: number }",
+        "dataType": "{ steering: number; steeringUnit: \"ratio\" | \"rad\" | \"deg\"; steeringPositive: \"left\" | \"right\"; throttle: number; throttleUnit: PedalUnit; brake: number; brakeUnit: PedalUnit }",
         "count": 1,
         "description": "Native Inputs emitted by ams2 parser.",
         "semanticId": "diagnostics.native-inputs",

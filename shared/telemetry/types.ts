@@ -8,8 +8,11 @@ export interface RaceIQExtendedData {
   frameTimeMs?: number;
 }
 
+/** Native pedal scale: `fraction` is 0..1, `percent` is 0..100. */
+export type PedalUnit = "fraction" | "percent";
+
 export interface TelemetryPacket {
-  nativeInputs?: { steering: number; steeringUnit: "ratio" | "rad" | "deg"; steeringPositive: "left" | "right"; throttle: number; brake: number };
+  nativeInputs?: { steering: number; steeringUnit: "ratio" | "rad" | "deg"; steeringPositive: "left" | "right"; throttle: number; throttleUnit: PedalUnit; brake: number; brakeUnit: PedalUnit };
   gameId: GameId;
   carId: string;
   trackId: string;

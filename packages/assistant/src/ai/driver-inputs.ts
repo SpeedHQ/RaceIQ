@@ -1,13 +1,13 @@
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { PedalUnit, TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 type Landmark = { label: string; distanceStart: number; distanceEnd: number; apexDistance?: number };
 const measured = (value: number | undefined) => Number.isFinite(value) ? value! : null;
-const percent = (value: number | undefined) => Number.isFinite(value) ? +(value! * 100).toFixed(2) : null;
+const percent = (value: number | undefined, unit: PedalUnit = "fraction") => Number.isFinite(value) ? +(unit === "percent" ? value! : value! * 100).toFixed(2) : null;
 
 export function driverInputs(p: TelemetryPacket) {
   const n = p.nativeInputs;
   if (p.gameId === "fm-2023") return { steering: measured(p.Steer), steeringUnit: "signed byte", throttlePct: percent(p.Accel / 255), brakePct: percent(p.Brake / 255) };
-  return { steering: measured(n?.steering), steeringUnit: n?.steeringUnit ?? null, throttlePct: percent(n?.throttle), brakePct: percent(n?.brake) };
+  return { steering: measured(n?.steering), steeringUnit: n?.steeringUnit ?? null, throttlePct: percent(n?.throttle, n?.throttleUnit), brakePct: percent(n?.brake, n?.brakeUnit) };
 }
 
 export function cornerInputSummary(packets: readonly TelemetryPacket[], corners: readonly Landmark[]) {

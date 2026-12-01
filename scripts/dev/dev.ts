@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { dashboardName } from "./dashboard-name";
 import { createServer } from "node:net";
 import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
+import { resolve } from "node:path";
 
 async function availableHttpPort(): Promise<number> {
   const server = createServer();
@@ -40,6 +41,7 @@ const portlessName = dashboardName();
 const environment = {
   ...process.env,
   SERVER_PORT: serverPort,
+  MASTRA_STORAGE_URL: process.env.MASTRA_STORAGE_URL ?? `file:${resolve(process.env.DATA_DIR ?? "data", "mastra-model-evals.db")}`,
   RACEIQ_DEV_PORTLESS_NAME: portlessName,
   DEV_LOCAL_AI_PROXY_TOKEN: randomBytes(32).toString("hex"),
   ...(udpPort ? { RACEIQ_DEV_UDP_PORT: udpPort } : {}),

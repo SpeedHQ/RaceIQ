@@ -614,7 +614,9 @@ export function normalizeLMUSourceFrame(
       steeringUnit: "ratio",
       steeringPositive: "right",
       throttle: extensionAvailable("throttle") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN,
+      throttleUnit: "fraction",
       brake: extensionAvailable("brake") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN,
+      brakeUnit: "fraction",
     },
     Accel: extensionAvailable("throttle")
       ? input255(finiteDouble(telemetry, LMU_TELEMETRY.throttle))
