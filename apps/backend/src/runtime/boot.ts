@@ -185,7 +185,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode);
   classificationWorker = dumpMode ? null : startClassificationMigrationWorker({ resetInterrupted: true });
   const trayCandidates = httpAccess.hosts
-    .map((host) => host === "0.0.0.0" || host === "::" ? "localhost" : host)
+    .map((host) => host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host)
     .map((host) => `http://${host.includes(":") ? `[${host}]` : host}:${boundHttpPort}`);
   const trayUrl = trayCandidates.find((url) => httpAccess.allowsOrigin(url, new Request(url)))
     ?? process.env.SERVER_ALLOWED_ORIGINS?.split(",").map((origin) => origin.trim()).find(Boolean)

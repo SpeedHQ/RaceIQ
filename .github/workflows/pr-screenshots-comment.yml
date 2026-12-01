@@ -51,7 +51,7 @@ jobs:
     needs: preview
     if: needs.preview.outputs.available == 'true'
     runs-on:
-      - mars-ubuntu-2vcpu-6g
+      - mars-ubuntu-1vcpu-1g
       - mars-retry-3
     permissions:
       contents: write

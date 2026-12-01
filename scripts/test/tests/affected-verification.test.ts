@@ -5,52 +5,63 @@ import { dirname, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "../../..");
 const selector = resolve(root, "scripts/ci/affected-verification.ts");
-const queryInventory = JSON.stringify({
+const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "playwright/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
     ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"].map((owner) => `@raceiq/${owner}#e2e:impact`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "scripts/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
-});
+};
 
 function run(...args: string[]) {
   return Bun.spawnSync(["bun", selector, ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
 }
 
-function runWithQuery(
-  output: string,
+function runWithQuery(output: string, {
   args = ["--mode", "affected", "--base", "base", "--head", "head"],
-  { fail = false, shallow = false, checkout = "b" } = {},
-) {
+  fail = false,
+  shallow = false,
+  checkout = "b",
+  inventory = JSON.stringify(queryInventory),
+} = {}) {
   const directory = mkdtempSync(resolve(tmpdir(), "raceiq-selector-query-"));
   try {
-    const fixture = resolve(directory, "query-fixture.js");
-    writeFileSync(fixture, `
-const spawnSync = Bun.spawnSync;
-const reply = (stdout, stderr = "", exitCode = 0) => ({
-  stdout: Buffer.from(stdout), stderr: Buffer.from(stderr), exitCode,
-});
+    const preload = resolve(directory, "commands.js");
+    const git = {
+      "rev-parse --is-shallow-repository": [`${shallow}\n`],
+      "rev-parse --verify HEAD": [`${checkout}\n`],
+      "rev-parse --verify --end-of-options not-a-ref^{commit}": ["", "invalid ref\n", 1],
+      "rev-parse --verify --end-of-options base^{commit}": ["a\n"],
+      "rev-parse --verify --end-of-options head^{commit}": ["b\n"],
+      "rev-parse --verify --end-of-options HEAD^{commit}": ["b\n"],
+      "merge-base --all a b": ["a\n"],
+      "status --porcelain --untracked-files=no": [""],
+      "diff --name-status --no-renames -z a b": ["M\0scripts/i18n/check-message-keys.ts\0"],
+    };
+    // Stub only external command responses, without relying on executable shell scripts.
+    writeFileSync(preload, `
+const git = ${JSON.stringify(git)};
+const spawnSync = Bun.spawnSync.bind(Bun);
 Bun.spawnSync = (args, options) => {
-  const [command, ...argv] = args;
-  if (command === "bunx") {
-    if (argv.includes("--dry=json")) return reply(${JSON.stringify(queryInventory)});
-    return ${fail ? 'reply("", "injected query failure", 1)' : `reply(${JSON.stringify(output)})`};
+  const reply = (stdout, stderr = "", exitCode = 0) => ({
+    stdout: Buffer.from(stdout), stderr: Buffer.from(stderr), exitCode,
+  });
+  if (args[0] === "git") {
+    const response = git[args.slice(1).join(" ")];
+    if (response) return reply(...response);
+  } else if (args[0] === "bunx") {
+    if (args[3] === "run" && args.includes("--dry=json")) return reply(${JSON.stringify(inventory)});
+    if (args[3] === "query" && args[4] === "affected") return reply(...${JSON.stringify(fail ? ["", "injected query failure\n", 1] : [output])});
+  } else {
+    return spawnSync(args, options);
   }
-  if (command !== "git") return spawnSync(args, options);
-  if (argv.includes("--is-shallow-repository")) return reply("${shallow}");
-  const last = argv.at(-1);
-  if (last === "not-a-ref^{commit}") return reply("", "invalid ref", 1);
-  if (last === "HEAD") return reply(${JSON.stringify(checkout)});
-  if (last === "base^{commit}" || argv[0] === "merge-base") return reply("a");
-  if (last.endsWith("^{commit}")) return reply("b");
-  if (argv[0] === "status") return reply("");
-  if (argv[0] === "diff") return reply("M\\0scripts/i18n/check-message-keys.ts\\0");
-  throw new Error("Unexpected Git command: " + argv.join(" "));
+  throw new Error("Unexpected fixture command: " + args.join(" "));
 };
 `);
-    return Bun.spawnSync([process.execPath, "--preload", fixture, selector, ...args], {
+    return Bun.spawnSync([process.execPath, "--preload", preload, selector, ...args], {
       cwd: root,
+      env: { ...Bun.env, GITHUB_OUTPUT: "" },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -104,7 +115,7 @@ describe("affected verification selector", () => {
       [["--mode", "affected", "--base", "not-a-ref", "--head", "HEAD"], "invalid ref"],
       [["--mode", "affected", "--base", "HEAD", "--head", "HEAD"], "equal refs"],
     ] as const) {
-      const process = runWithQuery("", [...args]);
+      const process = runWithQuery("", { args: [...args] });
       expect(process.exitCode).toBe(0);
       expect(JSON.parse(process.stdout.toString()).mode).toBe("full");
       expect(process.stderr.toString()).toContain(`${reason}; selecting full inventory`);
@@ -112,7 +123,7 @@ describe("affected verification selector", () => {
   });
 
   test("shallow repositories fall back to full with a diagnostic", () => {
-    const process = runWithQuery("", undefined, { shallow: true });
+    const process = runWithQuery("", { shallow: true });
     expect(process.exitCode).toBe(0);
     expect(JSON.parse(process.stdout.toString()).mode).toBe("full");
     expect(process.stderr.toString()).toContain("shallow repository; selecting full inventory");
@@ -124,7 +135,7 @@ describe("affected verification selector", () => {
       ["--mode", "affected", "--base", "", "--head", "HEAD"],
       ["--mode", "affected", "--base", "HEAD", "--head", ""],
     ]) {
-      const process = runWithQuery("", args);
+      const process = runWithQuery("", { args });
       expect(process.exitCode).toBe(0);
       const selection = JSON.parse(process.stdout.toString());
       expect(selection.mode).toBe("full");
@@ -138,29 +149,33 @@ describe("affected verification selector", () => {
   });
 
   test("a failed Turbo query falls back to full instead of reporting no work", () => {
-    const process = runWithQuery("", undefined, { fail: true });
+    const process = runWithQuery("", { fail: true });
     expect(process.exitCode).toBe(0);
     expect(JSON.parse(process.stdout.toString()).mode).toBe("full");
     expect(process.stderr.toString()).toContain("injected query failure");
   });
 
   test("malformed output and unknown impact ownership fall back to full", () => {
-    for (const output of [
-      "not json",
-      JSON.stringify({ data: { affectedTasks: { length: 1, items: [] } } }),
-      JSON.stringify({ data: { affectedTasks: { length: 1, items: [
-        { name: "e2e:impact", fullName: "@raceiq/not-a-workspace#e2e:impact", package: { name: "@raceiq/not-a-workspace" } },
-      ] } } }),
-    ]) {
-      const process = runWithQuery(output);
+    const taskId = "@raceiq/not-a-workspace#e2e:impact";
+    const unexpectedTask = { ...queryInventory.tasks[0]!, taskId, command: "echo unexpected" };
+    const inventoryWithUnexpectedOwner = JSON.stringify({ tasks: [...queryInventory.tasks, unexpectedTask] });
+    for (const [output, reason, inventory] of [
+      ["not json", "JSON Parse error"],
+      [JSON.stringify({ data: { affectedTasks: { length: 1, items: [] } } }), "malformed Turbo query response"],
+      [JSON.stringify({ data: { affectedTasks: { length: 1, items: [
+        { name: "e2e:impact", fullName: taskId, package: { name: "@raceiq/not-a-workspace" } },
+      ] } } }), `unknown impact task owner: ${taskId}`, inventoryWithUnexpectedOwner],
+    ] as const) {
+      const process = runWithQuery(output, { inventory });
       expect(process.exitCode).toBe(0);
       expect(JSON.parse(process.stdout.toString()).mode).toBe("full");
+      expect(process.stderr.toString()).toContain(reason);
       expect(process.stderr.toString()).toContain("selecting full inventory");
     }
   }, 30_000);
 
   test("a head differing from the checkout selects full", () => {
-    const result = runWithQuery("", undefined, { checkout: "c" });
+    const result = runWithQuery("", { checkout: "c" });
     expect(JSON.parse(result.stdout.toString()).mode).toBe("full");
     expect(result.stderr.toString()).toContain("verification head does not match checkout");
   });
@@ -223,7 +238,7 @@ describe("affected verification selector", () => {
         "packages/game-f1-2025/test/e2e/f1-2025-recording.test.ts",
         "apps/backend/test/benchmarks/replay-process-bench.ts",
         "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
-        "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
+        "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
         "server/session-capture/direct-recorder.ts",
         "apps/backend/test/session-capture/direct-recorder.test.ts",
         "packages/game-lmu/test/e2e/browser/settings/lmu-recording-policy.spec.ts",
@@ -244,10 +259,11 @@ describe("affected verification selector", () => {
         "docs/adr/0016-task-level-affected-verification.md",
         "playwright/tests/fresh-install/fresh-install.spec.ts",
       ];
-      const files = command(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ".", ":(exclude).claude"], root);
+      const files = command([
+        "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+        ...fixtureFiles, ":(glob)**/package.json", ":(glob)**/turbo.json", ":(exclude).claude",
+      ], root);
       for (const path of files.split("\0").filter(Boolean)) {
-        if (!fixtureFiles.includes(path) && !path.endsWith("/package.json") && path !== "package.json" &&
-            !path.endsWith("/turbo.json") && path !== "turbo.json") continue;
         const source = resolve(root, path);
         let stat;
         try { stat = lstatSync(source); } catch (error) {
@@ -258,10 +274,13 @@ describe("affected verification selector", () => {
         const destination = resolve(fixture, path);
         mkdirSync(dirname(destination), { recursive: true });
         if (stat.isSymbolicLink()) symlinkSync(readlinkSync(source), destination);
+        // Ownership checks need artifact paths and changed hashes, not large session payloads.
+        else if (path.endsWith(".bin.gz")) writeFileSync(destination, Buffer.from([0]));
         else copyFileSync(source, destination);
       }
-      symlinkSync(resolve(root, "node_modules"), resolve(fixture, "node_modules"), "dir");
+      symlinkSync(resolve(root, "node_modules"), resolve(fixture, "node_modules"), "junction");
       git("init", "-b", "main");
+      git("config", "core.autocrlf", "false");
       git("add", ".");
       const base = snapshot();
       const select = (path: string) => {
@@ -272,8 +291,7 @@ describe("affected verification selector", () => {
         git("add", path);
         const head = snapshot(base);
         git("update-ref", "refs/heads/main", head);
-        git("reset", "--mixed", head);
-        const output = command(["bun", resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head]);
+        const output = command([process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head]);
         writeFileSync(target, original);
         return JSON.parse(output);
       };
@@ -283,9 +301,8 @@ describe("affected verification selector", () => {
         git("add", "-A");
         const head = snapshot(base);
         git("update-ref", "refs/heads/main", head);
-        git("reset", "--mixed", head);
         try {
-          return JSON.parse(command(["bun", resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head]));
+          return JSON.parse(command([process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head]));
         } finally {
           restore();
         }
@@ -318,7 +335,7 @@ describe("affected verification selector", () => {
         "packages/game-ac-evo/src/game-parser.ts",
         "packages/capture-formats/src/session/framing.ts",
         "apps/backend/test/benchmarks/replay-process-bench.ts",
-        "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
+        "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
       ]) {
         const affected = select(path);
         expect(affected.mode, `${path}: ${affected.reason}`).toBe("affected");
@@ -330,7 +347,7 @@ describe("affected verification selector", () => {
       assertAffected(removedReplay);
       expect(removedReplay.benchmark).toBe(true);
       const invalidRange = JSON.parse(command([
-        "bun", resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", "not-a-ref", "--head", removedReplay.head,
+        process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", "not-a-ref", "--head", removedReplay.head,
       ]));
       expect(invalidRange).toMatchObject({ mode: "full", benchmark: true });
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");

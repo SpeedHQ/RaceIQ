@@ -358,6 +358,9 @@ export function parseAcEvoBuffers(
   const startingGripRaw = staticBuf.readInt32LE(STATIC_EVO.starting_grip.offset);
   const sessBase = GRAPHICS_EVO.session_state_base.offset;
   const timBase = GRAPHICS_EVO.timing_state_base.offset;
+  const batteryChargeFraction = graphicsBuf.readUInt8(GRAPHICS_EVO.has_kers.offset) === 1
+    ? graphicsBuf.readFloatLE(GRAPHICS_EVO.kers_charge_perc.offset)
+    : NaN;
 
   const acEvoExt: AcEvoExtendedData = {
     physicsPacketId: physPacketId,
@@ -390,6 +393,7 @@ export function parseAcEvoBuffers(
     escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
     engineMapLevel,
     isDrsOpen: graphicsBuf.readUInt8(elecBase + ELECTRONICS.is_drs_open) !== 0,
+    ...(batteryChargeFraction >= 0 && batteryChargeFraction <= 1 ? { batteryChargeFraction } : {}),
 
     clutchPercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.clutch_percent.offset),
     handbrakePercent: graphicsBuf.readFloatLE(GRAPHICS_EVO.handbrake_percent.offset),

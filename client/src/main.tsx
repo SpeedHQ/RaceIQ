@@ -1,7 +1,7 @@
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { Button } from "./components/ui/button";
 import { m } from "./paraglide/messages";
 import { installCrashDiagnostics } from "./lib/crash-diagnostics";
@@ -91,7 +91,10 @@ declare module "@tanstack/react-router" {
 const RaceIqDevtools = import.meta.env.DEV ? lazy(() => import("./devtools/RaceIqDevtools")) : null;
 
 
-createRoot(document.getElementById("root")!).render(
+const container = document.getElementById("root")! as HTMLElement & { raceIqRoot?: Root };
+// Vite can evaluate this entry again without replacing the document.
+const root = container.raceIqRoot ??= createRoot(container);
+root.render(
   <StrictMode>
     <ClientBootstrap />
   </StrictMode>,

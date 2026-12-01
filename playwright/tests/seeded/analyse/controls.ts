@@ -76,12 +76,12 @@ export async function exerciseInsightsAndMap(page: Page): Promise<void> {
 }
 
 export async function exercise3dGuide(page: Page, assertClosed = true): Promise<void> {
-  const tires = page.locator("[data-tire-panel-toggle]");
-  await tires.click();
+  const carToggle = page.locator('[data-panel-toggle="replay-car-panel"]');
+  await carToggle.click();
   const panel = page.locator("#replay-car-panel");
   await expect(panel.getByRole("img", { name: /^FL (?:surface|core|carcass):/ })).toBeVisible();
   await expect(panel.getByRole("img", { name: /^RR (?:surface|core|carcass):/ })).toBeVisible();
-  await tires.click();
+  await carToggle.click();
   await page.getByRole("button", { name: "Guide", exact: true }).click();
   const guide = page.getByRole("dialog", { name: "Data Panel Guide" });
   await expect(guide).toBeVisible();

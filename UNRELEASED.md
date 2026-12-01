@@ -1,6 +1,20 @@
 ### Features
+- In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene.
+- In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
+- In single-lap Replay, compare your driving line with the track’s racing line when available.
+- In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
 
 ### Fixes
 - On the Session Analyse Overview, keep completed lap maps intact when selected with an unfinished session tail.
+- AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
+- Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
+- Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
+- Defer comparison charts until Focus View opens. Production builds load route components on demand.
 
 ### Internal
+
+- `db:seed` prepares lap files without opening a database and runs migrations only on the destination database.
+- Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
+- Store the LMU cold-load recording as a sparse fixture for browser seeds and replay tests.
+- Store the full LMU multiplayer demo recording as a sparse fixture.
+- Remove the legacy recording layout option from `db:seed`.
