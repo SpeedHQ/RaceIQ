@@ -11,7 +11,7 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = new Map<string, Promise<GLTF>>();
 
 
-function loadModel(path: string): Promise<GLTF> {
+export function loadCarBodyModel(path: string): Promise<GLTF> {
   let cached = modelCache.get(path);
   if (!cached) {
     const request: Promise<GLTF> = loader.loadAsync(path).catch((reason: unknown) => {
@@ -30,6 +30,7 @@ export function canonicalModelYawAlignment(modelPath: string): number {
 
 export interface CarBodyInstance {
   root: THREE.Group;
+  refreshTheme(): void;
   select(mesh: THREE.Mesh): void;
   dispose(): void;
 }
@@ -37,6 +38,8 @@ export interface CarBodyInstance {
 /** Clone scene graph only; geometry and original materials remain cache-owned. */
 export interface CarBodyCreationOptions {
   preserveNativeWheels?: boolean;
+  /** The asset is already wheel-free and aligned in car-local meters. */
+  prealignedBody?: boolean;
 }
 
 export async function createCarBody(
@@ -46,8 +49,8 @@ export async function createCarBody(
   hideModelWheels = false,
   options: CarBodyCreationOptions = {},
 ): Promise<CarBodyInstance> {
-  const { scene } = await loadModel(carModel.modelPath);
-  const yawAlignment = canonicalModelYawAlignment(carModel.modelPath);
+  const { scene } = await loadCarBodyModel(carModel.modelPath);
+  const yawAlignment = options.prealignedBody ? 0 : canonicalModelYawAlignment(carModel.modelPath);
   const clone = scene.clone(true);
   const replacement =
     solid === "hidden"
@@ -72,8 +75,8 @@ export async function createCarBody(
   clone.traverse((child) => {
     if (!(child as THREE.Mesh).isMesh) return;
     const mesh = child as THREE.Mesh;
-    const action = classifyMesh(mesh.name, solid, hideModelWheels, carModel.solidHiddenMeshes);
-    const meshNumber = parseInt(mesh.name.replace(/\D/g, ""), 10);
+    const action = options.prealignedBody ? (solid === "hidden" ? "remove" : solid) : classifyMesh(mesh.name, solid, hideModelWheels, carModel.solidHiddenMeshes);
+    const meshNumber = action === "remove" && options.preserveNativeWheels ? parseInt(mesh.name.replace(/\D/g, ""), 10) : NaN;
     if (action === "remove" && options.preserveNativeWheels && (customWheelMeshes?.length ? customWheelMeshes.includes(meshNumber) : DEFAULT_HIDDEN_MESHES.has(meshNumber))) {
       retainedNativeWheelMeshes++;
       mesh.material = Array.isArray(mesh.material)
@@ -92,24 +95,26 @@ export async function createCarBody(
   });
   for (const object of toRemove) object.parent?.remove(object);
 
-  const box = new THREE.Box3().setFromObject(scene);
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-  const scale = carModel.glbWheelbase
-    ? (carModel.halfWheelbase * 2) / carModel.glbWheelbase
-    : carModel.bodyLength / Math.max(size.x, size.y, size.z);
-  const offset = center.multiplyScalar(-scale);
-  if (yawAlignment === 0) offset.x += modelOffsetX;
   const root = new THREE.Group();
   root.userData.nativeWheelMeshCount = retainedNativeWheelMeshes;
   root.rotation.y = yawAlignment;
-  const scaled = new THREE.Group();
-  scaled.scale.setScalar(scale);
-  scaled.position.set(offset.x, offset.y + 0.25 + (carModel.glbOffsetY ?? 0), offset.z + (carModel.glbOffsetZ ?? 0));
-  scaled.add(clone);
-  root.add(scaled);
+  if (options.prealignedBody) {
+    root.add(clone);
+  } else {
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const scale = carModel.glbWheelbase
+      ? (carModel.halfWheelbase * 2) / carModel.glbWheelbase
+      : carModel.bodyLength / Math.max(size.x, size.y, size.z);
+    const offset = center.multiplyScalar(-scale);
+    if (yawAlignment === 0) offset.x += modelOffsetX;
+    const scaled = new THREE.Group();
+    scaled.scale.setScalar(scale);
+    scaled.position.set(offset.x, offset.y + 0.25 + (carModel.glbOffsetY ?? 0), offset.z + (carModel.glbOffsetZ ?? 0));
+    scaled.add(clone);
+    root.add(scaled);
+  }
 
   let selected: string | null = null;
   let highlighted: THREE.Mesh[] = [];
@@ -126,6 +131,9 @@ export async function createCarBody(
   }
   return {
     root,
+    refreshTheme() {
+      replacement?.color.copy(solid === "solid" ? THREE_COLORS.appTextDim : THREE_COLORS.wireframeStructure);
+    },
     select(mesh) {
       if (!mesh.isMesh) return;
       const num = parseInt(mesh.name.replace(/\D/g, ""), 10);

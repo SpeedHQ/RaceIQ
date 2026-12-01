@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as THREE from "three";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { trailColorFromState } from "@raceiq/scene-3d/wireframe-utils";
-import { disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
+import { createFullTireTrail, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
 import { SpectateSceneRuntime } from "../../ui/SpectateSceneRuntime"
 import type { SpectateReading, SpectateSample } from "../../contracts/spectate"
 
@@ -12,17 +12,44 @@ type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): v
 const sample = (time: number, x: number, run = 0): SpectateSample => ({ time, distance: x, run, values: {
   "motion.position-x": x, "motion.position-y": 0, "motion.position-z": 0, "motion.yaw": Math.PI / 2,
 } });
-function probe(samples: SpectateSample[], motionSamples?: SpectateSample[], gameId = "f1-2025"): TrailProbe {
+
+test("full-lap tire trails retain distant wheel contacts without joining recorded gaps", () => {
+  const samples = [sample(0, 10), sample(0.05, 11), sample(2, 100), sample(2.05, 101), sample(2.1, 200, 1), sample(2.15, 201, 1)];
+  const trail = createFullTireTrail(new THREE.Scene(), {
+    modelPath: "", halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8, bodyLength: 4, tireRadius: 0.34,
+  }, samples, {
+    gameId: "f1-2025", origin: { x: -10, y: 20, z: 0 }, flipX: true,
+    elevations: [20, 21, 22, 23, 24, 25], maximumGap: 0.1,
+  });
+  try {
+    expect(trail.mesh.count).toBe(12);
+    const matrix = new THREE.Matrix4();
+    trail.mesh.getMatrixAt(0, matrix);
+    const first = new THREE.Vector3().setFromMatrixPosition(matrix);
+    expect(new THREE.Vector3().setFromMatrixScale(matrix).x).toBeCloseTo(0.025, 5);
+    expect(first.x).toBeCloseTo(-2, 5);
+    expect(first.y).toBeCloseTo(0.08, 5);
+    expect(Math.abs(first.z)).toBeCloseTo(0.8, 5);
+    trail.mesh.getMatrixAt(8, matrix);
+    const last = new THREE.Vector3().setFromMatrixPosition(matrix);
+    expect(last.x).toBeCloseTo(-192, 5);
+    expect(last.y).toBeCloseTo(4.08, 5);
+  } finally {
+    disposeTireTrailResource(trail);
+  }
+});
+
+function probe(samples: SpectateSample[], motionSamples?: SpectateSample[], gameId = "f1-2025", wheelCenters?: [number, number, number][]): TrailProbe {
   return Object.assign(Object.create(SpectateSceneRuntime.prototype) as TrailProbe, {
-    scene: new THREE.Scene(), origin: new THREE.Vector3(), tireTrails: true,
+    scene: new THREE.Scene(), origin: new THREE.Vector3(), tireTrailMode: "short",
     trails: [null, null], trailFrames: [[], []],
     pair: { gameId, a: { samples, motionSamples }, b: { samples, motionSamples } },
-    slots: [{ config: { carModel: { halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8 } } }],
+    slots: [{ config: { carModel: { halfWheelbase: 1.5, halfFrontTrack: 0.8, halfRearTrack: 0.8, frontTireRadius: 0.31, rearTireRadius: 0.36, wheelCenters } } }],
     trailHeads: [{ values: {}, states: {}, freshness: {} }, { values: {}, states: {}, freshness: {} }],
   });
 }
-function draw(runtime: TrailProbe, time: number, x: number) {
-  runtime.updateTrail(0, { time, distance: x, pose: { x, y: 0, z: 0, yaw: Math.PI / 2 }, values: sample(time, x).values });
+function draw(runtime: TrailProbe, time: number, x: number, y = 0) {
+  runtime.updateTrail(0, { time, distance: x, pose: { x, y, z: 0, yaw: Math.PI / 2 }, values: sample(time, x).values });
   const mesh = runtime.trails[0]!.mesh;
   mesh.updateMatrixWorld(true);
   const matrix = new THREE.Matrix4();
@@ -110,5 +137,46 @@ test("Spectate trails use distinct F1 motion history without bridging new runs",
     expect(draw(runtime, 0.5, 5).mesh.visible).toBe(false);
     runtime.updateTrail(0, null);
     expect(runtime.trails[0]!.mesh.visible).toBe(false);
+  } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
+});
+
+test("Spectate trail follows a crest through the interpolated downhill segment", () => {
+  const samples = [sample(0, 0), sample(1, 1), sample(2, 2)];
+  samples[1]!.values["motion.position-y"] = 1;
+  const runtime = probe(samples);
+  try {
+    const { mesh } = draw(runtime, 1.5, 1.5, 0.5);
+    const matrix = new THREE.Matrix4();
+    for (const [segment, start, end] of [[0, 0, 1], [1, 1, 0.5]] as const) {
+      mesh.getMatrixAt(segment, matrix);
+      for (const [z, height] of [[-0.5, start], [0.5, end]] as const) {
+        const point = new THREE.Vector3(0, 0, z).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+        expect(point.y).toBeCloseTo(height - 0.42, 5);
+      }
+    }
+  } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
+});
+
+const authoredCenters: [number, number, number][] = [[1.6, 0.05, -0.86], [1.65, 0.04, 0.82], [-1.64, -0.02, -0.9], [-1.61, -0.01, 0.88]];
+test.each([false, true])("AC EVO banked trail endpoints match wheel contacts (authored mounts: %s)", authored => {
+  const samples = [sample(0, 0), sample(1, 1), sample(2, 2)];
+  const runtime = probe(samples, undefined, "ac-evo", authored ? authoredCenters : undefined);
+  const pose = { x: 2.5, y: 4, z: 0.2, yaw: 1.2, pitch: 0.12, roll: 0.08 };
+  try {
+    runtime.updateTrail(0, { time: 2.5, distance: 2.5, pose, values: {} });
+    const mesh = runtime.trails[0]!.mesh;
+    mesh.updateMatrixWorld(true);
+    expect(mesh.count).toBe(12);
+    const orientation = new THREE.Euler(pose.roll, pose.yaw - Math.PI / 2, pose.pitch, "YZX");
+    const matrix = new THREE.Matrix4();
+    for (let wheel = 0; wheel < 4; wheel++) {
+      const front = wheel < 2;
+      const [x, y, z] = authored ? authoredCenters[wheel]! : [front ? 1.5 : -1.5, 0, wheel % 2 === 0 ? -0.8 : 0.8];
+      const expected = new THREE.Vector3(x, y - (front ? 0.31 : 0.36), z)
+        .applyEuler(orientation).add(new THREE.Vector3(pose.x, pose.y, pose.z));
+      mesh.getMatrixAt(wheel * 3 + 2, matrix);
+      const point = new THREE.Vector3(0, 0, 0.5).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+      expect(point.distanceTo(expected)).toBeLessThan(1e-5);
+    }
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });

@@ -121,3 +121,33 @@ test("FM Spectate segment seeking retargets and pauses", async ({ page, request 
   expect(distance).toBeCloseTo(expected, 2);
   await expect(clock).toHaveAttribute("data-seeking", "false");
 });
+
+test("FM Spectate paints between page playback publications", async ({ page, request }) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    let sentPlaying = false;
+    Worker.prototype.postMessage = function (message) {
+      const snapshot = message?.type === "snapshot" ? message.playback?.snapshot ?? message.snapshot : undefined;
+      if (snapshot?.playing) {
+        if (sentPlaying) return;
+        sentPlaying = true;
+        Reflect.set(window, "firstSpectatePlaybackTime", snapshot.time);
+      }
+      Reflect.apply(send, this, arguments);
+    };
+  });
+  const pair = await getDistinctPair(request, "fm-2023");
+  await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
+  const canvas = page.locator("[data-spectate-scene] canvas").first();
+  const clock = page.locator("[data-spectate-playback]");
+  await expect(canvas).toHaveAttribute("data-scene-rendered", "true");
+  await page.getByRole("button", { name: "Play replay", exact: true }).click();
+  const published = await page.evaluate(() => Reflect.get(window, "firstSpectatePlaybackTime"));
+  expect(typeof published).toBe("number");
+  await expect.poll(async () => Number(await canvas.getAttribute("data-render-time"))).toBeGreaterThan(published + 0.1);
+
+  await page.getByRole("button", { name: "Pause replay", exact: true }).click();
+  await expect(clock).toHaveAttribute("data-playing", "false");
+  const paused = Number(await clock.getAttribute("data-time"));
+  await expect.poll(async () => Number(await canvas.getAttribute("data-render-time"))).toBeCloseTo(paused, 5);
+});

@@ -40,6 +40,7 @@ switch (operation) {
     mkdirSync("reports", { recursive: true });
     break;
   case "bench-run":
+    run(["bun", "run", "packages/tooling-data/src/data/preload-recording-fixtures.ts"], "pr");
     run(["bun", "run", "scripts/quality/run-bench-ci.ts", "--base=../base", "--current=.", "--reports=../reports"], "pr");
     break;
   case "native-summary":

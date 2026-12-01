@@ -6,6 +6,11 @@ let sessionMutationGeneration = 0;
 export function setCsrfToken(value: string | null) { csrfToken = value; }
 export function getSessionMutationGeneration() { return sessionMutationGeneration; }
 
+export function applyFetchAuthEffects(csrf: string | null | undefined, unauthorized: boolean): void {
+  if (csrf !== undefined) setCsrfToken(csrf || null);
+  if (unauthorized) window.dispatchEvent(new Event("raceiq-auth-required"));
+}
+
 function requestPath(input: RequestInfo | URL): string {
   const value = input instanceof Request ? input.url : String(input);
   return new URL(value, typeof window === "undefined" ? "http://localhost" : window.location.origin).pathname;
@@ -19,8 +24,8 @@ export async function authenticatedFetch(input: RequestInfo | URL, init?: Reques
   if (csrfToken && !["GET", "HEAD", "OPTIONS"].includes(method)) headers.set("X-RaceIQ-CSRF", csrfToken);
   const response = await fetch(input, { ...init, headers, credentials: "same-origin" });
   if (response.ok && requestPath(input).startsWith("/api/auth/") && method !== "GET") sessionMutationGeneration++;
-  if (response.ok && response.headers.has("x-raceiq-csrf")) setCsrfToken(response.headers.get("x-raceiq-csrf") || null);
-  if (response.status === 401 && !requestPath(input).startsWith("/api/auth/")) window.dispatchEvent(new Event("raceiq-auth-required"));
+  const csrf = response.ok ? response.headers.get("x-raceiq-csrf") : null;
+  applyFetchAuthEffects(csrf ?? undefined, response.status === 401 && !requestPath(input).startsWith("/api/auth/"));
   return response;
 }
 

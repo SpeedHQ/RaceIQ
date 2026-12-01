@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "ams2",
+  "rawHeader": "414d5332444d50310100000029130000",
+  "rawFraming": "length-dump",
+  "rawSha256": "4b2d39ee9494854387096af0be2da284544d0ebaf9cbfe36ed2d29e9e98504ca",
+  "file": "ams2-race-pit-stop.bin.gz",
+  "parts": 1,
+  "frameCount": 4905
+}
