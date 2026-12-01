@@ -142,6 +142,7 @@
   "ai_model_default": "कोई नहीं",
   "ai_model_recommended": "अनुशंसित",
   "ai_thinking_label": "सोच",
+  "ai_chat_thought_for": "{duration} तक विचार किया",
   "ai_thinking_unsupported": "यह मॉडल सोच का समर्थन नहीं करता. कोई नहीं का उपयोग करना.",
   "ai_reasoning_enabled": "तर्क-विचार का स्तर",
   "ai_chat_model_default_effort": "मॉडल का डिफ़ॉल्ट",

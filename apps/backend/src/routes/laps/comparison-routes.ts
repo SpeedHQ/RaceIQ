@@ -1,3 +1,5 @@
+import { cornerInputSummary } from "@raceiq/assistant/ai/driver-inputs";
+import { lapEvidenceTools } from "@raceiq/assistant/mastra/tools/lap-evidence";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import { MessageList } from "@mastra/core/agent";
@@ -106,7 +108,7 @@ export const comparisonRoutes = new Hono()
         trackSegments, settings.unit === "imperial",
       );
       const session = compareEvidenceSession(evidence);
-      requestContext.set(compareEvidenceKey, session.tools);
+      requestContext.set(compareEvidenceKey, { ...session.tools, get_lap_window: lapEvidenceTools.get_lap_window });
       const options = {
         requestContext,
         structuredOutput: {
@@ -138,7 +140,9 @@ export const comparisonRoutes = new Hono()
           ) as never,
         },
       };
-      const task = `${compareTask}\nRequested language: ${settings.language}.`;
+      const corners = await resolveLapCorners(trackIdentity, lapA.gameId, lapA.telemetry, { segments: trackSegments });
+      const cornersB = await resolveLapCorners(lapB.trackId, lapB.gameId, lapB.telemetry);
+      const task = `${compareTask}\nRequested language: ${settings.language}.\nLap A (${id1}):${cornerInputSummary(lapA.telemetry, corners)}\nLap B (${id2}):${cornerInputSummary(lapB.telemetry, cornersB)}`;
       const result = subscription
         ? await consumeMastraGeneration(compareEngineerAgent.stream(task, { ...options, modelSettings: { maxRetries: 0 } }), true)
         : await compareEngineerAgent.generate(task, options);
@@ -242,11 +246,12 @@ export const comparisonRoutes = new Hono()
 
     const trackIdentity = lapA.trackId;
     const corners = await resolveLapCorners(trackIdentity, lapA.gameId, lapA.telemetry);
+    const cornersB = await resolveLapCorners(lapB.trackId, lapB.gameId, lapB.telemetry);
 
     const comparison = compareLaps(lapA.telemetry, lapB.telemetry, corners);
 
     const settings = loadSettings();
-    const systemPrompt = buildCompareChatSystemPrompt(
+    const comparisonPrompt = buildCompareChatSystemPrompt(
       {
         id: id1,
         lapNumber: lapA.lapNumber,
@@ -271,6 +276,7 @@ export const comparisonRoutes = new Hono()
       settings.language,
     );
 
+    const systemPrompt = `${comparisonPrompt}\nLap A (${id1}):${cornerInputSummary(lapA.telemetry, corners)}\nLap B (${id2}):${cornerInputSummary(lapB.telemetry, cornersB)}`;
     const chatProvider = settings.chatProvider;
     if (!chatProvider) {
       return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);

@@ -1,10 +1,10 @@
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindCornerCoaching } from "../../ai/corner-coaching";
+import { bindSegmentGaps, recalledLapOverview, lapOverviewContextKey } from "@raceiq/assistant/mastra/tools/segment-gaps";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import { RequestContext } from "@mastra/core/request-context";
-import { MessageList } from "@mastra/core/agent";
 import { zValidator } from "@hono/zod-validator";
-import { Hono, type TypedResponse } from "hono";
+import { Hono } from "hono";
 
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
@@ -18,7 +18,7 @@ import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
 import { getAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
-import { resolveLapCorners } from "../../tracks/corner-resolution";
+import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
 import { buildGoogleReasoningProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
@@ -26,6 +26,7 @@ import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
 import { lapChatAgent } from "../../ai/agents";
 import {
   CHAT_RESOURCE_ID,
+  chatMemoryMessagesToUiMessages,
   chatThreadId,
   generationThreadId,
   getChatMemory,
@@ -95,14 +96,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       const result = await memory.recall({ threadId });
       const raw = result.messages ?? [];
 
-      const list = new MessageList({ threadId, resourceId: CHAT_RESOURCE_ID });
-      list.add(raw, "memory");
-      // Keep provider-specific part generics out of Hono's serialized response type.
-      const uiMessages: Array<{ id: string; role: "system" | "user" | "assistant"; parts: unknown[] }> = list.get.all.aiV5
-        .ui()
-        .filter((m) => m.role === "user" || m.role === "assistant");
-
-      return c.newResponse(JSON.stringify({ messages: uiMessages }), 200, { "Content-Type": "application/json" }) as Response & TypedResponse<{ messages: typeof uiMessages }, 200>;
+      return c.json({ messages: chatMemoryMessagesToUiMessages(raw) });
     } catch (err: any) {
       console.error("[Chat] Failed to load messages:", err.message);
       return c.json({ messages: [] });
@@ -191,10 +185,16 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     const turnStartedAt = Date.now();
     try {
       const requestContext = bindLapScope(undefined, [id], lap.gameId);
+      bindSegmentGaps(requestContext, lap, resolveLapSegments);
       bindCornerCoaching(requestContext, { lap });
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
-      requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
+      const history = await memoryProvider().recall({ threadId });
+      const overview = await recalledLapOverview(lap, chatMemoryMessagesToUiMessages(history.messages ?? []));
+      requestContext.set(lapOverviewContextKey, overview);
+      requestContext.set(CHAT_TURN_CONTEXT_KEY, Object.keys(overview).length
+        ? `${systemPrompt}\n\nPreviously measured overview for this lap and current reference (reuse without calling these tools):\n${JSON.stringify(overview)}`
+        : systemPrompt);
       requestContext.set(CHAT_TURN_MESSAGES_KEY, messages);
       const stream = await agent.stream(
         messages,

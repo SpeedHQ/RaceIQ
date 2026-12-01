@@ -609,6 +609,12 @@ export function normalizeLMUSourceFrame(
     RacePosition: scoring && frame.schemaVersion !== 4
       ? scoring.readUInt8(LMU_SCORING_VEHICLE.place)
       : NaN,
+    nativeInputs: {
+      steering: extensionAvailable("steering") ? telemetry.readDoubleLE(LMU_TELEMETRY.steering) : NaN,
+      steeringUnit: "ratio",
+      throttle: extensionAvailable("throttle") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN,
+      brake: extensionAvailable("brake") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN,
+    },
     Accel: extensionAvailable("throttle")
       ? input255(finiteDouble(telemetry, LMU_TELEMETRY.throttle))
       : NaN,

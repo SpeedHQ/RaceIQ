@@ -1,3 +1,4 @@
+import { driverInputs } from "../../ai/driver-inputs";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { projectRacingLinePacket } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-advanced";
@@ -61,7 +62,7 @@ export const reportWindowsTool = createTool({
       const index = (finding?.occurrencePackets ?? finding?.frameIndices)?.[ordinal - 1];
       if (index === undefined || !lap.telemetry[index]) return { alert, ordinal, available: false };
       const row = read.read(index);
-      return { alert, ordinal, available: true, packet: index, fraction: row.fraction, values: read.slots.map(slot => row.frame.readNumber(slot) ?? null), line: input.racingLine ? racingLineEvidence(lap, { packet: index }) : undefined };
+      return { alert, ordinal, available: true, packet: index, fraction: row.fraction, inputs: driverInputs(lap.telemetry[index]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null), line: input.racingLine ? racingLineEvidence(lap, { packet: index }) : undefined };
     });
     const bins = ranges.map(() => Array.from({ length: 4 }, () => ({ first: -1, last: -1 })));
     for (let i = 0; ranges.length && i < lap.telemetry.length; i++) {
@@ -78,36 +79,54 @@ export const reportWindowsTool = createTool({
     }
     return { channels: input.channels, occurrences, line: input.racingLine && !occurrences?.length ? racingLineEvidence(lap, {}) : undefined, windows: bins.map(group => [...new Set(group.flatMap(b => [b.first, b.last]))].filter(i => i >= 0).sort((a, b) => a - b).map(i => {
       const row = read.read(i);
-      return { packet: i, fraction: row.fraction, values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) };
+      return { packet: i, fraction: row.fraction, inputs: driverInputs(lap.telemetry[i]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) };
     })) };
   },
 });
 
-const windowTool = createTool({
-  id: "get-lap-window",
-  description: "Read an exact zero-based packet OR an inclusive track fraction range (start > end wraps). If asked for a packet, look it up directly even without racing-line data; never assign samples from a different fraction to it. Choose speed m/s, brake and accel (throttle) 0–255, steer -128–127, or gear index. Values follow requested channel order, null means unavailable. Fraction ranges paginate in packet order via nextPacket.",
-  inputSchema: z.object({ lapId, range: range.optional(), packet: packet.optional(), channels: z.array(z.enum(channels)).min(1).max(channels.length), fromPacket: packet.default(0) }),
-  execute: async (input, ctx) => {
-    const lap = await load(ctx?.requestContext, input.lapId);
-    const read = lapChannelReader(lap, input.channels);
-    if ((input.packet === undefined) === (input.range === undefined)) throw new Error("Specify either packet or range.");
-    if (input.packet !== undefined) {
-      if (input.packet >= lap.telemetry.length) return { available: false, reason: "Packet outside lap", lapId: lap.id };
-      const row = read.read(input.packet);
-      return { available: true, lapId: lap.id, channels: input.channels, samples: [{ packet: input.packet, fraction: row.fraction, values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) }], nextPacket: null };
-    }
-    const selection = input.range!;
-    const samples: { packet: number; fraction: number; values: (number | null)[] }[] = [];
-    let located = false;
-    for (let i = input.fromPacket; i < lap.telemetry.length; i++) {
-      const row = read.read(i);
+const metreRange = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
+const windowInput = z.object({ lapId, referenceLapId: lapId, range: range.optional(), metres: metreRange.optional(), packet: packet.optional(), channels: z.array(z.enum(channels)).max(channels.length).default([]), fromPacket: packet.default(0) });
+
+function readWindow(lap: Lap, input: z.infer<typeof windowInput>) {
+  const read = lapChannelReader(lap, input.channels);
+  const origin = lap.telemetry[0].DistanceTraveled;
+  const samples = [];
+  let located = false;
+  for (let i = input.packet ?? input.fromPacket; i < lap.telemetry.length; i++) {
+    const p = lap.telemetry[i];
+    const row = read.read(i);
+    const distance = p.DistanceTraveled - origin;
+    if (input.range) {
       if (row.fraction === null) continue;
       located = true;
-      if (!contains(row.fraction, selection.start, selection.end)) continue;
-      if (samples.length === 32) return { available: true, lapId: lap.id, channels: input.channels, samples, nextPacket: i };
-      samples.push({ packet: i, fraction: row.fraction, values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) });
-    }
-    return { available: located, reason: located ? undefined : "No measured track fractions in remaining packets", lapId: lap.id, channels: input.channels, samples, nextPacket: null };
+      if (!contains(row.fraction, input.range.start, input.range.end)) continue;
+    } else if (input.metres) {
+      if (!Number.isFinite(distance)) continue;
+      located = true;
+      if (distance < input.metres.start || distance > input.metres.end) continue;
+    } else located = true;
+    if (samples.length === 32) return { available: true, lapId: lap.id, channels: input.channels, samples, nextPacket: i };
+    samples.push({ packet: i, fraction: row.fraction, lapM: Number.isFinite(distance) ? distance : null, inputs: driverInputs(p), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) });
+    if (input.packet !== undefined) break;
+  }
+  return { available: located, reason: located ? undefined : input.packet !== undefined ? "Packet outside lap" : "No measured positions in remaining packets", lapId: lap.id, channels: input.channels, samples, nextPacket: null };
+}
+
+const windowTool = createTool({
+  id: "get-lap-window",
+  description: "Read exact packet, track fraction range (start>end wraps), or metres from first recorded packet. Every sample includes simultaneous native signed steering with unit, throttle and brake percentages; null means unavailable. Optional channels are canonical, not native. For two laps use referenceLapId and the same track fraction window; compare by fraction, never by packet index. Each lap paginates independently: continue with its lapId and nextPacket as fromPacket.",
+  inputSchema: windowInput,
+  execute: async (input, ctx) => {
+    if ([input.packet, input.range, input.metres].filter(s => s !== undefined).length !== 1) throw new Error("Specify exactly one packet, fraction range or metre range.");
+    if (input.metres && input.metres.end < input.metres.start) throw new Error("Metre range end precedes start.");
+    if (input.referenceLapId !== undefined && (input.packet !== undefined || input.fromPacket)) throw new Error("Paired windows require a shared position range without a packet cursor.");
+    const lap = await load(ctx?.requestContext, input.lapId);
+    const target = readWindow(lap, input);
+    if (input.referenceLapId === undefined) return target;
+    const ref = await load(ctx?.requestContext, input.referenceLapId);
+    if (!lap.trackId || lap.trackId !== ref.trackId || lap.gameId !== ref.gameId) throw new Error("Paired laps must share game and track.");
+    if (input.metres && ![lap, ref].every(l => l.telemetry[0].CurrentLap >= 0 && l.telemetry[0].CurrentLap <= 0.1)) throw new Error("Recording-relative metres cannot align partial laps. Use measured track fractions.");
+    return { ...target, reference: readWindow(ref, input) };
   },
 });
 

@@ -12,6 +12,7 @@ import { initServerGameAdapters } from "../../../src/games/init";
 import { createChatRoutes } from "../../../src/routes/laps/chat-routes";
 import { buildLapChatInstructions, lapChatGroundingProcessor, lapChatPrepareStep, requiresCornerMetricsLookup, requiresLapInsightsLookup } from "../../../src/mastra/agents/lap-chat";
 import { getLapInsightsToolFor } from "@raceiq/assistant/mastra/tools/lap-insights";
+import { lapOverviewContextKey, recalledLapOverview } from "@raceiq/assistant/mastra/tools/segment-gaps";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import { tuneChatRoutes } from "../../../src/routes/tune-chat-routes";
 import * as settingsModule from "@raceiq/backend-core/runtime/config/settings";
@@ -28,6 +29,7 @@ test("insight retrieval policy requires current-turn retrieval for diagnosis adv
     ["Where am I losing time?", true],
     ["Why did I spin?", true],
     ["What should I change in my setup?", true],
+    ["what about car balance", true],
     ["Hi, how are you?", false],
   ];
   for (const [text, expected] of cases) {
@@ -51,13 +53,37 @@ test("insight retrieval policy requires current-turn retrieval for diagnosis adv
     activeTools: ["get_corner_metrics"],
   });
   context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "How can I improve?" }]);
-  expect(prepareStep({ stepNumber: 0 })).toEqual({ toolChoice: "required", activeTools: ["get_corner_coaching"] });
-  expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "auto" });
+  expect(prepareStep({ stepNumber: 0 })).toEqual({ toolChoice: "required", activeTools: ["get_lap_insights"] });
+  expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "required", activeTools: ["get_segment_gaps"] });
+  expect(prepareStep({ stepNumber: 2 })).toEqual({ toolChoice: "required", activeTools: ["get_corner_coaching"] });
   context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "Should I brake earlier at Clark Curve?" }]);
   expect(prepareStep({ stepNumber: 0 })).toEqual({ toolChoice: "required", activeTools: ["get_corner_coaching"] });
   expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "none" });
   context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "Analyse my lap" }]);
-  expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "auto" });
+  expect(prepareStep({ stepNumber: 1 })).toEqual({ toolChoice: "required", activeTools: ["get_segment_gaps"] });
+});
+
+test("follow-ups reuse completed evidence and retrieve only missing overview results", async () => {
+  const context = new RequestContext();
+  context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content: "Assess car balance" }]);
+  const target = await makeLapFixture(3, "History");
+  const current = { ...lap(target), sessionId: target.sessionId };
+  const part = (name: string, output: object) => ({ type: `tool-${name}`, state: "output-available", output });
+  const findings = { available: true, lapId: target.id, findings: [] };
+  const evidence = await recalledLapOverview(current as never, [{ role: "assistant", parts: [
+    part("get_lap_insights", findings),
+    part("get_segment_gaps", { available: true, referenceLapId: -1 }),
+  ] }]);
+  expect(evidence).toEqual({ get_lap_insights: findings });
+  context.set(lapOverviewContextKey, evidence);
+  const prepare = lapChatPrepareStep(context, ["get_lap_insights", "get_segment_gaps", "get_corner_metrics"]);
+  expect(prepare({ stepNumber: 0 })).toEqual({ toolChoice: "required", activeTools: ["get_segment_gaps"] });
+  context.set(lapOverviewContextKey, { ...evidence, get_segment_gaps: { available: true } });
+  expect(prepare({ stepNumber: 0 })).toEqual({ toolChoice: "auto", activeTools: ["get_corner_metrics"] });
+  expect(await recalledLapOverview(current as never, [{ role: "assistant", parts: [
+    part("get_lap_insights", { ...findings, lapId: -1 }),
+    part("get_segment_gaps", { available: false }),
+  ] }])).toEqual({});
 });
 
 test("lap insights tool returns populated, empty, unavailable, and invalid results correctly", async () => {
@@ -175,7 +201,7 @@ async function makeLapFixture(lapNumber: number, label: string) {
   }), {
     inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "fixture",
   });
-  return { id: lapRow!.id, lapNumber, tuneId: tune!.id };
+  return { id: lapRow!.id, sessionId: session!.id, lapNumber, tuneId: tune!.id };
 }
 function makeMemory() {
   const threads = new Map<string, Array<Record<string, unknown>>>();
@@ -209,6 +235,22 @@ function lap(fixture: { id: number; lapNumber: number; tuneId: number }) {
 }
 
 describe("lap chat route context and targeted removal", () => {
+
+  test("reloads stored tool calls and results in order", async () => {
+    const memory = makeMemory();
+    const parts = [
+      { type: "step-start" },
+      { type: "tool-get_lap_insights", toolCallId: "lookup", state: "output-available", input: { lapId: 3 }, output: { available: true, findings: [] } },
+      { type: "step-start" },
+      { type: "tool-get_segment_gaps", toolCallId: "gaps", state: "output-error", input: {}, errorText: "Reference unavailable" },
+      { type: "text", text: "No reference lap available." },
+    ];
+    memory.threads.set("lap-3", [{ id: "answer", role: "assistant", content: { format: 2, parts } }]);
+    const app = createChatRoutes({ getChatMemory: (() => memory) as never });
+    const response = await app.request("/api/laps/3/chat?gen=1");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ messages: [{ id: "answer", role: "assistant", parts }] });
+  });
 
   test("passes current lap, analysis and setup into real lap-chat instructions on each turn", async () => {
     const firstLap = await makeLapFixture(51, "SETUP-41");

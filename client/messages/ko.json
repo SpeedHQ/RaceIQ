@@ -140,6 +140,7 @@
   "ai_model_default": "없음",
   "ai_model_recommended": "추천",
   "ai_thinking_label": "생각",
+  "ai_chat_thought_for": "{duration} 동안 생각함",
   "ai_thinking_unsupported": "이 모델은 사고를 지원하지 않습니다. 없음을 사용합니다.",
   "ai_reasoning_enabled": "추론 수준",
   "ai_chat_model_default_effort": "모델 기본값",

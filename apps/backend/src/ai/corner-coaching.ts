@@ -1,12 +1,12 @@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { RequestContext } from "@mastra/core/request-context";
 import { getLatestChatTurnText } from "@raceiq/assistant/ai/chat-message-context";
-import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import { isCoachingPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { segmentPromptNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { getLapById, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { cacheGet } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { computeLapSegmentStats, steerScaleFor } from "@raceiq/backend-core/lap-analysis/metrics";
-import { coastAfterBrakeCorners, compareEvidence, cornerPassage } from "@raceiq/assistant/ai/compare-evidence";
+import { coachingTrace, segmentPassage } from "@raceiq/assistant/ai/coaching-trace";
+import { coastAfterBrakeCorners, compareEvidence } from "@raceiq/assistant/ai/compare-evidence";
 import { setCornerCoachingReader } from "@raceiq/assistant/mastra/tools/corner-coaching";
 import { resolveLapSegments } from "../tracks/corner-resolution";
 
@@ -20,22 +20,19 @@ export async function sessionCornerReferences(target: Recorded, roster: readonly
   const gameId = target.gameId;
   const names = segmentPromptNames(segments);
   const scope = roster.filter(l => l.sessionId === target.sessionId && l.gameId === gameId && l.trackId === target.trackId && l.carId === target.carId);
-  const eligible = (l: Pick<LapMeta, "isValid" | "classification" | "experimentExcluded" | "lapTime">) => l.isValid && isPaceLap(l.classification) && !l.experimentExcluded && l.lapTime > 0;
   function passages(lap: Recorded) {
-    const stats = computeLapSegmentStats(lap.telemetry, segments, steerScaleFor(gameId));
-    return new Map(stats.filter(s => s.type === "corner").map(s => {
-      const passage = cornerPassage(lap.telemetry, s);
-      const seconds = Number.isFinite(s.timeSec) && s.timeSec > 0 ? +s.timeSec.toFixed(3) : passage?.seconds ?? null;
-      return [s.startFrac, { seconds, exitKmh: passage?.exitKmh ?? null, clock: s.timeSec > 0 ? "segment" : "lap" }] as const;
-    }));
+    const trace = coachingTrace(lap.telemetry, lap.lapTime);
+    return new Map(segments.filter(s => s.type === "corner").map(s => [s.startFrac, segmentPassage(trace, s.startFrac, s.endFrac)]));
   }
   const base = passages(target);
-  const corners = segments.flatMap((s,i) => s.type === "corner" ? [{ name: names[i], start: s.startFrac, target: base.get(s.startFrac), timed: 0, ties: 0, quicker: [] as Passage[] }] : []);
+  const corners = segments.flatMap((s,i) => s.type === "corner" ? [{ name: names[i], start: s.startFrac, target: base.get(s.startFrac), timed: 0, validReference: false, ties: 0, quicker: [] as Passage[] }] : []);
   const selected = scope.find(l => l.id === target.id);
   let candidates = 0;
-  if (gameId && target.carId && target.trackId && selected && eligible(selected)) {
-    for (const meta of scope) {
-      if (meta.id === target.id || !eligible(meta)) continue;
+  if (gameId && target.carId && target.trackId && selected && isCoachingPaceLap(selected)) {
+    const references = scope.filter(meta => meta.id !== target.id && isCoachingPaceLap(meta));
+    references.sort((a, b) => Number(b.isValid) - Number(a.isValid));
+    for (const meta of references) {
+      if (!meta.isValid && corners.every(c => c.validReference)) break;
       candidates++;
       if (!(meta.telemetryAvailable || meta.standaloneCaptureReady || cacheGet(meta.id)?.length)) continue;
       const lap = await getLapById(meta.id);
@@ -43,8 +40,10 @@ export async function sessionCornerReferences(target: Recorded, roster: readonly
       const other = passages(lap);
       const faster = corners.filter(c => {
         const p = other.get(c.start);
-        if (!p?.seconds || !c.target?.seconds || p.clock !== c.target.clock) return false;
+        if (!meta.isValid && c.validReference) return false;
+        if (!p?.seconds || !c.target?.seconds) return false;
         c.timed++;
+        c.validReference = meta.isValid;
         if (p.seconds === c.target.seconds) c.ties++;
         return p.seconds < c.target.seconds;
       });
@@ -62,7 +61,7 @@ export async function sessionCornerReferences(target: Recorded, roster: readonly
     const best = c.quicker.reduce<Passage | null>((b,p) => !b || p.seconds < b.seconds || (p.seconds === b.seconds && p.lapId < b.lapId) ? p : b, null);
     const cue = best?.cue;
     const targetRank = !c.timed ? "unranked" : best ? "slower" : c.ties ? "joint-fastest" : "fastest";
-    return { name: c.name, start: c.start, targetRank, status: best ? "quicker" : !c.target?.seconds ? "timing-unavailable" : !candidates ? "no-comparable-lap" : c.timed ? "no-quicker-corner" : "timing-unavailable", targetSeconds: c.target?.seconds ?? null, targetExitKmh: c.target?.exitKmh ?? null, reference: best, quickerBySeconds: best ? +(c.target!.seconds! - best.seconds).toFixed(3) : null, timedLaps: c.timed, quickerLaps: c.quicker.length, samePatternLaps: cue ? c.quicker.filter(p => p.cue?.kind === cue.kind && p.cue.phase === cue.phase && Math.sign(p.cue.changeM) === Math.sign(cue.changeM)).length : null };
+    return { name: c.name, start: c.start, targetRank, practiceComparison: c.timed > 0 && (!target.isValid || !c.validReference), status: best ? "quicker" : !c.target?.seconds ? "timing-unavailable" : !candidates ? "no-comparable-lap" : c.timed ? "no-quicker-corner" : "timing-unavailable", targetSeconds: c.target?.seconds ?? null, targetExitKmh: c.target?.exitKmh ?? null, reference: best, quickerBySeconds: best ? +(c.target!.seconds! - best.seconds).toFixed(3) : null, timedLaps: c.timed, quickerLaps: c.quicker.length, samePatternLaps: cue ? c.quicker.filter(p => p.cue?.kind === cue.kind && p.cue.phase === cue.phase && Math.sign(p.cue.changeM) === Math.sign(cue.changeM)).length : null };
   });
 }
 

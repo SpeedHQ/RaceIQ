@@ -142,6 +142,7 @@
   "ai_model_default": "Немає",
   "ai_model_recommended": "Рекомендовано",
   "ai_thinking_label": "Роздуми",
+  "ai_chat_thought_for": "Час роздумів: {duration}",
   "ai_thinking_unsupported": "Ця модель не підтримує режим роздумів. Використовується значення «Немає».",
   "ai_reasoning_enabled": "Рівень міркування",
   "ai_chat_model_default_effort": "Типове значення моделі",

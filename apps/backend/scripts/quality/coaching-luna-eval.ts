@@ -78,14 +78,15 @@ try {
     for (const prompt of ["where can i improve?", "how to go faster?"]) {
       try {
         const result = await turn(`/api/${surface}/${target}/chat`, prompt);
-        const rows = result.trace.filter(t => t.name === "get_corner_coaching").flatMap(t => t.output?.corners ?? []);
+        const evidence: { corners?: { name: string; instruction?: { metres: number; directionToTryOnTarget: string } }[] }[] = result.evidence ?? [];
+        const rows = evidence.flatMap(lookup => lookup.corners ?? []);
         const grounded = rows.some(row => {
           const cue = row.instruction;
           return cue && result.answer.toLowerCase().includes(row.name.replace(/\s*\(\d+\)$/, "").toLowerCase()) &&
             new RegExp(`\\b${cue.metres}\\s*(?:m\\b|met(?:er|re)s?)`, "i").test(result.answer) &&
             result.answer.toLowerCase().includes(cue.directionToTryOnTarget);
         });
-        record(surface, prompt, rows.length > 0, grounded, result.answer, result.trace, { prompt, expectedTool: "get_corner_coaching", expectedEvidence: "named corner, measured direction and distance" });
+        record(surface, prompt, result.calls.filter(name => name === "get_corner_coaching").length === 1 && ["brake", "line"].every(kind => result.evidence?.some((lookup: {kind: string}) => lookup.kind === kind)) && rows.length > 0, grounded, result.answer, result.trace, { prompt, expectedTool: "one get_corner_coaching call with both kinds", expectedEvidence: "named corner, measured direction and distance" });
       } catch (error) { record(surface, prompt, false, false, "", null, { prompt }, error); }
     }
   }
@@ -122,7 +123,7 @@ try {
     try {
       const result = await turn(`/api/${surface}/${id}/chat`, `For lap ${number} at ${corner}, compare segment times. Which lap had the fastest measured corner here, and how much quicker was it?`);
       answer = result.answer;
-      row = result.evidence?.corners.find((c: {name:string}) => c.name.includes(corner));
+      row = result.evidence?.find((lookup: {available: boolean}) => lookup.available)?.corners.find((c: {name:string}) => c.name.includes(corner));
       selection = row?.status === status && row.targetRank === rank && row.referenceLap === reference && row.quickerBySeconds === gap && (reference !== null || row.instruction === null);
       assert(answer.includes(corner), answer);
       if (reference && gap) {
@@ -169,8 +170,9 @@ try {
             record(surface, "confirmed drill", before === 0 && confirmed.calls.filter(c => c === "record_drill").length === 1, (await listExperimentVersions(session)).length === 1, confirmed.answer, confirmed.calls, { tool: "record_drill" });
           } catch (error) { record(surface, "confirmed drill", false, false, "", null, { tool: "record_drill" }, error); }
         }
-        assert.equal(result.evidence?.targetLap, lapNumber, JSON.stringify(result));
-        const row = result.evidence.corners.find((c: {name:string}) => c.name.includes(corner));
+        const lookup = result.evidence?.find((entry: {kind: string}) => entry.kind === (line ? "line" : "brake"));
+        assert.equal(lookup?.targetLap, lapNumber, JSON.stringify(result));
+        const row = lookup.corners.find((c: {name:string}) => c.name.includes(corner));
         assert(row, `No tool evidence for ${corner}`);
         if (row.referenceLap !== null) {
           assert.equal(row.referenceLap, fixture.compareLaps[1 - index].lapNumber);

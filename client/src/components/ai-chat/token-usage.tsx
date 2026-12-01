@@ -4,6 +4,7 @@ import { useAuiState } from "@assistant-ui/react";
 import { useThreadTokenUsage } from "@assistant-ui/react-ai-sdk";
 import { contextWindowFor } from "@raceiq/shared/integrations/ai/context-window"
 import { estimateChatGptApiCost, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
+import { chatGptReasoningLevels, openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { useQuery } from "@tanstack/react-query";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
@@ -53,6 +54,13 @@ export function TokenUsageFooter({
   const subscriptionCost = subscriptionUsage && pricing ? estimateChatGptApiCost(subscriptionUsage, pricing) : null;
   const provider = displaySettings.chatProvider ?? "";
   const model = displaySettings.chatModel ?? "";
+  const subscriptionEffort = displaySettings.chatSubscriptionReasoningLevel;
+  const effort = provider === "openai"
+    ? openAiReasoningEffort(provider, displaySettings.chatReasoningLevel)
+    : provider === "chatgpt-subscription" && model
+      ? subscriptionEffort && chatGptReasoningLevels(model).includes(subscriptionEffort)
+        ? subscriptionEffort : m.ai_chat_model_default_effort()
+      : null;
   const { data: openAiCompatibleModels } = useQuery({
     queryKey: ["ai-models", "openai-compatible-context"],
     queryFn: async () => {
@@ -91,6 +99,7 @@ export function TokenUsageFooter({
   return (
     <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-app-border/40 px-2 py-1 text-app-micro text-app-text-muted tabular-nums">
       {model && <span className="min-w-0 break-all">{m.ai_model_label()}: {model}</span>}
+      {effort && <span>{m.ai_reasoning_enabled()}: {effort}</span>}
       <span className="flex items-center gap-1" title={level === "ok" ? undefined : m.ai_chat_context_filling()}>
         <span>
           {formatTokens(used)} / {limit != null ? formatTokens(limit) : "?"}

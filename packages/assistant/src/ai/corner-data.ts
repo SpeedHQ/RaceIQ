@@ -1,3 +1,4 @@
+import { cornerInputSummary } from "./driver-inputs";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 export interface CornerDef {
@@ -126,7 +127,7 @@ export function buildCornerData(
   const speedLabel = speedUnit === "kmh" ? "km/h" : "mph";
   const metrics = computeCornerMetrics(packets, corners, speedUnit);
 
-  if (metrics.length === 0) return "";
+  if (metrics.length === 0) return cornerInputSummary(packets, corners);
 
   let out = "\n--- Corner-by-Corner Data ---\n";
   out += `Corner | Entry ${speedLabel} | Min ${speedLabel} | Exit ${speedLabel} | Gear | Brake dist m | Time s | Throttle% | Brake% | Throttle-on m | Balance\n`;
@@ -141,5 +142,5 @@ export function buildCornerData(
     out += `\nLowest measured corner minima, ascending: ${lowest.join("; ")}. This ranks speed, not time lost. A near-stop is a measurement, not a normal cornering target. Without a comparable lap, time loss is unknown.\n`;
   }
 
-  return out;
+  return out + cornerInputSummary(packets, corners);
 }

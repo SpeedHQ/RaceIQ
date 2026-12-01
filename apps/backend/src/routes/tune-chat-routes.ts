@@ -1,3 +1,5 @@
+import { cornerInputSummary } from "@raceiq/assistant/ai/driver-inputs";
+import { loadRepresentativeLap } from "../experiments/representative-lap";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindCornerCoaching } from "../ai/corner-coaching";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
@@ -270,6 +272,11 @@ export const tuneChatRoutes = new Hono()
           return c.json({ error: "Could not gather grounded experiment context. Refresh and retry.", code: "branch_context_unavailable" }, 500);
         }
         gatheredContext = prereqResult.result.context;
+        const representative = await loadRepresentativeLap(id, { lapIds: branch.lapIds });
+        if (representative) {
+          const corners = await resolveLapCorners(representative.trackId, representative.gameId, representative.telemetry);
+          gatheredContext += `\nRepresentative lap ${representative.id}:` + cornerInputSummary(representative.telemetry, corners);
+        } else gatheredContext += "\nCorner driver inputs unavailable: no eligible lap on this branch.";
       } catch (err: unknown) {
         console.error("[SetupEngineer] prereq workflow failed:", err instanceof Error ? err.message : String(err));
         finishRun(run);

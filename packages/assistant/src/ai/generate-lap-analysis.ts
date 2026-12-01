@@ -1,3 +1,4 @@
+import { cornerInputSummary } from "./driver-inputs";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindReportLap } from "../mastra/tools/lap-evidence";
 import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
@@ -229,6 +230,7 @@ return async function generateLapAnalysis(
   }
   const metrics = await (deps.getOrComputeLapMetrics ?? getOrComputeLapMetrics)(lapId);
   const evidence = buildLapEvidence(lap, setupContext, metrics, sectors);
+  evidence.facts.driverInputs = cornerInputSummary(lap.telemetry, corners).trim();
   const prompt = lapEvidencePrompt(evidence, settings.unit, settings.temperatureUnit, settings.language);
   const model = ai.model;
   const startedAt = Date.now();
@@ -250,7 +252,7 @@ return async function generateLapAnalysis(
     logLlmEvent("llm-request", diagnostic);
     const generationOptions: Record<string, unknown> = {
       maxSteps: 2,
-      activeTools: process.env.NODE_ENV !== "production" && process.env.RACEIQ_EVAL_DISABLE_LAP_DRILLDOWN === "1" ? [] : ["read_report_windows"],
+      activeTools: process.env.NODE_ENV !== "production" && process.env.RACEIQ_EVAL_DISABLE_LAP_DRILLDOWN === "1" ? [] : ["read_report_windows", "get_lap_window"],
       prepareStep: ({ stepNumber }: { stepNumber: number }) => stepNumber === 0 ? {} : { activeTools: [], toolChoice: "none" },
       modelSettings: { maxOutputTokens: 8192, temperature: 0 },
       structuredOutput: {

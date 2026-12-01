@@ -5,6 +5,7 @@ import { createCornerMetricsTool, type ResolveLapCorners } from "./corner-metric
 import { getCompareAnalysisTool } from "./compare-analysis";
 import { getLapAnalysisTool, getGenerateLapAnalysisTool, type GenerateLapAnalysis } from "./lap-analysis";
 import { getLapInsightsTool } from "./lap-insights";
+import { getSegmentGapsTool } from "./segment-gaps";
 import { getTrackGuideTool, listTrackGuidesTool } from "./track-guide";
 import { lapEvidenceTools, reportWindowsTool } from "./lap-evidence";
 import { lapScopeGameId } from "./lap-scope";
@@ -25,6 +26,7 @@ export const agentToolRegistry = {
       list_track_guides: listTrackGuidesTool,
       get_corner_metrics: createCornerMetricsTool(resolveLapCorners),
       get_lap_insights: getLapInsightsTool,
+      get_segment_gaps: getSegmentGapsTool,
       get_lap_analysis: getLapAnalysisTool,
       generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
     });

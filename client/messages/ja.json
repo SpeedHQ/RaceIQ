@@ -142,6 +142,7 @@
   "ai_model_default": "なし",
   "ai_model_recommended": "推奨",
   "ai_thinking_label": "思考",
+  "ai_chat_thought_for": "{duration} 思考しました",
   "ai_thinking_unsupported": "このモデルは思考機能に対応していません。「なし」を使用します。",
   "ai_reasoning_enabled": "推論レベル",
   "ai_chat_model_default_effort": "モデルの既定値",

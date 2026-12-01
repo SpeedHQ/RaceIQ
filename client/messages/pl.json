@@ -140,6 +140,7 @@
   "ai_model_default": "Brak",
   "ai_model_recommended": "Zalecany",
   "ai_thinking_label": "Rozumowanie",
+  "ai_chat_thought_for": "Czas rozumowania: {duration}",
   "ai_thinking_unsupported": "Ten model nie obsługuje rozumowania. Użyto opcji „Brak”.",
   "ai_reasoning_enabled": "Poziom rozumowania",
   "ai_chat_model_default_effort": "Domyślne ustawienie modelu",

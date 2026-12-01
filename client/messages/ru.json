@@ -140,6 +140,7 @@
   "ai_model_default": "Нет",
   "ai_model_recommended": "Рекомендуется",
   "ai_thinking_label": "Рассуждение",
+  "ai_chat_thought_for": "Время размышления: {duration}",
   "ai_thinking_unsupported": "Эта модель не поддерживает рассуждение. Используется вариант «Нет».",
   "ai_reasoning_enabled": "Уровень рассуждения",
   "ai_chat_model_default_effort": "По умолчанию для модели",

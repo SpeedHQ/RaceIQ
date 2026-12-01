@@ -144,6 +144,7 @@
   "ai_model_default": "None",
   "ai_model_recommended": "Recommended",
   "ai_thinking_label": "Thinking",
+  "ai_chat_thought_for": "Thought for {duration}",
   "ai_thinking_unsupported": "This model does not support thinking. Using None.",
   "ai_reasoning_enabled": "Reasoning level",
   "ai_chat_model_default_effort": "Model default",

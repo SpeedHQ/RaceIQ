@@ -6,15 +6,22 @@ test("a recommendation must match both IDs from the current lookup, including a 
   const requestContext = bindLapScope(undefined, [12]);
   const brake = { evidenceId: "corner:12:0.2:brake:9", actionId: "brake.later", metres: 20 };
   const fastest = { evidenceId: "corner:12:0.7:brake:solo", actionId: null, targetRank: "fastest" };
-  setCornerCoachingReader(requestContext, async () => ({ available: true, targetLap: 2, kind: "brake", corners: [brake, fastest] }));
+  setCornerCoachingReader(requestContext, async (_, kind) => ({ available: true, targetLap: 2, kind, corners: kind === "brake" ? [brake, fastest] : [{ evidenceId: "line-only", actionId: null }] }));
   const select = selectCornerActionTool.execute!;
-  await getCornerCoachingTool.execute!({ kind: "brake" }, { requestContext });
+  const results = await getCornerCoachingTool.execute!({ kinds: ["brake", "line"] }, { requestContext });
+  expect(results).toEqual([
+    { available: true, targetLap: 2, kind: "brake", corners: [brake, fastest] },
+    { available: true, targetLap: 2, kind: "line", corners: [{ evidenceId: "line-only", actionId: null }] },
+  ]);
   expect(cornerCoachingStep(requestContext, 1)?.activeTools).toEqual(["select_corner_action"]);
+  const brakeAction = { evidenceId: brake.evidenceId, actionId: brake.actionId };
+  const lineAction = { evidenceId: "line-only", actionId: null };
   for (const invalid of [{ ...brake, actionId: "brake.earlier" }, { ...brake, evidenceId: "invented" }, { ...fastest, actionId: brake.actionId }]) {
-    await expect(select({ evidenceId: invalid.evidenceId, actionId: invalid.actionId }, { requestContext })).rejects.toThrow("No matching action");
+    await expect(select({ actions: [brakeAction, { evidenceId: invalid.evidenceId, actionId: invalid.actionId }] }, { requestContext })).rejects.toThrow("No matching action");
   }
-  await expect(select({ evidenceId: brake.evidenceId, actionId: brake.actionId }, { requestContext: bindLapScope(undefined, [12]) })).rejects.toThrow("No matching action");
-  expect(await select({ evidenceId: brake.evidenceId, actionId: brake.actionId }, { requestContext })).toEqual(brake);
+  expect(cornerCoachingStep(requestContext, 1)?.activeTools).toEqual(["select_corner_action"]);
+  await expect(select({ actions: [brakeAction] }, { requestContext: bindLapScope(undefined, [12]) })).rejects.toThrow("No matching action");
+  expect(await select({ actions: [lineAction, brakeAction] }, { requestContext })).toEqual([lineAction, brake]);
   expect(cornerCoachingStep(requestContext, 2)?.toolChoice).toBe("none");
-  expect(await select({ evidenceId: fastest.evidenceId, actionId: null }, { requestContext })).toEqual(fastest);
+  expect(await select({ actions: [{ evidenceId: fastest.evidenceId, actionId: null }] }, { requestContext })).toEqual([fastest]);
 });

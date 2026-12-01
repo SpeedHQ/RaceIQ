@@ -142,6 +142,7 @@
   "ai_model_default": "Ninguno",
   "ai_model_recommended": "Recomendado",
   "ai_thinking_label": "Razonamiento",
+  "ai_chat_thought_for": "Razonó durante {duration}",
   "ai_thinking_unsupported": "Este modelo no admite razonamiento. Se usará Ninguno.",
   "ai_reasoning_enabled": "Nivel de razonamiento",
   "ai_chat_model_default_effort": "Valor predeterminado del modelo",

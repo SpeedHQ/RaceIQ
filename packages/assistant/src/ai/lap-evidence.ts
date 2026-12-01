@@ -6,7 +6,7 @@ import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import type { PromptSectors } from "./analyst-prompt";
 import type { SetupValidationContext } from "@raceiq/backend-core/ai/schemas";
 
-export const lapEvidenceVersion = `4:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
+export const lapEvidenceVersion = `5:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
 
 export interface LapEvidence {
   facts: Record<string, unknown>;
@@ -49,7 +49,7 @@ export function buildLapEvidence(lap: { id: number; lapTime: number; isValid: bo
 export function lapEvidencePrompt(evidence: LapEvidence, unit: string, temperatureUnit: string, language: string) {
   const facts = { ...evidence.facts, detectorStatus: evidence.detectorStatus };
   const required = evidence.critical.length ? ` Required findings: ${evidence.critical.join(", ")}.` : "";
-  return `Report directly from these measurements. Square brackets are only for exact top-level citation keys. Cite the verdict and each detail, corner issue and setup symptom.${required} Give one justified experiment. Empty sections are valid. Only if essential, request alert occurrences, telemetry or racing-line evidence in one read_report_windows call. Never assign a corner from proximity, infer seconds lost from offset, add overlapping loss estimates, or assume an unavailable detector found nothing. Preserve inference qualifiers. RaceIQ displays tyre heat, aid intervention and longest low-pedal interval separately; don't repeat or contradict them. Use ${unit} units and °${temperatureUnit}. ${aiLanguageInstruction(language, { json: true })}\n${JSON.stringify(facts)}`;
+  return `Report directly from these measurements. Square brackets are only for exact top-level citation keys. Cite the verdict and each detail, corner issue and setup symptom.${required} Give one justified experiment. Empty sections are valid. Only if essential, request alert occurrences, telemetry or racing-line evidence with read_report_windows, or synchronized driver inputs with get_lap_window. Never assign a corner from proximity, infer seconds lost from offset, add overlapping loss estimates, or assume an unavailable detector found nothing. Preserve inference qualifiers. RaceIQ displays tyre heat, aid intervention and longest low-pedal interval separately; don't repeat or contradict them. Use ${unit} units and °${temperatureUnit}. ${aiLanguageInstruction(language, { json: true })}\n${JSON.stringify(facts)}`;
 }
 
 export function attachMeasuredFindings(report: AnalystOutput, evidence: LapEvidence, lapId: number): AnalystOutput {

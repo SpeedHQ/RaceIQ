@@ -18,7 +18,7 @@ function entryOnset(brake: number[], distances: number[], from: number, end: num
   return onset;
 }
 
-export function measuredCornerCues(target: AlignedTrace, reference: AlignedTrace, distances: number[], lo: number, hi: number, approach: number, worldPositions: boolean): CornerCue[] {
+export function measuredCornerCues(target: AlignedTrace, reference: AlignedTrace, distances: number[], lo: number, hi: number, approach: number, worldPositions: boolean, includeCloseLines = false): CornerCue[] {
   const cues: CornerCue[] = [];
   const end = hi - 1, length = distances[end] - distances[lo];
   if (!(length >= 20)) return cues;
@@ -54,7 +54,7 @@ export function measuredCornerCues(target: AlignedTrace, reference: AlignedTrace
       if (Math.abs((sx * (tx + rx) + sz * (tz + rz)) / norm) > 1.5 || Math.hypot(sx, sz) > 8) break;
       const lateral = Math.sign(bend) * ((tx + rx) * sz - (tz + rz) * sx) / norm;
       lowest = Math.min(lowest, lateral); highest = Math.max(highest, lateral); sum += lateral;
-      if (i === index + 1 && highest - lowest <= 0.5 && Math.abs(sum / 3) >= 0.5) cues.push({ kind: "line", phase, changeM: Number((sum / 3).toFixed(1)), atM: Math.round(distances[index]) });
+      if (i === index + 1 && highest - lowest <= 0.5 && (includeCloseLines || Math.abs(sum / 3) >= 0.5)) cues.push({ kind: "line", phase, changeM: Number((sum / 3).toFixed(1)), atM: Math.round(distances[index]) });
     }
   }
   return cues;

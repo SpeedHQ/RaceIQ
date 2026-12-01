@@ -1,9 +1,12 @@
 ### Features
 - Ask AI about a lap or a comparison without generating a report first.
+- Lap reports, chats and experiment agents show steering, throttle and brake together at corner landmarks when recorded.
+- AI Chat shows the reasoning level beside the model name for OpenAI and ChatGPT subscriptions.
 - Compare no longer shows individual lap reports. Open each lap to view its report.
 - Compare reports show measured input differences for each segment and leave time gains unassigned when segment timing is missing.
 - Compare uses only the two selected laps to suggest where to brake earlier or later or take a wider or tighter line.
 - Lap Chat and Driver Coach use the fastest measured pass through each corner as a reference and recommend keeping your marker or line when no change is supported.
+- Lap Chat identifies your largest measured loss and compares your speed, pedal inputs and driven line with the reference lap.
 - In lap chat, ask about any occurrence of a detector alert to inspect the recorded inputs at its start.
 - AI agents can inspect a specific stretch of a lap and compare the driven line with a reference racing line where available.
 - Single-lap AI analysis uses measured corner and sector summaries and cites detector findings without sending lap traces.

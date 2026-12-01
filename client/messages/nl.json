@@ -142,6 +142,7 @@
   "ai_model_default": "Geen",
   "ai_model_recommended": "Aanbevolen",
   "ai_thinking_label": "Redeneren",
+  "ai_chat_thought_for": "{duration} nagedacht",
   "ai_thinking_unsupported": "Dit model ondersteunt redeneren niet. Geen wordt gebruikt.",
   "ai_reasoning_enabled": "Redeneerniveau",
   "ai_chat_model_default_effort": "Modelstandaard",

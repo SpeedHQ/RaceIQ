@@ -400,7 +400,7 @@ export async function* iterateSessionTelemetry(sessionId: number, gameId: GameId
     try {
       packet = serverGame.tryParse(record.frame, state);
       if (packet) {
-        applyFrameTime(packet, record.frameTimeMs);
+        applyReplayTime(packet, record.frameTimeMs);
         normalizeReplayPacket(packet, serverGame);
       }
     } catch {
@@ -410,17 +410,19 @@ export async function* iterateSessionTelemetry(sessionId: number, gameId: GameId
     if (packet && !inContext) yield packet;
   }
 }
+function applyReplayTime(packet: TelemetryPacket, frameTimeMs?: number) {
+  applyFrameTime(packet, frameTimeMs);
+  // Legacy Kunos frames have no recorder clock; wall time measures decoding, not driving.
+  if (frameTimeMs === undefined && (packet.gameId === "acc" || packet.gameId === "ac-evo")) {
+    packet.TimestampMS = Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0 ? packet.CurrentLap * 1000 : 0;
+  }
+}
 function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown, frameTimeMs?: number): TelemetryPacket | null {
   try {
     countFullPacketMaterialized();
     const packet = serverGame.tryParse(frame, state);
     if (packet) {
-      applyFrameTime(packet, frameTimeMs);
-      // Legacy ACC captures have no recorder timestamps. Parsing them in a tight
-      // loop collapses Date.now() to milliseconds; use the simulator lap clock.
-      if (frameTimeMs === undefined && serverGame.id === "acc" && Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0) {
-        packet.TimestampMS = packet.CurrentLap * 1000;
-      }
+      applyReplayTime(packet, frameTimeMs);
       normalizeReplayPacket(packet, serverGame);
     }
     return packet;

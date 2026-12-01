@@ -193,6 +193,7 @@
   "ai_model_default": "Aucun",
   "ai_model_recommended": "Recommandé",
   "ai_thinking_label": "Raisonnement",
+  "ai_chat_thought_for": "Réflexion pendant {duration}",
   "ai_thinking_unsupported": "Ce modèle ne prend pas en charge le raisonnement. Aucun ne sera utilisé.",
   "ai_reasoning_enabled": "Niveau de raisonnement",
   "ai_chat_model_default_effort": "Valeur par défaut du modèle",

@@ -140,6 +140,7 @@
   "ai_model_default": "Ei mitään",
   "ai_model_recommended": "Suositeltu",
   "ai_thinking_label": "Päättely",
+  "ai_chat_thought_for": "Päättely kesti {duration}",
   "ai_thinking_unsupported": "Tämä malli ei tue päättelyä. Käytetään vaihtoehtoa Ei mitään.",
   "ai_reasoning_enabled": "Päättelyn taso",
   "ai_chat_model_default_effort": "Mallin oletus",
