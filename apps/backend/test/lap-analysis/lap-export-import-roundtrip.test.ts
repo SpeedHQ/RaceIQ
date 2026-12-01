@@ -16,7 +16,8 @@ import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
  */
 import { describe, test, expect, afterEach } from "bun:test";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { rmSync, readFileSync } from "node:fs";
+import { rmSync, readFileSync, truncateSync } from "node:fs";
+import { LAPS_ZIP_LIMITS } from "@raceiq/backend-core/archive/bounded-unzip";
 import { and, eq, inArray } from "drizzle-orm";
 import { unzipSync, zipSync } from "fflate";
 import { db } from "@raceiq/backend-core/db/index";
@@ -182,7 +183,10 @@ describe("lap export → import round-trip (real capture)", () => {
     expect(match).toBeDefined();
   }, 120000);
   test("IBT ZIP export and import retain original source bytes", async () => {
-    const recording = createRecording("archive-source.ibt", drivenRows());
+    const rows = drivenRows();
+    const recording = createRecording("archive-source.ibt", [...rows, ...rows.slice(3).map(row => ({
+      ...row, lap: row.lap! + 1, sessionTick: row.sessionTick + 3600, sessionTime: row.sessionTime + 60,
+    }))]);
     try {
       const sourceBytes = readFileSync(recording.path);
       const staged = await stageIbtUpload(new ReadableStream<Uint8Array>({
@@ -198,7 +202,10 @@ describe("lap export → import round-trip (real capture)", () => {
         .where(eq(sessions.id, imported.laps[0]!.sessionId)).get();
       if (session?.rawFile) tmpFiles.push(session.rawFile);
 
-      const exported = await buildLapsZip([imported.laps[0]!.lapId]);
+      const lapIds = imported.laps.map(lap => lap.lapId);
+      expect(lapIds.length).toBeGreaterThan(1);
+      await expect(buildLapsZip(lapIds.slice(1))).rejects.toThrow("Select all laps");
+      const exported = await buildLapsZip(lapIds);
       const members = unzipSync(exported.bytes);
       const ibtName = Object.keys(members).find((name) => name.toLowerCase().endsWith(".ibt"));
       expect(ibtName).toBeDefined();
@@ -216,7 +223,7 @@ describe("lap export → import round-trip (real capture)", () => {
         if (row?.rawFile) tmpFiles.push(row.rawFile);
       }
       const { rows: binRows } = await seedSession({ minimumLaps: 1 });
-      const mixed = await buildLapsZip([imported.laps[0]!.lapId, binRows[0]!.id]);
+      const mixed = await buildLapsZip([...lapIds, binRows[0]!.id]);
       const mixedMembers = unzipSync(mixed.bytes);
       mixedMembers["notes.txt"] = new TextEncoder().encode("not telemetry");
       const mixedBytes = zipSync(mixedMembers);
@@ -235,6 +242,8 @@ describe("lap export → import round-trip (real capture)", () => {
       await expect(importLapsZip(zipSync({
         ...mixedMembers, "orphan.opponents.bin.gz": new Uint8Array([1]),
       }))).rejects.toThrow("Archive contains an unassociated opponent companion");
+      truncateSync(session!.rawFile!, LAPS_ZIP_LIMITS.maxEntryBytes + 1);
+      await expect(buildLapsZip(lapIds)).rejects.toThrow("ZIP entry size limit");
     } finally {
       recording.cleanup();
     }

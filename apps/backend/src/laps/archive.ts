@@ -12,12 +12,12 @@
  *   iracing-<track>-session<id>.ibt             — one original iRacing IBT per session
  */
 import { zipSync } from "fflate";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/backend-core/db/index";
 import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
 import { laps as storedLaps } from "@raceiq/backend-core/db/schema";
-import { LAPS_ZIP_LIMITS, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
+import { LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
@@ -620,14 +620,20 @@ export async function buildLapsZip(
       if (rows.some((row) => row.gameId !== "iracing" || row.captureLayoutVersion != null)) {
         throw new Error("IBT source archives require original iRacing recordings without published BIN layouts");
       }
-      const first = allRows.find((row) => row.sessionId === sessionId) ?? firstSelected;
+      if (allRows.some((row) => row.sessionId === sessionId && !wanted.has(row.id))) {
+        throw new Error("Select all laps in the session to export the original IBT recording");
+      }
+      const first = firstSelected;
       if (!first.rawFile) throw new Error("Original IBT source is missing");
+      if ((await stat(first.rawFile)).size > LAPS_ZIP_LIMITS.maxEntryBytes) {
+        throw new Error("IBT recording exceeds the ZIP entry size limit");
+      }
       const sourceBytes = await readFile(first.rawFile);
       const trackName = resolveTrackName(first.trackId ?? "", "iracing");
       const carName = resolveCarName(first.carId ?? "", "iracing");
       const fileName = `iracing-${slugify(trackName) || `track${first.trackId ?? ""}`}-session${sessionId}.ibt`;
       files[fileName] = sourceBytes;
-      const sourceLaps = allRows.filter((row) => row.sessionId === sessionId).sort((a, b) => a.lapNumber - b.lapNumber);
+      const sourceLaps = rows.sort((a, b) => a.lapNumber - b.lapNumber);
       entries.push({
         file: fileName, gameId: "iracing", sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
@@ -935,6 +941,7 @@ export async function buildLapsZip(
   };
   files[MANIFEST_FILE_NAME] = encodeManifestFile(manifest);
   const bytes = zipSync(files, { level: 6 });
+  preflightZip(bytes, LAPS_ZIP_LIMITS);
   return { bytes, manifest };
 }
 

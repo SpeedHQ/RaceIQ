@@ -100,6 +100,20 @@ describe("automatic native iRacing capture", () => {
     await h.manager.stop();
   });
 
+  test("archives later recordings and reconsiders a previously empty file when it changes", async () => {
+    const { manager, source, archive, settle } = await harness();
+    await manager.connect(true);
+    await writeFile(join(source, "a.ibt"), "");
+    await writeFile(join(source, "b.ibt"), "first");
+    await settle();
+    expect(await Promise.all((await readdir(archive)).map(name => readFile(join(archive, name), "utf8")))).toEqual(["first"]);
+    await writeFile(join(source, "a.ibt"), "second");
+    await settle();
+    await settle();
+    expect(manager.status().savedFiles).toBe(2);
+    expect((await Promise.all((await readdir(archive)).map(name => readFile(join(archive, name), "utf8")))).sort()).toEqual(["first", "second"]);
+  });
+
   test("archives only changed in-window files after the paused writer closes, preserving exact bytes and originals", async () => {
     const h = await harness();
     await writeFile(join(h.source, "historical.ibt"), "old recording");
