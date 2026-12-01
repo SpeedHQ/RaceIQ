@@ -418,6 +418,7 @@
   "aipanel_fetch_failed": "获取分析失败",
   "aipanel_unknown_error": "未知错误",
   "aipanel_no_text_error": "模型未返回分析文本（可能陷入了工具调用循环）。请重试或减少工具使用。",
+  "aipanel_outdated_report": "基于较早的圈数据生成。请重新生成以获取最新报告。",
   "aipanel_stream_no_result": "分析流结束，但未返回结果",
   "aipanel_request_failed": "请求失败",
   "aipanel_add_api_key": "添加 API 密钥以开始分析圈速",

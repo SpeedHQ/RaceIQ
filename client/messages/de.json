@@ -419,6 +419,7 @@
   "aipanel_fetch_failed": "Analyse konnte nicht abgerufen werden",
   "aipanel_unknown_error": "Unbekannter Fehler",
   "aipanel_no_text_error": "Das Modell hat keinen Analysetext erzeugt (wahrscheinlich in einer Tool-Aufruf-Schleife hängen geblieben). Versuche es erneut oder reduziere die Tool-Nutzung.",
+  "aipanel_outdated_report": "Aus älteren Rundendaten erstellt. Neu erstellen, um einen aktuellen Bericht zu erhalten.",
   "aipanel_stream_no_result": "Analyse-Stream endete ohne Ergebnis",
   "aipanel_request_failed": "Anfrage fehlgeschlagen",
   "aipanel_add_api_key": "Füge einen API-Schlüssel hinzu, um Runden zu analysieren",

@@ -34,15 +34,16 @@ export const analysisRoutes = new Hono()
       const { regenerate, cacheOnly } = c.req.valid("query");
 
       // Cache-only requests and normal non-regenerate requests never start
-      // another model call. The generation service also validates JSON before
-      // serving a cached row, so stale malformed rows do not get stuck.
+      // another model call for a current report. Cache-only reads also serve
+      // outdated reports (flagged) so upgrades do not hide saved reports; a
+      // default request replaces an outdated report instead.
       if (!regenerate || cacheOnly) {
         const cached = await generateLapAnalysis(id, { cacheOnly: true });
         if (cached.error) {
           const status: 404 | 400 = cached.error === "Lap not found" ? 404 : 400;
           return c.json({ error: cached.error }, status);
         }
-        if (cacheOnly || cached.cached) return c.json(cached);
+        if (cacheOnly || (cached.cached && !cached.outdated)) return c.json(cached);
       }
 
       // Validate lap and provider configuration before reserving the detached

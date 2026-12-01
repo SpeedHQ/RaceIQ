@@ -130,10 +130,17 @@ describe("generateLapAnalysis", () => {
       return { analysis: validAnalysis, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "test-model" } };
     };
     const stale = await generateLapAnalysis(7, { cacheOnly: true }, deps);
-    expect(stale.analysis).toBeNull();
+    expect(stale).toMatchObject({ cached: true, outdated: true, usage: { inputTokens: 1, outputTokens: 2, durationMs: 3, model: "test-model" } });
+    expect(JSON.parse(stale.analysis!).verdict).toBe(JSON.parse(validAnalysis).verdict);
+    expect(deps.saves).toHaveLength(0);
     const result = await generateLapAnalysis(7, {}, deps);
+    expect(result.cached).toBe(false);
+    expect(result).not.toHaveProperty("outdated");
     expect(JSON.parse(result.analysis!).handling).toEqual([expect.objectContaining({ assessment: "critical", detail: "Suspension overloaded" })]);
     expect(deps.saves).toHaveLength(1);
+    const refreshed = await generateLapAnalysis(7, { cacheOnly: true }, deps);
+    expect(refreshed.cached).toBe(true);
+    expect(refreshed).not.toHaveProperty("outdated");
   });
   test("keeps grounded verdict sentences and drops only ungrounded items", async () => {
     const deps = makeDeps({ generated: JSON.stringify({
@@ -170,10 +177,29 @@ describe("generateLapAnalysis", () => {
     const result = await generateLapAnalysis(7, {}, deps);
 
     expect(result.cached).toBe(true);
+    expect(result).not.toHaveProperty("outdated");
     expect(deps.generateCalls).toBe(0);
     const output = JSON.parse(result.analysis!);
     expect(output.setup).toEqual([]);
     expect(output.setupProvenance).toMatchObject({ gameId: "fm-2023", lapId: 7, setupVersion: null });
+  });
+
+  test("serves a different evidence version only to cache-only reads, flagged outdated", async () => {
+    const deps = makeDeps({ cached: JSON.stringify({ ...JSON.parse(validAnalysis), evidenceVersion: "0:older" }) });
+    const cacheOnly = await generateLapAnalysis(7, { cacheOnly: true }, deps);
+    expect(cacheOnly).toMatchObject({ cached: true, outdated: true });
+    expect(JSON.parse(cacheOnly.analysis!).evidenceVersion).toBe("0:older");
+    expect(deps.generateCalls).toBe(0);
+    const preflight = await generateLapAnalysis(7, { regenerate: true, cacheOnly: true, preflight: true }, deps);
+    expect(preflight).toEqual(expect.objectContaining({ analysis: null, cached: false }));
+    expect(preflight).not.toHaveProperty("outdated");
+  });
+
+  test("never serves a malformed cached row, even cache-only", async () => {
+    const result = await generateLapAnalysis(7, { cacheOnly: true }, makeDeps({ cached: "{not json" }));
+    expect(result.analysis).toBeNull();
+    expect(result.cached).toBe(false);
+    expect(result).not.toHaveProperty("outdated");
   });
 
   test("later-lap corner highlights use lap-relative fractions", async () => {

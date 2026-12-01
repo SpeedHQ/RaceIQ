@@ -19,6 +19,7 @@ import { SetupList } from "./analysis-primitives";
 import { AnalysisModalShell, AnalysisResultCard, AnalysisSummaryRow } from "./analysis-summary";
 import type { AnalysisData, AnalysisHighlight, AnalysisUsage, Segment } from "./analysis-types";
 import { findSegment } from "./analysis-utils";
+import { OutdatedReportNotice } from "./outdated-report-notice";
 
 type StreamErrorEvent = ChatStreamError;
 
@@ -99,6 +100,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   const [modalTab, setModalTab] = useState("analysis");
   const [analysisCollapsed, setAnalysisCollapsed] = useState(false);
   const [analysisDeleting, setAnalysisDeleting] = useState(false);
+  const [reportOutdated, setReportOutdated] = useState(false);
 
   useImperativeHandle(
     ref,
@@ -112,6 +114,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       },
       clearAnalysis: () => {
         setAnalysis(null);
+        setReportOutdated(false);
         setUsage(null);
         setError(null);
         setHasTune(false);
@@ -127,6 +130,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       },
       clearAll: () => {
         setAnalysis(null);
+        setReportOutdated(false);
         setUsage(null);
         setError(null);
         setHasTune(false);
@@ -159,7 +163,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
 
         // Apply one analysis payload (analysis JSON + usage + cornerFracs) —
         // shared by cached-JSON and streamed-NDJSON code paths.
-        const apply = (data: { analysis: string | object | null; usage?: AnalysisUsage; cornerFracs?: { label: string; startFrac: number; endFrac: number }[]; hasTune?: boolean }) => {
+        const apply = (data: { analysis: string | object | null; outdated?: boolean; usage?: AnalysisUsage; cornerFracs?: { label: string; startFrac: number; endFrac: number }[]; hasTune?: boolean }) => {
           // Empty string = model produced no text (e.g. it burned through
           // maxSteps calling tools without finalising). Treat as error.
           if (typeof data.analysis === "string" && data.analysis.trim().length === 0) {
@@ -167,6 +171,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           }
           const parsed = (typeof data.analysis === "string" ? safeParseAnalysis(data.analysis) : data.analysis) as AnalysisData | null;
           setAnalysis(parsed);
+          setReportOutdated(data.outdated === true);
           if (data.usage) setUsage(data.usage);
           if (data.cornerFracs) {
             setCornerFracs(
@@ -239,6 +244,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
         } else {
           const data = (await res.json()) as {
             analysis: string | object | null;
+            outdated?: boolean;
             usage?: AnalysisUsage;
             cornerFracs?: { label: string; startFrac: number; endFrac: number }[];
             hasTune?: boolean;
@@ -267,6 +273,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       const data = (await res.json()) as {
         analysis: string | object | null;
         cached: boolean;
+        outdated?: boolean;
         usage?: AnalysisUsage;
         cornerFracs?: { label: string; startFrac: number; endFrac: number }[];
         hasTune?: boolean;
@@ -274,6 +281,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       if (!data.cached) return;
       const parsed = (typeof data.analysis === "string" ? safeParseAnalysis(data.analysis) : data.analysis) as AnalysisData | null;
       setAnalysis(parsed);
+      setReportOutdated(data.outdated === true);
       if (data.usage) setUsage(data.usage);
       if (data.cornerFracs) {
         setCornerFracs(
@@ -325,6 +333,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   // Reset lap-scoped display state before loading the next cached result.
   useEffect(() => {
     setAnalysis(null);
+    setReportOutdated(false);
     setUsage(null);
     setError(null);
     setHasTune(false);
@@ -364,6 +373,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       const res = await authenticatedFetch(`/api/laps/${lapId}/analyse`, { method: "DELETE" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setAnalysis(null);
+      setReportOutdated(false);
       setUsage(null);
       setError(null);
       setHasTune(false);
@@ -471,6 +481,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
               deleteLabel={m.label_clear()}
               actionsDisabled={analysisDeleting}
             >
+              {reportOutdated && <OutdatedReportNotice onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-1.5" />}
               <AnalysisSummaryRow
                 detail={`${analysis.corners?.length ?? 0} corners · ${analysis.coaching?.length ?? 0} tips · ${analysis.setup?.length ?? 0} setup`}
                 onView={() => {
@@ -501,19 +512,22 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
                   onHighlightsChange={onHighlightsChange}
                 />
               ) : (
-                <AnalysisDisplay
-                  analysis={analysis}
-                  cornerFracs={cornerFracs}
-                  segments={segments}
-                  usage={usage}
-                  loading={loading || analysisDeleting}
-                  containerRef={analysisRef}
-                  onJumpToFrac={onJumpToFrac}
-                  onHighlightsChange={onHighlightsChange}
-                  onExport={handleExport}
-                  onRegenerate={regenerateAnalysis}
-                  onClear={deleteAnalysis}
-                />
+                <>
+                  {reportOutdated && <OutdatedReportNotice onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-3" />}
+                  <AnalysisDisplay
+                    analysis={analysis}
+                    cornerFracs={cornerFracs}
+                    segments={segments}
+                    usage={usage}
+                    loading={loading || analysisDeleting}
+                    containerRef={analysisRef}
+                    onJumpToFrac={onJumpToFrac}
+                    onHighlightsChange={onHighlightsChange}
+                    onExport={handleExport}
+                    onRegenerate={regenerateAnalysis}
+                    onClear={deleteAnalysis}
+                  />
+                </>
               )}
             </AnalysisModalShell>
           )}

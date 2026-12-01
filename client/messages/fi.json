@@ -418,6 +418,7 @@
   "aipanel_fetch_failed": "Analyysin noutaminen epäonnistui",
   "aipanel_unknown_error": "Tuntematon virhe",
   "aipanel_no_text_error": "Malli ei palauttanut analyysitekstiä (se on todennäköisesti juuttunut työkalukutsusilmukkaan). Yritä uudelleen tai vähennä työkalujen käyttöä.",
+  "aipanel_outdated_report": "Luotu vanhemmista kierrostiedoista. Luo uudelleen saadaksesi ajantasaisen raportin.",
   "aipanel_stream_no_result": "Analyysivirta päättyi ilman tulosta",
   "aipanel_request_failed": "Pyyntö epäonnistui",
   "aipanel_add_api_key": "Lisää API-avain aloittaaksesi kierrosten analysoinnin",

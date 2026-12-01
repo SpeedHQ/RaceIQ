@@ -420,6 +420,7 @@
   "aipanel_fetch_failed": "Analyse ophalen mislukt",
   "aipanel_unknown_error": "Onbekende fout",
   "aipanel_no_text_error": "Model heeft geen analysetekst teruggegeven (waarschijnlijk vastgelopen in een tool-aanroeplus). Probeer het opnieuw of beperk het toolgebruik.",
+  "aipanel_outdated_report": "Gemaakt op basis van oudere rondegegevens. Genereer opnieuw voor een actueel rapport.",
   "aipanel_stream_no_result": "Analyseresultaatstream beëindigd zonder resultaat",
   "aipanel_request_failed": "Verzoek mislukt",
   "aipanel_add_api_key": "Voeg een API-sleutel toe om ronden te analyseren",

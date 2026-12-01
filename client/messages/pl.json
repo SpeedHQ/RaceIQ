@@ -418,6 +418,7 @@
   "aipanel_fetch_failed": "Nie udało się pobrać analizy",
   "aipanel_unknown_error": "Nieznany błąd",
   "aipanel_no_text_error": "Model nie zwrócił tekstu analizy (prawdopodobnie utknął w pętli wywołań narzędzi). Spróbuj ponownie lub ogranicz użycie narzędzi.",
+  "aipanel_outdated_report": "Wygenerowano na podstawie starszych danych okrążenia. Wygeneruj ponownie, aby uzyskać aktualny raport.",
   "aipanel_stream_no_result": "Strumień analizy zakończył się bez wyniku",
   "aipanel_request_failed": "Żądanie nie powiodło się",
   "aipanel_add_api_key": "Dodaj klucz API, aby rozpocząć analizę okrążeń",

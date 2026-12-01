@@ -422,6 +422,7 @@
   "aipanel_fetch_failed": "Failed to fetch analysis",
   "aipanel_unknown_error": "Unknown error",
   "aipanel_no_text_error": "Model returned no analysis text (likely got stuck in a tool-call loop). Try again or reduce tool usage.",
+  "aipanel_outdated_report": "Generated from older lap evidence. Regenerate for an up-to-date report.",
   "aipanel_stream_no_result": "Analyse stream ended without a result",
   "aipanel_request_failed": "Request failed",
   "aipanel_add_api_key": "Add an API key to start analysing laps",

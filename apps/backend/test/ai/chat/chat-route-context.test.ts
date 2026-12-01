@@ -15,6 +15,7 @@ import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { getLapInsightsToolFor } from "@raceiq/assistant/mastra/tools/lap-insights";
 import { lapOverviewContextKey, recalledLapOverview } from "@raceiq/assistant/mastra/tools/segment-gaps";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
+import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { tuneChatRoutes } from "../../../src/routes/tune-chat-routes";
 import * as settingsModule from "@raceiq/backend-core/runtime/config/settings";
 import * as providerKeys from "@raceiq/assistant/ai/openai-compatible-provider";
@@ -207,6 +208,7 @@ async function makeLapFixture(lapNumber: number, label: string) {
   });
   await saveAnalysis(lapRow!.id, JSON.stringify({
     verdict: `analysis-${label}`,
+    evidenceVersion: lapEvidenceVersion,
     pace: [],
     handling: [],
     corners: [],
@@ -321,6 +323,18 @@ describe("lap chat route context and targeted removal", () => {
     expect(JSON.stringify(turns[0].messages)).toContain("follow up");
     expect(JSON.stringify(turns[1].messages)).toContain("follow up");
 
+    const stored = await getAnalysis(firstLap.id);
+    await db.update(lapAnalyses)
+      .set({ analysis: JSON.stringify({ ...JSON.parse(stored!.analysis), evidenceVersion: "0:outdated" }) })
+      .where(eq(lapAnalyses.lapId, firstLap.id));
+    const outdatedResponse = await app.request(`/api/laps/${firstLap.id}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ id: "turn-outdated", role: "user", parts: [{ type: "text", text: "follow up" }] }] }),
+    });
+    expect(outdatedResponse.status).toBe(200);
+    expect(turns[2].context).toContain("Current lap: Lap #51 — 91.234s");
+    expect(turns[2].context).not.toContain("analysis-SETUP-41");
   });
 
   test.each([

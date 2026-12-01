@@ -420,6 +420,7 @@
   "aipanel_fetch_failed": "Falha ao buscar análise",
   "aipanel_unknown_error": "Erro desconhecido",
   "aipanel_no_text_error": "O modelo não retornou texto de análise (provavelmente ficou preso em um ciclo de chamadas de ferramentas). Tente novamente ou reduza o uso de ferramentas.",
+  "aipanel_outdated_report": "Gerado a partir de dados de volta mais antigos. Volte a gerar para obter um relatório atualizado.",
   "aipanel_stream_no_result": "O fluxo de análise terminou sem um resultado",
   "aipanel_request_failed": "Falha na solicitação",
   "aipanel_add_api_key": "Adicione uma chave de API para começar a analisar voltas",

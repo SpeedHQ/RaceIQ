@@ -15,6 +15,7 @@
 - Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
+- Saved AI lap reports stay visible after updates, with a notice and a Regenerate button when they were made from older lap data.
 
 ### Internal
 

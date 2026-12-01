@@ -18,6 +18,7 @@ import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
 import { getAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
+import { isCurrentLapReport } from "@raceiq/assistant/ai/lap-evidence";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
@@ -155,7 +156,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     let analysisJson = cached?.analysis;
     if (analysisJson) {
       const sanitized = sanitizeAnalystOutput(analysisJson, setupContext, { requireMatchingProvenance: true });
-      analysisJson = sanitized.success ? JSON.stringify(sanitized.data) : undefined;
+      analysisJson = sanitized.success && isCurrentLapReport(sanitized.data) ? JSON.stringify(sanitized.data) : undefined;
     }
     // Build chat prompt
     const systemPrompt = promptBuilder(lap, lap.telemetry, corners, settings.unit, settings.temperatureUnit, parsedTune, analysisJson, settings.language);

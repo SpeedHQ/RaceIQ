@@ -1,5 +1,9 @@
 import { saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+import { db } from "@raceiq/backend-core/db/index";
+import { lapAnalyses } from "@raceiq/backend-core/db/schema";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { decodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
@@ -164,6 +168,78 @@ describe("POST /api/laps/:id/analyse", () => {
       const count = requests.length;
       expect(await (await generate()).text()).toContain("Recorded 61 seconds");
       expect(requests).toHaveLength(count);
+    } finally {
+      upstream.stop(true);
+      saveSettings(original);
+      cacheDelete(id);
+      await deleteSession(session);
+    }
+  });
+  test("serves an outdated saved report to cache-only reads until a successful regeneration replaces it", async () => {
+    const session = await insertSession("10", "20", "fm-2023");
+    const id = await insertLap(session, 1, 61, true, null, 0, null, null, null, null, null);
+    const original = loadSettings();
+    let requests = 0;
+    let failUpstream = false;
+    let verdict = "Recorded 61 seconds originally [lap]";
+    const upstream = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      async fetch(request) {
+        await request.text();
+        requests++;
+        if (failUpstream) return Response.json({ error: { message: "fixture upstream rejected" } }, { status: 400 });
+        const report = { verdict, pace: [], handling: [], corners: [], technique: [], setup: [] };
+        return Response.json({ id: "fixture", object: "chat.completion", created: 1, model: "fixture", choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(report) }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+      },
+    });
+    const post = (query = "") => lapRoutes.request(`/api/laps/${id}/analyse${query}`, { method: "POST" });
+    const readCacheOnly = async () => (await post("?cacheOnly=true")).json() as Promise<{ analysis: string | null; cached: boolean; outdated?: boolean; usage?: { model: string } }>;
+    const rewriteStored = async (rewrite: (report: Record<string, unknown>) => Record<string, unknown>) => {
+      const row = await db.select({ analysis: lapAnalyses.analysis }).from(lapAnalyses).where(eq(lapAnalyses.lapId, id)).get();
+      await db.update(lapAnalyses).set({ analysis: JSON.stringify(rewrite(JSON.parse(row!.analysis))) }).where(eq(lapAnalyses.lapId, id));
+    };
+    try {
+      saveSettings({ ...original, aiProvider: "openai-compatible", aiModel: "fixture", localEndpoint: `${upstream.url}v1` });
+      cacheSet(id, [packet("fm-2023", { DistanceTraveled: 100, CurrentLap: 0, TimestampMS: 1000 })]);
+      expect(await (await post()).text()).toContain("Recorded 61 seconds originally");
+      const generated = requests;
+      expect(generated).toBeGreaterThan(0);
+
+      await rewriteStored(report => ({ ...report, evidenceVersion: "0:older" }));
+      const outdated = await readCacheOnly();
+      expect(outdated).toMatchObject({ cached: true, outdated: true, usage: { model: "fixture" } });
+      expect(JSON.parse(outdated.analysis!)).toMatchObject({ verdict: "Recorded 61 seconds originally", evidenceVersion: "0:older" });
+
+      await rewriteStored(({ evidenceVersion: _version, ...report }) => report);
+      expect(await readCacheOnly()).toMatchObject({ cached: true, outdated: true });
+      expect(requests).toBe(generated);
+
+      failUpstream = true;
+      const failed = await (await post("?regenerate=true")).text();
+      expect(failed).toContain("\"type\":\"error\"");
+      const retained = await readCacheOnly();
+      expect(retained).toMatchObject({ cached: true, outdated: true });
+      expect(JSON.parse(retained.analysis!).verdict).toBe("Recorded 61 seconds originally");
+
+      failUpstream = false;
+      verdict = "Recorded 61 seconds again [lap]";
+      const beforeReplace = requests;
+      const replaced = await (await post()).text();
+      expect(replaced).toContain("Recorded 61 seconds again");
+      expect(replaced).not.toContain("outdated");
+      expect(requests).toBe(beforeReplace + generated);
+      const current = await readCacheOnly();
+      expect(current.cached).toBe(true);
+      expect(current).not.toHaveProperty("outdated");
+      expect(JSON.parse(current.analysis!).verdict).toBe("Recorded 61 seconds again");
+
+      const afterReplace = requests;
+      expect(await (await post()).json()).not.toHaveProperty("outdated");
+      expect(requests).toBe(afterReplace);
+
+      await db.update(lapAnalyses).set({ analysis: "{not json" }).where(eq(lapAnalyses.lapId, id));
+      expect(await readCacheOnly()).toMatchObject({ analysis: null, cached: false });
+      expect(requests).toBe(afterReplace);
     } finally {
       upstream.stop(true);
       saveSettings(original);

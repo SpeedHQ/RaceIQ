@@ -8,6 +8,10 @@ import type { SetupValidationContext } from "@raceiq/backend-core/ai/schemas";
 
 export const lapEvidenceVersion = `5:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
 
+export function isCurrentLapReport(report: Pick<AnalystOutput, "evidenceVersion">): boolean {
+  return report.evidenceVersion === lapEvidenceVersion;
+}
+
 export interface LapEvidence {
   facts: Record<string, unknown>;
   critical: string[];

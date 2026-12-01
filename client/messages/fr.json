@@ -157,6 +157,7 @@
   "aipanel_fetch_failed": "Échec de la récupération de l’analyse",
   "aipanel_unknown_error": "Erreur inconnue",
   "aipanel_no_text_error": "Le modèle n’a renvoyé aucun texte d’analyse (il s’est probablement bloqué dans une boucle d’appels d’outils). Réessayez ou réduisez l’utilisation des outils.",
+  "aipanel_outdated_report": "Généré à partir d’anciennes données de tour. Régénérez pour obtenir un rapport à jour.",
   "aipanel_stream_no_result": "Le flux d’analyse s’est terminé sans résultat",
   "aipanel_request_failed": "Échec de la requête",
   "settings_units_system_label": "Système",

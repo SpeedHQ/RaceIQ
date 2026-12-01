@@ -420,6 +420,7 @@
   "aipanel_fetch_failed": "Recupero dell'analisi non riuscito",
   "aipanel_unknown_error": "Errore sconosciuto",
   "aipanel_no_text_error": "Il modello non ha restituito testo di analisi (probabilmente è rimasto bloccato in un ciclo di chiamate agli strumenti). Riprova o riduci l'uso degli strumenti.",
+  "aipanel_outdated_report": "Generato da dati del giro meno recenti. Rigenera per un report aggiornato.",
   "aipanel_stream_no_result": "Flusso di analisi terminato senza risultati",
   "aipanel_request_failed": "Richiesta non riuscita",
   "aipanel_add_api_key": "Aggiungi una chiave API per iniziare ad analizzare i giri",

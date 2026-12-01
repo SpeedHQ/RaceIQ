@@ -420,6 +420,7 @@
   "aipanel_fetch_failed": "分析結果の取得に失敗しました",
   "aipanel_unknown_error": "不明なエラー",
   "aipanel_no_text_error": "モデルから分析テキストが返されませんでした（ツール呼び出しループで停止した可能性があります）。もう一度試すか、ツールの使用を減らしてください。",
+  "aipanel_outdated_report": "古いラップデータから生成されています。最新のレポートにするには再生成してください。",
   "aipanel_stream_no_result": "分析ストリームが結果なしで終了しました",
   "aipanel_request_failed": "リクエストに失敗しました",
   "aipanel_add_api_key": "ラップを分析するにはAPIキーを追加してください",

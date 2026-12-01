@@ -11,7 +11,7 @@ import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
 import { getOrComputeLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import type { PromptSectors } from "./analyst-prompt";
-import { attachMeasuredFindings, buildLapEvidence, hasGroundedReferences, lapEvidencePrompt, lapEvidenceVersion, stripCitations } from "./lap-evidence";
+import { attachMeasuredFindings, buildLapEvidence, hasGroundedReferences, isCurrentLapReport, lapEvidencePrompt, lapEvidenceVersion, stripCitations } from "./lap-evidence";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -39,6 +39,7 @@ export interface CornerFraction {
 export interface LapAnalysisResult {
   analysis: string | null;
   cached: boolean;
+  outdated?: boolean;
   usage?: AnalysisUsage;
   cornerFracs: CornerFraction[];
   hasTune: boolean;
@@ -140,10 +141,12 @@ return async function generateLapAnalysis(
   if (!options.regenerate) {
     const cached = await readAnalysis(lapId);
     const cachedAnalysis = sanitizeAnalystOutput(cached?.analysis, setupContext, { requireMatchingProvenance: true });
-    if (cached && cachedAnalysis.success && cachedAnalysis.data.evidenceVersion === lapEvidenceVersion) {
+    const current = cachedAnalysis.success && isCurrentLapReport(cachedAnalysis.data);
+    if (cached && cachedAnalysis.success && (current || options.cacheOnly)) {
       return {
         analysis: JSON.stringify(cachedAnalysis.data),
         cached: true,
+        ...(current ? {} : { outdated: true }),
         usage: {
           inputTokens: cached.inputTokens,
           outputTokens: cached.outputTokens,
