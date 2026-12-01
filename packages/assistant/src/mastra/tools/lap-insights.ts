@@ -39,7 +39,7 @@ export function getLapInsightsToolFor(loadInsights: Loader = getOrComputeLapInsi
         if (findings == null) {
           return { available: false, reason: "lap not found or telemetry unavailable", lapId, warning, findings: [] };
         }
-        return { available: true, lapId, warning, findings: findings.map(finding => ({ ...finding, occurrencePackets: finding.occurrencePackets ?? finding.frameIndices })) };
+        return { available: true, lapId, warning, findings };
       } catch (error) {
         return {
           available: false,

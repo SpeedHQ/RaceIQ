@@ -77,7 +77,7 @@ export interface LapInsight {
   label: string;
   detail: string;
   frameIndices: number[];
-  occurrencePackets?: number[];
+  occurrencePackets: number[];
   /** Native intervention is observed; inferred modulation is not confirmation. */
   evidenceSource?: "native" | "inferred";
   /**

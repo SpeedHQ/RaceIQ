@@ -26,6 +26,7 @@ export function createAdvancedDrivingScan(
   const kerbWithRumble = new EventRun(2 / 60, 20 / 60);
   const kerbWithoutRumble = new EventRun(2 / 60, 20 / 60);
   const downshifts: number[] = [];
+  const downshiftOnsets: number[] = [];
   const pendingDownshifts: { start: number; elapsed: number; shiftTime: number }[] = [];
   const reversalTimes: number[] = [];
   let reversalHead = 0;
@@ -288,6 +289,7 @@ export function createAdvancedDrivingScan(
           pendingDownshifts.splice(pending, 1);
         } else if (maxRpm > 0 && packet.CurrentEngineRpm >= maxRpm * 0.97) {
           downshifts.push(index);
+          downshiftOnsets.push(state.start);
           lastShiftElapsed = state.shiftTime;
           pendingDownshifts.splice(pending, 1);
         } else {
@@ -334,7 +336,7 @@ export function createAdvancedDrivingScan(
         severity: downshifts.length >= 4 ? "warning" : "info",
         label: "Aggressive Downshifts",
         detail: `${downshifts.length} downshift${downshifts.length > 1 ? "s" : ""} spiked RPM near the limiter — shift down later to avoid engine-braking lockups`,
-        frameIndices: downshifts,
+        frameIndices: downshifts, occurrencePackets: downshiftOnsets,
       } : null);
       appendInsights(results, INSIGHT_ORDER.lateBrakingOvershoot, lateEvents.length ? {
         id: "driving-late-braking-overshoot", category: "driving",

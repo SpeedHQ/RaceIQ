@@ -413,8 +413,8 @@ export async function* iterateSessionTelemetry(sessionId: number, gameId: GameId
 function applyReplayTime(packet: TelemetryPacket, frameTimeMs?: number) {
   applyFrameTime(packet, frameTimeMs);
   // Legacy Kunos frames have no recorder clock; wall time measures decoding, not driving.
-  if (frameTimeMs === undefined && (packet.gameId === "acc" || packet.gameId === "ac-evo")) {
-    packet.TimestampMS = Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0 ? packet.CurrentLap * 1000 : 0;
+  if (frameTimeMs === undefined && (packet.gameId === "acc" || packet.gameId === "ac-evo") && Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0) {
+    packet.TimestampMS = packet.CurrentLap * 1000;
   }
 }
 function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown, frameTimeMs?: number): TelemetryPacket | null {

@@ -478,7 +478,7 @@ export function parseAccBuffers(
     Clutch: 0,
     HandBrake: 0,
     Gear: gear,
-    nativeInputs: { steering: steerAngle, steeringUnit: "ratio", throttle: gas, brake },
+    nativeInputs: { steering: steerAngle, steeringUnit: "ratio", steeringPositive: "left", throttle: gas, brake },
     Steer: steer,
     NormDrivingLine: 0,
     NormAIBrakeDiff: 0,

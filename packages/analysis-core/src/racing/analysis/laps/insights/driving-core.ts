@@ -4,6 +4,8 @@ import type { AllWheelStates } from "../physics/vehicle";
 import { appendInsights, INSIGHT_ORDER, insightAt, type LapInsight, type OrderedInsight, eventDurations, midFrame, EventRun, type TimeLossCtx } from "./types";
 import { runSelectedInsightScan, type InsightAccumulator } from "./scan";
 
+const MIN_LOW_PEDAL_WINDOW_SECONDS = 0.5;
+
 function mergeThrottleEvents(
   events: [number, number][],
   telemetry: readonly TelemetryPacket[],
@@ -78,13 +80,12 @@ export function createCoreDrivingScan(
   return {
     observe(index, seconds, previousSeconds, wheelState) {
       const packet = telemetry[index];
-      const clockStep = index ? packet.CurrentLap - telemetry[index - 1].CurrentLap : 0;
-      if (!(previousSeconds > 0 && clockStep >= 0 && clockStep <= 0.100001)) lowStart = -1;
+      if (!(previousSeconds > 0)) lowStart = -1;
       if (packet.Accel >= 0 && packet.Accel <= 5 && packet.Brake >= 0 && packet.Brake <= 5 &&
           packet.Speed > 0 && Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0) {
         if (lowStart < 0) lowStart = index;
-        const elapsed = packet.CurrentLap - telemetry[lowStart].CurrentLap;
-        if (elapsed >= 0.2 && elapsed > longestSeconds) {
+        const elapsed = (packet.TimestampMS - telemetry[lowStart].TimestampMS) / 1000;
+        if (elapsed >= MIN_LOW_PEDAL_WINDOW_SECONDS && elapsed > longestSeconds) {
           longestStart = lowStart;
           longestEnd = index;
           longestSeconds = elapsed;

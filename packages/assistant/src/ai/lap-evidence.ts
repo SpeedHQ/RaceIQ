@@ -31,8 +31,8 @@ export function buildLapEvidence(lap: { id: number; lapTime: number; isValid: bo
   const critical: string[] = [];
   const measured: LapEvidence["measured"] = {};
   for (const insight of metrics?.insights ?? []) {
-    const { id, frameIndices, severity, label, detail, evidenceSource, timeLossS } = insight;
-    const count = (insight.occurrencePackets ?? frameIndices).length;
+    const { id, severity, label, detail, evidenceSource, timeLossS } = insight;
+    const count = insight.occurrencePackets.length;
     const key = `alert-${id}`;
     if (/^tire-(?:core-)?overheat-(?:FL|FR|RL|RR)$/.test(id) || id === "driving-abs-activation" || id === "driving-traction-control-activation" || id === "driving-low-pedal-window") {
       facts[key] = { severity, detail, count };

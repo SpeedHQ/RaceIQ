@@ -118,7 +118,7 @@ describe("generateLapAnalysis", () => {
     deps.getLapById = async () => ({ ...lap, gameId, telemetry: [{ DistanceTraveled: 900, rawSampleMarker: 987654321 }] }) as never;
     deps.getOrComputeLapMetrics = async () => ({
       lapId: 7, algoVersion: 4, insightVersion: 11, computedAt: "", segmentStats: [],
-      insights: [{ id: "susp-overload", category: "suspension", severity: "critical", label: "Suspension overload", detail: "Suspension overloaded", frameIndices: [0] }],
+      insights: [{ id: "susp-overload", category: "suspension", severity: "critical", label: "Suspension overload", detail: "Suspension overloaded", frameIndices: [0], occurrencePackets: [0] }],
     });
     deps.runAiStructured = async (_ai, { prompt }) => {
       expect(prompt).not.toContain("rawSampleMarker");
@@ -141,8 +141,8 @@ describe("generateLapAnalysis", () => {
     deps.getOrComputeLapMetrics = async () => ({
       lapId: 7, algoVersion: 4, insightVersion: 12, computedAt: "", segmentStats: [], unavailableDetectors: ["tire-lockup"],
       insights: [
-        { id: "tire-overheat-RL", category: "tires", severity: "warning", label: "Tire Overheat", detail: "RL exceeded 110°C (peak 115°C)", frameIndices: [0] },
-        { id: "driving-abs-activation", category: "driving", severity: "info", label: "Possible ABS Activation", detail: "1 possible ABS intervention inferred from wheel-speed pulsing under braking", evidenceSource: "inferred", frameIndices: [0] },
+        { id: "tire-overheat-RL", category: "tires", severity: "warning", label: "Tire Overheat", detail: "RL exceeded 110°C (peak 115°C)", frameIndices: [0], occurrencePackets: [0] },
+        { id: "driving-abs-activation", category: "driving", severity: "info", label: "Possible ABS Activation", detail: "1 possible ABS intervention inferred from wheel-speed pulsing under braking", evidenceSource: "inferred", frameIndices: [0], occurrencePackets: [0] },
       ],
     });
     const result = await generateLapAnalysis(7, {}, deps);

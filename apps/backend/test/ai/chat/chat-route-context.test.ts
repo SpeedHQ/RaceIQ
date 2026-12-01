@@ -97,6 +97,7 @@ test("lap insights tool returns populated, empty, unavailable, and invalid resul
       label: "Brake release",
       detail: "Brake release appears abrupt.",
       frameIndices: [12, 15],
+      occurrencePackets: [12],
       evidenceSource: "inferred",
       timeLossS: 0.2,
     }];

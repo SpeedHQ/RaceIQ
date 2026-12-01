@@ -54,21 +54,30 @@ function rowInsights(row: MetricsRow): LapInsight[] | null {
   }
 }
 
-function rowToMetrics(row: MetricsRow): LapMetrics | null {
-  if (row.algoVersion !== LAP_METRICS_ALGO_VERSION) return null;
+function rowScan(row: MetricsRow): ReturnType<typeof scanRecordedLap> | null {
   const insights = rowInsights(row);
   if (!insights) return null;
   try {
-    const segmentStats = JSON.parse(row.segmentStats) as unknown;
-    if (!Array.isArray(segmentStats)) return null;
     const unavailableDetectors: unknown = row.unavailableDetectors && JSON.parse(row.unavailableDetectors);
     if (!Array.isArray(unavailableDetectors) || !unavailableDetectors.every(id => typeof id === "string")) return null;
+    return { insights, unavailableDetectors };
+  } catch {
+    return null;
+  }
+}
+
+function rowToMetrics(row: MetricsRow): LapMetrics | null {
+  if (row.algoVersion !== LAP_METRICS_ALGO_VERSION) return null;
+  const scan = rowScan(row);
+  if (!scan) return null;
+  try {
+    const segmentStats = JSON.parse(row.segmentStats) as unknown;
+    if (!Array.isArray(segmentStats)) return null;
     return {
       lapId: row.lapId,
       algoVersion: row.algoVersion,
       insightVersion: row.insightVersion,
-      insights,
-      unavailableDetectors,
+      ...scan,
       segmentStats: segmentStats as SegmentStat[],
       computedAt: row.computedAt,
     };
@@ -140,10 +149,10 @@ function withLapWork<T>(lapId: number, work: () => Promise<T>): Promise<T> {
   return result;
 }
 
-async function computeMissingMetrics(lapId: number): Promise<LapMetrics | null> {
+async function computeMissingMetrics(lapId: number, existing?: MetricsRow): Promise<LapMetrics | null> {
   const lap = await getLapById(lapId);
   if (!lap || lap.telemetry.length === 0 || !lap.gameId) return null;
-  const metrics = computeForLap(lap);
+  const metrics = computeForLap(lap, (existing && rowScan(existing)) ?? undefined);
   await persist(metrics);
   return metrics;
 }
@@ -152,7 +161,7 @@ export function getOrComputeLapMetrics(lapId: number): Promise<LapMetrics | null
   return withLapWork(lapId, async () => {
     const existing = await readDb.select().from(lapMetrics).where(eq(lapMetrics.lapId, lapId)).get();
     const hit = existing ? rowToMetrics(existing) : null;
-    return hit ?? computeMissingMetrics(lapId);
+    return hit ?? computeMissingMetrics(lapId, existing);
   });
 }
 
@@ -207,7 +216,7 @@ export async function getOrComputeLapMetricsBatch(lapIds: number[]): Promise<Map
       const current = await readDb.select().from(lapMetrics).where(eq(lapMetrics.lapId, lap.id)).get();
       const hit = current ? rowToMetrics(current) : null;
       if (hit) return hit;
-      const computed = computeForLap(lap);
+      const computed = computeForLap(lap, (current && rowScan(current)) ?? undefined);
       await persist(computed);
       return computed;
     });

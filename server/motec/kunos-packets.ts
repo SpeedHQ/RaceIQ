@@ -195,7 +195,7 @@ export function convertPreparedKunosMotecPackets(
       CurrentRaceTime: profile.currentRaceTime === "session" ? sessionTimeSeconds : lapTimeSeconds,
       LapNumber: lap + 1,
       RacePosition: 1,
-      nativeInputs: { steering: index < inputFrames.steer ? prepared.steerDegrees[index] : NaN, steeringUnit: "deg", throttle: index < inputFrames.throttle ? prepared.throttle[index] : NaN, brake: index < inputFrames.brake ? prepared.brake[index] : NaN },
+      nativeInputs: { steering: index < inputFrames.steer ? prepared.steerDegrees[index] : NaN, steeringUnit: "deg", steeringPositive: "left", throttle: index < inputFrames.throttle ? prepared.rawThrottle[index] : NaN, brake: index < inputFrames.brake ? prepared.rawBrake[index] : NaN },
       Accel: Math.round(finite(prepared.throttle[index] ?? 0) * 255),
       Brake: Math.round(finite(prepared.brake[index] ?? 0) * 255),
       Clutch: Math.round(finite(prepared.clutch[index] ?? 0) * 255),

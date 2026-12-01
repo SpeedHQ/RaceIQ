@@ -917,7 +917,7 @@ export class F1StateAccumulator {
       RacePosition: this.finalClassification?.position ?? ld.position,
 
       // F1: throttle/brake are 0.0-1.0 float, normalize to 0-255
-      nativeInputs: { steering: ct.steer, steeringUnit: "ratio", throttle: ct.throttle, brake: ct.brake },
+      nativeInputs: { steering: ct.steer, steeringUnit: "ratio", steeringPositive: "right", throttle: ct.throttle, brake: ct.brake },
       Accel: Math.round(ct.throttle * 255),
       Brake: Math.round(ct.brake * 255),
       Clutch: Math.round(ct.clutch * 2.55), // 0-100 to 0-255

@@ -612,6 +612,7 @@ export function normalizeLMUSourceFrame(
     nativeInputs: {
       steering: extensionAvailable("steering") ? telemetry.readDoubleLE(LMU_TELEMETRY.steering) : NaN,
       steeringUnit: "ratio",
+      steeringPositive: "right",
       throttle: extensionAvailable("throttle") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN,
       brake: extensionAvailable("brake") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN,
     },

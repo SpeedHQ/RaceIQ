@@ -50,7 +50,7 @@ export interface PreparedKunosMotecCapture {
   inputFrames: { steer: number; throttle: number; brake: number };
   frameCount: number; dt: number; windows: Array<[number, number]>; lapIndexOf: Int32Array;
   sessionDistanceM: Float64Array; lapDistanceM: Float64Array; lapLengthM: number;
-  path: DeadReckonedPath; speedKmh: Float64Array; throttle: Float64Array; brake: Float64Array;
+  path: DeadReckonedPath; speedKmh: Float64Array; throttle: Float64Array; brake: Float64Array; rawThrottle: Float64Array; rawBrake: Float64Array;
   clutch: Float64Array; steerDegrees: Float64Array; rpm: Float64Array; gear: Float64Array;
   lateralG: Float64Array; longitudinalG: Float64Array; yawRate: Float64Array; fuel: Float64Array;
   tc: Float64Array; abs: Float64Array; brakeTemperature: Float64Array[];
@@ -212,8 +212,9 @@ export function prepareKunosMotecCapture(log: LdLog, beacons: number[], profile:
   const throttleCh = take(MOTEC_CHANNELS.throttle), brakeCh = take(MOTEC_CHANNELS.brake), steerCh = take(MOTEC_CHANNELS.steer);
   const availableFrames = (ch?: LdChannel) => ch && ch.effectiveFreq > 0 && ch.samples.length ? Math.ceil((ch.samples.length - 0.5) / (dt * ch.effectiveFreq)) : 0;
   const inputFrames = { steer: availableFrames(steerCh), throttle: availableFrames(throttleCh), brake: availableFrames(brakeCh) };
-  const throttle = normalizePedal(resample(throttleCh, frameCount, dt), throttleCh?.unit);
-  const brake = normalizePedal(resample(brakeCh, frameCount, dt), brakeCh?.unit);
+  const rawThrottle = resample(throttleCh, frameCount, dt), rawBrake = resample(brakeCh, frameCount, dt);
+  const throttle = normalizePedal(rawThrottle, throttleCh?.unit);
+  const brake = normalizePedal(rawBrake, brakeCh?.unit);
   const clutch = normalizePedal(resample(pick(log, MOTEC_CHANNELS.clutch), frameCount, dt));
   const steerDegrees = resample(steerCh, frameCount, dt);
   const rpm = resample(take(MOTEC_CHANNELS.rpm), frameCount, dt);
@@ -256,7 +257,7 @@ export function prepareKunosMotecCapture(log: LdLog, beacons: number[], profile:
     ? reconstructYawHeading(yawCh, frameCount, dt, windows, closedLapMask) : undefined;
   const path = deadReckonPath(speedKmh, yawRate, lateralG, lapIndexOf, dt, yawCh?.unit ?? "", reconstructedHeading, closedLapMask);
   if (profile.trackId !== undefined) alignPathToTrack(path, lapIndexOf, profile.gameId, profile.trackId, windows.length > 1);
-  return { inputFrames, frameCount, dt, windows, lapIndexOf, sessionDistanceM, lapDistanceM, lapLengthM, path, speedKmh, throttle, brake, clutch, steerDegrees, rpm, gear, lateralG, longitudinalG, yawRate, fuel, tc, abs, brakeTemperature, tyrePressure, tyreTemperature, suspensionTravel, suspensionTravelUnits: findChannel(log, "SUS_TRAVEL_LF")?.unit ?? "", wheelSpeed, missingChannels };
+  return { inputFrames, frameCount, dt, windows, lapIndexOf, sessionDistanceM, lapDistanceM, lapLengthM, path, speedKmh, throttle, brake, rawThrottle, rawBrake, clutch, steerDegrees, rpm, gear, lateralG, longitudinalG, yawRate, fuel, tc, abs, brakeTemperature, tyrePressure, tyreTemperature, suspensionTravel, suspensionTravelUnits: findChannel(log, "SUS_TRAVEL_LF")?.unit ?? "", wheelSpeed, missingChannels };
 }
 
 export function reconstructYawHeading(channel: LdChannel, frames: number, dt: number, windows: ReadonlyArray<readonly [number, number]>, closedLapMask: Uint8Array): Float64Array {

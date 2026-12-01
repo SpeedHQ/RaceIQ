@@ -170,7 +170,7 @@ export function createBufferedScan(
       } : null;
       const peakPower: LapInsight | null = peakVal !== 0 ? {
         id: "mech-peak-power", category: "mechanical", severity: "info", label: "Peak Power",
-        detail: `${(peakVal / 745.7).toFixed(0)} hp @ ${peakRpm.toFixed(0)} RPM (gear ${peakGear})`, frameIndices: [peakIdx],
+        detail: `${(peakVal / 745.7).toFixed(0)} hp @ ${peakRpm.toFixed(0)} RPM (gear ${peakGear})`, frameIndices: [peakIdx], occurrencePackets: [],
       } : null;
       const result: OrderedInsight[] = [];
       appendInsights(result, INSIGHT_ORDER.overload, overload);

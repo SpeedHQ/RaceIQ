@@ -243,6 +243,7 @@ export const comparisonRoutes = new Hono()
     if (!lapA) return c.json({ error: `Lap ${id1} not found` }, 404);
     if (!lapB) return c.json({ error: `Lap ${id2} not found` }, 404);
     if (lapA.telemetry.length === 0 || lapB.telemetry.length === 0) return c.json({ error: "One or both laps have no telemetry data" }, 400);
+    if (lapA.gameId !== lapB.gameId || lapA.trackId !== lapB.trackId) return c.json({ error: "Laps must share a game and track" }, 400);
 
     const trackIdentity = lapA.trackId;
     const corners = await resolveLapCorners(trackIdentity, lapA.gameId, lapA.telemetry);

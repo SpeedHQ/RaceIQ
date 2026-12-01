@@ -82,7 +82,8 @@ export async function deleteAnalysis(lapId: number): Promise<void> {
 
 /**
  * Look up a cached compare-analysis for a lap pair.
- * The pair key is canonical (min, max) so the order of arguments doesn't matter.
+ * The pair key is canonical (min, max); "inputs" analyses are direction-specific,
+ * so their kind records whether the arguments arrived in (min, max) order.
  */
 
 function compareCacheKind(kind: string, idA: number, idB: number) {

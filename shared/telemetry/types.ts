@@ -9,7 +9,7 @@ export interface RaceIQExtendedData {
 }
 
 export interface TelemetryPacket {
-  nativeInputs?: { steering: number; steeringUnit: "ratio" | "rad" | "deg"; throttle: number; brake: number };
+  nativeInputs?: { steering: number; steeringUnit: "ratio" | "rad" | "deg"; steeringPositive: "left" | "right"; throttle: number; brake: number };
   gameId: GameId;
   carId: string;
   trackId: string;
