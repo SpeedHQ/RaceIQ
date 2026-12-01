@@ -5,6 +5,7 @@ import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { createChatGptSubscriptionModel } from "@raceiq/assistant/ai/chatgpt-subscription-model";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";
 import { InputsCompareSchema } from "@raceiq/assistant/ai/inputs-compare-prompt";
+import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import { compareEvidence, compareEvidenceSession, compareEvidenceKey, compareTask } from "@raceiq/assistant/ai/compare-evidence";
 import { claimedFasterLap } from "@raceiq/assistant/mastra/evals/scorers/compare-directionality";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -47,7 +48,7 @@ for (const [a, b] of [[first, second], [second, first]] as const) {
       context.set(RESOLVED_AI_MODEL_CONTEXT_KEY, createChatGptSubscriptionModel(model, async () => ({ accessToken: await binding.token(), signal: binding.signal }), undefined, { onUsage: usage => models.push(usage?.model ?? null) }));
       const session = compareEvidenceSession(evidence);
       context.set(compareEvidenceKey, session.tools);
-      const stream = await agent.stream(`${compareTask}\nRequested language: English. Preserve the two English source statements verbatim.`, { requestContext: context, structuredOutput: { schema: session.focusSchema }, abortSignal: AbortSignal.timeout(240000), maxSteps: 8, modelSettings: { maxRetries: 0 } });
+      const stream = await agent.stream(`${compareTask}\nRequested language: English. Preserve the two English source statements verbatim.`, { ...buildCompareEngineerRunOptions({ provider: "chatgpt-subscription", model, schema: session.focusSchema }), requestContext: context, abortSignal: AbortSignal.timeout(240000) } as never);
       for await (const part of stream.fullStream) {
         if (part.type === "tool-call") calls.push({ name: part.payload.toolName, args: part.payload.args });
         if (part.type === "error") throw part.payload.error;

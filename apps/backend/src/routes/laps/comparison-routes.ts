@@ -18,7 +18,8 @@ import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
 import { compareChatAgent, compareEngineerAgent } from "../../ai/agents";
-import { buildGoogleReasoningProviderOptions, buildGoogleThinkingProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
+import { buildGoogleReasoningProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
+import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import { beginAnalysisRun, finishAnalysisRun, getAnalysisRun } from "@raceiq/assistant/ai/analysis-run-registry";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
@@ -110,41 +111,20 @@ export const comparisonRoutes = new Hono()
       const session = compareEvidenceSession(evidence);
       requestContext.set(compareEvidenceKey, { ...session.tools, get_lap_window: lapEvidenceTools.get_lap_window });
       const options = {
-        requestContext,
-        structuredOutput: {
+        ...buildCompareEngineerRunOptions({
+          provider: settings.aiProvider,
+          model: settings.aiModel,
+          reasoningLevel: settings.aiReasoningLevel,
+          thinkingBudget: settings.aiThinkingBudget,
           schema: session.focusSchema,
-          // LM Studio only accepts `response_format: json_schema` (it rejects
-          // json_object), and for reasoning models such as qwen3.5 it emits the
-          // schema-constrained JSON into `reasoning_content` while leaving
-          // `content` empty — so no object is ever parsed and this route throws.
-          // Prompt injection keeps the answer on the plain-text channel, which
-          // those models fill normally. Hosted providers parse native structured
-          // output fine, so only the local path opts in.
-          ...(settings.aiProvider === "openai-compatible" || settings.aiProvider === "anthropic" ? { jsonPromptInjection: true } : {}),
-        },
-        // Every other AI route already caps output and disables reasoning on
-        // local models (analyse, lap chat, compare chat). This one did not, so
-        // a thinking model such as qwen3.5 could reason unboundedly and push the
-        // request past Bun.serve's 255s idleTimeout — surfacing to the client as
-        // a bare "socket hang up" from the Vite proxy.
-        modelSettings: {
-          // Leave enough output budget for the full structured comparison.
-          maxOutputTokens: settings.aiProvider === "deepseek" ? 16384 : 8192,
-          temperature: 0,
-        },
-        providerOptions: {
-          openai: { reasoningEffort: openAiReasoningEffort(settings.aiProvider, settings.aiReasoningLevel) },
-          google: buildGoogleThinkingProviderOptions(
-            settings.aiModel || "gemini-flash-latest",
-            settings.aiThinkingBudget,
-          ) as never,
-        },
-      };
+        }),
+        requestContext,
+      } as never;
       const corners = await resolveLapCorners(trackIdentity, lapA.gameId, lapA.telemetry, { segments: trackSegments });
       const cornersB = await resolveLapCorners(lapB.trackId, lapB.gameId, lapB.telemetry);
       const task = `${compareTask}\nRequested language: ${settings.language}.\nLap A (${id1}):${cornerInputSummary(lapA.telemetry, corners)}\nLap B (${id2}):${cornerInputSummary(lapB.telemetry, cornersB)}`;
       const result = subscription
-        ? await consumeMastraGeneration(compareEngineerAgent.stream(task, { ...options, modelSettings: { maxRetries: 0 } }), true)
+        ? await consumeMastraGeneration(compareEngineerAgent.stream(task, options), true)
         : await compareEngineerAgent.generate(task, options);
       const durationMs = Math.round(performance.now() - start);
 

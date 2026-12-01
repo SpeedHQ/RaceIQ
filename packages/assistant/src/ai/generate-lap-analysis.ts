@@ -1,7 +1,7 @@
 import { cornerInputSummary } from "./driver-inputs";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindReportLap } from "../mastra/tools/lap-evidence";
-import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { buildLapAnalysisRunOptions } from "./analysis-agent-options";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { setupContextForLap, type LinkedLapTuneSetup } from "@raceiq/assistant/ai/lap-setup-context";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
@@ -16,8 +16,6 @@ import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
-import { AnalystModelOutputSchema } from "@raceiq/backend-core/ai/output-schema";
-import { buildGoogleThinkingProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
 import { formatClientAiErrorMessage, toClientAiError } from "@raceiq/assistant/ai/provider-error";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
@@ -250,29 +248,13 @@ return async function generateLapAnalysis(
       request: { lapId, ...input },
     };
     logLlmEvent("llm-request", diagnostic);
-    const generationOptions: Record<string, unknown> = {
-      maxSteps: 2,
-      activeTools: ["read_report_windows", "get_lap_window"],
-      prepareStep: ({ stepNumber }: { stepNumber: number }) => stepNumber === 0 ? {} : { activeTools: [], toolChoice: "none" },
-      modelSettings: { maxOutputTokens: 8192, temperature: 0 },
-      structuredOutput: {
-        schema: AnalystModelOutputSchema,
-        // LM Studio cannot combine tool and output grammars. Preserve tool
-        // analysis, then constrain a separate, tool-free structuring pass.
-        ...(ai.provider === "openai-compatible"
-          ? { model: getResolvedAiInternals(ai)?.model, jsonPromptInjection: false }
-          : { jsonPromptInjection: "auto" }),
-      },
-      providerOptions: {
-        openai: ai.provider === "anthropic" ? {} : {
-          reasoningEffort: ai.provider === "openai-compatible" ? "none" : openAiReasoningEffort(ai.provider, settings.aiReasoningLevel),
-        },
-        google: buildGoogleThinkingProviderOptions(
-          model,
-          settings.aiThinkingBudget,
-        ),
-      },
-    };
+    const generationOptions = buildLapAnalysisRunOptions({
+      provider: ai.provider,
+      model,
+      reasoningLevel: settings.aiReasoningLevel,
+      thinkingBudget: settings.aiThinkingBudget,
+      structuringModel: getResolvedAiInternals(ai)?.model,
+    });
     const generate =
       deps.generate ??
       (ai.provider === "chatgpt-subscription" ? streamSubscription : generateDefault);

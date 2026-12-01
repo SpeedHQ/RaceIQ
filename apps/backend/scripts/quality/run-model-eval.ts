@@ -9,7 +9,11 @@ import { sessions, laps } from "@raceiq/backend-core/db/schema";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";
 import { getMastraModelId } from "@raceiq/assistant/mastra/model";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
-import { evalAgentExecutionOptions } from "@raceiq/assistant/mastra/evals/eval-agents";
+import { bindReportLap } from "@raceiq/assistant/mastra/tools/lap-evidence";
+import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import { getOrComputeLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
+import { buildCompareEngineerRunOptions, buildLapAnalysisRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
+import { InputsCompareSchema } from "@raceiq/assistant/ai/inputs-compare-prompt";
 import { MODEL_EVAL_FIXTURES, loadParsedModelEvalFixture, buildModelEvalDatasetDefinitions, syncModelEvalDataset, type ModelEvalGroundTruth } from "./model-eval-datasets";
 import { modelEvalModelIds } from "./model-eval-config";
 import { RequestContext } from "@mastra/core/request-context";
@@ -76,6 +80,10 @@ for (const lap of fixtureLaps) {
   if (typeof lap.id !== "number" || lap.id <= 0) throw new Error(`Model eval fixture ${fixture.id} missing persisted lap ID`);
   await db.insert(laps).values({ id: lap.id, sessionId: 1, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, rawByteOffset: lap.rawByteOffset, rawFrameCount: lap.rawFrameCount, profileId: lap.profileId, tuneId: lap.tuneId, invalidReason: lap.invalidReason, sectorTimes: lap.sectors }).onConflictDoNothing().run();
 }
+const reportLapId = parsed.analystLap.id as number;
+const reportLap = await getLapById(reportLapId);
+if (!reportLap) throw new Error(`Model eval fixture ${fixture.id} lap ${reportLapId} not readable`);
+const reportInsights = (await getOrComputeLapMetrics(reportLapId))?.insights ?? [];
 const definitions = await buildModelEvalDatasetDefinitions(parsed, REPEAT_COUNT);
 const synced = await Promise.all(definitions.map(definition => syncModelEvalDataset(mastra, definition)));
 const sourceVersionResult = Bun.spawnSync(["git", "rev-parse", "HEAD"], { stdout: "pipe", stderr: "pipe" });
@@ -99,12 +107,22 @@ for (const modelId of modelIds) {
   const originalModel = patchableAgent.model;
   const originalDefaultOptions = patchableAgent.getDefaultOptions;
   // Mastra copies the experiment's plain requestContext record into a fresh RequestContext per item and
-  // resolves the model with that instance, so lap scope can only be bound here.
+  // resolves the model with that instance, so lap scope and the report lap can only be bound here.
   patchableAgent.model = ({ requestContext: itemContext }: { requestContext: RequestContext }) => {
-    if (!scopedContexts.has(itemContext)) { scopedContexts.add(itemContext); bindLapScope(itemContext, lapIds, parsed.config.gameId); }
+    if (!scopedContexts.has(itemContext)) {
+      scopedContexts.add(itemContext);
+      bindLapScope(itemContext, lapIds, parsed.config.gameId);
+      if (definition.targetId === "lap-analyst") bindReportLap(itemContext, reportLap, reportInsights);
+    }
     return model;
   };
-  patchableAgent.getDefaultOptions = () => evalAgentExecutionOptions(definition.targetId, modelConfig);
+  // Mastra experiments call the agent without per-item generate options, so production run options ride in as
+  // agent defaults. Items are prebuilt full-report prompts, so compare uses InputsCompareSchema instead of the
+  // per-request focus schema.
+  const runOptions = definition.targetId === "lap-analyst"
+    ? buildLapAnalysisRunOptions({ provider: modelConfig.provider, model: modelId, structuringModel: model })
+    : buildCompareEngineerRunOptions({ provider: modelConfig.provider, model: modelId, schema: InputsCompareSchema });
+  patchableAgent.getDefaultOptions = () => runOptions;
   try {
     const instructions = await agent.getInstructions({ requestContext: requestContext as never });
     const promptFingerprint = createHash("sha256").update(canonical({ instructions, items: definition.items.map(({ externalId, input }) => ({ externalId, input })) })).digest("hex");
