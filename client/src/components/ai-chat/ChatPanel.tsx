@@ -14,6 +14,7 @@ import { uiStore } from "@/stores/ui";
 import { type ChatGeneration, fetchChatGenerations, fetchChatRunStatus } from "./chat-history";
 import { ChatPanelThread } from "./chat-runtime";
 import { resolvedResumableThreadId } from "./resumable-chat";
+import { ChatModelSwitcher } from "./ChatModelSwitcher";
 
 
 export interface ChatPanelProps {
@@ -163,6 +164,7 @@ export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, re
       imageNotice={visionCapability === "unsupported" ? m.ai_chat_image_unsupported() : visionCapability === "unknown" ? m.ai_chat_image_unverified() : undefined}
       onRemoveFailedTurn={removeFailedTurn}
       onClearChat={() => void clearChat()}
+      headerStart={readOnly ? undefined : <ChatModelSwitcher />}
     />
   );
 }

@@ -1972,7 +1972,6 @@
   "ai_chat_cached_short": "im Cache",
   "ai_chat_previous_generation": "Vorherige Chat-Generierung",
   "ai_chat_next_generation": "Nächste Chat-Generierung",
-  "ai_chat_stop_server_turn": "Agentenlauf auf dem Server stoppen (nicht nur diese Ansicht)",
   "ai_chat_compact_title": "Diesen Chat zu einer Zusammenfassung verdichten und in einem neuen Chat fortfahren (dieser Chat bleibt als schreibgeschützter Verlauf erhalten)",
   "ai_chat_compacting": "Wird zusammengefasst…",
   "ai_chat_compact_new_chat": "Zusammenfassen & neuen Chat starten",

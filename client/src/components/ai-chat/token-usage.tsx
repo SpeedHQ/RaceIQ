@@ -11,7 +11,7 @@ import { getLocale } from "@/paraglide/runtime";
 import { Button } from "@/components/ui/button";
 import { labels as reasoningLevelLabels } from "@/components/settings/OpenAiReasoningLevel";
 import { useSettings } from "@/hooks/settings";
-import { authenticatedFetch, client } from "@/lib/rpc";
+import { client } from "@/lib/rpc";
 import type { ChatGeneration } from "./chat-history";
 import { formatTokens, meterLevel } from "./token-usage-format";
 
@@ -22,13 +22,11 @@ const RATE_PER_MTOK: Record<string, { in: number; out: number }> = {
 };
 
 export function TokenUsageFooter({
-  compactThreadId,
   generations,
   viewingGen,
   activeGen,
   onViewGen,
 }: {
-  compactThreadId?: string;
   generations: ChatGeneration[];
   viewingGen: number;
   activeGen: number;
@@ -93,13 +91,11 @@ export function TokenUsageFooter({
   const pct = limit != null && limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
   const rate = RATE_PER_MTOK[provider] ?? { in: 0, out: 0 };
   const cost = ((usage?.inputTokens ?? 0) * rate.in + (usage?.outputTokens ?? 0) * rate.out) / 1_000_000;
-  const activeThreadId = generations.find((g) => g.active)?.threadId ?? compactThreadId;
 
   const maxGen = generations.length ? generations[generations.length - 1].generation : activeGen;
   const hasUsage = (usage?.totalTokens ?? 0) > 0;
   return (
     <div className="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-app-border/40 px-2 py-1 text-app-micro text-app-text-muted tabular-nums">
-      {model && <span className="min-w-0 break-all">{m.ai_model_label()}: {model}</span>}
       {effort && <span>{m.ai_reasoning_enabled()}: {effort}</span>}
       <span className="flex items-center gap-1" title={level === "ok" ? undefined : m.ai_chat_context_filling()}>
         <span>
@@ -148,18 +144,6 @@ export function TokenUsageFooter({
             ›
           </Button>
         </span>
-      )}
-      {activeThreadId && isRunning && (
-        <Button
-          type="button"
-          onClick={() => {
-            void authenticatedFetch(`/api/chats/${encodeURIComponent(activeThreadId)}/run/cancel`, { method: "POST" });
-          }}
-          className="px-1.5 py-0.5 rounded border border-app-border/50 hover:bg-app-surface-hover/20"
-          title={m.ai_chat_stop_server_turn()}
-        >
-          {m.common_cancel()}
-        </Button>
       )}
     </div>
   );

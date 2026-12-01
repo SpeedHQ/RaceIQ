@@ -1966,7 +1966,6 @@
   "ai_chat_cached_short": "キャッシュ済み",
   "ai_chat_previous_generation": "前のチャット生成",
   "ai_chat_next_generation": "次のチャット生成",
-  "ai_chat_stop_server_turn": "サーバー上のエージェント処理を停止（この表示だけではありません）",
   "ai_chat_compact_title": "このチャットを要約して新しいチャットで続けます（このチャットは読み取り専用の履歴として保持されます）",
   "ai_chat_compacting": "要約中…",
   "ai_chat_compact_new_chat": "要約して新規チャット",

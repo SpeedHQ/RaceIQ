@@ -1964,7 +1964,6 @@
   "ai_chat_cached_short": "캐시된",
   "ai_chat_previous_generation": "이전 채팅 세대",
   "ai_chat_next_generation": "차세대 채팅 세대",
-  "ai_chat_stop_server_turn": "에이전트의 서버 켜기를 중지합니다(이 보기뿐만 아니라).",
   "ai_chat_compact_title": "이 채팅을 요약으로 압축하고 새로운 채팅에서 계속합니다(이 채팅을 읽기 전용 기록으로 유지).",
   "ai_chat_compacting": "압축 중…",
   "ai_chat_compact_new_chat": "컴팩트하고 새로운 채팅",

@@ -1966,7 +1966,6 @@
   "ai_chat_cached_short": "en cache",
   "ai_chat_previous_generation": "Génération précédente de la conversation",
   "ai_chat_next_generation": "Génération suivante de la conversation",
-  "ai_chat_stop_server_turn": "Arrêter le tour de l’agent sur le serveur (pas seulement cette vue)",
   "ai_chat_compact_title": "Résumer cette conversation et continuer dans une nouvelle (cette conversation restera consultable en lecture seule)",
   "ai_chat_compacting": "Synthèse en cours…",
   "ai_chat_compact_new_chat": "Résumer et démarrer une nouvelle conversation",

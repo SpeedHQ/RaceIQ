@@ -1967,7 +1967,6 @@
   "ai_chat_cached_short": "cached",
   "ai_chat_previous_generation": "Previous chat generation",
   "ai_chat_next_generation": "Next chat generation",
-  "ai_chat_stop_server_turn": "Stop the agent turn on the server (not just this view)",
   "ai_chat_compact_title": "Compact this chat into a summary and continue in a fresh chat (keeps this chat as read-only history)",
   "ai_chat_compacting": "Compacting…",
   "ai_chat_compact_new_chat": "Compact & New chat",

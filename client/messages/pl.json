@@ -1964,7 +1964,6 @@
   "ai_chat_cached_short": "z pamięci",
   "ai_chat_previous_generation": "Poprzednia wersja czatu",
   "ai_chat_next_generation": "Następna wersja czatu",
-  "ai_chat_stop_server_turn": "Zatrzymaj turę agenta na serwerze (nie tylko w tym widoku)",
   "ai_chat_compact_title": "Skróć ten czat do podsumowania i kontynuuj w nowym czacie (ten czat pozostanie w historii tylko do odczytu)",
   "ai_chat_compacting": "Skracanie…",
   "ai_chat_compact_new_chat": "Skróć i rozpocznij nowy czat",

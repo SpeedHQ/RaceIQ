@@ -1964,7 +1964,6 @@
 "ai_chat_cached_short": "välimuistissa",
 "ai_chat_previous_generation": "Edellinen keskustelusukupolvi",
 "ai_chat_next_generation": "Seuraava keskustelusukupolvi",
-"ai_chat_stop_server_turn": "Pysäytä agentin vuoro palvelimella (ei vain tässä näkymässä)",
 "ai_chat_compact_title": "Tiivistä keskustelu yhteenvedoksi ja jatka uudessa keskustelussa (tämä keskustelu säilyy vain luku -historiana)",
 "ai_chat_compacting": "Tiivistetään…",
 "ai_chat_compact_new_chat": "Tiivistä ja aloita uusi keskustelu",

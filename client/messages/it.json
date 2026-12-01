@@ -1966,7 +1966,6 @@
   "ai_chat_cached_short": "in cache",
   "ai_chat_previous_generation": "Generazione precedente della chat",
   "ai_chat_next_generation": "Generazione successiva della chat",
-  "ai_chat_stop_server_turn": "Interrompi il turno dell'agente sul server (non solo questa vista)",
   "ai_chat_compact_title": "Compatta questa chat in un riepilogo e continua in una nuova chat (questa chat resterà nella cronologia in sola lettura)",
   "ai_chat_compacting": "Compattazione…",
   "ai_chat_compact_new_chat": "Compatta e avvia una nuova chat",

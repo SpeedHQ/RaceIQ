@@ -1963,7 +1963,6 @@
   "ai_chat_cached_short": "кэш",
   "ai_chat_previous_generation": "Предыдущее поколение чата",
   "ai_chat_next_generation": "Следующее поколение чата",
-  "ai_chat_stop_server_turn": "Остановить ход агента на сервере (не только в этом окне)",
   "ai_chat_compact_title": "Сжать этот чат в краткое изложение и продолжить в новом (этот чат останется в истории только для чтения)",
   "ai_chat_compacting": "Сжатие…",
   "ai_chat_compact_new_chat": "Сжать и начать новый чат",

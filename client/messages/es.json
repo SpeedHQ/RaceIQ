@@ -1965,7 +1965,6 @@
   "ai_chat_cached_short": "en caché",
   "ai_chat_previous_generation": "Generación anterior del chat",
   "ai_chat_next_generation": "Generación siguiente del chat",
-  "ai_chat_stop_server_turn": "Detener el turno del agente en el servidor (no solo esta vista)",
   "ai_chat_compact_title": "Resume este chat y continúa en uno nuevo (este chat se conservará como historial de solo lectura)",
   "ai_chat_compacting": "Resumiendo…",
   "ai_chat_compact_new_chat": "Resumir y crear chat",

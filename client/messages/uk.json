@@ -1966,7 +1966,6 @@
   "ai_chat_cached_short": "кеш",
   "ai_chat_previous_generation": "Попередня версія чату",
   "ai_chat_next_generation": "Наступна версія чату",
-  "ai_chat_stop_server_turn": "Зупинити роботу агента на сервері (не лише це подання)",
   "ai_chat_compact_title": "Стиснути цей чат у підсумок і продовжити в новому (цей чат залишиться в історії лише для читання)",
   "ai_chat_compacting": "Стискання…",
   "ai_chat_compact_new_chat": "Стиснути й створити чат",

@@ -1966,7 +1966,6 @@
   "ai_chat_cached_short": "कैश की गई",
   "ai_chat_previous_generation": "पिछली चैट पीढ़ी",
   "ai_chat_next_generation": "अगली चैट पीढ़ी",
-  "ai_chat_stop_server_turn": "एजेंट को सर्वर चालू करने से रोकें (सिर्फ यह दृश्य नहीं)",
   "ai_chat_compact_title": "इस चैट को सारांश में संक्षिप्त करें और एक ताज़ा चैट जारी रखें (इस चैट को केवल-पढ़ने के इतिहास के रूप में रखता है)",
   "ai_chat_compacting": "संघनन...",
   "ai_chat_compact_new_chat": "संक्षिप्त और नई चैट",

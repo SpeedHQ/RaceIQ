@@ -1964,7 +1964,6 @@
   "ai_chat_cached_short": "已缓存",
   "ai_chat_previous_generation": "上一次聊天生成",
   "ai_chat_next_generation": "下一次聊天生成",
-  "ai_chat_stop_server_turn": "在服务器上停止智能体回合（不仅仅是此视图）",
   "ai_chat_compact_title": "将此聊天压缩为摘要，并在新聊天中继续（此聊天将保留为只读历史记录）",
   "ai_chat_compacting": "正在压缩…",
   "ai_chat_compact_new_chat": "压缩并新建聊天",

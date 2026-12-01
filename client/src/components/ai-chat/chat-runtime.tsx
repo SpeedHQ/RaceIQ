@@ -80,6 +80,7 @@ export function ChatPanelThread({
   imageDisabled,
   imageNotice,
   onRemoveFailedTurn,
+  headerStart,
 }: {
   api: string;
   initialMessages: UIMessage[];
@@ -104,6 +105,7 @@ export function ChatPanelThread({
   imageNotice?: string;
   onRemoveFailedTurn: (messageId: string) => Promise<void>;
   onClearChat: () => void;
+  headerStart?: React.ReactNode;
 }) {
   const [requestError, setRequestError] = useState<unknown>(null);
   const fetchChat = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -207,7 +209,10 @@ export function ChatPanelThread({
         </div>
       )}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-app-border/40 px-2 py-1">
-        <span className="font-medium text-app-text">{fullscreen ? m.ai_chat_title() : ""}</span>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {fullscreen && <span className="shrink-0 font-medium text-app-text">{m.ai_chat_title()}</span>}
+          {headerStart}
+        </div>
         <div className="flex items-center gap-1">
           <Button
             type="button"
@@ -245,7 +250,6 @@ export function ChatPanelThread({
         }} />
       </div>
       <TokenUsageFooter
-        compactThreadId={compactThreadId}
         generations={generations}
         viewingGen={viewingGen}
         activeGen={activeGen}

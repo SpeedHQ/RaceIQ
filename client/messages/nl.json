@@ -1966,7 +1966,6 @@
   "ai_chat_cached_short": "gecachet",
   "ai_chat_previous_generation": "Vorige chatgeneratie",
   "ai_chat_next_generation": "Volgende chatgeneratie",
-  "ai_chat_stop_server_turn": "Stop de agentbeurt op de server (niet alleen deze weergave)",
   "ai_chat_compact_title": "Vat deze chat samen en ga verder in een nieuwe chat (deze chat blijft bewaard als alleen-lezen geschiedenis)",
   "ai_chat_compacting": "Samenvatten…",
   "ai_chat_compact_new_chat": "Samenvatten en nieuwe chat",
