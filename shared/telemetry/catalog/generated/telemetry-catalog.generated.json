@@ -11,7 +11,7 @@
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
       "packages/game-ac-evo/src/parser.ts": "04d4f125fe2677d59b66a91f889a3b6a396cd9d653be9197bad0b39407298e42",
-      "packages/game-acc/src/parser.ts": "95e3b10114996fe17386b381f80ad2ce6a836d8279c01bfb86f29459068a35e2",
+      "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
       "packages/game-ams2/src/normalizer.ts": "1f00c7d9ccf0ed8c7dfc3e86b03b08dbd83323983e95f3b0a1b4d509d9710432",
       "packages/game-f1-2025/src/f1-state.ts": "3faff77fad9bb684e58d2f23fc11a4213d85f0f275436e4c8d8afac8e8653e4d",
       "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
@@ -22,7 +22,7 @@
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "614b8edd2e7b7394c1174c7e0e2fab50cc67b191aa78ba653696f24e849dbd1d"
+    "contentHash": "ad4e40914cb2d991d9db5e1ff042f33d4fe85800f7272fe79ed7480dc5234138"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -7274,7 +7274,7 @@
             "ACC.Physics.brake"
           ],
           "freshness": "continuous",
-          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"left\", throttle: gas, throttleUnit: \"fraction\", brake, brakeUnit: \"fraction\" }",
+          "normalization": "{ steering: steerAngle, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: gas, throttleUnit: \"fraction\", brake, brakeUnit: \"fraction\" }",
           "description": "acc maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -7292,7 +7292,7 @@
               "ACC.Physics.brake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "c2920fa74b9d200753e1ed730628bb61effd4313ac458e4f45cefeabc8cbc47b"
+            "codeHash": "36e1088f27ae9d59325c73ef8f29d0b7ff1ace42e939a92331482fce91a6a742"
           }
         },
         "ac-evo": {

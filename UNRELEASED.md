@@ -10,6 +10,8 @@
 
 ### Fixes
 - AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
+- ACC steering traces and steering wheel readouts show right turns as positive, matching other games.
+- Wheelspin detection in corners no longer flags the outside wheels by mistake. Lap insights are recalculated.
 - Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.

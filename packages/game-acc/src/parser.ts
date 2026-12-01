@@ -313,8 +313,7 @@ export function parseAccBuffers(
   const gear = accGear <= 1 ? 0 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
-  // ACC reports left-positive steering; RaceIQ inputs are right-positive.
-  const steer = Math.round(-steerAngle * 127) || 0;
+  const steer = Math.round(steerAngle * 127);
   const speed = speedKmh / 3.6;
 
   const INV = 0x7fffffff;
@@ -478,7 +477,7 @@ export function parseAccBuffers(
     Clutch: 0,
     HandBrake: 0,
     Gear: gear,
-    nativeInputs: { steering: steerAngle, steeringUnit: "ratio", steeringPositive: "left", throttle: gas, throttleUnit: "fraction", brake, brakeUnit: "fraction" },
+    nativeInputs: { steering: steerAngle, steeringUnit: "ratio", steeringPositive: "right", throttle: gas, throttleUnit: "fraction", brake, brakeUnit: "fraction" },
     Steer: steer,
     NormDrivingLine: 0,
     NormAIBrakeDiff: 0,
