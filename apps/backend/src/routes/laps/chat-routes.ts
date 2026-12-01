@@ -9,7 +9,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
-import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
@@ -22,7 +21,7 @@ import { isCurrentLapReport } from "@raceiq/assistant/ai/lap-evidence";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
-import { buildGoogleReasoningProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
+import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
 import { lapChatAgent } from "../../ai/agents";
 import {
@@ -204,10 +203,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
         {
           requestContext,
           memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-          providerOptions: {
-            openai: { reasoningEffort: openAiReasoningEffort(chatProvider, settings.chatReasoningLevel) },
-            google: buildGoogleReasoningProviderOptions(chatModelLabel, settings.chatThinkingBudget) as never,
-          },
+          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
         },
       );
 

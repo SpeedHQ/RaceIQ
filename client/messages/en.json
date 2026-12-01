@@ -134,6 +134,7 @@
   "ai_provider_label": "Provider",
   "ai_provider_none": "None",
   "ai_endpoint_label": "API Endpoint",
+  "ai_endpoint_presets_label": "Presets",
   "ai_endpoint_desc": "OpenAI-compatible endpoint URL (e.g. LM Studio, Ollama)",
   "ai_key_stored_placeholder": "••••••••  (key stored)",
   "ai_clear_key_title": "Clear stored key",

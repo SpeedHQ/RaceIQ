@@ -132,6 +132,7 @@
   "ai_provider_label": "Proveedor",
   "ai_provider_none": "Ninguno",
   "ai_endpoint_label": "Endpoint de API",
+  "ai_endpoint_presets_label": "Ajustes predefinidos",
   "ai_endpoint_desc": "URL de endpoint compatible con OpenAI (p. ej., LM Studio u Ollama)",
   "ai_key_stored_placeholder": "••••••••  (clave guardada)",
   "ai_clear_key_title": "Borrar clave guardada",

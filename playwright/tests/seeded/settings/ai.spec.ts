@@ -105,6 +105,52 @@ test("AI settings classify empty models and recover from controlled API error", 
   }
 });
 
+test("Endpoint presets highlight the active server, list only its models, and survive picking a model", async ({ page, request }) => {
+  const initial = await request.get("/api/settings");
+  expect(initial.ok()).toBe(true);
+  const { aiProvider, aiModel, localEndpoint } = await initial.json();
+  const lmStudioEndpoint = "http://192.168.1.50:1234/v1";
+  const unslothEndpoint = "http://192.168.1.50:8888/v1";
+  const lmStudioModels = ["qwen/qwen3.5-9b"];
+  const unslothModels = ["unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_XL", "unsloth/Qwen3.5-9B-GGUF:UD-Q2_K_XL"];
+  const savedSettings = async () => (await request.get("/api/settings")).json();
+  await page.route("**/api/ai-models**", async (route) => {
+    const ids = (await savedSettings()).localEndpoint === unslothEndpoint ? unslothModels : lmStudioModels;
+    await route.fulfill({ json: { "openai-compatible": ids.map((id) => ({ id, name: id })), _errors: {} } });
+  });
+  const lmStudio = page.getByRole("button", { name: "LM Studio" });
+  const unsloth = page.getByRole("button", { name: "Unsloth Studio" });
+  const modelPicker = page.locator("#ai-analysis-model");
+  try {
+    expect((await request.put("/api/settings", { data: {
+      aiProvider: "openai-compatible", aiModel: lmStudioModels[0], localEndpoint: lmStudioEndpoint,
+    } })).ok()).toBe(true);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "AI Analysis" }).click();
+    await page.getByRole("button", { name: "Edit" }).last().click();
+    await expect(lmStudio).toHaveAttribute("aria-pressed", "true");
+    await expect(unsloth).toHaveAttribute("aria-pressed", "false");
+
+    await unsloth.click();
+    await expect(page.getByLabel("API Endpoint")).toHaveValue(unslothEndpoint);
+    await expect(unsloth).toHaveAttribute("aria-pressed", "true");
+    await expect(lmStudio).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => (await savedSettings()).localEndpoint).toBe(unslothEndpoint);
+
+    await modelPicker.click();
+    const options = page.getByRole("listbox").getByRole("option");
+    await expect(options.filter({ hasText: unslothModels[1] })).toHaveCount(1);
+    await expect(options.filter({ hasText: lmStudioModels[0] })).toHaveCount(0);
+    await options.filter({ hasText: unslothModels[1] }).click();
+    await expect.poll(async () => (await savedSettings()).aiModel).toBe(unslothModels[1]);
+    expect((await savedSettings()).localEndpoint).toBe(unslothEndpoint);
+  } finally {
+    await page.close();
+    await request.put("/api/settings", { data: { aiProvider, aiModel, localEndpoint } });
+  }
+});
+
 test("OpenAI analysis and chat reasoning levels persist independently", async ({ page, request }) => {
   const initial = await request.get("/api/settings");
   expect(initial.ok()).toBe(true);

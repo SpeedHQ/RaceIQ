@@ -130,6 +130,7 @@
   "ai_provider_label": "服务提供商",
   "ai_provider_none": "无",
   "ai_endpoint_label": "API 端点",
+  "ai_endpoint_presets_label": "é¢è®¾",
   "ai_endpoint_desc": "兼容 OpenAI 的端点 URL（例如 LM Studio、Ollama）",
   "ai_key_stored_placeholder": "••••••••  （密钥已保存）",
   "ai_clear_key_title": "清除已保存的密钥",

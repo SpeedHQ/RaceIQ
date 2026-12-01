@@ -7,6 +7,7 @@
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
+- In Settings → AI, connect to Unsloth Studio with one click and pick its downloaded models at a specific quantization.
 
 ### Fixes
 - F1 25 uses the game’s track boundaries without fitting them to live laps; only Forza Motorsport accepts calibration from a recorded lap.
@@ -17,6 +18,7 @@
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
 - Saved AI lap reports stay visible after updates, with a notice and a Regenerate button when they were made from older lap data.
+- AI chats on local OpenAI-compatible models such as Qwen no longer get stuck thinking without an answer or tool calls.
 
 ### Internal
 

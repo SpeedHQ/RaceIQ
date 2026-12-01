@@ -8,7 +8,6 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
-import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
@@ -32,7 +31,7 @@ import {
   ensureSystemPrompt,
   deleteChatLineage,
 } from "@raceiq/assistant/ai/chat-agent";
-import { buildGoogleReasoningProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
+import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { startDetachedAgentTurn } from "@raceiq/assistant/ai/agent-stream";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY, sanitizeChatHistoryMessages } from "@raceiq/assistant/ai/chat-message-context";
 import { createUIMessageStreamResponse } from "ai";
@@ -333,10 +332,7 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
         ...chatMemoryOptions(threadId),
         requestContext: reqCtx,
         abortSignal: run.abortController.signal,
-        providerOptions: {
-          openai: { reasoningEffort: openAiReasoningEffort(chatProvider, settings.chatReasoningLevel) },
-          google: buildGoogleReasoningProviderOptions(chatModelLabel, settings.chatThinkingBudget) as never,
-        },
+        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
       });
 
         startDetachedAgentTurn(run, {

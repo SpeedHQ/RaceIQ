@@ -8,7 +8,6 @@ import { Hono } from "hono";
 
 import type { GameId } from "@raceiq/shared/games/ids";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
-import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteCompareAnalysis, getCompareAnalysis, saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { extractJson } from "@raceiq/assistant/ai/extract-json";
@@ -18,7 +17,7 @@ import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
 import { compareChatAgent, compareEngineerAgent } from "../../ai/agents";
-import { buildGoogleReasoningProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
+import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-agent-options";
 import { beginAnalysisRun, finishAnalysisRun, getAnalysisRun } from "@raceiq/assistant/ai/analysis-run-registry";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
@@ -286,10 +285,7 @@ export const comparisonRoutes = new Hono()
         {
           requestContext,
           memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-          providerOptions: {
-            openai: { reasoningEffort: openAiReasoningEffort(chatProvider, settings.chatReasoningLevel) },
-            google: buildGoogleReasoningProviderOptions(chatModelLabel, settings.chatThinkingBudget) as never,
-          },
+          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
         },
       );
 

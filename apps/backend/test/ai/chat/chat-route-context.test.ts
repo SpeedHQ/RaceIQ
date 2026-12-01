@@ -6,6 +6,7 @@ import { db } from "@raceiq/backend-core/db/index";
 import { lapAnalyses, laps, sessions, tunes } from "@raceiq/backend-core/db/schema";
 import { getAnalysis, saveAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { chatThreadId } from "@raceiq/assistant/ai/chat-agent";
+import { LOCAL_CHAT_MAX_OUTPUT_TOKENS } from "@raceiq/assistant/ai/chat-stream-options";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -403,6 +404,42 @@ describe("lap chat route context and targeted removal", () => {
     } finally {
       fetchSpy.mockRestore();
       keySpy.mockRestore();
+      settingsSpy.mockRestore();
+    }
+  });
+
+  test("streams OpenAI-compatible chat with reasoning off and a bounded output budget", async () => {
+    const fixture = await makeLapFixture(56, "LOCAL-QWEN");
+    const settings = { ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "qwen3.5-9b",
+      localEndpoint: "http://127.0.0.1:1234/v1", chatReasoningLevel: "high" } as const;
+    const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue(settings as never);
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, _init?: RequestInit) => {
+      const chunk = (delta: Record<string, unknown>, finish: string | null) =>
+        `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "qwen3.5-9b", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+      return new Response(`${chunk({ role: "assistant", content: "Local lap reply" }, null)}${chunk({}, "stop")}data: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } });
+    }) as typeof fetch);
+
+    try {
+      const app = createChatRoutes({
+        getLapById: async () => lap(fixture) as never,
+        loadSettings: () => settings as never,
+        configureAiProviderEnvironment: async () => undefined as never,
+      });
+      const response = await app.request(`/api/laps/${fixture.id}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [{ id: "local-turn", role: "user", parts: [{ type: "text", text: "Hello" }] }] }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("Local lap reply");
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(String(url)).toBe("http://127.0.0.1:1234/v1/chat/completions");
+      const request = JSON.parse(String(init?.body));
+      expect(request.reasoning_effort).toBe("none");
+      expect(request.max_tokens ?? request.max_completion_tokens).toBe(LOCAL_CHAT_MAX_OUTPUT_TOKENS);
+    } finally {
+      fetchSpy.mockRestore();
       settingsSpy.mockRestore();
     }
   });
