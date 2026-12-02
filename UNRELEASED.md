@@ -13,7 +13,18 @@
 - Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
 
 ### Internal
-
+- Refactor game-owned catalog validation and MoTeC integration.
+- Move AI prompts and provider runtime into the assistant workspace package and consolidate provider registration, including ChatGPT subscriptions.
+- Allow CI replay WebGPU tests to use software adapters; hardware coverage is not guaranteed.
+- Require an explicitly configured model for AI evaluation runs.
+- Keep ongoing release notes in `UNRELEASED.md` and move them into `CHANGELOG.md` only when publishing a release.
+- Select affected verification jobs before allocating CI runners. Keep full coverage when CI cannot verify which jobs are affected.
+- Select Cars and Tracks Playwright projects from feature dependencies and shared runtime inputs. Home and Experiments UI changes skip both; recorder-only changes skip Cars.
+- Skip the seeded import and recording Playwright project on Cars-only changes without skipping the Le Mans Ultimate cars journey.
+- Run compiled seeded Playwright projects on the trusted IPv4 loopback origin so Analyse can check ChatGPT subscription availability without credentials.
+- Skip PR replay benchmarks before allocating a benchmark runner when no benchmark inputs changed.
+- Keep F1 2025 track-guide coverage checks scoped to F1 25 entries as F1 2026 identities join the catalog.
+- Verify seeded Playwright flows against the trusted local origin and stabilize replay and capture export checks.
 - PR screenshot comparisons render both revisions with the same seeded data, community setups, and page readiness checks.
 - `db:seed` prepares lap files without opening a database and runs migrations only on the destination database.
 - Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
