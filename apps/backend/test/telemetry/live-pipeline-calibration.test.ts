@@ -6,7 +6,9 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import * as calibration from "@raceiq/backend-core/tracks/calibration";
+import { forzaServerAdapter } from "@raceiq/game-fm-2023";
+
+const calibration = forzaServerAdapter.runtime.trackCalibration!;
 
 initGameAdapters();
 initServerGameAdapters();
@@ -64,11 +66,11 @@ describe("LiveTelemetryPipeline track calibration integration", () => {
     }
   });
 
-  test("does not sample calibration for adapters without requiresTrackCalibration", async () => {
+  test.each(["acc", "f1-2025"] as const)("does not sample calibration for %s", async (gameId) => {
     const feed = spyOn(calibration, "feedCalibrationPosition").mockImplementation(() => {});
     try {
       const pipeline = pipelineWithSession();
-      for (let i = 0; i < 6; i++) await pipeline.processPacket(packet("acc", 1250));
+      for (let i = 0; i < 6; i++) await pipeline.processPacket(packet(gameId, 1250));
       expect(feed).not.toHaveBeenCalled();
     } finally {
       feed.mockRestore();

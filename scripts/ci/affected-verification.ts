@@ -60,7 +60,7 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
     }
   }
   const nativeWebgpu = scope !== "non-pr" && includes("lap-replay-webgpu");
-  const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded");
+  const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded" || row.serverSet === "tunes");
   const build = selected.has(jobs.build);
   const desktop = selected.has(jobs.desktop);
   const responsive = scope !== "non-pr" && selected.has(jobs.responsive);
@@ -185,7 +185,7 @@ function baseInventory(base: string, head: string, paths: string[]) {
     const archive = join(temp, "tree.tar");
     command(["git", "archive", `--output=${archive}`, base, "--", ...needed]);
     symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "junction");
-    command(["tar", "-xf", "../tree.tar"], cwd);
+    command(["tar", "-xf", relative(cwd, archive).replaceAll("\\", "/")], cwd);
     command(["git", "reset", "--mixed", base], cwd);
     validateProjects(cwd);
     return revisionInventory(cwd, base, head, paths);

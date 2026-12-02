@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { cp, mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ const LOCKFILE = "../bun.lock";
 const BUILD_OPTIONS = ["--output-structure", "message-modules", "--strategy", "localStorage", "baseLocale", "--no-emit-ts-declarations"] as const;
 const inFlight = new Map<string, Promise<void>>();
 
-/** Windows watchers and scanners can briefly retain directory handles after compilation. */
+/** Windows watchers and scanners can briefly retain file handles during installation. */
 export async function renameParaglideOutput(from: string, to: string, operation: (from: string, to: string) => Promise<void> = rename, platform: NodeJS.Platform = process.platform): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -58,8 +58,13 @@ export async function getParaglideBuildKey(clientRoot: string): Promise<string> 
   return computeParaglideInputHash(await buildInputs(root), `${BUILD_PROFILE}|${await compilerVersion(root)}`);
 }
 
-async function outputDigest(root: string): Promise<{ files: Record<string, string>; digest: string }> {
-  const files: Record<string, string> = {};
+interface OutputDigest {
+  files: Record<string, string>;
+  digest: string;
+}
+
+async function outputDigest(root: string): Promise<OutputDigest> {
+  const files: Record<string, string> = Object.create(null);
   async function visit(dir: string, relative = ""): Promise<void> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const name = relative ? `${relative}/${entry.name}` : entry.name;
@@ -72,19 +77,6 @@ async function outputDigest(root: string): Promise<{ files: Record<string, strin
   await visit(root);
   const digest = createHash("sha256").update(JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)))).digest("hex");
   return { files, digest };
-}
-
-async function syncGeneratedFiles(sourceDir: string, destinationDir: string, files: Record<string, string>, previousFiles: Record<string, string>): Promise<void> {
-  await mkdir(destinationDir, { recursive: true });
-  for (const [relative, digest] of Object.entries(files)) {
-    if (previousFiles[relative] === digest) continue;
-    const destination = join(destinationDir, relative);
-    await mkdir(dirname(destination), { recursive: true });
-    await cp(join(sourceDir, relative), destination);
-  }
-  for (const relative of Object.keys(previousFiles)) {
-    if (!(relative in files)) await rm(join(destinationDir, relative), { force: true });
-  }
 }
 
 async function isFresh(clientRoot: string, key: string): Promise<boolean> {
@@ -157,6 +149,41 @@ export async function withParaglideBuildLock<T>(clientRoot: string, operation: (
   return withBuildLock(resolve(clientRoot), operation);
 }
 
+async function installInPlace(
+  staged: string,
+  output: string,
+  backup: string,
+  generated: OutputDigest,
+  undo: Array<() => Promise<void>>,
+): Promise<void> {
+  const previous = (await outputDigest(output)).files;
+  for (const [file, digest] of Object.entries(generated.files)) {
+    if (previous[file] === digest) continue;
+    const destination = join(output, file);
+    if (previous[file] !== undefined) {
+      const saved = join(backup, file);
+      await mkdir(dirname(saved), { recursive: true });
+      await copyFile(destination, saved);
+      await renameParaglideOutput(join(staged, file), destination);
+      undo.push(() => renameParaglideOutput(saved, destination));
+    } else {
+      await mkdir(dirname(destination), { recursive: true });
+      await renameParaglideOutput(join(staged, file), destination);
+      undo.push(() => rm(destination, { force: true }));
+    }
+  }
+  for (const file of Object.keys(previous)) {
+    if (generated.files[file] !== undefined) continue;
+    const destination = join(output, file);
+    const saved = join(backup, file);
+    await mkdir(dirname(saved), { recursive: true });
+    await renameParaglideOutput(destination, saved);
+    undo.push(() => renameParaglideOutput(saved, destination));
+  }
+  if ((await outputDigest(output)).digest !== generated.digest) {
+    throw new Error("Installed Paraglide output does not match the staged build");
+  }
+}
 
 async function compile(clientRoot: string, key: string): Promise<void> {
   const startedAt = performance.now();
@@ -168,8 +195,8 @@ async function compile(clientRoot: string, key: string): Promise<void> {
   const stageOut = join(stage, "output");
   const output = join(clientRoot, OUTPUT_DIR);
   const backup = join(stage, "previous-output");
-  let previousFiles: Record<string, string> | null = null;
-  let installStarted = false;
+  const undo: Array<() => Promise<void>> = [];
+  let preserveBackup = false;
   try {
     const child = Bun.spawn(["bunx", "paraglide-js", "compile", "--project", "./project.inlang", "--outdir", stageOut, ...BUILD_OPTIONS], {
       cwd: clientRoot, stdin: "ignore", stdout: "inherit", stderr: "inherit",
@@ -188,31 +215,38 @@ async function compile(clientRoot: string, key: string): Promise<void> {
     console.log("[Paraglide] Validating generated output...");
     const generated = await outputDigest(stageOut);
     if (!Object.keys(generated.files).length) throw new Error("Paraglide compile produced no output");
-    let previous: { files: Record<string, string> } | null = null;
-    try {
-      previous = await outputDigest(output);
-      previousFiles = previous.files;
-      await cp(output, backup, { recursive: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    console.log("[Paraglide] Installing output...");
+    const manifest = join(stage, "manifest.json");
+    await writeFile(manifest, `${JSON.stringify({ key, files: generated.files, digest: generated.digest }, null, 2)}\n`);
+    // Keep watched output directories in place when replacing an existing build.
+    const previous = await lstat(output).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (previous?.isDirectory()) {
+      await installInPlace(stageOut, output, backup, generated, undo);
+    } else if (previous) {
+      throw new Error(`Expected Paraglide output directory: ${output}`);
+    } else {
+      await renameParaglideOutput(stageOut, output);
+      undo.push(() => rm(output, { recursive: true, force: true }));
     }
-    installStarted = true;
-    await syncGeneratedFiles(stageOut, output, generated.files, previousFiles ?? {});
-    const manifest = { key, files: generated.files, digest: generated.digest };
-    await writeFile(join(cacheDir, "raceiq-paraglide-build.json.tmp"), `${JSON.stringify(manifest, null, 2)}\n`);
-    await rename(join(cacheDir, "raceiq-paraglide-build.json.tmp"), join(clientRoot, MANIFEST));
+    await rename(manifest, join(clientRoot, MANIFEST));
   } catch (error) {
-    if (installStarted) {
-      const current = await outputDigest(output).catch((rollbackError: unknown) => {
-        if ((rollbackError as NodeJS.ErrnoException).code === "ENOENT") return { files: {} };
-        throw rollbackError;
-      });
-      if (previousFiles) await syncGeneratedFiles(backup, output, previousFiles, current.files);
-      else await syncGeneratedFiles(stageOut, output, {}, current.files);
+    const rollbackErrors: unknown[] = [];
+    for (const restore of undo.reverse()) {
+      try {
+        await restore();
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError);
+      }
+    }
+    if (rollbackErrors.length) {
+      preserveBackup = true;
+      throw new AggregateError([error, ...rollbackErrors], `Paraglide rollback incomplete; backup kept at ${backup}`);
     }
     throw error;
   } finally {
-    await rm(stage, { recursive: true, force: true });
+    if (!preserveBackup) await rm(stage, { recursive: true, force: true });
   }
   console.log(`[Paraglide] Complete — ${elapsed()}`);
 }

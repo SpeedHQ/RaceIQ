@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "acc",
+  "rawHeader": "ffffffff0400000000000000",
+  "rawFraming": "capture",
+  "rawSha256": "84b0ab313e289fa33bee56c1baad57c93ee0325806e7d431a47939c201b23aff",
+  "file": "acc-2026-04-23T16-42-16-158Z.bin.gz",
+  "parts": 1,
+  "frameCount": 21587
+}

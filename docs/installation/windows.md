@@ -8,7 +8,7 @@ Windows is recommended for full RaceIQ support, including live shared-memory tel
 2. Run installer and follow setup wizard. Select **Create a desktop icon** to add an optional desktop shortcut.
 3. Double-click the desktop shortcut or start RaceIQ from the Start menu. The shortcut starts the server if it is not already running, waits for the dashboard to respond, then opens it in your default browser.
 
-You can also open <http://localhost:3117> directly in your browser or reopen the dashboard anytime by clicking the RaceIQ tray icon.
+You can also open <http://127.0.0.1:3117> directly or reopen the dashboard from the RaceIQ tray icon. Use the numeric loopback address to access installed game folders and replay scenery.
 
 New installations listen only on localhost and ask you to choose password protection during setup. Protected dashboards use password-only sign-in; no username is required. Select LAN or Tailscale interfaces in **Settings → Access & security**, save, and restart before using another device. Existing all-interface listeners are preserved during upgrades until you change them.
 

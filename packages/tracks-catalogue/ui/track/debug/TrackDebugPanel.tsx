@@ -49,7 +49,7 @@ export function TrackDebugPanel({
     setLoading(true);
     Promise.all([
       operations.boundaries(trackId, gid).catch(() => null),
-      operations.calibrationComparison(trackId).catch(() => null),
+      gid === "fm-2023" ? operations.calibrationComparison(trackId).catch(() => null) : null,
     ]).then(([b, comparison]) => {
       setBoundaries(b);
       setCalibrationComparison(comparison);

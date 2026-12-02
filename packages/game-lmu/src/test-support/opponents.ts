@@ -24,6 +24,7 @@ export function makeLmuOpponentCapture(options: {
   opponentMode?: "telemetry" | "timing-only" | "unavailable";
   timingOnlyOpponent?: boolean;
   raceLineBoundaryFixture?: boolean;
+  playerEnergy?: { batteryChargeFraction: number; stateOfCharge: number; virtualEnergy: number };
 } = {}): Buffer {
   const identity = options.identity ?? "default";
   const hasOpponents = options.opponents ?? true;
@@ -51,6 +52,11 @@ export function makeLmuOpponentCapture(options: {
   text(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.trackName, 64, identity === "default" ? "RaceIQ Opponent Fixture" : `RaceIQ Opponent Fixture ${identity}`);
   text(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.trackName, 64, identity === "default" ? "RaceIQ Opponent Fixture" : `RaceIQ Opponent Fixture ${identity}`);
   memory.writeInt32LE(42, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.id);
+  if (options.playerEnergy) {
+    memory.writeDoubleLE(options.playerEnergy.batteryChargeFraction, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.batteryChargeFraction);
+    memory.writeFloatLE(options.playerEnergy.stateOfCharge, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.stateOfCharge);
+    memory.writeFloatLE(options.playerEnergy.virtualEnergy, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.virtualEnergy);
+  }
   memory.writeInt32LE(opponentCount + 1, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.numberOfVehicles);
   memory.writeUInt8(1, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.inRealtime);
   memory.writeDoubleLE(1200, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.lapDistance);
