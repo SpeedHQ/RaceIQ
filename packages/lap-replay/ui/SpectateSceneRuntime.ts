@@ -94,8 +94,10 @@ function wheelNumber(values: Readonly<Record<string, unknown>>, id: string, inde
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 export function consumedWearRate(previous: number | null, current: number | null, elapsed: number, priorRate: number): number {
-  return elapsed > 0 && elapsed < 1 && current !== null && previous !== null && current >= previous
-    ? priorRate * 0.9 + (current - previous) / elapsed * 0.1 : 0;
+  if (!(elapsed > 0 && elapsed < 1 && current !== null && previous !== null && current >= previous)) return 0;
+  // Smooth over replay time, not frame count, so slow renderers converge as quickly as 60 Hz ones.
+  const weight = 1 - 0.9 ** (elapsed * 60);
+  return priorRate + ((current - previous) / elapsed - priorRate) * weight;
 }
 export function wheelHistoryDiscontinuity(previousTime: number | null, nextTime: number, previousSeekGeneration: number, nextSeekGeneration: number): boolean {
   return previousSeekGeneration !== nextSeekGeneration || (previousTime !== null && (nextTime < previousTime || nextTime - previousTime > 1));

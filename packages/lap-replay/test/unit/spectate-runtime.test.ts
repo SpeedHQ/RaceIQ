@@ -149,6 +149,17 @@ test("ordinary playback label updates stay capped at 100ms; pause and invalidati
   expect(wheelLabelsNeedRefresh(false, 25, 0, 4, 4)).toBe(true);
 });
 
+test("wheel wear rate converges at the same replay time regardless of frame rate", () => {
+  const converge = (hz: number) => {
+    let rate = 0;
+    for (let frame = 1; frame <= hz; frame++) rate = consumedWearRate((frame - 1) * 0.005 / hz, frame * 0.005 / hz, 1 / hz, rate);
+    return rate;
+  };
+  expect(converge(2)).toBeCloseTo(converge(60), 10);
+  expect(converge(2)).toBeCloseTo(0.005, 4);
+  expect(consumedWearRate(0.2, 0.1, 0.1, 0.004)).toBe(0);
+});
+
 test("production wheel wear rate resets on replacement and null gaps", () => {
   const wheels = Object.assign(Array(4), { map: () => [] });
   const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {

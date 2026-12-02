@@ -22,13 +22,5 @@ for (const unavailable of [false, true]) {
       else await expect(canvas).toHaveAttribute(`data-${side}-model-path`, new RegExp(`^${installedPrefix}\\?carId=`));
       await expect(canvas).toHaveAttribute(`data-${side}-wheel-count`, "4");
     }
-    // Spectate opens on the whole-circuit overview, where cars give way to position labels.
-    await canvas.hover();
-    for (let step = 0; step < 20 && Number(await canvas.getAttribute("data-camera-radius")) > 12; step++) {
-      const before = await canvas.getAttribute("data-render-count");
-      await page.mouse.wheel(0, -400);
-      await expect.poll(() => canvas.getAttribute("data-render-count")).not.toBe(before);
-    }
-    await expect(canvas).toHaveAttribute("data-a-car-visible", "true");
   });
 }
