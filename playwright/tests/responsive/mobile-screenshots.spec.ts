@@ -25,6 +25,52 @@ async function dismissTransientNotification(page: Page) {
   });
 }
 
+async function waitForScreenshotData(page: Page, name: string) {
+  const workspace = page.locator("[data-responsive-workspace]");
+  if (name === "fm23-setups") {
+    await expect(workspace.getByRole("row", { name: /Road America Circuit/ })).toBeVisible();
+  } else if (name === "fm23-driver") {
+    await expect(workspace.getByText("General movement", { exact: true })).toBeVisible();
+  } else if (name === "fm23-sessions") {
+    await expect(workspace.getByRole("button", { name: "Analyse Session", exact: true }).first()).toBeVisible();
+  } else if (name === "fm23-chats") {
+    await expect(workspace.getByTestId(/^chat-row-/).first()).toBeVisible();
+  } else if (name.endsWith("-seeded-laps")) {
+    await expect(workspace.getByTestId(/^track-lap-/).first()).toBeVisible();
+  } else if (name === "f125-track-guide") {
+    await workspace.getByRole("button", { name: /^overtake\.gg Text/ }).click();
+    await expect(workspace.getByText("Sector 1", { exact: true })).toBeVisible();
+  } else if (name === "f125-track-setups") {
+    await expect(workspace.getByText("SimRacingSetup", { exact: true }).first()).toBeVisible();
+  } else if (name === "iracing-track-detail") {
+    await expect(workspace.getByRole("listitem").filter({ hasText: "Canada Corner" }).first()).toBeVisible();
+  } else if (name === "f125-cars") {
+    const images = workspace.locator("[data-team-brand] img");
+    await expect(images.last()).toBeAttached();
+    await images.evaluateAll(async (elements) => {
+      await Promise.all(elements.map((element) => {
+        const image = element as HTMLImageElement;
+        image.loading = "eager";
+        return image.decode();
+      }));
+    });
+  } else if (name === "f125-setups" || name === "acc-setups") {
+    await expect(workspace.getByText(/^1–\d+ of \d+ · page 1\/\d+$/)).toBeVisible();
+  } else if (name.endsWith("-tracks")) {
+    await expect(workspace.getByTestId(/^track-card-/).first()).toBeVisible();
+  } else if (name === "fm23-cars") {
+    await expect(workspace.getByRole("checkbox").first()).toBeVisible();
+  } else if (name === "fm23-track-detail") {
+    await expect(workspace.getByText("Paddock Hill Bend (1)", { exact: true })).toBeVisible();
+  } else if (name === "home" || name.endsWith("-landing")) {
+    await expect(workspace.getByRole("heading", { name: "Recent sessions" })).toBeVisible();
+    await expect(workspace.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+    await expect(workspace.getByRole("alert")).toHaveCount(0);
+  } else {
+    await page.waitForLoadState("networkidle");
+  }
+}
+
 async function openSettings(page: Page, viewportWidth: number) {
   if (viewportWidth < 768) {
     await page.getByLabel("Open navigation").click();
@@ -32,6 +78,16 @@ async function openSettings(page: Page, viewportWidth: number) {
   await page.getByRole("button", { name: /Settings|TestDriver/ }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 }
+
+test.beforeAll(async ({ request }) => {
+  test.setTimeout(180_000);
+  await expect.poll(async () => {
+    const response = await request.get("/api/sessions/classification-migration-status");
+    expect(response.ok()).toBe(true);
+    const status = await response.json();
+    return status.total > 0 && status.pending === 0 && status.running === 0 && !status.aggregatesPending && status.status !== "running";
+  }, { timeout: 175_000 }).toBe(true);
+});
 
 for (const viewport of RESPONSIVE_VIEWPORTS) {
   test.describe(`${viewport.name} ${viewport.width}x${viewport.height}`, () => {
@@ -42,7 +98,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
 
       test(page.name, async ({ page: p, request }) => {
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
-        await p.goto(page.path, { waitUntil: "networkidle" });
+        await p.goto(page.path, { waitUntil: "domcontentloaded" });
         await startSparseSplitMigration(p);
         await expect(p.locator("[data-responsive-workspace]")).toBeVisible();
         if (page.liveGameId) {
@@ -54,6 +110,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.seedReadyText) {
           await expect(p.getByText(page.seedReadyText, { exact: false }).first()).toBeVisible();
         }
+        await waitForScreenshotData(p, page.name);
         await dismissTransientNotification(p);
         await p.screenshot({
           path: `${SCREENSHOT_DIR}/${viewport.name}/${page.name}.png`,
