@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./data/materialize-recording-fixtures": "./src/data/materialize-recording-fixtures.ts",
+    "./data/recording-fixture": "./src/data/recording-fixture.ts",
     "./data/seed-db-demo": "./src/data/seed-db-demo.ts",
     "./data/seed-db-iracing": "./src/data/seed-db-iracing.ts",
     "./data/seed-capture-conversion": "./src/data/seed-capture-conversion.ts",

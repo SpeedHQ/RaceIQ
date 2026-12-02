@@ -8,6 +8,8 @@ export function normalizeTelemetryPacket(
   standardXyz: boolean,
   suspensionRange?: SuspensionTravelRangeMm,
 ): void {
+  // Native ACC X/Z matches its track geometry; physics heading turns toward negative X.
+  if (packet.gameId === "acc") packet.Yaw = -packet.Yaw;
   if (standardXyz) {
     packet.PositionX = -packet.PositionX;
     packet.VelocityX = -packet.VelocityX;

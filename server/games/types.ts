@@ -2,6 +2,22 @@ import type { GameAdapter } from "@raceiq/shared/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapDetectorFactory } from "../lap-detection/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
+import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
+import type { Transform } from "../tracks/calibration";
+
+export interface TrackCalibration {
+  feedCalibrationPosition(trackId: string, position: Point, lap: number, outline: Point[], progress?: number, boundary?: TrackBoundary): void;
+  resetLiveCalibration(trackId: string): void;
+  calibrateFromPositions(trackId: string, positions: Point[], outline: Point[], boundary?: TrackBoundary): boolean;
+  computeStaticAlignment(trackId: string, outline: Point[], source: Point[]): void;
+  transformToSourceSpace(trackId: string, points: Point[]): Point[] | null;
+  getCalibrationStatus(trackId: string): { calibrated: boolean; collecting: boolean; pointsCollected: number; transform: Transform | null };
+  getCalibrationComparison(trackId: string): {
+    calibrated: boolean; pointsCollected: number; current: Transform | null;
+    history: { sequence: number; lapNumber: number; transform: Transform; rmse: number | null; points: number }[];
+  };
+}
+
 /** Server-only runtime behavior owned by each game implementation. */
 export interface ServerGameRuntimePolicy {
   /** Pit strategy behavior and history seeding strategy. */
@@ -17,8 +33,7 @@ export interface ServerGameRuntimePolicy {
   /** Override packet BestLap from session detector state when native field is weak. */
   bestLapFromSession: boolean;
 
-  /** Collect source positions for track-outline coordinate calibration. */
-  requiresTrackCalibration: boolean;
+  trackCalibration?: TrackCalibration;
 
   /** Millimeter travel range for derived suspension normalization fallback. */
   normSuspensionTravelMm: {

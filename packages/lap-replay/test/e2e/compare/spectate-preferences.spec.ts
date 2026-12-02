@@ -169,7 +169,7 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   const split = page.getByRole("button", { name: "Split recordings", exact: true });
   await page.addLocatorHandler(split, () => split.click());
   const direction = page.getByRole("switch", { name: "Follow car A direction", exact: true });
-  const trails = page.getByRole("switch", { name: "Tire trails", exact: true });
+  const trails = page.locator("[data-tire-trail-mode]");
   const line = page.getByRole("switch", { name: "Racing line", exact: true });
   const position = page.getByRole("switch", { name: "Lock cars to same track position", exact: true });
   const overviewToggle = page.getByRole("switch", { name: "Circuit overview", exact: true });
@@ -179,7 +179,7 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await overviewToggle.click();
   await expect(overview).toHaveCount(0);
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await direction.click();
@@ -191,7 +191,7 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
     await expect(overviewToggle).not.toBeChecked();
     await expect(overview).toHaveCount(0);
     await expect(direction).toBeChecked();
-    await expect(trails).toBeChecked();
+    await expect(trails).toHaveAttribute("data-tire-trail-mode", "short");
     await expect(line).toBeChecked();
     await expect(position).not.toBeChecked();
     await expect(page.locator("[data-spectate-playback]")).toHaveAttribute("data-position-lock", "false");
@@ -221,31 +221,32 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await expectSaved();
   await direction.click();
   await trails.click();
+  await trails.click();
   await line.click();
   await position.click();
   await overviewToggle.focus();
   await page.keyboard.press("Enter");
   await expect(overview).toBeVisible();
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("spectate-racing-line"))).toBe("false");
   await page.reload();
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();
   await expect(overview).toBeVisible();
   await page.evaluate(() => {
-    for (const key of ["spectate-direction-lock", "spectate-tire-trails", "spectate-racing-line", "spectate-position-lock", "spectate-track-overview"]) {
+    for (const key of ["spectate-direction-lock", "spectate-tire-trail-mode", "spectate-racing-line", "spectate-position-lock", "spectate-track-overview"]) {
       localStorage.setItem(key, "invalid");
     }
   });
   await page.reload();
   await expect(direction).not.toBeChecked();
-  await expect(trails).not.toBeChecked();
+  await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
   await expect(line).not.toBeChecked();
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();
@@ -270,19 +271,24 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await expect(scene).toHaveAttribute("data-scene-ready", "true");
   const originalCanvas = await scene.locator("canvas").elementHandle();
   if (!originalCanvas) throw new Error("Spectate canvas is missing");
+  // The worker owns the drawing buffer; the DOM canvas only mirrors its committed size.
+  // A buffer resize published without a render in the same update would show a cleared scene.
   await originalCanvas.evaluate((canvas) => {
     canvas.dataset.unpaintedResizes = "0";
+    canvas.dataset.bufferResizes = "0";
     const observer = new MutationObserver((records) => {
-      if (records.some((record) => record.attributeName === "width" || record.attributeName === "height") &&
-          !records.some((record) => record.attributeName === "data-render-count")) {
+      if (!records.some((record) => record.attributeName === "data-drawing-buffer-size")) return;
+      canvas.dataset.bufferResizes = String(Number(canvas.dataset.bufferResizes) + 1);
+      if (!records.some((record) => record.attributeName === "data-render-count")) {
         canvas.dataset.unpaintedResizes = String(Number(canvas.dataset.unpaintedResizes) + 1);
       }
     });
-    observer.observe(canvas, { attributes: true, attributeFilter: ["width", "height", "data-render-count"] });
+    observer.observe(canvas, { attributes: true, attributeFilter: ["data-drawing-buffer-size", "data-render-count"] });
   });
   const expectScenePreserved = async () => {
     expect(await originalCanvas.evaluate((canvas) => canvas.isConnected)).toBe(true);
     await expect(scene).toHaveAttribute("data-scene-ready", "true");
+    await expect.poll(async () => Number(await originalCanvas.getAttribute("data-buffer-resizes"))).toBeGreaterThan(0);
     expect(await originalCanvas.getAttribute("data-unpainted-resizes")).toBe("0");
   };
   await expect(telemetry).toHaveAttribute("aria-pressed", "true");
@@ -332,6 +338,8 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await page.getByRole("tab", { name: "Spectate", exact: true }).click();
   await expect(ai).toHaveAttribute("aria-pressed", "false");
   await expect(prompt).toBeHidden();
+  // Spectate remounts on demand; resize only once it observes the wide viewport.
+  await expect(scene).toHaveAttribute("data-scene-ready", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(telemetry).toHaveAttribute("aria-pressed", "false");
   await expect(view).toHaveAttribute("data-panel-collapsed", "true");
@@ -389,6 +397,82 @@ test("Spectate categories filter channels and browser remembers the selected tim
   await expect(range).toHaveValue("10");
   await expect(panel.locator("[data-channel-id]").first()).toHaveAttribute("data-axis-start", "-10");
   await expect(page.locator("[data-battery-mode-a]")).toHaveCount(0);
+});
+
+for (const view of ["Replay", "Spectate"] as const) {
+  test(`${view} starts selected scenery before lap telemetry finishes`, async ({ page, request, baseURL }) => {
+    const pair = await getDistinctPair(request, "f1-2025");
+    const path = view === "Spectate" ? `/f125/compare?${compareQuery(pair)}&view=spectate`
+      : `/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
+    await page.addInitScript(() => localStorage.setItem("spectate-scenery", "true"));
+    const gate = Promise.withResolvers<void>();
+    await page.route("**/api/laps/*/semantic-telemetry*", async route => {
+      await gate.promise;
+      await route.continue();
+    });
+    const counts = { venue: 0, base: 0 };
+    const meshes = new Map<string, number>();
+    const stalled = Promise.withResolvers<void>();
+    let heldMesh: string | undefined;
+    await page.route("**/f1-scene/resources/*/mesh/*", async route => {
+      const path = new URL(route.request().url()).pathname;
+      heldMesh ??= path;
+      if (path === heldMesh) await stalled.promise;
+      await route.continue();
+    });
+    page.on("request", req => {
+      const url = new URL(req.url());
+      if (url.pathname === "/api/replay/f1-scene/venue") counts.venue++;
+      if (/^\/api\/replay\/f1-scene\/resources\/[^/]+\/cell\/base$/.test(url.pathname)) counts.base++;
+      if (/^\/api\/replay\/f1-scene\/resources\/[^/]+\/mesh\/\d+$/.test(url.pathname)) {
+        meshes.set(url.pathname, (meshes.get(url.pathname) ?? 0) + 1);
+      }
+    });
+    const venue = page.waitForResponse(res => {
+      const url = new URL(res.url());
+      return url.pathname === "/api/replay/f1-scene/venue" && url.searchParams.get("trackId") === pair.lapA.trackId;
+    });
+    let installed = false;
+    let firstMesh: string | undefined;
+    try {
+      const url = new URL(path, baseURL);
+      url.hostname = "127.0.0.1";
+      url.searchParams.set("forceWebGL", "true");
+      await page.goto(url.href, { waitUntil: "domcontentloaded" });
+      const response = await venue;
+      installed = response.ok();
+      if (process.env.F1_25_DIR) expect(response.status()).toBe(200);
+      if (installed) {
+        await expect.poll(() => meshes.size).toBeGreaterThan(0);
+        firstMesh = meshes.keys().next().value;
+      }
+    } finally {
+      gate.resolve();
+    }
+    try {
+      await expect(page.locator("[data-spectate-scene], [data-replay-scene]").first()).toBeVisible();
+      if (installed) {
+        const canvas = page.locator("canvas[data-evo-scene-visible=true]");
+        await expect(canvas).toBeVisible({ timeout: 45_000 });
+        await expect(canvas).not.toHaveAttribute("data-evo-scene-resident-cells", /(?:^| )base(?: |$)/);
+        expect(counts).toEqual({ venue: 1, base: 1 });
+        expect(meshes.get(firstMesh!)).toBe(1);
+      }
+    } finally {
+      stalled.resolve();
+    }
+  });
+}
+
+test("Replay requests no installed scenery when scenery was not selected", async ({ page, request }) => {
+  const pair = await getDistinctPair(request, "f1-2025");
+  const requests: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname.startsWith("/api/replay/f1-scene/venue")) requests.push(req.url());
+  });
+  await page.goto(`/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}?forceWebGL=true`);
+  await expect(page.locator("[data-replay-scene] canvas[data-renderer-backend]")).toBeVisible({ timeout: 30_000 });
+  expect(requests).toEqual([]);
 });
 
 test("F1 Spectate displays recorded string enum modes and keeps locked B motion registered", async ({ page, request }, testInfo) => {
@@ -488,7 +572,7 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
     await expect(page.getByRole("region", { name: "Circuit overview", exact: true })).toHaveCount(0);
     await expect(scene.getByRole("switch", { name: single ? "Follow" : "Follow car A direction", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(scene.getByRole("switch", { name: "Tire Info", exact: true })).toHaveAttribute("aria-checked", "true");
-    await expect(scene.getByRole("switch", { name: /tire trails/i })).toHaveAttribute("aria-checked", "true");
+    await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
     await expect(scene.getByRole("switch", { name: "Racing line", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(canvas).toHaveAttribute("data-focus-mode", "speed");
@@ -500,7 +584,8 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
   await scene.getByRole("switch", { name: "Circuit overview", exact: true }).click();
   await scene.getByRole("switch", { name: "Follow", exact: true }).click();
   await scene.getByRole("switch", { name: "Tire Info", exact: true }).click();
-  await scene.getByRole("switch", { name: /tire trails/i }).click();
+  await scene.locator("[data-tire-trail-mode]").click();
+  await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
   await scene.getByRole("switch", { name: "Racing line", exact: true }).click();
   await page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true }).click();
   await expect(canvas).toHaveAttribute("data-focus-mode", "speed");

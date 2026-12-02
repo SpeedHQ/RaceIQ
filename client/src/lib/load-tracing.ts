@@ -28,7 +28,8 @@ export function startClientLoadTrace(): void {
     for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
       const bytes = entry.transferSize;
       if (entry.duration >= 1000 || bytes >= 1_000_000) {
-        console.warn(`[RaceIQ load] slow resource ${entry.duration.toFixed(0)}ms ${bytes ? `${(bytes / 1_000_000).toFixed(1)}MB ` : ""}${entry.name}`);
+        const reason = entry.duration >= 1000 ? "slow" : "large";
+        console.warn(`[RaceIQ load] ${reason} resource ${entry.duration.toFixed(0)}ms ${bytes ? `${(bytes / 1_000_000).toFixed(1)}MB ` : ""}${entry.name}`);
       }
     }
   }).observe({ type: "resource", buffered: true });

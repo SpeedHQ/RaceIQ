@@ -10,7 +10,7 @@ Use this skill on the PR branch before opening or updating a pull request.
 ## Workflow
 
 1. Read `UNRELEASED.md` and compare the final PR changes with the PR's actual target base branch, not individual commits or earlier PR revisions.
-2. Add one concise bullet under the matching category in `UNRELEASED.md`:
+2. Update `UNRELEASED.md` with the fewest bullets that cover distinct outcomes, under the matching categories:
    - `Breaking`: migration, compatibility, default, route, or user-config changes that prevent clean rollback.
    - `Features`: new user-facing capability.
    - `Fixes`: corrected user-visible behavior.
@@ -27,15 +27,15 @@ Use this skill on the PR branch before opening or updating a pull request.
 - Write `Breaking`, `Features`, and `Fixes` notes for the user, describing what they can now do or what behavior changed.
 - Name the exact affected page and feature or control when the change appears in the app (for example, "On the Compare page, ..."). For app-wide changes, say they apply across the app and identify the affected behavior; for non-page changes, name the affected user workflow. Avoid vague notes such as "Improve the UI" or "Fix charts".
 - Do not mention files, functions, implementation details, CI, or internal process in user-facing sections.
-- Use imperative or concise present tense and keep one change per bullet; avoid issue/PR metadata.
-- Put implementation, CI, tooling, and maintenance work only under `Internal`; Internal notes are stripped from published release-note artifacts.
+- Use one short sentence per outcome. Revise an existing PR bullet when related work lands instead of adding a bullet per commit, game, or implementation step.
+- Omit minor polish and routine internals. Put internal changes worth recording under `Internal`; published release notes exclude that section.
 
 ## Pull-request checklist
 
 Before requesting review, confirm:
 
-- `UNRELEASED.md` contains a bullet describing the final net change versus the target base branch, with no separate notes for PR-only regressions.
-- The bullet is in the correct category.
+- `UNRELEASED.md` describes the final net changes versus the target base branch, with related work grouped and no separate notes for PR-only regressions.
+- Each bullet is in the correct category.
 - Every user-facing bullet identifies where the change is visible and its user impact; implementation-only details appear only under `Internal`.
 - The release workflow generates `releasenote.md` from `UNRELEASED.md`, excluding Internal notes, and moves all ongoing notes into `CHANGELOG.md` during finalization.
 - Changelog tests pass.

@@ -14,6 +14,7 @@
     "./model-types": "./src/model-types.ts",
     "./rendering/css-values": "./src/rendering/css-values.ts",
     "./rendering/css-canvas": "./src/rendering/css-canvas.ts",
+    "./rendering/evo-venue-stream": "./src/rendering/evo-venue-stream.ts",
     "./wireframe/SceneRuntime": "./src/wireframe/SceneRuntime.ts",
     "./wireframe/SceneOverlays": "./src/wireframe/SceneOverlays.ts",
     "./wireframe/AnalysisWheels": "./src/wireframe/AnalysisWheels.ts",

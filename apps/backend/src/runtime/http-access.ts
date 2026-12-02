@@ -27,8 +27,10 @@ function trustedLocalOrigin(request: Request): string | null {
     if (!devLocalAiProxyToken || !/^[a-f0-9]{64}$/.test(devLocalAiProxyToken) || !/^[a-f0-9]{64}$/.test(proof)
       || !timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(devLocalAiProxyToken, "hex"))) return null;
     const forwardedHost = request.headers.get("x-forwarded-host");
-    if (request.headers.get("x-forwarded-proto") !== "http"
-      || !forwardedHost || !/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(forwardedHost)) return null;
+    const scene = /^\/api\/replay\/(?:(?:evo|f1)-scene|game-installs)\//.test(url.pathname);
+    if (request.headers.get("x-forwarded-proto") !== "http" || !forwardedHost
+      || (!/^(?:[a-z0-9-]+\.)+localhost(?::\d+)?$/.test(forwardedHost)
+        && !(scene && /^127\.0\.0\.1:\d+$/.test(forwardedHost)))) return null;
     return URL.parse(`http://${forwardedHost}`)?.origin ?? null;
   }
 

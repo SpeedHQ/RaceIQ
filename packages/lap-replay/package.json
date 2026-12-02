@@ -4,7 +4,9 @@
   "type": "module",
   "exports": {
     "./ui": "./ui/index.ts",
+    "./spectate-scene-worker": "./ui/spectate-scene-worker.ts",
     "./server": "./server/index.ts",
+    "./dev/evo-scene": "./server/evo-scene-dev.ts",
     "./contracts": "./contracts/index.ts",
     "./test-support/opponents": "./server/opponent-routes.ts",
     "./test-support/spectate-replay": "./ui/spectate-replay.ts",
@@ -33,6 +35,7 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*"
   },
   "devDependencies": {
