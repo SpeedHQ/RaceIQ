@@ -52,7 +52,7 @@ Fresh-install wizard attempts reset both `settings.json` and the isolated databa
 Specs that validate analyst output import the pure schema from `@raceiq/backend-core/ai/output-schema`. The server's `ai/schemas` module also owns setup-catalog validation and must not be loaded by the Node-based Playwright discovery process.
 
 
-Recording-location migration coverage lives in `tests/fresh-install/recording-location-migration.spec.ts`. The test uploads a checked-in sparse capture through the running app's API, then places the imported recordings in the legacy folder layout. It verifies initial counts, required consent, byte-preserving organization under `<game>/own` in a selected folder, preservation of unrelated destination files, source removal, and persisted recording-directory settings.
+Recording-location migration coverage lives in `tests/fresh-install/recording-location-migration.spec.ts`. It verifies that an empty recording folder reports no files to organize and shows no migration dialog.
 
 ```sh
 E2E_SERVER_MODE=dev PW_SERVER_SET=fresh bunx playwright test tests/fresh-install/recording-location-migration.spec.ts --project=fresh-install --workers=1
