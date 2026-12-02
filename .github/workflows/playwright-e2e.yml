@@ -58,7 +58,7 @@ jobs:
   seed-database:
     name: Seed database
     needs: prepare
-    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'seeded') || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
+    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'seeded') || contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'tunes') || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
     runs-on: ${{ inputs.seed-runner }}
     steps:
       - uses: actions/checkout@v7
@@ -106,8 +106,8 @@ jobs:
       artifact-name: playwright-${{ matrix.name }}
       diagnostic-artifact-name: server-diagnostics-${{ matrix.name }}
       target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
-      seed-database-artifact: ${{ matrix.serverSet == 'seeded' && 'playwright-seeded-database' || '' }}
-      seed-ready: ${{ matrix.serverSet != 'seeded' || needs.seed-database.result == 'success' }}
+      seed-database-artifact: ${{ (matrix.serverSet == 'seeded' || matrix.serverSet == 'tunes') && 'playwright-seeded-database' || '' }}
+      seed-ready: ${{ (matrix.serverSet != 'seeded' && matrix.serverSet != 'tunes') || needs.seed-database.result == 'success' }}
       verification-receipt: ${{ matrix.name }}
       paraglide-artifact: ${{ inputs.paraglide-artifact }}
       dist-artifact: ${{ inputs.dist-artifact }}
@@ -163,9 +163,9 @@ jobs:
             }
             const { matrix, seedDatabase, nativeWebgpu } = JSON.parse(process.env.PLAN);
             if (!Array.isArray(matrix) || typeof nativeWebgpu !== "boolean" ||
-                seedDatabase !== (nativeWebgpu || matrix.some(row => row.serverSet === "seeded"))) throw new Error("Invalid browser plan");
+                seedDatabase !== (nativeWebgpu || matrix.some(row => ["seeded", "tunes"].includes(row.serverSet)))) throw new Error("Invalid browser plan");
             const webgpu = nativeWebgpu && process.env.ENABLE_WEBGPU === "true";
-            const expected = { MATRIX: matrix.length > 0, SEED: webgpu || matrix.some(row => row.serverSet === "seeded"), WEBGPU: webgpu };
+            const expected = { MATRIX: matrix.length > 0, SEED: webgpu || matrix.some(row => ["seeded", "tunes"].includes(row.serverSet)), WEBGPU: webgpu };
             for (const [job, selected] of Object.entries(expected)) {
               if (process.env[job] !== (selected ? "success" : "skipped")) throw new Error(`${job}: unexpected ${process.env[job]}`);
             }
