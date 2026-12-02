@@ -44,7 +44,7 @@ jobs:
     if: ${{ fromJSON(needs.plan.outputs.plan).benchmark == true }}
     timeout-minutes: 30
     runs-on:
-      - mars-ubuntu-2vcpu-6g
+      - mars-ubuntu-2vcpu-4gmem
       - mars-retry-3
     steps:
       - name: Checkout PR

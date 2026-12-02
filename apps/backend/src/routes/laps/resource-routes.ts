@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
+import { isTrustedLocalRequest } from "../../runtime/http-access";
 
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
@@ -46,6 +47,9 @@ function processingFailure(processing: readonly ProcessingMetadata[]) {
 }
 
 export const resourceRoutes = new Hono()
+  .use("/api/replay/:source{(?:(?:f1|evo)-scene|game-installs)}/*", async (c, next) => isTrustedLocalRequest(c.req.raw, c.req.method === "PUT")
+    ? next()
+    : c.json({ error: "Installed track scenes are available only on the local RaceIQ dashboard." }, 403, { "Cache-Control": "no-store" }))
   .route("/", replayRoutes)
   .route("/", createSessionAnalyseRoutes(resolveLapCorners))
   .get("/api/laps", zValidator("query", LapsQuerySchema), async (c) => {

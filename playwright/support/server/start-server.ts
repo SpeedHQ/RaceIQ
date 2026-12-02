@@ -47,7 +47,7 @@ if (access.status !== 0) throw new Error("Failed to initialize dashboard access 
 const child = spawn(binary, {
   stdio: "inherit",
   cwd: process.env.PW_COMPILED_BINARY ? resolve(binary, "..") : distDir,
-  env: { ...process.env, RACEIQ_APP_ROOT: repoDir },
+  env: { ...process.env, RACEIQ_APP_ROOT: process.env.RACEIQ_APP_ROOT ?? repoDir },
 });
 
 child.on("error", (error) => {
