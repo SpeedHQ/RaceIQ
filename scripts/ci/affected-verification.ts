@@ -60,7 +60,7 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
     }
   }
   const nativeWebgpu = scope !== "non-pr" && includes("lap-replay-webgpu");
-  const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded");
+  const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded" || row.serverSet === "tunes");
   const build = selected.has(jobs.build);
   const desktop = selected.has(jobs.desktop);
   const responsive = scope !== "non-pr" && selected.has(jobs.responsive);

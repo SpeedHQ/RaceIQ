@@ -6,6 +6,7 @@ import { getForzaSharedOutline } from "@raceiq/game-catalogs/racing/tracks/geome
 import { LapDetector } from "@raceiq/backend-core/lap-detection/detector";
 import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
 import { forzaParser } from "./game-parser";
+import * as trackCalibration from "./track-calibration";
 
 const FORZA_SYSTEM_PROMPT = `You are an expert Forza Motorsport racing engineer and driving coach. Analyse the telemetry data provided and give specific, actionable feedback.
 
@@ -43,7 +44,7 @@ export const forzaServerAdapter: ServerGameAdapter = {
 			useDistanceBasedWearCurves: false,
 		},
 		bestLapFromSession: false,
-		requiresTrackCalibration: true,
+		trackCalibration,
 		normSuspensionTravelMm: { min: 20, max: 80 },
 	},
 

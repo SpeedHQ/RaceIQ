@@ -71,7 +71,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "f125-seeded-laps", path: "/f125/tracks/19/laps", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez", requiresSeed: true },
   { name: "acc-seeded-laps", path: "/acc/tracks/2/laps", viewports: DESKTOP_ONLY, readyText: "Brands Hatch", requiresSeed: true },
   { name: "ac-evo-seeded-laps", path: "/ac-evo/tracks/%5B%22Brands%20Hatch%22%2C%22GP%22%5D/laps", viewports: DESKTOP_ONLY, readyText: "Brands Hatch", requiresSeed: true },
-  { name: "iracing-seeded-laps", path: "/iracing/tracks/192/laps", viewports: DESKTOP_ONLY, readyText: "Daytona International Speedway", requiresSeed: true },
+  { name: "iracing-seeded-laps", path: "/iracing/tracks/99/laps", viewports: DESKTOP_ONLY, readyText: "Road America", requiresSeed: true },
   { name: "fm23-track-setups", path: "/fm23/tracks/860/setups", viewports: DESKTOP_ONLY, readyText: "Brand Hatch" },
   { name: "f125-track-setups", path: "/f125/tracks/19/setups", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez" },
   { name: "f125-track-guide", path: "/f125/tracks/19/guide", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez" },

@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
 
 for (const gameId of ["fm-2023", "f1-2025"] as const) {
-  test(`${gameId} snaps smoothly to stable zoom states and keeps badges independent`, async ({ page, request }, testInfo) => {
+  test(`${gameId} zooms smoothly between stable zoom states and keeps badges independent`, async ({ page, request }, testInfo) => {
     test.setTimeout(240_000);
     // Use a deterministic render cadence for animation assertions.
     await page.route("**/api/settings", async (route) => {
@@ -42,7 +42,6 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     };
     for (let step = 0; step < 40 && Number(await canvas.getAttribute("data-zoom-blend")) !== 0; step++) await zoom(-360);
     await expect(canvas).toHaveAttribute("data-zoom-blend", "0");
-    await expect(canvas).toHaveAttribute("data-zoom-snapping", "false");
     const follow = page.getByRole("switch", { name: "Follow car A direction", exact: true });
     if (await follow.getAttribute("aria-checked") !== "true") {
       await follow.focus();
@@ -59,14 +58,12 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
       observer.observe(node, { attributes: true, attributeFilter: ["data-render-count"] });
       Reflect.set(node, "transitionFrames", frames);
     });
-    for (let step = 0; step < 50; step++) if (await zoom(120) > 0) break;
-    // No further input: reaching the far endpoint must be automatic.
+    for (let step = 0; step < 80 && await zoom(120) < 1; step++);
     await expect(canvas).toHaveAttribute("data-zoom-blend", "1");
     const schematicLineWidth = Number(await canvas.getAttribute("data-schematic-line-width"));
     expect(schematicLineWidth).toBeGreaterThan(0);
     expect(schematicLineWidth).toBeLessThanOrEqual(1.5);
     await expect(canvas).toHaveAttribute("data-schematic-lane-offset", "3");
-    await expect(canvas).toHaveAttribute("data-zoom-snapping", "false");
     const farRadius = Number(await canvas.getAttribute("data-camera-radius"));
     await page.waitForTimeout(450);
     expect(Number(await canvas.getAttribute("data-camera-radius"))).toBeCloseTo(farRadius, 5);
@@ -103,30 +100,11 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     await page.keyboard.press("Space");
     await expect.poll(async () => Number(await canvas.getAttribute("data-render-time"))).toBeGreaterThan(30.1);
     await page.keyboard.press("Space");
-    for (let step = 0; step < 50; step++) if (await zoom(-120) < 1) break;
+    for (let step = 0; step < 80 && await zoom(-120) > 0; step++);
     await expect(canvas).toHaveAttribute("data-zoom-blend", "0");
-    await expect(canvas).toHaveAttribute("data-zoom-snapping", "false");
+    // Without input, the camera stays where the wheel left it.
     await page.waitForTimeout(450);
     await expect(canvas).toHaveAttribute("data-zoom-blend", "0");
-    // Reverse from a rendered mid-snap frame, independent of browser-driver latency.
-    await canvas.evaluate((node) => new Promise<void>((resolve, reject) => {
-      const observer = new MutationObserver(() => {
-        const blend = Number(node.dataset.zoomBlend);
-        if (node.dataset.zoomSnapping !== "true" || !(blend > 0 && blend < 1)) return;
-        observer.disconnect();
-        clearTimeout(timeout);
-        node.dispatchEvent(new WheelEvent("wheel", { deltaY: -360, bubbles: true, cancelable: true }));
-        resolve();
-      });
-      const timeout = setTimeout(() => {
-        observer.disconnect();
-        reject(new Error("No rendered mid-snap frame available for zoom reversal"));
-      }, 30_000);
-      observer.observe(node, { attributes: true, attributeFilter: ["data-render-count"] });
-      node.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true }));
-    }));
-    await expect(canvas).toHaveAttribute("data-zoom-blend", "0");
-    await expect(canvas).toHaveAttribute("data-zoom-snapping", "false");
     const frames = await canvas.evaluate(node => Reflect.get(node, "transitionFrames")) as { blend: number; car: boolean; label: boolean }[];
     expect(new Set(frames.filter(frame => frame.blend > 0 && frame.blend < 1).map(frame => frame.blend)).size, "Actual rendered frames must interpolate, not jump between endpoints").toBeGreaterThan(2);
     expect(frames.filter(frame => frame.car && frame.label), "Cars and badges must never ghost over each other").toEqual([]);
