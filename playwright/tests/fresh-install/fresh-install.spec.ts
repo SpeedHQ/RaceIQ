@@ -23,6 +23,7 @@ async function resetFreshInstallState() {
   rmSync(resolve(dataDir, "app.db.dashboard-access"), { force: true });
   const database = createClient({ url: `file:${resolve(dataDir, "app.db")}` });
   try {
+    await database.execute("PRAGMA busy_timeout = 5000");
     const [result] = await database.batch([
       "UPDATE dashboard_access SET mode = 'pending', password_hash = NULL, revision = revision + 1 WHERE id = 1",
       "DELETE FROM dashboard_sessions",

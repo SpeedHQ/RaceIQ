@@ -1,0 +1,1 @@
+process.env.RACEIQ_DISABLE_DATABASE = "1";

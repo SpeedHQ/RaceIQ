@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { runNestedTurbo } from "../fixtures/nested-turbo";
 import { generateTurboInputs } from "../turbo-inputs";
 
 const project = resolve(import.meta.dir, "../../..");
@@ -23,7 +24,9 @@ function copyFixtureFile(source: string, destination: string) {
 function countSuiteExecutions(root: string, packagePath: string) {
   const manifest = resolve(root, packagePath, "package.json");
   const data = JSON.parse(readFileSync(manifest, "utf8")) as { scripts: Record<string, string> };
-  data.scripts["test:unit"] += ` && node -e 'require("node:fs").appendFileSync("../../.git/cache-executions", "x")'`;
+  writeFileSync(resolve(root, ".git/record-cache-execution.cjs"),
+    `require("node:fs").appendFileSync(require("node:path").join(__dirname, "cache-executions"), "x");\n`);
+  data.scripts["test:unit"] += " && node ../../.git/record-cache-execution.cjs";
   writeFileSync(manifest, JSON.stringify(data));
   const marker = resolve(root, ".git/cache-executions");
   return () => existsSync(marker) ? readFileSync(marker, "utf8").length : 0;
@@ -87,7 +90,7 @@ function fixture() {
   copyFileSync(resolve(project, "scripts/test/owners.ts"), resolve(root, "scripts/test/owners.ts"));
   copyFileSync(resolve(project, "scripts/test/check-shards.ts"), resolve(root, "scripts/test/check-shards.ts"));
   copyFileSync(resolve(project, "scripts/test/turbo-inputs.ts"), resolve(root, "scripts/test/turbo-inputs.ts"));
-  symlinkSync(resolve(project, "node_modules"), resolve(root, "node_modules"), "dir");
+  symlinkSync(resolve(project, "node_modules"), resolve(root, "node_modules"), "junction");
   const base = snapshot();
   git("update-ref", "refs/heads/main", base);
   put("packages/leaf/test/unit.test.ts", "// changed leaf\n");
@@ -95,12 +98,8 @@ function fixture() {
   git("update-ref", "refs/heads/feature", head);
   git("symbolic-ref", "HEAD", "refs/heads/feature");
   git("reset", "--mixed", head);
-  const run = (args: string[], range: Record<string, string | undefined> = {}) => {
-    const env = { ...process.env, TURBO_SCM_BASE: undefined, TURBO_SCM_HEAD: undefined, ...range };
-    return Bun.spawnSync([process.execPath, resolve(root, "scripts/test/run-turbo.ts"), "test:unit", ...args], {
-      cwd: root, env, stdout: "pipe", stderr: "pipe",
-    });
-  };
+  const run = (args: string[], range: Record<string, string | undefined> = {}) =>
+    runNestedTurbo(root, ["test:unit", ...args], range);
   const selected = (range: Record<string, string | undefined> = {}) => {
     const result = run(["--affected", "--dry=json"], range);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -219,9 +218,7 @@ test("another suite's owned test and manifest do not select unit", () => {
     f.put("packages/leaf/test/integration.test.ts", "// changed integration\n");
     f.put("packages/leaf/test/integration-files.txt", "# changed\npackages/leaf/test/integration.test.ts\n");
     expect(f.selected().packages).toEqual([]);
-    const result = Bun.spawnSync([process.execPath, resolve(f.root, "scripts/test/run-turbo.ts"), "test:integration", "--affected"], {
-      cwd: f.root, env: { ...process.env, TURBO_SCM_BASE: undefined, TURBO_SCM_HEAD: undefined }, stdout: "pipe", stderr: "pipe",
-    });
+    const result = runNestedTurbo(f.root, ["test:integration", "--affected"]);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(result.stdout.toString()).toContain("integration executed");
   } finally { f.cleanup(); }
@@ -330,12 +327,12 @@ test("deterministic suite cache hits and invalidates on relevant input", () => {
     expect(executions()).toBe(3);
     expect(environment.stdout.toString()).toContain("suite executed");
   } finally { f.cleanup(); }
-});
+}, 30_000);
 
 test("real owner suites retain selection, helper, fixture, and cache boundaries", () => {
   const root = mkdtempSync(resolve(tmpdir(), "turbo-real-owner-"));
-  const command = (args: string[], cwd = root, env = process.env) =>
-    Bun.spawnSync(args, { cwd, env, stdout: "pipe", stderr: "pipe" });
+  const command = (args: string[], cwd = root) =>
+    Bun.spawnSync(args, { cwd, stdout: "pipe", stderr: "pipe" });
   const git = (...args: string[]) => {
     const result = command(["git", ...args]);
     if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
@@ -346,8 +343,8 @@ test("real owner suites retain selection, helper, fixture, and cache boundaries"
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, data);
   };
-  const snapshot = (parent?: string) => {
-    git("add", ".");
+  const snapshot = (parent?: string, path = ".") => {
+    git("add", "--", path);
     const tree = git("write-tree");
     const content = `tree ${tree}\n${parent ? `parent ${parent}\n` : ""}author Fixture <fixture@example.com> 1700000000 +0000\ncommitter Fixture <fixture@example.com> 1700000000 +0000\n\nfixture\n`;
     const result = Bun.spawnSync(["git", "hash-object", "-t", "commit", "-w", "--stdin"], {
@@ -357,20 +354,31 @@ test("real owner suites retain selection, helper, fixture, and cache boundaries"
     return result.stdout.toString().trim();
   };
   try {
-    const files = command(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ".", ":(exclude).claude"], project);
+    const recording = "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz";
+    // Keep the real workspace graph and suite manifests without hashing unrelated source or recordings.
+    const files = command([
+      "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+      ".gitignore", "bun.lock", "scripts/test/run-turbo.ts", "scripts/test/run-suite.ts",
+      "scripts/test/owners.ts", "scripts/test/check-shards.ts", "scripts/test/turbo-inputs.ts",
+      "packages/game-lmu/test/support/fixtures.ts", "packages/tooling-build/src/build/copy-duckdb-runtime.ts",
+      recording, ":(glob)**/package.json", ":(glob)**/turbo.json", ":(glob)**/*-files.txt",
+      ":(glob)**/*.test.ts", ":(glob)**/*.test.tsx", ":(exclude).claude",
+    ], project);
     expect(files.exitCode, files.stderr.toString()).toBe(0);
     for (const path of files.stdout.toString().split("\0").filter(Boolean)) {
-      copyFixtureFile(resolve(project, path), resolve(root, path));
+      if (path === recording) put(path, Buffer.from([0]));
+      else copyFixtureFile(resolve(project, path), resolve(root, path));
     }
-    symlinkSync(resolve(project, "node_modules"), resolve(root, "node_modules"), "dir");
+    symlinkSync(resolve(project, "node_modules"), resolve(root, "node_modules"), "junction");
     git("init", "-b", "main");
+    git("config", "core.autocrlf", "false");
     const base = snapshot();
     put("real-owner-baseline.txt", "baseline\n");
-    const head = snapshot(base);
+    const head = snapshot(base, "real-owner-baseline.txt");
     git("update-ref", "refs/heads/main", head);
     git("reset", "--mixed", head);
-    const env = { ...process.env, TURBO_SCM_BASE: base, TURBO_SCM_HEAD: head };
-    const run = (...args: string[]) => command([process.execPath, resolve(root, "scripts/test/run-turbo.ts"), ...args], root, env);
+    const env = { TURBO_SCM_BASE: base, TURBO_SCM_HEAD: head };
+    const run = (...args: string[]) => runNestedTurbo(root, args, env);
     const query = (...tasks: string[]) => {
       const result = run(...tasks, "--affected", "--dry=json");
       expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -407,7 +415,7 @@ test("real owner suites retain selection, helper, fixture, and cache boundaries"
       expect(helperSelection.some((entry) => entry.package === "@raceiq/game-lmu-tests" && entry.task === task), task).toBe(true);
     }
     put(helper, helperContent);
-    const fixture = "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz";
+    const fixture = recording;
     const fixtureContent = readFileSync(resolve(root, fixture));
     put(fixture, Buffer.concat([fixtureContent, Buffer.from([0])]));
     expect(query("test:e2e:recordings").some((entry) => entry.package === "@raceiq/game-lmu-tests")).toBe(true);

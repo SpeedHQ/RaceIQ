@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -25,10 +26,12 @@ const paraglide = spawnSync("bun", ["scripts/dev/paraglide-dev.ts", "--once"], {
 });
 if (paraglide.status !== 0) process.exit(paraglide.status ?? 1);
 
+// Installed-asset scenarios need the same loopback-only proxy proof as local development.
+const localProxy = process.env.F1_25_DIR ? { DEV_LOCAL_AI_PROXY_TOKEN: randomBytes(32).toString("hex") } : {};
 const server = spawn("bun", ["run", "apps/backend/src/index.ts"], {
   cwd: repoDir,
   stdio: "inherit",
-  env: { ...process.env, DATA_DIR: dir, SERVER_PORT: serverPort, UDP_PORT: udpPort },
+  env: { ...process.env, ...localProxy, DATA_DIR: dir, SERVER_PORT: serverPort, UDP_PORT: udpPort },
 });
 const client = spawn("bun", ["run", "dev", "--", "--host", "127.0.0.1", "--port", clientPort], {
   cwd: resolve(repoDir, "client"),
@@ -36,7 +39,8 @@ const client = spawn("bun", ["run", "dev", "--", "--host", "127.0.0.1", "--port"
   env: {
     ...process.env,
     SERVER_PORT: serverPort,
-    PROXY_TARGET: `http://127.0.0.1:${serverPort}`,
+    ...localProxy,
+    PROXY_TARGET: process.env.F1_25_DIR ? undefined : `http://127.0.0.1:${serverPort}`,
   },
 });
 

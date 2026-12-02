@@ -3,7 +3,7 @@
  * Loaded from server (data/car-model-configs.json).
  * Falls back to default wireframe dimensions when no config exists.
  */
-import { client } from "../lib/rpc";
+import { authenticatedFetch } from "../lib/rpc";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 
 
@@ -52,10 +52,10 @@ export const LMU_HYPERCAR_CAR: CarModelEnrichment & { hasModel: true } = {
 let configs: Record<string, CarModelEnrichment> = {};
 let loaded = false;
 
-export async function loadCarModelConfigs(): Promise<void> {
+export async function loadCarModelConfigs(request: (path: string) => Promise<Response> = authenticatedFetch): Promise<void> {
   if (loaded) return;
   try {
-    const res = await client.api["car-model-configs"].$get();
+    const res = await request("/api/car-model-configs");
     if (res.ok) configs = await res.json();
     loaded = true;
   } catch {}
