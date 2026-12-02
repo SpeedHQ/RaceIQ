@@ -12,7 +12,6 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { PitTracker } from "../live-strategy/pit-tracker";
-import { feedCalibrationPosition, resetLiveCalibration } from "../tracks/calibration";
 import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import type { TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
@@ -528,12 +527,13 @@ export class LiveTelemetryPipeline {
 
         const trackIdentity = session.trackId;
         const carIdentity = session.carId;
-        resetLiveCalibration(trackIdentity);
-        this._calibrationBoundary = getTrackBoundariesById(trackIdentity, session.gameId);
+        const adapter = getServerGame(session.gameId);
+        const calibration = adapter.runtime.trackCalibration;
+        calibration?.resetLiveCalibration(trackIdentity);
+        this._calibrationBoundary = calibration ? getTrackBoundariesById(trackIdentity, session.gameId) : null;
 
         await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
         this.pitTracker.reset();
-        const adapter = getServerGame(session.gameId);
         this.pitTracker.setTireThresholds(adapter.tireHealthThresholds.yellow);
         this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
         if (!this._skipHistorySeeding) {
@@ -807,7 +807,7 @@ export class LiveTelemetryPipeline {
     const pit = this.pitTracker.feed(packet, this.sectorTracker.getTrackLength(), this.sectorTracker.getLapDistStart());
 
     // Collect calibration positions for adapters that require track-outline alignment.
-    if (this._totalProcessed % 6 === 0 && adapter.runtime.requiresTrackCalibration) {
+    if (this._totalProcessed % 6 === 0 && adapter.runtime.trackCalibration) {
       const session = detector.session;
       const trackIdentity = session?.trackId;
       if (session && trackIdentity) {
@@ -818,7 +818,7 @@ export class LiveTelemetryPipeline {
             Number.isFinite(packet.DistanceTraveled) && Number.isFinite(trackLength) && trackLength > 0
               ? (((packet.DistanceTraveled % trackLength) + trackLength) % trackLength) / trackLength
               : undefined;
-          feedCalibrationPosition(trackIdentity, { x: packet.PositionX, z: packet.PositionZ }, packet.LapNumber, outline, normalizedProgress, this._calibrationBoundary ?? undefined);
+          adapter.runtime.trackCalibration.feedCalibrationPosition(trackIdentity, { x: packet.PositionX, z: packet.PositionZ }, packet.LapNumber, outline, normalizedProgress, this._calibrationBoundary ?? undefined);
         }
       }
     }
