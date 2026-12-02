@@ -21,4 +21,5 @@
 - Store the full LMU multiplayer demo recording as a sparse fixture.
 - Remove the legacy recording layout option from `db:seed`.
 - The `tunes` browser job restores the shared seeded database instead of re-importing every demo fixture.
+- The seeded database upgrade CI check retries transient `git fetch` failures.
 - The server logs the caller and wait queue when a database write holds the write slot for more than 2 seconds.
