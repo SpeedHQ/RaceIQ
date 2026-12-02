@@ -1,4 +1,5 @@
 ### Features
+- In Session Analyse → Overview, see up to three driving priorities backed by recorded locations. Open evidence follows the current finding when insights refresh.
 - In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene.
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
