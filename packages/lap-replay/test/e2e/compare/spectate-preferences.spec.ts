@@ -275,19 +275,24 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await expect(scene).toHaveAttribute("data-scene-ready", "true");
   const originalCanvas = await scene.locator("canvas").elementHandle();
   if (!originalCanvas) throw new Error("Spectate canvas is missing");
+  // The worker owns the drawing buffer; the DOM canvas only mirrors its committed size.
+  // A buffer resize published without a render in the same update would show a cleared scene.
   await originalCanvas.evaluate((canvas) => {
     canvas.dataset.unpaintedResizes = "0";
+    canvas.dataset.bufferResizes = "0";
     const observer = new MutationObserver((records) => {
-      if (records.some((record) => record.attributeName === "width" || record.attributeName === "height") &&
-          !records.some((record) => record.attributeName === "data-render-count")) {
+      if (!records.some((record) => record.attributeName === "data-drawing-buffer-size")) return;
+      canvas.dataset.bufferResizes = String(Number(canvas.dataset.bufferResizes) + 1);
+      if (!records.some((record) => record.attributeName === "data-render-count")) {
         canvas.dataset.unpaintedResizes = String(Number(canvas.dataset.unpaintedResizes) + 1);
       }
     });
-    observer.observe(canvas, { attributes: true, attributeFilter: ["width", "height", "data-render-count"] });
+    observer.observe(canvas, { attributes: true, attributeFilter: ["data-drawing-buffer-size", "data-render-count"] });
   });
   const expectScenePreserved = async () => {
     expect(await originalCanvas.evaluate((canvas) => canvas.isConnected)).toBe(true);
     await expect(scene).toHaveAttribute("data-scene-ready", "true");
+    await expect.poll(async () => Number(await originalCanvas.getAttribute("data-buffer-resizes"))).toBeGreaterThan(0);
     expect(await originalCanvas.getAttribute("data-unpainted-resizes")).toBe("0");
   };
   await expect(telemetry).toHaveAttribute("aria-pressed", "true");
@@ -337,6 +342,8 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await page.getByRole("tab", { name: "Spectate", exact: true }).click();
   await expect(ai).toHaveAttribute("aria-pressed", "false");
   await expect(prompt).toBeHidden();
+  // Spectate remounts on demand; resize only once it observes the wide viewport.
+  await expect(scene).toHaveAttribute("data-scene-ready", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(telemetry).toHaveAttribute("aria-pressed", "false");
   await expect(view).toHaveAttribute("data-panel-collapsed", "true");
@@ -569,7 +576,7 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
     await expect(page.getByRole("region", { name: "Circuit overview", exact: true })).toHaveCount(0);
     await expect(scene.getByRole("switch", { name: single ? "Follow" : "Follow car A direction", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(scene.getByRole("switch", { name: "Tire Info", exact: true })).toHaveAttribute("aria-checked", "true");
-    await expect(scene.getByRole("switch", { name: /tire trails/i })).toHaveAttribute("aria-checked", "true");
+    await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
     await expect(scene.getByRole("switch", { name: "Racing line", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(canvas).toHaveAttribute("data-focus-mode", "speed");
@@ -581,7 +588,8 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
   await scene.getByRole("switch", { name: "Circuit overview", exact: true }).click();
   await scene.getByRole("switch", { name: "Follow", exact: true }).click();
   await scene.getByRole("switch", { name: "Tire Info", exact: true }).click();
-  await scene.getByRole("switch", { name: /tire trails/i }).click();
+  await scene.locator("[data-tire-trail-mode]").click();
+  await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
   await scene.getByRole("switch", { name: "Racing line", exact: true }).click();
   await page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true }).click();
   await expect(canvas).toHaveAttribute("data-focus-mode", "speed");

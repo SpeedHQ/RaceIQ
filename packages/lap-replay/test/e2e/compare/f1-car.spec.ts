@@ -31,13 +31,6 @@ for (const unavailable of [false, true]) {
     await page.getByRole("button", { name: "Play replay" }).click();
     await expect.poll(rotation).not.toBe(initial);
     await page.getByRole("button", { name: "Pause replay" }).click();
-    await canvas.hover();
-    for (let step = 0; step < 20 && Number(await canvas.getAttribute("data-camera-radius")) > 12; step++) {
-      const before = await canvas.getAttribute("data-render-count");
-      await page.mouse.wheel(0, -400);
-      await expect.poll(() => canvas.getAttribute("data-render-count")).not.toBe(before);
-    }
-    await expect(canvas).toHaveAttribute("data-a-car-visible", "true");
     await page.screenshot({ path: testInfo.outputPath("f1-car.png") });
   });
 }

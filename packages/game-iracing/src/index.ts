@@ -36,7 +36,6 @@ export const iracingServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: false,
     },
     bestLapFromSession: false,
-    requiresTrackCalibration: false,
     normSuspensionTravelMm: { min: 0, max: 100 },
   },
   processNames: [
