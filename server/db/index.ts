@@ -103,12 +103,14 @@ let initPromise: Promise<void> | null = null;
 export function initDb(): Promise<void> {
   if (!initPromise) initPromise = withDatabaseWrite(async () => {
 
+// Wait up to 5s when another connection holds the lock. Set this first: switching
+// to WAL needs a lock too, and fails immediately without a busy timeout.
+await client.execute("PRAGMA busy_timeout = 5000");
 // Enable WAL mode for better concurrent read/write performance
 await client.execute("PRAGMA journal_mode = WAL");
 await client.execute("PRAGMA foreign_keys = ON");
-// Wait up to 5s when another process holds the write lock (e.g. during hot-reload)
-await client.execute("PRAGMA busy_timeout = 5000");
 if (readClient !== client) {
+  await readClient.execute("PRAGMA busy_timeout = 5000");
   await readClient.execute("PRAGMA foreign_keys = ON");
   await readClient.execute("PRAGMA query_only = ON");
 }

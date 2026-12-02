@@ -10,6 +10,7 @@
 - Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
+- Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
 
 ### Internal
 
@@ -19,3 +20,4 @@
 - Store the LMU cold-load recording as a sparse fixture for browser seeds and replay tests.
 - Store the full LMU multiplayer demo recording as a sparse fixture.
 - Remove the legacy recording layout option from `db:seed`.
+- The `tunes` browser job restores the shared seeded database instead of re-importing every demo fixture.

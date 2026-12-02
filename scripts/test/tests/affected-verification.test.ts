@@ -493,7 +493,7 @@ describe("affected verification selector", () => {
       const tune = select("playwright/tests/tunes/fm23.spec.ts");
       assertAffected(tune);
       expect(projects(tune)).toEqual(new Set(["tunes"]));
-      expect(tune.seedDatabase).toBe(false);
+      expect(tune.seedDatabase).toBe(true);
       const desktop = select("apps/desktop/src-tauri/Cargo.toml");
       assertAffected(desktop);
       expect(desktop.desktop).toBe(true);

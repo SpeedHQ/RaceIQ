@@ -204,12 +204,25 @@ test("FM Spectate preserves camera orbit and layout boundaries", async ({ page, 
     const pixels = Math.min(Number(await canvas.getAttribute("data-a-model-pixels")), Number(await canvas.getAttribute("data-b-model-pixels")));
     expect(predicate(radius, fit, pixels), `camera radius ${radius}, fit ${fit}, model pixels ${pixels}`).toBe(true);
   };
-  const initialPhi = Number(await canvas.getAttribute("data-camera-phi"));
-  const initialTheta = Number(await canvas.getAttribute("data-camera-theta"));
+  // The scene renders in a worker, so camera attributes trail input by a message round-trip.
+  const settledCamera = async () => {
+    let previous = "";
+    for (let attempt = 0; attempt < 40; attempt++) {
+      await settle(page, 8);
+      const current = await canvas.evaluate((node) => `${(node as HTMLCanvasElement).dataset.cameraPhi} ${(node as HTMLCanvasElement).dataset.cameraTheta}`);
+      if (current === previous) {
+        const [phi, theta] = current.split(" ").map(Number);
+        return { phi: phi!, theta: theta! };
+      }
+      previous = current;
+    }
+    throw new Error("Spectate camera did not settle");
+  };
+  const { phi: initialPhi, theta: initialTheta } = await settledCamera();
   await zoom(-360, 32, (radius, fit, pixels) => radius < fit * 0.15 && pixels >= 32);
-  await settle(page, 12);
-  expect(Number(await canvas.getAttribute("data-camera-phi"))).toBeCloseTo(initialPhi, 4);
-  expect(Number(await canvas.getAttribute("data-camera-theta"))).toBeCloseTo(initialTheta, 4);
+  const zoomedIn = await settledCamera();
+  expect(zoomedIn.phi).toBeCloseTo(initialPhi, 4);
+  expect(zoomedIn.theta).toBeCloseTo(initialTheta, 4);
   for (const side of ["a", "b"]) await expect(canvas).toHaveAttribute(`data-${side}-marker-visible`, "false");
   await page.screenshot({ path: testInfo.outputPath("fm-spectate-camera-near.png"), animations: "disabled" });
   const nearRadius = Number(await canvas.getAttribute("data-camera-radius"));
@@ -224,14 +237,13 @@ test("FM Spectate preserves camera orbit and layout boundaries", async ({ page, 
   await page.mouse.down({ button: "left" });
   await page.mouse.move(x + 68, y - 37, { steps: 8 });
   await page.mouse.up({ button: "left" });
-  await settle(page, 4);
-  const userPhi = Number(await canvas.getAttribute("data-camera-phi"));
-  const userTheta = Number(await canvas.getAttribute("data-camera-theta"));
+  const { phi: userPhi, theta: userTheta } = await settledCamera();
   expect(Math.abs(userPhi - initialPhi)).toBeGreaterThan(0.01);
   expect(Math.abs(userTheta - initialTheta)).toBeGreaterThan(0.01);
   await zoom(360, 24, (radius, fit) => radius > fit * 0.65);
-  expect(Number(await canvas.getAttribute("data-camera-phi"))).toBeCloseTo(userPhi, 4);
-  expect(Number(await canvas.getAttribute("data-camera-theta"))).toBeCloseTo(userTheta, 4);
+  const zoomedOut = await settledCamera();
+  expect(zoomedOut.phi).toBeCloseTo(userPhi, 4);
+  expect(zoomedOut.theta).toBeCloseTo(userTheta, 4);
   for (const side of ["a", "b"]) await expect(canvas).toHaveAttribute(`data-${side}-marker-visible`, "true");
   await zoom(-360, 24, (radius, fit) => radius < fit * 0.15);
   await expect.poll(async () => Number(await canvas.getAttribute("data-camera-phi"))).toBeCloseTo(userPhi, 3);
@@ -242,9 +254,9 @@ test("FM Spectate preserves camera orbit and layout boundaries", async ({ page, 
   await page.mouse.down({ button: "middle" });
   await page.mouse.move(wide.x + wide.width * 0.5 + 35, wide.y + wide.height * 0.5 + 20, { steps: 5 });
   await page.mouse.up({ button: "middle" });
-  await settle(page, 5);
-  expect(Number(await canvas.getAttribute("data-camera-phi"))).toBeCloseTo(userPhi, 4);
-  expect(Number(await canvas.getAttribute("data-camera-theta"))).toBeCloseTo(userTheta, 4);
+  const afterPan = await settledCamera();
+  expect(afterPan.phi).toBeCloseTo(userPhi, 4);
+  expect(afterPan.theta).toBeCloseTo(userTheta, 4);
 
   const directionLock = page.getByRole("switch", { name: "Follow car A direction", exact: true });
   await expect(directionLock).toBeChecked({ checked: false });

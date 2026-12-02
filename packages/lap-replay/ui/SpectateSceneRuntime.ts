@@ -25,7 +25,7 @@ import { createSuspensionSpringResource, disposeSuspensionSpringResource, update
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { normalizeSuspensionTravel, sceneSuspensionRange } from "@raceiq/scene-3d/suspension";
 import { buildSpectateFocus, inputFocusColor, type SpectateFocus } from "./spectate-focus";
-import { FOCUS_ZOOM_NEAR, FOCUS_ZOOM_SNAP_OUT, focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
+import { focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
 import { sampleMotion } from "./spectate-replay";
 import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
 const color = (name: string) => resolveCssColor(`var(${name})`);
@@ -193,11 +193,6 @@ export class SpectateSceneRuntime {
   private focusCenterPoints: [(FocusCenterPoint | null)[], (FocusCenterPoint | null)[]] = [[], []];
   private focusNativePoints: [FocusNativePoint[], FocusNativePoint[]] = [[], []];
   private laneHasProgress: [boolean, boolean] = [false, false];
-  private zoomBlend = 0;
-  private lastControlRadius = 0;
-  private zoomDirection: 1 | -1 = 1;
-  private zoomIdleUntil = 0;
-  private zoomSnap: { from: number; to: number; start: number } | null = null;
   private pairFitRadius = 0;
   private centerLineRuns: RibbonRun[] = [];
   private projectedLaneSources: [FocusLaneSource[][], FocusLaneSource[][]] = [[], []];
@@ -1510,13 +1505,6 @@ export class SpectateSceneRuntime {
     this.scheduleFrame();
   };
   private controlsChanged = () => {
-    const radius = this.camera.position.distanceTo(this.controls.target);
-    if (!this.drawing && this.initialized && this.lastControlRadius > 0 && Math.abs(Math.log(radius / this.lastControlRadius)) > 0.000001) {
-      this.zoomDirection = radius > this.lastControlRadius ? 1 : -1;
-      this.zoomIdleUntil = performance.now() + 140;
-      this.zoomSnap = null;
-    }
-    this.lastControlRadius = radius;
     this.dirty = true;
     this.interactionPending = true;
     if (!this.drawing) this.scheduleFrame();
@@ -1536,8 +1524,7 @@ export class SpectateSceneRuntime {
     const interval = 1000 / this.fpsCap;
     const current = this.controller.getSnapshot();
     if (!current.seeking && !this.interactionPending && !this.resizePending && !this.pendingFrames.length && now - this.lastRender < interval) {
-      // Keep the idle timer and snap animation alive across FPS-capped frames.
-      if (current.playing || this.settleFrames > 0 || this.dirty || this.zoomIdleUntil > 0 || this.zoomSnap) this.scheduleFrame();
+      if (current.playing || this.settleFrames > 0 || this.dirty) this.scheduleFrame();
       return;
     }
     this.drawing = true;
@@ -1549,31 +1536,8 @@ export class SpectateSceneRuntime {
     this.pose(this.groups[1], second, "b", secondY);
     const nativeEvo = this.evoScene?.roadVisible === true;
     const schematicAvailable = this.focusLaneAvailable && !nativeEvo;
-    if (nativeEvo) {
-      this.zoomIdleUntil = 0;
-      this.zoomSnap = null;
-    }
-    let radius = Math.max(0.1, this.camera.position.distanceTo(this.controls.target));
+    const radius = Math.max(0.1, this.camera.position.distanceTo(this.controls.target));
     const modelScale = smallestAvailableModelLength(this.modelLengths, !!first, !!second) * Math.max(1, this.canvas.clientHeight) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
-    if (this.zoomIdleUntil && now >= this.zoomIdleUntil) {
-      this.zoomIdleUntil = 0;
-      const partial = schematicAvailable ? focusZoomBlend(modelScale / radius) : 0;
-      if (partial > 0 && partial < 1) {
-        const targetPixels = this.zoomDirection > 0 || this.pairFitRadius > modelScale / (FOCUS_ZOOM_NEAR * 1.01) ? FOCUS_ZOOM_SNAP_OUT * 0.99 : FOCUS_ZOOM_NEAR * 1.01;
-        this.zoomSnap = { from: radius, to: THREE.MathUtils.clamp(modelScale / targetPixels, this.controls.minDistance, this.controls.maxDistance), start: now };
-      }
-    }
-    if (this.zoomSnap) {
-      const t = Math.min(1, Math.max(0, (now - this.zoomSnap.start) / 280));
-      const eased = t * t * (3 - 2 * t);
-      const nextRadius = Math.exp(THREE.MathUtils.lerp(Math.log(this.zoomSnap.from), Math.log(this.zoomSnap.to), eased));
-      this.deltaScratch.copy(this.camera.position).sub(this.controls.target).multiplyScalar(nextRadius / radius);
-      this.camera.position.copy(this.controls.target).add(this.deltaScratch);
-      radius = nextRadius;
-      this.lastControlRadius = radius;
-      this.dirty = true;
-      if (t === 1) this.zoomSnap = null;
-    }
     const modelPixels = modelScale / radius;
     const zoomPosition = zoomIndicatorPosition(modelPixels);
     if (Math.abs(zoomPosition - this.lastZoomIndicatorPosition) >= 0.01 || this.lastZoomIndicatorAvailable !== schematicAvailable) {
@@ -1583,12 +1547,6 @@ export class SpectateSceneRuntime {
     }
     const focusBlend = focusZoomBlend(modelPixels);
     const blend = schematicAvailable ? focusBlend : 0;
-    // Resizing or newly arriving geometry can enter the band without a wheel event.
-    if (blend > 0 && blend < 1 && !this.zoomIdleUntil && !this.zoomSnap) {
-      this.zoomDirection = this.zoomBlend === 1 ? 1 : this.zoomBlend === 0 ? -1 : blend >= 0.5 ? 1 : -1;
-      this.zoomIdleUntil = now + 140;
-    }
-    this.zoomBlend = blend;
     this.targetScratch.set(0, 0, 0);
     let poseCount = 0;
     for (let side = 0; side < 2; side++) {
@@ -1643,6 +1601,7 @@ export class SpectateSceneRuntime {
         if (this.resizePending) {
           this.renderer.setDrawingBufferSize(this.pendingWidth, this.pendingHeight, this.pixelRatio);
           this.resizePending = false;
+          this.canvas.dataset.drawingBufferSize = `${this.surface.canvas.width}x${this.surface.canvas.height}`;
         }
         const compactA = this.updatePositionMarker(0, first);
         const compactB = this.updatePositionMarker(1, second);
@@ -1654,7 +1613,6 @@ export class SpectateSceneRuntime {
         this.markers[1].material.opacity = 1;
         this.canvas.dataset.focusLaneActive = String(this.schematicLinesActive);
         this.canvas.dataset.zoomBlend = String(blend);
-        this.canvas.dataset.zoomSnapping = String(this.zoomSnap !== null);
         const nativeViewVisible = nativeEvo || !showLabels;
         // Clip only the close-up overlays. Keep both cars inside the window on split comparisons.
         const overlayBlend = this.pairFitRadius > radius ? focusZoomBlend(modelScale / this.pairFitRadius) : focusBlend;
@@ -1879,7 +1837,7 @@ export class SpectateSceneRuntime {
       }
     }
     this.drawing = false;
-    if (snapshot.playing || this.settleFrames > 0 || this.dirty || this.zoomIdleUntil > 0 || this.zoomSnap) {
+    if (snapshot.playing || this.settleFrames > 0 || this.dirty) {
       if (this.settleFrames > 0) this.settleFrames--;
       this.scheduleFrame();
     }
