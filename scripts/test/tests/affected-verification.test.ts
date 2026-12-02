@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -187,8 +187,10 @@ describe("affected verification selector", () => {
     expect(result.stderr.toString()).toContain("Turbo omitted an affected input consumer");
   });
 
-  test("real Turbo selects independent jobs, transitive consumers, and previous owners", () => {
-    const fixture = mkdtempSync(resolve(tmpdir(), "raceiq-impact-real-"));
+  describe("real Turbo selection", () => {
+    let fixture = "";
+    let base = "";
+    const scenario = (name: string, body: () => void) => test(name, body, 60_000);
     const command = (args: string[], cwd = fixture) => {
       const result = Bun.spawnSync(args, {
         cwd, stdout: "pipe", stderr: "pipe",
@@ -207,7 +209,32 @@ describe("affected verification selector", () => {
       if (result.exitCode !== 0) throw new Error(result.stderr.toString());
       return result.stdout.toString().trim();
     };
-    try {
+    const selectChanges = (mutate: () => void, restore: () => void, extraArgs: string[] = []) => {
+      git("read-tree", base);
+      mutate();
+      git("add", "-A");
+      const head = snapshot(base);
+      git("update-ref", "refs/heads/main", head);
+      try {
+        return JSON.parse(command([process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head, ...extraArgs]));
+      } finally {
+        restore();
+      }
+    };
+    const select = (path: string) => {
+      const target = resolve(fixture, path);
+      const original = readFileSync(target);
+      return selectChanges(
+        () => writeFileSync(target, Buffer.concat([original, Buffer.from("\n")])),
+        () => writeFileSync(target, original),
+      );
+    };
+    const projects = (selection: { browserMatrix: { projects: string[] }[] }) =>
+      new Set(selection.browserMatrix.flatMap((row) => row.projects));
+    const assertAffected = (selection: { mode: string; reason: string }) => expect(selection.mode, selection.reason).toBe("affected");
+
+    beforeAll(() => {
+      fixture = mkdtempSync(resolve(tmpdir(), "raceiq-impact-real-"));
       // Preserve the real workspace graph and task configuration without hashing unrelated source files.
       const fixtureFiles = [
         ".gitignore",
@@ -259,57 +286,35 @@ describe("affected verification selector", () => {
         "docs/adr/0016-task-level-affected-verification.md",
         "playwright/tests/fresh-install/fresh-install.spec.ts",
       ];
-      const files = command([
-        "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
-        ...fixtureFiles, ":(glob)**/package.json", ":(glob)**/turbo.json", ":(exclude).claude",
-      ], root);
-      for (const path of files.split("\0").filter(Boolean)) {
-        const source = resolve(root, path);
-        let stat;
-        try { stat = lstatSync(source); } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-          throw error;
-        }
-        if (!stat.isFile() && !stat.isSymbolicLink()) continue;
-        const destination = resolve(fixture, path);
-        mkdirSync(dirname(destination), { recursive: true });
-        if (stat.isSymbolicLink()) symlinkSync(readlinkSync(source), destination);
-        // Ownership checks need artifact paths and changed hashes, not large session payloads.
-        else if (path.endsWith(".bin.gz")) writeFileSync(destination, Buffer.from([0]));
-        else copyFileSync(source, destination);
+    const files = command([
+      "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+      ...fixtureFiles, ":(glob)**/package.json", ":(glob)**/turbo.json", ":(exclude).claude",
+    ], root);
+    for (const path of files.split("\0").filter(Boolean)) {
+      const source = resolve(root, path);
+      let stat;
+      try { stat = lstatSync(source); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw error;
       }
+      if (!stat.isFile() && !stat.isSymbolicLink()) continue;
+      const destination = resolve(fixture, path);
+      mkdirSync(dirname(destination), { recursive: true });
+      if (stat.isSymbolicLink()) symlinkSync(readlinkSync(source), destination);
+      // Ownership checks need artifact paths and changed hashes, not large session payloads.
+      else if (path.endsWith(".bin.gz")) writeFileSync(destination, Buffer.from([0]));
+      else copyFileSync(source, destination);
+    }
       symlinkSync(resolve(root, "node_modules"), resolve(fixture, "node_modules"), "junction");
       git("init", "-b", "main");
       git("config", "core.autocrlf", "false");
       git("add", ".");
-      const base = snapshot();
-      const select = (path: string) => {
-        git("read-tree", base);
-        const target = resolve(fixture, path);
-        const original = readFileSync(target);
-        writeFileSync(target, Buffer.concat([original, Buffer.from("\n")]));
-        git("add", path);
-        const head = snapshot(base);
-        git("update-ref", "refs/heads/main", head);
-        const output = command([process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head]);
-        writeFileSync(target, original);
-        return JSON.parse(output);
-      };
-      const selectChanges = (mutate: () => void, restore: () => void) => {
-        git("read-tree", base);
-        mutate();
-        git("add", "-A");
-        const head = snapshot(base);
-        git("update-ref", "refs/heads/main", head);
-        try {
-          return JSON.parse(command([process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head]));
-        } finally {
-          restore();
-        }
-      };
-      const projects = (selection: { browserMatrix: { projects: string[] }[] }) =>
-        new Set(selection.browserMatrix.flatMap((row) => row.projects));
-      const assertAffected = (selection: { mode: string; reason: string }) => expect(selection.mode, selection.reason).toBe("affected");
+      base = snapshot();
+    }, 60_000);
+
+    afterAll(() => rmSync(fixture, { recursive: true, force: true }));
+
+    scenario("recording-only change selects only the recording test and writes the plan", () => {
       const recordingOnly = select("packages/game-f1-2025/test/e2e/f1-2025-recording.test.ts");
       assertAffected(recordingOnly);
       expect(recordingOnly.expected).toMatchObject({ test: true, "playwright-e2e": false, "visual-regression": false });
@@ -320,6 +325,9 @@ describe("affected verification selector", () => {
       ]));
       expect(recordingTasks.data.affectedTasks.items.map((item: { fullName: string }) => item.fullName))
         .toContain("@raceiq/game-f1-2025#test:e2e:recordings");
+    });
+
+    scenario("benchmark runs only for replay inputs", () => {
       for (const path of [
         "client/src/components/home/HomePageView.tsx",
         "server/session-capture/direct-recorder.ts",
@@ -338,9 +346,12 @@ describe("affected verification selector", () => {
         "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/fixture.json",
       ]) {
         const affected = select(path);
-        expect(affected.mode, `${path}: ${affected.reason}`).toBe("affected");
+        assertAffected(affected);
         expect(affected.benchmark, path).toBe(true);
       }
+    });
+
+    scenario("deleted benchmark input still selects its owner; invalid base falls back to full", () => {
       const replayPath = resolve(fixture, "server/telemetry/replay.ts");
       const originalReplay = readFileSync(replayPath);
       const removedReplay = selectChanges(() => rmSync(replayPath), () => writeFileSync(replayPath, originalReplay));
@@ -350,6 +361,9 @@ describe("affected verification selector", () => {
         process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "affected", "--base", "not-a-ref", "--head", removedReplay.head,
       ]));
       expect(invalidRange).toMatchObject({ mode: "full", benchmark: true });
+    });
+
+    scenario("feature UI change selects its owner and consumers, not peers", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
@@ -360,9 +374,15 @@ describe("affected verification selector", () => {
       expect(projects(cars).has("cars-catalogue")).toBe(true);
       expect(projects(cars).has("tracks-catalogue")).toBe(false);
       expect(projects(cars).has("seeded-imports")).toBe(false);
+    });
+
+    scenario("feature-owned E2E spec selects only its owner", () => {
       const lmuCars = select("packages/cars-catalogue/test/e2e/lmu-cars.spec.ts");
       assertAffected(lmuCars);
       expect(projects(lmuCars)).toEqual(new Set(["cars-catalogue"]));
+    });
+
+    scenario("client route selects its owning feature only", () => {
       for (const [path, owner, peer] of [
         ["client/src/routes/$gameid/cars.tsx", "cars-catalogue", "tracks-catalogue"],
         ["client/src/routes/$gameid/tracks.index.tsx", "tracks-catalogue", "cars-catalogue"],
@@ -372,6 +392,9 @@ describe("affected verification selector", () => {
         expect(projects(selection).has(owner)).toBe(true);
         expect(projects(selection).has(peer)).toBe(false);
       }
+    });
+
+    scenario("feature server routes select their owning feature only", () => {
       for (const [path, owner, peer] of [
         ["packages/cars-catalogue/server/car-routes.ts", "cars-catalogue", "tracks-catalogue"],
         ["packages/tracks-catalogue/server/catalog-routes.ts", "tracks-catalogue", "cars-catalogue"],
@@ -381,6 +404,23 @@ describe("affected verification selector", () => {
         expect(projects(selection).has(owner)).toBe(true);
         expect(projects(selection).has(peer)).toBe(false);
       }
+    });
+
+    scenario("shared server queries select their consumers only", () => {
+      const carDiscovery = select("server/db/discovered-cars.ts");
+      assertAffected(carDiscovery);
+      expect(projects(carDiscovery).has("cars-catalogue")).toBe(true);
+      const lapQueries = select("server/db/lap-read-queries.ts");
+      assertAffected(lapQueries);
+      expect(projects(lapQueries).has("tracks-catalogue")).toBe(true);
+      expect(projects(lapQueries).has("cars-catalogue")).toBe(false);
+      const trackCounts = select("server/db/track-queries.ts");
+      assertAffected(trackCounts);
+      expect(projects(trackCounts).has("tracks-catalogue")).toBe(true);
+      expect(projects(trackCounts).has("cars-catalogue")).toBe(false);
+    });
+
+    scenario("recorder changes select seeded imports and tracks, not cars", () => {
       const recorderPaths = [
         "server/session-capture/direct-recorder.ts",
         "apps/backend/test/session-capture/direct-recorder.test.ts",
@@ -404,6 +444,9 @@ describe("affected verification selector", () => {
         expect(projects(recording).has("seeded-imports"), path).toBe(true);
         expect(projects(recording).has("cars-catalogue"), path).toBe(false);
       }
+    });
+
+    scenario("added fixture file selects seeded imports", () => {
       const lmuFixture = resolve(fixture, "packages/game-lmu/test/fixtures/sessions/impact-fixture.bin.gz");
       const addedFixture = selectChanges(
         () => { mkdirSync(dirname(lmuFixture), { recursive: true }); writeFileSync(lmuFixture, "fixture"); },
@@ -411,52 +454,48 @@ describe("affected verification selector", () => {
       );
       assertAffected(addedFixture);
       expect(projects(addedFixture).has("seeded-imports")).toBe(true);
-      const carDiscovery = select("server/db/discovered-cars.ts");
-      assertAffected(carDiscovery);
-      expect(projects(carDiscovery).has("cars-catalogue")).toBe(true);
-      const lapQueries = select("server/db/lap-read-queries.ts");
-      assertAffected(lapQueries);
-      expect(projects(lapQueries).has("tracks-catalogue")).toBe(true);
-      expect(projects(lapQueries).has("cars-catalogue")).toBe(false);
-      const trackCounts = select("server/db/track-queries.ts");
-      assertAffected(trackCounts);
-      expect(projects(trackCounts).has("tracks-catalogue")).toBe(true);
-      expect(projects(trackCounts).has("cars-catalogue")).toBe(false);
+    });
+
+    scenario("schema change selects every database consumer", () => {
       for (const path of ["server/db/schema.ts", "client/index.html"]) {
         const selection = select(path);
         assertAffected(selection);
-        const selectedProjects = projects(selection);
         for (const project of ["cars-catalogue", "tracks-catalogue", "seeded-imports"]) {
-          expect(selectedProjects.has(project), `${path}: ${project}`).toBe(true);
+          expect(projects(selection).has(project), `${path}: ${project}`).toBe(true);
         }
       }
-      for (const path of [
+    });
+
+    scenario("home-only changes, edited or added, build without feature suites", () => {
+      const newHomePanel = resolve(fixture, "client/src/components/home/NewPanel.tsx");
+      const added = selectChanges(
+        () => writeFileSync(newHomePanel, "export const NewPanel = () => null;\n"),
+        () => rmSync(newHomePanel),
+      );
+      const edited = [
         "client/src/components/home/HomePageView.tsx",
         "client/src/components/tunes/ExperimentWorkspace.tsx",
         "client/src/components/tunes/experiment/ExperimentList.tsx",
         "client/src/routes/index.tsx",
         "client/src/routes/fm23/index.tsx",
         "client/src/routes/$gameid/experiments.$experimentId.tsx",
-      ]) {
-        const selection = select(path);
+      ].map((path) => [path, select(path)] as const);
+      for (const [path, selection] of [...edited, ["added NewPanel.tsx", added] as const]) {
         assertAffected(selection);
         expect(projects(selection).has("cars-catalogue"), path).toBe(false);
         expect(projects(selection).has("tracks-catalogue"), path).toBe(false);
         expect(selection.build, path).toBe(true);
       }
-      const newHomePanel = resolve(fixture, "client/src/components/home/NewPanel.tsx");
-      const added = selectChanges(
-        () => writeFileSync(newHomePanel, "export const NewPanel = () => null;\n"),
-        () => rmSync(newHomePanel),
-      );
-      assertAffected(added);
-      expect(projects(added).has("cars-catalogue")).toBe(false);
-      expect(projects(added).has("tracks-catalogue")).toBe(false);
-      expect(added.build).toBe(true);
+    });
+
+    scenario("shared UI component selects every feature consumer", () => {
       const sharedTable = select("client/src/components/ui/table.tsx");
       assertAffected(sharedTable);
       expect(projects(sharedTable).has("cars-catalogue")).toBe(true);
       expect(projects(sharedTable).has("tracks-catalogue")).toBe(true);
+    });
+
+    scenario("setup spec selects seeded suites and database seeding", () => {
       const setup = select("playwright/tests/setup/sparse-split-migration.spec.ts");
       assertAffected(setup);
       expect(projects(setup).has("seeded-e2e")).toBe(true);
@@ -464,6 +503,9 @@ describe("affected verification selector", () => {
       for (const name of ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"]) {
         expect(projects(setup).has(name)).toBe(true);
       }
+    });
+
+    scenario("docs and policy notes run only the test check", () => {
       const docs = select("docs/adr/0016-task-level-affected-verification.md");
       assertAffected(docs);
       expect(docs.browserMatrix).toHaveLength(0);
@@ -472,29 +514,47 @@ describe("affected verification selector", () => {
       const policyNote = select("UNRELEASED.md");
       assertAffected(policyNote);
       expect(policyNote.expected).toEqual(docs.expected);
+    });
+
+    scenario("app entry point selects the full browser matrix and every build", () => {
       const shared = select("client/src/main.tsx");
       assertAffected(shared);
       expect(shared.browserMatrix).toHaveLength(10);
       expect(shared.build && shared.nativeWebgpu && shared.responsive && shared.storybook).toBe(true);
       expect(shared.desktop).toBe(false);
+    });
+
+    scenario("fresh-install spec selects only the fresh-install job", () => {
       const fresh = select("playwright/tests/fresh-install/fresh-install.spec.ts");
       assertAffected(fresh);
       expect(projects(fresh)).toEqual(new Set(["fresh-install"]));
       expect(fresh.seedDatabase || fresh.nativeWebgpu || fresh.build || fresh.desktop || fresh.responsive || fresh.storybook).toBe(false);
+    });
+
+    scenario("owned E2E spec selects its shards and seeding only", () => {
       const tracks = select("packages/tracks-catalogue/test/e2e/tracks.spec.ts");
       assertAffected(tracks);
       expect(projects(tracks)).toEqual(new Set(["tracks-catalogue"]));
       expect(tracks.browserMatrix.map((row: { shard: string }) => row.shard)).toEqual(["1/7", "2/7", "3/7", "4/7", "5/7", "6/7", "7/7"]);
       expect(tracks.seedDatabase).toBe(true);
       expect(tracks.nativeWebgpu || tracks.build).toBe(false);
+    });
+
+    scenario("WebGPU spec selects only the native WebGPU job", () => {
       const webgpu = select("packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts");
       assertAffected(webgpu);
       expect(webgpu.nativeWebgpu && webgpu.seedDatabase).toBe(true);
       expect(webgpu.browserMatrix).toEqual([]);
+    });
+
+    scenario("tune spec selects only the tunes job with seeding", () => {
       const tune = select("playwright/tests/tunes/fm23.spec.ts");
       assertAffected(tune);
       expect(projects(tune)).toEqual(new Set(["tunes"]));
-      expect(tune.seedDatabase).toBe(false);
+      expect(tune.seedDatabase).toBe(true);
+    });
+
+    scenario("desktop and locale inputs select only their own checks", () => {
       const desktop = select("apps/desktop/src-tauri/Cargo.toml");
       assertAffected(desktop);
       expect(desktop.desktop).toBe(true);
@@ -503,12 +563,18 @@ describe("affected verification selector", () => {
       assertAffected(locale);
       expect(locale.checks).toEqual({ shards: false, locales: true, dbUpgrade: false, telemetry: false });
       expect(locale.desktop || locale.build || locale.browserMatrix.length > 0 || locale.responsive || locale.storybook).toBe(false);
+    });
+
+    scenario("visual suites select their preview artifacts", () => {
       const responsive = select("playwright/tests/responsive/mobile-screenshots.spec.ts");
       assertAffected(responsive);
       expect(responsive.artifacts.previews).toEqual(["responsive"]);
       const storybook = select("client/.storybook/main.ts");
       assertAffected(storybook);
       expect(storybook.artifacts.previews).toEqual(["storybook"]);
+    });
+
+    scenario("unknown inputs select full verification, alone or mixed with known ones", () => {
       const unknown = resolve(fixture, "unknown-input.xyz");
       const featurePath = resolve(fixture, "packages/tracks-catalogue/ui/track/TrackCard.tsx");
       const originalFeature = readFileSync(featurePath);
@@ -530,6 +596,9 @@ describe("affected verification selector", () => {
         () => { rmSync(unknown); writeFileSync(featurePath, originalFeature); },
       );
       expect(mixed.mode).toBe("full");
+    });
+
+    scenario("deleted and renamed specs select previous and new owners", () => {
       const owned = resolve(fixture, "packages/tracks-catalogue/test/e2e/tracks.spec.ts");
       const originalSpec = readFileSync(owned);
       const deleted = selectChanges(() => rmSync(owned), () => writeFileSync(owned, originalSpec));
@@ -540,10 +609,8 @@ describe("affected verification selector", () => {
       const renamed = selectChanges(() => renameSync(owned, renamedPath), () => renameSync(renamedPath, owned));
       assertAffected(renamed);
       expect(projects(renamed)).toEqual(new Set(["tracks-catalogue", "seeded-routes"]));
-    } finally {
-      rmSync(fixture, { recursive: true, force: true });
-    }
-  }, 600_000);
+    });
+  });
 
   test("rejects invalid options", () => {
     for (const args of [

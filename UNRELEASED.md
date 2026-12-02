@@ -19,6 +19,7 @@
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
 - Saved AI lap reports stay visible after updates, with a notice and a Regenerate button when they were made from older lap data.
 - AI chats on local OpenAI-compatible models such as Qwen no longer get stuck thinking without an answer or tool calls.
+- Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
 
 ### Internal
 
@@ -27,8 +28,12 @@
 - Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.
 - `bun mastra:studio` connects to the running development backend for the current checkout without manual URL or API prefix configuration.
 - With `bun dev`, Mastra Studio shows saved model-eval datasets and experiments from the development data directory.
+- PR screenshot comparisons render both revisions with the same seeded data, community setups, and page readiness checks.
 - `db:seed` prepares lap files without opening a database and runs migrations only on the destination database.
 - Store non-LMU demo recordings as sparse fixtures and restore raw recordings for replay tests.
 - Store the LMU cold-load recording as a sparse fixture for browser seeds and replay tests.
 - Store the full LMU multiplayer demo recording as a sparse fixture.
 - Remove the legacy recording layout option from `db:seed`.
+- The `tunes` browser job restores the shared seeded database instead of re-importing every demo fixture.
+- The seeded database upgrade CI check retries transient `git fetch` failures.
+- The server logs the caller and wait queue when a database write holds the write slot for more than 2 seconds.

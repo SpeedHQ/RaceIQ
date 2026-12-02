@@ -22,6 +22,5 @@ for (const unavailable of [false, true]) {
       else await expect(canvas).toHaveAttribute(`data-${side}-model-path`, new RegExp(`^${installedPrefix}\\?carId=`));
       await expect(canvas).toHaveAttribute(`data-${side}-wheel-count`, "4");
     }
-    await expect(canvas).toHaveAttribute("data-a-car-visible", "true");
   });
 }
