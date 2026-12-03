@@ -1,5 +1,6 @@
-import { eq, and } from "drizzle-orm";
-import { readDb as db } from "./index";
+import { eq, and, sql } from "drizzle-orm";
+import { db as writeDb, readDb as db } from "./index";
+import { withDatabaseWrite } from "./write-coordination";
 import { sessions, laps } from "./schema";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -409,6 +410,40 @@ export async function* iterateSessionTelemetry(sessionId: number, gameId: GameId
     }
     if (packet && !inContext) yield packet;
   }
+}
+
+/** Replace decimal ACC/AC Evo fallback keys when a stored capture yields a real id. */
+export async function backfillNativeKunosSessionIdentity(): Promise<number> {
+  const rows = await db.select({
+    id: sessions.id,
+    gameId: sessions.gameId,
+    carId: sessions.carId,
+    trackId: sessions.trackId,
+  }).from(sessions).where(sql`${sessions.gameId} IN ('acc', 'ac-evo') AND ${sessions.rawFile} IS NOT NULL`).all();
+  let updated = 0;
+  for (const row of rows) {
+    const recoverCar = !row.carId || /^-?\d+$/.test(row.carId);
+    const recoverTrack = !row.trackId || /^-?\d+$/.test(row.trackId);
+    if (!recoverCar && !recoverTrack) continue;
+    let carId: string | null = null;
+    let trackId: string | null = null;
+    try {
+      for await (const packet of iterateSessionTelemetry(row.id, row.gameId as GameId)) {
+        if (recoverCar && !carId && packet.carId) carId = packet.carId;
+        if (recoverTrack && !trackId && packet.trackId) trackId = packet.trackId;
+        if ((!recoverCar || carId) && (!recoverTrack || trackId)) break;
+      }
+    } catch {
+      // A damaged historical file stays addressable by its decimal key.
+    }
+    const changes: { carId?: string; trackId?: string } = {};
+    if (carId && carId !== row.carId) changes.carId = carId;
+    if (trackId && trackId !== row.trackId) changes.trackId = trackId;
+    if (Object.keys(changes).length === 0) continue;
+    await withDatabaseWrite(() => writeDb.update(sessions).set(changes).where(eq(sessions.id, row.id)).run());
+    updated++;
+  }
+  return updated;
 }
 function parseReplayFrame(frame: Buffer, serverGame: ReturnType<typeof getServerGame>, state: unknown, frameTimeMs?: number): TelemetryPacket | null {
   try {

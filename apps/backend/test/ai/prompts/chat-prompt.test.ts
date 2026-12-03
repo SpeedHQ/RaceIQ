@@ -138,4 +138,32 @@ describe("lap chat prompt", () => {
     expect(prompt).toContain("Track: ");
   });
 
+  test("uses native ACC car and track keys throughout session identity", () => {
+    const prompt = buildChatSystemPrompt({
+      id: 8,
+      lapNumber: 1,
+      lapTime: 89,
+      isValid: true,
+      gameId: "acc",
+      carId: "mclaren_720s_gt3_evo",
+      trackId: "brands_hatch",
+    }, [{
+      gameId: "acc",
+      CarOrdinal: -1,
+      TrackOrdinal: -1,
+      DistanceTraveled: 0,
+      Speed: 0,
+      VelocityX: 0,
+      VelocityY: 0,
+      VelocityZ: 0,
+      CurrentEngineRpm: 0,
+      Accel: 0,
+      Brake: 0,
+      Gear: 1,
+    } as never], []);
+    expect(prompt).toContain("Car ID: mclaren_720s_gt3_evo");
+    expect(prompt).toContain("Track ID: brands_hatch");
+    expect(prompt).not.toContain("Car ID: -1");
+  });
+
 });
