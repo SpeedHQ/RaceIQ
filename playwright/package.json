@@ -19,6 +19,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@raceiq/assistant": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
     "@raceiq/tooling": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",

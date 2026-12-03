@@ -33,9 +33,10 @@
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
-    "@raceiq/game-acc": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
-    "@raceiq/game-iracing": "workspace:*"
+    "@raceiq/game-acc": "workspace:*",
+    "@raceiq/game-iracing": "workspace:*",
+    "@raceiq/race-strategy": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.3.2",

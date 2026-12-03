@@ -93,7 +93,7 @@ HOW TO ANSWER
 LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_lap_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 
-export function createSetupEngineerAgent(setupEngineerTools: ToolSet) {
+export function createSetupEngineerAgent(setupEngineerTools: ToolSet, extraTools: Record<string, unknown> = {}) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "setup-engineer",
@@ -104,6 +104,7 @@ export function createSetupEngineerAgent(setupEngineerTools: ToolSet) {
   // deterministic prerequisite context is absent or stale; mutation tools
   // retain their own confirmation guards.
   tools: {
+    ...extraTools,
     get_setup: setupEngineerTools.getSetupTool,
     get_symptoms: setupEngineerTools.getSymptomsTool,
     get_track_conditions: setupEngineerTools.getTrackConditionsTool,

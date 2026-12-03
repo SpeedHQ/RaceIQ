@@ -64,6 +64,10 @@
       "dependsOn": ["browser:runtime:impact"],
       "inputs": ["tests/tunes/ac-evo.spec.ts", "tests/tunes/acc.spec.ts", "tests/tunes/support/**", "$TURBO_ROOT$/packages/tooling-data/src/data/seed-db-options.ts"]
     },
+    "browser:race-strategy:impact": {
+      "dependsOn": ["browser:runtime:impact"],
+      "inputs": ["$TURBO_ROOT$/packages/race-strategy/test/e2e/**"]
+    },
     "browser:seeded-e2e:impact": {
       "dependsOn": ["browser:seed:impact"],
       "inputs": ["tests/seeded/**", "!tests/seeded/routes/**/*.spec.ts", "!tests/seeded/analyse/core-flow.spec.ts", "!tests/seeded/dev-tools/server-import.spec.ts", "!tests/seeded/settings/storage.spec.ts"]

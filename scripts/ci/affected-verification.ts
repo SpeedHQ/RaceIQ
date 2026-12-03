@@ -5,7 +5,7 @@ import { join, relative, resolve } from "node:path";
 const root = resolve(import.meta.dir, "../..");
 const features = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"];
 const seeded = ["seeded-e2e", "seeded-routes", "seeded-imports", ...features];
-const independent = [["fresh-install", "fresh"], ["tunes", "tunes"], ["tunes-unseeded", "tunes-unseeded"]] as const;
+const independent = [["fresh-install", "fresh"], ["tunes", "tunes"], ["tunes-unseeded", "tunes-unseeded"], ["race-strategy", "race-strategy"]] as const;
 const projects = [...independent.map(([project]) => project), ...seeded, "lap-replay-webgpu"];
 const known = [...projects, "tunes-setup", "seeded-setup", "record-demo"];
 const utilities = {
@@ -29,6 +29,7 @@ const projectTasks = new Map([
   ].map(([project, task]) => [project, browserTask(`browser:${task}:impact`)] as const),
 ]);
 const benchmarkTask = "@raceiq/backend#bench:replay";
+const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
 const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings", "lint", "typecheck"];
@@ -158,7 +159,8 @@ function revisionInventory(cwd: string, base: string, head: string, paths: strin
       throw new Error(`unknown Turbo task: ${item?.fullName}`);
     }
     seen.add(item.fullName);
-    if (mapped.has(item.fullName)) selected.add(item.fullName);
+    if (item.fullName === strategyImpact) selected.add(projectTasks.get("race-strategy")!);
+    else if (mapped.has(item.fullName)) selected.add(item.fullName);
     else if (taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
       throw new Error(`unknown impact task owner: ${item.fullName}`);
     }

@@ -79,7 +79,7 @@ export function buildDriverCoachInstructions(requestContext?: Parameters<typeof 
   return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
-export function createDriverCoachAgent(driverCoachTools: ToolSet) {
+export function createDriverCoachAgent(driverCoachTools: ToolSet, extraTools: Record<string, unknown> = {}) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "driver-coach",
@@ -94,6 +94,7 @@ export function createDriverCoachAgent(driverCoachTools: ToolSet) {
   // coach cannot touch the car — enforced by tool availability, not by asking
   // the prompt nicely.
   tools: {
+    ...extraTools,
     consult_lap_analyst: driverCoachTools.consultLapAnalystTool,
     compare_lap_consistency: driverCoachTools.compareLapConsistencyTool,
     record_drill: driverCoachTools.recordDrillTool,

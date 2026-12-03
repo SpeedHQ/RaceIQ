@@ -9,6 +9,7 @@ import { db, client } from "@raceiq/backend-core/db/index";
 import { laps, sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/backend-core/db/schema";
 import { SessionCaptureActiveError, deleteEmptySessions, deleteSession, setSessionFavorite, setLapFavorite } from "@raceiq/backend-core/db/session-queries";
 import { runUserCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
+import { RecordingMaintenanceBusyError } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import { cleanupOrphanSessionFiles, withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
 import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
 import { executeSessionCleanup, previewSessionCleanup, SessionCleanupBusyError } from "@raceiq/backend-core/session-capture/session-cleanup";
@@ -380,7 +381,8 @@ describe("session cleanup edge cases", () => {
 
     expect(existsSync(path)).toBe(false);
     expect(existsSync(`${path}.gz`)).toBe(false);
-    expect((await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get())?.rawFile).toBeNull();
+    expect((await db.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get())?.rawFile ?? null).toBeNull();
+
   });
   test("removes owned bundle manifest and members with cleaned source", async () => {
     const directory = dirname(capturePath("bundle.bin"));

@@ -16,7 +16,7 @@ import { createCornerMetricsTool, type ResolveLapCorners } from "@raceiq/assista
 import { getLapAnalysisTool, getGenerateLapAnalysisTool, type GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { getCompareAnalysisTool } from "@raceiq/assistant/mastra/tools/compare-analysis";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
-export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: ToolSet) {
+export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: ToolSet, extraTools: Record<string, unknown> = {}) {
   const getCornerMetricsTool = createCornerMetricsTool(resolveLapCorners);
   const generateLapAnalysisTool = getGenerateLapAnalysisTool(generateLapAnalysis);
   return new Agent({
@@ -32,6 +32,7 @@ export function createCompareEngineerAgent(resolveLapCorners: ResolveLapCorners,
   },
   model: ({ requestContext }) => getModel("analysis", requestContext),
   tools: {
+    ...extraTools,
     get_track_guide: getTrackGuideTool,
     list_track_guides: listTrackGuidesTool,
     compare_f1_setup_to_catalog: compareF1SetupToCatalogTool,

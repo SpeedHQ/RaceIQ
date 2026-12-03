@@ -7,8 +7,8 @@
 - Catalog version: `0.24.1`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator@0.24.1`
-- Generator source SHA-256: `9d77034c2c4551fc9b8db221467fde46d176fc7fcc2c6346a10d50b25fc4e3d6`
-- Content SHA-256: `24e0d4042245787d2addb26c694f73cf08549d01619ab226e73d615d46ad2bab`
+- Generator source SHA-256: `02ea6279d294fcc4306f6cfe8ba46341b8c0698e3e04ecef357a8375d7909157`
+- Content SHA-256: `fa7d67336dd2dd10cae88887cf4f94e316c5b43fdc65557741671926a90af80e`
 
 ## Coverage
 
@@ -19,7 +19,7 @@
 | acc | 205 | 172 | 124 | 48 | 0 | 0 | 33 |
 | ac-evo | 259 | 227 | 126 | 101 | 0 | 0 | 32 |
 | iracing | 952 | 702 | 115 | 18 | 324 | 495 | 0 |
-| lmu | 250 | 250 | 126 | 124 | 0 | 0 | 0 |
+| lmu | 251 | 251 | 126 | 125 | 0 | 0 | 0 |
 | ams2 | 112 | 112 | 108 | 4 | 0 | 0 | 0 |
 
 ## Semantic variables

@@ -76,7 +76,7 @@ describe("affected verification selector", () => {
     expect(process.exitCode).toBe(0);
     const selection = JSON.parse(process.stdout.toString());
     expect(selection.mode).toBe("full");
-    expect(selection.browserMatrix).toHaveLength(10);
+    expect(selection.browserMatrix).toHaveLength(11);
     expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(7);
     expect(selection.seedDatabase).toBe(true);
     expect(selection.nativeWebgpu).toBe(true);
@@ -92,7 +92,9 @@ describe("affected verification selector", () => {
     const selection = JSON.parse(run("--mode", "full").stdout.toString());
     const projects = new Set<string>(selection.browserMatrix.flatMap((row: { projects: string[] }) => row.projects));
     if (selection.nativeWebgpu) projects.add("lap-replay-webgpu");
-    const args = [...projects].map((project) => `--project=${project}`);
+    const external = new Set(["race-strategy"]);
+    const listed = [...projects].filter((project) => !external.has(project));
+    const args = listed.map((project) => `--project=${project}`);
     const discovery = Bun.spawnSync(
       ["bunx", "--no-install", "playwright", "test", "--config=playwright/playwright.config.ts", "--list", "--reporter=json", ...args],
       { cwd: root, stdout: "pipe", stderr: "pipe" },
@@ -105,6 +107,15 @@ describe("affected verification selector", () => {
       for (const child of suite.suites ?? []) visit(child as typeof suite);
     }
     for (const suite of report.suites) visit(suite);
+    for (const project of external) {
+      if (!projects.has(project)) continue;
+      const own = Bun.spawnSync(
+        ["bunx", "--no-install", "playwright", "test", "--config=playwright/playwright.config.ts", "--list", "--reporter=json", `--project=${project}`],
+        { cwd: root, stdout: "pipe", stderr: "pipe" },
+      );
+      expect(own.exitCode).toBe(0);
+      for (const suite of JSON.parse(own.stdout.toString()).suites) visit(suite);
+    }
     expect(discovered).toEqual(new Set([...projects, "seeded-setup", "tunes-setup"]));
     expect(discovered.has("record-demo")).toBe(false);
   }, 120_000);
@@ -519,7 +530,7 @@ describe("affected verification selector", () => {
     scenario("app entry point selects the full browser matrix and every build", () => {
       const shared = select("client/src/main.tsx");
       assertAffected(shared);
-      expect(shared.browserMatrix).toHaveLength(10);
+      expect(shared.browserMatrix).toHaveLength(11);
       expect(shared.build && shared.desktop && shared.nativeWebgpu && shared.responsive && shared.storybook).toBe(true);
     });
 

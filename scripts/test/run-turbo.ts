@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { workspacePatterns } from "./owners";
 import { discoverTestOwners } from "./owners";
 import { generateTurboInputs } from "./turbo-inputs";
 

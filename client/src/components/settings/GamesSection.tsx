@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
 import { useSaveSettings, useSettings } from "../../hooks/settings";
 import { GameInstallLocation } from "./GameInstallLocations";
+import { TireThresholdControls } from "./TireThresholdControls";
 
 const games = gameAdaptersForFeatures({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
 
@@ -38,6 +39,10 @@ export function GamesSection() {
           );
         })}
       </ul>
+      <div className="mt-6 space-y-3 border-t border-app-border pt-5">
+        <h3 className="text-base font-semibold text-app-text">{m.threshold_games_title()}</h3>
+        <TireThresholdControls />
+      </div>
     </section>
   );
 }
