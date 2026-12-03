@@ -159,6 +159,10 @@ apps/backend/test/setups/ac-evo/carsetup-file-io.test.ts
 apps/backend/test/setups/ac-evo/place-setup-carsetup.test.ts
 apps/backend/test/setups/ac-evo/setup-file-formats.test.ts
 apps/backend/test/setups/catalog.test.ts
+apps/backend/test/setups/backup-service.test.ts
+apps/backend/test/setups/google-drive-auth.test.ts
+apps/backend/test/setups/google-drive-store.test.ts
+apps/backend/test/setups/setup-backup-archive.test.ts
 apps/backend/test/setups/engineer/setup-artifact-ownership.test.ts
 apps/backend/test/setups/engineer/setup-engineer-apply-guard.test.ts
 apps/backend/test/setups/engineer/setup-engineer-confirmation.test.ts

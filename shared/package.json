@@ -66,6 +66,7 @@
     "./racing/laps/classification-migration": "./racing/laps/classification-migration.ts",
     "./racing/sessions/types": "./racing/sessions/types.ts",
     "./racing/setups/ac-evo-content": "./racing/setups/ac-evo-content.ts",
+    "./racing/setups/backup": "./racing/setups/backup.ts",
     "./racing/setups/content": "./racing/setups/content.ts",
     "./racing/setups/file-formats": "./racing/setups/file-formats.ts",
     "./racing/setups/schema": "./racing/setups/schema.ts",

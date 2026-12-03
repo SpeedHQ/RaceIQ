@@ -7,7 +7,7 @@ const features = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-
 const seeded = ["seeded-e2e", "seeded-routes", "seeded-imports", ...features];
 const independent = [["fresh-install", "fresh"], ["tunes", "tunes"], ["tunes-unseeded", "tunes-unseeded"]] as const;
 const projects = [...independent.map(([project]) => project), ...seeded, "lap-replay-webgpu"];
-const known = [...projects, "tunes-setup", "seeded-setup", "record-demo"];
+const known = [...projects, "tunes-setup", "seeded-setup", "record-demo", "ui-screenshots"];
 const utilities = {
   shards: "ci:check-shards",
   locales: "ci:check-locales",

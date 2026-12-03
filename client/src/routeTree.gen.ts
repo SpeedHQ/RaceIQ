@@ -30,6 +30,7 @@ import { Route as GameidDriverRouteImport } from './routes/$gameid/driver'
 import { Route as GameidExperimentsRouteImport } from './routes/$gameid/experiments'
 import { Route as GameidRawRouteImport } from './routes/$gameid/raw'
 import { Route as GameidSessionsRouteImport } from './routes/$gameid/sessions'
+import { Route as GameidSetupManagerRouteImport } from './routes/$gameid/setup-manager'
 import { Route as GameidTracksRouteImport } from './routes/$gameid/tracks'
 import { Route as AcEvoIndexRouteImport } from './routes/ac-evo/index'
 import { Route as AcEvoSetupsRouteImport } from './routes/ac-evo/setups'
@@ -177,6 +178,11 @@ const GameidRawRoute = GameidRawRouteImport.update({
 const GameidSessionsRoute = GameidSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
+  getParentRoute: () => GameidRoute,
+} as any)
+const GameidSetupManagerRoute = GameidSetupManagerRouteImport.update({
+  id: '/setup-manager',
+  path: '/setup-manager',
   getParentRoute: () => GameidRoute,
 } as any)
 const GameidTracksRoute = GameidTracksRouteImport.update({
@@ -422,6 +428,7 @@ export interface FileRoutesByFullPath {
   '/$gameid/experiments': typeof GameidExperimentsRouteWithChildren
   '/$gameid/raw': typeof GameidRawRoute
   '/$gameid/sessions': typeof GameidSessionsRouteWithChildren
+  '/$gameid/setup-manager': typeof GameidSetupManagerRoute
   '/$gameid/tracks': typeof GameidTracksRouteWithChildren
   '/ac-evo/setups': typeof AcEvoSetupsRouteWithChildren
   '/acc/setups': typeof AccSetupsRouteWithChildren
@@ -478,6 +485,7 @@ export interface FileRoutesByTo {
   '/$gameid/compare': typeof GameidCompareRoute
   '/$gameid/driver': typeof GameidDriverRoute
   '/$gameid/raw': typeof GameidRawRoute
+  '/$gameid/setup-manager': typeof GameidSetupManagerRoute
   '/live/pit': typeof LivePitRoute
   '/portable/combo-1': typeof PortableCombo1Route
   '/portable/combo-2': typeof PortableCombo2Route
@@ -539,6 +547,7 @@ export interface FileRoutesById {
   '/$gameid/experiments': typeof GameidExperimentsRouteWithChildren
   '/$gameid/raw': typeof GameidRawRoute
   '/$gameid/sessions': typeof GameidSessionsRouteWithChildren
+  '/$gameid/setup-manager': typeof GameidSetupManagerRoute
   '/$gameid/tracks': typeof GameidTracksRouteWithChildren
   '/ac-evo/setups': typeof AcEvoSetupsRouteWithChildren
   '/acc/setups': typeof AccSetupsRouteWithChildren
@@ -607,6 +616,7 @@ export interface FileRouteTypes {
     | '/$gameid/experiments'
     | '/$gameid/raw'
     | '/$gameid/sessions'
+    | '/$gameid/setup-manager'
     | '/$gameid/tracks'
     | '/ac-evo/setups'
     | '/acc/setups'
@@ -663,6 +673,7 @@ export interface FileRouteTypes {
     | '/$gameid/compare'
     | '/$gameid/driver'
     | '/$gameid/raw'
+    | '/$gameid/setup-manager'
     | '/live/pit'
     | '/portable/combo-1'
     | '/portable/combo-2'
@@ -723,6 +734,7 @@ export interface FileRouteTypes {
     | '/$gameid/experiments'
     | '/$gameid/raw'
     | '/$gameid/sessions'
+    | '/$gameid/setup-manager'
     | '/$gameid/tracks'
     | '/ac-evo/setups'
     | '/acc/setups'
@@ -935,6 +947,13 @@ declare module '@tanstack/react-router' {
       path: '/sessions'
       fullPath: '/$gameid/sessions'
       preLoaderRoute: typeof GameidSessionsRouteImport
+      parentRoute: typeof GameidRoute
+    }
+    '/$gameid/setup-manager': {
+      id: '/$gameid/setup-manager'
+      path: '/setup-manager'
+      fullPath: '/$gameid/setup-manager'
+      preLoaderRoute: typeof GameidSetupManagerRouteImport
       parentRoute: typeof GameidRoute
     }
     '/$gameid/tracks': {
@@ -1300,6 +1319,7 @@ interface GameidRouteChildren {
   GameidExperimentsRoute: typeof GameidExperimentsRouteWithChildren
   GameidRawRoute: typeof GameidRawRoute
   GameidSessionsRoute: typeof GameidSessionsRouteWithChildren
+  GameidSetupManagerRoute: typeof GameidSetupManagerRoute
   GameidTracksRoute: typeof GameidTracksRouteWithChildren
 }
 
@@ -1311,6 +1331,7 @@ const GameidRouteChildren: GameidRouteChildren = {
   GameidExperimentsRoute: GameidExperimentsRouteWithChildren,
   GameidRawRoute: GameidRawRoute,
   GameidSessionsRoute: GameidSessionsRouteWithChildren,
+  GameidSetupManagerRoute: GameidSetupManagerRoute,
   GameidTracksRoute: GameidTracksRouteWithChildren,
 }
 

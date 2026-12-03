@@ -13,6 +13,7 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   timeout: 50_000,
   expect: { timeout: 10_000 },
+  snapshotPathTemplate: "{projectDir}/../../artifacts/pr-330/{arg}{ext}",
   use: {
     ...devices["Desktop Chrome"],
     ignoreHTTPSErrors: true,

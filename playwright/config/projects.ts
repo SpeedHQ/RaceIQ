@@ -35,6 +35,13 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       use: { baseURL: tunesBaseURL, viewport: { width: 1440, height: 900 } },
     },
     {
+      name: "ui-screenshots",
+      testMatch: "seeded/setups/catalogue.spec.ts",
+      testIgnore: ["**/node_modules/**"],
+      grep: /visual baseline/,
+      use: { baseURL: "http://localhost:5173", viewport: { width: 1440, height: 900 } },
+    },
+    {
       name: "tunes",
       dependencies: ["tunes-setup"],
       testMatch: "tunes/**/*.spec.ts",

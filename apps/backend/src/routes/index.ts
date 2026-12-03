@@ -26,6 +26,7 @@ import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
+import { setupBackupRoutes } from "./setup-backup-routes";
 
 const app = new Hono()
   .use("/*", async (c, next) => {
@@ -68,7 +69,8 @@ const app = new Hono()
   .route("/", acEvoRoutes)
   .route("/", f125Routes)
   .route("/", miscRoutes)
-  .route("/", cacheRoutes);
+  .route("/", cacheRoutes)
+  .route("/", setupBackupRoutes);
 
 // Fixture import/replay routes stay unavailable in normal production. Compiled
 // Playwright runs opt in explicitly so they exercise the packaged server too.
