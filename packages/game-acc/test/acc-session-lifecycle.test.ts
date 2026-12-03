@@ -16,9 +16,9 @@ import { describe, test, expect, afterAll } from "bun:test";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
 import { LapDetectorAcc } from "../src/lap-detector"
 import { TripletPipeline } from "@raceiq/backend-core/games/kunos/triplet-pipeline";
-import { StatusCheckProcessor } from "../src/processors";
+import { ParsingProcessor, StatusCheckProcessor } from "../src/processors";
 import type { TripletProcessor } from "@raceiq/backend-core/games/kunos/triplet-pipeline";
-import { GRAPHICS, AC_STATUS } from "@raceiq/capture-formats/acc/structs";
+import { GRAPHICS, AC_STATUS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAccBuffers } from "../src/parser";
@@ -121,6 +121,35 @@ describe("ACC TripletPipeline — menu→race resumption (no reader reinit)", ()
 });
 
 describe("ACC lap detector — session re-created on race re-entry", () => {
+  test("a quick practice-to-practice track switch rotates once without waiting for silence", async () => {
+    const first = readKunosFrames(ACC_FIXTURE)[0];
+    const db = new CapturingDbAdapter();
+    const detector = new LapDetectorAcc({ db });
+    const parser = new ParsingProcessor(-1, -1, packet => detector.feed(packet));
+    const pipeline = new TripletPipeline();
+    pipeline.register(new StatusCheckProcessor(), parser);
+    async function feed(track: string, status: number) {
+      const graphics = Buffer.from(first.graphics);
+      graphics.writeInt32LE(status, GRAPHICS.status.offset);
+      const staticData = Buffer.from(first.staticData);
+      staticData.fill(0, STATIC.track.offset, STATIC.track.offset + STATIC.track.size);
+      staticData.write(track, STATIC.track.offset, STATIC.track.size, "utf16le");
+      await pipeline.process({ physics: first.physics, graphics, staticData });
+    }
+    await feed("monza", AC_STATUS.AC_LIVE);
+    const monza = detector.session!.sessionId;
+    expect(detector.session!.trackId).toBe("0");
+    await feed("", AC_STATUS.AC_OFF);
+    await feed("spa", AC_STATUS.AC_LIVE);
+    const spa = detector.session!.sessionId;
+    expect(spa).not.toBe(monza);
+    expect(detector.session!.trackId).toBe("6");
+    await feed("", AC_STATUS.AC_LIVE);
+    await feed("spa", AC_STATUS.AC_LIVE);
+    expect(detector.session!.sessionId).toBe(spa);
+    expect(db.sessions).toHaveLength(2);
+  });
+
   test("menu → race → menu → race produces two distinct sessions", async () => {
     // Regression: after the ACC fix, leaving a race to the main menu ends the
     // session (stale timer after 10s of silence). Re-entering a race must

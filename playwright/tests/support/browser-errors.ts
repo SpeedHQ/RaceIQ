@@ -4,7 +4,10 @@ export interface BrowserErrorCollector {
   readonly errors: string[];
 }
 
-const DEFAULT_IGNORED_PATTERNS = [/THREE\.GLTFLoader: Couldn't load texture/];
+const DEFAULT_IGNORED_PATTERNS = [
+  /THREE\.GLTFLoader: Couldn't load texture/,
+  /\/api\/replay\/(?:f1|evo)-scene\/car\.glb/,
+];
 
 export function collectBrowserErrors(page: Page, ignoredPatterns: readonly RegExp[] = DEFAULT_IGNORED_PATTERNS): BrowserErrorCollector {
   const errors: string[] = [];

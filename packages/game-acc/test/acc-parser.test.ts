@@ -159,6 +159,12 @@ describe("ACC parser", () => {
     expect(packet!.Yaw).toBeCloseTo(1.5);
   });
 
+  test.each([[1, -127], [0, 0], [-1, 127]])("maps ACC steering %d to right-positive input %d", (native, expected) => {
+    const steer = parseAccBuffers(makePhysicsBuf({ steerAngle: native }), makeGraphicsBuf(), makeStaticBuf())!.Steer;
+    expect(steer).toBe(expected);
+    expect(accServerAdapter.driverSteeringInput!(steer)).toBe(native * 127);
+  });
+
   test("full and compact parsers agree on known, unknown, and legacy validity", () => {
     const physics = makePhysicsBuf();
     const stat = makeStaticBuf();
@@ -266,8 +272,8 @@ describe("ACC parser", () => {
 
 const ACC_SESSION_BIN = "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
 
-describe("parseRawLapFrames — coordinate normalization (standard-xyz)", () => {
-  test("ACC PositionX/VelocityX/AccelerationX are X-flipped vs raw tryParse output", async () => {
+describe("parseRawLapFrames — ACC track coordinates", () => {
+  test("keeps native X/Z and converts physics heading to world yaw", async () => {
     const raw = Buffer.from(gunzipSync(readFileSync(ACC_SESSION_BIN)));
     const startOffset = 8 + raw.readUInt32LE(4); // skip meta frame
 
@@ -291,9 +297,10 @@ describe("parseRawLapFrames — coordinate normalization (standard-xyz)", () => 
     for (let i = 0; i < N; i++) {
       const r = rawPackets[i]!;
       const n = normalized[i];
-      expect(n.PositionX).toBeCloseTo(-r.PositionX, 4);
-      expect(n.VelocityX).toBeCloseTo(-r.VelocityX, 4);
-      expect(n.AccelerationX).toBeCloseTo(-r.AccelerationX, 4);
+      expect(n.PositionX).toBeCloseTo(r.PositionX, 4);
+      expect(n.VelocityX).toBeCloseTo(r.VelocityX, 4);
+      expect(n.AccelerationX).toBeCloseTo(r.AccelerationX, 4);
+      expect(n.Yaw).toBeCloseTo(-r.Yaw, 4);
       expect(n.PositionY).toBeCloseTo(r.PositionY, 4);
       expect(n.PositionZ).toBeCloseTo(r.PositionZ, 4);
     }

@@ -18,6 +18,9 @@ export class LapDetectorAcEvo extends KunosLapDetector {
 
   protected async resolveSessionIdentity(packet: TelemetryPacket): Promise<SessionIdentity | undefined> {
     if (packet.gameId !== "ac-evo" || !packet.acEvoIdentity) return undefined;
+    if (this.db.resolveAcEvoIdentity) return this.db.resolveAcEvoIdentity(
+      packet.acEvoIdentity.carName || packet.carModelName || "", packet.acEvoIdentity.trackName, packet.acEvoIdentity.trackConfiguration,
+    );
     const [carId, trackId] = await Promise.all([
       registerAcEvoCar(packet.acEvoIdentity.carName || packet.carModelName || ""),
       registerAcEvoTrack(packet.acEvoIdentity.trackName, packet.acEvoIdentity.trackConfiguration),
