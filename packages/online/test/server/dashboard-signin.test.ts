@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createDashboardSignIn } from "../../server/dashboard-signin";
+import { OnlineAdapterError } from "../../server/adapter";
 
 const session = (overrides: Record<string, unknown> = {}) => ({
   access_token: "access-token",
@@ -11,7 +12,7 @@ const session = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-function fixture(options: { userId?: string; payload?: unknown } = {}) {
+function fixture(options: { userId?: string; payload?: unknown; consentRequired?: () => boolean } = {}) {
   let exchangeBody: Record<string, string> | null = null;
   const service = createDashboardSignIn({
     authConfig: { supabaseUrl: "https://auth.local", publishableKey: "test-key" },
@@ -20,6 +21,7 @@ function fixture(options: { userId?: string; payload?: unknown } = {}) {
       return Response.json(options.payload ?? session());
     }, { preconnect: globalThis.fetch.preconnect }),
     async verifyProfile(token) {
+      if (options.consentRequired?.()) throw new OnlineAdapterError("consent_required", false);
       return { userId: options.userId ?? "discord-user", displayName: token, avatarUrl: null };
     },
   });
@@ -97,6 +99,24 @@ test("dashboard cancel, expiry, and wrong profile identity never create a comple
   const wrongUser = fixture({ userId: "different-user" });
   const wrongUserFlow = await start(wrongUser);
   await expect(wrongUser.service.complete(wrongUserFlow.attempt.attemptId, await callback(wrongUserFlow))).rejects.toThrow("dashboard_signin_invalid");
+});
+test("website acceptance must unlock the original desktop subject before its completion can be consumed", async () => {
+  let accepted = false;
+  const options = { userId: "discord-user", consentRequired: () => !accepted };
+  const fx = fixture(options);
+  const flow = await start(fx);
+  const id = flow.attempt.attemptId;
+  expect(await fx.service.complete(id, await callback(flow))).toEqual({ userId: "discord-user", consentRequired: true });
+  expect(() => fx.service.consume(id)).toThrow("dashboard_signin_invalid");
+  await expect(fx.service.confirmConsent(id)).rejects.toThrow("consent_required");
+  accepted = true;
+  options.userId = "other-user";
+  await expect(fx.service.confirmConsent(id)).rejects.toThrow("dashboard_signin_invalid");
+  expect(() => fx.service.consume(id)).toThrow("dashboard_signin_invalid");
+  options.userId = "discord-user";
+  expect(await fx.service.confirmConsent(id)).toEqual({ userId: "discord-user" });
+  expect(fx.service.consume(id).profile.userId).toBe("discord-user");
+  await expect(fx.service.confirmConsent(id)).rejects.toThrow("dashboard_signin_invalid");
 });
 test("cancel during token exchange discards in-flight completion", async () => {
   const gate = Promise.withResolvers<Response>();

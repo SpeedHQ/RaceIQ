@@ -4,13 +4,15 @@ import type { CloudLapImportState } from "@raceiq/shared/integrations/cloud-lap-
 
 export interface DashboardSignInInput { callbackUrl: string }
 export interface DashboardSignInAttempt { attemptId: string; authorizationUrl: string; expiresAt: number }
-export interface DashboardSignInCompletion { userId: string }
+export interface DashboardSignInCompletion { userId: string; consentRequired?: true }
 export interface OnlineWorkerPort extends RaceIqOnlinePort, OnlineLocalPort {
+  getCommunityCars(input: { gameId: string; trackId: string }): Promise<string[]>;
   beginDashboardSignIn(input: DashboardSignInInput): Promise<DashboardSignInAttempt>;
   completeDashboardSignIn(input: { attemptId: string; callbackUrl: string }): Promise<DashboardSignInCompletion>;
+  confirmDashboardConsent(input: { attemptId: string }): Promise<{ userId: string }>;
   consumeDashboardSignIn(input: { attemptId: string }): Promise<DashboardSignInCompletion>;
   cancelDashboardSignIn(input: { attemptId: string }): Promise<void>;
-  handleAuthCallback(url: string): Promise<boolean>;
+  handleAuthCallback(url: string): Promise<false | true | { status: "consent_required"; browserReturnTo: string }>;
   getCommunityEntitlement(): Promise<CommunityEntitlement>;
   isCommunityEntitlementCurrent(entitlement: Extract<CommunityEntitlement, { allowed: true }>): Promise<boolean>;
   getLocalSummary(input: DashboardRequest): Promise<DriverSummaryResponse>;

@@ -11,6 +11,10 @@ import {
   getOnlineLapUploadStatus, getOnlineUploadWinnerPage, readOnlineLapUpload, retainOnlineLapRequest,
   setOnlineLapRetryAfter, settleOnlineLapUpload,
 } from "../../../db/online-upload-queries";
+import { createRaceIqOnlineAdapter } from "@raceiq/online/server/adapter";
+import { createBoardIdentifierResolver } from "@raceiq/online/server/identifiers";
+import { createOnlineUploadDispatcher, type OnlineUploadDispatchPort, type OnlineUploadStorage } from "@raceiq/online/server/upload-dispatch";
+import type { PreparedOnlineLapUpload } from "@raceiq/online/server/payload";
 import { getRecordingInstallationId } from "../../../db/recording-origin";
 import { eq, sql } from "drizzle-orm";
 
@@ -199,6 +203,56 @@ test("bounded winner initialization resumes from durable cursor and request CAS 
     }).where(eq(onlineFastestLapInitialization.id, 1)).run();
   }
 });
+test("adapter and SQLite dispatcher settle permanent lap-owner rejection once", async () => {
+  const accountId = await ensureOwner();
+  const created = await addLap({ origin: "native_capture", attribution: "Self", time: 89 });
+  let transportCount = 0;
+  const rejectionServer = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => {
+      transportCount++;
+      return Response.json({ error: { code: "LAP_OWNER_CONFLICT", message: "Lap belongs to another account" } }, { status: 409 });
+    },
+  });
+  try {
+    const row = await readOnlineLapUpload(created.lapId);
+    expect(row).toBeTruthy();
+    if (!row) throw new Error("Eligible upload row missing");
+    const prepared = {
+      lapGuid: row.lapGuid, originalActivityId: row.originalActivityId, sourceRevision: "fixture-source-revision",
+      sourceKind: "native_capture" as const, ownerUserId: accountId, driverBindingId: "fixture-binding",
+      driverBindingRevision: 1, gameId: row.gameId as "acc", trackId: row.trackId, carId: row.carId,
+      lapId: row.lapId, lapTimeMs: row.lapTimeMs, recording: new Uint8Array([1]), setup: null, filename: "lap.bin",
+      fingerprint: "fixture-fingerprint", codec: null, isSourceCurrent: async () => true,
+    } as unknown as PreparedOnlineLapUpload;
+    const adapter = createRaceIqOnlineAdapter({
+      baseUrl: rejectionServer.url.href,
+      credentials: async () => ({ accessToken: "fixture-token", consentAccepted: true }),
+      identifiers: createBoardIdentifierResolver([]),
+    });
+    const context = { accountId, accountEpoch: "fixture-epoch", revision: 1, setupUploads: false };
+    const port: OnlineUploadDispatchPort = {
+      getContext: async () => context,
+      isAuthorized: () => true,
+      reserveLapUpload: (input) => adapter.reserveLapUpload({ ...input, isAuthorized: () => true }),
+      uploadLap: (input) => adapter.uploadLap({ ...input, isAuthorized: () => true }),
+      prepareRecording: async () => prepared,
+    };
+    const storage: OnlineUploadStorage = {
+      getOnlineUploadWinnerPage, readOnlineLapUpload, retainOnlineLapRequest, settleOnlineLapUpload, setOnlineLapRetryAfter,
+    };
+    const dispatch = createOnlineUploadDispatcher(port, storage);
+    expect(await dispatch(row.lapId)).toMatchObject({ status: "rejected" });
+    expect(await readOnlineLapUpload(row.lapId)).toMatchObject({ result: "lap_owner_conflict" });
+    expect(await dispatch(row.lapId)).toEqual({ status: "skipped", error: null });
+    expect(transportCount).toBe(1);
+  } finally {
+    rejectionServer.stop(true);
+    await deleteSession(created.sessionId);
+  }
+});
+
 
 test("null winner lap reference retains old time until slower eligible capture replaces it", async () => {
   await ensureOwner();

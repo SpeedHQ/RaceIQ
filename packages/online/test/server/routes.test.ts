@@ -182,4 +182,26 @@ describe("Online account route safety", () => {
     expect(nonce).toBeDefined();
     expect(response).toContain(`<script nonce="${nonce}">`);
   });
+  test("consent-required OAuth callback returns to validated SPA URL with transient consent marker", async () => {
+    const { service } = setup();
+    const routes = createOnlineRoutes({
+      ...service,
+      async handleAuthCallback() {
+        return { status: "consent_required" as const, browserReturnTo: "http://127.0.0.1:3117/?settings=general#tab=sessions" };
+      },
+    });
+    const response = await routes.request("http://127.0.0.1:3117/api/online/auth/callback?code=provider-secret", {
+      headers: { Host: "127.0.0.1:3117", "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Referrer-Policy")).toBe("strict-origin");
+    const target = new URL(response.headers.get("Location")!);
+    expect(target.origin).toBe("http://127.0.0.1:3117");
+    expect(target.pathname).toBe("/");
+    expect(target.searchParams.get("settings")).toBe("general");
+    expect(target.searchParams.get("onlineConsent")).toBe("required");
+    expect(target.hash).toBe("#tab=sessions");
+    for (const key of ["access_token", "refresh_token", "token", "code", "state"]) expect(target.searchParams.has(key)).toBe(false);
+    expect(target.href).not.toContain("provider-secret");
+  });
 });

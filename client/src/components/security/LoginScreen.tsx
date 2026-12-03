@@ -9,6 +9,7 @@ import { m } from "@/paraglide/messages";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { PasswordField, accessErrorMessage } from "./AccessSetupForm";
+import { consentReturnUrl } from "@raceiq/online/ui";
 
 export function LoginScreen({ discordComplete = false, returnPath = "/" }: { discordComplete?: boolean; returnPath?: string }) {
   const { status, refresh } = useDashboardAuth();
@@ -26,12 +27,18 @@ export function LoginScreen({ discordComplete = false, returnPath = "/" }: { dis
     setDiscordPending(true);
     setDiscordError("");
     try {
-      const response = await client.api.auth.discord.finish.$post({ json: {} });
+      const afterConsent = window.location.hash === "#policy-return";
+      const response = await client.api.auth.discord.finish.$post({ json: { afterConsent } });
       if (!response.ok) {
         const body = await response.json();
         throw new Error("error" in body && typeof body.error === "string" ? body.error : "request_failed");
       }
       const result = await response.json();
+      if (result.status === "consent_required" && !afterConsent) {
+        const returnTo = new URL("/login?discord=complete#policy-return", window.location.origin);
+        window.location.assign(consentReturnUrl(returnTo));
+        return;
+      }
       if (result.status === "pending") throw new Error("request_failed");
       const updated = await loadDashboardAuth();
       if (updated.pending || !updated.onboardingComplete) await router.navigate({ to: "/onboarding", search: { welcome: true, step: "online-permissions", redirect: returnPath } });

@@ -72,7 +72,7 @@ export type OnlineMutationContext = { expectedRevision: number; accountEpoch: st
 export type OnlineCommandResult =
   | { ok: true; state: OnlineState }
   | { ok: false; error: OnlineError; state: OnlineState };
-export type ConnectInput = OnlineMutationContext;
+export type ConnectInput = OnlineMutationContext & { browserReturnTo?: string };
 export type ConnectResult =
   | { ok: true; state: OnlineState; authorizationUrl: string; flowId: string }
   | { ok: false; error: OnlineError; state: OnlineState };

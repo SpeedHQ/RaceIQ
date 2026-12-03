@@ -30,7 +30,31 @@ export interface OnlineServiceAdapter {
   readOwnerStats(isAuthorized:()=>boolean):Promise<api.OwnerOnlineStatsView|null>;
   registerGameBinding(binding:GameIdentityBinding,confirmedByUser:true,isAuthorized:()=>boolean):Promise<RegisteredOnlineDriverBinding>;
 }
-type OnlineAttempt = { attempt: DesktopSignInAttempt; epoch: string };
+type OnlineAttempt = { attempt: DesktopSignInAttempt; epoch: string; browserReturnTo: string };
+const returnSecrets = new Set(["access_token", "refresh_token", "token", "code", "state"]);
+function safeBrowserReturnTo(value: string | undefined): string {
+  try {
+    const url = new URL(value ?? "http://localhost/");
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || !["http:", "https:"].includes(url.protocol)
+      || url.username || url.password || url.href.length > 4096) return "http://localhost/";
+    for (const key of [...url.searchParams.keys()]) if (returnSecrets.has(key.toLowerCase())) url.searchParams.delete(key);
+    const fragment = url.hash.slice(1);
+    if (fragment.includes("?")) {
+      const split = fragment.indexOf("?");
+      const path = fragment.slice(0, split);
+      const params = new URLSearchParams(fragment.slice(split + 1));
+      for (const key of [...params.keys()]) if (returnSecrets.has(key.toLowerCase())) params.delete(key);
+      url.hash = `${path}${params.size ? `?${params}` : ""}`;
+    } else if (fragment.includes("=")) {
+      const safeParts = fragment.split("&").filter((part) => {
+        const key = new URLSearchParams(part).keys().next().value;
+        return !key || !returnSecrets.has(key.toLowerCase());
+      });
+      url.hash = safeParts.length ? safeParts.join("&") : "";
+    }
+    return url.href;
+  } catch { return "http://localhost/"; }
+}
 export interface OnlineAuthSession {
   accessToken: string;
   refreshToken: string;
@@ -62,9 +86,10 @@ const isAccountOwnershipRejection=(cause:unknown)=>cause instanceof Error&&"code
 export type RaceIqOnlineService = RaceIqOnlinePort & {
   beginDashboardSignIn(input: { callbackUrl: string }): Promise<DashboardSignInAttempt>;
   completeDashboardSignIn(input: { attemptId: string; callbackUrl: string }): Promise<DashboardSignInCompletion>;
+  confirmDashboardConsent(input: { attemptId: string }): Promise<{ userId: string }>;
   consumeDashboardSignIn(input: { attemptId: string }): Promise<DashboardSignInCompletion>;
   cancelDashboardSignIn(input: { attemptId: string }): Promise<void>;
-  handleAuthCallback(url: string): Promise<boolean>;
+  handleAuthCallback(url: string): Promise<false | true | { status: "consent_required"; browserReturnTo: string }>;
   getImportAccessToken(): Promise<string | null>;
   getCommunityEntitlement(): Promise<CommunityEntitlement>;
   isCommunityEntitlementCurrent(entitlement: Extract<CommunityEntitlement, { allowed: true }>): Promise<boolean>;
@@ -415,6 +440,10 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       if (!acceptingTransport || !dashboardSignIn) throw new Error("service_unavailable");
       return dashboardSignIn.complete(input.attemptId, input.callbackUrl);
     },
+    async confirmDashboardConsent({ attemptId }) {
+      if (!acceptingTransport || !dashboardSignIn) throw new Error("service_unavailable");
+      return dashboardSignIn.confirmConsent(attemptId);
+    },
     async consumeDashboardSignIn(input) {
       if (!acceptingTransport || !dashboardSignIn) throw new Error("service_unavailable");
       const completion = dashboardSignIn.consume(input.attemptId);
@@ -520,6 +549,27 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
               ? { status: "connected", account: persisted.profile }
               : { status: "signed_out" };
           } else {
+            if (connectedAccount.status === "error" && connectedAccount.error.code === "consent_required" && options.onAccountConnected) {
+              const isCurrent = () => acceptingTransport && persisted.accountEpoch === epoch && activeAccessToken === token
+                && activeUserId === profile.userId && !persisted.explicitlySignedOut
+                && connectedAccount.status === "error" && connectedAccount.error.code === "consent_required";
+              try {
+                await options.onAccountConnected(profile.userId, isCurrent);
+              } catch (cause) {
+                if (!isCurrent()) return await snapshot();
+                activeAccessToken = null; activeUserId = null; accessExpiresAt = 0;
+                if (isAccountOwnershipRejection(cause)) {
+                  persisted.explicitlySignedOut = true;
+                  connectedAccount = { status: "error", error: error("account_unavailable") };
+                  try { await clearRefreshToken(); } catch { /* Keep access blocked if credential removal fails. */ }
+                  save();
+                } else {
+                  connectedAccount = { status: "error", error: error("service_unavailable", true) };
+                }
+                return await snapshot();
+              }
+              if (!isCurrent()) return await snapshot();
+            }
             if (persisted.profile?.userId !== profile.userId) {
               persisted.profile = profile; persisted.preferences = null; persisted.persistedPreferences = null;
               persisted.consent = null; persisted.preferencePersistence = "unconfirmed";
@@ -542,6 +592,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       if (stale(input)) return { ok: false, error: error("stale_state"), state: await snapshot() };
       try {
         const attempt = await auth.beginSignIn();
+        const browserReturnTo = safeBrowserReturnTo(input.browserReturnTo);
         if (stale(input)) {
           attempt.cancel();
           return { ok: false, error: error("stale_state"), state: await snapshot() };
@@ -553,7 +604,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
         persisted.accountEpoch = randomUUID(); persisted.revision = 0;
         activeConsent = { status: "not_accepted" };
         const flowId = randomUUID();
-        attempts.set(flowId, { attempt, epoch: persisted.accountEpoch });
+        attempts.set(flowId, { attempt, epoch: persisted.accountEpoch, browserReturnTo });
         setTimeout(() => {
           if (attempts.has(flowId)) {
             attempts.get(flowId)?.attempt.cancel();
@@ -572,7 +623,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
         return { ok: false, error: error("auth_failed", true), state: await snapshot() };
       }
     },
-    async handleAuthCallback(url: string): Promise<boolean> {
+    async handleAuthCallback(url: string): Promise<false | true | { status: "consent_required"; browserReturnTo: string }> {
       let parsed: URL;
       try { parsed = new URL(url); } catch { return false; }
       const callback = new URL(redirectUri);
@@ -580,8 +631,10 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       const found = [...attempts.entries()].find(([, value]) => value.epoch === persisted.accountEpoch);
       if (!found) return false;
       const [flowId, pending] = found;
+      let callbackUserId: string | null = null;
       try {
         const session = await pending.attempt.complete(url);
+        callbackUserId = session.userId;
         const clearPendingSession = async () => {
           if (pending.epoch !== persisted.accountEpoch) return;
           const stored=await getSecret("raceiq-online-refresh");
@@ -633,6 +686,14 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
       }catch(cause){
         attempts.delete(flowId);
         if (pending.epoch !== persisted.accountEpoch || connectedAccount.status !== "signing_in" || connectedAccount.flowId !== flowId) return false;
+        const consentHandoff = cause instanceof OnlineAdapterError && cause.code === "consent_required";
+        if (consentHandoff && (!persisted.profile || persisted.profile.userId === callbackUserId)) {
+          persisted.explicitlySignedOut = false;
+          activeConsent = { status: "not_accepted" };
+          connectedAccount = { status: "error", error: error("consent_required") };
+          try { save(); } catch { /* The durable refresh token remains local; protected features stay gated. */ }
+          return { status: "consent_required", browserReturnTo: pending.browserReturnTo };
+        }
         let clearFailed = false;
         try { await clearRefreshToken(); } catch { clearFailed = true; }
         if(pending.epoch!==persisted.accountEpoch||connectedAccount.status!=="signing_in"||connectedAccount.flowId!==flowId)return false;
@@ -640,7 +701,7 @@ export function createRaceIqOnlineService(options: OnlineServiceOptions): RaceIq
         activeConsent = { status: "not_accepted" };
         connectedAccount = clearFailed
           ? { status: "error", error: error("internal_error", true) }
-          : isAccountOwnershipRejection(cause)?{status:"error",error:error("account_unavailable")}
+          : isAccountOwnershipRejection(cause) || consentHandoff ? { status: "error", error: error("account_unavailable") }
           : persisted.profile&&!persisted.explicitlySignedOut
             ? { status: "connected", account: persisted.profile }
             : { status: "error", error: error("auth_failed", true) };

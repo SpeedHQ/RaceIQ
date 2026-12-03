@@ -61,7 +61,7 @@ const local = createOnlineLocalPort(service, {
   validateNativeDriverBinding,
 });
 const unused = async (): Promise<never> => { throw new Error("Unused fixture operation"); };
-const port: OnlineWorkerPort = { ...service, ...local, getLocalSummary: buildLocalDriverSummary, importRequest: unused, dispatchCloudLapImport: unused, wake: unused, stop: unused };
+const port: OnlineWorkerPort = { ...service, ...local, getCommunityCars: unused, getLocalSummary: buildLocalDriverSummary, importRequest: unused, dispatchCloudLapImport: unused, wake: unused, stop: unused };
 const routes = createOnlineApplicationRoutes(service,port);
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: routes.fetch });
 const base = `http://127.0.0.1:${server.port}`;

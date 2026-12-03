@@ -10,13 +10,13 @@ type ProfilePatch = api.ProfilePatch;
 const REQUEST_TIMEOUT_MS = 8_000;
 const UPLOAD_TRANSFER_TIMEOUT_MS=600_000;
 
-export type OnlineFailureCode = "offline" | "service_unavailable" | "policy_unavailable" | "policy_changed" | "not_connected" | "auth_failed" | "rate_limited" | "invalid_response" | "unknown_track" | "unknown_car" | "unsupported_game" | "unsupported_recording_format" | "recording_too_large" | "f1_sanitization_failed" | "activity_identity_ambiguous" | "activity_owner_conflict" | "activity_revision_conflict" | "lap_owner_conflict" | "lap_identity_conflict";
+export type OnlineFailureCode = "offline" | "service_unavailable" | "policy_unavailable" | "policy_changed" | "not_connected" | "auth_failed" | "consent_required" | "rate_limited" | "invalid_response" | "unknown_track" | "unknown_car" | "unsupported_game" | "unsupported_recording_format" | "recording_too_large" | "f1_sanitization_failed" | "activity_identity_ambiguous" | "activity_owner_conflict" | "activity_revision_conflict" | "lap_owner_conflict" | "lap_identity_conflict";
 const STATUS_BY_CODE: Record<OnlineFailureCode, number> = {
   offline: 503, service_unavailable: 503, policy_unavailable: 503, policy_changed: 409,
-  not_connected: 403, auth_failed: 401, rate_limited: 429, invalid_response: 500,
+  not_connected: 403, auth_failed: 401, consent_required: 403, rate_limited: 429, invalid_response: 500,
   unsupported_recording_format:400,recording_too_large:413,
   unknown_track: 400, unknown_car: 400, unsupported_game: 400, f1_sanitization_failed: 400,
-  activity_identity_ambiguous: 409,activity_owner_conflict: 409,activity_revision_conflict: 409,lap_owner_conflict: 409,lap_identity_conflict: 409,
+  activity_identity_ambiguous: 409,activity_owner_conflict:409,activity_revision_conflict:409,lap_owner_conflict:409,lap_identity_conflict:409,
 };
 export class OnlineAdapterError extends Error {
   readonly status: number;
@@ -169,11 +169,7 @@ function retryAfterTimestamp(value: string | null): string | null {
         const status = result.response.status;
         const remote = result.error && typeof result.error === "object" && "error" in result.error ? result.error.error : null;
         const remoteCode = remote && typeof remote === "object" && "code" in remote ? remote.code : null;
-        const conflict = remoteCode === "LAP_OWNER_CONFLICT" ? "lap_owner_conflict" : remoteCode === "LAP_IDENTITY_CONFLICT" ? "lap_identity_conflict"
-          : remoteCode === "ACTIVITY_OWNER_CONFLICT" ? "activity_owner_conflict" : remoteCode === "ACTIVITY_REVISION_CONFLICT" ? "activity_revision_conflict"
-          : remoteCode === "ACTIVITY_IDENTITY_AMBIGUOUS" ? "activity_identity_ambiguous" : null;
-        if (conflict) throw new OnlineAdapterError(conflict,false,null,status);
-        const code: OnlineFailureCode = status === 401 ? "auth_failed" : status === 403 ? "not_connected" : status === 409 ? "policy_changed" : status === 429 ? "rate_limited" : status >= 500 ? "service_unavailable" : "invalid_response";
+        const code: OnlineFailureCode = status === 403 && remoteCode === "CONSENT_REQUIRED" ? "consent_required" : status === 401 ? "auth_failed" : status === 403 ? "not_connected" : status === 409 && remoteCode === "LAP_OWNER_CONFLICT" ? "lap_owner_conflict" : status === 409 ? "policy_changed" : status === 429 ? "rate_limited" : status >= 500 ? "service_unavailable" : "invalid_response";
         throw new OnlineAdapterError(code, status === 429 || status >= 500, status === 429 ? retryAfterTimestamp(result.response.headers.get("retry-after")) : null, status);
       }
       return result.data as T;

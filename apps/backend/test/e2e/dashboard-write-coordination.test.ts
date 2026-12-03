@@ -220,6 +220,25 @@ function startBackend(dataDir: string): Backend {
   };
 }
 
+test("Online worker serves account state after the startup SQL lease handshake", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-online-startup-e2e-"));
+  const backend = startBackend(directory);
+  try {
+    await backend.ready();
+    const response = await backend.api("/api/online/state");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      service: "offline",
+      connection: { status: "signed_out" },
+      policy: { status: "unavailable" },
+      uploadAllowed: false,
+    });
+  } finally {
+    await backend.stop();
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 60_000);
+
 async function postFile(backend: Backend, path: string, name: string, bytes: Uint8Array<ArrayBuffer>, fields: Record<string,string> = {}) {
   const body = new FormData();
   body.append("file", new File([bytes], name));

@@ -142,7 +142,7 @@ describe("persistent dashboard authentication", () => {
     const f = await fixture();
     try {
       await f.auth.initialize(false);
-      await f.auth.setup("abcdefgh", true);
+      await f.db.execute("DELETE FROM dashboard_auth_method WHERE id = 1");
       await f.db.execute("UPDATE local_account_owner SET online_user_id = 'verified-user' WHERE id = 1");
       const state = await f.auth.status(request());
       expect(state.method).toBe("discord");
@@ -152,6 +152,26 @@ describe("persistent dashboard authentication", () => {
       await expect(f.auth.login("abcdefgh", request())).rejects.toMatchObject({ code: "discord_login_required" });
     } finally {
       await f.close();
+    }
+  });
+  test("explicit setup auth choice persists across owner claim and restart", async () => {
+    for (const [password, expected] of [[null, "none"], ["abcdefgh", "password"]] as const) {
+      const f = await fixture();
+      try {
+        await f.auth.initialize(false);
+        await f.auth.setup(password, true);
+        await f.db.execute("UPDATE local_account_owner SET online_user_id = 'claimed-user' WHERE id = 1");
+        const restartedDb = createClient({ url: `file:${f.path}` });
+        try {
+          const restarted = await DashboardAuth.create(restartedDb, f.path, {});
+          expect((await restarted.status(request())).method).toBe(expected);
+          expect((await restartedDb.execute("SELECT method FROM dashboard_auth_method WHERE id = 1")).rows[0]?.method).toBe(expected);
+        } finally {
+          await restartedDb.close();
+        }
+      } finally {
+        await f.close();
+      }
     }
   });
   test("development Discord start reports missing local Online configuration before creating flow", async () => {
@@ -190,6 +210,7 @@ describe("persistent dashboard authentication", () => {
         return { attemptId: "worker", authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 60_000 };
       },
       completeDashboardSignIn: async () => ({ userId: "verified-user" }),
+      confirmDashboardConsent: async () => { throw new Error("Unexpected consent verification"); },
       consumeDashboardSignIn: async () => { consumed = true; return { userId: "verified-user" }; },
       cancelDashboardSignIn: async () => {},
     };
@@ -221,6 +242,7 @@ describe("persistent dashboard authentication", () => {
         return { attemptId: crypto.randomUUID(), authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 60_000 };
       },
       completeDashboardSignIn: async () => ({ userId }),
+      confirmDashboardConsent: async () => { throw new Error("Unexpected consent verification"); },
       consumeDashboardSignIn: async () => ({ userId }),
       cancelDashboardSignIn: async () => { canceled++; },
     };
@@ -253,7 +275,8 @@ describe("persistent dashboard authentication", () => {
           callbackId = new URL(callbackUrl).searchParams.get("flow")!;
           return { attemptId: crypto.randomUUID(), authorizationUrl: "https://discord.example/oauth", expiresAt: Date.now() + 600_000 };
         },
-        completeDashboardSignIn: async () => ({ userId: "verified-user" }),
+        completeDashboardSignIn: async () => ({ userId: "verified-user", consentRequired: true }),
+        confirmDashboardConsent: async () => ({ userId: "verified-user" }),
         consumeDashboardSignIn: async () => { consumed = true; return { userId: "verified-user" }; },
         cancelDashboardSignIn: async () => {},
       };
@@ -268,9 +291,10 @@ describe("persistent dashboard authentication", () => {
         const flow = crypto.randomUUID();
         const started = await f.auth.beginDiscordSignIn({ callbackUrl: "http://localhost:3117/api/auth/discord/callback", flow, origin: "http://localhost:3117", request: request() });
         await f.auth.completeDiscordSignIn(callbackId, "http://localhost:3117/api/auth/discord/callback");
+        expect(await f.auth.finishDiscordSignIn(flow, request())).toMatchObject({ pending: true, consentRequired: true });
         lease = withDatabaseWrite(async () => { entered.resolve(); await release.promise; });
         await entered.promise;
-        const finished = f.auth.finishDiscordSignIn(flow, request()).then(
+        const finished = f.auth.finishDiscordSignIn(flow, request(), true).then(
           () => ({ resolved: true }),
           (error: unknown) => ({ error }),
         );
@@ -314,6 +338,7 @@ describe("persistent dashboard authentication", () => {
         completionUrls.push(callbackUrl);
         return { userId: "verified-user" };
       },
+      confirmDashboardConsent: async () => { throw new Error("Unexpected consent verification"); },
       consumeDashboardSignIn: async ({ attemptId }) => {
         expect(attemptId).toBe(workerIds[sequence - 1]);
         const probe = createClient({ url: `file:${fixturePath}` });
@@ -648,6 +673,50 @@ describe("persistent dashboard authentication", () => {
       await expect(f.auth.changePassword("qrstuvwx", null, false)).rejects.toThrow("confirm_exposure");
       await f.auth.changePassword("qrstuvwx", null, true);
       expect(await f.auth.isProtected()).toBe(false);
+    } finally {
+      await f.close();
+    }
+  });
+  test("password changes persist explicit auth method across owner claim", async () => {
+    for (const [password, expected] of [[null, "none"], ["ijklmnop", "password"]] as const) {
+      const f = await fixture();
+      try {
+        await f.auth.initialize(false);
+        await f.auth.setup("abcdefgh", false);
+        await f.auth.changePassword("abcdefgh", password, true);
+        await f.db.execute("UPDATE local_account_owner SET online_user_id = 'claimed-user' WHERE id = 1");
+        const restartedDb = createClient({ url: `file:${f.path}` });
+        try {
+          const restarted = await DashboardAuth.create(restartedDb, f.path, {});
+          expect((await restarted.status(request())).method).toBe(expected);
+        } finally {
+          await restartedDb.close();
+        }
+      } finally {
+        await f.close();
+      }
+    }
+  });
+  test("disabled auth can switch to password without Discord owner inference", async () => {
+    const f = await fixture();
+    try {
+      await f.auth.initialize(false);
+      await f.auth.setup(null, true);
+      await f.auth.changePassword("", "abcdefgh", false);
+      await f.db.execute("UPDATE local_account_owner SET online_user_id = 'claimed-user' WHERE id = 1");
+      expect((await f.auth.status(request())).method).toBe("password");
+    } finally {
+      await f.close();
+    }
+  });
+  test("setup rolls back access policy when auth method persistence fails", async () => {
+    const f = await fixture();
+    try {
+      await f.auth.initialize(false);
+      await f.db.execute("CREATE TRIGGER fail_dashboard_auth_method BEFORE INSERT ON dashboard_auth_method BEGIN SELECT RAISE(ABORT, 'method write failed'); END");
+      await expect(f.auth.setup(null, true)).rejects.toThrow("method write failed");
+      expect((await f.db.execute("SELECT mode FROM dashboard_access WHERE id = 1")).rows[0]?.mode).toBe("pending");
+      expect((await f.db.execute("SELECT method FROM dashboard_auth_method WHERE id = 1")).rows).toHaveLength(0);
     } finally {
       await f.close();
     }

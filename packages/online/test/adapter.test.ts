@@ -22,6 +22,23 @@ describe("native leaderboard identifier resolution", () => {
 });
 
 describe("Online adapter transfer boundary", () => {
+  test("only exact first-time consent rejection becomes consent_required", async () => {
+    const createAdapter = (code: string) => createRaceIqOnlineAdapter({
+      baseUrl: "https://example.test", credentials: async () => null,
+      identifiers: createBoardIdentifierResolver([]),
+      fetch: Object.assign(async () => Response.json({ error: { code } }, { status: 403 }), { preconnect: globalThis.fetch.preconnect }),
+    });
+    await expect(createAdapter("CONSENT_REQUIRED").getMe("test-token")).rejects.toMatchObject({ code: "consent_required", responseStatus: 403 });
+    await expect(createAdapter("ACCOUNT_BLOCKED").getMe("test-token")).rejects.toMatchObject({ code: "not_connected", responseStatus: 403 });
+  });
+  test("preserves permanent lap ownership conflict before generic 409 mapping", async () => {
+    const adapter = createRaceIqOnlineAdapter({
+      baseUrl: "https://example.test", credentials: async () => ({ accessToken: "test-token", consentAccepted: true }),
+      identifiers: createBoardIdentifierResolver([]),
+      fetch: Object.assign(async () => Response.json({ error: { code: "LAP_OWNER_CONFLICT", message: "Lap belongs to another account" } }, { status: 409 }), { preconnect: globalThis.fetch.preconnect }),
+    });
+    await expect(adapter.getPolicy()).rejects.toMatchObject({ code: "lap_owner_conflict", retryable: false, responseStatus: 409 });
+  });
   test("HTML service outage remains sanitized service_unavailable rather than offline", async () => {
     const adapter = createRaceIqOnlineAdapter({
       baseUrl: "https://example.test", credentials: async () => null,

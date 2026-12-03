@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTracksCatalogueHost } from "../../host";
 import type { TrackInfo } from "../../../contracts/types";
 import { CommunityLeaderboard } from "../CommunityLeaderboard";
@@ -118,7 +119,22 @@ const { useNavigate, F125Leaderboard, OnlineCommunityLaps, ProcessingStatus, Sor
     ? <F125Leaderboard trackId={track.id} />
     : <CommunityLeaderboard trackName={track.name} trackVariant={track.variant} selectedCarNames={selectedCarNames} />;
   const trackId = track.id;
-  const onlineCarId = onlineCarSelection?.gameId === gameId && onlineCarSelection.trackId === trackId && uniqueCars.some((car) => car.carId === onlineCarSelection.carId) ? onlineCarSelection.carId : "";
+  const publicCars = useQuery({
+    queryKey: ["community-cars", gameId, trackId],
+    enabled: referenceTab === "community-laps" && !!gameId,
+    queryFn: async ({ signal }): Promise<string[]> => {
+      const query = new URLSearchParams({ gameId: gameId!, trackId });
+      const response = await fetch(`/api/online/community-cars?${query}`, { signal });
+      if (!response.ok) throw new Error("community_catalogue_unavailable");
+      return (await response.json() as { carIds: string[] }).carIds;
+    },
+  });
+  const communityCars = useMemo(() => {
+    const names = new Map(uniqueCars.map(car => [car.carId, car.carName]));
+    for (const id of publicCars.data ?? []) if (!names.has(id)) names.set(id, id);
+    return names;
+  }, [uniqueCars, publicCars.data]);
+  const onlineCarId = onlineCarSelection?.gameId === gameId && onlineCarSelection.trackId === trackId && communityCars.has(onlineCarSelection.carId) ? onlineCarSelection.carId : "";
   const referenceContent = (
     <>
       <TabsContent value="stats" className="min-h-0 @3xl/workspace:flex-1 @3xl/workspace:overflow-hidden">
@@ -132,9 +148,10 @@ const { useNavigate, F125Leaderboard, OnlineCommunityLaps, ProcessingStatus, Sor
           <span>{m.online_community_laps_car()}</span>
           <select className="min-w-0 rounded border border-app-border bg-app-surface px-2 py-1 text-app-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent" value={onlineCarId} onChange={(event) => setOnlineCarSelection(gameId && trackId && event.target.value ? { gameId, trackId, carId: event.target.value } : null)}>
             <option value="">{m.online_community_laps_select_car()}</option>
-            {uniqueCars.map((car) => <option key={car.carId} value={car.carId}>{car.carName}</option>)}
+            {Array.from(communityCars, ([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
-          {uniqueCars.length === 0 && <span className="text-xs text-app-text-dim">{m.online_community_laps_no_cars()}</span>}
+          {publicCars.isError ? <span role="status">{m.online_community_laps_unavailable()}</span>
+            : !communityCars.size && <span role="status">{publicCars.isPending ? m.online_community_laps_loading() : m.online_community_laps_empty()}</span>}
         </label>
         <OnlineCommunityLaps gameId={gameId} trackId={trackId} carId={onlineCarId || null} />
       </TabsContent>

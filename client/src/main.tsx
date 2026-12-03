@@ -1,6 +1,7 @@
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
+import { consentReturnUrl } from "@raceiq/online/ui";
 import { createRoot, type Root } from "react-dom/client";
 import { Button } from "./components/ui/button";
 import { m } from "./paraglide/messages";
@@ -53,6 +54,13 @@ function ClientBootstrap() {
   }, [router]);
 
   useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    if (currentUrl.searchParams.get("onlineConsent") === "required") {
+      currentUrl.searchParams.delete("onlineConsent");
+      window.history.replaceState(window.history.state, "", `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
+      window.location.assign(consentReturnUrl(window.location));
+      return;
+    }
     void initialize();
   }, []);
 

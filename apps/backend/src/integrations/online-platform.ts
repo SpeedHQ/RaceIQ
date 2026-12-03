@@ -67,7 +67,7 @@ export function resolveOnlinePlatform(env: NodeJS.ProcessEnv = process.env): Onl
       kind: "local",
       ...platform,
       fetch: createOnlineTestFetch(platform),
-      keystore: createOnlineTestKeystore(),
+      keystore: createOnlineTestKeystore(env.RACEIQ_E2E_KEYSTORE_PATH),
     };
   }
 

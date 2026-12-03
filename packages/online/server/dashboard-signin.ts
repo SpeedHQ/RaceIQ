@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { raceIqAuthConfig, type DesktopAuthOptions } from "@speedhq/live-client";
+import { OnlineAdapterError } from "./adapter";
 
 export interface DashboardSignInSession {
   accessToken: string;
@@ -10,7 +11,7 @@ export interface DashboardSignInSession {
 }
 type Profile = { userId: string; displayName: string; avatarUrl: string | null; discordUsername?: string | null };
 type Attempt = { callback: URL; verifier: string; state: string; nonce: string; expiresAt: number; consumed: boolean };
-type Completion = { session: DashboardSignInSession; profile: Profile; expiresAt: number };
+type Completion = { session: DashboardSignInSession; profile: Profile | null; expiresAt: number };
 const resultParameters = ["code", "state", "error", "error_code", "error_description"];
 const nonceParameter = "raceiq_auth_nonce";
 const stateParameter = "raceiq_auth_state";
@@ -113,23 +114,37 @@ export function createDashboardSignIn(options: {
         });
         if (!response.ok) throw new Error("dashboard_signin_invalid");
         const session = parseSession(await response.json());
-        const profile = await options.verifyProfile(session.accessToken, session.discordAccountName);
-        if (profile.userId !== session.userId || attempt.expiresAt <= Date.now() || attempts.get(attemptId) !== attempt) throw new Error("dashboard_signin_invalid");
+        let profile: Profile | null = null;
+        try { profile = await options.verifyProfile(session.accessToken, session.discordAccountName); }
+        catch (cause) {
+          if (!(cause instanceof OnlineAdapterError && cause.code === "consent_required")) throw cause;
+        }
+        if ((profile && profile.userId !== session.userId) || attempt.expiresAt <= Date.now() || attempts.get(attemptId) !== attempt) throw new Error("dashboard_signin_invalid");
         attempts.delete(attemptId);
         completions.set(attemptId, { session, profile, expiresAt: attempt.expiresAt });
-        return { userId: session.userId };
+        return profile ? { userId: session.userId } : { userId: session.userId, consentRequired: true as const };
       } catch (cause) {
         if (attempts.get(attemptId) === attempt) attempts.delete(attemptId);
         attempt.verifier = "";
         throw cause;
       }
     },
+    async confirmConsent(attemptId: string) {
+      prune();
+      const completion = completions.get(attemptId);
+      if (!completion || completion.profile) throw new Error("dashboard_signin_invalid");
+      const { session } = completion;
+      const profile = await options.verifyProfile(session.accessToken, session.discordAccountName);
+      if (profile.userId !== session.userId || completion.expiresAt <= Date.now() || completions.get(attemptId) !== completion) throw new Error("dashboard_signin_invalid");
+      completion.profile = profile;
+      return { userId: profile.userId };
+    },
     consume(attemptId: string) {
       prune();
       const completion = completions.get(attemptId);
-      if (!completion || completion.expiresAt <= Date.now()) throw new Error("dashboard_signin_invalid");
+      if (!completion?.profile || completion.expiresAt <= Date.now()) throw new Error("dashboard_signin_invalid");
       completions.delete(attemptId);
-      return completion;
+      return { ...completion, profile: completion.profile };
     },
     cancel(attemptId: string) {
       const attempt = attempts.get(attemptId);
