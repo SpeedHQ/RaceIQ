@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db } from "../server/db/index";
-import { communityTunes, tunes } from "../server/db/schema";
-import { tuneCrudRoutes } from "../server/routes/tunes";
+import { db, initDb } from "@raceiq/backend-core/db/index";
+import { communityTunes, tunes } from "@raceiq/backend-core/db/schema";
+import { tuneCrudRoutes } from "../../src/routes/tunes/index";
 
 // Community tunes are imperial-denominated with no unit metadata. A clone must
 // carry that fact so the settings panel doesn't render psi/lb values as metric.
@@ -12,6 +12,7 @@ const COMMUNITY_SETTINGS = JSON.stringify({
 });
 
 beforeEach(async () => {
+  await initDb();
   await db.delete(tunes).run();
   await db.delete(communityTunes).run();
 });
@@ -23,7 +24,7 @@ describe("POST /api/tunes/clone/:catalogId", () => {
       .values({
         id: "community-clone-test",
         gameId: "fm-2023",
-        carOrdinal: 2860,
+        carId: "2860",
         name: "Community tune",
         author: "tester",
         category: "circuit",

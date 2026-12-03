@@ -4,3 +4,9 @@ packages/frontend-contract-tests/test/client/compare-segment-key.test.ts
 packages/frontend-contract-tests/test/client/iracing-pit-line-rendering.test.ts
 packages/frontend-contract-tests/test/lap-analysis/stints/stint-traces.test.ts
 packages/frontend-contract-tests/test/client/track-display-name.test.ts
+packages/frontend-contract-tests/test/client/gearing-sample-rejection.test.ts
+packages/frontend-contract-tests/test/client/gearing-source-sampling.test.ts
+packages/frontend-contract-tests/test/client/live-telemetry-view.test.ts
+packages/frontend-contract-tests/test/client/gear-ranges.test.ts
+packages/frontend-contract-tests/test/client/gearing-ratios.test.ts
+packages/frontend-contract-tests/test/client/gearing-recording.test.ts

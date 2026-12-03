@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ceilTo, findBestShiftRpm, findPeakRpm, SHIFT_DROP_RATIO, setupSpeedAtRpm, speedUnitFactor, tireCircumferenceM } from "../client/src/lib/gearing-ratios";
+import { ceilTo, findBestShiftRpm, findPeakRpm, SHIFT_DROP_RATIO, setupSpeedAtRpm, speedUnitFactor, tireCircumferenceM } from "client/src/lib/gearing-ratios";
 
 describe("speedUnitFactor", () => {
   test("maps km/h and mph labels to m/s multipliers", () => {

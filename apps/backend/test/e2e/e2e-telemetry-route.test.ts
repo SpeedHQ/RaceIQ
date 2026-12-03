@@ -1,14 +1,14 @@
 import { describe, test, expect } from "bun:test";
-import { initServerGameAdapters } from "../../server/games/init";
-import { recordingPacketRoutes } from "../../server/routes/dev/recording-routes";
+import { initServerGameAdapters } from "../../src/games/init";
+import { recordingPacketRoutes } from "../../src/routes/dev/recording-routes";
 import type {
   LiveTelemetryFrameMessageV1,
   LiveTelemetrySchemaMessageV1,
-} from "../../shared/telemetry/live/contracts";
-import { viewToGearingSample } from "../../client/src/hooks/useGearingIngest";
-import { buildLiveTelemetryView } from "../../client/src/lib/live-telemetry-view";
-import { computeGearingState, computeTrackLaps } from "../../client/src/lib/session-gearing";
-import type { GearingSample } from "../../client/src/lib/gearing-telemetry";
+} from "@raceiq/shared/telemetry/live/contracts";
+import { viewToGearingSample } from "../../../../client/src/hooks/useGearingIngest";
+import { buildLiveTelemetryView } from "../../../../client/src/lib/live-telemetry-view";
+import { computeGearingState, computeTrackLaps } from "../../../../client/src/lib/session-gearing";
+import type { GearingSample } from "../../../../client/src/lib/gearing-telemetry";
 
 describe("dev recording routes", () => {
   initServerGameAdapters();

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { computeEffectiveGearing, effectiveGearReady, updateEffectiveGearing } from "../client/src/lib/gear-ranges";
-import type { GearingSample } from "../client/src/lib/gearing-telemetry";
-import { initGameAdapters } from "../shared/games/init";
+import { computeEffectiveGearing, effectiveGearReady, updateEffectiveGearing } from "client/src/lib/gear-ranges";
+import type { GearingSample } from "client/src/lib/gearing-telemetry";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 
 initGameAdapters();
 

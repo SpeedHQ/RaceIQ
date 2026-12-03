@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import type { GearingSample } from "../client/src/lib/gearing-telemetry";
+import type { GearingSample } from "client/src/lib/gearing-telemetry";
 import {
   advancePowerBandRun,
   getGearingTelemetryState,
@@ -8,8 +8,8 @@ import {
   startPowerBandRun,
   trackGearingMaxSpeed,
   trackEffectiveGearing,
-} from "../client/src/lib/gearing-telemetry";
-import { initGameAdapters } from "../shared/games/init";
+} from "client/src/lib/gearing-telemetry";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 
 initGameAdapters();
 
