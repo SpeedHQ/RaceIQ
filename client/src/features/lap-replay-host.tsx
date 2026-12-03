@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from "react";
 import { ReplayProvider } from "@raceiq/lap-replay/ui";
 import type { ReplayHost, ReplayDataProps } from "@raceiq/lap-replay/contracts";
@@ -29,6 +30,10 @@ function ReplayDataContent(props: ReplayDataProps) {
   return <AnalyseDataContent {...props} units={units} />;
 }
 const host: ReplayHost = {
+  AlignmentButton: function AlignmentButton({game,car,label}) {
+    const navigate=useNavigate();
+    return <Button variant="app-outline" size="content" onClick={()=>void navigate({to:'/car-models/align',search:{game,car,replay:true}})}>{label}</Button>;
+  },
   m, Button, Tabs, TabsContent, TabsList, TabsTrigger,
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
   LoadingIndicator, TireDiagram, SteeringWheel, DataContent: ReplayDataContent, CompareAiPanel,

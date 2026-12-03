@@ -1,8 +1,12 @@
 ### Features
+- Align car models to wheelbase and outside tire widths before scaling the body. Wider tires grow inward, and front and rear wheel radii can be adjusted separately.
 - In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene.
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
+
+- Open built-in cars and imported GLBs in a read-only 3D preview from **Car models**. Optimise a separate copy to resize textures or remove parts without changing the original. Align models in three linked views from the library or replay. Search for cars, copy a fit to selected cars across games, and see each model’s assignments. Unassigned cars keep the RaceIQ default.
+- Search Sketchfab from **Car models** to compare thumbnails and open listings, or search CGTrader and TurboSquid with the same query.
 
 ### Fixes
 - F1 25 uses the game’s track boundaries without fitting them to live laps; only Forza Motorsport accepts calibration from a recorded lap.

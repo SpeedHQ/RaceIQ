@@ -14,6 +14,7 @@ import { Route as GameidRouteImport } from './routes/$gameid'
 import { Route as AcEvoRouteImport } from './routes/ac-evo'
 import { Route as AccRouteImport } from './routes/acc'
 import { Route as Ams2RouteImport } from './routes/ams2'
+import { Route as CarModelsRouteImport } from './routes/car-models'
 import { Route as DevRouteImport } from './routes/dev'
 import { Route as F125RouteImport } from './routes/f125'
 import { Route as Fm23RouteImport } from './routes/fm23'
@@ -36,6 +37,7 @@ import { Route as AcEvoSetupsRouteImport } from './routes/ac-evo/setups'
 import { Route as AccIndexRouteImport } from './routes/acc/index'
 import { Route as AccSetupsRouteImport } from './routes/acc/setups'
 import { Route as Ams2IndexRouteImport } from './routes/ams2/index'
+import { Route as CarModelsAlignRouteImport } from './routes/car-models_.align'
 import { Route as F125IndexRouteImport } from './routes/f125/index'
 import { Route as F125SetupsRouteImport } from './routes/f125/setups'
 import { Route as F125TunesRouteImport } from './routes/f125/tunes'
@@ -97,6 +99,11 @@ const AccRoute = AccRouteImport.update({
 const Ams2Route = Ams2RouteImport.update({
   id: '/ams2',
   path: '/ams2',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CarModelsRoute = CarModelsRouteImport.update({
+  id: '/car-models',
+  path: '/car-models',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevRoute = DevRouteImport.update({
@@ -208,6 +215,11 @@ const Ams2IndexRoute = Ams2IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => Ams2Route,
+} as any)
+const CarModelsAlignRoute = CarModelsAlignRouteImport.update({
+  id: '/car-models_/align',
+  path: '/car-models/align',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const F125IndexRoute = F125IndexRouteImport.update({
   id: '/',
@@ -406,6 +418,7 @@ export interface FileRoutesByFullPath {
   '/ac-evo': typeof AcEvoRouteWithChildren
   '/acc': typeof AccRouteWithChildren
   '/ams2': typeof Ams2RouteWithChildren
+  '/car-models': typeof CarModelsRoute
   '/dev': typeof DevRoute
   '/f125': typeof F125RouteWithChildren
   '/fm23': typeof Fm23RouteWithChildren
@@ -425,6 +438,7 @@ export interface FileRoutesByFullPath {
   '/$gameid/tracks': typeof GameidTracksRouteWithChildren
   '/ac-evo/setups': typeof AcEvoSetupsRouteWithChildren
   '/acc/setups': typeof AccSetupsRouteWithChildren
+  '/car-models/align': typeof CarModelsAlignRoute
   '/f125/setups': typeof F125SetupsRouteWithChildren
   '/f125/tunes': typeof F125TunesRouteWithChildren
   '/fm23/setups': typeof Fm23SetupsRouteWithChildren
@@ -469,6 +483,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$gameid': typeof GameidRouteWithChildren
+  '/car-models': typeof CarModelsRoute
   '/dev': typeof DevRoute
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
@@ -478,6 +493,7 @@ export interface FileRoutesByTo {
   '/$gameid/compare': typeof GameidCompareRoute
   '/$gameid/driver': typeof GameidDriverRoute
   '/$gameid/raw': typeof GameidRawRoute
+  '/car-models/align': typeof CarModelsAlignRoute
   '/live/pit': typeof LivePitRoute
   '/portable/combo-1': typeof PortableCombo1Route
   '/portable/combo-2': typeof PortableCombo2Route
@@ -523,6 +539,7 @@ export interface FileRoutesById {
   '/ac-evo': typeof AcEvoRouteWithChildren
   '/acc': typeof AccRouteWithChildren
   '/ams2': typeof Ams2RouteWithChildren
+  '/car-models': typeof CarModelsRoute
   '/dev': typeof DevRoute
   '/f125': typeof F125RouteWithChildren
   '/fm23': typeof Fm23RouteWithChildren
@@ -542,6 +559,7 @@ export interface FileRoutesById {
   '/$gameid/tracks': typeof GameidTracksRouteWithChildren
   '/ac-evo/setups': typeof AcEvoSetupsRouteWithChildren
   '/acc/setups': typeof AccSetupsRouteWithChildren
+  '/car-models_/align': typeof CarModelsAlignRoute
   '/f125/setups': typeof F125SetupsRouteWithChildren
   '/f125/tunes': typeof F125TunesRouteWithChildren
   '/fm23/setups': typeof Fm23SetupsRouteWithChildren
@@ -591,6 +609,7 @@ export interface FileRouteTypes {
     | '/ac-evo'
     | '/acc'
     | '/ams2'
+    | '/car-models'
     | '/dev'
     | '/f125'
     | '/fm23'
@@ -610,6 +629,7 @@ export interface FileRouteTypes {
     | '/$gameid/tracks'
     | '/ac-evo/setups'
     | '/acc/setups'
+    | '/car-models/align'
     | '/f125/setups'
     | '/f125/tunes'
     | '/fm23/setups'
@@ -654,6 +674,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/$gameid'
+    | '/car-models'
     | '/dev'
     | '/login'
     | '/onboarding'
@@ -663,6 +684,7 @@ export interface FileRouteTypes {
     | '/$gameid/compare'
     | '/$gameid/driver'
     | '/$gameid/raw'
+    | '/car-models/align'
     | '/live/pit'
     | '/portable/combo-1'
     | '/portable/combo-2'
@@ -707,6 +729,7 @@ export interface FileRouteTypes {
     | '/ac-evo'
     | '/acc'
     | '/ams2'
+    | '/car-models'
     | '/dev'
     | '/f125'
     | '/fm23'
@@ -726,6 +749,7 @@ export interface FileRouteTypes {
     | '/$gameid/tracks'
     | '/ac-evo/setups'
     | '/acc/setups'
+    | '/car-models_/align'
     | '/f125/setups'
     | '/f125/tunes'
     | '/fm23/setups'
@@ -774,6 +798,7 @@ export interface RootRouteChildren {
   AcEvoRoute: typeof AcEvoRouteWithChildren
   AccRoute: typeof AccRouteWithChildren
   Ams2Route: typeof Ams2RouteWithChildren
+  CarModelsRoute: typeof CarModelsRoute
   DevRoute: typeof DevRoute
   F125Route: typeof F125RouteWithChildren
   Fm23Route: typeof Fm23RouteWithChildren
@@ -783,6 +808,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   OverlayRoute: typeof OverlayRoute
+  CarModelsAlignRoute: typeof CarModelsAlignRoute
   PortableCombo1Route: typeof PortableCombo1Route
   PortableCombo2Route: typeof PortableCombo2Route
   PortableIndexRoute: typeof PortableIndexRoute
@@ -823,6 +849,13 @@ declare module '@tanstack/react-router' {
       path: '/ams2'
       fullPath: '/ams2'
       preLoaderRoute: typeof Ams2RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/car-models': {
+      id: '/car-models'
+      path: '/car-models'
+      fullPath: '/car-models'
+      preLoaderRoute: typeof CarModelsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev': {
@@ -978,6 +1011,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/ams2/'
       preLoaderRoute: typeof Ams2IndexRouteImport
       parentRoute: typeof Ams2Route
+    }
+    '/car-models_/align': {
+      id: '/car-models_/align'
+      path: '/car-models/align'
+      fullPath: '/car-models/align'
+      preLoaderRoute: typeof CarModelsAlignRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/f125/': {
       id: '/f125/'
@@ -1496,6 +1536,7 @@ const rootRouteChildren: RootRouteChildren = {
   AcEvoRoute: AcEvoRouteWithChildren,
   AccRoute: AccRouteWithChildren,
   Ams2Route: Ams2RouteWithChildren,
+  CarModelsRoute: CarModelsRoute,
   DevRoute: DevRoute,
   F125Route: F125RouteWithChildren,
   Fm23Route: Fm23RouteWithChildren,
@@ -1505,6 +1546,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   OverlayRoute: OverlayRoute,
+  CarModelsAlignRoute: CarModelsAlignRoute,
   PortableCombo1Route: PortableCombo1Route,
   PortableCombo2Route: PortableCombo2Route,
   PortableIndexRoute: PortableIndexRoute,

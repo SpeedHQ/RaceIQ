@@ -3,6 +3,7 @@
 project.inlang/cache/
 project.inlang/.cache/
 src/paraglide/
+src/paraglide-dev/
 
 # impeccable-live-ignore-start
 .impeccable/hook.cache.json

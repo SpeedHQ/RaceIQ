@@ -47,7 +47,7 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
 };
 
 const paraglideBuildScript = path.resolve(import.meta.dirname, "../scripts/dev/paraglide-build.ts");
-const paraglideOutdir = path.resolve(import.meta.dirname, "src/paraglide");
+const paraglideOutdir = path.resolve(import.meta.dirname, "src/paraglide-dev");
 
 function dashboardPortPlugin(): Plugin {
   let server: ViteDevServer | undefined;
@@ -109,6 +109,13 @@ function paraglideFullReloadPlugin(): Plugin {
   return {
     name: "raceiq-paraglide-full-reload",
     apply: "serve",
+    async buildStart() {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn("bun", ["../scripts/dev/paraglide-dev.ts", "--once"], { cwd: import.meta.dirname, stdio: "inherit" });
+        child.once("error", reject);
+        child.once("exit", (code) => code === 0 ? resolve() : reject(new Error(`Paraglide dev preparation failed (${code})`)));
+      });
+    },
     handleHotUpdate({ file, server }) {
       const relativePath = path.relative(paraglideOutdir, file);
       if (relativePath.startsWith("..") || path.isAbsolute(relativePath)) return;
@@ -150,6 +157,7 @@ export default defineConfig(({ command }) => {
   return {
     envDir: path.resolve(import.meta.dirname, ".."),
     envPrefix: ["VITE_", "RACEIQ_"],
+    optimizeDeps: { include: ["@raceiq/car-models > @gltf-transform/core", "@raceiq/car-models > @gltf-transform/extensions", "@raceiq/car-models > @gltf-transform/functions"] },
     plugins: [
       dashboardPortPlugin(),
       paraglideFullReloadPlugin(),
@@ -178,9 +186,13 @@ export default defineConfig(({ command }) => {
         "@assistant-ui/tap",
         "assistant-stream",
       ],
-      alias: {
-        "@": path.resolve(import.meta.dirname, "src"),
-      },
+      alias: [
+        ...(!isBuild ? [{
+          find: /^(?:@\/|\/src\/|(?:\.\.?\/)+)paraglide\//,
+          replacement: `${paraglideOutdir}/`,
+        }] : []),
+        { find: "@", replacement: path.resolve(import.meta.dirname, "src") },
+      ],
     },
     build: {
       chunkSizeWarningLimit: 2000,

@@ -16,8 +16,8 @@ export function useTracksForGame(gameId: GameId | null) {
     staleTime: Number.POSITIVE_INFINITY,
   });
 }
-export function useCarsForGame(gameId: GameId | null) {
-  return useQuery({
+export function carCatalogQuery(gameId: GameId | null) {
+  return {
     queryKey: ["cars", gameId ?? null],
     queryFn: async () => {
       if (gameId === "acc") {
@@ -34,8 +34,11 @@ export function useCarsForGame(gameId: GameId | null) {
     },
     enabled: !!gameId,
     staleTime: gameId === "ams2" ? 15_000 : Number.POSITIVE_INFINITY,
-    refetchInterval: gameId === "ams2" ? 30_000 : false,
-  });
+    refetchInterval: gameId === "ams2" ? 30_000 : false as const,
+  };
+}
+export function useCarsForGame(gameId: GameId | null) {
+  return useQuery(carCatalogQuery(gameId));
 }
 
 export interface MotecTargetInfo {

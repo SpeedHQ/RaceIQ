@@ -63,7 +63,7 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, overview, focus, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, overview, focus, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale, AlignmentButton } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
 const trackId = pair.comparison.lapA.trackId;
 const boundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
@@ -238,6 +238,9 @@ return (
     data-evo-scene-state={sceneGame ? (showEvoScene ? evoSceneState : "off") : undefined}
     data-side-b-state={pair.b ? sideBState : undefined}
   >
+    <div className="absolute bottom-2 left-2 z-20 flex gap-1">
+      {(['a', ...(pair.b ? ['b'] : [])] as ('a' | 'b')[]).map(side => <AlignmentButton key={side} game={pair.gameId} car={(side==='a'?pair.comparison.lapA:pair.comparison.lapB)?.carId} label={m.model_picker()+(pair.b?' '+side.toUpperCase():'')}/>)}
+    </div>
     {sceneGame && (
       <div role="status" data-evo-scene-status="" className="pointer-events-none absolute bottom-3 left-16 right-3 z-40 flex sm:right-auto">
         {evoSceneMessage && (

@@ -10,7 +10,7 @@ const MESSAGES_DIR = resolve(CLIENT, "messages");
 const SETTINGS_PATH = resolve(CLIENT, "project.inlang/settings.json");
 const CACHE_DIR = resolve(CLIENT, "project.inlang/.cache");
 const CACHE_PATH = resolve(CACHE_DIR, "raceiq-paraglide-dev.json");
-const OUTDIR = resolve(CLIENT, "src/paraglide");
+const OUTDIR = resolve(CLIENT, "src/paraglide-dev");
 const OUTPUT_MARKERS = ["messages.js", "runtime.js", "server.js", "messages/en.js", "messages/de.js", "messages.d.ts", "runtime.d.ts", "server.d.ts", "messages/en.d.ts", "messages/de.d.ts"];
 const COMPILER_FINGERPRINT = "paraglide-dev-v3|locale-modules|localStorage,baseLocale|native-ts-declarations";
 

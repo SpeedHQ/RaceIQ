@@ -51,6 +51,7 @@ export type ReplayTabsListProps = BaseTabs.List.Props & { variant?: "default" | 
 export type ReplayTabsTriggerProps = Omit<BaseTabs.Tab.Props, "value"> & { value: string; variant?: "default" | "pills" | "underline" };
 export type ReplayTabsContentProps = Omit<BaseTabs.Panel.Props, "value"> & { value: string };
 export interface ReplayHost {
+  AlignmentButton: ComponentType<{game:GameId; car?:string; label:string}>;
   m: ReplayMessages;
   Button: ComponentType<ReplayButtonProps>;
   Tabs: ComponentType<ReplayTabsProps>;

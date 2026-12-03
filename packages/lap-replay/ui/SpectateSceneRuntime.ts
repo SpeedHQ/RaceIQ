@@ -4,6 +4,7 @@ import { ClippingGroup, WebGPURenderer } from "three/webgpu";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
 import type { ReplaySession, SpectateController, SpectatePose, SpectateReading, SpectateSample, SpectateSnapshot } from "../contracts/spectate";
 import type { TrackMapBoundaries, Point } from "../contracts/host"
+import { fittedModel, assignment } from '@raceiq/car-models';
 import type { ReplayModelResources } from "../contracts/host";
 import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/CarBody";
 
@@ -909,6 +910,9 @@ export class SpectateSceneRuntime {
     this.canvas.dataset.focusLaneAvailable = String(this.focusLaneAvailable);
     this.wake();
   }
+  refreshCarModels() {
+    if (!this.disposed) { this.error(''); void this.initialize(); }
+  }
   private initGeneration = 0;
   private rendererInit: Promise<unknown> | null = null;
   private rendererReset: Promise<void> | null = null;
@@ -980,7 +984,9 @@ export class SpectateSceneRuntime {
     this.fullTrails[i] = null;
     const lap = i ? this.pair.b && this.pair.comparison.lapB : this.pair.comparison.lapA;
     if (!lap) return;
-    const selection = this.resources.resolveCarModelSelection(this.pair.gameId, lap.carId);
+    const automatic = this.resources.resolveCarModelSelection(this.pair.gameId, lap.carId);
+    const fitted = fittedModel(automatic.model, assignment(this.pair.gameId, lap.carId));
+    const selection = fitted === automatic.model ? automatic : { model: fitted, label: "custom" };
     if (!selection.model.hasModel) throw new Error("scene.model-unavailable");
     let model = selection.model;
     let generic = selection.label === "generic";
