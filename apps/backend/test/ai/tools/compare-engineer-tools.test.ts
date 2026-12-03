@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
-import { compareEngineerAgent } from "../../../src/mastra/agents/compare-engineer";
-import { compareChatAgent } from "../../../src/mastra/agents/compare-chat";
-import { lapChatAgent } from "../../../src/mastra/agents/lap-chat";
-import { lapAnalystAgent } from "../../../src/mastra/agents/lap-analyst";
+import { getCompareEngineerAgent } from "../../../src/mastra/agents/compare-engineer";
+import { getCompareChatAgent } from "../../../src/mastra/agents/compare-chat";
+import { getLapChatAgent } from "../../../src/mastra/agents/lap-chat";
+import { getLapAnalystAgent } from "../../../src/mastra/agents/lap-analyst";
 import { createModelContext } from "../../../src/ai/model-provider";
 import { resolveAi } from "../../../src/ai/ai-runtime";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
@@ -28,7 +28,7 @@ async function toolNames(agent: ToolInspectionAgent): Promise<string[]> {
 
 describe("Compare Engineer tools", () => {
   test("exposes comparison and read-only lap tools only", async () => {
-    const tools = await toolNames(compareEngineerAgent);
+    const tools = await toolNames(getCompareEngineerAgent());
     expect(tools).toEqual([
       "compare_f1_setup_to_catalog",
       "compare_laps",
@@ -46,12 +46,12 @@ describe("Compare Engineer tools", () => {
     expect(tools).not.toContain("delete_version");
   });
   test("registers generation and retrieval under exact snake-case keys", async () => {
-    const lapChatTools = await toolNames(lapChatAgent);
+    const lapChatTools = await toolNames(getLapChatAgent());
     expect(lapChatTools).toContain("get_lap_analysis");
     expect(lapChatTools).toContain("generate_lap_analysis");
     expect(lapChatTools).not.toContain("getLapAnalysisTool");
     expect(lapChatTools).not.toContain("generateLapAnalysisTool");
-    const compareChatTools = await toolNames(compareChatAgent);
+    const compareChatTools = await toolNames(getCompareChatAgent());
 
     expect(compareChatTools).toContain("get_lap_analysis");
     expect(compareChatTools).toContain("get_compare_analysis");
@@ -59,7 +59,7 @@ describe("Compare Engineer tools", () => {
     expect(compareChatTools).not.toContain("getLapAnalysisTool");
     expect(compareChatTools).not.toContain("generateLapAnalysisTool");
 
-    const lapAnalystTools = await toolNames(lapAnalystAgent);
+    const lapAnalystTools = await toolNames(getLapAnalystAgent());
     expect(lapAnalystTools).not.toContain("generate_lap_analysis");
   });
 });

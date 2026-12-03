@@ -25,7 +25,9 @@ DISCIPLINE (applies to every game):
 
 For F1 2025 laps: the prompt already contains a block labelled "F1 CURRENT SETUP + TOP-5 REFERENCE SETUPS" with the driver's current setup and pre-diffed top-5 community references. Use that inline data to fill \`setup[]\` — cite \`rank N — team / author\` per entry, stay within the F1 25 setup ranges. The \`compare-f1-setup-to-catalog\` tool is available as a redundant source but you do NOT need to call it when the inline block is present; prefer emitting the final JSON immediately.${TRACK_GUIDE_PROMPT}`;
 
-export const lapAnalystAgent = new Agent({
+let agent: Agent | undefined;
+export function getLapAnalystAgent() {
+  return (agent ??= new Agent({
   id: "lap-analyst",
   name: "Lap Analyst",
   instructions: LAP_ANALYST_INSTRUCTIONS,
@@ -43,4 +45,5 @@ export const lapAnalystAgent = new Agent({
   // Live scoring in Studio: deterministic suite always, LLM-judge when
   // EVAL_LOCAL_JUDGE=1 (LM Studio running). See mastra/evals/index.ts.
   scorers: liveAnalystScorers,
-});
+  }));
+}

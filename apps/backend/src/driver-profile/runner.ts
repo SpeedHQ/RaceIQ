@@ -5,7 +5,7 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { toClientAiError, type ClientAiError } from "@raceiq/backend-core/ai/provider-error";
 import { configureAiProviderEnvironment } from "@raceiq/backend-core/ai/openai-compatible-provider";
-import { driverProfilerAgent } from "../ai/agents";
+import { getDriverProfilerAgent } from "../ai/agents";
 import { buildDriverProfilerPrompt } from "./prompt";
 import {
   getDriverProfileSummaryJsonSchema,
@@ -189,7 +189,7 @@ async function runDriverProfileInternal(
       fingerprint,
       language: loadSettings().language,
     });
-    const result = await driverProfilerAgent.generate(prompt, {
+    const result = await (await getDriverProfilerAgent()).generate(prompt, {
       modelSettings: { maxOutputTokens: loadSettings().driverProfileMaxOutputTokens, temperature: 0 },
       providerOptions: {
         openai: {

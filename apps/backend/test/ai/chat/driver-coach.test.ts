@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
-import { buildDriverCoachInstructions, driverCoachAgent, DRIVER_COACH_INSTRUCTIONS } from "../../../src/mastra/agents/driver-coach";
-import { setupEngineerAgent } from "../../../src/mastra/agents/setup-engineer";
+import { buildDriverCoachInstructions, getDriverCoachAgent, DRIVER_COACH_INSTRUCTIONS } from "../../../src/mastra/agents/driver-coach";
+import { getSetupEngineerAgent } from "../../../src/mastra/agents/setup-engineer";
 import { sessionAgentForFocus } from "../../../src/ai/agents";
 import { buildSetupEngineerSystemPrompt } from "../../../src/mastra/agents/setup-engineer";
 import { createModelContext } from "../../../src/ai/model-provider";
@@ -42,8 +42,8 @@ async function toolNames(agent: ToolInspectionAgent): Promise<string[]> {
 
 describe("authority split between the two session agents", () => {
   test("only the race engineer can change the car", async () => {
-    const engineer = await toolNames(setupEngineerAgent);
-    const coach = await toolNames(driverCoachAgent);
+    const engineer = await toolNames(getSetupEngineerAgent());
+    const coach = await toolNames(getDriverCoachAgent());
 
     expect(engineer).toContain("apply_changes");
     expect(engineer).toContain("preview_change");
@@ -55,12 +55,12 @@ describe("authority split between the two session agents", () => {
   });
 
   test("only the driver coach can record a drill", async () => {
-    expect(await toolNames(driverCoachAgent)).toContain("record_drill");
-    expect(await toolNames(setupEngineerAgent)).not.toContain("record_drill");
+    expect(await toolNames(getDriverCoachAgent())).toContain("record_drill");
+    expect(await toolNames(getSetupEngineerAgent())).not.toContain("record_drill");
   });
 
   test("both keep the shared read tools that describe the session", async () => {
-    for (const agent of [setupEngineerAgent, driverCoachAgent]) {
+    for (const agent of [getSetupEngineerAgent(), getDriverCoachAgent()]) {
       const tools = await toolNames(agent);
       expect(tools).toContain("consult_lap_analyst");
       expect(tools).toContain("compare_lap_consistency");
@@ -72,7 +72,7 @@ describe("authority split between the two session agents", () => {
     // Deliberately no agent-to-agent edge: it cost a peer registry, an import
     // cycle to dodge and a recursion guard, to buy what a sentence in the
     // prompt plus the focus switcher already do.
-    for (const agent of [setupEngineerAgent, driverCoachAgent]) {
+    for (const agent of [getSetupEngineerAgent(), getDriverCoachAgent()]) {
       const tools = await toolNames(agent);
       expect(tools).not.toContain("consult_race_engineer");
       expect(tools).not.toContain("consult_driver_coach");
@@ -81,10 +81,9 @@ describe("authority split between the two session agents", () => {
 });
 
 describe("focus picks the agent", () => {
-  test("car focus answers as the race engineer, driver focus as the coach", () => {
-    // The routing decision in one place: a column lookup, no model involved.
-    expect(sessionAgentForFocus("car").id).toBe("setup-engineer");
-    expect(sessionAgentForFocus("driver").id).toBe("driver-coach");
+  test("car focus answers as the race engineer, driver focus as the coach", async () => {
+    expect((await sessionAgentForFocus("car")).id).toBe("setup-engineer");
+    expect((await sessionAgentForFocus("driver")).id).toBe("driver-coach");
   });
 });
 

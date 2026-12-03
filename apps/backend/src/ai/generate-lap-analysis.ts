@@ -11,7 +11,7 @@ import { buildAnalystPrompt, type PromptSectors } from "@raceiq/backend-core/ai/
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { getGame } from "@raceiq/shared/games/registry";
-import { lapAnalystAgent } from "./agents";
+import { getLapAnalystAgent } from "./agents";
 import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
 import { AnalystModelOutputSchema } from "@raceiq/backend-core/ai/output-schema";
 import { buildGoogleThinkingProviderOptions } from "@raceiq/backend-core/ai/google-provider-options";
@@ -290,8 +290,8 @@ export async function generateLapAnalysis(
     };
     const generate =
       deps.generate ??
-      ((requestPrompt, requestOptions) =>
-        lapAnalystAgent.generate(requestPrompt, requestOptions as never));
+      (async (requestPrompt, requestOptions) =>
+        (await getLapAnalystAgent()).generate(requestPrompt, requestOptions as never));
     const runStructured = deps.runAiStructured ?? runAiStructured;
     const result = await runStructured(ai, input, (requestContext) =>
       generate(prompt, { ...generationOptions, requestContext }),

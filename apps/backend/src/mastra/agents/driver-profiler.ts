@@ -15,9 +15,12 @@ Your only job is to explain why this trend is credible. Do not re-analyse teleme
 Return JSON only — no markdown fences, no prose outside the object — matching exactly this shape:
 ${renderDriverProfileSummarySchemaForPrompt()}`;
 
-export const driverProfilerAgent = new Agent({
+let agent: Agent | undefined;
+export function getDriverProfilerAgent() {
+  return (agent ??= new Agent({
   id: "driver-profiler",
   name: "Driver Profiler",
   instructions: DRIVER_PROFILER_INSTRUCTIONS,
   model: ({ requestContext }) => getModel("driverProfile", requestContext),
-});
+  }));
+}

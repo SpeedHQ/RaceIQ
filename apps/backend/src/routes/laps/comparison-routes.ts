@@ -15,7 +15,7 @@ import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resol
 import { buildCompareInsightsBlock } from "@raceiq/backend-core/ai/insight-format";
 import { buildCompareChatSystemPrompt } from "@raceiq/backend-core/ai/compare-chat-prompt";
 import { buildInputsComparePrompt, InputsCompareSchema, type PromptSegment } from "@raceiq/backend-core/ai/inputs-compare-prompt";
-import { compareChatAgent, compareEngineerAgent } from "../../ai/agents";
+import { getCompareChatAgent, getCompareEngineerAgent } from "../../ai/agents";
 import { buildGoogleReasoningProviderOptions, buildGoogleThinkingProviderOptions } from "@raceiq/backend-core/ai/google-provider-options";
 import { beginAnalysisRun, finishAnalysisRun, getAnalysisRun } from "@raceiq/backend-core/ai/analysis-run-registry";
 import { streamAgentTurnResponse } from "@raceiq/backend-core/ai/agent-stream";
@@ -165,7 +165,7 @@ export const comparisonRoutes = new Hono()
 
     try {
       const start = performance.now();
-      const result = await compareEngineerAgent.generate(prompt, {
+      const result = await (await getCompareEngineerAgent()).generate(prompt, {
         structuredOutput: {
           schema: InputsCompareSchema,
           // LM Studio only accepts `response_format: json_schema` (it rejects
@@ -350,7 +350,7 @@ export const comparisonRoutes = new Hono()
     try {
       const requestContext = new RequestContext();
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
-      const stream = await compareChatAgent.stream(
+      const stream = await (await getCompareChatAgent()).stream(
         messages,
         {
           requestContext,

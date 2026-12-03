@@ -29,3 +29,13 @@ Run affected UI/typecheck/build gates and E3–E6 after implementation. Record e
 - The harness uses explicit no-login dashboard setup and an opt-in durable test credential file. Production authentication fallback and OS credential storage are unchanged. The temporary credential file is removed during teardown.
 - The same-tab system flow was exercised; the existing UI popup launcher and split SPA/backend-origin matrix were not separately browser-driven. Route/security tests and Astra review supplement that integration evidence.
 - Desktop build and all 37 affected typecheck tasks passed after the final fixture changes. Cloud typecheck passed with existing deprecation warnings. Astra reported no actionable production defects in F2–F6.
+
+## Follow-up verification
+
+The [authorized remaining corrections](online-audit-corrections-contract.md#authorized-remaining-corrections) add R1 and R3 verification on the existing browser surfaces. No redesign or new UI behavior is requested.
+
+- R1 reuses the full Cloud consent suite rather than replacing its public/personalized leaderboard and account flows with mocks.
+- R3 removes the explicit `disable()` workaround from the test initializer after real `setup()` persists the intended method. The compiled desktop/Cloud consent scenario must still pass first-owner claim and live restart authentication.
+- `ConsentStallFix` owns Cloud consent script changes; `DashboardAuthModeFix` owns the desktop initializer change. The coordinator owns browser execution and final evidence, after the genuine backend dependencies are ready.
+
+Follow-up browser verification is pending.

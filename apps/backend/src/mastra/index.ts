@@ -5,8 +5,9 @@
  *            (see server/runtime/dev-studio.ts). `bun run mastra:studio` serves the
  *            Studio UI on :3000 and reads this API over HTTP — the server is the
  *            sole DuckDB writer, so there is no second-process file lock.
- *   Runtime: imported by `server/routes/laps/chat-routes.ts` to call agents.
- *   Prod:    never imported (NODE_ENV-gated) — DuckDB stays out of raceiq.exe.
+ *   Runtime: loaded on first AI use by `server/ai/agents.ts`; the dev Studio
+ *            entry explicitly loads it when mounting observability.
+ *   Prod:    never loaded (NODE_ENV-gated) — DuckDB stays out of raceiq.exe.
  *
  * Each agent has its own file under `mastra/agents/` for clarity. Add a new
  * agent by creating a file there and registering it below.
@@ -18,13 +19,13 @@ import { DuckDBStore } from "@mastra/duckdb";
 import { PinoLogger } from "@mastra/loggers";
 import { Observability, DefaultExporter } from "@mastra/observability";
 import { resolve } from "node:path";
-import { lapAnalystAgent } from "./agents/lap-analyst";
-import { lapChatAgent } from "./agents/lap-chat";
-import { compareEngineerAgent } from "./agents/compare-engineer";
-import { compareChatAgent } from "./agents/compare-chat";
-import { setupEngineerAgent } from "./agents/setup-engineer";
-import { driverProfilerAgent } from "./agents/driver-profiler";
-import { driverCoachAgent } from "./agents/driver-coach";
+import { getLapAnalystAgent as createLapAnalystAgent } from "./agents/lap-analyst";
+import { getLapChatAgent as createLapChatAgent } from "./agents/lap-chat";
+import { getCompareEngineerAgent as createCompareEngineerAgent } from "./agents/compare-engineer";
+import { getCompareChatAgent as createCompareChatAgent } from "./agents/compare-chat";
+import { getSetupEngineerAgent as createSetupEngineerAgent } from "./agents/setup-engineer";
+import { getDriverProfilerAgent } from "./agents/driver-profiler";
+import { getDriverCoachAgent } from "./agents/driver-coach";
 import { compareAnalyseWorkflow } from "./workflows/compare-analyse";
 import { setupEngineerTurnWorkflow } from "./workflows/setup-engineer-turn";
 import { scorerRegistry } from "./evals/index";
@@ -47,13 +48,13 @@ const observabilityDuckDbPath =
  */
 export const mastra = new Mastra({
   agents: {
-    "lap-analyst": lapAnalystAgent,
-    "lap-chat": lapChatAgent,
-    "compare-engineer": compareEngineerAgent,
-    "compare-chat": compareChatAgent,
-    "setup-engineer": setupEngineerAgent,
-    "driver-profiler": driverProfilerAgent,
-    "driver-coach": driverCoachAgent,
+    "lap-analyst": createLapAnalystAgent(),
+    "lap-chat": createLapChatAgent(),
+    "compare-engineer": createCompareEngineerAgent(),
+    "compare-chat": createCompareChatAgent(),
+    "setup-engineer": createSetupEngineerAgent(),
+    "driver-profiler": getDriverProfilerAgent(),
+    "driver-coach": getDriverCoachAgent(),
   },
   workflows: {
     "compare-analyse": compareAnalyseWorkflow,

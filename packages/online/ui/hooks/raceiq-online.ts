@@ -181,7 +181,7 @@ export function useRaceIqOnline(options: { enabled?: boolean } = {}) {
       if (!context()) await refresh();
       const ctx = context();
       if (!ctx) { popup?.close(); return undefined; }
-      const input: ConnectInput = { ...ctx };
+      const input: ConnectInput = { ...ctx, browserReturnTo: window.location.href };
       const result = await mutate(() => port.connect(input), true);
       if (!result || !result.ok) { popup?.close(); return result; }
       try {

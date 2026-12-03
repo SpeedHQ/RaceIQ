@@ -17,7 +17,9 @@ import { getCornerMetricsTool } from "../tools/corner-metrics";
 import { getLapAnalysisTool, generateLapAnalysisTool } from "../tools/lap-analysis";
 import { getCompareAnalysisTool } from "../tools/compare-analysis";
 import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
-export const compareChatAgent = new Agent({
+let agent: Agent | undefined;
+export function getCompareChatAgent() {
+  return (agent ??= new Agent({
   id: "compare-chat",
   name: "Compare Chat",
   instructions: ({ requestContext }) => {
@@ -42,4 +44,5 @@ export const compareChatAgent = new Agent({
     generate_lap_analysis: generateLapAnalysisTool,
   },
   memory: getChatMemory(),
-});
+  }));
+}

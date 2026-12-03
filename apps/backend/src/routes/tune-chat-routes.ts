@@ -161,7 +161,7 @@ export const tuneChatRoutes = new Hono()
       // Authority is split by tool availability, not by prompt etiquette: only
       // the engineer has apply_changes, only the coach has record_drill.
       const focus = (session.focus as ExperimentFocus | null) ?? DEFAULT_EXPERIMENT_FOCUS;
-      const agent = sessionAgentForFocus(focus);
+      const agent = await sessionAgentForFocus(focus);
       // Bind admission before any awaited persistence/workflow work can race another head.
       const { run, isNew } = reserveChatRun(threadId);
       if (!isNew) {

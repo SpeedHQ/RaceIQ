@@ -7,8 +7,8 @@ import { dashboardAccessWasConfigured, markDashboardAccessConfigured } from "@ra
 import { withDatabaseTransaction, withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
 import type { OnlineWorkerPort } from "@raceiq/online/server/worker-protocol";
 
-export type DashboardAuthOnlinePort = Pick<OnlineWorkerPort, "beginDashboardSignIn" | "completeDashboardSignIn" | "consumeDashboardSignIn" | "cancelDashboardSignIn">;
-export type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; revision: number; expiresAt: number; complete?: boolean; userId?: string; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
+export type DashboardAuthOnlinePort = Pick<OnlineWorkerPort, "beginDashboardSignIn" | "completeDashboardSignIn" | "confirmDashboardConsent" | "consumeDashboardSignIn" | "cancelDashboardSignIn">;
+export type DiscordAttempt = { id: string; workerAttemptId?: string; callbackId: string; flow: string; origin: string; revision: number; expiresAt: number; complete?: boolean; consentRequired?: true; userId?: string; language?: string; sessionHash?: string; csrf?: string; finishing?: boolean; abort?: AbortController; expiryTimer?: ReturnType<typeof setTimeout> };
 const FLOW_SECONDS = 10 * 60;
 const MAX_DISCORD_ATTEMPTS = 256;
 
@@ -239,6 +239,7 @@ export class DashboardAuth {
         throw new AccessError("wrong_account", 403);
       }
       attempt.complete = true;
+      attempt.consentRequired = result.consentRequired;
       attempt.userId = result.userId;
       return attempt;
     } catch (error) {
@@ -246,11 +247,12 @@ export class DashboardAuth {
       throw new AccessError("invalid_completion");
     }
   }
-  async finishDiscordSignIn(flow: string, request: Request) {
+  async finishDiscordSignIn(flow: string, request: Request, afterConsent = false) {
     const attempt = [...this.discordAttempts.values()].find((entry) => entry.flow === flow);
     if (!attempt || attempt.expiresAt <= Date.now()) throw new AccessError("invalid_flow", 401);
     if (attempt.finishing) throw new AccessError("flow_in_progress", 409);
     if (!attempt.complete || !attempt.userId || !attempt.workerAttemptId) return { pending: true as const };
+    if (attempt.consentRequired && !afterConsent) return { pending: true as const, consentRequired: true as const };
     const userId = attempt.userId;
     const workerAttemptId = attempt.workerAttemptId;
     attempt.finishing = true;
@@ -260,6 +262,11 @@ export class DashboardAuth {
     const current = () => this.discordAttempts.get(attempt.id) === attempt && attempt.expiresAt > Date.now();
     let protectedRevision: number;
     try {
+      if (attempt.consentRequired) {
+        if (!this.online) throw new AccessError("provider_unavailable", 503);
+        const confirmed = await this.online.confirmDashboardConsent({ attemptId: workerAttemptId }).catch(() => { throw new AccessError("invalid_completion", 403); });
+        if (confirmed.userId !== userId) throw new AccessError("wrong_account", 403);
+      }
       protectedRevision = await withDatabaseTransaction(this.database, async (tx) => {
         if (!current()) throw new AccessError("invalid_flow", 401);
         const row = await this.read(tx);
@@ -408,6 +415,7 @@ export class DashboardAuth {
         args: [password === null ? "disabled" : "enabled", hash],
       });
       if (changed.rows.length !== 1) throw new AccessError("already_configured", 409);
+      await tx.execute({ sql: "INSERT INTO dashboard_auth_method(id,method) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET method=excluded.method", args: [password === null ? "none" : "password"] });
       return Number(changed.rows[0]!.revision);
     });
     markDashboardAccessConfigured(this.path);
@@ -429,6 +437,7 @@ export class DashboardAuth {
       });
       if (result.rows.length !== 1) throw new AccessError("configuration_changed", 409);
       await tx.execute("DELETE FROM dashboard_sessions");
+      await tx.execute({ sql: "INSERT INTO dashboard_auth_method(id,method) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET method=excluded.method", args: [password === null ? "none" : "password"] });
       return Number(result.rows[0]!.revision);
     });
   }

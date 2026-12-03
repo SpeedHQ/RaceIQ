@@ -171,7 +171,7 @@ describe("experiment chat branch context", () => {
     const workflowSpy = spyOn(setupEngineerTurnWorkflow, "createRun").mockResolvedValue({
       start: async () => ({ status: "success", result: { context: "Controlled prerequisite context" } }),
     } as never);
-    const streamSpy = spyOn(sessionAgentForFocus("car"), "stream").mockRejectedValue(new Error("Controlled provider failure"));
+    const streamSpy = spyOn(await sessionAgentForFocus("car"), "stream").mockRejectedValue(new Error("Controlled provider failure"));
     const app = new Hono().route("/", tuneChatRoutes);
     try {
       for (const id of [`provider-first-${sessionId}`, `provider-next-${sessionId}`]) {

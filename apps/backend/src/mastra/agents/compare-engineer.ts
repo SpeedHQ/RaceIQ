@@ -15,7 +15,9 @@ import { getCornerMetricsTool } from "../tools/corner-metrics";
 import { getLapAnalysisTool, generateLapAnalysisTool } from "../tools/lap-analysis";
 import { getCompareAnalysisTool } from "../tools/compare-analysis";
 import { setupEngineerTools } from "../tools/setup-engineer";
-export const compareEngineerAgent = new Agent({
+let agent: Agent | undefined;
+export function getCompareEngineerAgent() {
+  return (agent ??= new Agent({
   id: "compare-engineer",
   name: "Compare Engineer",
   instructions: () => {
@@ -39,4 +41,5 @@ export const compareEngineerAgent = new Agent({
     get_lap_issues: setupEngineerTools.getLapIssuesTool,
     compare_laps: setupEngineerTools.compareLapsTool,
   },
-});
+  }));
+}

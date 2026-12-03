@@ -92,7 +92,9 @@ HOW TO ANSWER
 LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_lap_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 
-export const setupEngineerAgent = new Agent({
+let agent: Agent | undefined;
+export function getSetupEngineerAgent() {
+  return (agent ??= new Agent({
   id: "setup-engineer",
   name: "Setup Engineer",
   instructions: ({ requestContext }) => `${SETUP_ENGINEER_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${ADJUSTMENT_FORMAT_PROMPT}${aiLanguageInstruction(loadSettings().language)}\n\n${getChatTurnContext(requestContext)}`,
@@ -123,4 +125,5 @@ export const setupEngineerAgent = new Agent({
     compare_laps: setupEngineerTools.compareLapsTool,
   },
   memory: getChatMemory(),
-});
+  }));
+}

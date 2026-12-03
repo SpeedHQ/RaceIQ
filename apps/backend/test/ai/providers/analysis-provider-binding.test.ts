@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
-import { lapAnalystAgent } from "../../../src/mastra/agents/lap-analyst";
+import { getLapAnalystAgent } from "../../../src/mastra/agents/lap-analyst";
 import { getMastraModelId } from "../../../src/mastra/model";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "../../../src/ai/resolved-ai-internals";
 
@@ -18,7 +18,7 @@ describe("lap analyst provider binding", () => {
     const requestContext = new RequestContext();
     requestContext.set(RESOLVED_AI_MODEL_CONTEXT_KEY, requestModel);
     const model = (await (
-      lapAnalystAgent as unknown as ModelLookupAgent
+      getLapAnalystAgent() as unknown as ModelLookupAgent
     ).getModel({
       requestContext,
     })) as { provider: string; modelId: string };

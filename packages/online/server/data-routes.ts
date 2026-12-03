@@ -15,6 +15,10 @@ const period=z.object({from:z.string(),to:z.string()}).strict();
 
 export function createOnlineDataRoutes(port:OnlineWorkerPort) {
   return new Hono()
+    .get("/api/online/community-cars", zValidator("query", z.object({ gameId: id, trackId: id }).strict()), async c => {
+      try { return c.json({ carIds: await port.getCommunityCars(c.req.valid("query")) }); }
+      catch { return c.json({ error: "community_catalogue_unavailable" }, 503); }
+    })
     .get("/api/driver-bindings",async c=>c.json(await port.getDriverBindings()))
     .put("/api/driver-bindings",zValidator("json",bindingInput),async c=>{
       const result=await port.setDriverBinding(c.req.valid("json"));

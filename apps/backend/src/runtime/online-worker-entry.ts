@@ -1,4 +1,5 @@
 import { parentPort,workerData } from "node:worker_threads";
+import { api, createRaceIqClient } from "@speedhq/live-client";
 import { createCloudLapImporter,CloudLapImportError,validateCloudLapImportUrl } from "@raceiq/backend-core/session-capture/cloud-lap-import";
 import { initDbWorkerConnection,closeDb } from "@raceiq/backend-core/db/index";
 import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
@@ -77,6 +78,7 @@ const onlineFetch=Object.assign((input:RequestInfo|URL,init?:RequestInit)=>{
   return untaggedFetch(input,{...init,headers});
 },{preconnect:untaggedFetch.preconnect});
 configureOnlineRuntime({resolveDataDir});
+const publicClient = createRaceIqClient({ baseUrl, fetch: onlineFetch }).apiClient;
 await initDbWorkerConnection();
 try{await convertLegacyOnlineLapRequests();}
 catch(cause){
@@ -229,6 +231,7 @@ async function dispatch(request:WorkerRequest):Promise<unknown>{
     case "connect":return service.connect(...request.args);
     case "beginDashboardSignIn":return service.beginDashboardSignIn(...request.args);
     case "completeDashboardSignIn":return service.completeDashboardSignIn(...request.args);
+    case "confirmDashboardConsent":return service.confirmDashboardConsent(...request.args);
     case "consumeDashboardSignIn":return service.consumeDashboardSignIn(...request.args);
     case "cancelDashboardSignIn":return service.cancelDashboardSignIn(...request.args);
     case "cancelSignIn":return service.cancelSignIn(...request.args);
@@ -236,6 +239,15 @@ async function dispatch(request:WorkerRequest):Promise<unknown>{
     case "setPreferences":return service.setPreferences(...request.args);
     case "setDisplayName":return service.setDisplayName(...request.args);
     case "signOut":return service.signOut(...request.args);
+    case "getCommunityCars": {
+      const [{ gameId, trackId }] = request.args;
+      const { data, error } = await api.getPublicLeaderboardTracks({
+        client: publicClient, query: { gameId, trackId, limit: 1 },
+        redirect: "error", signal: AbortSignal.timeout(10_000),
+      });
+      if (error || !data) throw new Error("community_catalogue_unavailable");
+      return data.items.find(track => track.gameId === gameId && track.trackId === trackId)?.carIds ?? [];
+    }
     case "getLeaderboard":await refreshDiscoveredMetadata();return service.getLeaderboard(...request.args);
     case "handleAuthCallback":return service.handleAuthCallback(...request.args);
     case "getCommunityEntitlement":return service.getCommunityEntitlement(...request.args);

@@ -3,9 +3,9 @@
 
 ### Features
 - Choose Discord sign-in or offline password protection on one setup screen; Discord-enabled dashboards use Discord sign-in instead of a separate dashboard password.
+- Resume first-time dashboard Discord sign-in after accepting Cloud policies. Community Laps now lists public cars for the selected track even before a local lap exists.
 - Automatically upload the fastest eligible personal lap to RaceIQ Online after its recording is finalized.
 - Track personal driving separately from shared-car teammates and borrowed laps, retaining incomplete coverage when driver or duration evidence is unavailable.
-- Show account-wide reported lifetime statistics separately from local dashboard periods.
 - In Track Details → Laps, view Community times and open the selected replay with its original driver and recording time after sign-in, current policy acceptance and confirmed public sharing; keep later website and native replay activations independent of previous Community selections.
 - Open website lap links in the installed Windows app, resume downloads after sign-in, and reuse already imported laps.
 - Preserve original lap identifiers, authorship and recorded timing across portable exports, imports, reprocessing and downloaded replays.
@@ -28,6 +28,8 @@
 - Simplify session timelines into compact circles with single-word event labels, starting positions, and arrows showing the new position.
 - Provide a Linux x86_64 AppImage for Ubuntu 22.04 and newer, with AppImageUpdate-compatible GitHub release deltas.
 
+- Send first-time Online sign-ins to RaceIQ Cloud consent when account access requires acceptance, then return to the app.
+
 ### Fixes
 - Stop repeated bottom-right sharing warnings from background lap-import polling when the server has not granted Online access.
 - Keep the app running after live telemetry overload, report the affected recording as incomplete, and allow subsequent recordings.
@@ -42,6 +44,7 @@
 - Keep unchanged LMU supplemental snapshots available while successful polling continues, without resetting their original observation ages.
 - Render LMU developer telemetry snapshots without crashing on precision-preserved observation sequences.
 - Preserve LMU player snapshots, availability states and original observation times through recording, lap export, import and replay.
+- Persist explicit dashboard auth choice across first Online owner claim and restart.
 - Keep LMU selected-lap exports compact enough to import again, including supplemental snapshots at the recording frame-size limit.
 - Show unrecorded LMU import channels as unavailable instead of artificial zero or false readings, while preserving recorded zeros.
 - Import completed LMU laps even when the first lap-number event arrives after other telemetry.

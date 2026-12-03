@@ -88,7 +88,9 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
   },
 };
 
-export const lapChatAgent = new Agent({
+let agent: Agent | undefined;
+export function getLapChatAgent() {
+  return (agent ??= new Agent({
   id: "lap-chat",
   name: "Lap Chat",
   instructions: ({ requestContext }) => buildLapChatInstructions(requestContext),
@@ -107,4 +109,5 @@ export const lapChatAgent = new Agent({
     generate_lap_analysis: generateLapAnalysisTool,
   },
   memory: getChatMemory(),
-});
+  }));
+}

@@ -21,7 +21,7 @@ import { getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metri
 // cycle: ./agents → setup-engineer agent → its tools → this file. The raw agent
 // has no such back-edge. We lose the dev-only observability wrapper here, which
 // the setup-engineer consult doesn't need.
-import { lapAnalystAgent } from "../mastra/agents/lap-analyst";
+import { getLapAnalystAgent } from "../mastra/agents/lap-analyst";
 import { loadRepresentativeLap } from "../experiments/representative-lap";
 
 interface LapAnalystConsult {
@@ -68,7 +68,7 @@ export async function consultLapAnalystForSession(
   await configureAiProviderEnvironment(provider, settings.localEndpoint || "http://localhost:1234/v1");
 
   const hideTools = provider === "openai-compatible";
-  const result = await lapAnalystAgent.generate(prompt, {
+  const result = await getLapAnalystAgent().generate(prompt, {
     maxSteps: 5,
     ...(hideTools ? { activeTools: [] as never[] } : {}),
     modelSettings: { maxOutputTokens: 4096, temperature: 0 },

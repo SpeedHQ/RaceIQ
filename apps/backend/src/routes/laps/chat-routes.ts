@@ -17,7 +17,7 @@ import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { buildChatSystemPrompt } from "@raceiq/backend-core/ai/chat-prompt";
 import { buildGoogleReasoningProviderOptions } from "@raceiq/backend-core/ai/google-provider-options";
 import { streamAgentTurnResponse } from "@raceiq/backend-core/ai/agent-stream";
-import { lapChatAgent } from "../../ai/agents";
+import { getLapChatAgent } from "../../ai/agents";
 import {
   CHAT_RESOURCE_ID,
   chatThreadId,
@@ -67,7 +67,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
   const resolveCorners = overrides.resolveLapCorners ?? resolveLapCorners;
   const promptBuilder = overrides.buildChatSystemPrompt ?? buildChatSystemPrompt;
   const streamResponse = overrides.streamAgentTurnResponse ?? streamAgentTurnResponse;
-  const agent: LapChatAgentStreamBoundary = overrides.lapChatAgent ?? (lapChatAgent as unknown as LapChatAgentStreamBoundary);
+  const agent = overrides.lapChatAgent;
   const activeThread = overrides.resolveActiveThread ?? resolveActiveThread;
   const saveSystemPrompt = overrides.ensureSystemPrompt ?? ensureSystemPrompt;
   const memoryProvider = overrides.getChatMemory ?? getChatMemory;
@@ -183,7 +183,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       const requestContext = new RequestContext();
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
       requestContext.set(CHAT_TURN_MESSAGES_KEY, messages);
-      const stream = await agent.stream(
+      const stream = await (agent ?? (await getLapChatAgent() as unknown as LapChatAgentStreamBoundary)).stream(
         messages,
         {
           requestContext,

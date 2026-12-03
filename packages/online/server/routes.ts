@@ -10,6 +10,7 @@ import { onlineErrorStatus } from "./errors";
 
 const id = z.string().min(1).max(512);
 const context = z.object({ expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), accountEpoch: id }).strict();
+const connect = context.extend({ browserReturnTo: z.string().max(4096).optional() }).strict();
 const versions = z.object({ termsVersion: id, privacyVersion: id }).strict();
 const preferences = z.object({ visibility: z.enum(["private", "public"]), setupUploads: z.boolean() }).strict();
 const consent = context.extend({ acceptedPolicyVersions: versions });
@@ -34,7 +35,7 @@ function trustedUrl(value: string): boolean {
 }
 
 /** The factory also allows isolated runtime verification without replacing production handlers. */
-type OnlineRoutePort = RaceIqOnlinePort & { handleAuthCallback(url: string): Promise<boolean> };
+type OnlineRoutePort = RaceIqOnlinePort & { handleAuthCallback(url: string): Promise<boolean | { status: "consent_required"; browserReturnTo: string }> };
 export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: boolean; serverPort: number } = { isDev: process.env.NODE_ENV !== "production", serverPort: Number(process.env.SERVER_PORT) || 3117 }) {
   const validate = <T extends z.ZodType>(schema: T) => zValidator("json", schema, async (result, c) => {
     if (!result.success) return c.json({ ok: false, error: { code: "invalid_request", retryable: false, retryAfter: null }, state: await port.getState() } satisfies OnlineCommandResult, 400);
@@ -79,12 +80,18 @@ export function createOnlineRoutes(port: OnlineRoutePort, options: { isDev: bool
       c.header("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
       c.header("X-Content-Type-Options", "nosniff");
       if (c.req.header("Host") !== `127.0.0.1:${options.serverPort}`) return c.html(onlineAuthPage(false, nonce), 400);
-      let handled = false;
+      let handled: boolean | { status: "consent_required"; browserReturnTo: string } = false;
       try { handled = await port.handleAuthCallback(c.req.url); } catch { /* Keep browser response generic. */ }
-      return c.html(onlineAuthPage(handled, nonce), handled ? 200 : 400);
+      if (handled && typeof handled === "object" && handled.status === "consent_required") {
+        c.header("Referrer-Policy", "strict-origin");
+        const returnTo = new URL(handled.browserReturnTo);
+        returnTo.searchParams.set("onlineConsent", "required");
+        return c.redirect(returnTo.href, 302);
+      }
+      return c.html(onlineAuthPage(handled === true, nonce), handled === true ? 200 : 400);
     })
     .get("/api/online/state", async (c) => c.json(await port.getState()))
-    .post("/api/online/connect", validate(context), async (c) => {
+    .post("/api/online/connect", validate(connect), async (c) => {
       const result = await port.connect(c.req.valid("json"));
       return c.json(result, result.ok ? 202 : onlineErrorStatus(result.error.code));
     })

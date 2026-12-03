@@ -34,3 +34,20 @@ F1 maps to E1; F2 to E2; F3 to E3; F4 to E4; callback half of F5 to E5 in the sh
 - The broader Cloud consent suite remains failed outside the corrected deletion scenario: public leaderboard 404 response-body stall. The earlier broad retention suite also timed out; neither is reported as passing.
 - Production Discord, deployed S3 credentials and deployment were not exercised. S3 recovery now requires bucket-list permission.
 - Existing dashboard `setup()` leaves the authentication-method row implicit; first owner claim can activate the legacy Discord fallback. The explicit no-login fixture uses the supported `disable()` operation. Changing that production setup policy is outside these six fixes.
+
+## Follow-up implementation
+
+The [authorized remaining corrections](online-audit-corrections-contract.md#authorized-remaining-corrections) define R1–R3 and their scenarios.
+
+- R1 owner `ConsentStallFix`: diagnose the real public leaderboard response/observation boundary in `Cloud/scripts/e2e-cloud-consent.ts`; fix only the causal fixture or application path. Preserve consent gates and response assertions. Own the shared Cloud release-note update.
+- R2 owner `RetentionTimeoutFix`: isolate the first retention timeout, reuse immutable recording preparation if warranted, or correct demonstrated workflow liveness. Own `Cloud/apps/lap-processor/test/retention-workflow.test.ts` and directly causal retention source. Do not change the already-corrected archive producer.
+- R3 owner `DashboardAuthModeFix`: persist explicit method atomically in `apps/backend/src/runtime/dashboard-auth.ts` using the existing protection-update convention. Cover setup, password change, owner claim and restart without changing legacy/Discord semantics. Remove the test initializer's workaround and update desktop release notes.
+- The coordinator runs targeted runtime scenarios, full affected suites, both typechecks and the necessary compiled desktop build. Astra reviews completed changes. Parallel workers do not run gates or edit shared plans.
+
+Follow-up status: R1–R3 implementation and verification in progress. Prior failures remain the baseline, not passing evidence.
+
+### Authorized startup follow-up
+
+R4 owner `AuthCliStartupFix` owns the causal AI/runtime initialization path. Keep static imports, existing APIs where possible, error handling and normal server initialization. Defer resource construction rather than adding auth-specific fake stores or suppressing the CLI regression. `DashboardAuthModeFix` retains ownership of auth implementation/tests and the desktop changelog.
+
+The coordinator reruns the real CLI regression, relevant AI resource smoke/tests, compiled application startup, desktop typecheck and cross-repository browser integration after both desktop workers finish. R4 is a final integration dependency, not authorization for a broader AI refactor.

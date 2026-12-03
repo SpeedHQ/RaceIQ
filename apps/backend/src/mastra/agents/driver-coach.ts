@@ -78,7 +78,9 @@ export function buildDriverCoachInstructions(requestContext?: Parameters<typeof 
   return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
-export const driverCoachAgent = new Agent({
+let agent: Agent | undefined;
+export function getDriverCoachAgent() {
+  return (agent ??= new Agent({
   id: "driver-coach",
   name: "Driver Coach",
   instructions: ({ requestContext }) => buildDriverCoachInstructions(requestContext),
@@ -109,4 +111,5 @@ export const driverCoachAgent = new Agent({
   // Live scoring in Studio. `drill-quality` is the one that matters here:
   // nothing else stops unmeasurable coaching becoming an experiment arm.
   scorers: liveCoachScorers,
-});
+  }));
+}

@@ -63,11 +63,11 @@ export const authRoutes = new Hono()
     const attempt = await getDashboardAuth().completeDiscordSignIn(callbackId, target.toString());
     return c.redirect(new URL("/login?discord=complete", attempt.origin).toString(), 302);
   })
-  .post("/api/auth/discord/finish", zValidator("json", z.object({})), async (c) => {
+  .post("/api/auth/discord/finish", zValidator("json", z.object({ afterConsent: z.boolean().optional() })), async (c) => {
     const flow = /(?:^|;\s*)raceiq_discord_flow=([a-f0-9-]{36,64})(?:;|$)/.exec(c.req.header("cookie") ?? "")?.[1];
     if (!flow) throw new AccessError("missing_browser_proof", 401);
-    const result = await getDashboardAuth().finishDiscordSignIn(flow, c.req.raw);
-    if (result.pending) return c.json({ status: "pending" }, 202);
+    const result = await getDashboardAuth().finishDiscordSignIn(flow, c.req.raw, c.req.valid("json").afterConsent);
+    if (result.pending) return c.json({ status: result.consentRequired ? "consent_required" as const : "pending" as const }, 202);
     if (result.language) saveSettings({ ...loadSettings({ syncLaunchOnLogin: false }), language: result.language });
     c.header("Set-Cookie", result.cookie);
     c.header("Set-Cookie", `raceiq_discord_flow=; Path=/api/auth/discord; HttpOnly; SameSite=Strict; Max-Age=0`, { append: true });
