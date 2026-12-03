@@ -61,12 +61,26 @@ export function SingleReplaySession({ gameId, lap, replay, outline, segments, tr
   }, [a, gameId]);
 
   useEffect(() => {
+    const target = window as Window & {
+      __recording?: boolean;
+      __seekReplayFrame?: (index: number) => void;
+    };
+    if (!target.__recording || !controller) return;
+    target.__seekReplayFrame = (index) => {
+      if (!Number.isInteger(index) || index < 0 || !a.replay.envelopes[index]) throw new Error("Replay frame unavailable");
+      controller.pause();
+      controller.seekFrame("a", index);
+    };
+    return () => { delete target.__seekReplayFrame; };
+  }, [a, controller]);
+
+  useEffect(() => {
     if (!controller) return;
     const handleKey = (event: KeyboardEvent) => {
       const arrow = event.key === "ArrowLeft" || event.key === "ArrowRight";
       if ((!arrow && event.code !== "Space" && event.key !== " ") || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea, select, [role="textbox"], [role="dialog"], [role="alertdialog"]'))) return;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea, select, [role="textbox"], [role="dialog"], [role="alertdialog"], [data-replay-native-space]'))) return;
       if (target instanceof HTMLInputElement && !["range", "checkbox", "radio", "button", "submit", "reset"].includes(target.type)) return;
       if (arrow && target instanceof Element && target.closest('input, [role="separator"], [role="slider"], [role="combobox"], [role="listbox"], [role="tablist"], [role="menu"], [role="tree"], [role="grid"], [role="spinbutton"], [role="radiogroup"], [role="toolbar"]')) return;
       event.preventDefault();

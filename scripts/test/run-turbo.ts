@@ -1,6 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { workspacePatterns } from "./owners";
 import { discoverTestOwners } from "./owners";
+import { generateTurboInputs } from "./turbo-inputs";
 
 const root = resolve(import.meta.dir, "../..");
 let args = process.argv.slice(2).filter((arg) => arg !== "--");
@@ -16,41 +19,27 @@ const env: Record<string, string | undefined> = {
   RACEIQ_TEST_BUN_VERSION: Bun.version,
 };
 if (args.includes("--affected")) {
-  const [base, head] = [env.TURBO_SCM_BASE, env.TURBO_SCM_HEAD];
-  const available = [base, head].every((ref) => ref && Bun.spawnSync(
-    ["git", "rev-parse", "--verify", `${ref}^{commit}`],
+  const refs = [env.TURBO_SCM_BASE, env.TURBO_SCM_HEAD];
+  const explicit = refs.some((ref) => ref !== undefined);
+  const resolved = [refs[0] ?? "main", refs[1] ?? "HEAD"].map((ref) => {
+    if (ref === "") return undefined;
+    const result = Bun.spawnSync(
+      ["git", "rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`],
+      { cwd: root, stdout: "pipe", stderr: "ignore" },
+    );
+    return result.exitCode === 0 ? result.stdout.toString().trim() : undefined;
+  });
+  const [base, head] = resolved;
+  const shallow = Bun.spawnSync(
+    ["git", "rev-parse", "--is-shallow-repository"],
+    { cwd: root, stdout: "pipe", stderr: "ignore" },
+  );
+  const commonHistory = base && head && Bun.spawnSync(
+    ["git", "merge-base", base, head],
     { cwd: root, stdout: "ignore", stderr: "ignore" },
-  ).exitCode === 0);
-  let fullSelectionReason: string | undefined;
-  if (!available) {
-    fullSelectionReason = "Affected SCM refs unavailable; running full task selection.";
-  } else if (base && head && (args.includes("e2e:impact") || args.includes("test:e2e"))) {
-    const workspaceRoots: string[] = [];
-    for (const pattern of workspacePatterns(root)) {
-      for (const manifest of new Bun.Glob(`${pattern.replaceAll("\\", "/")}/package.json`).scanSync({ cwd: root, onlyFiles: true })) {
-        workspaceRoots.push(manifest.slice(0, -"package.json".length).replaceAll("\\", "/"));
-      }
-    }
-    const changeCommands = [
-      ["git", "diff", "--name-only", "-z", "--no-renames", base, head, "--"],
-      ["git", "diff", "--name-only", "-z", "--no-renames", "HEAD", "--"],
-      ["git", "ls-files", "--others", "--exclude-standard", "-z"],
-    ];
-    for (const command of changeCommands) {
-      const changed = Bun.spawnSync(command, { cwd: root, stdout: "pipe", stderr: "pipe" });
-      if (changed.exitCode !== 0) {
-        fullSelectionReason = "Changed-file classification unavailable; running full task selection.";
-        break;
-      }
-      const unknown = changed.stdout.toString().split("\0").find((file) => file && !workspaceRoots.some((prefix) => file.replaceAll("\\", "/").startsWith(prefix)));
-      if (unknown) {
-        fullSelectionReason = `Unclassified changed path ${unknown}; running full task selection.`;
-        break;
-      }
-    }
-  }
-  if (fullSelectionReason) {
-    console.error(fullSelectionReason);
+  ).exitCode === 0;
+  if (shallow.exitCode !== 0 || shallow.stdout.toString().trim() !== "false" || !commonHistory || (explicit && base === head)) {
+    console.error("Affected SCM range unavailable or empty; running full task selection.");
     args = args.filter((arg) => arg !== "--affected");
     delete env.TURBO_SCM_BASE;
     delete env.TURBO_SCM_HEAD;
@@ -66,8 +55,22 @@ if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith
   }
 }
 
-const proc = Bun.spawn(
-  [process.execPath, resolve(root, "node_modules/turbo/bin/turbo"), "run", ...args],
-  { cwd: root, env, stdout: "inherit", stderr: "inherit" },
-);
-process.exit(await proc.exited);
+const needsSuiteInputs = tasks.some((task) =>
+  ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings"].includes(task));
+let generatedDir: string | undefined;
+try {
+  if (needsSuiteInputs) {
+    const config = generateTurboInputs(root);
+    generatedDir = mkdtempSync(resolve(tmpdir(), "raceiq-turbo-inputs-"));
+    const path = resolve(generatedDir, "turbo.json");
+    writeFileSync(path, config);
+    args.push(`--root-turbo-json=${path}`);
+  }
+  const proc = Bun.spawn(
+    [process.execPath, resolve(root, "node_modules/turbo/bin/turbo"), "run", ...args],
+    { cwd: root, env, stdout: "inherit", stderr: "inherit" },
+  );
+  process.exitCode = await proc.exited;
+} finally {
+  if (generatedDir) rmSync(generatedDir, { recursive: true, force: true });
+}

@@ -31,15 +31,17 @@ export const accAdapter: GameAdapter = {
       suspensionCompressionBias: { source: "derived", confidence: "exact", display: "compression-bias", binding: { kind: "derived", derivation: "compression-bias-v1", requires: ["suspension.norm-suspension-travel"] } },
     },
   },
-  coordSystem: "standard-xyz",
+  coordSystem: "acc",
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
   steeringCenter: 0,
-  // Steer is emitted as steerAngle(-1..1) × 127 by the parser (Forza ±127
+  // Steer is emitted as right-positive signed input by the parser (Forza ±127
   // convention), so the usable range is 127 — not 1. Corner detection scales
   // its steering thresholds by this; a value of 1 breaks detection entirely.
   steeringRange: 127,
+  driverSteeringInput: (steer) => steer === 0 ? 0 : -steer,
+  replayTrailMountSign: -1,
   tireHealthThresholds: { green: 0.85, yellow: 0.70 },
   tireTempThresholds: { cold: 70, warm: 100, hot: 120 },
   // Official ACC v1.9 physics notes: 70-100 °C core. Wet range from Coach Dave

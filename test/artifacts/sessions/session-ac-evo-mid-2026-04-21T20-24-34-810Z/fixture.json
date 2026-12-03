@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "ac-evo",
+  "rawHeader": "ffffffff0400000000000000",
+  "rawFraming": "capture",
+  "rawSha256": "adab311307ff11121a7c2caac2686fdf01245ab63bebee5f6d8b9cc8e035885b",
+  "file": "session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
+  "parts": 1,
+  "frameCount": 21697
+}

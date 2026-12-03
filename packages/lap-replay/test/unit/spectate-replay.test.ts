@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts"
 import { createSpectateController, prepareSpectateLap, vehicleSideslipDegrees } from "@raceiq/lap-replay/ui"
-import { estimateWheelSlipAngles, resolveWheelSlipGeometry, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
+import { estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
 import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay/contracts"
 import { channelValue } from "../../ui/spectate-channels";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -11,6 +11,7 @@ import { buildSpectateChannels } from "../../ui/spectate-channels"
 import type { SpectatePair } from "../../contracts/spectate"
 import type { OpponentSemanticLapTelemetry } from "../../contracts/opponents";
 import { alignLmuOpponentPositionTraces } from "../../server/opponent-routes";
+import { createRendererPlayback } from "../../ui/spectate-scene-worker";
 
 initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
 test("AMS2 dashboard metric descriptors retain canonical balance and traction outputs", () => {
@@ -262,6 +263,37 @@ test("opponent replay keeps native partial-lap distance and never aligns uncover
     expect(controller.sample(0.75).b?.values["inputs.gear"]).toBeUndefined();
   } finally { controller.dispose(); }
 });
+test("replay and compare sample recorded pitch and roll independently without bridging missing frames", () => {
+  const makeLap = (pitch: number, roll: number) => {
+    const replay = recordedLap(0.1, time => time * 20).replay;
+    replay.envelopes.forEach((frame, index) => {
+      frame.simulator = "ac-evo";
+      frame.values.push(
+        { semanticId: "motion.pitch", value: pitch * index },
+        { semanticId: "motion.roll", value: index === 0 ? roll : -roll, ...(index === 2 ? { freshness: "stale" } : {}) },
+      );
+    });
+    return prepareSpectateLap(replay);
+  };
+  const a = makeLap(0.1, 3.1), b = makeLap(-0.2, 0.1);
+  const controller = createSpectateController(a, b);
+  try {
+    controller.setPositionLock(false);
+    const reading = controller.sample(0.025);
+    expect(reading.a?.pose?.pitch).toBeCloseTo(0.05);
+    expect(reading.a?.pose?.roll).toBeCloseTo(Math.PI);
+    expect(reading.b?.pose?.pitch).toBeCloseTo(-0.1);
+    expect(reading.b?.pose?.roll).toBeCloseTo(0);
+    expect(sampleMotion(a.samples, 0.025, false).pose).toEqual(reading.a?.pose);
+    expect(controller.sample(0.075).a?.pose?.roll).toBeUndefined();
+    expect(controller.sample(0.2).a).toBeNull();
+    expect(controller.sample(0.2, true).a?.pose?.pitch).toBeCloseTo(0.2);
+    controller.seekFrame("b", 1);
+    expect(controller.getSnapshot().b?.pose?.pitch).toBe(-0.2);
+    expect(controller.getSnapshot().b?.pose?.roll).toBe(-0.1);
+  } finally { controller.dispose(); }
+});
+
 test("opponent render pose omits native height while source values remain intact", () => {
   const playerReplay = recordedLap(0.1, (time) => time * 20).replay;
   const opponentFrames = recordedLap(0.1, (time) => time * 20).replay.envelopes;
@@ -459,6 +491,34 @@ test("B insight events on a plateau or outside A coverage fall back to native ti
   }
 });
 
+test.each(["a", "b"] as const)("coalesced %s frame seeks release position lock without borrowing another frame's distance", (side) => {
+  const a = recordedLap(1, (time) => time * 100);
+  const b = recordedLap(1, (time) => time * 50);
+  const selected = side === "a" ? a : b;
+  const frame = selected.replay.envelopes[4]!;
+  selected.samples[5]!.time = selected.samples[4]!.time;
+  selected.samples = selected.samples.filter((_, index) => index !== 4);
+  const controller = createSpectateController(a, b);
+  try {
+    controller.seekFrame(side, 4);
+    const snapshot = controller.getSnapshot();
+    expect(snapshot.positionLock).toBe(false);
+    expect(snapshot.time).toBeCloseTo(0.2);
+    expect(snapshot[side]?.frame).toBe(frame);
+    expect(snapshot[side]?.pose?.x).toBe(side === "a" ? 20 : 10);
+    expect(snapshot[side]?.distance).toBeNull();
+    expect(snapshot[side]?.exactFrame).toBe(true);
+    expect(snapshot[side === "a" ? "b" : "a"]?.time).toBeCloseTo(0.2);
+    controller.scrub(0.2);
+    expect(controller.getSnapshot()[side]?.distance).toBe(side === "a" ? 25 : 12.5);
+    expect(controller.getSnapshot()[side]?.exactFrame).toBeUndefined();
+    controller.setPositionLock(true);
+    controller.seekFrame(side, 6);
+    expect(controller.getSnapshot().positionLock).toBe(true);
+    expect(controller.getSnapshot().a?.distance).toBeCloseTo(controller.getSnapshot().b!.distance!);
+  } finally { controller.dispose(); }
+});
+
 test("insight seek handles coalesced ticks, excluded tails, and invalid indices", () => {
   const a = recordedLap(1, (time) => time * 100);
   a.samples[5]!.time = a.samples[4]!.time;
@@ -467,12 +527,63 @@ test("insight seek handles coalesced ticks, excluded tails, and invalid indices"
   try {
     controller.seekFrame("a", 4);
     expect(controller.getSnapshot().time).toBeCloseTo(0.2);
+    expect(controller.getSnapshot().a?.frame).toBe(a.replay.envelopes[4]);
+    expect(controller.getSnapshot().a?.values["motion.position-x"]).toBe(20);
+    expect(controller.getSnapshot().a?.pose?.x).toBe(20);
+    controller.scrub(0.2);
+    expect(controller.getSnapshot().a?.frame).toBe(a.replay.envelopes[5]);
+    expect(controller.getSnapshot().a?.values["motion.position-x"]).toBe(25);
     controller.seekFrame("a", 20);
     expect(controller.getSnapshot().time).toBeCloseTo(0.95);
     controller.seekFrame("a", -1);
     controller.seekFrame("a", 100);
     expect(controller.getSnapshot().time).toBeCloseTo(0.95);
   } finally { controller.dispose(); }
+});
+
+test("worker hydration adds detail without losing the locked selected frame", async () => {
+  const a = recordedLap(2, time => Math.min(time * 100, 50));
+  const b = recordedLap(2, time => time * 50);
+  const controller = createSpectateController(a, b);
+  const actions: number[] = [];
+  const motion = structuredClone({ a, b });
+  for (const sample of motion.a.samples) delete sample.values["tires.test"];
+  const worker = createRendererPlayback(motion, structuredClone(controller.getPlaybackUpdate()), 700, message => {
+    if (message.type === "controller-action") actions.push(message.id);
+  });
+  try {
+    const seek = worker.controller.seekFrame("b", 20);
+    controller.seekFrame("b", 20);
+    const selected = controller.getPlaybackUpdate();
+    worker.acknowledge(actions[0]!, structuredClone({
+      ...selected,
+      snapshot: { ...selected.snapshot, playing: true, speed: 2 },
+      frameAnchor: 1000,
+    }));
+    await seek;
+    expect(worker.controller.getFrameSnapshot(335).a?.values["tires.test"]).toBeUndefined();
+    worker.updateTelemetry(structuredClone({ a, b }));
+    const paint = worker.controller.getFrameSnapshot(335);
+    expect(paint.time).toBeCloseTo(0.57);
+    expect((paint.a?.values["tires.test"] as number[] | undefined)?.[0]).toBeCloseTo(0.57);
+    expect(paint.b?.time).toBe(1);
+    expect(paint.b?.distance).toBe(paint.a?.distance);
+    expect(paint.b?.frame?.sequence).toBe(b.replay.envelopes[20]!.sequence);
+    expect(paint.b?.exactFrame).toBe(true);
+    expect(paint.seekGeneration).toBe(selected.snapshot.seekGeneration);
+
+    worker.controller.pause();
+    const pending = worker.controller.getSnapshot();
+    expect(pending.playing).toBe(false);
+    expect(worker.controller.getFrameSnapshot(400)).toBe(pending);
+    controller.pause();
+    worker.acknowledge(actions[1]!, structuredClone(controller.getPlaybackUpdate()));
+    expect(worker.controller.getFrameSnapshot(500)).toEqual(controller.getSnapshot());
+    expect(worker.controller.getFrameSnapshot(500).b?.exactFrame).toBeUndefined();
+  } finally {
+    worker.dispose();
+    controller.dispose();
+  }
 });
 
 test("seek transitions ease symmetrically and retarget from displayed time", () => {
@@ -497,12 +608,11 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     frames.delete(id);
     callback(timestamp);
   };
-  const controller = createSpectateController(
-    lap(10, (time) => time),
-    lap(10, (time) => time),
-    undefined,
-    1000,
-  );
+  const a = lap(10, time => time);
+  const b = lap(10, time => time * 2);
+  const controller = createSpectateController(a, b, undefined, 1000);
+  const worker = createRendererPlayback(structuredClone({ a, b }), structuredClone(controller.getPlaybackUpdate()), 200, () => {});
+  const unsubscribe = controller.subscribe(() => worker.update(structuredClone(controller.getPlaybackUpdate())));
   try {
     controller.setActive(true);
     controller.seekDistance(10);
@@ -512,6 +622,15 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     expect(forwardEarly).toBeCloseTo(0.625);
     expect(controller.getFrameSnapshot(450).time).toBeCloseTo(2.109375);
     expect(controller.getFrameSnapshot(450).a?.pose?.x).toBeCloseTo(2.109375);
+    const paint = worker.controller.getFrameSnapshot(250);
+    expect(paint.time).toBeCloseTo(2.109375);
+    expect(paint.a?.pose?.x).toBeCloseTo(2.109375);
+    expect(paint.b?.time).toBeCloseTo(1.0546875);
+    expect(paint.b?.distance).toBeCloseTo(2.109375);
+    expect(worker.controller.getSnapshot().time).toBeCloseTo(0.625);
+    controller.setPositionLock(false);
+    expect(worker.controller.getFrameSnapshot(250).b?.time).toBeCloseTo(paint.time);
+    controller.setPositionLock(true);
     expect(controller.getSnapshot().time).toBeCloseTo(0.625);
     tick(600);
     expect(controller.getSnapshot().time).toBeCloseTo(5);
@@ -526,11 +645,17 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
 
     controller.play();
     expect(controller.getFrameSnapshot(1250).a?.pose?.x).toBeCloseTo(0.05);
+    expect(worker.controller.getFrameSnapshot(990).time).toBe(0);
+    expect(worker.controller.getFrameSnapshot(1050).time).toBeCloseTo(0.05);
     expect(controller.getSnapshot().time).toBe(0);
+    now = 1225;
+    controller.setSpeed(2);
+    expect(worker.controller.getFrameSnapshot(1050).time).toBeCloseTo(0.075);
     now = 1250;
     controller.pause();
-    expect(controller.getSnapshot().time).toBeCloseTo(0.05);
-    expect(controller.getFrameSnapshot(1290).time).toBeCloseTo(0.05);
+    expect(controller.getSnapshot().time).toBeCloseTo(0.075);
+    expect(controller.getFrameSnapshot(1290).time).toBeCloseTo(0.075);
+    expect(worker.controller.getFrameSnapshot(1090).time).toBeCloseTo(0.075);
     controller.scrub(10);
     now = 1300;
     controller.seekDistance(0);
@@ -538,6 +663,7 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     tick(1600);
     const backwardEarly = controller.getSnapshot().time;
     expect(backwardEarly).toBeCloseTo(9.375);
+    expect(worker.controller.getFrameSnapshot(1700).time).toBeCloseTo(5);
     tick(1900);
     expect(controller.getSnapshot().time).toBeCloseTo(5);
     tick(2200);
@@ -562,6 +688,8 @@ test("seek transitions ease symmetrically and retarget from displayed time", () 
     expect(frames.size).toBe(0);
   } finally {
     controller.dispose();
+    unsubscribe();
+    worker.dispose();
     globalThis.requestAnimationFrame = originalRequest;
     globalThis.cancelAnimationFrame = originalCancel;
     if (originalPerformance) Object.defineProperty(globalThis, "performance", originalPerformance);
@@ -805,6 +933,35 @@ describe("Spectate native sampling", () => {
     expect(controller.sample(0.1).a?.values["fuel.ers-deploy-mode"]).toBe("3");
     controller.dispose();
   });
+});
+
+test("AC EVO replays through backward clock jitter and stops at the next lap", () => {
+  const replay = recordedLap(0.35, time => time * 100).replay;
+  // Ferrari F2004, Brands Hatch GP, lap 7. Preserve the observed 29 ms and 6 ms
+  // backward ticks in a short fixture with a true reset at the end.
+  const clocks = [0.141, 0.112, 0.241, 0.235, 0.341, 0.287, 0.441, 0.06];
+  replay.envelopes = replay.envelopes.map((frame, index) => ({
+    ...frame,
+    simulator: "ac-evo",
+    values: [...frame.values,
+      { semanticId: "timing.current-lap", value: clocks[index] },
+      { semanticId: "timing.distance-traveled", value: index * 5 },
+    ],
+  }));
+
+  const acc = { ...replay, envelopes: replay.envelopes.map(frame => ({ ...frame, simulator: "acc" as const })) };
+  expect(prepareSpectateLap(acc).duration).toBeCloseTo(0.1);
+
+  const a = prepareSpectateLap(replay);
+  const controller = createSpectateController(a, prepareSpectateLap(replay));
+  try {
+    expect(a.duration).toBeCloseTo(0.3);
+    expect(a.samples.map(sample => sample.frame?.sequence)).toEqual([1010, 1030, 1050, 1060]);
+    expect(controller.sample(0.3).a?.pose?.x).toBeCloseTo(30);
+    expect(controller.sample(0.3).b?.pose?.x).toBeCloseTo(30);
+    controller.seekFrame("a", 3);
+    expect(controller.getSnapshot().a?.pose?.x).toBeCloseTo(15);
+  } finally { controller.dispose(); }
 });
 
 function reducedRateReplay(simulator: "ams2" | "fm-2023" = "ams2"): SemanticLapTelemetry {

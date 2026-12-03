@@ -16,15 +16,22 @@ import { loadSessionCapture, resolveLapCaptureArtifact, resolveLiveLapCaptureArt
 import { createRawCaptureIdentity, loadRawCaptureIdentity } from "@raceiq/backend-core/session-capture/identity";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { opponentRoutes } from "./opponent-routes";
+import { sceneRoutes } from "./scene-host";
 import { resolveTelemetryReplay, visitTelemetryReplayFrames } from "@raceiq/backend-core/telemetry/replay";
 import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
 import { createLmuContextEncoder } from "@raceiq/shared/telemetry/lmu-context";
-import { createSemanticReplayEncoder, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
+import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
 import type { SemanticLapTelemetry } from "../contracts/replay";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+
+const motionChannels = ["timing.current-lap", "timing.distance-traveled", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "inputs.throttle", "inputs.brake", "inputs.steer"];
 
 export function semanticReplayIds(gameId: GameId): readonly string[] {
-  return analyseSemanticIds(getGame(gameId));
+  const ids = analyseSemanticIds(getGame(gameId));
+  // Installed circuit geometry uses native elevation, even when Analyse only needs the XZ map.
+  if (gameId === "ac-evo") return [...new Set([...ids, "motion.position-y", "fuel.battery-charge-fraction"])];
+  return gameId === "f1-2025" && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
 }
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;
@@ -37,6 +44,25 @@ function processingFailure(processing: ProcessingMetadata) {
     return { code: "RECORDING_PROCESSING_FAILED", error: processing.error, status: 422 as const };
   }
   return null;
+}
+
+function f1FlashbackReplay(packets: TelemetryPacket[]): TelemetryPacket[] {
+  let kept: TelemetryPacket[] | undefined;
+  for (let i = 1; i < packets.length; i++) {
+    const packet = packets[i]!;
+    let previous = packets[i - 1]!;
+    if (previous.LapNumber === packet.LapNumber && packet.TimestampMS < previous.TimestampMS) {
+      // The game replaces this span of the lap after a flashback. Keep the
+      // original capture intact and remove the abandoned attempt from replay.
+      kept ??= packets.slice(0, i);
+      while (kept.length && previous.LapNumber === packet.LapNumber && previous.TimestampMS >= packet.TimestampMS) {
+        kept.pop();
+        previous = kept[kept.length - 1]!;
+      }
+    }
+    kept?.push(packet);
+  }
+  return kept ?? packets;
 }
 
 export const replayRoutes = new Hono()
@@ -80,12 +106,16 @@ export const replayRoutes = new Hono()
             )
           : source.rawFile ? await loadRawCaptureIdentity(source.rawFile) : undefined
         : undefined;
-      const semanticIds = meta.gameId === "lmu" ? [...new Set([...semanticReplayIds(meta.gameId), ...liveSemanticIds("lmu")])] : semanticReplayIds(meta.gameId);
-      const compact = c.req.header("Accept")?.split(",").some((value) => value.trim() === SEMANTIC_REPLAY_MEDIA_TYPE) ?? false;
+      const accepted = c.req.header("Accept")?.split(",").map(value => value.trim());
+      const motionOnly = accepted?.includes(MOTION_REPLAY_MEDIA_TYPE);
+      const allIds = meta.gameId === "lmu" ? [...new Set([...semanticReplayIds(meta.gameId), ...liveSemanticIds("lmu")])] : semanticReplayIds(meta.gameId);
+      const semanticIds = motionOnly ? allIds.filter(id => motionChannels.includes(id)) : allIds;
+      const replayPackets = meta.gameId === "f1-2025" ? f1FlashbackReplay(lap.telemetry) : lap.telemetry;
+      const compact = motionOnly || accepted?.includes(SEMANTIC_REPLAY_MEDIA_TYPE);
       const encoder = compact ? createSemanticReplayEncoder() : undefined;
       const encodeContext = createLmuContextEncoder();
       const requestedSemanticIds = encoder
-        ? visitTelemetryReplayFrames(id, replaySource, lap.telemetry, semanticIds, (frame, _resolver, slots) => {
+        ? visitTelemetryReplayFrames(id, replaySource, replayPackets, semanticIds, (frame, _resolver, slots) => {
             encoder.addFrame({
               sequence: frame.sequence,
               observedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(frame.observedAt) },
@@ -96,13 +126,16 @@ export const replayRoutes = new Hono()
                 sample.value = canonicalizeTelemetryScalar(sample.value, sample.semanticId);
                 return sample;
               }),
-              ...(meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext) } : {}),
+              ...(!motionOnly && meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext) } : {}),
             });
           }, rawCapture)
         : undefined;
-      const replay = encoder ? undefined : resolveTelemetryReplay(id, replaySource, lap.telemetry, semanticIds, rawCapture);
-      const nativeLayout = getGame(meta.gameId).getNativeSectorLayout?.(lap.telemetry[0]);
-      const processed = processLap(lap.telemetry, meta.gameId);
+      const replay = encoder ? undefined : resolveTelemetryReplay(id, replaySource, replayPackets, semanticIds, rawCapture);
+      const nativeLayout = getGame(meta.gameId).getNativeSectorLayout?.(replayPackets[0]);
+      if (motionOnly && encoder && requestedSemanticIds) {
+        return c.body(JSON.stringify(encoder.finish({ lapId: id, requestedSemanticIds, sectorTimes: meta.sectorTimes, sectorStarts: nativeLayout?.starts })), 200, { "Content-Type": MOTION_REPLAY_MEDIA_TYPE });
+      }
+      const processed = processLap(replayPackets, meta.gameId);
       const analysis = runInsightScanWithCoverage(processed.packets, meta.gameId, resolveLapAnalysisContext(meta.gameId, meta.trackId, processed.packets));
       restoreFrameIndices(analysis.insights, processed.sourceIndices);
       const metadata = {
@@ -147,4 +180,5 @@ export const replayRoutes = new Hono()
     if (blocked) return c.json({ code: blocked.code, error: blocked.error }, blocked.status);
     return c.json({ insights: await getOrComputeLapInsights(id) ?? [] });
   })
+  .route("/", sceneRoutes)
   .route("/", opponentRoutes);

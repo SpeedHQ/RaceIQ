@@ -4,7 +4,7 @@ import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary } fr
 import { useLapComparison, useLapComparisonRange, useLaps } from "@/hooks/laps";
 import { useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTrackOutline, useTrackSectors } from "@/hooks/track-queries";
+import { usePrefetchReplayTrackBoundaries, useTrackOutline, useTrackSectors } from "@/hooks/track-queries";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useUnits } from "@/hooks/useUnits";
 import { COMPARE_MAP_DEFAULT_WIDTH, COMPARE_MAP_MIN_WIDTH, clampCompareMapWidth } from "@/lib/comparison-layout";
@@ -23,7 +23,7 @@ import { CompareAiSidebar } from "./CompareAiSidebar";
 import { CompareTrackMap, type SegmentTiming } from "./CompareTrackMap";
 import { ComparisonCharts } from "./ComparisonCharts";
 import { ComparisonSelectors } from "./ComparisonSelectors";
-import { SpectateSession } from "@raceiq/lap-replay/ui"
+import { SpectateSession, useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
 import { CompareOverview } from "./CompareOverview";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CompareOverviewPicker } from "./CompareOverviewPicker";
@@ -69,6 +69,7 @@ export function ComparisonCursorLoadingIndicator({ loading, position }: { loadin
   return <PointerLoadingIndicator loading={loading} position={position} label={m.compare_fetching_higher_fidelity_datapoints()} />;
 }
 
+
 function usePanelOpen(key: string) {
   const [open, setOpen] = useState(() => {
     try {
@@ -112,14 +113,25 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const [opponentLapId, setOpponentLapId] = useState<string | null>(search.opponentLap ?? null);
   const [opponentRevision, setOpponentRevision] = useState<string | null>(search.opponentRevision ?? null);
   const [opponentReferenceInvalidated, setOpponentReferenceInvalidated] = useState(false);
+  const lapA = lapAId == null ? undefined : laps.find((lap) => lap.id === lapAId);
+  const lapB = lapBId == null ? undefined : laps.find((lap) => lap.id === lapBId);
+  const contextLap = lapA ?? lapB;
   // URL selections can outlive a track/car switch; never query a hidden lap.
-  const visibleLapAId = lapAId != null && laps.some((lap) => lap.id === lapAId && lap.trackId === selectedTrack && lap.carId === carAId) ? lapAId : null;
-  const visibleLapBId = lapBId != null && laps.some((lap) => lap.id === lapBId && lap.trackId === selectedTrack && lap.carId === carBId) ? lapBId : null;
-  const selectedPlayerLap = visibleLapAId == null ? null : laps.find((lap) => lap.id === visibleLapAId) ?? null;
-  const selectedPlayerLapB = visibleLapBId == null ? null : laps.find((lap) => lap.id === visibleLapBId) ?? null;
+  const selectedPlayerLap = lapA && lapA.trackId === selectedTrack && lapA.carId === carAId ? lapA : null;
+  const selectedPlayerLapB = lapB && lapB.trackId === selectedTrack && lapB.carId === carBId ? lapB : null;
+  const visibleLapAId = selectedPlayerLap?.id ?? null;
+  const visibleLapBId = selectedPlayerLapB?.id ?? null;
   const playerComparisonReady = selectedPlayerLap?.processing.state === "ready" && selectedPlayerLapB?.processing.state === "ready";
   const comparisonLapAId = referenceMode === "player" && selectedPlayerLap?.processing.state === "ready" ? visibleLapAId : null;
   const comparisonLapBId = referenceMode === "player" && selectedPlayerLapB?.processing.state === "ready" ? visibleLapBId : null;
+  const routeSelection = JSON.stringify([search.track ?? null, search.carA ?? null, search.carB ?? null, search.lapA ?? null, search.lapB ?? null, search.reference ?? "player", search.opponentLap ?? null, search.opponentRevision ?? null]);
+  const writtenSelectionRef = useRef(routeSelection);
+  const seenSelectionRef = useRef(routeSelection);
+  const spectateActive = search.view !== "compare";
+  const restoringSelection = seenSelectionRef.current !== routeSelection && writtenSelectionRef.current !== routeSelection;
+  const sceneryTrack = !spectateActive ? null : restoringSelection ? search.track : selectedTrack ?? contextLap?.trackId;
+  useReplaySceneryPreload(gameId, sceneryTrack);
+  usePrefetchReplayTrackBoundaries(gameId, sceneryTrack);
   const comparisonQuery = useLapComparison(comparisonLapAId, comparisonLapBId);
   const comparisonError = referenceMode === "player" && playerComparisonReady ? comparisonQuery.error : null;
   const comparison = referenceMode === "player" && playerComparisonReady && !comparisonError ? comparisonQuery.data : undefined;
@@ -220,11 +232,9 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const prevTrackRef = useRef<string | null | undefined>(undefined);
   const prevCarARef = useRef<string | null | undefined>(undefined);
   const prevCarBRef = useRef<string | null | undefined>(undefined);
-  const routeSelection = JSON.stringify([search.track ?? null, search.carA ?? null, search.carB ?? null, search.lapA ?? null, search.lapB ?? null, search.reference ?? "player", search.opponentLap ?? null, search.opponentRevision ?? null]);
-  const writtenSelectionRef = useRef(routeSelection);
-  const seenSelectionRef = useRef(routeSelection);
+  const writtenLapPairRef = useRef<string | null>(null);
   const applyingSelectionRef = useRef<string | null>(null);
-  const writtenLapPairRef = useRef(JSON.stringify([lapAId, lapBId, referenceMode, opponentLapId, opponentRevision]));
+  const hasSyncedSelectionRef = useRef(false);
   useEffect(() => {
     if (seenSelectionRef.current === routeSelection) return;
     seenSelectionRef.current = routeSelection;
@@ -253,7 +263,11 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const [spectateCarPanelOpen, setSpectateCarPanelOpen] = usePanelOpen("spectate-car-panel-open");
   const [spectatePanelHeader, setSpectatePanelHeader] = useState<HTMLDivElement | null>(null);
   const [compareAiHeaderControls, setCompareAiHeaderControls] = useState<HTMLDivElement | null>(null);
-  const spectateActive = search.view !== "compare";
+  const [visitedCompare, setVisitedCompare] = useState(!spectateActive);
+  useEffect(() => {
+    if (!spectateActive) setVisitedCompare(true);
+  }, [spectateActive]);
+  const mountCompare = !spectateActive || visitedCompare;
   const changeBodyView = useCallback((view: "compare" | "spectate") => {
     if (view === "spectate") spectateDistanceRef.current = hoveredDistanceRef.current;
     void navigate({
@@ -291,7 +305,11 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   }, []);
   const mapWidth = comparisonLayoutWidth > 0 ? clampCompareMapWidth(savedMapWidth, comparisonLayoutWidth, aiPanelOpen) : savedMapWidth;
   const aiPanelWidth = Math.round(Math.min(310, (comparisonLayoutWidth || (typeof window === "undefined" ? 1024 : window.innerWidth)) * 0.88));
+  const hasChartCursorRef = useRef(false);
   const handleCursorMove = useCallback((d: number | null) => {
+    // Chart initialization must not erase a restored URL cursor.
+    if (d === null && !hasChartCursorRef.current) return;
+    hasChartCursorRef.current = d !== null;
     hoveredDistanceRef.current = d;
     // Directly redraw the map canvas without React re-render
     mapRedrawRef.current?.();
@@ -304,7 +322,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     });
     observer.observe(layout);
     return () => observer.disconnect();
-  }, [comparison]);
+  }, [comparison, mountCompare]);
   useEffect(
     () => () => {
       mapResizeCleanupRef.current?.();
@@ -364,6 +382,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     if (search.cursor != null && distances) {
       if (distances.length === 0) return;
       const idx = Math.max(0, Math.min(Math.floor(search.cursor), distances.length - 1));
+      hasChartCursorRef.current = false;
       hoveredDistanceRef.current = distances[idx];
       spectateDistanceRef.current = distances[idx];
       mapRedrawRef.current?.();
@@ -376,11 +395,12 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     const selection = JSON.stringify([selectedTrack, carAId, carBId, lapAId, lapBId, referenceMode, opponentLapId, opponentRevision]);
     if (applyingSelectionRef.current != null && applyingSelectionRef.current !== selection) return;
     const lapPair = JSON.stringify([lapAId, lapBId, referenceMode, opponentLapId, opponentRevision]);
-    const localPairChange = applyingSelectionRef.current == null && writtenLapPairRef.current !== lapPair;
+    const localPairChange = hasSyncedSelectionRef.current && applyingSelectionRef.current == null && writtenLapPairRef.current !== lapPair;
     writtenLapPairRef.current = lapPair;
     if (localPairChange) {
       hoveredDistanceRef.current = null;
       spectateDistanceRef.current = null;
+      hasChartCursorRef.current = false;
     }
     applyingSelectionRef.current = null;
     writtenSelectionRef.current = selection;
@@ -407,6 +427,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
       replace: true,
       resetScroll: false,
     });
+    hasSyncedSelectionRef.current = true;
   }, [selectedTrack, carAId, carBId, lapAId, lapBId, referenceMode, opponentLapId, opponentRevision, navigate, spectateDistanceRef]);
 
   // Build track groups and fetch names when laps data changes
@@ -456,10 +477,6 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   }, [laps, gameId]);
   // Saved chat links carry lap IDs only; restore their track/car context once laps load.
   useEffect(() => {
-    if (laps.length === 0) return;
-    const lapA = lapAId == null ? undefined : laps.find((lap) => lap.id === lapAId);
-    const lapB = lapBId == null ? undefined : laps.find((lap) => lap.id === lapBId);
-    const contextLap = lapA ?? lapB;
     if (!contextLap) return;
     if (selectedTrack == null && contextLap.trackId != null) {
       prevTrackRef.current = contextLap.trackId;
@@ -473,7 +490,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
       prevCarBRef.current = lapB.carId;
       setCarBId(lapB.carId);
     }
-  }, [laps, lapAId, lapBId, selectedTrack, carAId, carBId]);
+  }, [contextLap, lapA, lapB, selectedTrack, carAId, carBId]);
 
 
   // Reset car/lap selections when track changes (skip initial mount to preserve URL params)
@@ -515,8 +532,6 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     setZoomLevels([null]);
     setDetailRange(null);
     setOptimisticRange(null);
-    hoveredDistanceRef.current = null;
-    spectateDistanceRef.current = null;
   }, [lapAId, lapBId, referenceMode, opponentLapId, opponentRevision, spectateDistanceRef]);
 
   // Laps filtered to selected track
@@ -651,7 +666,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
               selectionValid={opponentSelectionValid}
               hasSelection={opponentLapId != null || opponentReferenceInvalidated}
               onRefreshStatus={() => { void opponentCatalogQuery.refetch(); }}
-              onProcessingRefresh={() => { void opponentCatalogQuery.refetch(); }}
+              onProcessingRefresh={() => { void lapsQuery.refetch(); }}
               replay={gameId && opponentReplayComparison ? <div className="mt-4 flex min-h-[38rem] flex-col" data-opponent-replay>
                 <SpectateSession key={`${gameId}:${opponentRevision}:${opponentLapId}`} gameId={gameId} comparison={opponentReplayComparison}
                   active outline={trackOutline} segments={trackSegments ?? []} distanceRef={spectateDistanceRef} onDistanceChange={receiveSpectateDistance}
@@ -699,6 +714,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
       ) : visibleLapAId === visibleLapBId ? (
         <div className="flex-1 flex items-center justify-center text-app-text-dim text-sm">{m.compare_select_different_laps()}</div>
       ) : comparison?.traces.distance.length ? (
+        mountCompare && (
         <div
           id="compare-body-compare"
           role="tabpanel"
@@ -794,6 +810,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
             />
           )}
         </div>
+        )
       ) : comparison ? (
         <div className="flex-1 flex items-center justify-center text-app-text-dim text-sm">{m.compare_telemetry_unavailable()}</div>
       ) : null}
@@ -851,7 +868,9 @@ function OpponentComparisonPanel({
   </div>;
   if (error instanceof OpponentQueryError && error.code === "OPPONENT_INDEX_NOT_READY") return <div role="status" data-opponent-state="not-ready" className="p-4 text-app-text-secondary">{m.compare_loading()}</div>;
   if (error) return <div role="alert" className="flex min-h-48 items-center justify-center text-status-danger">{m.compare_load_failed()}</div>;
-  if (!catalog) return <div role="status" className="p-4 text-app-text-secondary">{m.compare_select_two_laps()}</div>;
+  if (!catalog) return processingLap
+    ? <LapProcessingNotice lap={processingLap} onRefresh={onProcessingRefresh} />
+    : <div role="status" className="p-4 text-app-text-secondary">{m.compare_select_two_laps()}</div>;
   if (catalog.indexState === "waiting-finalization") return <div role="status" data-opponent-state="waiting-finalization" className="p-4 text-app-text-secondary">{m.compare_opponent_index_waiting()}</div>;
   if (catalog.indexState === "queued") return <div role="status" data-opponent-state="queued" className="p-4 text-app-text-secondary">{m.compare_opponent_index_queued()}</div>;
   if (catalog.indexState === "building") return <div role="status" data-opponent-state="building" className="p-4 text-app-text-secondary">{m.compare_opponent_index_building()}</div>;

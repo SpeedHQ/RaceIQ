@@ -192,16 +192,14 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     }
     await page.screenshot({ path: testInfo.outputPath(`replay-wheel-charts-${viewport.width}.png`), animations: "disabled" });
     await telemetryToggle.click();
-    const tireToggle = page.locator("[data-tire-panel-toggle]");
-    await tireToggle.hover();
-    await expect(page.getByRole("tooltip").filter({ hasText: /^Tires$/ })).toBeVisible();
-    await tireToggle.click();
-    await expect(tireToggle).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("toolbar", { name: "Focus mode" }).getByRole("switch", { name: "Tires", exact: true })).toHaveCount(0);
+    const carToggle = page.locator('[data-panel-toggle="replay-car-panel"]');
+    await carToggle.click();
+    await expect(carToggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("#replay-car-panel")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`replay-tire-panel-${viewport.width}.png`), animations: "disabled" });
-    if (viewport.width < 800) await page.locator('[data-panel-toggle="replay-car-panel"]').click();
-    else await tireToggle.click();
-    await expect(tireToggle).toHaveAttribute("aria-checked", "false");
+    await carToggle.click();
+    await expect(carToggle).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator("#replay-car-panel")).toHaveCount(0);
     const lapList = await request.get("/api/laps?gameId=fm-2023");
     expect(lapList.ok()).toBe(true);
@@ -293,6 +291,11 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       await expect.poll(() => width(rail)).toBeCloseTo(manualWidth, 0);
       await expect.poll(() => width(page.locator(`#${ids[0]}`))).toBeCloseTo(manualWidth, 0);
       await expect.poll(() => width(chart)).toBeGreaterThan(initialChartWidth);
+      await toggle(0, false);
+      await expect(rail).toHaveCSS("width", "0px");
+      await toggle(0, true);
+      await expect.poll(() => width(rail)).toBeCloseTo(manualWidth, 0);
+      await expect.poll(() => width(page.locator(`#${ids[0]}`))).toBeCloseTo(manualWidth, 0);
       await page.reload();
       await expect(workspace).toBeVisible({ timeout: 60_000 });
       await expect.poll(() => width(rail)).toBeCloseTo(manualWidth, 0);

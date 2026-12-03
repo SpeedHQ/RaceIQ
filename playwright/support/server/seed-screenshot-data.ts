@@ -24,10 +24,17 @@ export function seedScreenshotData(repoDir: string, dataDir: string): void {
       "run",
       "apps/backend/scripts/data/seed-db.ts",
       `--games=${process.env.PW_SEED_GAMES ?? DEFAULT_GAMES.join(",")}`,
+      "--playwright",
     ];
     const result = spawnSync("bun", seedArgs, {
       cwd: repoDir,
-      env: { ...process.env, DATA_DIR: dataDir },
+      env: {
+        ...process.env,
+        DATA_DIR: dataDir,
+        DB_IN_MEMORY: "0",
+        RACEIQ_TEST_MODE: "0",
+        SERVER_PASSWORD: "",
+      },
       stdio: "inherit",
     });
 

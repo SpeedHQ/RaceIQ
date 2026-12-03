@@ -1,11 +1,14 @@
 import { m } from "../../../../../paraglide/messages";
 import { createFileRoute } from "@tanstack/react-router";
+import { useReplaySceneryPreload } from "@raceiq/lap-replay/ui";
 import { SessionProcessingShell } from "@raceiq/session-analyse/ui";
 import { LapAnalyse } from "../../../../../components/analyse/LapAnalyse";
 import { OpponentLapReplay } from "../../../../../components/analyse/OpponentLapReplay";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { gameIdForRoutePrefix } from "../../../../../lib/game-routes";
 import { useSessionLaps } from "../../../../../hooks/laps";
+import { usePrefetchReplayTrackBoundaries } from "../../../../../hooks/track-queries";
+import { useGameId } from "../../../../../stores/game";
 
 function GameSessionReplayRoute() {
   const { gameid, sessionId, lapId } = Route.useParams();
@@ -25,7 +28,13 @@ function GameSessionReplayRoute() {
 }
 
 function LapReadinessRoute({ sessionId, lapId, opponentLap, opponentRevision }: { sessionId: number; lapId: number; opponentLap?: string; opponentRevision?: string }) {
+  const gameId = useGameId();
+  const { view } = Route.useSearch();
   const laps = useSessionLaps(sessionId);
+  const lap = laps.data?.find((candidate) => candidate.id === lapId && candidate.sessionId === sessionId);
+  const sceneryTrack = view === "track" || laps.isError || (lap?.gameId != null && lap.gameId !== gameId) ? null : lap?.trackId;
+  useReplaySceneryPreload(gameId, sceneryTrack);
+  usePrefetchReplayTrackBoundaries(gameId, sceneryTrack);
   if (laps.isError) {
     return (
       <SessionProcessingShell
@@ -35,7 +44,6 @@ function LapReadinessRoute({ sessionId, lapId, opponentLap, opponentRevision }: 
     );
   }
   if (laps.data === undefined) return <SessionProcessingShell loading />;
-  const lap = laps.data.find((candidate) => candidate.id === lapId && candidate.sessionId === sessionId);
   if (lap && lap.processing.state !== "ready") {
     return <SessionProcessingShell processing={lap.processing} onRefresh={() => void laps.refetch()} />;
   }
@@ -51,8 +59,9 @@ export const Route = createFileRoute("/$gameid/sessions/$sessionId/replay/$lapId
       cursor, viz, ai, view,
       opponentLap: typeof search.opponentLap === "string" ? search.opponentLap : undefined,
       opponentRevision: typeof search.opponentRevision === "string" ? search.opponentRevision : undefined,
-      opponentRefInvalid: (search.opponentLap != null && typeof search.opponentLap !== "string") ||
-        (search.opponentRevision != null && typeof search.opponentRevision !== "string"),
+      opponentRefInvalid: (search.opponentRefInvalid === true ||
+        (search.opponentLap != null && typeof search.opponentLap !== "string") ||
+        (search.opponentRevision != null && typeof search.opponentRevision !== "string")) || undefined,
     };
   },
 });

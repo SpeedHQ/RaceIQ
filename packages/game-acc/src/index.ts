@@ -52,7 +52,6 @@ export const accServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: true,
-    requiresTrackCalibration: false,
     normSuspensionTravelMm: { min: 0, max: 50 },
   },
 

@@ -63,15 +63,15 @@ test("normalized LMU bundle paths survive seed artifact restoration", () => {
       mkdirSync(source);
       mkdirSync(target);
       const database = new Database(join(source, "app.db"));
-      database.exec("CREATE TABLE sessions (id INTEGER PRIMARY KEY, game_id TEXT, raw_file TEXT, capture_manifest_file TEXT); CREATE TABLE laps (session_id INTEGER, raw_frame_count INTEGER);");
+      database.exec("CREATE TABLE sessions (id INTEGER PRIMARY KEY, game_id TEXT, raw_file TEXT, capture_manifest_file TEXT, capture_archive_file TEXT); CREATE TABLE laps (session_id INTEGER, raw_frame_count INTEGER);");
       let manifestPath;
       for (const [index, game] of DEFAULT_GAMES.entries()) {
         const path = join(source, "sessions", game, "own", game === "lmu" ? "bundle/capture-manifest.json" : "capture.bin");
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, game === "lmu" ? JSON.stringify({ marker: "retained LMU bundle" }) : "capture");
+        writeFileSync(path, game === "lmu" ? JSON.stringify({ version: 5, archiveFile: "capture.bin.gz", gameId: "lmu" }) : "capture"); if (game === "lmu") writeFileSync(join(dirname(path), "capture.bin.gz"), "capture");
         const manifest = game === "lmu" ? path : null;
         if (manifest) manifestPath = path;
-        database.prepare("INSERT INTO sessions VALUES (?, ?, ?, ?)").run(index + 1, game, path, manifest);
+        database.prepare("INSERT INTO sessions VALUES (?, ?, ?, ?, NULL)").run(index + 1, game, path, manifest);
         database.prepare("INSERT INTO laps VALUES (?, 1)").run(index + 1);
       }
       normalizeSeededCapturePaths(database, source);

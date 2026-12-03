@@ -51,7 +51,7 @@ export const acEvoAdapter: GameAdapter = {
       },
     },
   },
-  coordSystem: "standard-xyz",
+  coordSystem: "ac-evo",
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,

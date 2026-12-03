@@ -38,6 +38,7 @@ const ALL_DETECTOR_IDS = [LAP_DETECTOR_ID, LAP_DETECTOR_ACC_ID, LAP_DETECTOR_AC_
 export const createSessionRoutes = (
   isSessionIdentityInCatalog: (gameId: GameId, carId: string, trackId: string) => boolean,
 ) => new Hono()
+  .route("/", strategySessionRoutes)
   .use("/api/sessions/:id/*", async (c, next) => {
     await next();
     if (c.res.status === 400 && /\/(stints|pit-estimates|strategy-baseline)$/.test(c.req.path)) {
@@ -156,7 +157,6 @@ export const createSessionRoutes = (
     trackId: z.string().min(1).optional(),
   })), async (c) => c.json(await getRaceResultAggregate(c.req.valid("query"))))
   .get("/api/race-results/recent", zValidator("query", z.object({ gameId: GameIdSchema, limit: z.coerce.number().int().min(1).max(50).default(10) })), async (c) => c.json(await getRecentRaceResults(c.req.valid("query").gameId, c.req.valid("query").limit)))
-  .route("/", strategySessionRoutes)
   .patch("/api/sessions/:id/identity", zValidator("param", IdParamSchema), zValidator("json", z.object({
     gameId: GameIdSchema,
     carId: z.string().min(1),

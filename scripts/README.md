@@ -118,6 +118,15 @@ Recording/game suites compose real race-strategy services through the applicatio
 `apps/backend/test/support/setup-strategy.ts` preload. Bare test configurations use
 the same registration; pure-unit runs remain preload-free. Backend-core recording
 helpers never import feature implementations or install fake runtime fallbacks.
+Without explicit SCM variables, local `--affected` uses Turbo's default
+`main`/`HEAD` comparison, including supported working-tree changes. Either
+`TURBO_SCM_BASE` or `TURBO_SCM_HEAD` can override its endpoint. An empty or
+unresolvable ref, missing common history, or equal explicitly supplied range
+prints a reason and runs full selection. Commands without `--affected` remain
+full. The wrapper generates suite inputs from the ownership manifests before
+running Turbo; invalid ownership fails rather than silently omitting tests.
+CI cache partitions include host and toolchain. Application, tooling, and
+frontend contract tasks compile client translations explicitly; game/core tasks
 
 The Build & Test CI job limits Turbo to two concurrent test tasks and sets
 `BUN_TEST_WORKERS=1` for both affected and full runs to avoid nested test

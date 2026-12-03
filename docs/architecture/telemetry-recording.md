@@ -32,11 +32,15 @@ Detector ownership transitions, not parser checkpoint predictions, define lap wi
 
 Ingress reserves bounded transport/control capacity without awaiting source filesystem operations, worker completion, durability, verification, or publication. The live adapter allows 16 MiB in flight and batches at most 4 MiB. Derivation caches at most 8 MiB or 1,024 source records and journals ordered work on disk; a cache miss catches up from the pinned canonical source during recording. Control admission is distinct from control execution. Exhaustion and worker/I/O failures are explicit recording failures, never permission to silently drop accepted records.
 
+Standalone source recorders transfer only persisted bytes. A supplied worker also receives native source events for live derivation; observer callbacks receive owned bytes that remain valid after worker transfers. Admission charges include only the payloads used by that path and any observer copy. An accepted sync fence can still drain after admission overload, but terminal writer failure rejects it with the original recording error.
+
 The derivation worker may combine up to 64 additional adjacent, monotonic watermark controls already written to the work journal. It never crosses candidate, ownership, binding, or close controls. Every combined sequence is acknowledged only after the latest watermark executes; the first nonmatching control remains available to ordered replay and late-ownership lookahead. This amortizes canonical seek/read work without changing authoritative windows or retaining a growing control history.
 
 The source worker uses bounded vectored writes without copying native payloads. Each durability fence syncs source data; the parent directory tree is synced once after source creation, because later appends and the final header patch do not create directory entries.
 
 Capture, restart recovery, and release benchmarks share the same Bun worker constructor and small-heap GC policy. This changes heap-growth behavior, not the explicit transport, control, source-cache, or checkpoint ceilings. Release measurements still enforce CPU, readiness, and additional RSS budgets.
+
+LMU opponent-index instrumentation reports `processCpuUserMicros`, `processCpuSystemMicros`, and `peakProcessRssBytes`. CPU deltas cover the entire process during each build, including concurrent work; RSS is the sampled process-wide peak, not worker-thread memory. These fields do not measure isolated index-worker resource consumption.
 
 Publication order is canonical durability, authoritative journal/binding durability, native conservation and independent semantic replay verification, archive durability, then an atomic fenced database member commit. Only that commit authorizes `lap-capture-ready`. Source native/header counts, all logical source records, and transport sequences are separate counters.
 
@@ -162,11 +166,11 @@ LMU live capture and committed replay fixtures use native shared-memory source f
 
 `server/session-capture/reprocess.ts` opens a supported sparse capture, gunzips it when needed, walks length-prefixed records, calls the registered game parser, and feeds a fresh lap detector backed by a capturing database adapter. Matching lap windows update raw indexes and metadata in place; changed windows rebuild detected lap rows. Replacement matching uses source-window overlap rather than lap numbers, which can repeat for open-route attempts. Matched replacements preserve notes, favorites, and tune links; session identity and user metadata remain intact.
 
-`server/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Seed scripts alone decode checked-in legacy fixtures, convert them to sparse captures, then pass those captures through the shared importer.
+`server/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Default seeds detect laps and verify split bundles in an isolated workspace, then import the completed split files and their lap bindings into the app database without queuing a split.
 
 Development dump files are different, adapter-specific capture formats. Use [Telemetry recordings](../contributing/telemetry-recordings.md) for fixture capture and import commands; do not treat those dump containers as production session framing.
 
-Developer fixture playback and live UDP benchmarks continue to read original raw recordings so parser and recording coverage matches acquisition. Only HTTP import payloads and seeded database captures are converted to sparse format; checked-in source fixtures remain unchanged.
+Recording tests and live UDP benchmarks use the original raw containers. `bun run fixtures:raw` reconstructs those containers from sparse fixtures and verifies the uncompressed digest. Seed import does not depend on this cache.
 
 ### Physical completed-session lap files
 

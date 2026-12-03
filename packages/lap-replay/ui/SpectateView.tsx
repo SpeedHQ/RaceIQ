@@ -11,7 +11,7 @@ import { SpectateOverview } from "./SpectateOverview";
 import { SpectateInputs } from "./SpectateInputs";
 import { SpectatePlayback } from "./SpectatePlayback";
 import type { SpectateController, ReplaySession, SpectateSegment } from "../contracts/spectate";
-import { buildSpectateFocus, type SpectateFocusMode } from "./spectate-focus";
+import { availableSpectateFocusModes, buildSpectateFocus, FOCUS_MODES, type SpectateFocusMode } from "./spectate-focus";
 import { SpectateFocusToolbar } from "./SpectateFocusToolbar";
 import { SpectateDataPanel } from "./SpectateDataPanel";
 import { ReplaySegmentsPanel } from "./ReplaySegmentsPanel";
@@ -20,7 +20,7 @@ import { useLocalStorage } from "./host"
 import { SpectateWorkspace } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
 
-const FOCUS_MODES: readonly SpectateFocusMode[] = ["inputs", "speed", "balance", "ers"];
+const SAVED_FOCUS_MODES = FOCUS_MODES.map(({ mode }) => mode);
 export function SpectateView({
   pair,
   controller,
@@ -34,6 +34,7 @@ export function SpectateView({
   panelHeaderTarget,
   onAiOpenChange,
   ai,
+  onSceneSettled,
 }: {
   pair: ReplaySession;
   controller: SpectateController;
@@ -47,14 +48,17 @@ export function SpectateView({
   panelHeaderTarget: HTMLDivElement | null;
   onAiOpenChange: (open: boolean) => void;
   ai?: (headerTarget: HTMLDivElement | null) => ReactNode;
+  onSceneSettled?: () => void;
 }) {
 const { formatLapTime } = useReplayHost(); const m = useMessages(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
 const playerLapB = pair.comparison.lapB && !("kind" in pair.comparison.lapB) ? pair.comparison.lapB : null;
 const opponentPair = pair.comparison.lapA !== null && "kind" in pair.comparison.lapA || pair.comparison.lapB !== null && "kind" in pair.comparison.lapB;
 const opponentReplay = single && opponentPair;
-const [focusMode, setFocusMode] = useSceneMode<SpectateFocusMode>("spectate-focus-mode", "inputs", FOCUS_MODES);
-const focus = useMemo(() => buildSpectateFocus(pair, focusMode), [pair, focusMode]);
+const [focusMode, setFocusMode] = useSceneMode<SpectateFocusMode>("spectate-focus-mode", "inputs", SAVED_FOCUS_MODES);
+const availableModes = useMemo(() => availableSpectateFocusModes(pair), [pair]);
+const effectiveFocusMode = availableModes.includes(focusMode) ? focusMode : "inputs";
+const focus = useMemo(() => buildSpectateFocus(pair, effectiveFocusMode), [pair, effectiveFocusMode]);
 const [telemetryHeaderControls, setTelemetryHeaderControls] = useState<HTMLDivElement | null>(null);
 const [aiHeaderControls, setAiHeaderControls] = useState<HTMLDivElement | null>(null);
 const [dataOpen, setDataOpen] = useLocalStorage(single ? "replay-data-open" : "spectate-data-open", single);
@@ -82,9 +86,9 @@ return (
   ]}>
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="relative min-h-0 flex-1 overflow-hidden">
-      <SpectateScene pair={pair} controller={controller} outline={outline} focus={focus}
+      <SpectateScene pair={pair} controller={controller} outline={outline} focus={focus} onSceneSettled={onSceneSettled}
         overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} />} />
-      <SpectateFocusToolbar focus={focus} onChange={setFocusMode} single={single} tirePanelOpen={!opponentReplay && carPanelOpen} onTirePanelOpenChange={opponentReplay ? undefined : onCarPanelOpenChange} />
+      <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} />
       {pair.b && playerLapA && playerLapB && <ComparisonLineScore pair={pair} controller={controller} lapAId={playerLapA.id} lapBId={playerLapB.id} />}
       </div>
       <SpectateInputs pair={pair} controller={controller} />

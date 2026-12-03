@@ -55,6 +55,9 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
     const configPath = resolve(isolatedDir, "bunfig.toml");
     const tomlPath = isolatedDir.replaceAll("\\", "/");
     const preloads = unit ? [] : [resolve(root, "server/test-support/setup-data-dir.ts")];
+    if (owner.name.startsWith("@raceiq/game-") || ["@raceiq/backend", "@raceiq/telemetry-processor"].includes(owner.name)) {
+      preloads.push(resolve(root, "packages/tooling-data/src/data/preload-recording-fixtures.ts"));
+    }
     if (!unit && ["@raceiq/backend", "@raceiq/frontend-contract-tests", "@raceiq/game-lmu-tests"].includes(owner.name)) {
       preloads.push(resolve(root, "apps/backend/test/support/setup-app.ts"));
     } else if (suite === "e2e" || (!unit && owner.name.startsWith("@raceiq/game-") && !owner.name.endsWith("-metadata"))) {

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page, type Request, type Response } from "@playwright/test";
-import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -14,7 +14,7 @@ import {
   type SeededLmuOpponentIdentity,
 } from "../../../support/opponent-cold-load-server";
 
-const REPO_ROOT = resolve(process.cwd());
+const REPO_ROOT = resolve(__dirname, "../../../../../..");
 const CATALOG_LIMIT_MS = 200;
 const COMPARISON_LIMIT_MS = 2_000;
 
@@ -412,7 +412,12 @@ test("[E2] cold-load real LMU opponent catalog, comparison, and playable replay"
     fixtureBytes: 0,
   };
   try {
-    const fixtureParts = await Promise.all(LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS.map(async (path) => ({ path, bytes: (await stat(resolve(REPO_ROOT, path))).size })));
+    const directory = dirname(LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS[0]);
+    const files = await readdir(resolve(REPO_ROOT, directory));
+    const fixtureParts = await Promise.all(files.map(async (name) => {
+      const path = join(directory, name);
+      return { path, bytes: (await stat(resolve(REPO_ROOT, path))).size };
+    }));
     evidence.fixtureParts = fixtureParts;
     evidence.fixtureBytes = fixtureParts.reduce((total, part) => total + part.bytes, 0);
     const seed = await seedLmuOpponentColdLoadData(dataDir);
