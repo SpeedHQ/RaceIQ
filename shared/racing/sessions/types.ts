@@ -5,6 +5,7 @@ import type { GameId } from "../../games/ids";
 
 import type { TelemetryVersionIdentity } from "../../telemetry/version";
 
+import type { DriverAttributionStint, LapDriverAttribution } from "../../driver-attribution";
 export type SessionOwnership = "mine" | "others";
 
 export type ProcessingStage = "capture" | "opponent-index";
@@ -26,6 +27,8 @@ export type ProcessingMetadata =
 export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   processing: ProcessingMetadata;
   id: number;
+  /** Stable original lap GUID; absent/null when legacy source lacks one. */
+  lapGuid?: string | null;
   sessionId: number;
   lapNumber: number;
   lapTime: number;
@@ -39,13 +42,17 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   // Joined from session
   carId: string;
   trackId: string;
-  // How the session's telemetry was obtained (migration v43, joined from
-  // sessions.source). null/undefined = recorded live from the game. 'motec' =
-  // transcoded from a MoTeC .ld, where the racing line is dead-reckoned from
-  // speed and yaw rather than logged. Anything reading a POSITION off a lap
-  // must degrade for 'motec'; measured channels (speed, brake, throttle, gear,
-  // steering) are exact and need no caveat. See MOTEC_IMPORT_LIMITATIONS.
-  source?: "motec" | null;
+  // How session telemetry was obtained, joined from sessions.source. null means
+  // captured locally; 'motec' is transcoded telemetry with estimated position;
+  // 'cloud-import' is an attributed third-party processed lap capture.
+  source?: "motec" | "cloud-import" | null;
+  sourceAuthorUserId?: string | null;
+  sourceAuthorDisplayName?: string | null;
+  recordedAt?: string | null;
+  /** Whole-lap attribution; absent on legacy rows, never inferred from ownership. */
+  driverAttribution?: LapDriverAttribution;
+  /** Portable source/session/clock actor evidence retained for reprocessing; missing coverage stays Unknown. */
+  driverAttributionStints?: DriverAttributionStint[];
   ownership?: SessionOwnership;
   // Car setup snapshot (JSON string of F1CarSetup)
   carSetup?: string;
@@ -53,6 +60,10 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   tuneId?: number;
   tuneName?: string;
   // Ordered sector times from the session's source-defined layout (#134).
+  /** Exact source duration in milliseconds, when supplied by the lap source. */
+  totalTimeMs?: number | null;
+  /** Exact source sector durations in milliseconds, when supplied. */
+  sectorTimesMs?: number[] | null;
   sectorTimes?: number[];
   // Explicit experiment link (migration v25). Stamped at insert from the
   // active experiment; null for laps recorded outside an experiment.
@@ -115,6 +126,8 @@ export interface SessionMeta extends Partial<TelemetryVersionIdentity> {
   /** Recorded elapsed span in seconds; null/undefined when capture timing is unavailable. */
   elapsedSeconds?: number | null;
   ownership?: SessionOwnership;
+  /** Portable source/session/clock actor evidence retained for attribution and reprocessing. */
+  driverAttributionStints?: DriverAttributionStint[];
   /** Whether raw telemetry remains available for this session. */
   telemetryAvailable?: boolean;
   /** User flag protecting this session's capture from space cleanup. */

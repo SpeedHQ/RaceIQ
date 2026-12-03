@@ -1,7 +1,7 @@
 import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
 import { randomUUID } from "node:crypto";
-import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
-import { processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { invalidateParserDriverEvidence, parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
+import { invalidateNativeBindingCandidates, processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { getRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
 import { NativeCaptureRateLimiter } from "@raceiq/backend-core/games/shared/native-capture-rate-limiter";
@@ -57,6 +57,7 @@ export class LMUTelemetrySource {
   private lastPlayerRestRevision: number | undefined;
   private identity: LMUIdentity | null = null;
   private lastErrorLogAt = 0;
+  private nativeControl: { role: number; fresh: boolean } | null = null;
   private runKey = randomUUID();
   private generation = 0;
   private sequence = 0n;
@@ -174,12 +175,13 @@ export class LMUTelemetrySource {
       let matches = 0;
       let markedId: number | null = null;
       let inGarageStall = false;
+      let playerScoringOffset = 0;
       if (scoringCount < 0 || scoringCount > LMU_MAX_VEHICLES || vehicleId < 0) { await this.invalidate(); return false; }
       for (let index = 0; index < scoringCount; index++) {
         const offset = LMU_SCORING_VEHICLES_OFFSET + index * LMU_SCORING_VEHICLE_SIZE;
         const id = memory.readInt32LE(offset + LMU_SCORING_VEHICLE.id);
         if (id === vehicleId) matches++;
-        if (memory.readUInt8(offset + LMU_SCORING_VEHICLE.isPlayer)) { players++; markedId = id; inGarageStall = memory.readUInt8(offset + LMU_SCORING_VEHICLE.inGarageStall) !== 0; }
+        if (memory.readUInt8(offset + LMU_SCORING_VEHICLE.isPlayer)) { players++; markedId = id; playerScoringOffset = offset; inGarageStall = memory.readUInt8(offset + LMU_SCORING_VEHICLE.inGarageStall) !== 0; }
       }
       if (players !== 1 || matches !== 1 || markedId !== vehicleId || inGarageStall) { await this.invalidate(); return false; }
       const elapsed = memory.readDoubleLE(t + LMU_TELEMETRY.elapsedTime);
@@ -207,6 +209,15 @@ export class LMUTelemetrySource {
         this.nativeIdentity = { event, session, vehicleId, slot, names: Buffer.from(memory.subarray(namesStart, namesEnd)) };
         this.context = { schemaVersion: 1, key: { sessionKey: `${this.runKey}:${++this.generation}`, captureSequence: "0", frameTime: { domain: "session", milliseconds: elapsed * 1000 } }, playerVehicleId: vehicleId, status: "active", supplemental: [] };
         if (this.running) this.rest?.activate({ sessionKey: this.context.key.sessionKey, vehicleId });
+      }
+      const scoringTime = memory.readDoubleLE(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.currentElapsedTime);
+      const role = memory.readInt8(playerScoringOffset + LMU_SCORING_VEHICLE.control);
+      const fresh = Number.isFinite(scoringTime) && scoringTime >= 0 &&
+        scoringTime <= elapsed && (elapsed - scoringTime) * 1000 <= 2_000;
+      const previous = this.nativeControl;
+      if (!previous || previous.role !== role || previous.fresh !== fresh) {
+        invalidateNativeBindingCandidates("lmu", now);
+        this.nativeControl = { role, fresh };
       }
       const restRevision = this.rest?.revision ?? 0;
       if (sameFrameTime && restRevision === this.lastPlayerRestRevision) return false;
@@ -284,6 +295,9 @@ export class LMUTelemetrySource {
   }
 
   private async invalidate(): Promise<void> {
+    invalidateParserDriverEvidence("lmu", Date.now());
+    invalidateNativeBindingCandidates("lmu", Date.now());
+    this.nativeControl = null;
     const previous = this.context;
     if (!previous) return;
     const scoringOnly = this.scoringOnlyContext;
@@ -300,6 +314,7 @@ export class LMUTelemetrySource {
     const generation = this.generation;
     await this.drainPromise;
     if (generation === this.generation && !this.context) {
+      invalidateNativeBindingCandidates("lmu", Date.now());
       const { competitors: _competitors, ...previousContext } = previous;
       const unavailable: LmuLiveContext = { ...previousContext, playerVehicleId: null, status: "unavailable", supplemental: [], key: { ...previous.key, captureSequence: (++this.sequence).toString(), frameTime: { domain: "wall-clock", milliseconds: Date.now() } } };
       if (scoringOnly) this.publishScoringContext(unavailable);

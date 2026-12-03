@@ -128,6 +128,8 @@ export type TracksCatalogueSimpleMessage =
   | "track_detail_stats" | "track_detail_last_100" | "track_detail_no_laps_recorded" | "trackdetail_recent_label" | "label_best" | "track_detail_median" | "track_detail_worst" | "track_detail_typical_range" | "trackdetail_trend" | "trackdetail_faster" | "trackdetail_slower" | "trackdetail_keeping_pace" | "trackdetail_worst_point" | "trackdetail_best_point" | "trackdetail_older"
   | "trackdetail_sectors" | "trackdetail_theoretical_best_tooltip" | "recap_theoretical_best" | "label_delta" | "trackdetail_most_variance_tooltip" | "trackdetail_by_car" | "trackdetail_by_lap_num" | "leaderboard_community"
   | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
+  | "online_community_laps_car" | "online_community_laps_select_car" | "online_community_laps_no_cars" | "online_community_laps_title"
+  | "online_community_laps_unavailable" | "online_community_laps_loading" | "online_community_laps_empty"
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
   | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history";
@@ -180,6 +182,7 @@ export interface TracksCatalogueHost {
   F125TrackGuide: ComponentType<{ trackId: string }>;
   F125SetupsWithGuide: ComponentType<{ trackId: string; trackName: string }>;
   F125Leaderboard: ComponentType<{ trackId: string }>;
+  OnlineCommunityLaps: ComponentType<{ gameId: string | null; trackId: string | null; carId: string | null }>;
   ProcessingStatus: ComponentType<ProcessingStatusProps>;
   useTracks: () => QueryValue<TrackInfo[]>;
   useCatalogTunes: () => QueryValue<CatalogueTune[]>;

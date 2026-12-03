@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorLogger } from "@raceiq/backend-core/runtime/logger";
 import { IS_DEV, IS_E2E } from "@raceiq/backend-core/runtime/config/env";
-import { httpAccess, isTrustedLocalRequest } from "../runtime/http-access";
+import { getHttpAccess, isTrustedLocalRequest } from "../runtime/http-access";
 import { chatGptAccounts } from "../runtime/chatgpt-subscription-runtime";
 import { readCodexUsage } from "@raceiq/assistant/ai/codex-usage";
 
@@ -25,10 +25,17 @@ import { f125Routes } from "./games/f1-2025";
 import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
+import { createOnlineApplicationRoutes } from "@raceiq/online/server/routes";
+import { getOnlineService } from "../integrations/online";
 import { dashboardRoutes } from "./dashboard-routes";
+import { cloudLapImportRoutes } from "./cloud-lap-import-routes";
+
+const onlineService = getOnlineService();
+const onlineRoutes = createOnlineApplicationRoutes(onlineService, onlineService, { isDev: IS_DEV, serverPort: Number(process.env.SERVER_PORT) || 3117 });
 
 const app = new Hono()
   .use("/*", async (c, next) => {
+    const httpAccess = getHttpAccess();
     const denied = await httpAccess.authorize(c.req.raw);
     if (denied) return denied;
     if (httpAccess.usesSessions) c.header("Cache-Control", "no-store");
@@ -37,7 +44,7 @@ const app = new Hono()
   .use(
     "/*",
     cors({
-      origin: (origin, c) => (httpAccess.allowsOrigin(origin, c.req.raw) ? origin : ""),
+      origin: (origin, c) => (getHttpAccess().allowsOrigin(origin, c.req.raw) ? origin : ""),
       credentials: true,
       exposeHeaders: ["X-RaceIQ-CSRF"],
       // Studio needs its own headers; reflect them only for trusted origins.
@@ -47,7 +54,7 @@ const app = new Hono()
   .use("/*", errorLogger())
   .route("/", authRoutes)
   .route("/", createChatGptSubscriptionRoutes({
-    authorize: (request) => httpAccess.authorize(request),
+    authorize: (request) => getHttpAccess().authorize(request),
     isTrustedLocal: isTrustedLocalRequest,
     service: chatGptAccounts,
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
@@ -68,7 +75,9 @@ const app = new Hono()
   .route("/", acEvoRoutes)
   .route("/", f125Routes)
   .route("/", miscRoutes)
-  .route("/", cacheRoutes);
+  .route("/", cacheRoutes)
+  .route("/", onlineRoutes)
+  .route("/", cloudLapImportRoutes);
 
 // Fixture import/replay routes stay unavailable in normal production. Compiled
 // Playwright runs opt in explicitly so they exercise the packaged server too.

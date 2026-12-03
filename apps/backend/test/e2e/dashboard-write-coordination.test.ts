@@ -11,6 +11,7 @@ import { containsSparseCaptureFrames, decompressIfGzipSync } from "@raceiq/captu
 import { DASHBOARD_PROCESSOR_VERSION } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { dashboardCarIdentity, dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { dashboardLapAttribution } from "@raceiq/backend-core/driver-summary/dashboard-input";
 
 async function removeDatabaseDirectory(directory: string) {
   // Release unreachable native handles before deleting the Windows fixture.
@@ -129,7 +130,10 @@ function startBackend(dataDir: string): Backend {
     } });
     const server = await bootServer({ httpPort:0, udpPort:0, recordingGameId:null, testDependencies:{ workerPort:port1 } });
     console.log("[W-E2E] READY " + server.httpServer.port + " " + control.port);
-  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_FEATURE_IRACING_ADAPTER: "true", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0" }, stdout: "pipe", stderr: "pipe" });
+  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "test", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_FEATURE_IRACING_ADAPTER: "true", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0",
+    RACEIQ_E2E: "1", RACEIQ_E2E_ONLINE_ORIGIN: "http://127.0.0.1:1", RACEIQ_E2E_AUTH_ORIGIN: "https://127.0.0.1:1", RACEIQ_E2E_AUTH_PUBLISHABLE_KEY: "e2e-loopback-only",
+    RACEIQ_LAUNCHER_OPENS_BROWSER: "1", RACEIQ_DISABLE_TRAY: "1",
+  }, stdout: "pipe", stderr: "pipe" });
   let output = "";
   let ports: { api: number; control: number } | undefined;
   const ready = Promise.withResolvers<void>();
@@ -216,6 +220,25 @@ function startBackend(dataDir: string): Backend {
   };
 }
 
+test("Online worker serves account state after the startup SQL lease handshake", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-online-startup-e2e-"));
+  const backend = startBackend(directory);
+  try {
+    await backend.ready();
+    const response = await backend.api("/api/online/state");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      service: "offline",
+      connection: { status: "signed_out" },
+      policy: { status: "unavailable" },
+      uploadAllowed: false,
+    });
+  } finally {
+    await backend.stop();
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 60_000);
+
 async function postFile(backend: Backend, path: string, name: string, bytes: Uint8Array<ArrayBuffer>, fields: Record<string,string> = {}) {
   const body = new FormData();
   body.append("file", new File([bytes], name));
@@ -276,7 +299,8 @@ async function publication(backend: Backend, lap: {lapId:number;sessionId:number
   expect(event.sessionId).toBe(lap.sessionId);
   return event;
 }
-const SourceLapSchema = z.object({session_id:z.number(),game_id:z.string(),car_id:z.string(),track_id:z.string(),created_at:z.string(),lap_time:z.number(),is_valid:z.number()});
+const SourceLapSchema = z.object({session_id:z.number(),game_id:z.string(),car_id:z.string(),track_id:z.string(),created_at:z.string(),lap_time:z.number(),is_valid:z.number(),
+  lap_stints:z.string().nullable(),session_stints:z.string().nullable(),clock_domain:z.string().nullable(),lap_start:z.number().nullable(),lap_end:z.number().nullable()});
 type Totals = {lap_count:number;positive_laps:number;valid_laps:number;driven_seconds:number;valid_seconds:number};
 function assertSourceTotals(database: InstanceType<typeof Database>) {
   const expected = {sessions:new Map<string,Totals>(),days:new Map<string,Totals>(),months:new Map<string,Totals>(),buckets:new Map<string,Totals>()};
@@ -284,8 +308,14 @@ function assertSourceTotals(database: InstanceType<typeof Database>) {
     let total=map.get(key); if(!total) {total={lap_count:0,positive_laps:0,valid_laps:0,driven_seconds:0,valid_seconds:0};map.set(key,total);}
     total.lap_count++; if(time>0) {total.positive_laps++;total.driven_seconds+=time;if(valid){total.valid_laps++;total.valid_seconds+=time;}}
   };
-  const rows=z.array(SourceLapSchema).parse(database.prepare("SELECT l.session_id,s.game_id,s.car_id,s.track_id,l.created_at,l.lap_time,l.is_valid FROM laps l JOIN sessions s ON s.id=l.session_id WHERE s.ownership='mine' ORDER BY l.id").all());
+  const rows=z.array(SourceLapSchema).parse(database.prepare(`SELECT l.session_id,s.game_id,s.car_id,s.track_id,l.created_at,l.lap_time,l.is_valid,
+    l.driver_attribution_stints AS lap_stints,s.driver_attribution_stints AS session_stints,l.source_clock_domain AS clock_domain,
+    l.source_lap_start_ms AS lap_start,l.source_lap_end_ms AS lap_end
+    FROM laps l JOIN sessions s ON s.id=l.session_id WHERE s.ownership='mine' ORDER BY l.id`).all());
   for(const row of rows) {
+    const sessionKey=String(row.session_id);
+    if(!expected.sessions.has(sessionKey)) expected.sessions.set(sessionKey,{lap_count:0,positive_laps:0,valid_laps:0,driven_seconds:0,valid_seconds:0});
+    if(dashboardLapAttribution(row.lap_stints,row.session_stints,row.clock_domain,row.lap_start,row.lap_end)!=="Self") continue;
     const stamp=Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(row.created_at)?row.created_at:row.created_at.replace(" ","T")+"Z");
     const day=new Date(stamp).toISOString().slice(0,10),car=dashboardCarIdentity(row.game_id as GameId,row.car_id)??"",track=dashboardTrackIdentity(row.game_id as GameId,row.track_id)??"";
     add(expected.sessions,String(row.session_id),row.lap_time,row.is_valid===1);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "../..");
-const features = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"];
+const features = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "online"];
 const seeded = ["seeded-e2e", "seeded-routes", "seeded-imports", ...features];
 const independent = [["fresh-install", "fresh"], ["tunes", "tunes"], ["tunes-unseeded", "tunes-unseeded"]] as const;
 const projects = [...independent.map(([project]) => project), ...seeded, "lap-replay-webgpu"];

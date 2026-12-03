@@ -7,6 +7,11 @@ import { createWorkerSqlClient, createWorkerSqlHost, type WorkerSqlOperation, ty
 export type WriteLeaseRequest = { type: "write-lease-acquire"; requestId: number } | { type: "write-lease-cancel"; requestId: number } | { type: "write-lease-release"; leaseId: string } | { type: "write-lease-stop" } | WorkerSqlRequest;
 export type WriteLeaseResponse = { type: "write-lease-granted"; requestId: number; leaseId: string } | { type: "write-lease-rejected"; requestId: number; reason: string } | { type: "write-lease-released"; leaseId: string } | { type: "write-lease-drained" } | { type: "write-lease-channel-closed"; reason: string } | WorkerSqlResponse;
 export type WriteLeaseTransport = { request(message: WriteLeaseRequest): void; subscribe(listener: (message: WriteLeaseResponse) => void): () => void };
+export interface DatabaseWriteLeaseAuthority {
+  receive(message: WriteLeaseRequest): void;
+  stop(): Promise<void>;
+  workerExited(): Promise<void>;
+}
 type Lease = { release(): void | Promise<void>; sql?: WorkerSqlSender };
 const leaseContext = new AsyncLocalStorage<Lease>();
 let localAcquire: ((operation?: string, origin?: Error) => Promise<Lease>) | null = null;
@@ -82,7 +87,7 @@ export async function stopDatabaseWriteAuthority(): Promise<void> {
 }
 
 /** Creates parent message handler. Leases share the exact local authority used by HTTP writes. */
-export function createDatabaseWriteLeaseAuthority(send: (message: WriteLeaseResponse) => void, client?: Client): { receive(message: WriteLeaseRequest): void; stop(): Promise<void>; workerExited(): Promise<void> } {
+export function createDatabaseWriteLeaseAuthority(send: (message: WriteLeaseResponse) => void, client?: Client): DatabaseWriteLeaseAuthority {
   let stopping = false;
   let draining = false;
   const requests = new Map<number, { canceled: boolean; leaseId?: string }>();
@@ -388,7 +393,7 @@ export function withDatabaseWrite<T>(operation: () => Promise<T>, signal?: Abort
     );
     return yield* Effect.uninterruptible(Effect.promise(() => leaseContext.run(lease, () => {
       signal?.throwIfAborted();
-      return operation();
+      return operation().then();
     })));
   }));
   return writeRuntime.runPromise(leaseEffect);

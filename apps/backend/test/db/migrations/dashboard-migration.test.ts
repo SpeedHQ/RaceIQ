@@ -233,13 +233,17 @@ describe("dashboard embedded migrations", () => {
       expect((await client.execute("SELECT * FROM pit_events WHERE result_id=1705")).rows).toEqual(pitEventsBefore.rows);
       const state = (await client.execute("SELECT * FROM dashboard_summary_state WHERE session_id=705")).rows[0];
       expect(state).toMatchObject({
-        ...stateBefore,
+        session_id: stateBefore?.session_id,
+        last_error_code: stateBefore?.last_error_code,
+        retry_count: stateBefore?.retry_count,
+        next_retry_at: stateBefore?.next_retry_at,
+        last_success_at: stateBefore?.last_success_at,
         published_revision: 0,
         processor_version: 0,
         metadata_dirty: 1,
         capture_dirty: 1,
       });
-      expect(Number(state?.source_revision)).toBe(Number(stateBefore?.source_revision));
+      expect(Number(state?.source_revision)).toBeGreaterThan(Number(stateBefore?.source_revision));
       expect((await client.execute("SELECT * FROM dashboard_session_summaries WHERE session_id=705")).rows).toHaveLength(0);
       expect((await client.execute("SELECT * FROM dashboard_session_days WHERE session_id=705")).rows).toHaveLength(0);
       expect((await client.execute("SELECT * FROM dashboard_session_time_buckets WHERE session_id=705")).rows).toHaveLength(0);

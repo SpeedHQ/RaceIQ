@@ -1,18 +1,20 @@
 import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
 import { resolveLapCaptureArtifact } from "../session-capture/source-loader";
 import { mergeLapProcessingMetadata, toLapMeta } from "./lap-meta";
+import { paceLapCondition } from "./lap-eligibility";
 import { eq, desc, and, or, sql, inArray } from "drizzle-orm";
-import { db, readDb } from "./index";
-import { sessions, laps, tunes, sessionCaptureSplitJobs } from "./schema";
+import { readDb } from "./index";
+import { sessions, laps, tunes, localAccountOwner, sessionCaptureSplitJobs } from "./schema";
+import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
-import type { GameId } from "@raceiq/shared/games/ids";
 import { getLiveLapCaptureSnapshot } from "./live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "../session-capture/source-loader";
 import { resolve } from "node:path";
 import { getLmuOpponentProcessing } from "../session-capture/lmu-opponent-index-runtime";
 import { readLmuOpponentRetention } from "../session-capture/lmu-companion";
 const inFlightSessionDecodes = new Map<string, Promise<void>>();
+const localOriginalOwner = sql`(${sessions.ownerUserId} IS NULL OR ${sessions.ownerUserId} = (SELECT ${localAccountOwner.onlineUserId} FROM ${localAccountOwner} WHERE ${localAccountOwner.id} = 1))`;
 
 const READY_PROCESSING: ProcessingMetadata = { state: "ready", stage: null, error: null };
 
@@ -60,7 +62,7 @@ interface LapStats {
 
 
 export async function getLapStats(gameId?: GameId): Promise<LapStats> {
-  const owned = sql`COALESCE(sessions.ownership, 'mine') != 'others'`;
+  const owned = sql`${sessions.ownership} = 'mine' AND ${localOriginalOwner} AND ${laps.driverAttribution} = 'Self'`;
   const whereClause = gameId ? sql`WHERE sessions.game_id = ${gameId} AND ${owned}` : sql`WHERE ${owned}`;
   const carIdentity = sql`sessions.car_id`;
   const trackIdentity = sql`sessions.track_id`;
@@ -68,7 +70,7 @@ export async function getLapStats(gameId?: GameId): Promise<LapStats> {
     ? sql`WHERE sessions.game_id = ${gameId} AND ${owned} AND laps.lap_time > 0 AND ${trackIdentity} != ''`
     : sql`WHERE ${owned} AND laps.lap_time > 0 AND ${trackIdentity} != ''`;
 
-  const totals = await db.all<{
+  const totals = await readDb.all<{
     totalLaps: number;
     validLaps: number;
     totalTimeSec: number;
@@ -86,7 +88,7 @@ export async function getLapStats(gameId?: GameId): Promise<LapStats> {
     ${whereClause}
   `);
 
-  const byTrack = await db.all<{ gameId: GameId; trackId: string; count: number }>(sql`
+  const byTrack = await readDb.all<{ gameId: GameId; trackId: string; count: number }>(sql`
     SELECT sessions.game_id as gameId, ${trackIdentity} as trackId, COUNT(*) as count
     FROM laps
     INNER JOIN sessions ON laps.session_id = sessions.id
@@ -106,88 +108,13 @@ export async function getLapStats(gameId?: GameId): Promise<LapStats> {
 }
 
 /**
- * Get all laps with session metadata, newest first.
- * Optionally filter by profileId.
+ * Get library laps with session metadata, newest first. Local originals and
+ * borrowed imports remain viewable; personal selection uses separate filters.
  */
 
 export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: number): Promise<LapMeta[]> {
-  const query = readDb.select({
-    id: laps.id,
-    sessionId: laps.sessionId,
-    lapNumber: laps.lapNumber,
-    lapTime: laps.lapTime,
-    isValid: laps.isValid,
-    classification: laps.classification,
-    invalidReason: laps.invalidReason,
-    notes: laps.notes,
-    pi: laps.pi,
-    carSetup: laps.carSetup,
-    createdAt: laps.createdAt,
-    carId: sessions.carId,
-    trackId: sessions.trackId,
-    tuneId: laps.tuneId,
-    tuneName: tunes.name,
-    gameId: sessions.gameId,
-    sectorTimes: laps.sectorTimes,
-    isFavorite: laps.isFavorite,
-    rawByteOffset: laps.rawByteOffset,
-    rawFrameCount: laps.rawFrameCount,
-    rawFile: sessions.rawFile,
-    captureManifestFile: sessions.captureManifestFile,
-    capturePhase: sessionCaptureSplitJobs.status,
-    ownership: sessions.ownership,
-    source: sessions.source,
-    experimentId: laps.experimentId,
-    experimentVersionId: laps.experimentVersionId,
-    experimentExcluded: laps.experimentExcluded,
-    experimentExcludedSource: laps.experimentExcludedSource,
-    fuelPerLap: laps.fuelPerLap,
-    tyreWear: laps.tyreWear,
-    catalogVersion: laps.catalogVersion,
-    catalogHash: laps.catalogHash,
-    catalogSchemaVersion: laps.catalogSchemaVersion,
-    parserVersion: laps.parserVersion,
-    resolverVersion: laps.resolverVersion,
-    derivationVersion: laps.derivationVersion,
-    standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
-  })
-    .from(laps)
-    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
-    .leftJoin(tunes, eq(laps.tuneId, tunes.id))
-    .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
-    .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id))
-    .limit(sessionId != null ? 1_000_000 : limit);
-
-  const rows = sessionId != null
-    ? await query.where(and(eq(sessions.gameId, gameId!), eq(laps.sessionId, sessionId))).all()
-    : gameId
-      ? await query.where(eq(sessions.gameId, gameId)).all()
-      : await query.all();
-
-  return (await withLapProcessingMetadata(rows)).map(toLapMeta);
-}
-
-export async function getSessionLaps(gameId: GameId, sessionId: number): Promise<LapMeta[]> {
-  return getLaps(gameId, 1_000_000, sessionId);
-}
-
-
-/**
- * Every lap in a driver-profile scope, newest first — deliberately unlimited.
- *
- * The car/track predicate is pushed into SQL rather than applied to a capped
- * `getLaps()` page: filtering after a LIMIT silently truncates a deep history,
- * so a "global" profile would quietly stop being global once the driver had
- * more laps than the page size. These are metadata rows only (no telemetry
- * decode), so the scan is cheap; the expensive per-lap frame decode is bounded
- * separately by MAX_PROFILE_LAPS in driver-profile-aggregate.ts.
- */
-export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string): Promise<LapMeta[]> {
-  const filters = [eq(sessions.gameId, gameId), sql`COALESCE(${sessions.ownership}, 'mine') != 'others'`];
-  if (carId != null) filters.push(eq(sessions.carId, carId));
-  if (trackId != null) filters.push(eq(sessions.trackId, trackId));
-
-  const rows = await db
+  const filters = [sql`1=1`];
+  const query = readDb
     .select({
       id: laps.id,
       sessionId: laps.sessionId,
@@ -205,7 +132,167 @@ export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, 
       tuneId: laps.tuneId,
       tuneName: tunes.name,
       gameId: sessions.gameId,
+      captureManifestFile: sessions.captureManifestFile,
+      capturePhase: sessionCaptureSplitJobs.status,
+      sourceAuthorUserId: sessions.sourceAuthorUserId,
+      sourceAuthorDisplayName: sessions.sourceAuthorDisplayName,
+      recordedAt: laps.recordedAt,
+      totalTimeMs: laps.totalTimeMs,
+      sectorTimesMs: laps.sectorTimesMs,
       sectorTimes: laps.sectorTimes,
+      isFavorite: laps.isFavorite,
+      rawByteOffset: laps.rawByteOffset,
+      rawFrameCount: laps.rawFrameCount,
+      rawFile: sessions.rawFile,
+      ownership: sessions.ownership,
+      source: sessions.source,
+      experimentId: laps.experimentId,
+      experimentVersionId: laps.experimentVersionId,
+      experimentExcluded: laps.experimentExcluded,
+      experimentExcludedSource: laps.experimentExcludedSource,
+      fuelPerLap: laps.fuelPerLap,
+      tyreWear: laps.tyreWear,
+      catalogVersion: laps.catalogVersion,
+      catalogHash: laps.catalogHash,
+      catalogSchemaVersion: laps.catalogSchemaVersion,
+      parserVersion: laps.parserVersion,
+      resolverVersion: laps.resolverVersion,
+      derivationVersion: laps.derivationVersion,
+      standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
+    })
+    .from(laps)
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+    .leftJoin(tunes, eq(laps.tuneId, tunes.id))
+    .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
+    .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id))
+    .limit(sessionId != null ? 1_000_000 : limit);
+
+  if (sessionId != null) filters.push(eq(sessions.gameId, gameId!), eq(laps.sessionId, sessionId));
+  else if (gameId) filters.push(eq(sessions.gameId, gameId));
+  const rows = await query.where(and(...filters)).all();
+
+  return (await withLapProcessingMetadata(rows)).map(toLapMeta);
+}
+
+export async function getSessionLaps(gameId: GameId, sessionId: number): Promise<LapMeta[]> {
+  return getLaps(gameId, 1_000_000, sessionId);
+}
+/**
+ * Top valid laps for Analyse session review. SQL ranks and limits before
+ * serializing rows, so the browser never receives an entire track/car history.
+ */
+export async function getReviewLaps(
+  gameId: GameId,
+  trackId: string | null,
+  carId: string | null,
+  limit = 5,
+  sessionId?: number,
+): Promise<LapMeta[]> {
+  const filters = [
+    eq(sessions.ownership, "mine"), localOriginalOwner, eq(laps.driverAttribution, "Self"),
+    eq(sessions.gameId, gameId), eq(laps.isValid, true), paceLapCondition(), sql`${laps.lapTime} > 0`, sql`${sessions.rawFile} IS NOT NULL`,
+  ];
+  if (sessionId != null) filters.push(eq(laps.sessionId, sessionId));
+  else {
+    if (trackId != null) filters.push(eq(sessions.trackId, trackId));
+    if (carId != null) filters.push(eq(sessions.carId, carId));
+  }
+  const rows = await readDb
+    .select({
+      id: laps.id,
+      sessionId: laps.sessionId,
+      lapNumber: laps.lapNumber,
+      lapTime: laps.lapTime,
+      isValid: laps.isValid,
+      classification: laps.classification,
+      invalidReason: laps.invalidReason,
+      notes: laps.notes,
+      createdAt: laps.createdAt,
+      pi: laps.pi,
+      carSetup: laps.carSetup,
+      tuneId: laps.tuneId,
+      tuneName: tunes.name,
+      carId: sessions.carId,
+      trackId: sessions.trackId,
+      gameId: sessions.gameId,
+      sourceAuthorUserId: sessions.sourceAuthorUserId,
+      sourceAuthorDisplayName: sessions.sourceAuthorDisplayName,
+      recordedAt: laps.recordedAt,
+      totalTimeMs: laps.totalTimeMs,
+      sectorTimes: laps.sectorTimes,
+      sectorTimesMs: laps.sectorTimesMs,
+      isFavorite: laps.isFavorite,
+      rawByteOffset: laps.rawByteOffset,
+      rawFrameCount: laps.rawFrameCount,
+      rawFile: sessions.rawFile,
+      ownership: sessions.ownership,
+      source: sessions.source,
+      experimentId: laps.experimentId,
+      experimentVersionId: laps.experimentVersionId,
+      experimentExcluded: laps.experimentExcluded,
+      experimentExcludedSource: laps.experimentExcludedSource,
+      fuelPerLap: laps.fuelPerLap,
+      tyreWear: laps.tyreWear,
+      catalogVersion: laps.catalogVersion,
+      catalogHash: laps.catalogHash,
+      catalogSchemaVersion: laps.catalogSchemaVersion,
+      parserVersion: laps.parserVersion,
+      resolverVersion: laps.resolverVersion,
+      derivationVersion: laps.derivationVersion,
+      standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
+    })
+    .from(laps)
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+    .leftJoin(tunes, eq(laps.tuneId, tunes.id))
+    .where(and(...filters))
+    .orderBy(laps.lapTime, desc(laps.id))
+    .limit(Math.max(1, Math.min(limit, 20)))
+    .all();
+  return (await withLapProcessingMetadata(rows)).map(toLapMeta);
+}
+
+
+/**
+ * Every lap in a driver-profile scope, newest first — deliberately unlimited.
+ *
+ * The car/track predicate is pushed into SQL rather than applied to a capped
+ * `getLaps()` page: filtering after a LIMIT silently truncates a deep history,
+ * so a "global" profile would quietly stop being global once the driver had
+ * more laps than the page size. These are metadata rows only (no telemetry
+ * decode), so the scan is cheap; the expensive per-lap frame decode is bounded
+ * separately by MAX_PROFILE_LAPS in driver-profile-aggregate.ts.
+ */
+export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string): Promise<LapMeta[]> {
+  const filters = [
+    eq(sessions.gameId, gameId), eq(sessions.ownership, "mine"), localOriginalOwner, eq(laps.driverAttribution, "Self"),
+  ];
+  if (carId != null) filters.push(eq(sessions.carId, carId));
+  if (trackId != null) filters.push(eq(sessions.trackId, trackId));
+
+  const rows = await readDb
+    .select({
+      id: laps.id,
+      sessionId: laps.sessionId,
+      lapNumber: laps.lapNumber,
+      lapTime: laps.lapTime,
+      isValid: laps.isValid,
+      classification: laps.classification,
+      invalidReason: laps.invalidReason,
+      notes: laps.notes,
+      pi: laps.pi,
+      carSetup: laps.carSetup,
+      createdAt: laps.createdAt,
+      carId: sessions.carId,
+      trackId: sessions.trackId,
+      tuneId: laps.tuneId,
+      tuneName: tunes.name,
+      gameId: sessions.gameId,
+      sourceAuthorUserId: sessions.sourceAuthorUserId,
+      sourceAuthorDisplayName: sessions.sourceAuthorDisplayName,
+      recordedAt: laps.recordedAt,
+      totalTimeMs: laps.totalTimeMs,
+      sectorTimes: laps.sectorTimes,
+      sectorTimesMs: laps.sectorTimesMs,
       isFavorite: laps.isFavorite,
       rawByteOffset: laps.rawByteOffset,
       rawFrameCount: laps.rawFrameCount,
@@ -323,7 +410,12 @@ type LapMetadataRow = {
   rawFile: string | null;
   rawByteOffset: number | null;
   rawFrameCount: number | null;
+  sourceAuthorUserId?: string | null;
   source?: string | null;
+  sourceAuthorDisplayName?: string | null;
+  recordedAt?: string | null;
+  totalTimeMs?: number | null;
+  sectorTimesMs?: number[] | null;
   captureManifestFile?: string | null;
   captureArchiveFile?: string | null;
   captureLayoutVersion?: number | null;
@@ -353,6 +445,9 @@ async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined
     isValid: laps.isValid, invalidReason: laps.invalidReason, classification: laps.classification, isFavorite: laps.isFavorite, createdAt: laps.createdAt, rawByteOffset: laps.rawByteOffset,
     rawFrameCount: laps.rawFrameCount, rawFile: sessions.rawFile, source: sessions.source,
     carId: sessions.carId, trackId: sessions.trackId,
+    sourceAuthorUserId: sessions.sourceAuthorUserId, sourceAuthorDisplayName: sessions.sourceAuthorDisplayName,
+    recordedAt: laps.recordedAt,
+    totalTimeMs: laps.totalTimeMs, sectorTimesMs: laps.sectorTimesMs,
     captureManifestFile: sessions.captureManifestFile, captureLayoutVersion: sessions.captureLayoutVersion, captureChunkId: laps.captureChunkId,
     capturePhase: sessionCaptureSplitJobs.status,
     captureFormatVersion: sessions.captureFormatVersion,
@@ -534,6 +629,11 @@ type LapResultRow = {
   rawByteOffset?: number | null;
   rawFrameCount?: number | null;
   source?: string | null;
+  sourceAuthorUserId?: string | null;
+  sourceAuthorDisplayName?: string | null;
+  recordedAt?: string | null;
+  totalTimeMs?: number | null;
+  sectorTimesMs?: number[] | null;
   captureLayoutVersion?: number | null;
   captureManifestFile?: string | null;
   captureArchiveFile?: string | null;
@@ -559,7 +659,13 @@ function buildLapResult(
     carId: row.carId,
     trackId: row.trackId,
     createdAt: row.createdAt,
+    sourceAuthorDisplayName: row.sourceAuthorDisplayName ?? null,
+    recordedAt: row.recordedAt ?? null,
+    totalTimeMs: row.totalTimeMs ?? null,
+    sectorTimesMs: row.sectorTimesMs ?? null,
+    sourceAuthorUserId: row.sourceAuthorUserId ?? null,
     ownership: row.ownership === "others" ? "others" : "mine",
+    source: (row.source as "motec" | "cloud-import" | null) ?? null,
     tuneId: row.tuneId ?? undefined,
     tuneName: row.tuneName ?? undefined,
     gameId: row.gameId as GameId,
@@ -610,6 +716,9 @@ export async function getLapsByIds(
       rawByteOffset: laps.rawByteOffset,
       rawFrameCount: laps.rawFrameCount,
       source: sessions.source,
+      sourceAuthorDisplayName: sessions.sourceAuthorDisplayName,
+      sourceAuthorUserId: sessions.sourceAuthorUserId,
+      recordedAt: laps.recordedAt,
       captureManifestFile: sessions.captureManifestFile,
       capturePhase: sessionCaptureSplitJobs.status,
       captureArchiveFile: sessions.captureArchiveFile,
@@ -621,7 +730,9 @@ export async function getLapsByIds(
       gameId: sessions.gameId,
       ownership: sessions.ownership,
       carSetup: laps.carSetup,
+      totalTimeMs: laps.totalTimeMs,
       sectorTimes: laps.sectorTimes,
+      sectorTimesMs: laps.sectorTimesMs,
       catalogVersion: laps.catalogVersion,
       catalogHash: laps.catalogHash,
       catalogSchemaVersion: laps.catalogSchemaVersion,
@@ -795,6 +906,16 @@ export async function getLapsRaw(ids?: number[]) {
   return await base.all();
 }
 
+
+export async function getLapCountsByTrack(gameId: GameId): Promise<Map<string, number>> {
+  const rows = await readDb.select({ trackId: sessions.trackId, count: sql<number>`count(*)` })
+    .from(laps)
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
+    .where(and(eq(sessions.gameId, gameId), sql`COALESCE(${sessions.ownership}, 'mine') != 'others'`, sql`${sessions.trackId} != ''`))
+    .groupBy(sessions.trackId)
+    .all();
+  return new Map(rows.map((r) => [r.trackId, Number(r.count)]));
+}
 
 // ---------------------------------------------------------------------------
 // Driver profiles (cached summary snapshots)

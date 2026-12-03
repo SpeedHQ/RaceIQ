@@ -8,10 +8,14 @@ import {
 	unique,
 	uniqueIndex,
 	primaryKey,
+	check,
+	foreignKey,
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
+import type { DashboardDurationAttribution } from "../driver-summary/dashboard-input";
 import type { RaceResultEvidence, RaceResultOutcomeStatus, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 
 export const profiles = sqliteTable("profiles", {
@@ -19,6 +23,108 @@ export const profiles = sqliteTable("profiles", {
 	name: text("name").notNull(),
 	createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 });
+/** Singleton installation owner and global native-binding revision. */
+export const localAccountOwner = sqliteTable("local_account_owner", {
+	id: integer("id").primaryKey(),
+	onlineUserId: text("online_user_id"),
+	bindingRevision: integer("binding_revision").notNull().default(0),
+	createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+}, (table) => [
+	check("local_account_owner_singleton_check", sql`${table.id} = 1`),
+	check("local_account_owner_binding_revision_check", sql`${table.bindingRevision} >= 0`),
+]);
+
+/** Explicit native-game identities bound to this installation's local user. */
+export const localGameBindings = sqliteTable("local_game_bindings", {
+	id: text("id").primaryKey(),
+	gameId: text("game_id").notNull().unique(),
+	sourceKind: text("source_kind").notNull(),
+	nativeIdentity: text("native_identity").notNull(),
+	confirmation: text("confirmation", { enum: ["native_verified", "user_confirmed"] }).notNull(),
+	revision: integer("revision").notNull(),
+	updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
+}, (table) => [check("local_game_bindings_revision_check", sql`${table.revision} > 0`)]);
+
+
+/** Original source footprint survives local session and recording deletion. */
+export const originalActivitySources = sqliteTable("original_activity_sources", {
+	originalActivityId: text("original_activity_id").primaryKey(),
+	sourceRevision: text("source_revision").notNull(),
+	originalLapGuidsJson: text("original_lap_guids_json").notNull(),
+	nativeSourceHash: text("native_source_hash"),
+	ownerUserId: text("owner_user_id"),
+	origin: text("origin", { enum: ["native_capture", "verified_portable"] }).notNull(),
+	claimable: integer("claimable", { mode: "boolean" }).notNull().default(false),
+});
+
+export const originalActivitySourceLaps = sqliteTable("original_activity_source_laps", {
+	lapGuid: text("lap_guid").primaryKey(),
+	originalActivityId: text("original_activity_id"),
+	ownerUserId: text("owner_user_id"),
+	sourceRevision: text("source_revision"),
+}, (table) => [index("original_activity_source_laps_activity_idx").on(table.originalActivityId)]);
+
+export const originalActivityRepresentations = sqliteTable("original_activity_representations", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	originalActivityId: text("original_activity_id").notNull(),
+	sourceRevision: text("source_revision").notNull(),
+	origin: text("origin", { enum: ["native_capture", "verified_portable"] }).notNull(),
+});
+
+/** Only the live pipeline may attest closure, after draining every lap write. */
+export const nativeOriginalSourceClosures = sqliteTable("native_original_source_closures", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	originalActivityId: text("original_activity_id").notNull(),
+	sourceRevision: text("source_revision").notNull(),
+	lapCount: integer("lap_count").notNull(),
+	gapCount: integer("gap_count").notNull(),
+});
+
+export const nativeGameIdentities = sqliteTable("native_game_identities", {
+	gameId: text("game_id").primaryKey(),
+});
+export const nativeTrackIdentities = sqliteTable("native_track_identities", {
+	gameId: text("game_id").notNull().references(() => nativeGameIdentities.gameId, { onDelete: "cascade" }),
+	trackId: text("track_id").notNull(),
+}, (table) => [primaryKey({ columns: [table.gameId, table.trackId] })]);
+export const nativeCarIdentities = sqliteTable("native_car_identities", {
+	gameId: text("game_id").notNull().references(() => nativeGameIdentities.gameId, { onDelete: "cascade" }),
+	carId: text("car_id").notNull(),
+}, (table) => [primaryKey({ columns: [table.gameId, table.carId] })]);
+export const onlineFastestComboLaps = sqliteTable("online_fastest_combo_laps", {
+	gameId: text("game_id").notNull().references(() => nativeGameIdentities.gameId),
+	trackId: text("track_id").notNull(),
+	carId: text("car_id").notNull(),
+	lapId: integer("lap_id").references(() => laps.id, { onDelete: "set null" }),
+	lapTimeMs: integer("lap_time_ms"),
+}, (table) => [
+	primaryKey({ columns: [table.gameId, table.trackId, table.carId] }),
+	unique("online_fastest_combo_selected_lap_unique").on(table.lapId),
+	index("online_fastest_combo_lap_idx").on(table.lapId),
+	foreignKey({ columns: [table.gameId, table.trackId], foreignColumns: [nativeTrackIdentities.gameId, nativeTrackIdentities.trackId] }),
+	foreignKey({ columns: [table.gameId, table.carId], foreignColumns: [nativeCarIdentities.gameId, nativeCarIdentities.carId] }),
+]);
+export const onlineFastestLapInitialization = sqliteTable("online_fastest_lap_initialization", {
+	id: integer("id").primaryKey(),
+	lastCheckedLapId: integer("last_checked_lap_id").notNull().default(0),
+	complete: integer("complete", { mode: "boolean" }).notNull().default(false),
+});
+export const onlineLegacyUploadConversionState = sqliteTable("online_legacy_upload_conversion_state", {
+	id: integer("id").primaryKey(),
+	complete: integer("complete", { mode: "boolean" }).notNull().default(false),
+});
+export const onlineRecordingSources = sqliteTable("online_recording_sources", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	generation: integer("generation").notNull().default(1),
+	reprocessPending: integer("reprocess_pending", { mode: "boolean" }).notNull().default(false),
+	reprocessToken: text("reprocess_token"),
+}, (table) => [
+	check("online_recording_sources_generation_check", sql`${table.generation} > 0`),
+	check("online_recording_sources_reprocess_pending_check", sql`${table.reprocessPending} IN (0,1)`),
+]);
+
+
+
 
 // Server-only credentials. Never include these tables in dashboard exports.
 export const dashboardAccess = sqliteTable("dashboard_access", {
@@ -36,6 +142,10 @@ export const dashboardSessions = sqliteTable("dashboard_sessions", {
   generation: text("generation").notNull(),
   expiresAt: integer("expires_at").notNull(),
 });
+export const dashboardAuthMethod = sqliteTable("dashboard_auth_method", {
+	id: integer("id").primaryKey(),
+	method: text("method", { enum: ["discord", "password", "none"] }).notNull(),
+}, (table) => [check("dashboard_auth_method_singleton_check", sql`${table.id} = 1`)]);
 
 export const tunes = sqliteTable(
 	"tunes",
@@ -103,6 +213,7 @@ export const sessions = sqliteTable(
 		trackId: text("track_id").notNull(),
 		gameId: text("game_id").notNull(),
 		sessionType: text("session_type"),
+		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 		notes: text("notes"),
 		rawFile: text("raw_file"),
 		downsampledFrequencyHz: integer("downsampled_frequency_hz"),
@@ -117,6 +228,23 @@ export const sessions = sqliteTable(
 		resolverVersion: text("resolver_version"),
 		derivationVersion: text("derivation_version"),
 		captureFormatVersion: integer("capture_format_version"),
+		captureFrameClock: text("capture_frame_clock", { enum: ["capture_utc", "unknown"] }),
+		captureClockAnchorJson: text("capture_clock_anchor_json"),
+		/** Restored only from a full portable source whose native digest and GUID membership were verified. */
+		verifiedOriginalDurationJson: text("verified_original_duration_json"),
+		// Cloud lap imports retain archive attribution independently of local account.
+		sourceAuthorUserId: text("source_author_user_id"),
+		sourceAuthorDisplayName: text("source_author_display_name"),
+		cloudImportOrigin: text("cloud_import_origin"),
+		cloudImportLapId: text("cloud_import_lap_id"),
+		cloudImportSessionKey: integer("cloud_import_session_key"),
+		cloudImportSessionUid: text("cloud_import_session_uid"),
+		cloudImportSourceLapIndex: integer("cloud_import_source_lap_index"),
+		cloudImportSourceSessionKey: integer("cloud_import_source_session_key"),
+		sourceFrameFormat: text("source_frame_format"),
+		sourceFrameVersion: text("source_frame_version"),
+		cloudImportSetupPath: text("cloud_import_setup_path"),
+		cloudImportSetupFileName: text("cloud_import_setup_file_name"),
 		// Container layout is independent of sparse codec eligibility/version.
 		captureLayoutVersion: integer("capture_layout_version"),
 		captureManifestFile: text("capture_manifest_file"),
@@ -124,14 +252,23 @@ export const sessions = sqliteTable(
 		captureArchiveFile: text("capture_archive_file"),
 		// How this session's telemetry was obtained (migration v43). NULL = recorded
 		// live from the game. 'motec' = transcoded from a MoTeC .ld export, where the
-		// racing line is dead-reckoned rather than logged — see server/motec/.
+		// racing line is dead-reckoned rather than logged — see MOTEC_IMPORT_LIMITATIONS.
 		source: text("source"),
 		ownership: text("ownership").$type<SessionOwnership>().notNull().default("mine"),
-		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
+		ownerUserId: text("owner_user_id"),
+		originalActivityId: text("original_activity_id"),
+		recordingOrigin: text("recording_origin", { enum: ["native_capture", "imported", "unknown"] }).notNull().default("unknown"),
+		recordingInstallationId: text("recording_installation_id"),
+		originalSourceRevision: text("original_source_revision"),
+		nativeCaptureOrigin: integer("native_capture_origin", { mode: "boolean" }).notNull().default(false),
+		driverAttributionStints: text("driver_attribution_stints", { mode: "json" }).$type<DriverAttributionStint[]>(),
+		driverAttribution: text("driver_attribution", { enum: ["Self", "Other", "Mixed", "Unknown"] }),
 	},
 	(table) => [
 		index("idx_sessions_game_car_id").on(table.gameId, table.carId),
 		index("idx_sessions_game_track_id").on(table.gameId, table.trackId),
+		index("idx_sessions_original_activity").on(table.originalActivityId),
+		index("idx_sessions_online_board_backfill").on(table.ownerUserId, table.ownership, table.gameId, table.trackId, table.carId, table.id).where(sql`${table.ownerUserId} IS NOT NULL`),
 	],
 );
 export const sessionResults = sqliteTable(
@@ -217,6 +354,10 @@ export const laps = sqliteTable(
 		// Ordered, source-defined sector times. Sector count is session/layout
 		// data and is deliberately not constrained to three (GitHub #134).
 		sectorTimes: text("sector_times", { mode: "json" }).$type<number[]>(),
+		totalTimeMs: integer("total_time_ms"),
+		sectorTimesMs: text("sector_times_ms", { mode: "json" }).$type<number[]>(),
+		recordedAt: text("recorded_at"),
+		sourceFinishedAt: text("source_finished_at"),
 		rawByteOffset: integer("raw_byte_offset"),
 		rawFrameCount: integer("raw_frame_count"),
 		captureChunkId: text("capture_chunk_id"),
@@ -253,13 +394,40 @@ export const laps = sqliteTable(
 		// (lazily filled on first read) or no usable telemetry channel.
 		fuelPerLap: real("fuel_per_lap"),
 		tyreWear: real("tyre_wear"),
+		sourceClockDomain: text("source_clock_domain"),
+		sourceLapStartMs: real("source_lap_start_ms"),
+		sourceLapEndMs: real("source_lap_end_ms"),
+		lapGuid: text("lap_guid"),
+		driverAttributionStints: text("driver_attribution_stints", { mode: "json" }).$type<DriverAttributionStint[]>(),
+		driverAttribution: text("driver_attribution", { enum: ["Self", "Other", "Mixed", "Unknown"] }),
+		onlineEvaluatedAt: text("online_evaluated_at"),
+		onlineUploadResult: text("online_upload_result"),
+		onlineUploadedAt: text("online_uploaded_at"),
+		onlineResultAt: text("online_result_at"),
+		onlineAccountId: text("online_account_id"),
+		onlineIdempotencyKey: text("online_idempotency_key"),
+		onlineIdentityJson: text("online_identity_json"),
+		onlinePayloadFingerprint: text("online_payload_fingerprint"),
+		onlineReservationToken: text("online_reservation_token"),
+		onlineRemoteJobId: text("online_remote_job_id"),
+		onlineRetryAfter: text("online_retry_after"),
+		onlineUploadBlockedReason: text("online_upload_blocked_reason"),
 		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 	},
 	(table) => ({
 		sessionIdx: index("idx_laps_session").on(table.sessionId),
 		experimentIdx: index("idx_laps_experiment").on(table.experimentId),
+		guidIdx: index("idx_laps_guid").on(table.lapGuid),
+		canonicalGuidIdx: index("idx_laps_guid_canonical").on(sql`lower(${table.lapGuid})`),
 	}),
 );
+/** Durable reconciliation records distinguish resolved originals from held imports. */
+export const lapGuidReconciliation = sqliteTable("lap_guid_reconciliation", {
+	lapId: integer("lap_id").primaryKey().references(() => laps.id, { onDelete: "cascade" }),
+	lapGuid: text("lap_guid"),
+	sourceGuid: text("source_guid"),
+	status: text("status", { enum: ["resolved", "held_ambiguous"] }).notNull(),
+}, (table) => [index("idx_lap_guid_reconciliation_canonical").on(sql`lower(${table.lapGuid})`)]);
 export const sessionCaptureSplitJobs = sqliteTable("session_capture_split_jobs", {
 	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
 	jobId: text("job_id").notNull().unique(),
@@ -764,6 +932,7 @@ export const dashboardSessionSummaries = sqliteTable("dashboard_session_summarie
 	distanceMeters: real("distance_meters"),
 	trackLengthMeters: real("track_length_meters"),
 	elapsedSeconds: real("elapsed_seconds"),
+	durationAttribution: text("duration_attribution_json", { mode: "json" }).$type<DashboardDurationAttribution>(),
 	durationStatus: text("duration_status").notNull().default("pending"),
 	podiumStatus: text("podium_status").notNull().default("unavailable"),
 	sectorLayoutKey: text("sector_layout_key"),

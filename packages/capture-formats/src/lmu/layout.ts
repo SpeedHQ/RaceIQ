@@ -179,7 +179,7 @@ export const LMU_SCORING_VEHICLE = {
   pitStopCount: 192,
   penaltyCount: 194,
   isPlayer: 196,
-  control: 197,
+  control: 197, // signed byte: -1=nobody, 0=local player, 1=local AI, 2=remote, 3=replay
   inPits: 198,
   place: 199,
   vehicleClass: 200,

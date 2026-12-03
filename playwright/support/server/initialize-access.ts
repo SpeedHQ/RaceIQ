@@ -7,7 +7,9 @@ await initDb();
 try {
   const auth = await DashboardAuth.create(client, DB_PATH);
   await auth.initialize(false);
-  if (process.env.PW_ACCESS_MODE === "disabled") await auth.setup(null, true);
+  if (process.env.PW_ACCESS_MODE === "disabled" && await auth.isPending()) {
+    await auth.setup(null, true);
+  }
 } finally {
   client.close();
 }

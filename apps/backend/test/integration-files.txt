@@ -225,3 +225,14 @@ apps/backend/test/session-capture/f1-rewind-live.test.ts
 apps/backend/test/session-capture/direct-recording-ingress.test.ts
 apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
+apps/backend/test/db/seed-dashboard.test.ts
+apps/backend/test/session-capture/process-cache.test.ts
+apps/backend/test/session-capture/portable-finish-roundtrip.test.ts
+apps/backend/test/session-capture/cloud-lap-import.test.ts
+apps/backend/test/telemetry/native-attribution-pipeline.test.ts
+apps/backend/test/session-capture/dashboard-observation.test.ts
+apps/backend/test/session-capture/driver-duration-ledger.test.ts
+apps/backend/test/routes/online-test-platform.test.ts
+apps/backend/test/session-capture/online-recording-codec.test.ts
+apps/backend/test/session-capture/online-recording-lmu-native.test.ts
+apps/backend/test/session-capture/online-recording-producer.test.ts

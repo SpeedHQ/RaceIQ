@@ -6,7 +6,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { applyLocale } from "@/lib/locale";
 import { m } from "@/paraglide/messages";
-
+import { OnlineSection } from "@raceiq/online/ui"
 export function GeneralSection() {
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
@@ -60,6 +60,9 @@ export function GeneralSection() {
           />
         </div>
         {!desktopOwned && <p className="text-app-text-muted text-xs mt-1">{m.settings_launch_on_login_desc()}</p>}
+      </div>
+      <div className="mt-8 border-t border-app-border pt-6">
+        <OnlineSection />
       </div>
     </section>
   );

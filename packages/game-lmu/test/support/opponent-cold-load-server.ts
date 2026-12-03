@@ -872,7 +872,7 @@ async function runColdLoadChild(): Promise<void> {
       const url = new URL(request.url);
       if (url.pathname === "/ws") {
         httpAccessModule.beginRequestAuthorization(request);
-        const denied = await httpAccessModule.httpAccess.authorize(request);
+        const denied = await httpAccessModule.getHttpAccess().authorize(request);
         if (denied) return denied;
         const data = { createdAt: Date.now(), devTelemetrySubscribed: false } as WSData;
         if (server.upgrade(request, { data })) return undefined as unknown as Response;

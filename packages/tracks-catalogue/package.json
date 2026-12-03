@@ -24,6 +24,7 @@
     "zod": "^4.6.7",
     "@raceiq/shared": "workspace:*",
     "@raceiq/assistant": "workspace:*",
+    "@raceiq/online": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",

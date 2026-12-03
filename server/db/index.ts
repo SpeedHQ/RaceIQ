@@ -1,13 +1,14 @@
 import { createClient as createSqliteClient, type Client } from "@libsql/client/sqlite3";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "./schema";
-import { migrations } from "./migrations";
-import { pendingMigrations } from "./migration-plan";
+import { migrations, migrationHistoryRelocations } from "./migrations";
+import { pendingMigrations, relocateMigrationHistory } from "./migration-plan";
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { resolveDataDir } from "../runtime/config/data-dir";
 import { assertDashboardDatabasePresent } from "../runtime/config/dashboard-access-state";
+import { backfillLapGuids } from "./lap-guid";
 import { createDatabaseWorkerClient, installDatabaseWriteAuthority, withDatabaseWrite } from "./write-coordination";
 
 // Always resolve the data dir, even when the DB itself lives in memory: the
@@ -127,39 +128,7 @@ await client.execute(`
 async function runMigrations() {
   // Earlier feature builds used IDs now owned by main. Relocate only known
   // named entries, preserving timestamps and the schema changes already applied.
-  const recordingHistory = [
-    { name: "persist archival recording frequency caps", oldVersions: [76, 77], version: 81 },
-    { name: "reconcile all AC Evo recordings to discover Tourist layouts", oldVersions: [76], version: 78 },
-  ];
-  const tx = await client.transaction("write");
-  try {
-    for (const migration of recordingHistory) {
-      const oldVersions = migration.oldVersions.join(",");
-      const previous = await tx.execute({
-        sql: `SELECT version FROM schema_migrations WHERE version IN (${oldVersions}) AND name = ?`,
-        args: [migration.name],
-      });
-      if (!previous.rows.length) continue;
-      const existing = await tx.execute({ sql: "SELECT name FROM schema_migrations WHERE version = ?", args: [migration.version] });
-      if (existing.rows.length && existing.rows[0]!.name !== migration.name) {
-        throw new Error("Recording frequency migration conflicts with the recorded database history");
-      }
-      await tx.execute({
-        sql: `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
-          SELECT ?, name, applied_at FROM schema_migrations
-          WHERE version IN (${oldVersions}) AND name = ? ORDER BY version DESC LIMIT 1`,
-        args: [migration.version, migration.name],
-      });
-      await tx.execute({
-        sql: `DELETE FROM schema_migrations WHERE version IN (${oldVersions}) AND name = ?`,
-        args: [migration.name],
-      });
-    }
-    await tx.commit();
-  } catch (error) {
-    await tx.rollback();
-    throw error;
-  }
+  await relocateMigrationHistory(client, migrationHistoryRelocations);
   // Unreleased feature builds used IDs now owned by main. Move only their
   // named ledger entries; preserve their tables, credentials, and sessions.
   const legacy = await client.execute(`SELECT version, name FROM schema_migrations
@@ -234,6 +203,11 @@ async function runMigrations() {
 }
 
 await runMigrations();
+// Main-owner startup releases interrupted manual reprocess locks; retry remains explicit.
+if (isMainThread) {
+  await withDatabaseWrite(() => client.execute("UPDATE online_recording_sources SET reprocess_pending=0, reprocess_token=NULL WHERE reprocess_pending=1"), undefined, "online-recording-source-startup-release");
+}
+await backfillLapGuids(client);
 
 // Seed default profile if none exist
 const profileCount = await client.execute("SELECT COUNT(*) as c FROM profiles");
@@ -262,4 +236,27 @@ if (orphanCleared > 0) {
 }
   });
   return initPromise;
+}
+
+let workerConnectionInitPromise: Promise<void> | null = null;
+
+/**
+ * Configure an additional worker-owned SQLite connection after the app's main
+ * thread has completed initDb(). This never runs migrations, backfills, or seeds.
+ */
+export function initDbWorkerConnection(): Promise<void> {
+  if (!workerConnectionInitPromise) workerConnectionInitPromise = withDatabaseWrite(async () => {
+    await client.execute("PRAGMA foreign_keys = ON");
+    await client.execute("PRAGMA busy_timeout = 5000");
+    if (readClient !== client) {
+      await readClient.execute("PRAGMA foreign_keys = ON");
+      await readClient.execute("PRAGMA query_only = ON");
+    }
+    const latest = Math.max(...migrations.map((migration) => migration.version));
+    const result = await client.execute("SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations");
+    if (Number(result.rows[0]?.version ?? 0) < latest) {
+      throw new Error("Main process must initialize and migrate the application database before worker queries");
+    }
+  });
+  return workerConnectionInitPromise;
 }

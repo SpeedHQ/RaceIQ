@@ -64,6 +64,7 @@
     "@raceiq/lap-replay": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
+    "@raceiq/online": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/capture-splitting": "workspace:*",

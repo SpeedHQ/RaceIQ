@@ -1,9 +1,10 @@
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router";
+import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
 import { Settings } from "@/components/settings/Settings";
@@ -26,7 +27,10 @@ import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
 import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "../stores/game";
+import { RaceIqOnlineProvider, CloudLapImportActivation } from "@raceiq/online/ui";
+import { onlineUiHost } from "@/features/online-host";
 import { CarsCatalogueHostProvider } from "../features/cars-catalogue-host";
+import { NAV_ITEMS, type SectionId } from "@/components/settings/navigation";
 import { TracksCatalogueHostProvider } from "../features/tracks-catalogue-host";
 import { LapReplayHostProvider } from "../features/lap-replay-host";
 import { SessionsPageHostProvider } from "../features/sessions-page-host";
@@ -53,7 +57,6 @@ function isOverlayPath(pathname: string) {
   return pathname === "/overlay" || pathname === "/overlay/";
 }
 
-
 let _gamePrefixes: string[] | null = null;
 function getGamePrefixes() {
   if (_gamePrefixes === null) {
@@ -67,6 +70,7 @@ function useUpdateCheck() {
 }
 
 function AppShell() {
+  const shellRef = useRef<HTMLDivElement>(null);
   const [layoutMigrationPrecedence, setLayoutMigrationPrecedence] = useState(false);
   const [sparseMigrationVisible, setSparseMigrationVisible] = useState(false);
   const { displaySettings, settingsLoaded } = useSettings();
@@ -93,7 +97,7 @@ function AppShell() {
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
   const opponentRecordingError = useTelemetryStore((s) => s.opponentRecordingError);
   const onboardingOpen = useUiStore((s) => s.onboardingOpen);
-  const { openSettings, closeSettings, closeOnboarding } = uiStore.actions;
+  const { openSettings, closeSettings: closeSettingsStore, closeOnboarding } = uiStore.actions;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
   const [showUpdateModal, setShowUpdateModal] = useState(() => {
@@ -105,6 +109,38 @@ function AppShell() {
     return true;
   });
   const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("settings")) return;
+    const section = params.get("settings");
+    openSettings(section && NAV_ITEMS.some((item) => item.id === section) ? section : undefined);
+  }, [location.pathname, location.search, openSettings]);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (showSettings) url.searchParams.set("settings", settingsSection && NAV_ITEMS.some((item) => item.id === settingsSection) ? settingsSection : "general");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [showSettings, settingsSection]);
+  const closeSettings = () => {
+    closeSettingsStore();
+    const url = new URL(window.location.href);
+    url.searchParams.delete("settings");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  };
+  const setSettingsSection = (section: SectionId) => {
+    uiStore.actions.openSettings(section);
+    const url = new URL(window.location.href);
+    url.searchParams.set("settings", section);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  };
+  useEffect(() => {
+    if (!onboardingOpen) return;
+    const url = new URL("/onboarding", window.location.origin);
+    url.searchParams.set("welcome", "true");
+    url.searchParams.set("step", "welcome");
+    void navigate({ href: `${url.pathname}${url.search}` });
+    closeOnboarding();
+  }, [onboardingOpen, navigate, closeOnboarding]);
   const routeGameId = gameIdForPathname(location.pathname);
   useLayoutEffect(() => {
     if (!(routeGameId === null && usesStoreGameContext(location.pathname))) {
@@ -141,7 +177,7 @@ function AppShell() {
 
   return (
     <>
-      <div className="@container/shell flex h-screen min-h-0 bg-app-bg text-app-text">
+      <div ref={shellRef} className="@container/shell flex h-screen min-h-0 bg-app-bg text-app-text">
         <aside className="hidden h-full shrink-0 @3xl/shell:block">
           <AppSidebar
             collapsed={sidebarCollapsed}
@@ -195,22 +231,26 @@ function AppShell() {
           </div>
         )}
 
-        {showSettings && (
-          <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
-          <Button type="button" variant="app-ghost" size="content" aria-label={m.nav_dismiss_settings()} onClick={closeSettings} className="absolute inset-0 bg-app-bg/60" />
-            <div className="relative h-full w-full overflow-hidden bg-app-bg @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
-              <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
-                <h1 className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</h1>
-                <Button type="button" aria-label={m.nav_close_settings()} onClick={closeSettings} className="text-app-heading leading-none text-app-text-muted hover:text-app-text">
-                  &times;
-                </Button>
+        <DialogPrimitive.Root open={showSettings} onOpenChange={(open) => { if (!open) closeSettings(); }}>
+          <DialogPrimitive.Portal container={shellRef.current ?? undefined}>
+            {showSettings && (
+              <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
+              <DialogPrimitive.Backdrop className="absolute inset-0 bg-app-bg/60" />
+              <DialogPrimitive.Popup aria-modal="true" className="relative h-full w-full overflow-hidden bg-app-bg outline-none @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
+                <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
+                  <DialogPrimitive.Title className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</DialogPrimitive.Title>
+                  <DialogPrimitive.Close render={<Button type="button" aria-label={m.nav_close_settings()} className="text-app-heading leading-none text-app-text-muted hover:text-app-text" />}>
+                    &times;
+                  </DialogPrimitive.Close>
+                </div>
+                <div className="h-[calc(100%-3rem)]">
+                  <Settings initialSection={NAV_ITEMS.find((item) => item.id === settingsSection)?.id} onSectionChange={setSettingsSection} onClose={closeSettings} />
+                </div>
+              </DialogPrimitive.Popup>
               </div>
-              <div className="h-[calc(100%-3rem)]">
-                <Settings initialSection={settingsSection as "games" | "ai" | "updates" | "about" | undefined} onClose={closeSettings} />
-              </div>
-            </div>
-          </div>
-        )}
+            )}
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
 
         {(showUpdateModal || updateProgress) && <UpdateModal version={updateState?.latest ?? updateAvailable ?? "?"} currentVersion={updateState?.current ?? "?"} newReleases={updateState?.newReleases ?? []} fullReleaseNotes={updateState?.fullReleaseNotes ?? null} currentReleaseNotes={updateState?.currentReleaseNotes ?? null} currentReleaseDate={updateState?.currentReleaseDate ?? null} updatesDisabled={updateState?.updatesDisabled ?? true} externalUpdateUrl={updateState?.externalUpdateUrl} onClose={() => setShowUpdateModal(false)} />}
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
@@ -255,6 +295,7 @@ function RootLayout() {
   }, [router]);
   return (
     <QueryClientProvider client={queryClient}>
+      <RaceIqOnlineProvider host={onlineUiHost}>
       <GameRouteProvider value={gameId}>
         <TracksCatalogueHostProvider>
           <CarsCatalogueHostProvider>
@@ -262,6 +303,7 @@ function RootLayout() {
             <SessionsPageHostProvider>
             <SessionAnalyseHostProvider>
             {auth.authenticated && <DashboardConnection />}
+            {auth.authenticated && auth.onboardingComplete && !isOverlayPath(location.pathname) && <CloudLapImportActivation />}
             {isOverlayPath(location.pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
             </SessionAnalyseHostProvider>
             </SessionsPageHostProvider>
@@ -269,6 +311,7 @@ function RootLayout() {
           </CarsCatalogueHostProvider>
         </TracksCatalogueHostProvider>
       </GameRouteProvider>
+      </RaceIqOnlineProvider>
     </QueryClientProvider>
   );
 }
@@ -276,15 +319,16 @@ function RootLayout() {
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const auth = await loadDashboardAuth();
-    if (auth.pending && location.pathname !== "/onboarding") {
-      throw redirect({ to: "/onboarding", search: { redirect: location.href, welcome: undefined } });
+    if (auth.pending && location.pathname !== "/onboarding" &&
+      !(location.pathname === "/login" && new URLSearchParams(location.searchStr).get("discord") === "complete")) {
+      throw redirect({ to: "/onboarding", search: { redirect: location.href, welcome: undefined, step: undefined } });
     }
     if (!auth.pending && !auth.authenticated && location.pathname !== "/login") {
-      throw redirect({ to: "/login", search: { redirect: location.href } });
+      throw redirect({ to: "/login", search: { redirect: location.href, discord: undefined } });
     }
     if (auth.authenticated && location.pathname !== "/login" && location.pathname !== "/onboarding" &&
       (!auth.onboardingComplete || new URLSearchParams(location.searchStr).has("welcome"))) {
-      throw redirect({ to: "/onboarding", search: { redirect: location.href, welcome: true } });
+      throw redirect({ to: "/onboarding", search: { redirect: location.href, welcome: true, step: undefined } });
     }
     return { auth };
   },

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import type { DashboardAuth } from "./dashboard-auth";
+import type { DashboardAuth, DashboardNetwork } from "./dashboard-auth";
 
 type RequestListener = Pick<Bun.Server<unknown>, "port" | "requestIP">;
 const requestListeners = new WeakMap<Request, RequestListener | null>();
@@ -65,8 +65,12 @@ export function endRequestAuthorization(request: Request): void {
   sharedAuthorizationCache.delete(request);
 }
 
-export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth) {
+export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth): Promise<HttpAccess> {
   const network = auth ? await auth.getNetwork() : undefined;
+  return createHttpAccessPolicy(env, auth, network);
+}
+
+function createHttpAccessPolicy(env: NodeJS.ProcessEnv, auth?: DashboardAuth, network?: DashboardNetwork): HttpAccess {
   // Preserve Bun's existing all-interface listener for upgrades, including Docker.
   const hosts = env.SERVER_HOST ? [env.SERVER_HOST] : [...(network?.hosts ?? ["0.0.0.0"])];
   // The native URL uses IPv4 explicitly. Resolve localhost to IPv4 in desktop
@@ -168,13 +172,19 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     if (host && host.toLowerCase() !== url.host.toLowerCase()) {
       return new Response("Forbidden", { status: 403 });
     }
-    if (auth && origins.size > 0 && ![...origins].some((value) => new URL(value).host === url.host) && !(development && localHost(url.hostname)) && !(env.RACEIQ_DESKTOP === "1" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname))) return new Response("Forbidden", { status: 403 });
+    const discordAuthCallback = request.method === "GET" && url.pathname === "/api/auth/discord/callback";
+    const onlineAuthCallback = discordAuthCallback || (request.method === "GET" && url.protocol === "http:"
+      && url.hostname === "127.0.0.1" && url.port === String(port)
+      && host === `127.0.0.1:${port}` && !url.username && !url.password
+      && url.pathname === "/api/online/auth/callback");
+    if (!onlineAuthCallback && auth && origins.size > 0 && ![...origins].some((value) => new URL(value).host === url.host) && !(development && localHost(url.hostname)) && !(env.RACEIQ_DESKTOP === "1" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname))) return new Response("Forbidden", { status: 403 });
     const origin = request.headers.get("origin");
     if (origin !== null && !allowsOrigin(origin, request)) return new Response("Forbidden", { status: 403 });
     if (!origin && request.headers.get("sec-fetch-site") === "cross-site") {
       const navigation = request.method === "GET" && request.headers.get("sec-fetch-mode") === "navigate" && !/^\/(?:api|studio-api|ws)(?:\/|$)/.test(url.pathname);
-      if (!navigation) return new Response("Forbidden", { status: 403 });
+      if (!navigation && !onlineAuthCallback) return new Response("Forbidden", { status: 403 });
     }
+    if (onlineAuthCallback) return;
     // Browser preflight carries no credentials. Only trusted origins get past
     // the checks above; the subsequent actual request still needs authentication.
     if (origin && request.method === "OPTIONS" && request.headers.has("access-control-request-method")) {
@@ -192,7 +202,7 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
       });
     }
     if (auth) {
-      const bootstrap = ["/api/auth/status", "/api/auth/setup", "/api/auth/login"].includes(url.pathname);
+      const bootstrap = ["/api/auth/status", "/api/auth/setup", "/api/auth/login", "/api/auth/discord/start", "/api/auth/discord/finish", "/api/auth/discord/cancel"].includes(url.pathname);
       // The public bundle contains only the login/setup shell. All application
       // data, Studio, and telemetry stay behind the gate below.
       const shell = !/^\/(?:api|studio-api|ws)(?:\/|$)/.test(url.pathname) && ["GET", "HEAD"].includes(request.method);
@@ -233,7 +243,10 @@ export interface HttpAccess {
   allowsOrigin(origin: string, request: Request): boolean;
   usesSessions: boolean;
 }
-export let httpAccess: HttpAccess = await createHttpAccess();
+let httpAccess: HttpAccess | undefined;
+export function getHttpAccess(): HttpAccess {
+  return httpAccess ??= createHttpAccessPolicy(process.env);
+}
 export async function configureHttpAccess(auth: DashboardAuth, port = Number(process.env.SERVER_PORT) || 3117) {
   httpAccess = await createHttpAccess({ ...process.env, SERVER_PORT: String(port) }, auth);
 }

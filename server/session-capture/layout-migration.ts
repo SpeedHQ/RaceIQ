@@ -14,6 +14,8 @@ import { getAllGames } from "@raceiq/shared/games/registry";
 import { withSessionCaptureMaintenanceLock } from "./cleanup";
 import { getRecordingDirectoryMoveStatus, preflightRecordingDirectoryMove, recoverRecordingDirectoryMove, relocateRecordingDirectoryUnderReservation } from "./relocate-recordings";
 import { reserveRecordingStorageOperationWhenIdle } from "./storage-activity";
+import { beginSessionSourceMutation, SessionSourceMutationActiveError } from "./source-mutation-activity";
+import { readOnlineRecordingSource, tryBeginOnlineRecordingSourceMutation } from "../db/online-recording-source-queries";
 import { isSessionActive } from "./session-activity";
 
 import { clearSessionCaptureCache } from "./source-loader";
@@ -331,7 +333,14 @@ export async function startLayoutMigration(directory?: string): Promise<void> {
     admitted = true;
     for (const entry of journal.entries) {
       if (entry.cutover) continue;
+      const releases: Array<() => void> = [];
+      const sessionIds = [...new Set(entry.references.map((reference) => reference.sessionId))];
       try {
+        for (const sessionId of sessionIds) releases.push(beginSessionSourceMutation(sessionId));
+        for (const sessionId of sessionIds) {
+          if (await tryBeginOnlineRecordingSourceMutation(sessionId)) continue;
+          if (await readOnlineRecordingSource(sessionId)) throw new SessionSourceMutationActiveError(sessionId);
+        }
         const sourceStat = await lstat(entry.source).catch(() => null);
         if (sourceStat && (!sourceStat.isFile() || sourceStat.isSymbolicLink())) throw new Error("Unsafe legacy source");
         const sourceExists = Boolean(sourceStat);
@@ -375,6 +384,7 @@ export async function startLayoutMigration(directory?: string): Promise<void> {
         progress.migrated++;
         await rmdir(dirname(entry.source)).catch(() => undefined);
       } catch (error) { progress.failed++; progress.error = error instanceof Error ? error.message : "Layout migration failed"; }
+      finally { for (const release of releases.reverse()) release(); }
       progress.done++;
       journal.progress = { ...progress };
       await saveJournal(journal);

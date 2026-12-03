@@ -21,6 +21,7 @@ graph LR
 - `shared/` holds neutral telemetry types, game identities, adapter contracts, and mutable registries, with no concrete metadata dependency.
 - `server/` (`@raceiq/backend-core`) owns neutral telemetry pipelines, authoritative session computation, persistence, and shared runtime services.
 - `packages/capture-formats/` owns persisted capture layouts and codecs without live-reader dependencies.
+- `packages/online/` (`@raceiq/online`) owns Online UI, browser-safe contracts, HTTP route factories, account/auth policy, leaderboard adapter, upload delivery, separate Online storage and feature tests. Its `ui/`, `server/` and `contracts/` entry points follow the [feature-package boundary](feature-packages.md); applications inject typed UI and platform services without reverse application dependencies.
 - Six `packages/game-<id>/` workspaces own backend adapters, parsers, native sources, recorders, and game-local replay helpers.
 - Six `packages/game-<id>-metadata/` workspaces own browser-safe adapters, static metadata, and separate Node car/track catalog leaves.
 - `packages/game-catalogs/` owns cross-game adapter registration, name/geometry composition, and assembled setup catalogs.
@@ -58,6 +59,17 @@ Each shared `GameAdapter` owns identity, route prefix, telemetry capabilities, c
 ## Persistence and API
 
 `server/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `server/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses `client/src/lib/rpc.ts` rather than untyped fetch calls.
+
+## RaceIQ Online lap imports
+
+`@raceiq/online/contracts` is the browser-safe DTO/port export. Feature UI and server implementations live in `packages/online/ui/` and `packages/online/server/`. The client host supplies shared controls, translations, navigation and typed Hono RPC; the backend host supplies shared persistence/capture services, OS keystore, callback ingress and worker lifecycle. HTTP route factories belong to the feature and remain composed into the application's inferred Hono RPC type. The dedicated worker owns the active account service and delivery coordinators; the main process holds only the typed proxy. The app reads authenticated, car-specific leaderboards using exact native catalog selectors. The existing public-sharing consent gate controls in-app leaderboard access; authenticated cloud imports use the current account's bearer token. Browser entry points do not reach server storage or Effect runtime modules.
+
+The Online feature's cloud-lap import controller owns queued activation intents and progress. Windows protocol activation and the leaderboard action share this controller through host bindings. `server/session-capture/cloud-lap-import.ts` remains the shared publication service: it bounds and streams ZIP downloads, rejects redirects, validates manifest v2 and archive/container safety, and deduplicates by configured service origin and cloud lap ID. Publication shares the capture-maintenance lock and uses a durable recovery journal; boot recovers interrupted publication before accepting imports.
+
+The authenticated service manifest is authoritative for the committed lap identity, integer-millisecond timing, validity, timestamps, and original selectors. Structural admission validates retained frame windows and decoder-context boundaries without running lap detection or deriving new timing. The current capture format has no independent processed-lap selector table; container validation does not independently certify the service's logical-lap claim. Manually supplied ZIPs do not enter this trusted path.
+
+Imported sources store author identity, service provenance, and optional opaque setup attachments with `ownership='others'`. They are excluded from own statistics and stale-capture reprocessing. The client polls global import state, resumes authentication-bound intents, and opens the exact registered replay once per activation.
+
 
 ## SQLite dashboard read model
 

@@ -258,6 +258,7 @@ const acEvoCatalogSeedSql = [
 
 
 
+
 export const migrations: { version: number; name: string; sql: string[] }[] = [
   {
     version: 1,
@@ -2205,6 +2206,414 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
        WHERE session_id IN (SELECT id FROM sessions WHERE ownership='mine')`,
     ],
   },
+  {
+    version: 83,
+    name: "retain cloud lap import attribution",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN source_author_user_id TEXT`,
+      `ALTER TABLE sessions ADD COLUMN source_author_display_name TEXT`,
+      `ALTER TABLE sessions ADD COLUMN cloud_import_origin TEXT`,
+      `ALTER TABLE sessions ADD COLUMN cloud_import_lap_id TEXT`,
+      `ALTER TABLE sessions ADD COLUMN cloud_import_session_key INTEGER`,
+      `ALTER TABLE sessions ADD COLUMN cloud_import_session_uid TEXT`,
+      `ALTER TABLE sessions ADD COLUMN cloud_import_source_lap_index INTEGER`,
+      `ALTER TABLE sessions ADD COLUMN cloud_import_source_session_key INTEGER`,
+      `ALTER TABLE sessions ADD COLUMN source_frame_format TEXT`,
+      `ALTER TABLE sessions ADD COLUMN source_frame_version TEXT`,
+      `CREATE UNIQUE INDEX idx_sessions_cloud_import ON sessions(cloud_import_origin, cloud_import_lap_id) WHERE cloud_import_origin IS NOT NULL`,
+      `ALTER TABLE laps ADD COLUMN recorded_at TEXT`,
+    ],
+  },
+  {
+    version: 84,
+    name: "preserve cloud lap millisecond values",
+    sql: [
+      `ALTER TABLE laps ADD COLUMN total_time_ms INTEGER`,
+      `ALTER TABLE laps ADD COLUMN sector_times_ms TEXT`,
+    ],
+  },
+  {
+    version: 85,
+    name: "retain cloud lap setup attachment",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN cloud_import_setup_path TEXT`,
+      `ALTER TABLE sessions ADD COLUMN cloud_import_setup_file_name TEXT`,
+    ],
+  },
+  {
+    version: 86,
+    name: "persist local driver ownership and lap GUIDs",
+    sql: [
+      `CREATE TABLE local_driver_profiles (
+        id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        online_user_id TEXT UNIQUE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`,
+      `CREATE TABLE local_driver_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        selected_driver_profile_id TEXT NOT NULL REFERENCES local_driver_profiles(id),
+        driver_generation INTEGER NOT NULL DEFAULT 0
+      )`,
+      `ALTER TABLE sessions ADD COLUMN driver_profile_id TEXT REFERENCES local_driver_profiles(id)`,
+      `ALTER TABLE laps ADD COLUMN lap_guid TEXT`,
+      `CREATE TABLE lap_guid_reconciliation (
+        lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
+        lap_guid TEXT UNIQUE,
+        source_guid TEXT,
+        status TEXT NOT NULL CHECK (status IN ('resolved','held_ambiguous'))
+      )`,
+      `INSERT INTO local_driver_profiles(id,display_name)
+        VALUES ('local-default','Driver 1')`,
+      `INSERT INTO local_driver_state(id,selected_driver_profile_id,driver_generation)
+        VALUES (1,'local-default',0)`,
+      `UPDATE sessions SET driver_profile_id='local-default'
+        WHERE ownership='mine' AND cloud_import_origin IS NULL AND cloud_import_lap_id IS NULL`,
+      `CREATE INDEX sessions_driver_profile_idx ON sessions(driver_profile_id,ownership,id)`,
+      `CREATE TRIGGER local_driver_assign_on_insert AFTER INSERT ON sessions
+        WHEN NEW.driver_profile_id IS NULL AND NEW.ownership='mine'
+          AND NEW.cloud_import_origin IS NULL AND NEW.cloud_import_lap_id IS NULL
+        BEGIN
+          UPDATE sessions SET driver_profile_id=(SELECT selected_driver_profile_id FROM local_driver_state WHERE id=1)
+          WHERE id=NEW.id;
+        END`,
+      `CREATE TRIGGER sessions_driver_profile_immutable BEFORE UPDATE OF driver_profile_id ON sessions
+        WHEN OLD.driver_profile_id IS NOT NULL AND NEW.driver_profile_id IS NOT OLD.driver_profile_id
+        BEGIN SELECT RAISE(ABORT,'session driver ownership is immutable'); END`,
+    ],
+  },
+  {
+    version: 87,
+    name: "persist native driver attribution",
+    sql: [
+      `CREATE TABLE driver_profile_game_bindings (
+        driver_profile_id TEXT NOT NULL REFERENCES local_driver_profiles(id) ON DELETE CASCADE,
+        game_id TEXT NOT NULL,
+        source_kind TEXT NOT NULL,
+        native_identity TEXT NOT NULL,
+        confirmation TEXT NOT NULL CHECK (confirmation IN ('native_verified','user_confirmed')),
+        revision INTEGER NOT NULL CHECK (revision > 0),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (driver_profile_id,game_id,source_kind,native_identity)
+      )`,
+      `ALTER TABLE sessions ADD COLUMN driver_attribution_stints TEXT`,
+      `ALTER TABLE sessions ADD COLUMN driver_attribution TEXT
+        CHECK (driver_attribution IN ('Self','Other','Mixed','Unknown') OR driver_attribution IS NULL)`,
+      `ALTER TABLE laps ADD COLUMN driver_attribution_stints TEXT`,
+      `ALTER TABLE laps ADD COLUMN driver_attribution TEXT
+        CHECK (driver_attribution IN ('Self','Other','Mixed','Unknown') OR driver_attribution IS NULL)`,
+    ],
+  },
+  {
+    version: 88,
+    name: "cut over to single-user local ownership",
+    sql: [
+      `DROP TRIGGER IF EXISTS local_driver_assign_on_insert`,
+      `DROP TRIGGER IF EXISTS sessions_driver_profile_immutable`,
+      `DROP INDEX IF EXISTS sessions_driver_profile_idx`,
+      `CREATE TABLE local_account_owner (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        online_user_id TEXT,
+        binding_revision INTEGER NOT NULL DEFAULT 0 CHECK (binding_revision >= 0),
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`,
+      `INSERT INTO local_account_owner (id, online_user_id)
+        SELECT 1, p.online_user_id
+        FROM local_driver_state d
+        JOIN local_driver_profiles p ON p.id = d.selected_driver_profile_id
+        WHERE d.id = 1`,
+      `INSERT OR IGNORE INTO local_account_owner (id) VALUES (1)`,
+      `CREATE TRIGGER local_account_owner_immutable
+        BEFORE UPDATE OF online_user_id ON local_account_owner
+        WHEN OLD.online_user_id IS NOT NULL AND NEW.online_user_id IS NOT OLD.online_user_id
+        BEGIN SELECT RAISE(ABORT,'local account owner is immutable'); END`,
+      `ALTER TABLE sessions ADD COLUMN owner_user_id TEXT`,
+      `ALTER TABLE sessions ADD COLUMN original_activity_id TEXT`,
+      `UPDATE sessions SET owner_user_id = (
+        SELECT p.online_user_id FROM local_driver_profiles p WHERE p.id = sessions.driver_profile_id
+      ) WHERE driver_profile_id IS NOT NULL`,
+      `CREATE TRIGGER sessions_owner_user_immutable
+        BEFORE UPDATE OF owner_user_id ON sessions
+        WHEN OLD.owner_user_id IS NOT NULL AND NEW.owner_user_id IS NOT OLD.owner_user_id
+        BEGIN SELECT RAISE(ABORT,'session original owner is immutable'); END`,
+      `CREATE TABLE local_game_bindings (
+        id TEXT PRIMARY KEY,
+        game_id TEXT NOT NULL UNIQUE,
+        source_kind TEXT NOT NULL,
+        native_identity TEXT NOT NULL,
+        confirmation TEXT NOT NULL CHECK (confirmation IN ('native_verified','user_confirmed')),
+        revision INTEGER NOT NULL CHECK (revision > 0),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`,
+      `INSERT INTO local_game_bindings (id, game_id, source_kind, native_identity, confirmation, revision, updated_at)
+        SELECT lower(hex(randomblob(16))), b.game_id, b.source_kind, b.native_identity, b.confirmation, b.revision, b.updated_at
+        FROM driver_profile_game_bindings b
+        JOIN local_driver_state d ON d.id = 1 AND d.selected_driver_profile_id = b.driver_profile_id
+        WHERE 1 = (SELECT COUNT(*) FROM driver_profile_game_bindings candidate
+          WHERE candidate.driver_profile_id = b.driver_profile_id AND candidate.game_id = b.game_id)`,
+      `ALTER TABLE laps ADD COLUMN source_clock_domain TEXT`,
+      `ALTER TABLE laps ADD COLUMN source_lap_start_ms INTEGER`,
+      `ALTER TABLE laps ADD COLUMN source_lap_end_ms INTEGER`,
+      `DROP TABLE driver_profile_game_bindings`,
+      `DROP TABLE local_driver_state`,
+      `DROP TABLE local_driver_profiles`,
+      `ALTER TABLE sessions DROP COLUMN driver_profile_id`,
+    ],
+  },
+  {
+    version: 89,
+    name: "mark positively identified native capture origins",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN native_capture_origin INTEGER NOT NULL DEFAULT 0 CHECK (native_capture_origin IN (0,1))`,
+      `CREATE TRIGGER sessions_original_activity_immutable
+        BEFORE UPDATE OF original_activity_id ON sessions
+        WHEN OLD.original_activity_id IS NOT NULL AND NEW.original_activity_id IS NOT OLD.original_activity_id
+        BEGIN SELECT RAISE(ABORT,'session original activity identity is immutable'); END`,
+    ],
+  },
+  {
+    version: 90,
+    name: "retain verified original source closure and membership independently of recordings",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN original_source_revision TEXT`,
+      `CREATE INDEX idx_laps_guid ON laps(lap_guid)`,
+      `CREATE INDEX idx_laps_guid_canonical ON laps(lower(lap_guid))`,
+      `CREATE INDEX idx_lap_guid_reconciliation_canonical ON lap_guid_reconciliation(lower(lap_guid))`,
+      `CREATE TRIGGER sessions_original_source_revision_immutable
+        BEFORE UPDATE OF original_source_revision ON sessions
+        WHEN OLD.original_source_revision IS NOT NULL AND NEW.original_source_revision IS NOT OLD.original_source_revision
+        BEGIN SELECT RAISE(ABORT,'original source revision is immutable'); END`,
+      `CREATE TABLE original_activity_sources (
+        original_activity_id TEXT PRIMARY KEY,
+        source_revision TEXT NOT NULL,
+        original_lap_guids_json TEXT NOT NULL,
+        native_source_hash TEXT,
+        owner_user_id TEXT,
+        origin TEXT NOT NULL CHECK(origin IN ('native_capture','verified_portable')),
+        claimable INTEGER NOT NULL DEFAULT 0 CHECK(claimable IN (0,1))
+      )`,
+      `CREATE TABLE original_activity_source_laps (
+        lap_guid TEXT PRIMARY KEY,
+        original_activity_id TEXT,
+        owner_user_id TEXT,
+        source_revision TEXT
+      )`,
+      `CREATE TRIGGER original_lap_source_revision_immutable
+        BEFORE UPDATE OF source_revision ON original_activity_source_laps
+        WHEN OLD.source_revision IS NOT NULL AND NEW.source_revision IS NOT OLD.source_revision
+        BEGIN SELECT RAISE(ABORT,'original lap source revision is immutable'); END`,
+      `CREATE INDEX original_activity_source_laps_activity_idx ON original_activity_source_laps(original_activity_id)`,
+      `INSERT INTO original_activity_source_laps(lap_guid,original_activity_id,owner_user_id)
+        SELECT l.lap_guid,s.original_activity_id,COALESCE(s.owner_user_id,s.source_author_user_id)
+        FROM laps l JOIN sessions s ON s.id=l.session_id
+        JOIN lap_guid_reconciliation r ON r.lap_id=l.id AND r.lap_guid=l.lap_guid AND r.status='resolved'
+        WHERE l.lap_guid IS NOT NULL
+          AND (s.native_capture_origin=1 OR s.cloud_import_origin IS NOT NULL OR s.original_activity_id IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM laps duplicate WHERE duplicate.lap_guid=l.lap_guid AND duplicate.id<>l.id)`,
+      `CREATE TRIGGER original_lap_owner_immutable
+        BEFORE UPDATE OF owner_user_id ON original_activity_source_laps
+        WHEN OLD.owner_user_id IS NOT NULL AND NEW.owner_user_id IS NOT OLD.owner_user_id
+        BEGIN SELECT RAISE(ABORT,'original lap owner is immutable'); END`,
+      `CREATE TRIGGER original_lap_activity_immutable
+        BEFORE UPDATE OF original_activity_id ON original_activity_source_laps
+        WHEN OLD.original_activity_id IS NOT NULL AND NEW.original_activity_id IS NOT OLD.original_activity_id
+        BEGIN SELECT RAISE(ABORT,'original lap activity is immutable'); END`,
+      `CREATE TRIGGER original_source_hash_immutable
+        BEFORE UPDATE OF native_source_hash ON original_activity_sources
+        WHEN OLD.native_source_hash IS NOT NULL AND NEW.native_source_hash IS NOT OLD.native_source_hash
+        BEGIN SELECT RAISE(ABORT,'original source native digest is immutable'); END`,
+      `CREATE TABLE original_activity_representations (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        original_activity_id TEXT NOT NULL,
+        source_revision TEXT NOT NULL,
+        origin TEXT NOT NULL CHECK(origin IN ('native_capture','verified_portable'))
+      )`,
+      `CREATE TABLE native_original_source_closures (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        original_activity_id TEXT NOT NULL,
+        source_revision TEXT NOT NULL,
+        lap_count INTEGER NOT NULL CHECK(lap_count >= 0),
+        gap_count INTEGER NOT NULL CHECK(gap_count >= 0)
+      )`,
+      `CREATE TRIGGER original_source_identity_immutable
+        BEFORE UPDATE OF original_activity_id,source_revision,original_lap_guids_json ON original_activity_sources
+        WHEN NEW.original_activity_id IS NOT OLD.original_activity_id OR NEW.source_revision IS NOT OLD.source_revision
+          OR NEW.original_lap_guids_json IS NOT OLD.original_lap_guids_json
+        BEGIN SELECT RAISE(ABORT,'original source identity is immutable'); END`,
+      `CREATE TRIGGER original_source_owner_immutable
+        BEFORE UPDATE OF owner_user_id ON original_activity_sources
+        WHEN OLD.owner_user_id IS NOT NULL AND NEW.owner_user_id IS NOT OLD.owner_user_id
+        BEGIN SELECT RAISE(ABORT,'original source owner is immutable'); END`,
+      `CREATE TRIGGER original_source_first_claim
+        AFTER UPDATE OF online_user_id ON local_account_owner
+        WHEN OLD.online_user_id IS NULL AND NEW.online_user_id IS NOT NULL
+        BEGIN
+          UPDATE original_activity_sources SET owner_user_id=NEW.online_user_id
+          WHERE owner_user_id IS NULL AND claimable=1;
+          UPDATE original_activity_source_laps SET owner_user_id=NEW.online_user_id
+          WHERE owner_user_id IS NULL AND original_activity_id IN (
+            SELECT original_activity_id FROM original_activity_sources WHERE claimable=1 AND owner_user_id=NEW.online_user_id
+          );
+        END`,
+      `CREATE TRIGGER native_original_lap_first_claim
+        AFTER UPDATE OF owner_user_id ON sessions
+        WHEN OLD.owner_user_id IS NULL AND NEW.owner_user_id IS NOT NULL
+          AND NEW.native_capture_origin=1 AND NEW.ownership='mine'
+          AND NEW.cloud_import_origin IS NULL AND NEW.cloud_import_lap_id IS NULL
+        BEGIN
+          UPDATE original_activity_source_laps SET owner_user_id=NEW.owner_user_id
+          WHERE owner_user_id IS NULL AND original_activity_id=NEW.original_activity_id;
+        END`,
+    ],
+  },
+  {
+    version: 91,
+    name: "persist measured driver duration allocation",
+    sql: [
+      `ALTER TABLE dashboard_session_summaries ADD COLUMN duration_attribution_json TEXT`,
+      `CREATE INDEX idx_sessions_original_activity ON sessions(original_activity_id)`,
+    ],
+  },
+  {
+    version: 93,
+    name: "retain proven capture clock semantics and full portable original duration facts",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN capture_frame_clock TEXT CHECK(capture_frame_clock IS NULL OR capture_frame_clock IN ('capture_utc','unknown'))`,
+      `ALTER TABLE sessions ADD COLUMN capture_clock_anchor_json TEXT CHECK(capture_clock_anchor_json IS NULL OR json_valid(capture_clock_anchor_json))`,
+      `ALTER TABLE sessions ADD COLUMN verified_original_duration_json TEXT CHECK(verified_original_duration_json IS NULL OR json_valid(verified_original_duration_json))`,
+      `CREATE TRIGGER dashboard_restored_original_duration_update
+        AFTER UPDATE OF verified_original_duration_json ON sessions
+        WHEN OLD.verified_original_duration_json IS NOT NEW.verified_original_duration_json AND NEW.ownership='mine'
+        BEGIN
+          INSERT INTO dashboard_summary_state(session_id,source_revision,metadata_dirty,capture_dirty,capture_ready)
+          VALUES(NEW.id,1,1,1,1)
+          ON CONFLICT(session_id) DO UPDATE SET source_revision=source_revision+1,metadata_dirty=1,capture_dirty=1,capture_ready=1;
+        END`,
+    ],
+  },
+  {
+    version: 94,
+    name: "invalidate personal dashboard projections when native attribution changes",
+    sql: [
+      `CREATE TRIGGER dashboard_lap_driver_attribution_update
+        AFTER UPDATE OF driver_attribution,driver_attribution_stints,source_clock_domain,source_lap_start_ms,source_lap_end_ms ON laps
+        WHEN OLD.driver_attribution IS NOT NEW.driver_attribution
+          OR OLD.driver_attribution_stints IS NOT NEW.driver_attribution_stints
+          OR OLD.source_clock_domain IS NOT NEW.source_clock_domain
+          OR OLD.source_lap_start_ms IS NOT NEW.source_lap_start_ms
+          OR OLD.source_lap_end_ms IS NOT NEW.source_lap_end_ms
+        BEGIN
+          INSERT INTO dashboard_summary_state(session_id,source_revision,metadata_dirty)
+          SELECT NEW.session_id,1,1 WHERE EXISTS (SELECT 1 FROM sessions WHERE id=NEW.session_id AND ownership='mine')
+            OR EXISTS (SELECT 1 FROM dashboard_summary_state WHERE session_id=NEW.session_id)
+            OR EXISTS (SELECT 1 FROM dashboard_session_summaries WHERE session_id=NEW.session_id)
+          ON CONFLICT(session_id) DO UPDATE SET source_revision=source_revision+1,metadata_dirty=1,updated_at=datetime('now');
+        END`,
+      `CREATE TRIGGER dashboard_session_driver_attribution_update
+        AFTER UPDATE OF driver_attribution,driver_attribution_stints ON sessions
+        WHEN OLD.driver_attribution IS NOT NEW.driver_attribution
+          OR OLD.driver_attribution_stints IS NOT NEW.driver_attribution_stints
+        BEGIN
+          INSERT INTO dashboard_summary_state(session_id,source_revision,metadata_dirty)
+          SELECT NEW.id,1,1 WHERE NEW.ownership='mine'
+            OR EXISTS (SELECT 1 FROM dashboard_summary_state WHERE session_id=NEW.id)
+            OR EXISTS (SELECT 1 FROM dashboard_session_summaries WHERE session_id=NEW.id)
+          ON CONFLICT(session_id) DO UPDATE SET source_revision=source_revision+1,metadata_dirty=1,updated_at=datetime('now');
+        END`,
+      `UPDATE dashboard_summary_state SET source_revision=source_revision+1,metadata_dirty=1,updated_at=datetime('now')`,
+    ],
+  },
+  {
+    version: 104,
+    name: "persist trusted recording origin and finalized online winners",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN recording_origin TEXT NOT NULL DEFAULT 'unknown' CHECK(recording_origin IN ('native_capture','imported','unknown'))`,
+      `ALTER TABLE sessions ADD COLUMN recording_installation_id TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_evaluated_at TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_upload_result TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_uploaded_at TEXT`,
+      `ALTER TABLE laps ADD COLUMN source_finished_at TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_result_at TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_account_id TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_idempotency_key TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_identity_json TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_payload_fingerprint TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_reservation_token TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_remote_job_id TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_retry_after TEXT`,
+      `ALTER TABLE laps ADD COLUMN online_upload_blocked_reason TEXT`,
+      `CREATE INDEX idx_laps_online_initialization ON laps(id) WHERE online_evaluated_at IS NULL`,
+      `CREATE TABLE native_game_identities(game_id TEXT PRIMARY KEY)`,
+      `INSERT INTO native_game_identities(game_id) SELECT DISTINCT game_id FROM sessions WHERE game_id IS NOT NULL`,
+      `CREATE TABLE native_track_identities(game_id TEXT NOT NULL,track_id TEXT NOT NULL,PRIMARY KEY(game_id,track_id),FOREIGN KEY(game_id) REFERENCES native_game_identities(game_id) ON DELETE CASCADE)`,
+      `CREATE TABLE native_car_identities(game_id TEXT NOT NULL,car_id TEXT NOT NULL,PRIMARY KEY(game_id,car_id),FOREIGN KEY(game_id) REFERENCES native_game_identities(game_id) ON DELETE CASCADE)`,
+      `INSERT INTO native_track_identities(game_id,track_id) SELECT DISTINCT game_id,track_id FROM sessions WHERE game_id IS NOT NULL AND track_id IS NOT NULL`,
+      `INSERT INTO native_car_identities(game_id,car_id) SELECT DISTINCT game_id,car_id FROM sessions WHERE game_id IS NOT NULL AND car_id IS NOT NULL`,
+      `CREATE TABLE online_fastest_combo_laps(
+        game_id TEXT NOT NULL,track_id TEXT NOT NULL,car_id TEXT NOT NULL,lap_id INTEGER,lap_time_ms INTEGER,
+        PRIMARY KEY(game_id,track_id,car_id),
+        FOREIGN KEY(game_id) REFERENCES native_game_identities(game_id),
+        FOREIGN KEY(game_id,track_id) REFERENCES native_track_identities(game_id,track_id),
+        FOREIGN KEY(game_id,car_id) REFERENCES native_car_identities(game_id,car_id),
+        FOREIGN KEY(lap_id) REFERENCES laps(id) ON DELETE SET NULL
+      )`,
+      `CREATE UNIQUE INDEX online_fastest_combo_selected_lap_unique ON online_fastest_combo_laps(lap_id) WHERE lap_id IS NOT NULL`,
+      `CREATE INDEX online_fastest_combo_lap_idx ON online_fastest_combo_laps(lap_id)`,
+      `CREATE TABLE online_fastest_lap_initialization(id INTEGER PRIMARY KEY CHECK(id=1),last_checked_lap_id INTEGER NOT NULL DEFAULT 0 CHECK(last_checked_lap_id>=0),complete INTEGER NOT NULL DEFAULT 0 CHECK(complete IN (0,1)))`,
+      `INSERT INTO online_fastest_lap_initialization(id,last_checked_lap_id,complete) VALUES(1,0,0)`,
+      `CREATE TABLE online_legacy_upload_conversion_state(id INTEGER PRIMARY KEY CHECK(id=1),complete INTEGER NOT NULL DEFAULT 0 CHECK(complete IN (0,1)))`,
+      `INSERT INTO online_legacy_upload_conversion_state(id,complete) VALUES(1,0)`,
+      `CREATE TRIGGER online_fastest_combo_tuple_insert BEFORE INSERT ON online_fastest_combo_laps WHEN NEW.lap_id IS NOT NULL AND NOT EXISTS(
+        SELECT 1 FROM laps l JOIN sessions s ON s.id=l.session_id WHERE l.id=NEW.lap_id AND s.game_id=NEW.game_id AND s.track_id=NEW.track_id AND s.car_id=NEW.car_id
+      ) BEGIN SELECT RAISE(ABORT,'online fastest lap tuple mismatch'); END`,
+      `CREATE TRIGGER online_fastest_combo_tuple_update BEFORE UPDATE OF game_id,track_id,car_id,lap_id ON online_fastest_combo_laps WHEN NEW.lap_id IS NOT NULL AND NOT EXISTS(
+        SELECT 1 FROM laps l JOIN sessions s ON s.id=l.session_id WHERE l.id=NEW.lap_id AND s.game_id=NEW.game_id AND s.track_id=NEW.track_id AND s.car_id=NEW.car_id
+      ) BEGIN SELECT RAISE(ABORT,'online fastest lap tuple mismatch'); END`,
+      `CREATE TRIGGER online_fastest_combo_lap_delete BEFORE DELETE ON laps BEGIN
+        UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL WHERE lap_id=OLD.id;
+      END`,
+      `CREATE TRIGGER online_fastest_combo_lap_invalidate AFTER UPDATE OF is_valid,driver_attribution ON laps
+        WHEN NEW.is_valid<>1 OR NEW.driver_attribution IS NOT 'Self' BEGIN
+        UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL WHERE lap_id=NEW.id;
+      END`,
+      `CREATE TRIGGER online_fastest_combo_evidence_invalidate AFTER UPDATE OF driver_attribution_stints,source_clock_domain,source_lap_start_ms,source_lap_end_ms ON laps
+        BEGIN UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL WHERE lap_id=NEW.id; END`,
+      `CREATE TRIGGER online_fastest_combo_session_tuple_change AFTER UPDATE OF game_id,track_id,car_id ON sessions
+        WHEN OLD.game_id IS NOT NEW.game_id OR OLD.track_id IS NOT NEW.track_id OR OLD.car_id IS NOT NEW.car_id BEGIN
+        UPDATE online_fastest_combo_laps SET lap_id=NULL,lap_time_ms=NULL WHERE lap_id IN (SELECT id FROM laps WHERE session_id=NEW.id);
+      END`,
+      `CREATE TRIGGER online_import_lap_evaluated AFTER INSERT ON laps
+        WHEN (SELECT recording_origin FROM sessions WHERE id=NEW.session_id)='imported' BEGIN
+        UPDATE laps SET online_evaluated_at=COALESCE(NEW.online_evaluated_at,datetime('now')) WHERE id=NEW.id;
+      END`,
+      `CREATE TRIGGER online_import_completion_evaluated AFTER UPDATE OF is_valid ON laps
+        WHEN OLD.is_valid=0 AND NEW.is_valid=1 AND NEW.online_evaluated_at IS NULL
+          AND (SELECT recording_origin FROM sessions WHERE id=NEW.session_id)='imported' BEGIN
+        UPDATE laps SET online_evaluated_at=datetime('now') WHERE id=NEW.id;
+      END`,
+      `CREATE TABLE IF NOT EXISTS online_recording_sources(
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        generation INTEGER NOT NULL DEFAULT 1 CHECK(generation>0),
+        reprocess_pending INTEGER NOT NULL DEFAULT 0 CHECK(reprocess_pending IN (0,1)),
+        reprocess_token TEXT
+      )`,
+      `INSERT INTO online_recording_sources(session_id,generation)
+        SELECT id,1 FROM sessions WHERE id NOT IN (SELECT session_id FROM online_recording_sources)`,
+      `CREATE TRIGGER online_recording_source_lock_insert AFTER INSERT ON sessions BEGIN
+        INSERT INTO online_recording_sources(session_id,generation) VALUES(NEW.id,1);
+      END`,
+    ],
+  },
+  {
+    version: 105,
+    name: "persist Discord dashboard authentication method",
+    sql: [
+      `CREATE TABLE dashboard_auth_method (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        method TEXT NOT NULL CHECK (method IN ('discord','password','none'))
+      )`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);
@@ -2217,4 +2626,15 @@ const dashboardCanonicalTriggers = (() => {
 })();
 
 migrations.find((migration) => migration.version === 74)?.sql.push(...dashboardCanonicalTriggers);
+
+// Shift newest first so an already-applied Online migration never blocks its predecessor.
+export const migrationHistoryRelocations = [
+  ...migrations.filter(({ version }) => version >= 83 && version <= 94).reverse()
+    .map(({ name, version }) => ({ name, oldVersions: [version - 1], version })),
+  { name: "persist archival recording frequency caps", oldVersions: [76, 77], version: 81 },
+  { name: "reconcile all AC Evo recordings to discover Tourist layouts", oldVersions: [76], version: 78 },
+  { name: "retain cloud lap import attribution", oldVersions: [76], version: 83 },
+  { name: "preserve cloud lap millisecond values", oldVersions: [77], version: 84 },
+  { name: "retain cloud lap setup attachment", oldVersions: [78], version: 85 },
+];
 

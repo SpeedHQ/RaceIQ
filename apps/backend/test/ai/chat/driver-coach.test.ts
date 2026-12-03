@@ -81,10 +81,9 @@ describe("authority split between the two session agents", () => {
 });
 
 describe("focus picks the agent", () => {
-  test("car focus answers as the race engineer, driver focus as the coach", () => {
-    // The routing decision in one place: a column lookup, no model involved.
-    expect(sessionAgentForFocus("car").id).toBe("setup-engineer");
-    expect(sessionAgentForFocus("driver").id).toBe("driver-coach");
+  test("car focus answers as the race engineer, driver focus as the coach", async () => {
+    expect((await sessionAgentForFocus("car")).id).toBe("setup-engineer");
+    expect((await sessionAgentForFocus("driver")).id).toBe("driver-coach");
   });
 });
 

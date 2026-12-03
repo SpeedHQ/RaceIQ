@@ -4,7 +4,7 @@ import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-m
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
+import { beginRequestAuthorization, endRequestAuthorization, getHttpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
 type HttpApp = {
   fetch: (request: Request) => Response | Promise<Response>;
@@ -43,9 +43,9 @@ export function clearHttpPort(port: number): void {
 }
 
 export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
-  ...httpAccess,
-  authorize: (request) => httpAccess.authorize(request),
-  allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
+  ...getHttpAccess(),
+  authorize: (request) => getHttpAccess().authorize(request),
+  allowsOrigin: (origin, request) => getHttpAccess().allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
   // Also disconnect already-open sockets after logout/password replacement,
   // including resets performed by another process against the shared DB.
@@ -76,6 +76,14 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const denied = await access.authorize(req);
       if (denied) return denied;
       const url = new URL(req.url);
+      // Online account/transfer controls are local-only, even when telemetry
+      // endpoints intentionally listen on LAN interfaces.
+      if (url.pathname === "/api/online" || url.pathname.startsWith("/api/online/")) {
+        const peer = server.requestIP(req)?.address;
+        if (peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") {
+          return Response.json({ error: { code: "invalid_request", retryable: false, retryAfter: null } }, { status: 403 });
+        }
+      }
       if (url.pathname === "/ws") {
         const data = { createdAt: Date.now(), devTelemetrySubscribed: false };
         requests.set(data, req);

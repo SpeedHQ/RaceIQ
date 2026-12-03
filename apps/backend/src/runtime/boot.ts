@@ -11,6 +11,8 @@ import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
 import { initDb, DB_PATH, client, readClient } from "@raceiq/backend-core/db/index";
+import { initializeOnlineFastestLapWinners } from "@raceiq/backend-core/db/online-fastest-lap-queries";
+import { recoverCloudLapImports } from "@raceiq/backend-core/session-capture/cloud-lap-import";
 import { listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
 import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -26,6 +28,9 @@ import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
 import { installShutdown } from "./shutdown";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
+import { getOnlineService, startOnlineWorker, wakeOnlineWorker } from "../integrations/online";
+import { nativeBindingCandidateHost, startMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { OnlineTestPlatformError } from "../integrations/online-test-platform";
 import { startMaintenanceJobs, startSyncAndStaleSessionJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
@@ -34,7 +39,7 @@ import { initMotecTargets } from "../games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { DashboardAuth, setDashboardAuth } from "./dashboard-auth";
-import { configureHttpAccess, httpAccess } from "./http-access";
+import { configureHttpAccess, getHttpAccess } from "./http-access";
 import { readDesktopHostOptions } from "./desktop-host";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
@@ -50,6 +55,7 @@ export interface RunningServer {
   httpServer: Bun.Server<WSData>;
   httpPort: number;
   udpPort: number;
+  dashboardUrl: string;
 }
 
 function recordingGameIdFromArgs(args: readonly string[]): string | null {
@@ -89,8 +95,10 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
 
   await initDb();
+  while (!(await initializeOnlineFastestLapWinners(200)).complete) await Bun.sleep(0);
+  await recoverCloudLapImports();
   await recoverRecordingDirectoryMove();
-  const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient);
+  const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient, getOnlineService());
   await auth.initialize(upgradingAccess);
   setDashboardAuth(auth);
   await configureHttpAccess(auth, httpPort);
@@ -137,6 +145,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const boundHttpPort = httpServer.port;
   if (boundHttpPort === undefined) throw new Error("HTTP server did not bind a TCP port");
   if (httpPort === 0) await configureHttpAccess(auth, boundHttpPort);
+  const httpAccess = getHttpAccess();
   for (const hostname of httpAccess.hosts.slice(1)) {
     startHttpServer({ app, port: boundHttpPort, staticDir, devPublicDir, access: { ...httpAccess, hostname } });
   }
@@ -151,25 +160,29 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
+  let onlineWorker: { stop(): Promise<void> } | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
   installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
+    getOnlineWorker: () => onlineWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
       wsManager.clearDashboardUpdateNotification();
     },
   });
-  setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
+  const notifyPublication = () => { wsManager.notifyDashboardUpdated(); wakeOnlineWorker(); };
+  setDashboardPublicationNotifier(notifyPublication);
   if (!dumpMode) {
     startupWorker = startStartupWorker(
-      () => wsManager.notifyDashboardUpdated(),
-      (reprocessed) => wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }),
+      notifyPublication,
+      (reprocessed) => { wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }); },
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
     );
   }
+  startMaintenanceTasks();
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);
   setDumpOnlyTelemetryRouting(dumpMode);
@@ -181,6 +194,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     console.error(`[UDP] Unable to listen on port ${udpPort}; recording processing remains available:`, error);
   }
 
+  try { onlineWorker = await startOnlineWorker(nativeBindingCandidateHost); }
+  catch(cause) { console.error("[OnlineWorker] Unavailable; local recording remains active",cause instanceof OnlineTestPlatformError?cause.reason:"startup_failed"); }
 
   nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode);
   classificationWorker = dumpMode ? null : startClassificationMigrationWorker({ resetInterrupted: true });
@@ -205,5 +220,5 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
   process.send?.({ type: "shutdown-ready" });
 
-  return { httpServer, httpPort: boundHttpPort, udpPort };
+  return { httpServer, httpPort: boundHttpPort, udpPort, dashboardUrl: trayUrl };
 }

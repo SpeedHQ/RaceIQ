@@ -2,10 +2,130 @@ import { describe, test, expect } from "bun:test";
 import {
   bootstrap,
   newClient,
+  relocateMigrationHistory,
   runMigrations,
 } from "@raceiq/backend-core/test-support/db/migrations";
+import { migrations, migrationHistoryRelocations } from "@raceiq/backend-core/db/migrations";
+
 
 describe("migration regressions", () => {
+  const oldOnlineMigrations = migrations.filter(({ version }) => version !== 82)
+    .map((migration) => ({ ...migration, version: migration.version > 82 ? migration.version - 1 : migration.version }));
+  for (const lineage of ["fresh", "main82", ...Array.from({ length: 12 }, (_, index) => index + 82)] as const) {
+    test(`preserves ${lineage} history while installing classification and Online ownership`, async () => {
+      const client = newClient();
+      try {
+        await bootstrap(client);
+        if (lineage === "main82") await runMigrations(client, 82);
+        else if (typeof lineage === "number") await runMigrations(client, lineage, oldOnlineMigrations);
+        const historical = lineage !== "fresh";
+        if (historical) {
+          await client.execute("INSERT INTO sessions(car_id,track_id,game_id,ownership) VALUES('car','track','acc','mine')");
+          await client.execute("INSERT INTO laps(session_id,lap_number,lap_time,is_valid,invalid_reason) VALUES(1,1,40,1,'outlap')");
+          if (typeof lineage === "number" && lineage >= 85) {
+            await client.execute("UPDATE laps SET lap_guid='018f0f8a-7b21-7cc2-9f3a-5c7d09a681ac' WHERE id=1");
+          }
+          if (typeof lineage === "number" && lineage >= 87) {
+            await client.execute("UPDATE sessions SET owner_user_id='historical-owner',original_activity_id='historical-original' WHERE id=1");
+          }
+          await client.execute("UPDATE schema_migrations SET applied_at='2025-02-03 04:05:06'");
+        }
+        const prior = (await client.execute("SELECT name,applied_at FROM schema_migrations ORDER BY name")).rows;
+        await relocateMigrationHistory(client, migrationHistoryRelocations);
+        await runMigrations(client);
+        const after = (await client.execute("SELECT name,applied_at FROM schema_migrations ORDER BY name")).rows;
+        for (const entry of prior) expect(after.find((row) => row.name === entry.name)).toEqual(entry);
+        expect((await client.execute("SELECT name FROM schema_migrations WHERE version=82")).rows[0]?.name)
+          .toBe("classify historical non-pace laps");
+        expect((await client.execute("SELECT name FROM schema_migrations WHERE version=94")).rows[0]?.name)
+          .toBe("invalidate personal dashboard projections when native attribution changes");
+        if (historical && lineage !== "main82") {
+          expect((await client.execute("SELECT classification FROM laps WHERE id=1")).rows[0]?.classification).toBe("out_lap");
+        }
+        if (typeof lineage === "number" && lineage >= 85) {
+          expect((await client.execute("SELECT lap_guid FROM laps WHERE id=1")).rows[0]?.lap_guid)
+            .toBe("018f0f8a-7b21-7cc2-9f3a-5c7d09a681ac");
+        }
+        if (typeof lineage === "number" && lineage >= 87) {
+          expect((await client.execute("SELECT owner_user_id,original_activity_id FROM sessions WHERE id=1")).rows[0])
+            .toMatchObject({ owner_user_id: "historical-owner", original_activity_id: "historical-original" });
+        }
+        await client.execute(`INSERT INTO sessions(car_id,track_id,game_id,ownership,original_activity_id,native_capture_origin,owner_user_id)
+          VALUES('native-car','native-track','acc','mine','preserved-original',1,'original-owner')`);
+        const sessionId = Number((await client.execute("SELECT id FROM sessions WHERE original_activity_id='preserved-original'")).rows[0]?.id);
+        await client.execute({ sql: `INSERT INTO laps(session_id,lap_number,lap_time,is_valid,classification,lap_guid)
+          VALUES(?,1,60,1,'in_lap','018f0f8a-7b21-7cc2-9f3a-5c7d09a681ad')`, args: [sessionId] });
+        const lapId = Number((await client.execute("SELECT id FROM laps WHERE lap_guid='018f0f8a-7b21-7cc2-9f3a-5c7d09a681ad'")).rows[0]?.id);
+        expect((await client.execute({ sql: "SELECT classification FROM dashboard_lap_index WHERE lap_id=?", args: [lapId] })).rows[0]?.classification)
+          .toBe("in_lap");
+        await client.execute({ sql: "UPDATE laps SET classification='pace' WHERE id=?", args: [lapId] });
+        expect((await client.execute({ sql: "SELECT classification FROM dashboard_lap_index WHERE lap_id=?", args: [lapId] })).rows[0]?.classification)
+          .toBe("pace");
+        const revision = Number((await client.execute({ sql: "SELECT source_revision FROM dashboard_summary_state WHERE session_id=?", args: [sessionId] })).rows[0]?.source_revision);
+        await client.execute({ sql: "UPDATE laps SET driver_attribution='Other' WHERE id=?", args: [lapId] });
+        expect(Number((await client.execute({ sql: "SELECT source_revision FROM dashboard_summary_state WHERE session_id=?", args: [sessionId] })).rows[0]?.source_revision))
+          .toBeGreaterThan(revision);
+        expect((await client.execute({ sql: "SELECT lap_guid FROM laps WHERE id=?", args: [lapId] })).rows[0]?.lap_guid)
+          .toBe("018f0f8a-7b21-7cc2-9f3a-5c7d09a681ad");
+        await expect(client.execute({ sql: "UPDATE sessions SET owner_user_id='replacement-owner' WHERE id=?", args: [sessionId] }))
+          .rejects.toThrow("session original owner is immutable");
+        await expect(client.execute({ sql: "UPDATE sessions SET original_activity_id='replacement-original' WHERE id=?", args: [sessionId] }))
+          .rejects.toThrow("session original activity identity is immutable");
+        expect((await client.execute("PRAGMA foreign_key_check")).rows).toEqual([]);
+        await relocateMigrationHistory(client, migrationHistoryRelocations);
+        expect(await runMigrations(client)).toBe(0);
+      } finally {
+        client.close();
+      }
+    });
+  }
+  test("v89 marks historical sessions non-native and freezes established original activity identity", async () => {
+
+    const client = newClient();
+    try {
+      await bootstrap(client);
+      await runMigrations(client, 88);
+      await client.execute(`INSERT INTO sessions (car_id,track_id,game_id,original_activity_id)
+        VALUES ('car-1','track-1','iracing','original-1')`);
+      await runMigrations(client);
+      const native = await client.execute("SELECT native_capture_origin FROM sessions");
+      expect(native.rows.map((row) => row.native_capture_origin)).toEqual([0]);
+      await expect(client.execute("UPDATE sessions SET original_activity_id='original-2' WHERE id=1"))
+        .rejects.toThrow("session original activity identity is immutable");
+      expect((await client.execute("SELECT original_activity_id FROM sessions WHERE id=1")).rows[0]?.original_activity_id)
+        .toBe("original-1");
+    } finally {
+      client.close();
+    }
+  });
+  test("v88 preserves driver-summary lap GUID associations through profile-table removal", async () => {
+    const client = newClient();
+    try {
+      await bootstrap(client);
+      await runMigrations(client, 87);
+      const lapGuid = "018f0f8a-7b21-7cc2-9f3a-5c7d09a681ac";
+      await client.execute(`INSERT INTO driver_summary_activities
+        (activity_id,driver_profile_id,game_id,lap_guids_json,payload_json,content_hash,state)
+        VALUES ('activity-preserved','local-default','iracing',?,'{}','hash-preserved','ready')`,
+        [JSON.stringify([lapGuid])],
+      );
+      await client.execute(`INSERT INTO driver_summary_activity_laps (lap_guid,activity_id,driver_profile_id)
+        VALUES (?,'activity-preserved','local-default')`, [lapGuid]);
+      await runMigrations(client, 88);
+      const preserved = await client.execute(
+        "SELECT lap_guid,activity_id,owner_user_id FROM driver_summary_activity_laps WHERE lap_guid=?",
+        [lapGuid],
+      );
+      expect(preserved.rows.map((row) => ({
+        lap_guid: row.lap_guid,
+        activity_id: row.activity_id,
+        owner_user_id: row.owner_user_id,
+      }))).toEqual([{ lap_guid: lapGuid, activity_id: "activity-preserved", owner_user_id: null }]);
+      expect((await client.execute("PRAGMA foreign_key_check")).rows).toEqual([]);
+    } finally {
+      client.close();
+    }
+  });
   test("AC Evo layout backfill queues every stored layout once without invalidating other games", async () => {
     const client = newClient();
     try {
@@ -35,6 +155,55 @@ describe("migration regressions", () => {
     }
   });
 
+  test("upgrades cloud-import history without skipping main capture migrations", async () => {
+    const client = newClient();
+    try {
+      await bootstrap(client);
+      await runMigrations(client, 75);
+      await client.execute("ALTER TABLE sessions ADD COLUMN source_author_user_id TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN source_author_display_name TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_origin TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_lap_id TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_session_key INTEGER");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_session_uid TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_source_lap_index INTEGER");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_source_session_key INTEGER");
+      await client.execute("ALTER TABLE sessions ADD COLUMN source_frame_format TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN source_frame_version TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_setup_path TEXT");
+      await client.execute("ALTER TABLE sessions ADD COLUMN cloud_import_setup_file_name TEXT");
+      await client.execute("ALTER TABLE laps ADD COLUMN recorded_at TEXT");
+      await client.execute("ALTER TABLE laps ADD COLUMN total_time_ms INTEGER");
+      await client.execute("ALTER TABLE laps ADD COLUMN sector_times_ms TEXT");
+      await client.execute("CREATE UNIQUE INDEX idx_sessions_cloud_import ON sessions(cloud_import_origin, cloud_import_lap_id) WHERE cloud_import_origin IS NOT NULL");
+      await client.execute("INSERT INTO sessions (car_id, track_id, game_id, source_author_user_id, cloud_import_origin) VALUES ('1', '1', 'acc', 'author-1', 'origin-1')");
+      await client.execute(`
+        INSERT INTO schema_migrations (version, name) VALUES
+          (76, 'retain cloud lap import attribution'),
+          (77, 'preserve cloud lap millisecond values'),
+          (78, 'retain cloud lap setup attachment')
+      `);
+
+      await relocateMigrationHistory(client, migrationHistoryRelocations);
+      await runMigrations(client);
+
+      const session = await client.execute("SELECT source_author_user_id, cloud_import_origin FROM sessions");
+      expect(session.rows.map((row) => ({ author: row.source_author_user_id, origin: row.cloud_import_origin })))
+        .toEqual([{ author: "author-1", origin: "origin-1" }]);
+      const sessionColumns = await client.execute("PRAGMA table_info(sessions)");
+      expect(sessionColumns.rows.map((row) => row.name)).toContain("capture_manifest_file");
+      const lapColumns = await client.execute("PRAGMA table_info(laps)");
+      expect(lapColumns.rows.map((row) => row.name)).toContain("capture_chunk_id");
+      const ledger = await client.execute("SELECT version, name FROM schema_migrations WHERE version BETWEEN 76 AND 85 ORDER BY version");
+      expect(ledger.rows.map((row) => row.version)).toContain(76);
+      expect(ledger.rows.map((row) => row.version)).toContain(82);
+      expect(ledger.rows.map((row) => row.version)).toContain(83);
+      expect(ledger.rows.map((row) => row.version)).toContain(84);
+      expect(ledger.rows.map((row) => row.version)).toContain(85);
+    } finally {
+      client.close();
+    }
+  });
   test("rejects branch migration collisions before changing stored data", async () => {
     const client = newClient();
     try {
