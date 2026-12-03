@@ -6,7 +6,7 @@ import { m } from "@/paraglide/messages";
 import { useSaveSettings, useSettings } from "../../hooks/settings";
 import { GameInstallLocation } from "./GameInstallLocations";
 
-const games = gameAdaptersForFeatures({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
+const games = gameAdaptersForFeatures({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
 
 export function GamesSection() {
   const { displaySettings } = useSettings();

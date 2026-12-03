@@ -13,6 +13,6 @@ void markerFont.load().catch(() => { /* Use the theme's system fallback. */ });
 
 startSpectateSceneWorker((request, gameId) => {
   // The page already selected a permitted game. Its adapter registry is not shared across threads.
-  initGameAdapters({ iracingAdapter: gameId === "iracing", ams2Adapter: gameId === "ams2", f1Experiments: false });
+  initGameAdapters({ iracingAdapter: gameId === "iracing", ams2Adapter: gameId === "ams2", f1Experiments: false, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
   return { loadCarModelConfigs: () => loadCarModelConfigs(request), resolveCarModelSelection };
 });

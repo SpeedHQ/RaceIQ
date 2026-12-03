@@ -96,6 +96,7 @@
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/lap-replay": "workspace:*",
+        "@raceiq/live-engineer": "workspace:*",
         "@raceiq/session-analyse": "workspace:*",
         "@raceiq/sessions-page": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -141,6 +142,7 @@
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/lap-replay": "workspace:*",
+        "@raceiq/live-engineer": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/session-analyse": "workspace:*",
         "@raceiq/sessions-page": "workspace:*",
@@ -249,6 +251,7 @@
     "packages/capture-formats": {
       "name": "@raceiq/capture-formats",
       "dependencies": {
+        "@raceiq/game-acc-metadata": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
       },
@@ -334,6 +337,11 @@
         "@raceiq/game-acc-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
       },
+      "devDependencies": {
+        "@raceiq/game-fm-2023": "workspace:*",
+        "@raceiq/live-engineer": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
+      },
     },
     "packages/game-acc-metadata": {
       "name": "@raceiq/game-acc-metadata",
@@ -385,6 +393,9 @@
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
       },
+      "devDependencies": {
+        "@raceiq/live-engineer": "workspace:*",
+      },
     },
     "packages/game-f1-2025-metadata": {
       "name": "@raceiq/game-f1-2025-metadata",
@@ -418,6 +429,9 @@
         "@raceiq/telemetry-core": "workspace:*",
         "drizzle-orm": "^0.45.4",
       },
+      "devDependencies": {
+        "@raceiq/live-engineer": "workspace:*",
+      },
     },
     "packages/game-iracing-metadata": {
       "name": "@raceiq/game-iracing-metadata",
@@ -435,6 +449,9 @@
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
+      },
+      "devDependencies": {
+        "@raceiq/live-engineer": "workspace:*",
       },
     },
     "packages/game-lmu-metadata": {
@@ -502,6 +519,17 @@
         "@types/react": "^19.3.2",
         "@types/react-dom": "^19.3.0",
         "@types/three": "^0.187.0",
+      },
+    },
+    "packages/live-engineer": {
+      "name": "@raceiq/live-engineer",
+      "dependencies": {
+        "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
+        "fflate": "^0.8.3",
+      },
+      "devDependencies": {
+        "@raceiq/capture-formats": "workspace:*",
       },
     },
     "packages/scene-3d": {
@@ -616,6 +644,7 @@
         "@gltf-transform/core": "4.5.1",
         "@gltf-transform/extensions": "4.5.1",
         "@gltf-transform/functions": "4.5.1",
+        "@raceiq/live-engineer": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "meshoptimizer": "1.3.0",
         "sharp": "^0.35.5",
@@ -760,6 +789,7 @@
         "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
+        "@raceiq/live-engineer": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
         "ai": "7.0.181",
@@ -1474,6 +1504,8 @@
     "@raceiq/game-lmu-tests": ["@raceiq/game-lmu-tests@workspace:packages/game-lmu/test"],
 
     "@raceiq/lap-replay": ["@raceiq/lap-replay@workspace:packages/lap-replay"],
+
+    "@raceiq/live-engineer": ["@raceiq/live-engineer@workspace:packages/live-engineer"],
 
     "@raceiq/scene-3d": ["@raceiq/scene-3d@workspace:packages/scene-3d"],
 

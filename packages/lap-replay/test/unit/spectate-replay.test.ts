@@ -13,7 +13,7 @@ import type { OpponentSemanticLapTelemetry } from "../../contracts/opponents";
 import { alignLmuOpponentPositionTraces } from "../../server/opponent-routes";
 import { createRendererPlayback } from "../../ui/spectate-scene-worker";
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
+initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
 test("AMS2 dashboard metric descriptors retain canonical balance and traction outputs", () => {
   const balanceMetric = {
     source: "derived" as const,
