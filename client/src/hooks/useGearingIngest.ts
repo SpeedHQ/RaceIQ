@@ -37,8 +37,8 @@ export function viewToGearingSample(view: LiveTelemetryView): GearingSample | nu
   }
   return {
     gameId: view.simulator,
-    CarOrdinal: view.identity.carOrdinal ?? -1,
-    TrackOrdinal: view.identity.trackOrdinal ?? -1,
+    carId: view.identity.carId ?? "",
+    trackId: view.identity.trackId ?? "",
     sessionUID: view.streamId,
     Accel: view.inputs.throttle ?? 0,
     Brake: view.inputs.brake ?? 0,

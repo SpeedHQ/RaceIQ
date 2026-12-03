@@ -1,21 +1,21 @@
-import type { TuneCategory } from "@shared/racing/tuning/types";
+import type { TuneCategory } from "@raceiq/shared/racing/tuning/types";
 import type { Dispatch, SetStateAction } from "react";
 import { AppInput } from "@/components/ui/AppInput";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useSettings } from "@/hooks/settings";
 import { m } from "@/paraglide/messages";
-import { ALL_CATEGORIES, CATEGORY_LABELS } from "../tune-constants";
+import { ALL_CATEGORIES } from "../tune-constants";
 import type { TuneFormCar } from "./useAllCars";
 
 export function TuneInfoSection({
   allCars,
-  carOrdinal,
+  carId,
   carDropOpen,
   carSearchQuery,
   filteredFormCars,
   selectedCarName,
-  setCarOrdinal,
+  setCarId,
   setCarDropOpen,
   setCarSearchQuery,
   name,
@@ -30,12 +30,12 @@ export function TuneInfoSection({
   setDescription,
 }: {
   allCars: TuneFormCar[];
-  carOrdinal: number;
+  carId: string;
   carDropOpen: boolean;
   carSearchQuery: string;
   filteredFormCars: TuneFormCar[];
   selectedCarName: string;
-  setCarOrdinal: Dispatch<SetStateAction<number>>;
+  setCarId: Dispatch<SetStateAction<string>>;
   setCarDropOpen: Dispatch<SetStateAction<boolean>>;
   setCarSearchQuery: Dispatch<SetStateAction<string>>;
   name: string;
@@ -64,7 +64,7 @@ export function TuneInfoSection({
       <div className="space-y-1 relative">
         <span className="text-xs font-medium text-app-text-muted">{m.label_car()}</span>
         <AppInput
-          type="text"
+          type="search"
           value={carDropOpen ? carSearchQuery : selectedCarName || m.tune_form_select_car_placeholder()}
           onChange={(e) => {
             setCarSearchQuery(e.target.value);
@@ -82,15 +82,15 @@ export function TuneInfoSection({
           <div className="absolute left-0 right-0 mt-1 max-h-48 overflow-auto rounded-lg bg-app-surface border border-app-border z-50 shadow-lg">
             {filteredFormCars.map((c) => (
               <Button
-                key={c.ordinal}
+                key={c.id}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  setCarOrdinal(c.ordinal);
+                  setCarId(c.id);
                   setCarSearchQuery("");
                   setCarDropOpen(false);
                 }}
-                className={`w-full text-left px-3 py-1.5 text-xs hover:bg-app-accent/20 transition-colors ${carOrdinal === c.ordinal ? "text-app-accent" : "text-app-text"}`}
+                className={`w-full text-left px-3 py-1.5 text-xs hover:bg-app-accent/20 transition-colors ${carId === c.id ? "text-app-accent" : "text-app-text"}`}
               >
                 {c.name}
               </Button>
@@ -108,7 +108,7 @@ export function TuneInfoSection({
         >
           {ALL_CATEGORIES.map((c) => (
             <option key={c} value={c}>
-              {CATEGORY_LABELS[c]}
+              {c === "circuit" ? m.tune_category_circuit() : c === "wet" ? m.tune_category_wet() : c === "low-drag" ? m.tune_category_low_drag() : c === "stable" ? m.tune_category_stable() : m.tune_category_track_specific()}
             </option>
           ))}
         </select>
@@ -130,7 +130,7 @@ export function TuneInfoSection({
         <AppInput type="text" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full" />
       </label>
       {(() => {
-        const carData = allCars.find((c) => c.ordinal === carOrdinal);
+        const carData = allCars.find((c) => c.id === carId);
         if (!carData?.specs) return null;
         const s = carData.specs;
         return (

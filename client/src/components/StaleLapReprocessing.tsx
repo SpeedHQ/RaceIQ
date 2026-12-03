@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { canStartReprocess, submitStaleSessionReprocess } from "@/lib/reprocess-state";
 import { client } from "@/lib/rpc";
+import { invalidateDashboardQueries } from "@/hooks/dashboard";
 import { m } from "@/paraglide/messages";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 
@@ -32,13 +33,14 @@ export function StaleLapReprocessing() {
     try {
       await submitStaleSessionReprocess(() => client.api.sessions["reprocess-stale"].$post());
       telemetryStore.actions.setStaleLapDetection(null);
+      invalidateDashboardQueries();
       telemetryStore.actions.completeReprocess();
     } catch {
       telemetryStore.actions.failReprocess(m.root_reprocessing_failed_description());
     }
   };
 
-  const showNotification = staleLapDetection && reprocessState.status === "idle";
+  const showNotification = Boolean(staleLapDetection) && reprocessState.status === "idle";
   const showDialog = reprocessState.open;
   if (!showNotification && !showDialog) return null;
 
@@ -55,7 +57,7 @@ export function StaleLapReprocessing() {
 
   return (
     <>
-      {showNotification && (
+      {showNotification && staleLapDetection && (
         <div role="status" className="fixed right-4 bottom-4 z-50 w-72 rounded-lg border border-status-info/30 bg-app-surface p-4 shadow-xl">
           <div className="mb-2 flex items-center gap-2">
             <RefreshCw aria-hidden="true" className="size-4 shrink-0 text-status-info" />

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { LiveTestDashboard } from "../components/tunes/LiveTestDashboard";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
 import { fakeAccPacket, fakeSectors, fakeSessionLaps, makeSemanticFixture } from "./fakeData";
-import { fakeSectorTimes, fakeTuneIssues, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
+import { fakeSectorTimes, generateFakeLapTelemetry } from "./setupEngineerFakeLap";
 import type { LiveTelemetryView } from "../lib/live-telemetry-view";
 
 const queryClient = new QueryClient({
@@ -18,8 +18,8 @@ const fakeOutline = Array.from({ length: 64 }, (_, i) => {
   const t = (i / 64) * Math.PI * 2;
   return { x: Math.cos(t) * 400, z: Math.sin(t) * 200 };
 });
-queryClient.setQueryData(["track-outline", 7, "acc"], fakeOutline);
-queryClient.setQueryData(["track-boundaries", 7, "acc"], null);
+queryClient.setQueryData(["track-outline", "7", "acc"], fakeOutline);
+queryClient.setQueryData(["track-boundaries", "7", "acc"], null);
 queryClient.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
 
 // Full lap trace so the live tyre bars have a real min→max range to render, not a single point.
@@ -51,7 +51,6 @@ function StoryDecorator({ children, animate }: { children: React.ReactNode; anim
       sectors: fakeSectors,
       sessionLaps: fakeSessionLaps,
       isRaceOn: true,
-      lapIssuesFeed: [{ lapId: 10, lapNumber: 4, issues: fakeTuneIssues }],
     });
   }, []);
 
@@ -97,5 +96,5 @@ type Story = StoryObj<typeof LiveTestDashboard>;
 
 export const Default: Story = {
   // @ts-expect-error — animate is a story-only arg, not a component prop
-  args: { gameId: "acc", trackOrdinal: 7, initialViews: liveViews, animate: false },
+  args: { gameId: "acc", trackId: "7", initialViews: liveViews, animate: false },
 };

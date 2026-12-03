@@ -1,5 +1,6 @@
-import { getGame } from "@shared/games/registry";
-import { DEFAULT_EXPERIMENT_FOCUS, EXPERIMENT_FOCUS_AGENT_LABELS } from "@shared/racing/experiments/focus";
+import { m } from "@/paraglide/messages";
+import { getGame } from "@raceiq/shared/games/registry"
+import { DEFAULT_EXPERIMENT_FOCUS } from "@raceiq/shared/racing/experiments/focus";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { TuneSetupChat } from "@/components/tunes/TuneSetupChat";
@@ -7,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import type { ExperimentGameId } from "@/hooks/experiments";
 import { useExperiment, useExperimentVersions } from "@/hooks/experiments";
 import { useLaps } from "@/hooks/laps";
-import { SessionReviewDashboard } from "./SessionReviewDashboard";
+import { mergeExperimentLaps } from "@/lib/experiment-laps";
+import { useTelemetryStore } from "@/stores/telemetry";
+import { SessionReviewDashboard } from "@raceiq/session-analyse/ui";
 
 /**
  * TestReviewPage — the post-test review dashboard as its own route
@@ -22,6 +25,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
   const navigate = useNavigate();
   const { data: session, isLoading: sessionLoading, isError: sessionMissing } = useExperiment(experimentId);
   const { data: allLaps = [] } = useLaps();
+  const liveLaps = useTelemetryStore((state) => state.sessionLaps);
   const tests = useExperimentVersions(experimentId);
   // Compact summary of whatever lap review is open in the dashboard below,
   // rebuilt by TuneReviewDashboard on every lap switch and piped into the
@@ -30,10 +34,11 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
 
   // Prefer deriving the reviewed laps from the test id (URL-clean path). Fall
   // back to the explicit lapIds list only when no versionId is given (live stint).
+  const lapPool = useMemo(() => mergeExperimentLaps(allLaps, liveLaps, experimentId), [allLaps, liveLaps, experimentId]);
   const laps = useMemo(() => {
-    const selected = versionId != null ? allLaps.filter((l) => l.experimentVersionId === versionId) : allLaps.filter((l) => (lapIds ?? []).includes(l.id));
-    return [...selected].sort((a, b) => a.lapNumber - b.lapNumber);
-  }, [allLaps, lapIds, versionId]);
+    const selected = versionId != null ? lapPool.filter((l) => l.experimentVersionId === versionId) : lapPool.filter((l) => (lapIds ?? []).includes(l.id));
+    return [...selected].sort((a, b) => a.sessionId - b.sessionId || a.lapNumber - b.lapNumber);
+  }, [lapPool, lapIds, versionId]);
 
   const activeTest = tests.data?.find((t) => t.id === versionId) ?? tests.data?.find((t) => t.id === session?.headVersionId) ?? undefined;
 
@@ -51,7 +56,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
   if (sessionLoading) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
-        <div className="text-lg font-semibold text-app-text">Loading experiment review…</div>
+        <div className="text-lg font-semibold text-app-text">{m.review_loading_experiment()}</div>
       </div>
     );
   }
@@ -59,13 +64,13 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
     return (
       <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
         <div role="alert" className="text-lg font-semibold text-app-text">
-          Experiment not found
+          {m.review_experiment_not_found()}
         </div>
         <div className="text-sm text-app-text-muted max-w-md">
-          This experiment (#{experimentId}) no longer exists — it may have been deleted, or removed when the database was reset. The laps it referenced may still be in your history.
+          {m.review_experiment_deleted_detail({ id: experimentId })}
         </div>
         <Button variant="app-primary" size="app-md" onClick={backToExperimentList} className="mt-2">
-          Back to experiments
+          {m.review_back_to_experiments()}
         </Button>
       </div>
     );
@@ -74,7 +79,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
   if (gameId !== "acc" && gameId !== "ac-evo") {
     return (
       <div role="alert" className="p-8 text-sm text-app-text-muted">
-        Review is unavailable for this game.
+        {m.review_unavailable_for_game()}
       </div>
     );
   }
@@ -105,9 +110,9 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
           <div className="shrink-0 px-3 py-2 border-b border-app-border flex items-center justify-between">
             {/* Named after the experiment's current focus, same as the
                 workspace panel — one agent, two modes. */}
-            <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{EXPERIMENT_FOCUS_AGENT_LABELS[session?.focus ?? DEFAULT_EXPERIMENT_FOCUS]}</span>
+            <span className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{(session?.focus ?? DEFAULT_EXPERIMENT_FOCUS) === "driver" ? m.experiment_focus_driver_agent_label() : m.experiment_focus_car_agent_label()}</span>
             <Button variant="app-primary" size="app-sm" onClick={backToWorkspace}>
-              Session
+              {m.review_session()}
             </Button>
           </div>
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { GEAR_COLORS } from "../../lib/colors";
+import { GEAR_COLORS } from "@raceiq/scene-3d/colors";
 import { effectiveGearReady, type EffectiveGears } from "../../lib/gear-ranges";
 import type { GearingSample } from "../../lib/gearing-telemetry";
 import { ceilTo, findPeakRpm, speedUnitFactor } from "../../lib/gearing-ratios";

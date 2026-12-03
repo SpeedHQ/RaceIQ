@@ -3,27 +3,9 @@
  * Loaded from server (data/car-model-configs.json).
  * Falls back to default wireframe dimensions when no config exists.
  */
-import { client } from "../lib/rpc";
+import { authenticatedFetch } from "../lib/rpc";
+import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 
-export interface CarModelEnrichment {
-  modelPath: string;
-  halfWheelbase: number;
-  halfFrontTrack: number;
-  halfRearTrack: number;
-  bodyLength: number;
-  tireRadius: number;
-  frontTireWidth?: number; // meters (default 0.30)
-  rearTireWidth?: number; // meters (default 0.30)
-  frontTireRadius?: number; // meters (overrides tireRadius for front)
-  rearTireRadius?: number; // meters (overrides tireRadius for rear)
-  /** Full suspension travel range in metres (total stroke, compressed→extended). Optional — falls back to 0.08 default. */
-  suspStroke?: number;
-  glbWheelbase?: number;
-  glbOffsetX?: number;
-  glbOffsetY?: number;
-  glbOffsetZ?: number;
-  solidHiddenMeshes?: number[];
-}
 
 export const DEFAULT_CAR: CarModelEnrichment = {
   modelPath: "",
@@ -51,20 +33,36 @@ export const F1_CAR: CarModelEnrichment & { hasModel: true } = {
   hasModel: true,
 };
 
+/** Peugeot 9X8 Evo — representative LMU hypercar model. */
+export const LMU_HYPERCAR_CAR: CarModelEnrichment & { hasModel: true } = {
+  ...DEFAULT_CAR,
+  modelPath: "/models/peugeot_9x8_evo_2024_optimised.glb",
+  halfWheelbase: 1.52, // ~3040mm wheelbase
+  halfFrontTrack: 0.85, // ~1700mm front track
+  halfRearTrack: 0.85, // ~1700mm rear track
+  bodyLength: 5.0, // ~5000mm overall length
+  tireRadius: 0.36, // ~720mm overall diameter
+  frontTireRadius: 0.36,
+  rearTireRadius: 0.36,
+  frontTireWidth: 0.31,
+  rearTireWidth: 0.31,
+  hasModel: true,
+};
+
 let configs: Record<string, CarModelEnrichment> = {};
 let loaded = false;
 
-export async function loadCarModelConfigs(): Promise<void> {
+export async function loadCarModelConfigs(request: (path: string) => Promise<Response> = authenticatedFetch): Promise<void> {
   if (loaded) return;
   try {
-    const res = await client.api["car-model-configs"].$get();
+    const res = await request("/api/car-model-configs");
     if (res.ok) configs = await res.json();
     loaded = true;
   } catch {}
 }
 
-export function getCarModel(carOrdinal: number): CarModelEnrichment & { hasModel: boolean } {
-  const config = configs[String(carOrdinal)];
+export function getCarModel(carId: string): CarModelEnrichment & { hasModel: boolean } {
+  const config = configs[carId];
   if (config?.modelPath) return { ...DEFAULT_CAR, ...config, hasModel: true };
   return { ...DEFAULT_CAR, hasModel: false };
 }
@@ -75,3 +73,17 @@ export const DEMO_CAR: CarModelEnrichment & { hasModel: true } = {
   modelPath: "/models/aston_martin_vantage_gt3_optimised.glb",
   hasModel: true,
 };
+
+/** Closest available LMU body for each catalog class. */
+export const LMU_CLASS_CAR_MODELS: Record<string, CarModelEnrichment & { hasModel: true }> = {
+  GT3: DEMO_CAR,
+  GTE: DEMO_CAR,
+  PACECAR: DEMO_CAR,
+  HYPERCAR: LMU_HYPERCAR_CAR,
+  LMP2: LMU_HYPERCAR_CAR,
+  LMP3: LMU_HYPERCAR_CAR,
+};
+
+export function getLMUClassCarModel(carClass?: string): CarModelEnrichment & { hasModel: true } {
+  return LMU_CLASS_CAR_MODELS[carClass?.toUpperCase() ?? ""] ?? LMU_HYPERCAR_CAR;
+}

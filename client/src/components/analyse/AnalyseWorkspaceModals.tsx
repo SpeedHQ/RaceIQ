@@ -1,7 +1,7 @@
-import { getGame } from "@shared/games/registry";
+import { getGame } from "@raceiq/shared/games/registry"
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
-import type { SessionOwnership } from "../../../../shared/racing/sessions/types";
+import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { F1SetupModal } from "./F1SetupModal";
 import { IbtImportPreviewModal } from "./IbtImportPreviewModal";
 import { ImportResultModal } from "./ImportResultModal";
@@ -23,7 +23,6 @@ interface AnalyseWorkspaceModalsProps {
   onCancelIbt: () => void;
   importResult: AnalyseImportResult | null;
   gameId: string;
-  selectLap: (trackOrdinal: number, carOrdinal: number, lapId: number) => void;
   onCloseImport: () => void;
 }
 
@@ -40,7 +39,6 @@ export function AnalyseWorkspaceModals({
   onCancelIbt,
   importResult,
   gameId,
-  selectLap,
   onCloseImport,
 }: AnalyseWorkspaceModalsProps) {
   const navigate = useNavigate();
@@ -77,11 +75,7 @@ export function AnalyseWorkspaceModals({
               onGoToSession={
                 lastLap
                   ? () => {
-                      if (sameGame) {
-                        selectLap(lastLap.trackOrdinal, lastLap.carOrdinal, lastLap.lapId);
-                      } else {
-                        navigate({ to: `/${importResult.routePrefix}/sessions/replay`, search: { track: lastLap.trackOrdinal, car: lastLap.carOrdinal, lap: lastLap.lapId } });
-                      }
+                      void navigate({ to: `/${importResult.routePrefix}/sessions/${lastLap.sessionId}/replay/${lastLap.lapId}` as never });
                       onCloseImport();
                     }
                   : undefined

@@ -3,14 +3,14 @@
  * All values are plausible real-world racing data.
  */
 
-import type { LivePitData, LiveSectorData } from "../../../shared/racing/live/types";
-import type { LapMeta } from "../../../shared/racing/sessions/types";
-import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "../../../shared/telemetry/live/contracts";
-import type { TelemetryPacket } from "../../../shared/telemetry/types";
+import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
 import { convertPacket, type DisplayPacket } from "../lib/convert-packet";
 
-import { initGameAdapters } from "../../../shared/games/init";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 
 // Display fixtures are precomputed through the shared converter, which
 // resolves against the adapter registry. Register eagerly so the module is
@@ -102,7 +102,7 @@ const basePacket = {
   SuspensionTravelMFR: 0.026,
   SuspensionTravelMRL: 0.028,
   SuspensionTravelMRR: 0.027,
-  CarOrdinal: 42,
+  carId: "42",
   CarClass: 6,
   CarPerformanceIndex: 900,
   DrivetrainType: 1,
@@ -113,7 +113,7 @@ const basePacket = {
   Speed: 72.3, // m/s ≈ 260 km/h
   Power: 550000,
   Torque: 380,
-  TrackOrdinal: 7,
+  trackId: "7",
 };
 
 // ── F1 2025 Fake Packet ──────────────────────────────────────────────────────
@@ -364,56 +364,56 @@ export const fakeF1Packet: TelemetryPacket = {
   },
 };
 const semanticFixtureIds = [
-  "identity.car-ordinal",
-  "identity.track-ordinal",
-  "identity.car-class",
-  "identity.car-performance-index",
-  "identity.drivetrain-type",
-  "motion.speed",
-  "motion.acceleration-x",
-  "motion.acceleration-z",
-  "motion.position-x",
-  "motion.position-z",
-  "motion.roll",
-  "motion.pitch",
-  "motion.yaw",
-  "inputs.accel",
-  "inputs.brake",
-  "inputs.steer",
-  "inputs.gear",
-  "engine.current-engine-rpm",
-  "engine.engine-max-rpm",
-  "engine.engine-idle-rpm",
-  "engine.power",
-  "engine.torque",
-  "engine.boost",
-  "fuel.fuel",
-  "fuel.fuel-capacity",
-  "timing.best-lap",
-  "timing.last-lap",
-  "timing.current-lap",
-  "timing.lap-number",
-  "timing.distance-traveled",
-  "race.race-position",
-  "tire.temperature.surface.representative",
-  "tire.temperature.core",
-  "tire.temperature.carcass.left",
-  "tire.temperature.carcass.middle",
-  "tire.temperature.carcass.right",
-  "tires.tire-wear",
-  "tires.tire-pressure",
-  "brakes.brake-temp",
-  "aero.drs-active",
-  "aero.drs-available",
-  "aero.drs-zone-approaching",
-  "weather.weather-type",
-  "weather.track-temp",
-  "weather.air-temp",
-  "weather.rain-percent",
-  "fuel.ers-store-energy",
-  "fuel.ers-deploy-mode",
-  "fuel.ers-deployed",
-  "fuel.ers-harvested",
+"identity.car-id",
+"identity.track-id",
+"identity.car-class",
+"identity.car-performance-index",
+"identity.drivetrain-type",
+"motion.speed",
+"motion.acceleration-x",
+"motion.acceleration-z",
+"motion.position-x",
+"motion.position-z",
+"motion.roll",
+"motion.pitch",
+"motion.yaw",
+"inputs.accel",
+"inputs.brake",
+"inputs.steer",
+"inputs.gear",
+"engine.current-engine-rpm",
+"engine.engine-max-rpm",
+"engine.engine-idle-rpm",
+"engine.power",
+"engine.torque",
+"engine.boost",
+"fuel.fuel",
+"fuel.fuel-capacity",
+"timing.best-lap",
+"timing.last-lap",
+"timing.current-lap",
+"timing.lap-number",
+"timing.distance-traveled",
+"race.race-position",
+"tire.temperature.surface.representative",
+"tire.temperature.core",
+"tire.temperature.carcass.left",
+"tire.temperature.carcass.middle",
+"tire.temperature.carcass.right",
+"tires.tire-wear",
+"tires.tire-pressure",
+"brakes.brake-temp",
+"aero.drs-active",
+"aero.drs-available",
+"aero.drs-zone-approaching",
+"weather.weather-type",
+"weather.track-temp",
+"weather.air-temp",
+"weather.rain-percent",
+"fuel.ers-store-energy",
+"fuel.ers-deploy-mode",
+"fuel.ers-deployed",
+"fuel.ers-harvested",
 ];
 
 export function makeSemanticFixture(raw: TelemetryPacket) {
@@ -421,8 +421,8 @@ export function makeSemanticFixture(raw: TelemetryPacket) {
   const values: unknown[] = semanticFixtureIds.map((id) => {
     const f1 = raw.f1 as Record<string, unknown> | undefined;
     const map: Record<string, unknown> = {
-      "identity.car-ordinal": raw.CarOrdinal,
-      "identity.track-ordinal": raw.TrackOrdinal,
+      "identity.car-id": raw.carId,
+      "identity.track-id": raw.trackId,
       "identity.car-class": raw.CarClass,
       "identity.car-performance-index": raw.CarPerformanceIndex,
       "identity.drivetrain-type": raw.DrivetrainType,
@@ -454,6 +454,10 @@ export function makeSemanticFixture(raw: TelemetryPacket) {
       "race.race-position": raw.RacePosition,
       "tire.temperature.surface.representative": [raw.TireTempFL, raw.TireTempFR, raw.TireTempRL, raw.TireTempRR].map(toCelsius),
       "tire.temperature.core": [raw.TireCarcassTempFL, raw.TireCarcassTempFR, raw.TireCarcassTempRL, raw.TireCarcassTempRR].map(toCelsius),
+      "tire.temperature.carcass.representative": [raw.TireCarcassAverageTempFL, raw.TireCarcassAverageTempFR, raw.TireCarcassAverageTempRL, raw.TireCarcassAverageTempRR],
+      "tire.temperature.surface.inner": [raw.TireSurfaceTempInnerFL, raw.TireSurfaceTempInnerFR, raw.TireSurfaceTempInnerRL, raw.TireSurfaceTempInnerRR],
+      "tire.temperature.surface.middle": [raw.TireSurfaceTempMiddleFL, raw.TireSurfaceTempMiddleFR, raw.TireSurfaceTempMiddleRL, raw.TireSurfaceTempMiddleRR],
+      "tire.temperature.surface.outer": [raw.TireSurfaceTempOuterFL, raw.TireSurfaceTempOuterFR, raw.TireSurfaceTempOuterRL, raw.TireSurfaceTempOuterRR],
       "tire.temperature.carcass.left": [raw.TireCarcassTempLeftFL, raw.TireCarcassTempLeftFR, raw.TireCarcassTempLeftRL, raw.TireCarcassTempLeftRR],
       "tire.temperature.carcass.middle": [raw.TireCarcassTempMiddleFL, raw.TireCarcassTempMiddleFR, raw.TireCarcassTempMiddleRL, raw.TireCarcassTempMiddleRR],
       "tire.temperature.carcass.right": [raw.TireCarcassTempRightFL, raw.TireCarcassTempRightFR, raw.TireCarcassTempRightRL, raw.TireCarcassTempRightRR],
@@ -539,7 +543,7 @@ export const fakeForzaPacket: TelemetryPacket = {
   Speed: 55.6, // m/s ≈ 200 km/h
   Power: 380000,
   Torque: 520,
-  CarOrdinal: 1742, // BMW M4
+  carId: "1742", // BMW M4
   CarClass: 5,
   CarPerformanceIndex: 820,
   DrivetrainType: 1, // RWD
@@ -580,7 +584,7 @@ export const fakeAccPacket: TelemetryPacket = {
   Speed: 66.7, // m/s ≈ 240 km/h
   Power: 430000,
   Torque: 580,
-  CarOrdinal: 301, // Lamborghini Huracan GT3
+  carId: "301", // Lamborghini Huracan GT3
   CarClass: 0,
   Gear: 5,
   Accel: 200,
@@ -642,9 +646,13 @@ export const fakeAccPacket: TelemetryPacket = {
 };
 
 // AC Evo exposes continuous surface, core, pressure, and wear channels.
+// AC Evo IDs use native trimmed model name and JSON [track, layout] tuple.
 export const fakeAcEvoPacket: TelemetryPacket = {
   ...fakeAccPacket,
   gameId: "ac-evo",
+  carId: "lamborghini_huracan_gt3_evo2",
+  trackId: JSON.stringify(["Spa", ""]),
+  acEvoIdentity: { carName: "lamborghini_huracan_gt3_evo2", trackName: "Spa", trackConfiguration: "" },
   TireTempFL: 82,
   TireTempFR: 85,
   TireTempRL: 80,
@@ -668,8 +676,8 @@ export const fakeIRacingPacket: TelemetryPacket = {
   FuelCapacity: 110,
   LapNumber: 12,
   RacePosition: 4,
-  CarOrdinal: 1001,
-  TrackOrdinal: 101,
+  carId: "1001",
+  trackId: "101",
   TirePressureFrontLeft: 27.2,
   TirePressureFrontRight: 27.4,
   TirePressureRearLeft: 26.8,
@@ -718,9 +726,10 @@ export const fakeAllDataTelemetryView: LiveTelemetryView = {
   sessionId: 1,
   sequence: 1,
   observedAtMs: basePacket.TimestampMS,
+  receivedAtMs: basePacket.TimestampMS,
   identity: {
-    carOrdinal: 42,
-    trackOrdinal: 7,
+    carId: basePacket.carId,
+    trackId: basePacket.trackId,
     carClass: 6,
     performanceIndex: 900,
     drivetrainType: 1,
@@ -783,6 +792,8 @@ export const fakeAllDataTelemetryView: LiveTelemetryView = {
   race: { pitStatus: 0 },
   competitors: [],
   statusBySemanticId: {},
+  valuesBySemanticId: {},
+  unitsBySemanticId: {},
 };
 // ── Sector Data ──────────────────────────────────────────────────────────────
 // We are on lap 5, partway through S2.
@@ -845,16 +856,16 @@ export const fakeFuelOnlyPit: LivePitData = {
 // ── Session Laps ─────────────────────────────────────────────────────────────
 
 export const fakeSessionLaps: LapMeta[] = [
-  { id: 1, sessionId: 1, lapNumber: 1, lapTime: 95.42, isValid: true, createdAt: "2026-04-13T10:00:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [30.1, 33.5, 31.82] },
-  { id: 2, sessionId: 1, lapNumber: 2, lapTime: 93.841, isValid: true, createdAt: "2026-04-13T10:02:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.9, 32.6, 31.34] },
-  { id: 3, sessionId: 1, lapNumber: 3, lapTime: 93.105, isValid: true, createdAt: "2026-04-13T10:04:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.8, 32.4, 30.9] },
-  { id: 4, sessionId: 1, lapNumber: 4, lapTime: 92.341, isValid: true, createdAt: "2026-04-13T10:06:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.845, 32.21, 30.286] },
-  { id: 5, sessionId: 1, lapNumber: 5, lapTime: 92.655, isValid: true, createdAt: "2026-04-13T10:08:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.88, 32.34, 30.435] },
-  { id: 6, sessionId: 1, lapNumber: 6, lapTime: 92.58, isValid: true, createdAt: "2026-04-13T10:10:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.86, 32.31, 30.41] },
-  { id: 7, sessionId: 1, lapNumber: 7, lapTime: 93.02, isValid: true, createdAt: "2026-04-13T10:12:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.95, 32.55, 30.52] },
-  { id: 8, sessionId: 1, lapNumber: 8, lapTime: 92.401, isValid: true, createdAt: "2026-04-13T10:14:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.8, 32.22, 30.381] },
-  { id: 9, sessionId: 1, lapNumber: 9, lapTime: 92.278, isValid: true, createdAt: "2026-04-13T10:16:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.81, 32.19, 30.278] },
-  { id: 10, sessionId: 1, lapNumber: 10, lapTime: 91.98, isValid: true, createdAt: "2026-04-13T10:18:00Z", carOrdinal: 42, trackOrdinal: 7, sectorTimes: [29.68, 32.05, 30.25] },
+  { id: 1, sessionId: 1, lapNumber: 1, lapTime: 95.42, isValid: true, classification: null, createdAt: "2026-04-13T10:00:00Z", carId: "42", trackId: "7", sectorTimes: [30.1, 33.5, 31.82], processing: { state: "ready", stage: null, error: null } },
+  { id: 2, sessionId: 1, lapNumber: 2, lapTime: 93.841, isValid: true, classification: null, createdAt: "2026-04-13T10:02:00Z", carId: "42", trackId: "7", sectorTimes: [29.9, 32.6, 31.34], processing: { state: "ready", stage: null, error: null } },
+  { id: 3, sessionId: 1, lapNumber: 3, lapTime: 93.105, isValid: true, classification: null, createdAt: "2026-04-13T10:04:00Z", carId: "42", trackId: "7", sectorTimes: [29.8, 32.4, 30.9], processing: { state: "ready", stage: null, error: null } },
+  { id: 4, sessionId: 1, lapNumber: 4, lapTime: 92.341, isValid: true, classification: null, createdAt: "2026-04-13T10:06:00Z", carId: "42", trackId: "7", sectorTimes: [29.845, 32.21, 30.286], processing: { state: "ready", stage: null, error: null } },
+  { id: 5, sessionId: 1, lapNumber: 5, lapTime: 92.655, isValid: true, classification: null, createdAt: "2026-04-13T10:08:00Z", carId: "42", trackId: "7", sectorTimes: [29.88, 32.34, 30.435], processing: { state: "ready", stage: null, error: null } },
+  { id: 6, sessionId: 1, lapNumber: 6, lapTime: 92.58, isValid: true, classification: null, createdAt: "2026-04-13T10:10:00Z", carId: "42", trackId: "7", sectorTimes: [29.86, 32.31, 30.41], processing: { state: "ready", stage: null, error: null } },
+  { id: 7, sessionId: 1, lapNumber: 7, lapTime: 93.02, isValid: true, classification: null, createdAt: "2026-04-13T10:12:00Z", carId: "42", trackId: "7", sectorTimes: [29.95, 32.55, 30.52], processing: { state: "ready", stage: null, error: null } },
+  { id: 8, sessionId: 1, lapNumber: 8, lapTime: 92.401, isValid: true, classification: null, createdAt: "2026-04-13T10:14:00Z", carId: "42", trackId: "7", sectorTimes: [29.8, 32.22, 30.381], processing: { state: "ready", stage: null, error: null } },
+  { id: 9, sessionId: 1, lapNumber: 9, lapTime: 92.278, isValid: true, classification: null, createdAt: "2026-04-13T10:16:00Z", carId: "42", trackId: "7", sectorTimes: [29.81, 32.19, 30.278], processing: { state: "ready", stage: null, error: null } },
+  { id: 10, sessionId: 1, lapNumber: 10, lapTime: 91.98, isValid: true, classification: null, createdAt: "2026-04-13T10:18:00Z", carId: "42", trackId: "7", sectorTimes: [29.68, 32.05, 30.25], processing: { state: "ready", stage: null, error: null } },
 ];
 
 // Deterministic PRNG (mulberry32) so generated laps stay stable across renders.
@@ -887,11 +898,13 @@ export function generateFakeSessionLaps(count: number, seed = 1): LapMeta[] {
       sessionId: 1,
       lapNumber: i + 1,
       lapTime: +(s1 + s2 + s3).toFixed(3),
+      classification: null,
       isValid: rand() > 0.05,
       createdAt: new Date(start + i * 120_000).toISOString(),
-      carOrdinal: 42,
-      trackOrdinal: 7,
+      carId: "42",
+      trackId: "7",
       sectorTimes: [s1, s2, s3],
+      processing: { state: "ready", stage: null, error: null },
     });
   }
   return laps;

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, expectScreenshot, test } from "./snapshot-test";
 import { DASHBOARD_SNAPSHOT_CASES } from "./snapshot-cases";
 import { openStoryForSnapshot } from "./storybook-ready";
 
@@ -70,7 +70,7 @@ for (const story of DASHBOARD_SNAPSHOT_CASES) {
       expect(trackSpeedBox.x).toBeGreaterThanOrEqual(layoutBox.x + layoutBox.width / 2);
     }
 
-    await expect(page).toHaveScreenshot(`${story.name}.png`, {
+    await expectScreenshot(page, `${story.name}.png`, {
       fullPage: false,
       animations: "disabled",
     });

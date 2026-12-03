@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { WATTS_PER_HORSEPOWER } from "@shared/games/telemetry";
+import { WATTS_PER_HORSEPOWER } from "@raceiq/shared/games/telemetry";
 import type { GearingSample } from "../../lib/gearing-telemetry";
 import { findVisualCrossing, interpolateValue } from "../../lib/gearing-ratios";
-import { getSemanticCanvasContext } from "../../lib/rendering/css-canvas";
+import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { m } from "../../paraglide/messages";
 
 interface Props {

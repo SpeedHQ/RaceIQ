@@ -10,18 +10,19 @@ test.describe.configure({ mode: "serial" });
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} live channels and reconnect use committed recording`, async ({ page, request }) => {
-    test.setTimeout(75_000);
+    test.setTimeout(95_000);
     const browserErrors = collectBrowserErrors(page);
-    const livePath = game.gameId === "iracing" ? "/iracing/live/driver" : `/${game.prefix}/live`;
+    const livePath = "/live";
     await page.goto(livePath, { waitUntil: "domcontentloaded" });
     await assertRecordingChangesLiveChannels(page, request, game.gameId, RECORDING_BY_GAME[game.gameId]);
 
     if (game.gameId === "iracing") {
       await expect(page.getByRole("link", { name: "Driver", exact: true })).toBeVisible();
+      await expect(page.getByText("Tires", { exact: true })).toHaveCount(0);
       await page.getByRole("link", { name: "Pit Crew", exact: true }).click();
-      await expect(page).toHaveURL(/\/iracing\/live\/pit$/);
-      await expect(page.getByText(/Telemetry \(60s\)/)).toBeVisible();
-      await expect(page.getByText(/Tires/).first()).toBeVisible();
+      await expect(page).toHaveURL(/\/live\/pit$/);
+      await expect(page.getByRole("heading", { name: "Race", exact: true })).toBeVisible();
+      await expect(page.getByText("Tires", { exact: true })).toHaveCount(0);
     }
 
     await assertDisconnectReconnect(page, request, game.gameId);

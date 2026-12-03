@@ -1,7 +1,7 @@
 import type { TelemetryPacket } from "../../shared/telemetry/types";
 import { writeFileSync } from "fs";
 import { resolve } from "path";
-import { WATTS_PER_HORSEPOWER } from "@shared/games/telemetry";
+import { WATTS_PER_HORSEPOWER } from "@raceiq/shared/games/telemetry";
 import { computeGearingStateRaw } from "../../client/src/lib/session-gearing";
 
 /**

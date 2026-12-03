@@ -1,7 +1,7 @@
-import type { GameId } from "@shared/games/ids";
-import { getGame } from "@shared/games/registry";
-import { isGearingSampleValid } from "@shared/games/telemetry";
-import type { TelemetryPacket } from "@shared/telemetry/types";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { getGame } from "@raceiq/shared/games/registry";
+import { isGearingSampleValid } from "@raceiq/shared/games/telemetry";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { type GearBucket, type GearingSample, MAX_TRACK_SAMPLES, sessionKeyFor, type TrackSpeedLap } from "./gearing-telemetry";
 import { isSampleValid } from "./gearing-validation";
 

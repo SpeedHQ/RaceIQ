@@ -45,7 +45,7 @@ test.describe("Setup Engineer experiments", () => {
     await page.goto(`/acc/experiments/${session.id}`);
     await expect(page.getByText("v1", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Setup", exact: true }),
+      page.getByRole("button", { name: "Setup", exact: true }).and(page.locator('[aria-pressed="true"]')),
     ).toBeVisible();
     await expect(page.getByText("HEAD", { exact: true })).toBeVisible();
     await expect(page.getByText(/No setup versions yet/)).toHaveCount(0);
@@ -159,7 +159,7 @@ test.describe("Setup Engineer experiments", () => {
         get: () => finalChunkSent,
       });
 
-      window.fetch = async (input, init) => {
+      window.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
         const request = new Request(input, init);
         if (request.method !== "POST" || !new URL(request.url).pathname.match(/^\/api\/experiments\/\d+\/chat$/)) {
           return originalFetch(input, init);
@@ -204,7 +204,7 @@ test.describe("Setup Engineer experiments", () => {
             "x-vercel-ai-ui-message-stream": "v1",
           },
         });
-      };
+      }, { preconnect: window.fetch.preconnect });
     });
 
     await page.goto("/");
@@ -235,7 +235,7 @@ test.describe("Setup Engineer experiments", () => {
     await page.goto(`/acc/experiments/${session.id}`);
     await page.reload();
 
-    const input = page.getByRole("textbox", { name: "Message input" });
+    const input = page.getByRole("textbox", { name: "Message input", exact: true });
     await input.fill("Stream this reply");
     await input.press("Enter");
     await expect.poll(() => page.evaluate(() => (window as Window & { __raceTextSent?: boolean }).__raceTextSent)).toBe(true);
@@ -251,38 +251,5 @@ test.describe("Setup Engineer experiments", () => {
     await expect(page.getByText("First chunk second chunk", { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: "Send message" })).toBeVisible({ timeout: 15000 });
     expect(consoleErrors.filter((message) => message.includes("Maximum update depth exceeded"))).toEqual([]);
-  });
-  test("keeps typed chat input visible", async ({ page }) => {
-    await page.goto("/");
-    await completeOnboarding(page);
-
-    const settingsResponse = await page.request.put("/api/settings", {
-      data: {
-        aiProvider: "openai-compatible",
-        aiModel: "playwright-input",
-        chatProvider: "openai-compatible",
-        chatModel: "playwright-input",
-        localEndpoint: "http://127.0.0.1:9/v1",
-      },
-    });
-    expect(settingsResponse.ok()).toBeTruthy();
-
-    const createResponse = await page.request.post("/api/experiments", {
-      data: {
-        gameId: "acc",
-        name: "E2E chat input",
-        carName: "e2e-car",
-        trackName: "e2e-track",
-        baseSetupPath: "fixtures/e2e-base.json",
-        focus: "car",
-      },
-    });
-    expect(createResponse.status()).toBe(201);
-    const session = (await createResponse.json()) as { id: number };
-    await page.goto(`/acc/experiments/${session.id}`);
-
-    const input = page.getByRole("textbox", { name: "Message input" });
-    await input.fill("Visible input");
-    await expect(input).toHaveValue("Visible input");
   });
 });

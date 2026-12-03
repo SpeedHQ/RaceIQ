@@ -1,9 +1,11 @@
-import type { TuneIssue } from "@shared/racing/tuning/issues";
+import { m } from "@/paraglide/messages";
+import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { MutableRefObject, RefObject } from "react";
 import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-sample";
-import { SECTOR_COLOR_VARS } from "@/lib/colors";
-import { getSemanticCanvasContext } from "@/lib/rendering/css-canvas";
+import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
+import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
 export interface Point {
   x: number;
   z: number;
@@ -21,8 +23,10 @@ export function drawLiveTrack({
   canvasRef,
   sample,
   outline,
+  closed = true,
   noOutline,
   isRecorded,
+  pitLines,
   startYaw,
   sectors,
   boundaries,
@@ -34,9 +38,11 @@ export function drawLiveTrack({
   canvasRef: RefObject<HTMLCanvasElement | null>;
   sample: LiveTrackSample | null;
   outline: Point[] | null;
+  closed?: boolean;
   noOutline: boolean;
   isRecorded: boolean;
   startYaw: number | null;
+  pitLines: PitLine[];
   sectors: { s1End: number; s2End: number } | null;
   boundaries: TrackBoundaryData | null;
   issues?: TuneIssue[];
@@ -69,7 +75,7 @@ export function drawLiveTrack({
       ctx.fillStyle = "var(--app-text-dim)";
       ctx.font = "var(--text-app-label) var(--font-sans)";
       ctx.textAlign = "center";
-      ctx.fillText("Drive to map track...", w / 2, h / 2);
+      ctx.fillText(m.live_track_drive_to_map(), w / 2, h / 2);
     }
     return;
   }
@@ -110,6 +116,7 @@ export function drawLiveTrack({
   function toCanvas(x: number, z: number): [number, number] {
     return [offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
   }
+  drawPitLines(ctx, pitLines, toCanvas);
 
   // Compute jump threshold: skip segments where world-space distance is abnormally large.
   // Use the 90th percentile * 3 to avoid breaking at normal sparse sections (straights).
@@ -181,7 +188,7 @@ export function drawLiveTrack({
       if (isJump(i)) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
-    if (!isLiveTrace) ctx.lineTo(sx, sy);
+    if (!isLiveTrace && closed) ctx.lineTo(sx, sy);
     ctx.stroke();
 
     // Thinner highlight
@@ -195,7 +202,7 @@ export function drawLiveTrack({
       if (isJump(i)) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
-    if (!isLiveTrace) ctx.lineTo(sx, sy);
+    if (!isLiveTrace && closed) ctx.lineTo(sx, sy);
     ctx.stroke();
     ctx.globalAlpha = 1;
   } else {
@@ -405,7 +412,7 @@ export function drawLiveTrack({
     ctx.fillStyle = "var(--app-text-dim)";
     ctx.font = "var(--text-app-caption) var(--font-sans)";
     ctx.textAlign = "left";
-    ctx.fillText(`Mapping... ${displayOutline.length} pts`, 8, h - 8);
+    ctx.fillText(m.live_track_mapping({ count: displayOutline.length }), 8, h - 8);
   }
 
   // Live car position. Selection follows semantic availability, not simulator.
@@ -431,7 +438,7 @@ export function drawLiveTrack({
       ctx.fillStyle = "var(--app-text-dim)";
       ctx.font = "var(--text-app-caption) var(--font-sans)";
       ctx.textAlign = "center";
-      ctx.fillText("Waiting for track position...", w / 2, h - 8);
+      ctx.fillText(m.live_track_waiting_position(), w / 2, h - 8);
     }
   }
 }

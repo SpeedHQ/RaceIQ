@@ -3,7 +3,7 @@ import { m } from "@/paraglide/messages";
 import { useCarName } from "../hooks/catalog-queries";
 import { useTrackName } from "../hooks/track-queries";
 import { useDemoMode } from "../hooks/useDemoMode";
-import { useGameId, useGameRoute } from "../stores/game";
+import { useGameId } from "../stores/game";
 import { useTelemetryStore } from "../stores/telemetry";
 import { LapTimeChart } from "./LapTimeChart";
 import { type DashboardMode, LiveTelemetry } from "./LiveTelemetry";
@@ -13,7 +13,6 @@ import { RecordedLaps } from "./RecordedLaps";
 import { Button } from "./ui/button";
 
 function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnType<typeof useDemoMode> }) {
-  const prefix = useGameRoute();
   const gameId = useGameId();
 
   if (gameId === "acc") return null;
@@ -21,38 +20,21 @@ function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnT
   return (
     <div className="p-2 border-b border-app-border flex items-center justify-between">
       <div className="flex items-center gap-1 rounded p-0.5">
-        <Link
-          to={
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            `${prefix}/live/driver` as any
-          }
-          aria-current={dashMode === "driver" ? "page" : undefined}
-          className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${dashMode === "driver" ? "bg-app-accent/20 text-app-accent" : "text-app-text-muted hover:text-app-text"}`}
-        >
+        <Link to="/live" aria-current={dashMode === "driver" ? "page" : undefined} className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${dashMode === "driver" ? "bg-app-accent/20 text-app-accent" : "text-app-text-muted hover:text-app-text"}`}>
           {m.label_driver()}
         </Link>
-        <Link
-          to={
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            `${prefix}/live/pit` as any
-          }
-          aria-current={dashMode === "pitcrew" ? "page" : undefined}
-          className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${dashMode === "pitcrew" ? "bg-app-accent/20 text-app-accent" : "text-app-text-muted hover:text-app-text"}`}
-        >
+        <Link to="/live/pit" aria-current={dashMode === "pitcrew" ? "page" : undefined} className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${dashMode === "pitcrew" ? "bg-app-accent/20 text-app-accent" : "text-app-text-muted hover:text-app-text"}`}>
           {m.label_pit_crew()}
         </Link>
         <Link
-          to={
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            `${prefix}/live/gearing` as any
-          }
+          to="/fm23/live/gearing"
           className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${
             dashMode === "gearing"
               ? "bg-app-accent/20 text-app-accent"
               : "text-app-text-muted hover:text-app-text"
           }`}
         >
-          Gearing
+          {m.tune_section_gearing()}
         </Link>
       </div>
       {import.meta.env.DEV && (
@@ -81,10 +63,10 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
   const serverStatus = useTelemetryStore((s) => s.serverStatus);
   const sessionLaps = useTelemetryStore((s) => s.sessionLaps);
   const sectors = useTelemetryStore((s) => s.sectors);
-  const trackOrd = view?.identity.trackOrdinal ?? serverStatus?.currentSession?.trackOrdinal;
-  const carOrd = view?.identity.carOrdinal;
-  const { data: trackName } = useTrackName(trackOrd);
-  const { data: carName } = useCarName(carOrd);
+  const trackId = view?.identity.trackId ?? serverStatus?.currentSession?.trackId;
+  const carId = view?.identity.carId;
+  const { data: trackName } = useTrackName(trackId);
+  const { data: carName } = useCarName(carId);
   const demo = useDemoMode();
 
   if (!view) {
@@ -107,7 +89,7 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
 
         {/* Right column: Race (with sectors) + Lap Chart + Recorded Laps */}
         <div data-live-dashboard-race className="min-w-0 overflow-y-auto overflow-x-hidden flex flex-col">
-          <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} showTrackMap={false} showSectors={true} />
+          <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors={true} />
           <div className="shrink-0 h-[240px]">
             <LapTimeChart sessionLaps={sessionLaps} />
           </div>
@@ -142,7 +124,7 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
 
       {/* Right column: Race HUD + laps */}
       <div data-live-dashboard-race className="min-w-0 overflow-auto flex flex-col">
-        <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} showTrackMap={false} showSectors={true} />
+        <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors={true} />
         <div className="shrink-0 h-[240px]">
           <LapTimeChart sessionLaps={sessionLaps} />
         </div>

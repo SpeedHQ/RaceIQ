@@ -13,7 +13,18 @@ function run(command: string[], options: Parameters<typeof Bun.spawn>[1] = {}): 
   if (result.exitCode !== 0) throw new Error(`Command failed (${result.exitCode}): ${command.join(" ")}`);
 }
 
-run(["git", "fetch", "--no-tags", "--depth=1", "origin", baseRef]);
+const fetchAttempts = 3;
+for (let attempt = 1; ; attempt++) {
+  const fetch = Bun.spawnSync(["git", "fetch", "--no-tags", "--depth=1", "origin", baseRef], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if (fetch.exitCode === 0) break;
+  // GitHub occasionally answers fetches with transient 5xx errors.
+  if (attempt === fetchAttempts) throw new Error(`git fetch of origin/${baseRef} failed after ${fetchAttempts} attempts`);
+  console.warn(`git fetch failed (exit ${fetch.exitCode}); retrying in ${attempt * 5}s`);
+  Bun.sleepSync(attempt * 5000);
+}
 const changed = Bun.spawnSync(["git", "diff", "--quiet", `origin/${baseRef}`, "--", "server/db/migrations.ts"]);
 if (changed.exitCode === 0) {
   console.log("No migration script changes; skipping seeded upgrade test.");
@@ -29,7 +40,7 @@ try {
     cwd: baseDir,
     env: { ...process.env, DATA_DIR: upgradeDataDir },
   });
-  run([process.execPath, "test", "./test/db/database-path.test.ts", "--timeout", "120000"], {
+  run([process.execPath, "test", "./apps/backend/test/db/database-path.test.ts", "--timeout", "120000"], {
     env: {
       ...process.env,
       RACEIQ_DB_UPGRADE_TESTS: "1",

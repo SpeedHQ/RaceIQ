@@ -24,8 +24,8 @@ const queryClient = new QueryClient({
 
 const baseSample = {
   gameId: "fm-2023",
-  CarOrdinal: 1742,
-  TrackOrdinal: 7,
+  carId: "1742",
+  trackId: "7",
   sessionUID: fakeForzaSemanticFixture.view.streamId,
   Accel: 255,
   Brake: 0,
@@ -111,7 +111,7 @@ function StoryDecorator({ story: Story }: { story: ComponentType }) {
     telemetryFrame: frame,
     telemetryView: {
       ...view,
-      identity: { ...view.identity, carOrdinal: baseSample.CarOrdinal, trackOrdinal: baseSample.TrackOrdinal },
+      identity: { ...view.identity, carId: baseSample.carId, trackId: baseSample.trackId },
       motion: { ...view.motion, speedMps: baseSample.speedMps, distanceM: baseSample.DistanceTraveled, acceleration: { x: 0, z: baseSample.AccelerationZ } },
       inputs: { ...view.inputs, throttle: baseSample.Accel, brake: baseSample.Brake, gear: baseSample.Gear },
       engine: {
@@ -139,7 +139,7 @@ function StoryDecorator({ story: Story }: { story: ComponentType }) {
       droppedPackets: 0,
       udpPort: 5300,
       detectedGame: { id: "fm-2023", name: "Forza Motorsport" },
-      currentSession: { id: 2, carOrdinal: baseSample.CarOrdinal, trackOrdinal: baseSample.TrackOrdinal },
+      currentSession: { id: 2, carId: baseSample.carId, trackId: baseSample.trackId },
     },
   }));
   gameStore.setState((previous) => ({ ...previous, gameId: "fm-2023" }));

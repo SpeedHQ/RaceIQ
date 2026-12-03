@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { GEAR_COLORS } from "../../lib/colors";
+import { GEAR_COLORS } from "@raceiq/scene-3d/colors";
 import type { TrackSpeedLap } from "../../lib/gearing-telemetry";
-import { getSemanticCanvasContext } from "../../lib/rendering/css-canvas";
+import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { m } from "../../paraglide/messages";
 import { Button } from "../ui/button";
 

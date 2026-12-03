@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "fm-2023",
+  "rawHeader": "",
+  "rawFraming": "capture",
+  "rawSha256": "f1165b82351ffd0d2a2fae328513d57447ca05fc6665fbf0da44629b98bd35a8",
+  "file": "fm-2023-2026-04-09T21-55-03-186Z.bin.gz",
+  "parts": 1,
+  "frameCount": 11912
+}

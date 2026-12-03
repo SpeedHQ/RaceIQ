@@ -1,8 +1,8 @@
-import { getGame } from "@shared/games/registry";
-import { getDisplayPower, getDisplayTorque, getTireTemperatureSourceUnit } from "@shared/games/telemetry";
-import type { TelemetryPacket } from "../../../shared/telemetry/types";
-import { convertSpeed } from "./speed";
-import { convertTemp } from "./temperature";
+import { getGame } from "@raceiq/shared/games/registry";
+import { getDisplayPower, getDisplayTorque, getTireTemperatureSourceUnit } from "@raceiq/shared/games/telemetry";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { convertSpeed } from "@raceiq/frontend-pure/speed";
+import { convertTemp } from "@raceiq/frontend-pure/temperature";
 
 export interface DisplayPacket extends TelemetryPacket {
   /** Speed in user's unit (mph or km/h) */

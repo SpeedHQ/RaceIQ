@@ -1,5 +1,5 @@
-import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@shared/telemetry/live/contracts";
-import { WATTS_PER_HORSEPOWER } from "@shared/games/telemetry";
+import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import { WATTS_PER_HORSEPOWER } from "@raceiq/shared/games/telemetry";
 import { useEffect, useMemo, useState } from "react";
 import { Label } from "@/components/ui/label";
 import { viewToGearingSample } from "../../hooks/useGearingIngest";

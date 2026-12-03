@@ -1,5 +1,5 @@
-import { getGame } from "@shared/games/registry";
-import { isGearingSampleValid } from "@shared/games/telemetry";
+import { getGame } from "@raceiq/shared/games/registry";
+import { isGearingSampleValid } from "@raceiq/shared/games/telemetry";
 import type { GearingSample } from "./gearing-telemetry";
 
 /**

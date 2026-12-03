@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { F125TrackData, F125TrackSummary } from "@/components/f1/f125/types";
-import { Table, TBody, TD, TRow } from "@/components/ui/AppTable";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
@@ -23,12 +23,12 @@ function toEmbedUrl(url: string): string {
   return url;
 }
 
-export function F125TrackGuide({ trackOrdinal }: { trackOrdinal: number }) {
+export function F125TrackGuide({ trackId }: { trackId: string }) {
   const { data: tracks = [] } = useQuery<F125TrackSummary[]>({
     queryKey: ["f125-tracks"],
     queryFn: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackSummary[]),
   });
-  const trackSlug = tracks.find((t) => t.trackOrdinal === trackOrdinal)?.trackSlug;
+  const trackSlug = tracks.find((t) => t.trackId === trackId)?.trackSlug;
   const { data: trackData } = useQuery<F125TrackData>({
     queryKey: ["f125-setups", trackSlug],
     queryFn: () => client.api["f1-25"].setups.$get({ query: { track: trackSlug! } }).then((r) => r.json() as unknown as F125TrackData),
@@ -72,21 +72,21 @@ export function F125TrackGuide({ trackOrdinal }: { trackOrdinal: number }) {
                   </span>
                 )}
               </div>
-              <Table density="compact" fit variant="embedded">
-                <TBody>
+              <Table className="w-full text-xs">
+                <TableBody>
                   {g.setupTips && (
-                    <TRow>
-                      <TD tone="dim">{m.f1setup_setup_tips_label()}</TD>
-                      <TD>Yes</TD>
-                    </TRow>
+                    <TableRow>
+                      <TableCell className="text-app-text-dim">{m.f1setup_setup_tips_label()}</TableCell>
+                      <TableCell>{m.f1setup_yes()}</TableCell>
+                    </TableRow>
                   )}
                   {g.drivingTips && (
-                    <TRow>
-                      <TD tone="dim">{m.f1setup_driving_tips_label()}</TD>
-                      <TD>Yes</TD>
-                    </TRow>
+                    <TableRow>
+                      <TableCell className="text-app-text-dim">{m.f1setup_driving_tips_label()}</TableCell>
+                      <TableCell>{m.f1setup_yes()}</TableCell>
+                    </TableRow>
                   )}
-                </TBody>
+                </TableBody>
               </Table>
             </Button>
           );
@@ -98,7 +98,7 @@ export function F125TrackGuide({ trackOrdinal }: { trackOrdinal: number }) {
         <div className={`min-h-0 min-w-0 flex-1 flex-col ${mobileView === "list" ? "hidden @3xl/workspace:flex" : "flex"}`}>
           {/* Back button (mobile only) */}
           <Button variant="app-outline" size="default" onClick={() => setMobileView("list")} className="mb-3 self-start @3xl/workspace:hidden">
-            &larr; Back to guides
+            &larr; {m.f1setup_back_to_guides()}
           </Button>
           {/* Content tabs + source link */}
           <div className="flex items-center gap-2 mb-2 shrink-0 flex-wrap">
@@ -118,7 +118,7 @@ export function F125TrackGuide({ trackOrdinal }: { trackOrdinal: number }) {
             )}
             {activeGuide.source && (
               <a href={activeGuide.source} target="_blank" rel="noopener noreferrer" className="text-app-caption text-app-text-muted hover:text-app-text underline underline-offset-2">
-                View on {sourceDisplayName(activeGuide.source)} ↗
+                {m.f1setup_view_on()} {sourceDisplayName(activeGuide.source)} ↗
               </a>
             )}
           </div>

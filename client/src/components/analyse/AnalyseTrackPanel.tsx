@@ -1,17 +1,19 @@
-import type { GameId } from "../../../../shared/games/ids";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { PitLine } from "@/lib/canvas/draw-track";
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@/components/ai/analysis-types";
 import { m } from "../../paraglide/messages";
 import { ChevronDownIcon } from "lucide-react";
 import { Compass } from "../Compass";
 import { Button } from "../ui/button";
+import { Switch } from "../ui/switch";
 import { DropdownMenu } from "../ui/DropdownMenu";
 import { AnalyseTrackMap } from "./AnalyseTrackMap";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import {
   DEFAULT_TRACK_OVERLAYS,
   type Point,
   type SectorBoundaries,
-  type SemanticAnalysisFrame,
   type TrackMapBoundaries,
   type TrackMapHandle,
   type TrackMapLabel,
@@ -26,8 +28,10 @@ interface AnalyseTrackPanelProps {
   telemetry: SemanticAnalysisFrame[];
   cursorIdx: number;
   outline: Point[] | null;
+  closed?: boolean;
   mapLabels?: TrackMapLabel[] | null;
   boundaries: TrackMapBoundaries | null;
+  pitLines?: PitLine[] | null;
   sectors: SectorBoundaries | null;
   segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
   currentFrame: SemanticAnalysisFrame | null;
@@ -55,19 +59,18 @@ interface AnalyseTrackPanelProps {
 }
 
 /**
- * AnalyseTrackPanel — the track map + overlays block (map, weather widget,
- * rotate/overlay toggles, zoom, compass, steering/pedal overlay). Extracted
- * from AnalyseTopSection's middle column so Analyse and the Setup Engineer
- * live dashboard render the identical panel instead of each re-assembling it.
+ * Shared track map, overlays, and controls for recorded replay and live telemetry.
  * Always renders — no live packet just means the compass/steering overlay
  * and weather widget stay hidden, not the whole panel.
  */
 export function AnalyseTrackPanel({
   gameId,
   telemetry,
+  closed = true,
   cursorIdx,
   outline,
   mapLabels,
+  pitLines,
   boundaries,
   sectors,
   segments,
@@ -87,6 +90,14 @@ export function AnalyseTrackPanel({
   hideSteeringOverlay,
   weatherBottomRight,
 }: AnalyseTrackPanelProps) {
+  const weatherValues = telemetry[cursorIdx]?.values ?? {};
+  const weatherData = {
+    weather: weatherValues["weather.weather-type"] as number | undefined,
+    rainPercentage: weatherValues["weather.rain-percent"] as number | undefined,
+    trackTemperature: weatherValues["weather.track-temp"] as number | undefined,
+    airTemperature: weatherValues["weather.air-temp"] as number | undefined,
+  };
+  const hasAirTemperature = weatherData.airTemperature != null;
   const hasRacingLine = Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1;
   const anyTrackOverlay = Object.values(trackOverlays).some(Boolean);
   const overlayItems = (Object.keys(DEFAULT_TRACK_OVERLAYS) as TrackOverlayKey[])
@@ -102,9 +113,9 @@ export function AnalyseTrackPanel({
   return (
     <div
       data-testid="analyse-track-map-panel"
-      className="relative h-full min-w-0 bg-app-bg p-2"
+      className="@container/trackpanel relative h-full min-w-0 bg-app-bg p-2"
       onWheel={(e) => {
-        if (!rotateWithCar || zoomBehavior === "disabled") return;
+        if (zoomBehavior === "disabled") return;
         e.preventDefault();
         onMapZoomChange((z) => Math.max(0.5, Math.min(4, z - e.deltaY * 0.001)));
       }}
@@ -115,8 +126,10 @@ export function AnalyseTrackPanel({
         telemetry={telemetry}
         cursorIdx={cursorIdx}
         outline={outline}
+        closed={closed}
         mapLabels={trackOverlays.segments ? mapLabels : null}
         boundaries={boundaries}
+        pitLines={pitLines}
         sectors={trackOverlays.sectors ? sectors : null}
         segments={trackOverlays.segments ? segments : null}
         highlights={aiPanelOpen ? aiHighlights : null}
@@ -128,18 +141,18 @@ export function AnalyseTrackPanel({
         zoomBehavior={zoomBehavior}
       />
       {/* Weather widget (updates at cursor position) — bottom left by default, bottom right for the live dashboard */}
-      {telemetry[cursorIdx]?.values["weather.air-temp"] != null && <WeatherWidget f1={telemetry[cursorIdx].values as never} position={weatherBottomRight ? "bottom-right" : "bottom-left"} />}
+      {hasAirTemperature && <WeatherWidget {...weatherData} position={weatherBottomRight ? "bottom-right" : "bottom-left"} />}
 
-      {/* View toggles — top left */}
-      <div className="absolute top-2 left-2 flex flex-wrap gap-1">
-        <Button
-          onClick={onRotateWithCarToggle}
-          className={`px-2 py-1 text-app-micro uppercase tracking-wider font-semibold rounded border transition-colors ${
-            rotateWithCar ? "bg-app-accent/15 border-app-accent/40 text-app-accent" : "bg-app-surface-alt/80 border-app-border-input text-app-text-muted hover:text-app-text"
-          }`}
-        >
-          {rotateWithCar ? m.overlay_follow() : m.overlay_fixed()}
-        </Button>
+      <div className="absolute top-2 left-2 flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 rounded border border-app-border-input bg-app-surface-alt/80 px-2 py-1">
+          <Switch
+            size="sm"
+            checked={rotateWithCar}
+            aria-label={rotateWithCar ? m.overlay_follow() : m.overlay_fixed()}
+            onCheckedChange={() => onRotateWithCarToggle()}
+          />
+          <span className="text-app-micro font-semibold uppercase tracking-wider text-app-text-muted">{rotateWithCar ? m.overlay_follow() : m.overlay_fixed()}</span>
+        </div>
         {!hideSteeringOverlay && onTrackOverlayChange && (
           <DropdownMenu
             align="left"
@@ -159,7 +172,7 @@ export function AnalyseTrackPanel({
         )}
       </div>
 
-      <div className="pointer-events-none absolute top-2 right-2 flex items-start gap-2">
+      <div className="pointer-events-none absolute top-20 right-2 flex items-start gap-2 @sm/trackpanel:top-2">
         {onZoomBehaviorChange && (
           <Button
             type="button"
@@ -171,7 +184,7 @@ export function AnalyseTrackPanel({
             {zoomBehavior}
           </Button>
         )}
-        {rotateWithCar && zoomBehavior !== "disabled" && (
+        {zoomBehavior !== "disabled" && (
           <div className="pointer-events-auto flex flex-col gap-1">
             <Button
               type="button"

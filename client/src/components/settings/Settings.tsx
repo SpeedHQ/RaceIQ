@@ -1,15 +1,13 @@
 import { Menu, X } from "lucide-react";
+import { AccessSection } from "@/components/security/AccessSection";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { isDevelopment } from "@/lib/env";
 import { m } from "@/paraglide/messages";
 import { uiStore } from "@/stores/ui";
 import { AboutSection } from "./AboutSection";
 import { AiSection } from "./AiSection";
 import { ConnectionSection } from "./connection/ConnectionSection";
 import { DiagnosticsSection } from "./DiagnosticsSection";
-import { ExtractionSection } from "./ExtractionSection";
-import { F1ExtractionSection } from "./F1ExtractionSection";
 import { GamesSection } from "./GamesSection";
 import { GeneralSection } from "./general/GeneralSection";
 import { NAV_ITEMS, NAV_LABELS, type SectionId } from "./navigation";
@@ -22,14 +20,13 @@ import { WheelSection } from "./wheel/WheelSection";
 export function Settings({ initialSection, onClose }: { initialSection?: SectionId; onClose?: () => void } = {}) {
   const { openOnboarding } = uiStore.actions;
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection ?? "general");
-  const filteredNavItems = NAV_ITEMS.filter((item) => !("devOnly" in item) || isDevelopment);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <div className="@container/settings flex h-full flex-col md:flex-row">
       <div className="flex shrink-0 items-center justify-between border-b border-app-border bg-app-surface-alt/50 px-3 py-2 md:hidden">
         <span className="text-app-body font-medium text-app-text">{(NAV_LABELS[activeSection] ?? (() => ""))()}</span>
-        <Button variant="app-ghost" size="icon-sm" aria-label={mobileMenuOpen ? m.common_close() : "Open settings menu"} onClick={() => setMobileMenuOpen((open) => !open)}>
+        <Button variant="app-ghost" size="icon-sm" aria-label={mobileMenuOpen ? m.common_close() : m.settings_open_menu()} onClick={() => setMobileMenuOpen((open) => !open)}>
           {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
         </Button>
       </div>
@@ -37,7 +34,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
       <nav
         className={`${mobileMenuOpen ? "flex" : "hidden"} shrink-0 flex-col overflow-y-auto border-b border-app-border bg-app-surface-alt/50 py-2 md:flex md:w-48 md:overflow-visible md:border-r md:border-b-0`}
       >
-        {filteredNavItems.map((item) => (
+        {NAV_ITEMS.map((item) => (
           <Button
             variant={activeSection === item.id ? "settings-nav-selected" : "settings-nav"}
             size="app-md"
@@ -85,6 +82,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
         {activeSection === "games" && <GamesSection />}
 
         {activeSection === "connection" && <ConnectionSection />}
+        {activeSection === "access" && <AccessSection />}
 
         {activeSection === "wheel" && <WheelSection />}
 
@@ -93,12 +91,6 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
         {activeSection === "sound" && <SoundSection />}
         {activeSection === "storage" && <StorageSection />}
         {activeSection === "ai" && <AiSection />}
-        {activeSection === "developer" && (
-          <div className="space-y-8">
-            <ExtractionSection />
-            <F1ExtractionSection />
-          </div>
-        )}
         {activeSection === "diagnostics" && <DiagnosticsSection />}
         {activeSection === "updates" && <UpdatesSection />}
         {activeSection === "about" && <AboutSection />}

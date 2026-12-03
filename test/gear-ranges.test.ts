@@ -8,8 +8,8 @@ initGameAdapters();
 function makePacket(overrides: Partial<GearingSample> = {}): GearingSample {
   return {
     gameId: "fm-2023",
-    CarOrdinal: 1,
-    TrackOrdinal: 1,
+    carId: "1",
+    trackId: "1",
     Accel: 255,
     Brake: 0,
     Gear: 1,

@@ -1,12 +1,14 @@
-import type { GameId } from "@shared/games/ids";
-import { memo, type RefObject, useEffect, useState } from "react";
+import type { SceneRuntime, SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime"
+import type { GameId } from "@raceiq/shared/games/ids";
+import { memo, type RefObject, useEffect, useRef, useState } from "react";
 import type { useUnits } from "../../hooks/useUnits";
 import { BodyAttitude } from "../BodyAttitude";
 import { CarWireframe } from "../CarWireframe";
 import { GForceCircle } from "../telemetry/GForceCircle";
-import { Vitals2D } from "../telemetry/Vitals2D";
+import { TireDiagram } from "../telemetry/TireDiagram";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import type { Point, SemanticAnalysisFrame, TrackMapBoundaries } from "./track-map/types";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import type { Point, TrackMapBoundaries } from "./track-map/types";
 
 interface Props {
   onVizModeChange: (mode: "2d" | "3d") => void;
@@ -20,6 +22,9 @@ interface Props {
   boundaries: TrackMapBoundaries | null;
   units: ReturnType<typeof useUnits>;
   gameId?: GameId;
+  lmuCarClass?: string;
+  sceneSource: SceneSource;
+  onRuntime?: (runtime: SceneRuntime | null) => void;
 }
 function areAnalyseVizPropsEqual(previous: Props, next: Props): boolean {
   return (
@@ -31,7 +36,10 @@ function areAnalyseVizPropsEqual(previous: Props, next: Props): boolean {
     previous.lapLine === next.lapLine &&
     previous.boundaries === next.boundaries &&
     previous.units === next.units &&
-    previous.gameId === next.gameId
+    previous.lmuCarClass === next.lmuCarClass &&
+    previous.gameId === next.gameId &&
+    previous.sceneSource === next.sceneSource &&
+    previous.onRuntime === next.onRuntime
   );
 }
 
@@ -47,7 +55,11 @@ export const AnalyseVizPanel = memo(function AnalyseVizPanel({
   boundaries,
   units,
   gameId,
+  lmuCarClass,
+  sceneSource,
+  onRuntime,
 }: Props) {
+  const sceneCursorIdx = useRef(cursorIdx).current;
   const [visualCursorIdx, setVisualCursorIdx] = useState(cursorIdx);
   useEffect(() => {
     let animationFrame: number;
@@ -78,8 +90,8 @@ export const AnalyseVizPanel = memo(function AnalyseVizPanel({
         </TabsTrigger>
       </TabsList>
 
-      <TabsContent value="2d" className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto p-2">
-        <Vitals2D frame={visualFrame ?? undefined} gameId={gameId} />
+      <TabsContent value="2d" className="flex min-h-0 w-full flex-1 flex-col items-start gap-2 overflow-auto p-2">
+        {visualFrame && gameId && <TireDiagram frame={visualFrame} gameId={gameId} />}
       </TabsContent>
 
       <TabsContent value="3d" className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto p-2">
@@ -87,11 +99,12 @@ export const AnalyseVizPanel = memo(function AnalyseVizPanel({
           {visualFrame && (
             <CarWireframe
               gameId={gameId}
-              frame={visualFrame}
+              lmuCarClass={lmuCarClass}
+              frame={semanticFrames[0]}
+              source={sceneSource}
+              onRuntime={onRuntime}
               telemetry={semanticFrames}
-              cursorRef={cursorRef}
-              telemetryRef={displayTelemetryRef}
-              cursorIdx={visualCursorIdx}
+              cursorIdx={sceneCursorIdx}
               outline={lapLine}
               boundaries={boundaries}
               tempLabel={units.tempLabel}

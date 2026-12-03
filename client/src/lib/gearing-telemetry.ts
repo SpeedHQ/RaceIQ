@@ -1,4 +1,4 @@
-import type { GameId } from "@shared/games/ids";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { type EffectiveGears, updateEffectiveGearing } from "./gear-ranges";
 import { isSampleValid } from "./gearing-validation";
 
@@ -11,8 +11,8 @@ import { isSampleValid } from "./gearing-validation";
  */
 export interface GearingSample {
   gameId: GameId;
-  CarOrdinal: number;
-  TrackOrdinal: number;
+  carId: string;
+  trackId: string;
   sessionUID?: string;
   Accel: number;
   Brake: number;
@@ -90,7 +90,7 @@ let trackSessionKey: string | null = null;
 /** DistanceTraveled at the start of the current lap (x-axis baseline). */
 let trackLapStartDistance = 0;
 /** Identity of a car/track/session — the boundary that resets gearing state. */
-export const sessionKeyFor = (packet: GearingSample) => `${packet.CarOrdinal}:${packet.TrackOrdinal}:${packet.sessionUID ?? ""}`;
+export const sessionKeyFor = (packet: GearingSample) => `${packet.carId}:${packet.trackId}:${packet.sessionUID ?? ""}`;
 
 export function resetGearingTelemetry() {
   buckets = {};

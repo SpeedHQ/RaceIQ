@@ -17,8 +17,8 @@ function makePacket(overrides: Partial<GearingSample> = {}): GearingSample {
   return {
     gameId: "fm-2023",
     raceActive: true,
-    CarOrdinal: 1,
-    TrackOrdinal: 1,
+    carId: "1",
+    trackId: "1",
     sessionUID: "test-session",
     Gear: 2,
     rpm: 4_000,
@@ -149,7 +149,7 @@ describe("always-on session max speed", () => {
 
   test("resets when car, track, or session changes", () => {
     trackGearingMaxSpeed(makePacket({ speedMps: 200 }));
-    trackGearingMaxSpeed(makePacket({ CarOrdinal: 999, speedMps: 90 }));
+    trackGearingMaxSpeed(makePacket({ carId: "999", speedMps: 90 }));
     expect(getGearingTelemetryState().maxSpeed).toBe(90);
   });
 
@@ -168,7 +168,7 @@ describe("always-on effective gearing", () => {
     trackEffectiveGearing(makePacket({ rpm: 4_000, speedMps: 40 }));
     expect(getGearingTelemetryState().effectiveGears[2].rpmPerMps).toBe(100);
 
-    trackEffectiveGearing(makePacket({ CarOrdinal: 999, rpm: 4_000, speedMps: 20 }));
+    trackEffectiveGearing(makePacket({ carId: "999", rpm: 4_000, speedMps: 20 }));
     const state = getGearingTelemetryState();
     expect(state.effectiveGears[2].rpmPerMps).toBe(200);
     expect(state.effectiveGears[2].sampleCount).toBe(1);
