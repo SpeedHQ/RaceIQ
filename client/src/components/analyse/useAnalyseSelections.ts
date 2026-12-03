@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useCarName, useResolveNames } from "../../hooks/catalog-queries";
-import type { SemanticReplayFrame, SpectateSegment } from "@raceiq/lap-replay/contracts"
+import type { SpectateSegment } from "@raceiq/lap-replay/contracts"
 import { useLapSemanticTelemetry, useLaps as useLapsQuery, useSessionLaps } from "../../hooks/laps";
 import { useTrackName, useTrackOutline, useTrackSectors } from "../../hooks/track-queries";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
