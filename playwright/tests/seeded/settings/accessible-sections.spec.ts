@@ -15,7 +15,7 @@ test("settings sections expose accessible controls and state changes", async ({ 
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ current: "seeded", latest: null, updateAvailable: false, checked: true, lastChecked: "2026-01-01T00:00:00.000Z" }),
+      body: JSON.stringify({ current: "seeded", latest: null, updateAvailable: false, updatesDisabled: true, externalUpdateUrl: null, downloadUrl: null, newReleases: [], fullReleaseNotes: null, currentReleaseNotes: null, currentReleaseDate: null, checked: true, lastChecked: "2026-01-01T00:00:00.000Z" }),
     });
   });
 
@@ -78,9 +78,12 @@ test("settings sections expose accessible controls and state changes", async ({ 
 
     await page.getByRole("button", { name: "Sound" }).click();
     await expect(page.getByRole("heading", { name: "Sound" })).toBeVisible();
-    await page.getByRole("button", { name: "Off", exact: true }).click();
+    const sectorBlip = page.getByRole("switch", { name: "Sector blip" });
+    await sectorBlip.click();
+    await expect(sectorBlip).toHaveAttribute("aria-checked", "false");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-enabled"))).toBe("false");
-    await page.getByRole("button", { name: "On", exact: true }).click();
+    await sectorBlip.click();
+    await expect(sectorBlip).toHaveAttribute("aria-checked", "true");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-enabled"))).toBe("true");
     await page.getByRole("button", { name: "Beep Short", exact: true }).click();
     await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -92,7 +95,7 @@ test("settings sections expose accessible controls and state changes", async ({ 
     await page.getByLabel("Volume").fill("25");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-volume"))).toBe("0.25");
 
-    await page.getByRole("button", { name: "Storage" }).click();
+    await page.getByRole("button", { name: "Recording" }).click();
     await expect(page.getByText("Telemetry Cache")).toBeVisible();
     await expect(page.getByLabel("Cache size limit")).toBeVisible();
     await page.getByLabel("Cache size limit").fill("8");

@@ -5,21 +5,51 @@
  * .bin files older than 24 hours and gzips them in-place, updating the DB path
  * to .bin.gz. Skips if a session is active to avoid competing with live writes.
  */
-import { unlinkSync, existsSync } from "node:fs";
-import { getUncompressedSessions, updateSessionRawFile } from "../db/session-queries";
+import { createReadStream, createWriteStream, unlinkSync, existsSync } from "node:fs";
+import { rename, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { createGzip } from "node:zlib";
+import { Cause, Effect, Fiber, Schedule } from "effect";
+import { getUncompressedSessions } from "../db/session-queries";
+import { db, readDb } from "../db/index";
+import { withDatabaseWrite } from "../db/write-coordination";
 import { isSessionActive } from "../telemetry/live-pipeline";
-import { db } from "../db/index";
-import { sessions } from "../db/schema";
-import { eq } from "drizzle-orm";
-import { gzipBuffer } from "./framing";
-import {
-  cleanupOrphanSessionFiles,
-  listSessionCaptureFiles,
-} from "./cleanup";
+import { and, eq, inArray, or, gt } from "drizzle-orm";
+import { dashboardSummaryState, sessions, sessionCaptureSplitJobs, liveCaptures } from "../db/schema";
+import { recoverPendingOpponentRemovalCleanup } from "./opponent-removal";
+import { cleanupOrphanSessionFiles, listSessionCaptureFiles, loadReferencedCapturePaths, withSessionCaptureMaintenanceLock } from "./cleanup";
+import { repairDirectCaptureManifests } from "./direct-capture-repair";
 import { cleanupExpiredStagedMotec } from "../motec/import-staging";
+import { loadSettings } from "../runtime/config/settings";
+import { executeSessionCleanup, SessionCleanupBusyError } from "./session-cleanup";
+import { releaseDashboardCaptureCheckpoint, republishPersistedDashboardCaptureFacts } from "./dashboard-processor";
+import { hasPendingLayoutMigration } from "./layout-migration";
+import {
+  getRecordingMaintenanceController,
+  admitMaintenance,
+  releaseMaintenance,
+  trackMaintenanceFiber,
+  disposeRecordingMaintenanceRuntime,
+  RecordingMaintenanceBusyError,
+  RecordingMaintenanceIOError,
+  RecordingMaintenanceValidationError,
+} from "./maintenance-runtime";
+import { cleanupInterruptedSessionDownsampleFiles, runScheduledSessionDownsampleEffect } from "./session-downsample";
+import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { RecordingStorageBusyError, reserveRecordingStorageOperation } from "./storage-activity";
+import { startLmuOpponentIndexRuntime, stopLmuOpponentIndexRuntime } from "./lmu-opponent-index-runtime";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const INTERVAL_MS = 5 * 60 * 1000;
+type MaintenanceError = RecordingMaintenanceBusyError | RecordingMaintenanceIOError | RecordingMaintenanceValidationError;
+
+function maintenanceIOError(operation: string, cause: unknown): RecordingMaintenanceIOError {
+  return new RecordingMaintenanceIOError({
+    operation,
+    message: cause instanceof Error ? cause.message : String(cause),
+    cause,
+  });
+}
 
 interface CompressedFile {
   gzPath: string;
@@ -28,34 +58,47 @@ interface CompressedFile {
 
 async function writeCompressedFile(binPath: string): Promise<CompressedFile> {
   const gzPath = `${binPath}.gz`;
-  const source = Buffer.from(await Bun.file(binPath).arrayBuffer());
-  const compressed = await gzipBuffer(source);
-  await Bun.write(gzPath, compressed);
-  return {
-    gzPath,
-    sizeSummary: `${(source.byteLength / 1024).toFixed(0)}KB → ${(compressed.byteLength / 1024).toFixed(0)}KB`,
-  };
+  if (existsSync(gzPath)) {
+    throw new Error(`Compressed target already exists: ${gzPath}`);
+  }
+  const tempPath = `${gzPath}.${crypto.randomUUID()}.tmp`;
+  const source = createReadStream(binPath);
+  const destination = createWriteStream(tempPath, { flags: "wx" });
+  try {
+    await pipeline(source, createGzip(), destination);
+    await rename(tempPath, gzPath);
+    return {
+      gzPath,
+      sizeSummary: `${(source.bytesRead / 1024).toFixed(0)}KB → ${(destination.bytesWritten / 1024).toFixed(0)}KB`,
+    };
+  } catch (error) {
+    await rm(tempPath, { force: true }).catch((cleanupError) => {
+      console.error(`[Compressor] Failed to remove temporary file ${tempPath}:`, cleanupError);
+    });
+    throw error;
+  }
 }
 
-async function compressSession(id: number, binPath: string): Promise<void> {
+async function compressSessionGroup(ids: number[], binPath: string): Promise<void> {
   const compressedFile = await writeCompressedFile(binPath);
+  try {
+    await withDatabaseWrite(() => db.transaction(async (tx) => {
+      await tx.update(sessions).set({ rawFile: compressedFile.gzPath }).where(eq(sessions.rawFile, binPath)).run();
+      await tx.update(dashboardSummaryState).set({ captureReady: 0 }).where(inArray(dashboardSummaryState.sessionId, ids)).run();
+    }));
+  } catch (error) {
+    await rm(compressedFile.gzPath, { force: true }).catch((cleanupError) => {
+      console.error(`[Compressor] Failed to remove uncommitted target ${compressedFile.gzPath}:`, cleanupError);
+    });
+    throw error;
+  }
+  const preserved = await republishPersistedDashboardCaptureFacts(ids);
+  if (!preserved) {
+    for (const sessionId of ids) await releaseDashboardCaptureCheckpoint(sessionId);
+  }
 
-  // Fetch current lapDetectorVersion to preserve it in the update
-  const row = await db
-    .select({ lapDetectorVersion: sessions.lapDetectorVersion })
-    .from(sessions)
-    .where(eq(sessions.id, id))
-    .get();
-
-  await updateSessionRawFile(
-    id,
-    compressedFile.gzPath,
-    row?.lapDetectorVersion ?? "",
-  );
   unlinkSync(binPath);
-  console.log(
-    `[Compressor] ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`,
-  );
+  console.log(`[Compressor] ${ids.length} session(s): ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
 }
 
 /**
@@ -65,95 +108,242 @@ async function compressSession(id: number, binPath: string): Promise<void> {
 async function compressOrphanFile(binPath: string): Promise<void> {
   const compressedFile = await writeCompressedFile(binPath);
   unlinkSync(binPath);
-  console.log(
-    `[Compressor] (orphan) ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`,
+  console.log(`[Compressor] (orphan) ${binPath} → ${compressedFile.gzPath} (${compressedFile.sizeSummary})`);
+}
+
+async function runManualCompression(userTriggered: boolean): Promise<void> {
+  const runtime = getRecordingMaintenanceController();
+  if (!await runtime.managed.runPromise(admitMaintenance(runtime, "maintenance"))) {
+    throw new RecordingMaintenanceBusyError({ code: "MOVE_ACTIVE", message: "Recording storage operation is active" });
+  }
+  let releaseStorage: () => void;
+  try {
+    releaseStorage = reserveRecordingStorageOperation("downsample");
+  } catch (error) {
+    await runtime.managed.runPromise(releaseMaintenance(runtime));
+    if (error instanceof RecordingStorageBusyError) {
+      throw new RecordingMaintenanceBusyError({ code: error.code, message: error.message });
+    }
+    throw error;
+  }
+  const operation = Effect.tryPromise({
+    try: () => runCompression(userTriggered),
+    catch: (cause) => maintenanceIOError("compression", cause),
+  }).pipe(
+    Effect.uninterruptible,
+    Effect.ensuring(Effect.sync(releaseStorage)),
+    Effect.ensuring(releaseMaintenance(runtime)),
   );
+  const fiber = trackMaintenanceFiber(runtime, runtime.managed.runFork(operation));
+  await runtime.managed.runPromise(Fiber.join(fiber));
 }
 
 /** Background-style compression: respects the 24-hour age filter. */
 export async function runCompressionNow(): Promise<void> {
-  return runCompression(false);
+  await runManualCompression(false);
 }
 
 /** User-triggered compression: ignores the age filter, compresses all uncompressed sessions. */
 export async function runUserCompressionNow(): Promise<void> {
-  return runCompression(true);
+  await runManualCompression(true);
 }
 
 async function runCompression(userTriggered = false): Promise<void> {
-  if (isSessionActive()) return;
+  await withSessionCaptureMaintenanceLock(async () => {
+    // Recording may have started while this pass waited for maintenance.
+    if (isSessionActive()) return;
+    if (await hasPendingLayoutMigration()) return;
 
-  const ageMs = userTriggered ? 0 : ONE_DAY_MS;
-  const candidates = await getUncompressedSessions(ageMs);
-  const dbPaths = new Set(candidates.map((c) => c.rawFile));
-
-  // User-triggered: also sweep .bin files that live on disk without a DB row.
-  // Background (age-gated) runs stay DB-driven so we don't compress brand-new
-  // files still being written by a just-finished session.
-  const orphanPaths = userTriggered
-    ? (await listSessionCaptureFiles()).filter(
-        (path) => path.endsWith(".bin") && !dbPaths.has(path),
-      )
-    : [];
-
-  const total = candidates.length + orphanPaths.length;
-  if (total === 0) {
-    console.debug("[Compressor] No sessions to compress");
-    return;
-  }
-
-  console.log(`[Compressor] Compressing ${candidates.length} session(s), ${orphanPaths.length} orphan file(s)…`);
-  for (const { id, rawFile } of candidates) {
-    if (isSessionActive()) break;
-    try {
-      const file = Bun.file(rawFile);
-      if (!(await file.exists())) continue;
-      await compressSession(id, rawFile);
-    } catch (err) {
-      console.error(`[Compressor] Failed to compress session ${id}:`, err);
+    const ageMs = userTriggered ? 0 : ONE_DAY_MS;
+    const protectedPaths = await loadReferencedCapturePaths();
+    const candidates = await getUncompressedSessions(ageMs);
+    const groupedCandidates = new Map<string, number[]>();
+    for (const { id, rawFile } of candidates) {
+      // A session's ordinary raw-file reference is expected; only protect
+      // paths owned by live epochs or pending split work. The shared path set
+      // also includes every sessions.raw_file, so consulting it here would
+      // make every DB-backed capture ineligible for compression.
+      const rows = await readDb.select({ id: sessions.id, captureLayoutVersion: sessions.captureLayoutVersion, captureArchiveFile: sessions.captureArchiveFile })
+        .from(sessions).where(eq(sessions.rawFile, rawFile)).all();
+      if (rows.some((row) => row.captureLayoutVersion != null || row.captureArchiveFile != null)) continue;
+      const activeLiveCapture = await readDb.select({ sessionId: liveCaptures.sessionId })
+        .from(liveCaptures)
+        .where(and(
+          or(
+            inArray(liveCaptures.sessionId, rows.map((row) => row.id)),
+            eq(liveCaptures.sourcePath, rawFile),
+            eq(liveCaptures.archivePath, rawFile),
+          ),
+          or(
+            inArray(liveCaptures.status, ["recording", "finalizing", "recovering"]),
+            and(eq(liveCaptures.status, "failed"), gt(liveCaptures.committedArchiveLength, 0)),
+          ),
+        )).limit(1).get();
+      if (activeLiveCapture) continue;
+      const activeJob = await readDb.select({ sessionId: sessionCaptureSplitJobs.sessionId })
+        .from(sessionCaptureSplitJobs)
+        .where(and(
+          or(
+            inArray(sessionCaptureSplitJobs.sessionId, rows.map((row) => row.id)),
+            eq(sessionCaptureSplitJobs.sourcePath, rawFile),
+            eq(sessionCaptureSplitJobs.stagingPath, rawFile),
+          ),
+          inArray(sessionCaptureSplitJobs.status, ["queued", "splitting", "verifying", "publishing"]),
+        )).limit(1).get();
+      if (activeJob) continue;
+      const ids = groupedCandidates.get(rawFile) ?? [];
+      if (!ids.includes(id)) ids.push(id);
+      groupedCandidates.set(rawFile, ids);
     }
-  }
-  for (const path of orphanPaths) {
-    if (isSessionActive()) break;
-    try {
-      if (!existsSync(path)) continue;
-      await compressOrphanFile(path);
-    } catch (err) {
-      console.error(`[Compressor] Failed to compress orphan ${path}:`, err);
+    const dbPaths = new Set(groupedCandidates.keys());
+
+    // User-triggered: also sweep .bin files that live on disk without a DB row.
+    // Background (age-gated) runs stay DB-driven so we don't compress brand-new
+    // files still being written by a just-finished session.
+    const orphanPaths = userTriggered
+      ? (await listSessionCaptureFiles()).filter((path) =>
+          path.endsWith(".bin") && !dbPaths.has(path) && !protectedPaths.has(resolve(path)))
+      : [];
+
+    const total = groupedCandidates.size + orphanPaths.length;
+    if (total === 0) {
+      console.debug("[Compressor] No sessions to compress");
+      return;
     }
-  }
+
+    console.log(`[Compressor] Compressing ${candidates.length} session(s) across ${groupedCandidates.size} capture(s), ${orphanPaths.length} orphan file(s)…`);
+    for (const [rawFile, ids] of groupedCandidates) {
+      if (isSessionActive()) break;
+      try {
+        const file = Bun.file(rawFile);
+        if (!(await file.exists())) continue;
+        await compressSessionGroup(ids, rawFile);
+      } catch (err) {
+        console.error(`[Compressor] Failed to compress capture ${rawFile}:`, err);
+      }
+    }
+    for (const path of orphanPaths) {
+      if (isSessionActive()) break;
+      try {
+        if (!existsSync(path)) continue;
+        await compressOrphanFile(path);
+      } catch (err) {
+        console.error(`[Compressor] Failed to compress orphan ${path}:`, err);
+      }
+    }
+  });
 }
 
-let _interval: ReturnType<typeof setInterval> | null = null;
+let maintenanceFiber: Fiber.Fiber<unknown, unknown> | null = null;
 
-async function runMaintenance(): Promise<void> {
-  await runCompression();
-  // Re-check activity inside the async orphan sweep so a session that starts
-  // during file enumeration cannot have its capture removed.
-  const [orphanCount, stagedMotecCount] = await Promise.all([
-    cleanupOrphanSessionFiles(isSessionActive),
-    cleanupExpiredStagedMotec(),
-  ]);
-  console.debug(
-    orphanCount > 0
-      ? `[Cleanup] Removed ${orphanCount} orphan session file(s)`
-      : "[Cleanup] No orphan session files found",
+function maintenancePassEffect(): Effect.Effect<void, MaintenanceError> {
+  return Effect.gen(function* () {
+    yield* Effect.tryPromise({
+      try: async () => {
+        const result = await repairDirectCaptureManifests();
+        if (result.failed > 0) throw new Error(`Failed to repair ${result.failed} direct capture manifest(s)`);
+      },
+      catch: (cause) => maintenanceIOError("direct-capture-repair", cause),
+    }).pipe(Effect.uninterruptible);
+    yield* Effect.tryPromise({
+      try: () => runCompression(),
+      catch: (cause) => maintenanceIOError("compression", cause),
+    }).pipe(Effect.uninterruptible);
+    yield* Effect.tryPromise({
+      try: () => recoverPendingOpponentRemovalCleanup(),
+      catch: (cause) => maintenanceIOError("opponent-removal-recovery", cause),
+    }).pipe(Effect.uninterruptible);
+    const settings = yield* Effect.sync(() => loadSettings());
+    if (!isRecordingRetentionPolicyValid(settings)) {
+      return yield* Effect.fail(new RecordingMaintenanceValidationError({
+        operation: "retention",
+        message: "Automatic deletion must be scheduled after automatic downsampling.",
+      }));
+    }
+    if (settings.sessionDownsampleEnabled && !isSessionActive()) {
+      const status = yield* runScheduledSessionDownsampleEffect({
+        mode: "older-than",
+        olderThanDays: settings.sessionDownsampleAgeDays,
+        targetHz: settings.sessionDownsampleFrequencyHz,
+      });
+      if (status.status === "partial" || status.status === "error") {
+        return yield* Effect.fail(maintenanceIOError(
+          "downsample",
+          new Error(status.error ?? "Automatic recording downsampling failed"),
+        ));
+      }
+    }
+    if (settings.sessionCleanupEnabled && !isSessionActive()) {
+      const cleanup = yield* Effect.tryPromise({
+        try: () => executeSessionCleanup({ mode: "older-than", olderThanDays: settings.sessionCleanupAgeDays }),
+        catch: (cause) => cause instanceof SessionCleanupBusyError
+          ? new RecordingMaintenanceBusyError({ code: "MOVE_ACTIVE", message: cause.message })
+          : maintenanceIOError("cleanup", cause),
+      }).pipe(Effect.uninterruptible);
+      if (cleanup.failed.length > 0) {
+        return yield* Effect.fail(maintenanceIOError(
+          "cleanup",
+          new Error(`Failed to remove ${cleanup.failed.length} recording group(s)`),
+        ));
+      }
+    }
+    const orphanCount = yield* Effect.tryPromise({
+      try: () => cleanupOrphanSessionFiles(isSessionActive),
+      catch: (cause) => maintenanceIOError("orphan-cleanup", cause),
+    }).pipe(Effect.uninterruptible);
+    const stagedMotecCount = yield* Effect.tryPromise({
+      try: () => cleanupExpiredStagedMotec(),
+      catch: (cause) => maintenanceIOError("staged-import-cleanup", cause),
+    }).pipe(Effect.uninterruptible);
+    const downsampleTempCount = !isSessionActive()
+      ? yield* Effect.tryPromise({
+        try: () => cleanupInterruptedSessionDownsampleFiles(),
+        catch: (cause) => maintenanceIOError("downsample-temp-cleanup", cause),
+      }).pipe(Effect.uninterruptible)
+      : 0;
+    console.debug(orphanCount > 0 ? `[Cleanup] Removed ${orphanCount} orphan session file(s)` : "[Cleanup] No orphan session files found");
+    if (stagedMotecCount > 0) console.debug(`[Cleanup] Removed ${stagedMotecCount} expired MoTeC staging director${stagedMotecCount === 1 ? "y" : "ies"}`);
+    if (downsampleTempCount > 0) console.debug(`[Downsample] Removed ${downsampleTempCount} interrupted temporary file(s)`);
+  });
+}
+
+function runAdmittedMaintenanceEffect(): Effect.Effect<void, MaintenanceError> {
+  const runtime = getRecordingMaintenanceController();
+  return Effect.gen(function* () {
+    const admitted = yield* admitMaintenance(runtime, "maintenance");
+    if (!admitted) return;
+    yield* maintenancePassEffect().pipe(Effect.ensuring(releaseMaintenance(runtime)));
+  });
+}
+
+export async function runSessionCaptureMaintenanceNow(): Promise<void> {
+  const runtime = getRecordingMaintenanceController();
+  const admitted = await runtime.managed.runPromise(admitMaintenance(runtime, "maintenance"));
+  if (!admitted) throw new RecordingMaintenanceBusyError({ code: "MOVE_ACTIVE", message: "Recording storage operation is active" });
+  const fiber = runtime.managed.runFork(maintenancePassEffect().pipe(Effect.ensuring(releaseMaintenance(runtime))));
+  trackMaintenanceFiber(runtime, fiber);
+  await runtime.managed.runPromise(Fiber.join(fiber));
+}
+
+export function sessionMaintenanceSchedule<E>(pass: Effect.Effect<void, E>): Effect.Effect<void, E> {
+  const caughtPass = pass.pipe(
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterrupts(cause),
+      (cause) => Effect.sync(() => console.error("[Maintenance] Recording maintenance pass failed:", cause)),
+    ),
   );
-  if (stagedMotecCount > 0) {
-    console.debug(`[Cleanup] Removed ${stagedMotecCount} expired MoTeC staging director${stagedMotecCount === 1 ? "y" : "ies"}`);
-  }
+  return Effect.repeat(caughtPass, Schedule.spaced("5 minutes"));
 }
 
 export function startSessionCompressor(): void {
-  if (_interval) return;
-  // Run immediately on startup, then every 5 minutes
-  void runMaintenance();
-  _interval = setInterval(() => void runMaintenance(), INTERVAL_MS);
+  if (maintenanceFiber) return;
+  const runtime = getRecordingMaintenanceController();
+  maintenanceFiber = trackMaintenanceFiber(runtime, runtime.managed.runFork(sessionMaintenanceSchedule(runAdmittedMaintenanceEffect())));
+  startLmuOpponentIndexRuntime();
 }
 
-export function stopSessionCompressor(): void {
-  if (_interval) {
-    clearInterval(_interval);
-    _interval = null;
-  }
+export async function stopSessionCompressor(): Promise<void> {
+  maintenanceFiber = null;
+  await stopLmuOpponentIndexRuntime();
+  await disposeRecordingMaintenanceRuntime();
 }

@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "iracing",
+  "rawHeader": "49524951444d5000020000008a000000",
+  "rawFraming": "typed-dump",
+  "rawSha256": "81ae8782d8db6242e831febcc448669c7aaf504e7f533829d9e33b1e50569676",
+  "file": "iracing-road-america-gt3.bin.gz",
+  "parts": 1,
+  "frameCount": 138
+}

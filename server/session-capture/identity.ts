@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { gunzipBuffer, isGzip } from "./framing";
+import { createReadStream } from "node:fs";
+import { createGunzip } from "node:zlib";
+import { gunzipBuffer, isGzip } from "@raceiq/capture-formats/session/framing";
 
 export interface RawCaptureIdentity {
   bytes: Buffer;
@@ -13,6 +15,22 @@ export function rawCaptureObjectId(sessionId: number): string {
 
 export function sha256ContentHash(bytes: Uint8Array): string {
   return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+}
+
+export function createRawCaptureIdentity(bytes: Uint8Array, storageEncoding: RawCaptureIdentity["storageEncoding"]): RawCaptureIdentity {
+  const content = Buffer.from(bytes);
+  return { bytes: content, contentHash: sha256ContentHash(content), storageEncoding };
+}
+/** Hash canonical capture bytes without retaining the file or decompressed stream. */
+export async function hashRawCapture(path: string): Promise<string | undefined> {
+  const file = Bun.file(path);
+  if (!(await file.exists())) return undefined;
+  const prefix = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  const input = createReadStream(path);
+  const stream = isGzip(prefix) ? input.pipe(createGunzip()) : input;
+  const hash = createHash("sha256");
+  for await (const chunk of stream) hash.update(chunk);
+  return `sha256:${hash.digest("hex")}`;
 }
 
 export async function loadRawCaptureIdentity(path: string): Promise<RawCaptureIdentity | undefined> {

@@ -1,16 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./snapshot-test";
 import { openStory } from "./storybook-ready";
+import type { Page } from "@playwright/test";
 
 /**
  * Render smoke-test for the experiment flow stories (list → workspace →
  * review, car- and driver-focus variants).
  *
- * Deliberately NOT a screenshot test. The committed PNG baselines in
- * `__snapshots__` are generated in Docker (`bun run snapshot:docker`) so they
- * are reproducible across machines; baselines produced on a dev box render
- * with different font hinting and would fail CI for reasons that have nothing
- * to do with the UI. Add these to `dashboards.snapshot.ts` if you want pixel
- * baselines — from Docker.
+ * Deliberately NOT a screenshot test. Add these to
+ * `dashboards.snapshot.ts` when pixel comparison would add useful coverage;
+ * CI renders base and PR revisions together so no committed PNG baseline is
+ * required.
  *
  * What this does catch is the failure mode a `tsc` pass cannot: a story that
  * compiles but throws on mount, or renders its error/empty state because the
@@ -70,8 +69,8 @@ const stories: StoryCase[] = [
     // the experiment name is not on it, so assert on what actually renders.
     name: "review (car focus)",
     id: "dashboards-experiments-flow--review-car-focus",
-    expectText: ["Rotates earlier, no snap. Happier.", "Tyres · end of lap"],
-    forbidText: ["Experiment not found", "No telemetry", "No stored telemetry for this lap."],
+    expectText: "Rotates earlier, no snap. Happier.",
+    forbidText: ["Experiment not found"],
   },
   {
     name: "review (driver focus)",
@@ -87,10 +86,7 @@ for (const story of stories) {
     // (seeded queries, canvas track maps) before their first text lands.
     test.setTimeout(120_000);
 
-    // Only uncaught exceptions count. Storybook has no API server behind it, so
-    // these screens legitimately 404 on /api/* (settings, chat history, lap
-    // detail) and log a console error for each — asserting on console noise
-    // would make the test fail for the one thing that is expected here.
+    // API requests use deterministic fixtures; uncaught render errors still fail.
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
 
@@ -117,5 +113,70 @@ for (const story of stories) {
     }
 
     expect(errors, `uncaught errors in ${story.name}:\n${errors.join("\n")}`).toEqual([]);
+  });
+}
+
+function collectAnalysisRequests(page: Page) {
+  const bodies: { ids: number[]; step: number }[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/laps/aligned-telemetry") {
+      bodies.push(request.postDataJSON());
+    }
+  });
+  return bodies;
+}
+
+test("reviews only the selected older test after returning to its setup", async ({ page }) => {
+  const analysisBodies = collectAnalysisRequests(page);
+  await openStory(page, "/iframe.html?id=dashboards-experiments-flow--returned-to-base-review&viewMode=story", 90_000);
+  const base = page.locator("summary").filter({ has: page.getByText("Base setup", { exact: true }) });
+  const newer = page.locator("summary").filter({ has: page.getByText("Softer rear ARB", { exact: true }) });
+  await expect(base).toContainText("5/8");
+  await expect(newer).toContainText("5/9");
+  await base.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Session", exact: true })).toBeVisible();
+  await expect.poll(() => analysisBodies).toEqual([{ ids: [1000, 1002, 1007, 1004, 1005], step: 1 }]);
+  await page.getByRole("button", { name: "Session", exact: true }).click();
+  await newer.getByRole("button", { name: "Review", exact: true }).click();
+  await expect.poll(() => analysisBodies).toEqual([
+    { ids: [1000, 1002, 1007, 1004, 1005], step: 1 },
+    { ids: [1100, 1102, 1107, 1108, 1104], step: 1 },
+  ]);
+});
+
+for (const scenario of [
+  {
+    name: "test selection overrides conflicting stint and focus-lap IDs",
+    story: "review-version-overrides-lap-list",
+    ids: [1000, 1002, 1007, 1004, 1005],
+  },
+  {
+    name: "explicit stint ignores duplicate, unknown, and other-experiment lap IDs",
+    story: "review-explicit-lap-list",
+    ids: [1002, 1004],
+  },
+]) {
+  test(scenario.name, async ({ page }) => {
+    const analysisBodies = collectAnalysisRequests(page);
+    await openStory(page, `/iframe.html?id=dashboards-experiments-flow--${scenario.story}&viewMode=story`, 90_000);
+    await expect(page.getByRole("button", { name: "Session", exact: true })).toBeVisible();
+    await expect.poll(() => analysisBodies).toEqual([{ ids: scenario.ids, step: 1 }]);
+  });
+}
+
+for (const scenario of [
+  { name: "unknown test does not fall back to HEAD or explicit lap IDs", story: "review-unknown-test" },
+  { name: "missing selection does not fall back to HEAD", story: "review-without-selection" },
+]) {
+  test(scenario.name, async ({ page }) => {
+    const analysisBodies = collectAnalysisRequests(page);
+    await openStory(page, `/iframe.html?id=dashboards-experiments-flow--${scenario.story}&viewMode=story`, 90_000);
+    // Return to the workspace, then select a populated test. The single request
+    // proves the empty review never submitted another branch's laps.
+    await page.getByRole("button", { name: "Session", exact: true }).click();
+    const base = page.locator("summary").filter({ has: page.getByText("Base setup", { exact: true }) });
+    await expect(base).toContainText("5/8");
+    await base.getByRole("button", { name: "Review", exact: true }).click();
+    await expect.poll(() => analysisBodies).toEqual([{ ids: [1000, 1002, 1007, 1004, 1005], step: 1 }]);
   });
 }

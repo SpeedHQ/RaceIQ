@@ -1,10 +1,12 @@
-import { expect, type APIRequestContext } from "@playwright/test";
-import type { GameId } from "../../../../shared/games/ids";
-import type { LapMeta } from "../../../../shared/racing/sessions/types";
+import { expect, type APIRequestContext, type Response } from "@playwright/test";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import { decodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
+import type { EncodedAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
 
 export interface SeededLapMeta extends LapMeta {
-  trackOrdinal: number;
-  carOrdinal: number;
+  trackId: string;
+  carId: string;
   lapNumber: number;
 }
 
@@ -14,8 +16,8 @@ export type SeededLapPair = {
 };
 
 export type TrackCarLapPair = SeededLapPair & {
-  trackOrdinal: number;
-  carOrdinal: number;
+  trackId: string;
+  carId: string;
 };
 
 export function formatLapTime(seconds: number): string {
@@ -25,32 +27,32 @@ export function formatLapTime(seconds: number): string {
 
 export function lapOptionLabel(lap: SeededLapMeta): string {
   const ownership = lap.ownership === "others" ? "Others" : "Mine";
-  return `Lap ${lap.lapNumber} — ${formatLapTime(lap.lapTime)} — ${ownership}${lap.isValid ? "" : " (inv)"}`;
+  return `Lap ${lap.lapNumber} — ${formatLapTime(lap.lapTime)} — ${ownership}${lap.isValid ? "" : " (inv)"} · #${lap.id}`;
 }
 
 export function findTrackCarPairWithTwoLaps(laps: readonly SeededLapMeta[]): TrackCarLapPair | null {
   const findPair = (requireValid: boolean): TrackCarLapPair | null => {
-    const byTrack = new Map<number, Map<number, SeededLapMeta[]>>();
+    const byTrack = new Map<string, Map<string, SeededLapMeta[]>>();
     for (const lap of laps) {
-      if (!lap.trackOrdinal || !lap.carOrdinal || (requireValid && !lap.isValid)) continue;
-      let cars = byTrack.get(lap.trackOrdinal);
+      if (!lap.trackId || !lap.carId || (requireValid && !lap.isValid)) continue;
+      let cars = byTrack.get(lap.trackId);
       if (!cars) {
         cars = new Map();
-        byTrack.set(lap.trackOrdinal, cars);
+        byTrack.set(lap.trackId, cars);
       }
-      const list = cars.get(lap.carOrdinal) ?? [];
+      const list = cars.get(lap.carId) ?? [];
       list.push(lap);
-      cars.set(lap.carOrdinal, list);
+      cars.set(lap.carId, list);
     }
 
-    const tracks = Array.from(byTrack.keys()).sort((a, b) => a - b);
-    for (const trackOrdinal of tracks) {
-      const cars = byTrack.get(trackOrdinal);
+    const tracks = Array.from(byTrack.keys()).sort();
+    for (const trackId of tracks) {
+      const cars = byTrack.get(trackId);
       if (!cars) continue;
-      const carOrdinals = Array.from(cars.keys()).sort((a, b) => a - b);
-      for (const carOrdinal of carOrdinals) {
-        const candidate = cars.get(carOrdinal)?.slice().sort((a, b) => a.lapNumber - b.lapNumber || a.id - b.id) ?? [];
-        if (candidate.length >= 2) return { trackOrdinal, carOrdinal, lapA: candidate[0], lapB: candidate[1] };
+      const carIds = Array.from(cars.keys()).sort();
+      for (const carId of carIds) {
+        const candidate = cars.get(carId)?.slice().sort((a, b) => a.lapNumber - b.lapNumber || a.id - b.id) ?? [];
+        if (candidate.length >= 2) return { trackId, carId, lapA: candidate[0], lapB: candidate[1] };
       }
     }
     return null;
@@ -62,15 +64,31 @@ export function findTrackCarPairWithTwoLaps(laps: readonly SeededLapMeta[]): Tra
 }
 
 export function getFirstSeededLap(laps: readonly SeededLapMeta[]): SeededLapMeta | null {
-  return laps.filter((lap) => lap.trackOrdinal !== undefined && lap.carOrdinal !== undefined).sort((a, b) => a.id - b.id)[0] ?? null;
+  return laps.filter((lap) => lap.trackId !== undefined && lap.carId !== undefined).sort((a, b) => a.id - b.id)[0] ?? null;
 }
 
-export function comparePath(idA: number, idB: number): RegExp {
-  return new RegExp(`^/api/laps/${idA}/compare/${idB}$`);
+export const ALIGNED_TELEMETRY_ENDPOINT = "/api/laps/aligned-telemetry";
+
+export function alignedRequestMatches(response: Response, idA: number, idB: number, step: 1 | 0.1): boolean {
+  if (response.request().method() !== "POST" || new URL(response.url()).pathname !== ALIGNED_TELEMETRY_ENDPOINT) return false;
+  const body = response.request().postDataJSON() as { ids?: number[]; step?: number } | null;
+  return body?.step === step && body.ids?.length === 2 && body.ids[0] === idA && body.ids[1] === idB;
 }
 
-export function compareEndpoint(pair: SeededLapPair): string {
-  return `/api/laps/${pair.lapA.id}/compare/${pair.lapB.id}`;
+export async function fetchAlignedSet(
+  request: APIRequestContext,
+  pair: SeededLapPair,
+  detail?: { start: number; end: number },
+) {
+  const response = await request.post(ALIGNED_TELEMETRY_ENDPOINT, {
+    data: detail
+      ? { ids: [pair.lapA.id, pair.lapB.id], step: 0.1, start: detail.start, end: detail.end }
+      : { ids: [pair.lapA.id, pair.lapB.id], step: 1 },
+    timeout: 60_000,
+  });
+  if (!response.ok()) return { response, set: null };
+  const set = decodeAlignedLapSet((await response.json()) as EncodedAlignedLapSet);
+  return { response, set };
 }
 
 export async function getSeededLaps(request: APIRequestContext, gameId: GameId): Promise<SeededLapMeta[]> {

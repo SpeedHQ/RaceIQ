@@ -1,19 +1,21 @@
-import type { GameId } from "../../shared/games/ids";
-import type { LapMeta } from "../../shared/racing/sessions/types";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
 
 type StoredLapMetaRow = {
+  processing: ProcessingMetadata;
   id: number;
   sessionId: number;
   lapNumber: number;
   lapTime: number;
   isValid: boolean | number;
+  classification: LapMeta["classification"];
   invalidReason: string | null;
   notes: string | null;
   pi: number | null;
   carSetup: string | null;
   createdAt: string;
-  carOrdinal: number;
-  trackOrdinal: number;
+  carId: string;
+  trackId: string;
   tuneId: number | null;
   tuneName: string | null;
   gameId: string;
@@ -32,18 +34,39 @@ type StoredLapMetaRow = {
   resolverVersion?: string | null;
   derivationVersion?: string | null;
   rawFrameCount?: number | null;
+  rawByteOffset?: number | null;
+  rawFile?: string | null;
+  isFavorite?: boolean | number | null;
+  telemetryAvailable?: boolean | number | null;
   ownership?: string | null;
+  standaloneCaptureReady?: boolean | number | null;
+  captureManifestFile?: string | null;
+  capturePhase?: SessionCaptureSplitPhase | null;
 };
+export function mergeLapProcessingMetadata(
+  capturePhase: SessionCaptureSplitPhase | null | undefined,
+  indexProcessing: ProcessingMetadata,
+): ProcessingMetadata {
+  if (capturePhase === "failed") return { state: "failed", stage: "capture", error: "Capture preparation failed" };
+  if (capturePhase === "queued") return { state: "queued", stage: "capture", error: null };
+  if (capturePhase === "splitting" || capturePhase === "verifying" || capturePhase === "publishing") {
+    return { state: "processing", stage: "capture", error: null };
+  }
+  return indexProcessing;
+}
 
 /** Normalize nullable SQLite fields into the public LapMeta representation. */
 export function toLapMeta(row: StoredLapMetaRow): LapMeta {
   const {
     isValid,
+    classification,
     invalidReason,
     notes,
     pi,
     carSetup,
     tuneId,
+    carId,
+    trackId,
     tuneName,
     gameId,
     sectorTimes,
@@ -62,6 +85,14 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     derivationVersion,
     ownership,
     rawFrameCount,
+    rawByteOffset,
+    rawFile: _rawFile,
+    captureManifestFile: _captureManifestFile,
+    capturePhase: _capturePhase,
+    isFavorite,
+    telemetryAvailable,
+    standaloneCaptureReady,
+    processing,
     ...base
   } = row;
 
@@ -78,10 +109,21 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
   const frameCount = "rawFrameCount" in row
     ? { rawFrameCount: rawFrameCount ?? null }
     : {};
+  const lapTelemetryAvailable = telemetryAvailable !== undefined
+    ? Boolean(telemetryAvailable)
+    : _rawFile !== undefined
+      ? _rawFile !== null && rawByteOffset != null && (rawFrameCount ?? 0) > 0
+      : undefined;
 
   return {
     ...base,
+    processing,
+    carId,
+    trackId,
+    ...versionIdentity,
+    ...frameCount,
     isValid: Boolean(isValid),
+    classification: classification ?? null,
     invalidReason: invalidReason ?? undefined,
     notes: notes ?? undefined,
     pi: pi ?? 0,
@@ -101,7 +143,8 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
       (experimentExcludedSource as "auto" | "manual" | null) ?? null,
     fuelPerLap: fuelPerLap ?? null,
     tyreWear: tyreWear ?? null,
-    ...versionIdentity,
-    ...frameCount,
+    isFavorite: Boolean(isFavorite),
+    telemetryAvailable: lapTelemetryAvailable,
+    standaloneCaptureReady: standaloneCaptureReady === undefined ? undefined : Boolean(standaloneCaptureReady),
   };
 }

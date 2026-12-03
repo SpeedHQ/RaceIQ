@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { LapMeta } from "../../../shared/racing/sessions/types";
-import type { TuneIssue } from "../../../shared/racing/tuning/issues";
-import type { TelemetryPacket } from "../../../shared/telemetry/types";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { TrackFocusViewInner } from "../components/tunes/track-focus/TrackFocusView";
 import { downsampleLap, stintStats } from "../lib/stint-traces";
 
@@ -41,8 +41,11 @@ const laps: LapMeta[] = LAP_TIMES.map((t, i) => ({
   lapNumber: i + 1,
   lapTime: t,
   isValid: i !== 3,
+  classification: null,
   createdAt: new Date().toISOString(),
-  sectorTimes: [t * 0.32, t * 0.4, t * 0.28],
+  carId: "42",
+  trackId: "7",
+  processing: { state: "ready", stage: null, error: null },
 }));
 
 const telemetryByLap = new Map(laps.map((l, i) => [l.id, makeLapTelemetry(l.lapTime, i === 3 ? 40 : 6)]));
@@ -67,11 +70,10 @@ type Story = StoryObj<typeof TrackFocusViewInner>;
 
 export const Default: Story = {
   args: {
-    laps,
+    gameId: "f1-2025",
+    baseTraces: traces,
     traces,
-    bestLapId: bestLap.id,
-    focusLapId: bestLap.id,
-    onFocusLap: () => {},
+    primaryLapId: bestLap.id,
     focusTelemetry: telemetryByLap.get(bestLap.id) ?? null,
     focusSectorTimes: null,
     edges: null,
@@ -81,7 +83,8 @@ export const Default: Story = {
       { index: 2, label: "T7", distanceStart: 0.7, distanceEnd: 0.75 },
     ],
     issues,
-    stats: stintStats(laps),
+    lineSpread: null,
+    nominalSpanMeters: 1000,
   },
 };
 
@@ -95,16 +98,16 @@ export const NoIssues: Story = {
 
 export const Empty: Story = {
   args: {
-    laps: [],
+    gameId: "f1-2025",
+    baseTraces: [],
     traces: [],
-    bestLapId: null,
-    focusLapId: null,
-    onFocusLap: () => {},
+    primaryLapId: null,
     focusTelemetry: null,
     focusSectorTimes: null,
     edges: null,
     corners: [],
     issues: [],
-    stats: stintStats([]),
+    lineSpread: null,
+    nominalSpanMeters: 0,
   },
 };

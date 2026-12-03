@@ -2,21 +2,21 @@ import { writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
-import pkg from "../../../package.json";
+import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
 import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
 import { IS_WINDOWS } from "../platform/shell";
 import { ROOT_DIR } from "../config/paths";
 export { isNewer };
 
-const VERSION = pkg.version;
+const VERSION = APP_VERSION;
 const GITHUB_REPO = "SpeedHQ/RaceIQ";
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1" || process.env.RACEIQ_DESKTOP === "1";
 
 // Dev/test overrides:
 // LOCAL_INSTALLER=path/to/RaceIQ-Setup.exe — skip download, use local installer
 // DEV_FORCE_UPDATE=1 — pretend an update is available (version 99.0.0)
-
 function findLocalInstaller(): string | undefined {
   if (process.env.LOCAL_INSTALLER) return process.env.LOCAL_INSTALLER;
   if (process.env.NODE_ENV === "production") return undefined;
@@ -44,6 +44,8 @@ interface UpdateState {
   current: string;
   latest: string | null;
   updateAvailable: boolean;
+  updatesDisabled: boolean;
+  externalUpdateUrl: string | null;
   downloadUrl: string | null;
   /** All releases newer than current version */
   newReleases: ReleaseInfo[];
@@ -55,10 +57,19 @@ interface UpdateState {
   checked: boolean;
 }
 
+const EXTERNAL_UPDATE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";
+const UPDATES_DISABLED = !IS_WINDOWS || IN_APP_UPDATE_DISABLED;
+
+function getExternalUpdateUrl(): string | null {
+  return !IS_WINDOWS && !IN_APP_UPDATE_DISABLED ? EXTERNAL_UPDATE_URL : null;
+}
+
 let state: UpdateState = {
   current: VERSION,
   latest: null,
   updateAvailable: false,
+  updatesDisabled: UPDATES_DISABLED,
+  externalUpdateUrl: getExternalUpdateUrl(),
   downloadUrl: null,
   newReleases: [],
   fullReleaseNotes: null,
@@ -160,14 +171,14 @@ export async function fetchReleases(currentVersion: string, latest?: GitHubRelea
   return { ...collectReleaseNotes(mergedReleases, currentVersion), fullReleaseNotes: null };
 }
 
-
 export async function checkForUpdate(): Promise<UpdateState> {
+
   // Dev mode: fake an available update using a local installer, but fetch real release notes
   if (DEV_FORCE_UPDATE) {
     const fakeVersion = "99.0.0";
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = await fetchReleases(VERSION).catch(() => ({ newReleases: [] as ReleaseInfo[], fullReleaseNotes: null, currentReleaseNotes: null, currentReleaseDate: null }));
     const lastChecked = new Date().toISOString();
-    state = { current: VERSION, latest: fakeVersion, updateAvailable: true, downloadUrl: LOCAL_INSTALLER ?? null, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { ...state, current: VERSION, latest: fakeVersion, updateAvailable: true, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl: IS_WINDOWS ? LOCAL_INSTALLER ?? null : null, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
     notifyUpdateAvailable(fakeVersion);
     console.log(`[Update] DEV_FORCE_UPDATE: faking update to v${fakeVersion}${LOCAL_INSTALLER ? ` (local: ${LOCAL_INSTALLER})` : ""}`);
     return state;
@@ -184,7 +195,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const latest = data.tag_name.replace(/^v/, "");
     const updateAvailable = isNewer(latest, VERSION);
 
-    const installerAsset = data.assets.find((a) => a.name.match(/RaceIQ-Setup-v.*\.exe$/));
+    const installerAsset = IS_WINDOWS ? data.assets.find((a) => a.name.match(/RaceIQ-Setup-v.*\.exe$/)) : undefined;
     const downloadUrl = installerAsset?.browser_download_url ?? null;
 
     let releaseData = {
@@ -201,7 +212,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = releaseData;
 
     const lastChecked = new Date().toISOString();
-    state = { current: VERSION, latest, updateAvailable, downloadUrl, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { current: VERSION, latest, updateAvailable, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
 
     if (updateAvailable) {
       notifyUpdateAvailable(latest);
@@ -230,6 +241,9 @@ export function startUpdateCheckSchedule(): void {
 
 /** Downloads the Inno Setup installer and runs it silently. Inno handles process kill, file swap, registry update, and relaunch. */
 export async function applyUpdate(): Promise<void> {
+  if (IN_APP_UPDATE_DISABLED) {
+    throw new Error("Updates are managed by Docker. Pull the latest image and recreate the container.");
+  }
   if (!IS_WINDOWS) {
     throw new Error("Auto-update is only supported on Windows");
   }

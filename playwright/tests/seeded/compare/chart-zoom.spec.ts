@@ -7,22 +7,28 @@ const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "f1-2025
 
 async function openComparison(page: Page, request: Parameters<typeof getDistinctPair>[0]) {
   const pair = await getDistinctPair(request, game.gameId);
-  await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}`, { waitUntil: "domcontentloaded" });
-  const chart = page.getByTestId("lap-compare-workspace").locator(".uplot").nth(1);
-  await expect(chart).toBeVisible({ timeout: 30_000 });
+  await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=compare`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#compare-category-motion")).toBeVisible({ timeout: 30_000 });
+  const split = page.getByRole("button", { name: "Split recordings", exact: true });
+  if (await split.isVisible()) await split.click();
+  await page.locator("#compare-category-motion").click();
+  const chart = page.locator('[data-channel="motion.speed:"] .uplot');
+  await expect(chart).toBeVisible();
   return chart;
 }
 
 type OverlayBounds = { x: number; y: number; width: number; height: number };
 async function overlayBounds(overlay: Locator): Promise<OverlayBounds> {
+  let settledBox: OverlayBounds | null = null;
   await expect.poll(
     async () => {
       const box = await overlay.boundingBox();
-      return box !== null && box.width > 0 && box.height > 0;
+      settledBox = box !== null && box.width > 0 && box.height > 0 ? box : null;
+      return settledBox !== null;
     },
     { timeout: 30_000, message: "comparison chart overlay must have settled bounds" },
   ).toBe(true);
-  return (await overlay.boundingBox())!;
+  return settledBox!;
 }
 
 async function dragChart(page: Page, chart: Locator, startFraction: number, endFraction: number): Promise<void> {
@@ -34,6 +40,7 @@ async function dragChart(page: Page, chart: Locator, startFraction: number, endF
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * endFraction, y, { steps: 12 });
   await page.mouse.up();
+  await expect(page.getByTestId("compare-chart-column")).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
 }
 async function cursorDistance(chart: Locator, fraction: number): Promise<number> {
   const overlay = chart.locator(".u-over");
@@ -42,7 +49,10 @@ async function cursorDistance(chart: Locator, fraction: number): Promise<number>
   await overlay.hover({ position: { x: box.width * fraction, y: box.height / 2 } });
   const valueLocator = chart.locator(".u-legend .u-series").first().locator(".u-value");
   const parseValue = async () => Number((await valueLocator.textContent())?.replace(/[^0-9.-]/g, ""));
-  await expect.poll(parseValue).toBeGreaterThanOrEqual(0);
+  await expect.poll(async () => {
+    await overlay.hover({ position: { x: box.width * fraction, y: box.height / 2 } });
+    return parseValue();
+  }).toBeGreaterThanOrEqual(0);
   return parseValue();
 }
 
@@ -59,7 +69,28 @@ async function hoverAndAssertCursorMarkers(chart: Locator, fraction: number): Pr
   await overlay.hover({ position: { x: overlayBox.width * fraction, y: overlayBox.height / 2 } });
 
   const markers = chart.locator(".u-cursor-pt");
-  await expect(markers).toHaveCount(2);
+  await expect.poll(
+    async () => {
+      const boxes = await markers.evaluateAll((elements) =>
+        elements.map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };
+        }),
+      );
+      return (
+        boxes.length === 2 &&
+        Math.abs(boxes[0].left - boxes[1].left) <= 1 &&
+        boxes.every(
+          (box) =>
+            box.left >= overlayBox.x - box.width &&
+            box.right <= overlayBox.x + overlayBox.width + box.width &&
+            box.top >= overlayBox.y - box.height &&
+            box.bottom <= overlayBox.y + overlayBox.height + box.height,
+        )
+      );
+    },
+    { message: "cursor markers settle within zoomed chart bounds" },
+  ).toBe(true);
   const markerBoxes = await markers.evaluateAll((elements) =>
     elements.map((element) => {
       const rect = element.getBoundingClientRect();
@@ -82,45 +113,35 @@ async function hoverAndAssertCursorMarkers(chart: Locator, fraction: number): Pr
   return (await value.textContent()) ?? "";
 }
 
-function rangeRequest(page: Page) {
-  return page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname.endsWith("/range"));
-}
-
-function rangeBounds(url: string): { start: number; end: number } {
-  const parsed = new URL(url);
-  return { start: Number(parsed.searchParams.get("start")), end: Number(parsed.searchParams.get("end")) };
-}
 
 test("Compare chart supports consecutive narrower zooms", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(200_000);
   const chart = await openComparison(page, request);
 
-  const firstResponse = rangeRequest(page);
+  const fullSpan = await visibleDistanceSpan(chart);
   await dragChart(page, chart, 0.2, 0.55);
-  const first = rangeBounds((await firstResponse).url());
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
+  const first = { start: await cursorDistance(chart, 0.1), end: await cursorDistance(chart, 0.9) };
 
-  const secondResponse = rangeRequest(page);
   await dragChart(page, chart, 0.3, 0.65);
-  const second = rangeBounds((await secondResponse).url());
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan((first.end - first.start) * 0.6);
+  const second = { start: await cursorDistance(chart, 0.1), end: await cursorDistance(chart, 0.9) };
 
   expect(second.start).toBeGreaterThan(first.start);
   expect(second.end).toBeLessThan(first.end);
-  expect(second.end - second.start).toBeLessThan(first.end - first.start);
 });
 
 test("Compare chart double-click steps back one zoom level", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(200_000);
   const chart = await openComparison(page, request);
   const fullSpan = await visibleDistanceSpan(chart);
 
-  const firstResponse = rangeRequest(page);
   await dragChart(page, chart, 0.2, 0.55);
-  await firstResponse;
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
   const firstSpan = await visibleDistanceSpan(chart);
 
-  const secondResponse = rangeRequest(page);
   await dragChart(page, chart, 0.3, 0.65);
-  await secondResponse;
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(firstSpan * 0.6);
   const secondSpan = await visibleDistanceSpan(chart);
   expect(secondSpan).toBeLessThan(firstSpan);
   expect(firstSpan).toBeLessThan(fullSpan);
@@ -128,6 +149,7 @@ test("Compare chart double-click steps back one zoom level", async ({ page, requ
   await chart.locator(".u-over").dblclick({ position: { x: 300, y: 60 } });
   await expect.poll(() => visibleDistanceSpan(chart)).toBeGreaterThanOrEqual(firstSpan * 0.9);
   await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThanOrEqual(firstSpan * 1.1);
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeGreaterThan(secondSpan);
   expect(await visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.9);
 
   await chart.locator(".u-over").dblclick({ position: { x: 300, y: 60 } });
@@ -135,37 +157,30 @@ test("Compare chart double-click steps back one zoom level", async ({ page, requ
   await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThanOrEqual(fullSpan * 1.1);
 
   await chart.locator(".u-over").dblclick({ position: { x: 300, y: 60 } });
-  await page.waitForTimeout(500);
   const afterThirdDoubleClick = await visibleDistanceSpan(chart);
   expect(afterThirdDoubleClick).toBeGreaterThanOrEqual(fullSpan * 0.9);
   expect(afterThirdDoubleClick).toBeLessThanOrEqual(fullSpan * 1.1);
 });
 
-test("Compare chart click does not submit a zoom range", async ({ page, request }) => {
-  test.setTimeout(180_000);
+test("Compare chart click preserves the visible zoom range", async ({ page, request }) => {
+  test.setTimeout(200_000);
   const chart = await openComparison(page, request);
 
-  const response = rangeRequest(page);
+  const fullSpan = await visibleDistanceSpan(chart);
   await dragChart(page, chart, 0.2, 0.55);
-  await response;
-
-  const rangeRequests: string[] = [];
-  page.on("request", (candidate) => {
-    if (candidate.method() === "GET" && new URL(candidate.url()).pathname.endsWith("/range")) rangeRequests.push(candidate.url());
-  });
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
+  const span = await visibleDistanceSpan(chart);
   await chart.locator(".u-over").click({ position: { x: 300, y: 60 } });
-  await page.waitForTimeout(500);
-
-  expect(rangeRequests).toEqual([]);
+  expect(await visibleDistanceSpan(chart)).toBeCloseTo(span, 0);
 });
 
 test("Compare zoom keeps hover markers aligned with zoomed chart", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(200_000);
   const chart = await openComparison(page, request);
 
-  const response = rangeRequest(page);
+  const fullSpan = await visibleDistanceSpan(chart);
   await dragChart(page, chart, 0.24, 0.68);
-  await response;
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
 
   const legendValues = [];
   for (const fraction of [0.2, 0.5, 0.8]) {

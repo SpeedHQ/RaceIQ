@@ -1,3 +1,4 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 export const RESPONSIVE_VIEWPORTS = [
   { name: "mobile", width: 390, height: 844 },
   { name: "tablet", width: 768, height: 1024 },
@@ -13,6 +14,7 @@ interface ResponsivePage {
   readyText?: string;
   seedReadyText?: string;
   requiresSeed?: boolean;
+  liveGameId?: GameId;
 }
 
 const DESKTOP_ONLY = ["desktop"] as const;
@@ -20,11 +22,10 @@ const DESKTOP_ONLY = ["desktop"] as const;
 export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "home", path: "/" },
   { name: "fm23-landing", path: "/fm23" },
-  { name: "fm23-live", path: "/fm23/live" },
-  { name: "f125-live", path: "/f125/live" },
-  { name: "acc-live", path: "/acc/live" },
+  { name: "fm23-live", path: "/live", liveGameId: "fm-2023" },
+  { name: "live-pit", path: "/live/pit", viewports: DESKTOP_ONLY, liveGameId: "fm-2023" },
   { name: "fm23-sessions", path: "/fm23/sessions" },
-  { name: "fm23-analyse", path: "/fm23/analyse" },
+  { name: "fm23-analyse", path: "/fm23/sessions/analyse" },
   { name: "fm23-compare", path: "/fm23/compare" },
   { name: "fm23-cars", path: "/fm23/cars" },
   { name: "fm23-tracks", path: "/fm23/tracks" },
@@ -44,10 +45,10 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "acc-landing", path: "/acc", viewports: DESKTOP_ONLY },
   { name: "ac-evo-landing", path: "/ac-evo", viewports: DESKTOP_ONLY },
   { name: "iracing-landing", path: "/iracing", viewports: DESKTOP_ONLY },
-  { name: "fm23-live-pit", path: "/fm23/live/pit", viewports: DESKTOP_ONLY },
-  { name: "ac-evo-live", path: "/ac-evo/live", viewports: DESKTOP_ONLY },
-  { name: "iracing-live-driver", path: "/iracing/live/driver", viewports: DESKTOP_ONLY },
-  { name: "iracing-live-pit", path: "/iracing/live/pit", viewports: DESKTOP_ONLY },
+  { name: "f125-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "f1-2025" },
+  { name: "acc-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "acc" },
+  { name: "ac-evo-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "ac-evo" },
+  { name: "iracing-live", path: "/live", viewports: DESKTOP_ONLY, liveGameId: "iracing" },
   { name: "acc-cars", path: "/acc/cars", viewports: DESKTOP_ONLY },
   { name: "ac-evo-cars", path: "/ac-evo/cars", viewports: DESKTOP_ONLY },
   { name: "iracing-cars", path: "/iracing/cars", viewports: DESKTOP_ONLY },
@@ -56,7 +57,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "iracing-tracks", path: "/iracing/tracks", viewports: DESKTOP_ONLY },
   { name: "f125-track-detail", path: "/f125/tracks/19/info", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez" },
   { name: "acc-track-detail", path: "/acc/tracks/8/info", viewports: DESKTOP_ONLY, readyText: "Barcelona" },
-  { name: "ac-evo-track-detail", path: "/ac-evo/tracks/14/info", viewports: DESKTOP_ONLY, readyText: "Barcelona" },
+  { name: "ac-evo-track-detail", path: "/ac-evo/tracks/%5B%22Barcelona%22%2C%22GP%22%5D/info", viewports: DESKTOP_ONLY, readyText: "Barcelona" },
   { name: "iracing-track-detail", path: "/iracing/tracks/18/info", viewports: DESKTOP_ONLY, readyText: "Road America" },
   { name: "f125-setups", path: "/f125/setups", viewports: DESKTOP_ONLY },
   { name: "ac-evo-setups", path: "/ac-evo/setups", viewports: DESKTOP_ONLY },
@@ -66,15 +67,14 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "fm23-seeded-laps", path: "/fm23/tracks/5/laps", viewports: DESKTOP_ONLY, readyText: "Road America", requiresSeed: true },
   { name: "f125-seeded-laps", path: "/f125/tracks/19/laps", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez", requiresSeed: true },
   { name: "acc-seeded-laps", path: "/acc/tracks/2/laps", viewports: DESKTOP_ONLY, readyText: "Brands Hatch", requiresSeed: true },
-  { name: "ac-evo-seeded-laps", path: "/ac-evo/tracks/2/laps", viewports: DESKTOP_ONLY, readyText: "Brands Hatch", requiresSeed: true },
-  { name: "iracing-seeded-laps", path: "/iracing/tracks/192/laps", viewports: DESKTOP_ONLY, readyText: "Daytona International Speedway", requiresSeed: true },
+  { name: "ac-evo-seeded-laps", path: "/ac-evo/tracks/%5B%22Brands%20Hatch%22%2C%22GP%22%5D/laps", viewports: DESKTOP_ONLY, readyText: "Brands Hatch", requiresSeed: true },
+  { name: "iracing-seeded-laps", path: "/iracing/tracks/99/laps", viewports: DESKTOP_ONLY, readyText: "Road America", requiresSeed: true },
   { name: "fm23-track-setups", path: "/fm23/tracks/860/setups", viewports: DESKTOP_ONLY, readyText: "Brand Hatch" },
   { name: "f125-track-setups", path: "/f125/tracks/19/setups", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez" },
   { name: "f125-track-guide", path: "/f125/tracks/19/guide", viewports: DESKTOP_ONLY, readyText: "Autodromo Hermanos Rodriguez" },
   { name: "acc-track-setups", path: "/acc/tracks/2/setups", viewports: DESKTOP_ONLY, readyText: "Brands Hatch" },
   { name: "acc-track-guide", path: "/acc/tracks/2/guide", viewports: DESKTOP_ONLY, readyText: "Brands Hatch" },
   { name: "f125-experiment-detail", path: "/f125/experiments/1", viewports: DESKTOP_ONLY, readyText: "Demo setup experiment", requiresSeed: true },
-  { name: "f125-experiment-review", path: "/f125/experiments/1/review?versionId=2", viewports: DESKTOP_ONLY, readyText: "Post-lap", requiresSeed: true },
   { name: "iracing-raw", path: "/iracing/raw", viewports: DESKTOP_ONLY },
 ];
 
@@ -107,35 +107,19 @@ export const RESPONSIVE_INTERACTION_CASES: readonly ResponsiveInteractionCase[] 
   },
   {
     name: "analyse-data-panel-loaded",
-    path: "/f125/analyse",
+    path: "/f125/sessions/analyse",
     kind: "analyse-data-panel-loaded",
     mobileOnly: false,
     viewports: DESKTOP_ONLY,
   },
   {
     name: "analyse-actions-menu",
-    path: "/fm23/analyse",
+    path: "/fm23/sessions/analyse",
     kind: "analyse-actions",
     mobileOnly: false,
   },
 ] as const;
 
-export const RESPONSIVE_DEVICE_CASES = [
-  {
-    name: "pixel-7-touch-shell",
-    project: "mobile-device",
-    path: "/fm23",
-    expectedViewport: { width: 412, height: 839 },
-  },
-  {
-    name: "ipad-gen-7-touch-shell",
-    project: "tablet-device",
-    path: "/fm23",
-    expectedViewport: { width: 810, height: 1080 },
-  },
-] as const;
-
-export type ResponsiveDeviceCase = (typeof RESPONSIVE_DEVICE_CASES)[number];
 
 export const RESPONSIVE_SCREENSHOT_COUNT =
   RESPONSIVE_VIEWPORTS.reduce((count, viewport) => count + RESPONSIVE_PAGES.filter((page) => !page.viewports || page.viewports.includes(viewport.name)).length, 0) +

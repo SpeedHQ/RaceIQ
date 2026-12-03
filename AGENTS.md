@@ -2,6 +2,22 @@
 
 This file provides guidance to coding agents working in this repository.
 
+Respond terse like smart caveman. All technical substance stay. Only fluff die.
+
+Rules:
+- Drop: articles (a/an/the), filler (just/really/basically), pleasantries, hedging
+- Fragments OK. Short synonyms. Technical terms exact. Code unchanged.
+- Pattern: [thing] [action] [reason]. [next step].
+- Not: "Sure! I'd be happy to help you with that."
+- Yes: "Bug in auth middleware. Fix:"
+
+Switch level: /caveman lite|full|ultra|wenyan
+Stop: "stop caveman" or "normal mode"
+
+Auto-Clarity: drop caveman for security warnings, irreversible actions, user confused. Resume after.
+
+Boundaries: code/commits/PRs written normal.
+
 
 ## Project Overview
 
@@ -15,6 +31,14 @@ feature flows before broad code searches. Use DeepWiki for orientation, then
 verify implementation details against the current checkout because its content
 may be stale or unavailable. Fall back to repository search when needed.
 
+## Completion Verification
+
+Always run `bun run typecheck` before handing work back to user as complete.
+
+## Cross-layer implementation plans
+
+When a feature plan includes both UI and backend changes, split implementation into separate UI and backend plans so the work can proceed in parallel. Both plans MUST reference the same agreed contract Markdown document defining their shared API and data behavior. Agree on that contract before implementation; make each plan's dependencies and acceptance criteria explicit against it.
+
 ## Commands
 
 ```bash
@@ -27,8 +51,8 @@ bun run dev:server
 # Client only (Vite with portless)
 bun run dev:client
 
-# Tests (Bun test runner)
-bun run test                        # use bun run test, not bun test (sets --timeout 60000)
+# Tests (bun run test executes all suites; bun test runs selected files)
+bun run test                        # full suite: unit, tooling, integration, recording E2E, Playwright E2E
 bun test --timeout 60000 test/parser.test.ts   # single test file
 
 # Database
@@ -50,8 +74,8 @@ bun run start
 bun run build:installer
 
 # Client-specific
-cd client && bun run build   # production build (tsc + vite)
-cd client && bun run lint    # ESLint
+cd client && bun run build   # production build (Vite + bun check)
+cd client && bun run lint    # Oxlint
 
 # Dump mode (develop without a running game — captures raw packets)
 bun run dev:dump:fm            # dump Forza Motorsport packets
@@ -62,7 +86,6 @@ bun run dev:dump:acc           # dump ACC packets
 bun run mastra:studio          # Studio UI (localhost:3000) reading the running dev server's in-process Mastra API (:3117)
 
 # Utility scripts
-bun run extract:tracks         # extract track data from game files
 bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
@@ -221,17 +244,44 @@ ran v39 before the `car`/`driver` rename.
 - Client proxies `/api` and `/ws` requests to `localhost:3117` via Vite dev server config
 - **API calls use Hono RPC**: import `client` from `@/lib/rpc.ts` (typed against `AppType` from `server/routes/index.ts`) — do not use raw `fetch` for API routes
 - **gameId travels via `X-Game-Id` header** — not query params or effect-populated stores
+- **Telemetry semantics preserve native channels one-to-one.** Never alias, average, merge, or relabel game output into a different physical concept; use `unavailable` when source lacks a semantic. Consumer projections stay explicit. Follow [telemetry semantic rules](docs/reference/semantics.md).
 - Database file: `<DATA_DIR>/app.db` (SQLite)
 - Settings persisted to: `data/settings.json`
 - UI components use shadcn (in `client/src/components/ui/`) with Tailwind CSS v4
-- **Theme contract:** client UI must use semantic `text-app-*`, `tracking-app-*`, `bg-*`, `border-*`, and `shadow-*` tokens; do not add arbitrary typography utilities or raw/palette colors. Run `bun test test/theme-contract.test.ts --timeout 60000` after styling changes.
+- Prioritise reusing existing components in `client/src/components/`, including shared controls in `client/src/components/ui/`, before creating new components or custom markup.
+- **Translations:** all user-facing client copy must use Paraglide messages from `client/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
 - 3D visualizations use React Three Fiber (Three.js wrapper for React)
 - **Never fall back to "fm-2023"** when gameId is missing — make gameId required
+**Release-note wording**
+
+- Write `Features`, `Breaking`, and `Fixes` for customers. Use plain, concise wording that tells users what changed and how it affects them; avoid internal terminology and implementation details.
+- Name the product surface when useful, and describe outcomes at the level users recognize.
+- For breaking changes, state what users must do or what no longer works.
+- Keep [unreleased notes](UNRELEASED.md) to the fewest bullets that cover distinct user outcomes versus the PR's target branch. Update an existing PR bullet when related work lands; do not append a bullet per commit, game, or implementation step.
+- Use one short sentence per outcome. Omit PR-only regressions, minor polish, and routine internals; keep separate bullets for distinct outcomes and breaking changes. See the [release-note workflow](.agents/skills/update-release-notes/SKILL.md).
+- Keep section categories accurate. Do not claim behavior broader than shipped.
+- Preserve `### Fixes` and `### Internal` headings in `UNRELEASED.md`, even when empty. Do not add an `## Unreleased` heading; the filename already identifies ongoing notes.
 - ⚠️ **IMPORTANT — NO DYNAMIC IMPORTS.** `await import(...)` is **banned** in this repo. Static imports at the top of the file, always. The *only* exception is a literal platform-specific switch (e.g. a Windows-only native module guarded by `process.platform === "win32"`) where the target genuinely doesn't exist on other platforms — and even then, document the reason inline. "Lazy-load to avoid startup cost", "break a circular dep", or "match the pattern in this file" are **NOT** valid reasons — fix the architecture instead. This rule has repeatedly caused test hangs (234s `isNewer` case) and opaque module-load chains; it is non-negotiable.
 ### UI screenshot coverage
 
 Any new or materially changed UI element must include deterministic Playwright screenshot coverage. Screenshot tests must mock backend/API data and must not require a live backend, external service, network, or seeded database. Store reviewable baselines under `artifacts/`; keep runtime output under `playwright/screenshots/` untracked. Run focused screenshot coverage before opening or updating a PR.
+
+### Branch and PR targeting
+
+- If user names an existing PR, work only on that PR's head branch.
+- Before committing or pushing, inspect current branch and target PR head.
+- Do not create a new branch or PR when target PR exists.
+- Push changes to target PR head branch; update its description in place.
+- If checkout branch differs from target head, switch to target head before editing.
+- Never force-push target PR branch unless user explicitly requests it.
+
+### Pull request descriptions
+
+- Describe the original user problem and the outcome in concise, easy-to-understand Markdown bullets. Include relevant benchmark results when available; never invent results.
+- Do not list changed files or implementation-only file inventories.
+- When editing PR descriptions with `gh pr edit`, preserve Markdown formatting. Do not pass `\n` inside ordinary quoted shell arguments; shell may keep it as literal text. Use a heredoc/body file or shell quoting that creates real line breaks.
+- Verify the saved description with `gh pr view --json body` and confirm paragraphs and bullets contain actual line breaks before reporting completion.
 
 ### Dependency inspection
 
@@ -330,6 +380,15 @@ Signatures live in `shared/tracks/verified.json`; edits make signatures stale.
 
 Full write-up: [track curation](docs/contributing/track-curation.md).
 
+### Command and Script Reference Checks
+
+When adding, removing, renaming, or changing a package command, script entry point, workflow invocation, or documented command:
+
+1. Search repository references to old and new command/script names, including package manifests, workflows, shell wrappers, READMEs, and CI helper scripts.
+2. Update every affected caller and documentation entry in the same change. Do not leave stale references or add a command without its documented execution path.
+3. Run changed command or non-destructive validation path. For CI commands, execute equivalent local steps and verify failure propagation; `continue-on-error` must be followed by explicit failing gate when job must fail.
+4. If command execution requires unavailable external services, run structural check proving command registration, referenced file existence, and expected exit status; report what remains unverified.
+
 ### Pre-commit Hooks (Lefthook)
 
 Installed via `postinstall` script. Runs repository-wide checks before every commit:
@@ -346,14 +405,19 @@ When creating or updating a pull request:
 2. Commit every change relevant to the PR, including tests, documentation, configuration, and changelog updates. Do not stop after committing only the initially requested file.
 3. Check for related untracked and unstaged files, and include all relevant work in the PR commit.
 4. Verify the PR branch has no relevant uncommitted or untracked changes before creating or updating the PR. Leave unrelated local work untouched and call it out explicitly.
+5. Do not list files in the PR description. Describe behavior, motivation, risk, and verification instead.
 
 ### Pull Request Changelog
 
-Classify each change before editing `CHANGELOG.md`:
-- **Customer-facing behavior** — add concise user-facing bullet under `## Unreleased` in `### Breaking`, `### Features`, or `### Fixes`.
-- **Internal-only CI, tooling, maintenance, tests, or developer workflow** — add concise note under `## Unreleased` → `### Internal`, not under customer-facing sections.
+Read and follow the [update-release-notes skill](.agents/skills/update-release-notes/SKILL.md) before writing or updating PR changelog entries.
 
-Never put internal mechanics in customer-facing release notes. Run `bun test test/changelog.test.ts --timeout 60000` only when changing `CHANGELOG.md`.
+Classify each change before editing `UNRELEASED.md`:
+- **Customer-facing behavior** — add a concise user-facing bullet in `### Breaking`, `### Features`, or `### Fixes`.
+- **Internal-only CI, tooling, maintenance, tests, or developer workflow** — add a concise note in `### Internal`, not under customer-facing sections.
+
+Keep ongoing changes in `UNRELEASED.md`, not `CHANGELOG.md`. The release finalization workflow moves those notes into a versioned `CHANGELOG.md` entry and resets `UNRELEASED.md`.
+
+Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
 
 ### AI Evaluators
 
@@ -397,6 +461,8 @@ initServerGameAdapters();
 **Known issue**: ACC shared memory tests fail on macOS due to `@libsql/client` module resolution (Windows-only feature).
 
 ### CI/CD
+**Mars runner labels:** In GitHub Actions, a `runs-on` list of Mars labels is an OR selector. Use both the Windows and macOS labels when a job must be eligible for either platform; do not create a per-OS matrix unless the job must run once on each platform.
+- **Cross-platform CI:** CI scripts and workflow commands must run on Windows and macOS. Prefer Bun/TypeScript and platform-neutral APIs over shell-specific syntax; when shell code is unavoidable, declare and test its shell explicitly.
 
 - **PR/main**: GitHub Actions runs `bun test` and client build (`.github/workflows/build-test.yml`)
 - **Release tags**: Windows x64 binary compilation via `.github/workflows/release.yml` — Bun compiles server to `raceiq.exe`, bundles with Vite client output into `raceiq-windows-x64.zip`
@@ -405,3 +471,20 @@ initServerGameAdapters();
 ### Documentation
 
 Use [docs landing page](docs/README.md) for maintained documentation, [architecture overview](docs/architecture/overview.md) for current service, adapter, and data-flow boundaries, and [track curation](docs/contributing/track-curation.md) before changing track metadata or segment geometry.
+
+<!-- effect-solutions:start -->
+## Effect Best Practices
+
+**IMPORTANT:** Always consult `effect-solutions` before writing Effect code.
+
+1. Run `effect-solutions list` to see available guides.
+2. Run `effect-solutions show <topic>...` for relevant patterns (supports multiple topics).
+3. Search `~/.local/share/effect-solutions/effect` for real implementations.
+
+Topics: quick-start, project-setup, tsconfig, basics, services-and-layers, data-modeling, error-handling, config, testing, cli.
+
+## Local Effect Source
+
+Effect v4 source is cloned to `~/.local/share/effect-solutions/effect` for reference.
+<!-- effect-solutions:end -->
+

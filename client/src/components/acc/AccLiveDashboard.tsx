@@ -1,9 +1,10 @@
-import { tryGetGame } from "@shared/games/registry";
+import { tryGetGame } from "@raceiq/shared/games/registry"
 import { m } from "@/paraglide/messages";
-import type { GameId } from "../../../../shared/games/ids";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { useCarName, useTirePressureOptimal } from "../../hooks/catalog-queries";
 import { useTrackName } from "../../hooks/track-queries";
 import { useTelemetryStore } from "../../stores/telemetry";
+import { primaryTireTemperatureC } from "../../lib/live-telemetry-view";
 import { LapTimeChart } from "../LapTimeChart";
 import { NoDataView } from "../NoDataView";
 import { RaceInfo } from "../RaceInfo";
@@ -18,9 +19,9 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
   const sessionLaps = useTelemetryStore((s) => s.sessionLaps);
   const sectors = useTelemetryStore((s) => s.sectors);
   const pit = useTelemetryStore((s) => s.pit);
-  const { data: trackName } = useTrackName(view?.identity.trackOrdinal);
-  const { data: carName } = useCarName(view?.identity.carOrdinal);
-  const pressureOptimal = useTirePressureOptimal(gameId, view?.identity.carOrdinal);
+  const { data: trackName } = useTrackName(view?.identity.trackId);
+  const { data: carName } = useCarName(view?.identity.carId);
+  const pressureOptimal = useTirePressureOptimal(gameId, view?.identity.carId);
 
   if (!view || view.simulator !== gameId) {
     return (
@@ -30,6 +31,20 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
     );
   }
 
+  const wheelData = (corner: "fl" | "fr" | "rl" | "rr") => {
+    const surface = view.tires.surfaceTemperatureC?.[corner];
+    return {
+      tempC: primaryTireTemperatureC(view.tires, corner) ?? 0,
+      ...(gameId === "ac-evo" && view.tires.coreTemperatureC ? { coreTempC: view.tires.coreTemperatureC[corner] } : {}),
+      ...(gameId === "ac-evo" && surface?.inner !== undefined && surface.middle !== undefined && surface.outer !== undefined
+        ? { temperatureBandsC: { inner: surface.inner, middle: surface.middle, outer: surface.outer } } : {}),
+      wear: view.tires.wear?.[corner] ?? 0,
+      ...(view.tires.brakeTemperatureC ? { brakeTemp: view.tires.brakeTemperatureC[corner] } : {}),
+      ...(view.tires.brakePadRemainingMm ? { brakePadMm: view.tires.brakePadRemainingMm[corner] } : {}),
+      ...(view.tires.pressurePsi ? { pressure: view.tires.pressurePsi[corner] } : {}),
+    };
+  };
+
   return (
     <div data-live-dashboard-layout className="grid h-auto flex-1 grid-cols-1 gap-0 @5xl/workspace:h-full @5xl/workspace:grid-cols-2">
       {/* Left column: Tires + Pit Window */}
@@ -37,10 +52,10 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
         {/* Tires */}
         <div className="p-3">
           <TireGrid
-            fl={{ tempC: view.tires.temperatureC?.fl ?? 0, wear: view.tires.wear?.fl ?? 0, brakeTemp: view.tires.brakeTemperatureC?.fl, brakePadMm: view.tires.brakePadRemainingMm?.fl, pressure: view.tires.pressurePsi?.fl }}
-            fr={{ tempC: view.tires.temperatureC?.fr ?? 0, wear: view.tires.wear?.fr ?? 0, brakeTemp: view.tires.brakeTemperatureC?.fr, brakePadMm: view.tires.brakePadRemainingMm?.fr, pressure: view.tires.pressurePsi?.fr }}
-            rl={{ tempC: view.tires.temperatureC?.rl ?? 0, wear: view.tires.wear?.rl ?? 0, brakeTemp: view.tires.brakeTemperatureC?.rl, brakePadMm: view.tires.brakePadRemainingMm?.rl, pressure: view.tires.pressurePsi?.rl }}
-            rr={{ tempC: view.tires.temperatureC?.rr ?? 0, wear: view.tires.wear?.rr ?? 0, brakeTemp: view.tires.brakeTemperatureC?.rr, brakePadMm: view.tires.brakePadRemainingMm?.rr, pressure: view.tires.pressurePsi?.rr }}
+            fl={wheelData("fl")}
+            fr={wheelData("fr")}
+            rl={wheelData("rl")}
+            rr={wheelData("rr")}
             healthThresholds={tryGetGame(gameId)?.tireHealthThresholds ?? { green: 0.85, yellow: 0.7 }}
             tempThresholds={{ blue: 70, orange: 100, red: 110 }}
             pressureOptimal={pressureOptimal}
@@ -63,7 +78,7 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
 
       {/* Right column: Race (with sectors) + Charts + Recorded Laps */}
       <div data-live-dashboard-race className="overflow-auto flex flex-col">
-        <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} showTrackMap={false} showSectors={true} />
+        <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors={true} />
 
         <div className="shrink-0 h-[240px]">
           <LapTimeChart sessionLaps={sessionLaps} />

@@ -1,4 +1,4 @@
-import type { F1CarSetup } from "../../../../shared/telemetry/f1-2025";
+import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
 import { m } from "../../paraglide/messages";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -96,7 +96,12 @@ const getLabel: Record<string, () => string> = {
 
 export function F1SetupModal({ setup, onClose }: { setup: F1CarSetup; onClose: () => void }) {
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogContent size="sm" showCloseButton={false} overlayClassName="bg-app-bg/60" className="max-h-[80vh] overflow-y-auto gap-0 p-0">
         <DialogHeader className="flex flex-row items-center justify-between gap-0 border-b border-app-border px-5 py-3">
           <DialogTitle id="f1-setup-title" className="text-sm font-semibold text-app-text">

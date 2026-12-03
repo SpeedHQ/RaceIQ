@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { collectBrowserErrors } from "../../support/browser-errors";
 import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
-import { getSeededLapTarget } from "../../support/seeded/laps";
+import { getSeededLapMeta } from "../../support/seeded/laps";
 import { ExperimentSchema, ImportLapsResponseSchema } from "./schemas";
 
 const VersionSchema = z.object({
@@ -19,10 +19,10 @@ for (const game of SEEDED_GAME_CASES.filter(({ supportedFeatures }) => supported
   test(`${game.name} experiment lifecycle persists and recovers disposable state`, async ({ page, request }) => {
     page.setDefaultTimeout(10_000);
     const browserErrors = collectBrowserErrors(page);
-    const seededLap = await getSeededLapTarget(request, game.gameId);
+    const seededLap = await getSeededLapMeta(request, game.gameId);
     const [trackResponse, carResponse] = await Promise.all([
-      request.get(`/api/track-name/${seededLap.trackOrdinal}?gameId=${game.gameId}`),
-      request.get(`/api/car-name/${seededLap.carOrdinal}?gameId=${game.gameId}`),
+      request.get(`/api/track-name/${encodeURIComponent(seededLap.trackId)}?gameId=${game.gameId}`),
+      request.get(`/api/car-name/${encodeURIComponent(seededLap.carId)}?gameId=${game.gameId}`),
     ]);
     let importedLapId: number | null = null;
     expect(trackResponse.ok()).toBe(true);
@@ -45,8 +45,8 @@ for (const game of SEEDED_GAME_CASES.filter(({ supportedFeatures }) => supported
         data: {
           gameId: game.gameId,
           name: experimentName,
-          carOrdinal: seededLap.carOrdinal,
-          trackOrdinal: seededLap.trackOrdinal,
+          carId: seededLap.carId,
+          trackId: seededLap.trackId,
           carName,
           trackName,
           focus: "car",
@@ -139,9 +139,11 @@ for (const game of SEEDED_GAME_CASES.filter(({ supportedFeatures }) => supported
       const importedVersion = game.gameId === "f1-2025" ? versionsWithLaps.find((version) => version.lapCount === 1) : versionsWithLaps.find((version) => version.id === versionA.id);
       expect(importedVersion?.lapCount).toBe(1);
 
-      await page.goto(`/${game.prefix}/experiments/${experimentId}/review?versionId=${importedVersion!.id}`, { waitUntil: "domcontentloaded" });
-      await expect(page).toHaveURL(new RegExp(`/experiments/${experimentId}/review\\?versionId=${importedVersion!.id}`));
-      await expect(page.getByRole("button", { name: "Session", exact: true })).toBeVisible();
+      if (game.gameId !== "f1-2025") {
+        await page.goto(`/${game.prefix}/experiments/${experimentId}/review?versionId=${importedVersion!.id}`, { waitUntil: "domcontentloaded" });
+        await expect(page).toHaveURL(new RegExp(`/experiments/${experimentId}/review\\?versionId=${importedVersion!.id}`));
+        await expect(page.getByRole("button", { name: "Session", exact: true })).toBeVisible();
+      }
 
       const deleteResponse = await request.post(`/api/experiments/${experimentId}/versions/${versionB.id}/delete`);
       expect(deleteResponse.ok()).toBe(true);

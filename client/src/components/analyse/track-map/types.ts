@@ -1,34 +1,6 @@
-import { isTelemetryVariableId } from "../../../../../shared/telemetry/catalog/query";
-import type { TelemetryVariableId } from "../../../../../shared/telemetry/catalog/generated/telemetry-catalog.types";
-
-export interface SemanticAnalysisFrame {
-  values: Readonly<Record<string, unknown>>;
-  states: Readonly<Record<string, string | undefined>>;
-  freshness: Readonly<Record<string, string | undefined>>;
-  source?: "motec" | null;
-}
-
-export interface SemanticValueEntry {
-  semanticId: string;
-  value: unknown;
-}
-
-export function semanticValues(entries: readonly SemanticValueEntry[]): SemanticAnalysisFrame["values"] {
-  const values: Partial<Record<TelemetryVariableId, unknown>> = {};
-  for (const entry of entries) {
-    if (isTelemetryVariableId(entry.semanticId)) {
-      values[entry.semanticId] = entry.value;
-    }
-  }
-  return values;
-}
-
-export const semanticNumber = (frame: SemanticAnalysisFrame | undefined, id: TelemetryVariableId): number | null => {
-  const value = frame?.values[id];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-};
-
-export const semanticBoolean = (frame: SemanticAnalysisFrame | undefined, id: TelemetryVariableId): boolean => semanticNumber(frame, id) === 1;
+import type { PitLine } from "@/lib/canvas/draw-track";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 
 export interface Point {
   x: number;
@@ -78,15 +50,19 @@ export interface TrackMapBoundaries {
   raceLine?: Point[] | null;
   pitLane: Point[] | null;
   coordSystem: string;
+  additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[];
 }
 
+export type TrackZoomBehavior = "default" | "zoomed" | "disabled";
 export interface TrackMapProps {
-  gameId?: import("../../../../../shared/games/ids").GameId;
+  gameId?: GameId;
   telemetry: SemanticAnalysisFrame[];
   cursorIdx: number;
   outline: Point[] | null;
+  closed?: boolean;
   mapLabels?: TrackMapLabel[] | null;
   boundaries: TrackMapBoundaries | null;
+  pitLines?: PitLine[] | null;
   sectors: SectorBoundaries | null;
   segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
   highlights?: TrackHighlight[] | null;
@@ -95,6 +71,7 @@ export interface TrackMapProps {
   showTrace?: boolean;
   rotateWithCar: boolean;
   zoom?: number;
+  zoomBehavior?: TrackZoomBehavior;
 }
 
 export interface TrackTransform {

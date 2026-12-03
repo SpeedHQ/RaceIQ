@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
-import { expect, userEvent, within } from "storybook/test";
-import { Table, TBody, TD, TH, THead, TRow, SortableTH } from "../components/ui/AppTable";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AppInput } from "../components/ui/AppInput";
 import { Avatar, AvatarBadge, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "../components/ui/avatar";
 import { Badge } from "../components/ui/badge";
@@ -99,8 +100,6 @@ function SearchMultiSelectDemo() {
 const AVATAR_IMAGE_SRC =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%234f46e5'/%3E%3Ccircle cx='16' cy='12' r='6' fill='%23ffffff'/%3E%3Cpath d='M5 30c0-6.075 4.925-11 11-11s11 4.925 11 11' fill='%23ffffff'/%3E%3C/svg%3E";
 
-
-
 function ControlledCollapsibleDemo() {
   const [expanded, setExpanded] = useState(true);
   const [telemetryExpanded, setTelemetryExpanded] = useState(false);
@@ -111,11 +110,7 @@ function ControlledCollapsibleDemo() {
         <CollapsibleTrigger className="font-medium">Expanded setup details</CollapsibleTrigger>
         <CollapsibleContent className="pt-2 text-app-subtext text-app-text-secondary">Expanded setup content.</CollapsibleContent>
       </Collapsible>
-      <Collapsible
-        open={telemetryExpanded}
-        onOpenChange={setTelemetryExpanded}
-        className="rounded border border-app-border p-3"
-      >
+      <Collapsible open={telemetryExpanded} onOpenChange={setTelemetryExpanded} className="rounded border border-app-border p-3">
         <CollapsibleTrigger className="font-medium">Collapsed telemetry details</CollapsibleTrigger>
         <CollapsibleContent className="pt-2 text-app-subtext text-app-text-secondary">Collapsed telemetry content.</CollapsibleContent>
       </Collapsible>
@@ -292,7 +287,7 @@ export const ButtonVariants: Story = {
     await expect(canvas.getByRole("button", { name: "Reset form" })).toHaveAttribute("type", "reset");
     await userEvent.tab();
     await expect(primary).toHaveFocus();
-    await expect(getComputedStyle(primary).boxShadow).toContain("3px");
+    await expect(getComputedStyle(primary).boxShadow).toMatch(/0px 0px 0px 1px(?:,|$)/);
   },
 };
 export const SemanticVariants: Story = {
@@ -457,30 +452,32 @@ export const TableShell: Story = {
         <p className="mt-1 text-app-subtext text-app-text-secondary">Latest recorded laps for this track.</p>
       </div>
       <Table>
-        <THead>
-          <TH scope="col">Driver</TH>
-          <SortableTH scope="col" direction="ascending" onSort={() => undefined}>
-            Lap
-          </SortableTH>
-          <TH scope="col">Delta</TH>
-        </THead>
-        <TBody>
-          <TRow>
-            <TD>A. Cooper</TD>
-            <TD numeric>1:42.318</TD>
-            <TD tone="success">-0.214</TD>
-          </TRow>
-          <TRow>
-            <TD>M. Rossi</TD>
-            <TD numeric>1:42.532</TD>
-            <TD>+0.000</TD>
-          </TRow>
-          <TRow>
-            <TD>J. Smith</TD>
-            <TD numeric>1:43.087</TD>
-            <TD tone="warning">+0.555</TD>
-          </TRow>
-        </TBody>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Driver</TableHead>
+            <SortableTableHead scope="col" direction="ascending" onSort={() => undefined}>
+              Lap
+            </SortableTableHead>
+            <TableHead scope="col">Delta</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>A. Cooper</TableCell>
+            <TableCell className="text-right tabular-nums">1:42.318</TableCell>
+            <TableCell className="text-[var(--status-success)]">-0.214</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>M. Rossi</TableCell>
+            <TableCell className="text-right tabular-nums">1:42.532</TableCell>
+            <TableCell>+0.000</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>J. Smith</TableCell>
+            <TableCell className="text-right tabular-nums">1:43.087</TableCell>
+            <TableCell className="text-[var(--status-warning)]">+0.555</TableCell>
+          </TableRow>
+        </TableBody>
       </Table>
     </div>
   ),
@@ -508,7 +505,7 @@ export const AppInputStates: Story = {
         Disabled value
         <AppInput id="app-input-disabled" value="Read only state" disabled readOnly />
       </label>
-      <AppInput id="app-input-placeholder" aria-label="Session search" placeholder="Search sessions..." />
+      <AppInput id="app-input-placeholder" type="search" aria-label="Session search" placeholder="Search sessions..." />
     </div>
   ),
   play: async ({ canvasElement }) => {
@@ -632,25 +629,25 @@ export const NoteModalOpen: Story = {
     const canvas = within(canvasElement);
     const body = within(document.body);
     const textbox = await body.findByRole("textbox");
-    await expect(textbox).toHaveFocus();
+    await waitFor(() => expect(textbox).toHaveFocus());
     await userEvent.type(textbox, "Pit lane note");
-    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await userEvent.click(body.getByRole("button", { name: "Save" }));
     await expect(canvas.getByText("Saved note: Pit lane note")).toBeVisible();
     await expect(body.queryByRole("dialog")).not.toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole("button", { name: "Open note" }));
-    await expect(await body.findByRole("textbox")).toHaveFocus();
+    await waitFor(() => expect(body.getByRole("textbox")).toHaveFocus());
     await userEvent.click(body.getByRole("button", { name: "Cancel" }));
     await expect(body.queryByRole("dialog")).not.toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole("button", { name: "Open note" }));
-    await expect(await body.findByRole("textbox")).toHaveFocus();
+    await waitFor(() => expect(body.getByRole("textbox")).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await expect(body.queryByRole("dialog")).not.toBeInTheDocument();
 
     // Leave the visual story in its named open state after behavior checks.
     await userEvent.click(canvas.getByRole("button", { name: "Open note" }));
-    await expect(await body.findByRole("textbox")).toHaveFocus();
+    await waitFor(() => expect(body.getByRole("textbox")).toHaveFocus());
     const readyMarker = canvasElement.querySelector<HTMLElement>("[data-visual-ready]");
     await expect(readyMarker).not.toBeNull();
     readyMarker?.setAttribute("data-visual-ready", "ready");
@@ -678,18 +675,28 @@ export const PanelSectionHeaderStates: Story = {
   },
 };
 
-
 export const SearchSelectMenu: Story = {
-  render: () => <SearchSelectDemo />,
+  render: () => <div data-visual-ready="pending"><SearchSelectDemo /></div>,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("combobox", { name: "" }));
+    const input = canvas.getByRole("combobox", { name: "Search tracks..." });
+    await userEvent.click(input);
+    await userEvent.clear(input);
+    await userEvent.type(input, "Silver");
+    await expect(input).toHaveAttribute("aria-expanded", "true");
     const body = within(document.body);
     await expect(body.getByRole("listbox", { name: "Search tracks..." })).toBeVisible();
-    await userEvent.click(body.getByRole("option", { name: "Brands Hatch" }));
-    await expect(body.getByRole("listbox", { name: "Search tracks..." })).toHaveCount(0);
-    await userEvent.click(canvas.getByRole("combobox"));
-    await expect(body.getByRole("listbox", { name: "Search tracks..." })).toBeVisible();
+    await expect(body.getByRole("option", { name: "Silverstone" })).toBeVisible();
+    await userEvent.click(body.getByRole("option", { name: "Silverstone" }));
+    await expect(input).toHaveAttribute("aria-expanded", "false");
+    await expect(input).toHaveValue("Silverstone");
+
+    // Finish behavior checks before exposing the named open-menu snapshot state.
+    await userEvent.click(input);
+    await waitFor(() => expect(body.getByRole("listbox", { name: "Search tracks..." })).toBeVisible());
+    const readyMarker = canvasElement.querySelector<HTMLElement>("[data-visual-ready]");
+    await expect(readyMarker).not.toBeNull();
+    readyMarker?.setAttribute("data-visual-ready", "ready");
   },
 };
 

@@ -1,12 +1,11 @@
-import { getGame, tryGetGame } from "@shared/games/registry";
-import { WATTS_PER_HORSEPOWER } from "@shared/games/telemetry";
-import { resolveAnalysisTelemetry } from "@shared/racing/analysis/telemetry-capabilities";
-import { useEffect, useState } from "react";
+import { getGame, tryGetGame } from "@raceiq/shared/games/registry"
+import { WATTS_PER_HORSEPOWER } from "@raceiq/shared/games/telemetry"
+import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { m } from "@/paraglide/messages";
+import { useCarName } from "../hooks/catalog-queries";
 import { useUnits } from "../hooks/useUnits";
-import type { LiveTelemetryView } from "../lib/live-telemetry-view";
-import { client } from "../lib/rpc";
-import { controlInputPercent } from "../lib/vehicle-dynamics";
+import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "../lib/live-telemetry-view";
+import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useTelemetryStore } from "../stores/telemetry";
 import { SteeringWheel } from "./SteeringWheel";
 import { ArcGauge, FuelGauge, PowerTorque } from "./telemetry/Gauges";
@@ -30,26 +29,10 @@ interface Props {
 
 export function LiveTelemetry({ view, mode = "driver" }: Props) {
   const pit = useTelemetryStore((s) => s.pit);
-  const [carName, setCarName] = useState<string>("");
-  const gameId = view?.simulator ?? null;
-  const carOrdinal = view?.identity.carOrdinal;
+  const carId = view?.identity.carId;
+  const { data: resolvedCarName } = useCarName(carId);
+  const carName = resolvedCarName || carId || "";
 
-  useEffect(() => {
-    if (gameId == null || carOrdinal == null) return;
-    let active = true;
-    client.api["car-name"][":ordinal"]
-      .$get({ param: { ordinal: String(carOrdinal) }, query: { gameId } })
-      .then((response) => (response.ok ? response.text() : `Car #${carOrdinal}`))
-      .then((name) => {
-        if (active) setCarName(name);
-      })
-      .catch(() => {
-        if (active) setCarName(`Car #${carOrdinal}`);
-      });
-    return () => {
-      active = false;
-    };
-  }, [carOrdinal, gameId]);
 
   const units = useUnits();
   if (!view) {
@@ -66,18 +49,28 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
   const adapter = getGame(view.simulator);
   const telemetryModel = adapter.telemetry;
   const analysis = resolveAnalysisTelemetry(adapter);
+  const showTires = view.simulator !== "iracing";
   const pitTemperature = analysis.tireTemperature.source === "direct" && analysis.tireTemperature.freshness === "pit-snapshot";
   const pitHealth = analysis.tireHealth.source === "direct" && analysis.tireHealth.freshness === "pit-snapshot";
-  const temperatureAvailable = view.tires.temperatureC !== undefined;
+  const temperatureAvailable = primaryTireTemperaturesC(view.tires) !== undefined;
   const healthAvailable = view.tires.wear !== undefined;
-  const tireFreshnessNote =
-    pitTemperature && pitHealth
-      ? `${m.analyse_wheels_pit_temp()} · ${m.analyse_wheels_pit_health()}`
-      : pitTemperature
-        ? m.analyse_wheels_pit_temp()
-        : pitHealth
-          ? m.analyse_wheels_pit_health()
-          : undefined;
+  const tireFreshnessNote = pitTemperature && pitHealth ? `${m.analyse_wheels_pit_temp()} · ${m.analyse_wheels_pit_health()}` : pitTemperature ? m.analyse_wheels_pit_temp() : pitHealth ? m.analyse_wheels_pit_health() : undefined;
+  const wheelData = (corner: "fl" | "fr" | "rl" | "rr") => {
+    const surface = view.tires.surfaceTemperatureC?.[corner];
+    const carcass = view.tires.carcassTemperatureC?.[corner];
+    const isLeft = corner.endsWith("l");
+    const hasSurfaceBands = surface?.inner !== undefined && surface.middle !== undefined && surface.outer !== undefined && Number.isFinite(surface.inner) && Number.isFinite(surface.middle) && Number.isFinite(surface.outer);
+    const hasCarcassBands = carcass?.left !== undefined && carcass.middle !== undefined && carcass.right !== undefined && Number.isFinite(carcass.left) && Number.isFinite(carcass.middle) && Number.isFinite(carcass.right);
+    return {
+      tempC: primaryTireTemperatureC(view.tires, corner) ?? 0,
+      wear: view.tires.wear?.[corner] ?? 0,
+      ...(view.tires.pressurePsi?.[corner] != null ? { pressure: view.tires.pressurePsi[corner] } : {}),
+      ...(view.tires.coreTemperatureC?.[corner] != null ? { coreTempC: view.tires.coreTemperatureC[corner] } : {}),
+      ...(view.tires.carcassAverageTemperatureC?.[corner] != null ? { carcassTempC: view.tires.carcassAverageTemperatureC[corner] } : {}),
+      ...(hasSurfaceBands ? { temperatureBandsC: { inner: surface.inner, middle: surface.middle, outer: surface.outer } } : {}),
+      ...(hasCarcassBands ? { carcassBandsC: { inner: isLeft ? carcass.right : carcass.left, middle: carcass.middle, outer: isLeft ? carcass.left : carcass.right } } : {}),
+    };
+  };
   const showPerWheelSurface = analysis.surface.source !== "unavailable" && analysis.surface.display !== "vehicle";
   const hp = view.engine.powerW === undefined ? undefined : view.engine.powerW / WATTS_PER_HORSEPOWER;
   const boostVal = view.engine.boost;
@@ -129,19 +122,21 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
   if (mode === "driver") {
     return (
       <div className="grid gap-0 p-0">
-        <div className="border-b border-app-border">
-          <TireGrid
-            fl={{ tempC: view.tires.temperatureC?.fl ?? 0, wear: view.tires.wear?.fl ?? 0 }}
-            fr={{ tempC: view.tires.temperatureC?.fr ?? 0, wear: view.tires.wear?.fr ?? 0 }}
-            rl={{ tempC: view.tires.temperatureC?.rl ?? 0, wear: view.tires.wear?.rl ?? 0 }}
-            rr={{ tempC: view.tires.temperatureC?.rr ?? 0, wear: view.tires.wear?.rr ?? 0 }}
-            healthThresholds={(gameId ? tryGetGame(gameId) : null)?.tireHealthThresholds ?? { green: 0.7, yellow: 0.4 }}
-            tempThresholds={{ blue: 60, orange: 85, red: 100 }}
-            freshnessNote={tireFreshnessNote}
-            temperatureAvailable={temperatureAvailable}
-            healthAvailable={healthAvailable}
-          />
-        </div>
+        {showTires && (
+          <div className="border-b border-app-border">
+            <TireGrid
+              fl={wheelData("fl")}
+              fr={wheelData("fr")}
+              rl={wheelData("rl")}
+              rr={wheelData("rr")}
+              healthThresholds={(tryGetGame(view.simulator)?.tireHealthThresholds) ?? { green: 0.7, yellow: 0.4 }}
+              tempThresholds={{ blue: 60, orange: 85, red: 100 }}
+              freshnessNote={tireFreshnessNote}
+              temperatureAvailable={temperatureAvailable}
+              healthAvailable={healthAvailable}
+            />
+          </div>
+        )}
         <div className="border-b border-app-border">
           <div className="p-2 border-b border-app-border">
             <h2 className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.live_pit_window()}</h2>
@@ -213,10 +208,12 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
       </div>
 
       {/* Full tire diagram with suspension */}
-      <div className="px-3 py-2 border-b border-app-border/50">
-        <div className="text-app-caption text-app-text-muted uppercase tracking-wider font-semibold mb-2">{m.label_tires()}</div>
-        <TireDiagram view={view} />
-      </div>
+      {showTires && (
+        <div className="px-3 py-2 border-b border-app-border/50">
+          <div className="text-app-caption text-app-text-muted uppercase tracking-wider font-semibold mb-2">{m.label_tires()}</div>
+          <TireDiagram view={view} />
+        </div>
+      )}
 
       {/* Surface conditions */}
       {showPerWheelSurface && (

@@ -1,13 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, userEvent, within } from "storybook/test";
 import { ExperimentWorkspace } from "@/components/tunes/ExperimentWorkspace";
 import { ExperimentList } from "@/components/tunes/experiment/ExperimentList";
 import { TestReviewPage } from "@/components/tunes/review/TestReviewPage";
+import { SessionAnalyseHostProvider } from "@/features/session-analyse-host";
 import type { Experiment, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
-import type { SemanticLapTelemetry } from "@/hooks/laps";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts"
+import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
+import { validateTuneReviewSearch } from "@/lib/game-routes";
 
 /**
  * The experiment flow end to end — list → workspace → review — in both
@@ -54,8 +57,8 @@ function experiment(over: Partial<Experiment> & { id: number }): Experiment {
     seq: 1,
     gameId: "acc",
     name: "",
-    carOrdinal: null,
-    trackOrdinal: null,
+    carId: null,
+    trackId: null,
     carName: "Huracan GT3",
     trackName: "Spa-Francorchamps",
     baseSetupPath: null,
@@ -107,9 +110,10 @@ function stint(opts: { startId: number; experimentId: number; versionId: number;
       experimentExcluded: false,
       experimentExcludedSource: null,
       createdAt: ago(startedMsAgo - i * 100_000),
-      carOrdinal: 42,
-      trackOrdinal: 7,
+      carId: "42",
+      trackId: "7",
       sectorTimes: [30.1, 33.5, 30.6],
+      processing: { state: "ready" as const, stage: null, error: null },
     };
   });
 }
@@ -236,8 +240,8 @@ const semanticIds = [
   "motion.position-z",
   "timing.distance-traveled",
   "motion.speed",
-  "identity.track-ordinal",
-  "tire.temperature.average",
+  "identity.track-id",
+  "tire.temperature.surface.representative",
   "brakes.brake-temp",
   "tires.tire-pressure",
   "tires.tire-wear",
@@ -271,8 +275,8 @@ function lapTelemetry(lap: (typeof allLaps)[number], lapIndex: number): Semantic
           values("motion.position-z", Math.sin(angle) * (72 + 14 * Math.cos(angle * 3))),
           values("timing.distance-traveled", progress * 7_004),
           values("motion.speed", 54 + Math.cos(angle * 3) * 16 - cornerLoad * 8),
-          values("identity.track-ordinal", lap.trackOrdinal),
-          values("tire.temperature.average", [82 + cornerLoad * 9 + lapOffset, 83 + cornerLoad * 8 + lapOffset, 78 + cornerLoad * 6 + lapOffset, 79 + cornerLoad * 7 + lapOffset]),
+          values("identity.track-id", lap.trackId),
+          values("tire.temperature.surface.representative", [82 + cornerLoad * 9 + lapOffset, 83 + cornerLoad * 8 + lapOffset, 78 + cornerLoad * 6 + lapOffset, 79 + cornerLoad * 7 + lapOffset]),
           values("brakes.brake-temp", [315 + cornerLoad * 245, 320 + cornerLoad * 250, 240 + cornerLoad * 170, 245 + cornerLoad * 175]),
           values("tires.tire-pressure", [27.2 + progress * 0.45, 27.3 + progress * 0.42, 26.9 + progress * 0.38, 27 + progress * 0.4]),
           values("tires.tire-wear", [0.04 + progress * 0.032, 0.042 + progress * 0.034, 0.035 + progress * 0.026, 0.036 + progress * 0.028]),
@@ -305,6 +309,15 @@ function seededClient() {
   // has no API behind it, and an unseeded fetch leaves the list stuck on its
   // loading state instead of rendering.
   qc.setQueryData(["acc-cars"], [{ model: "huracan_gt3_evo2", name: "Huracan GT3" }]);
+  qc.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
+  qc.setQueryData(["experiment-focus-history", CAR_ID], []);
+  qc.setQueryData(["experiment-focus-history", DRIVER_ID], []);
+  for (const sessionId of [CAR_ID, DRIVER_ID]) {
+    const threadId = `tune-session-${sessionId}`;
+    qc.setQueryData(["chat-generations", threadId], { generations: [], activeThreadId: threadId });
+    qc.setQueryData(["experiment-chat-history", sessionId, 1], []);
+    qc.setQueryData(["chat-run-status", threadId], { status: "none" });
+  }
   return qc;
 }
 
@@ -313,9 +326,11 @@ function withProviders(Story: React.ComponentType) {
   const Comp = () => (
     <QueryClientProvider client={qc}>
       <GameStoryScope gameId="acc">
-        <div style={{ height: "100vh", overflow: "hidden", background: "var(--app-bg)" }}>
-          <Story />
-        </div>
+        <SessionAnalyseHostProvider>
+          <div style={{ height: "100vh", overflow: "hidden", background: "var(--app-bg)" }}>
+            <Story />
+          </div>
+        </SessionAnalyseHostProvider>
       </GameStoryScope>
     </QueryClientProvider>
   );
@@ -350,6 +365,7 @@ export const ListEmpty: StoryObj = {
     (Story) => {
       const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
       qc.setQueryData(["experiments", "acc"], []);
+      qc.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
       const Comp = () => (
         <QueryClientProvider client={qc}>
           <div style={{ height: "100vh", background: "var(--app-bg)" }}>
@@ -430,7 +446,7 @@ export const NewExperimentDroppedSetup: StoryObj = {
 
 /** Car focus: two setup arms, the applied knob change on v2, driver comment. */
 export const WorkspaceCarFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} />,
+  render: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} manageActivation={false} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -446,7 +462,7 @@ export const WorkspaceCarFocus: StoryObj = {
  * `AppliedChangesList` the car-focus variant uses.
  */
 export const WorkspaceDriverFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={DRIVER_ID} />,
+  render: () => <ExperimentWorkspace gameId="acc" experimentId={DRIVER_ID} manageActivation={false} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -467,4 +483,71 @@ export const ReviewCarFocus: StoryObj = {
 export const ReviewDriverFocus: StoryObj = {
   render: () => <TestReviewPage gameId="acc" experimentId={DRIVER_ID} versionId={201} />,
   decorators: [(Story) => withProviders(Story)],
+};
+
+/** Returning to an older test must not reassign its new laps to the newer test. */
+export const ReturnedToBaseReview: StoryObj = {
+  render: (args) => {
+    const qc = seededClient();
+    const returnedLaps = allLaps.map((lap) =>
+      lap.experimentVersionId === 100 ? { ...lap, createdAt: ago(1_000_000 - lap.lapNumber * 10_000) } : lap,
+    );
+    qc.setQueryData(["laps", "acc"], returnedLaps);
+    qc.setQueryData(["experiment", CAR_ID], { ...carExperiment, headVersionId: 100 });
+    const rootRoute = createRootRoute({
+      component: () => (
+        <QueryClientProvider client={qc}>
+          <GameStoryScope gameId="acc">
+            <SessionAnalyseHostProvider>
+              <Outlet />
+            </SessionAnalyseHostProvider>
+          </GameStoryScope>
+        </QueryClientProvider>
+      ),
+    });
+    const workspaceRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/acc/experiments/$experimentId",
+      component: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} manageActivation={false} />,
+    });
+    const reviewRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/acc/experiments/$experimentId/review",
+      validateSearch: validateTuneReviewSearch,
+      component: () => {
+        const { versionId, laps } = reviewRoute.useSearch();
+        const lapIds = (laps ?? "").split(",").map(Number).filter(Number.isFinite);
+        return <TestReviewPage gameId="acc" experimentId={CAR_ID} versionId={versionId} lapIds={lapIds} />;
+      },
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([workspaceRoute, reviewRoute]),
+      history: createMemoryHistory({ initialEntries: [typeof args.initialEntry === "string" ? args.initialEntry : `/acc/experiments/${CAR_ID}`] }),
+    });
+    return <RouterProvider router={router} />;
+  },
+};
+
+/** Explicit test membership wins over a conflicting transient stint and focus lap. */
+export const ReviewVersionOverridesLapList: StoryObj = {
+  ...ReturnedToBaseReview,
+  args: { initialEntry: `/acc/experiments/${CAR_ID}/review?versionId=100&laps=1100,1102&lap=1100` },
+};
+
+/** Unknown, duplicate, and other-experiment IDs must not expand a live-stint review. */
+export const ReviewExplicitLapList: StoryObj = {
+  ...ReturnedToBaseReview,
+  args: { initialEntry: `/acc/experiments/${CAR_ID}/review?laps=1002,1004,2000,9999,1002` },
+};
+
+/** An unknown selected test must not silently analyse HEAD or the explicit list. */
+export const ReviewUnknownTest: StoryObj = {
+  ...ReturnedToBaseReview,
+  args: { initialEntry: `/acc/experiments/${CAR_ID}/review?versionId=9999&laps=1000,1002` },
+};
+
+/** No selection must not silently analyse HEAD. */
+export const ReviewWithoutSelection: StoryObj = {
+  ...ReturnedToBaseReview,
+  args: { initialEntry: `/acc/experiments/${CAR_ID}/review` },
 };

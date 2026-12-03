@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_TOGGLES } from "../src/lib/wireframe-data";
-import { buildDemoFixture } from "../../scripts/telemetry/generate-demo-fixture";
-import { buildLoadTrail } from "../src/components/wireframe/CarScene";
-import { canonicalModelYawAlignment } from "../src/components/wireframe/CarBody";
-import { DEMO_CAR, F1_CAR, type CarModelEnrichment } from "../src/data/car-models";
-import type { SemanticAnalysisFrame } from "../src/components/analyse/track-map/types";
-import type { TelemetryPacket } from "../../shared/telemetry/types";
+import { DEFAULT_TOGGLES } from "@raceiq/scene-3d/wireframe-data"
+import { buildDemoFixture } from "@raceiq/tooling-data/telemetry/generate-demo-fixture";
+import { buildLoadTrail } from "@raceiq/scene-3d/wireframe/CarScene"
+import { canonicalModelYawAlignment } from "@raceiq/scene-3d/wireframe/CarBody"
+import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
+import { DEMO_CAR, F1_CAR } from "../src/data/car-models";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 function frame(index: number): SemanticAnalysisFrame {
   return {
     values: {
@@ -81,5 +82,5 @@ test("generates canonical pedal and tire channels for demo packets", () => {
   expect(values["suspension.norm-suspension-travel"]).toEqual([0.25, 0.3, 0.35, 0.4]);
   expect(values["tires.tire-slip-ratio"]).toEqual([expect.closeTo(0.109, 2), 0, 0, 0]);
   expect(values["tires.normalized-tire-slip-angle"]).toEqual([0.2, 0.1, 0.05, 0.02]);
-  expect(values["tire.temperature.average"]).toEqual([180, 181, 182, 183]);
+  expect(values["tire.temperature.surface.representative"]).toEqual([180, 181, 182, 183].map((fahrenheit) => expect.closeTo((fahrenheit - 32) * 5 / 9, 6)));
 });

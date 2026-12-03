@@ -1,10 +1,9 @@
 name: Comment app screenshot diffs
 
-# Runs after the dashboard screenshot or snapshot workflow completes. Downloads
-# the rendered before/after/diff PNGs, hosts them on the throwaway
-# `pr-previews` branch, and posts (or updates) a sticky PR comment showing
-# every change from the pull request's base branch. Also labels the PR "ui change".
-
+# Runs after the combined visual comparison workflow completes. It downloads the
+# merged responsive and Storybook previews, hosts them on the throwaway
+# `pr-previews` branch, and posts one sticky PR comment. It also labels the PR
+# "ui change".
 #
 # Security: this triggers on workflow_run, so it runs in the BASE repo context
 # with a write token but does NOT check out or execute the PR's code. The PR's
@@ -12,7 +11,7 @@ name: Comment app screenshot diffs
 
 on:
   workflow_run:
-    workflows: ["Build & Test", "Render dashboard screenshots", "Render dashboard snapshots"]
+    workflows: ["Build & Test", "Compare PR visuals", "Render dashboard screenshots", "Render dashboard snapshots"]
     types: [completed]
 
 permissions:
@@ -22,23 +21,53 @@ permissions:
   actions: read # download the artifact from the triggering render run
 
 jobs:
+  preview:
+    name: Find preview artifact
+    timeout-minutes: 5
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' ||
+      github.event.workflow_run.event == 'pull_request' ||
+      github.event.workflow_run.event == 'workflow_call'
+    runs-on: ubuntu-slim
+    permissions:
+      actions: read
+    outputs:
+      available: ${{ steps.artifact.outputs.available }}
+    steps:
+      - name: Check for preview artifact
+        id: artifact
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+              ...context.repo,
+              run_id: context.payload.workflow_run.id,
+              name: "pr-screenshot-preview",
+            });
+            core.setOutput("available", data.artifacts.some(artifact => !artifact.expired));
+
   comment:
-    if: github.event.workflow_run.event == 'workflow_dispatch' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].draft != true)
+    timeout-minutes: 30
+    needs: preview
+    if: needs.preview.outputs.available == 'true'
     runs-on:
-      - mars-windows-x64
-      - 4VCPU
-      - 15G
+      - mars-ubuntu-1vcpu-1g
+      - mars-retry-3
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
     env:
       REPO: ${{ github.repository }}
       PREVIEW_BRANCH: pr-previews
       RUN_ID: ${{ github.event.workflow_run.id }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      # Check out trusted base-repo scripts; never execute PR code here.
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4
+          bun-version: 1.4.4
       - name: Download preview artifact
         uses: actions/download-artifact@v8
         with:
@@ -46,31 +75,36 @@ jobs:
           path: pr-preview
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-
+      - name: Install visual comparison dependencies
+        run: bun install --filter @raceiq/tooling-ui --frozen-lockfile
+      - name: Compare base and PR renders
+        run: |
+          for suite in responsive storybook; do
+            if [ -d "pr-preview/base-$suite" ] || [ -d "pr-preview/current-$suite" ]; then
+              bun packages/tooling-ui/src/ui/collect-screenshot-diffs.ts --base "pr-preview/base-$suite" --current "pr-preview/current-$suite" --out pr-preview --prefix "$suite"
+            fi
+          done
       - name: Read PR number and detect changes
         id: meta
         env:
           PR: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
         run: bun scripts/ci/read-pr-screenshot-meta.ts
-
       - name: Publish preview images to pr-previews branch
         if: steps.meta.outputs.changed == 'true'
         id: publish
         env:
           PR: ${{ steps.meta.outputs.pr }}
         run: bun scripts/ci/publish-pr-screenshots.ts
-
       - name: Compose and post sticky comment
-        if: steps.meta.outputs.changed == 'true'
         env:
           PR: ${{ steps.meta.outputs.pr }}
+          CHANGED: ${{ steps.meta.outputs.changed }}
           SUBDIR: ${{ steps.publish.outputs.subdir }}
           BASE_REF: ${{ steps.meta.outputs.base-ref }}
         run: bun scripts/ci/comment-pr-screenshots.ts
-
-      - name: Label PR as a UI change
-        if: steps.meta.outputs.changed == 'true'
+      - name: Reconcile UI change label
         env:
           PR: ${{ steps.meta.outputs.pr }}
           LABEL: "ui change"
+          CHANGED: ${{ steps.meta.outputs.changed }}
         run: bun scripts/ci/label-pr-ui-change.ts

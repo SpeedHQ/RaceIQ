@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { severityRangeColor } from "@/lib/colors";
+import { severityRangeColor } from "@raceiq/scene-3d/colors";
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
-import { getSemanticCanvasContext } from "@/lib/rendering/css-canvas";
+import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { m } from "@/paraglide/messages";
-import type { SemanticAnalysisFrame } from "../analyse/track-map/types";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { LiveTelemetryView } from "../../lib/live-telemetry-view";
 
 /**
@@ -17,8 +17,10 @@ export function GForceCircle({ frame, view }: { frame?: SemanticAnalysisFrame; v
   const size = 110;
   const maxG = 2.5;
 
-  function number(current: SemanticAnalysisFrame | undefined, id: keyof SemanticAnalysisFrame["values"]): number | null { const value = current?.values[id];
-  return typeof value === "number" && Number.isFinite(value) ? value : null; }
+  function number(current: SemanticAnalysisFrame | undefined, id: keyof SemanticAnalysisFrame["values"]): number | null {
+    const value = current?.values[id];
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current;

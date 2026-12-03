@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { useSettings } from "@/hooks/settings";
 import { type ChatStreamError, type ChatStreamStatus, readChatStream } from "@/lib/chat-stream";
 import { isAiAnalysisConfigured, launchAiFeature } from "@/lib/is-ai-configured";
-import { resolveCssColor } from "@/lib/rendering/css-values";
-import { client } from "@/lib/rpc";
+import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
+import { authenticatedFetch, client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
-import { uiStore, } from "@/stores/ui";
+import { uiStore } from "@/stores/ui";
 import { LapAnalysisText } from "../ai-chat/LapAnalysisText";
 import { PanelSectionHeader } from "../ui/panel-section-header";
 import { AnalysisDisplay } from "./analysis-display";
@@ -105,7 +105,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       clearChat: () => {
         // Clear persisted chat only (keeps analysis), then remount ChatPanel
         // so it re-seeds from the now-empty thread.
-        fetch(`/api/laps/${lapId}/chat?keepAnalysis=true`, { method: "DELETE" })
+        authenticatedFetch(`/api/laps/${lapId}/chat?keepAnalysis=true`, { method: "DELETE" })
           .catch(() => {})
           .finally(() => setChatRemountKey((k) => k + 1));
       },
@@ -116,12 +116,12 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
         setHasTune(false);
         setAnalysisOpen(false);
         onHighlightsChange?.([]);
-        void fetch(`/api/laps/${lapId}/analyse`, { method: "DELETE" })
+        void authenticatedFetch(`/api/laps/${lapId}/analyse`, { method: "DELETE" })
           .then((res) => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
           })
           .catch((err: unknown) => {
-            setError(err instanceof Error ? err.message : "Failed to delete analysis");
+            setError(err instanceof Error ? err.message : m.aipanel_delete_failed());
           });
       },
       clearAll: () => {
@@ -130,7 +130,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
         setError(null);
         setHasTune(false);
         onHighlightsChange?.([]);
-        fetch(`/api/laps/${lapId}/chat`, { method: "DELETE" })
+        authenticatedFetch(`/api/laps/${lapId}/chat`, { method: "DELETE" })
           .catch(() => {})
           .finally(() => setChatRemountKey((k) => k + 1));
       },
@@ -150,7 +150,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       setAnalyseStatus(null);
       setAnalyseTool(null);
       try {
-        const res = await fetch(`/api/laps/${lapId}/analyse${regenerate ? "?regenerate=true" : ""}`, { method: "POST" });
+        const res = await authenticatedFetch(`/api/laps/${lapId}/analyse${regenerate ? "?regenerate=true" : ""}`, { method: "POST" });
         if (!res.ok) {
           const data = (await res.json().catch(() => ({ error: m.aipanel_unknown_error() }))) as { error?: string };
           throw new Error(data.error || `HTTP ${res.status}`);
@@ -354,7 +354,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   }, [carName, trackName]);
 
   const clearChat = useCallback(() => {
-    fetch(`/api/laps/${lapId}/chat?keepAnalysis=true`, { method: "DELETE" })
+    authenticatedFetch(`/api/laps/${lapId}/chat?keepAnalysis=true`, { method: "DELETE" })
       .catch(() => {})
       .finally(() => setChatRemountKey((k) => k + 1));
   }, [lapId]);
@@ -374,10 +374,10 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
     [aiConfigured, clearChat, configureAi, fetchAnalysis],
   );
   const deleteAnalysis = useCallback(async () => {
-    if (analysisDeleting || loading || !window.confirm("Delete lap analysis? This cannot be undone.")) return;
+    if (analysisDeleting || loading || !window.confirm(m.aipanel_delete_confirmation())) return;
     setAnalysisDeleting(true);
     try {
-      const res = await fetch(`/api/laps/${lapId}/analyse`, { method: "DELETE" });
+      const res = await authenticatedFetch(`/api/laps/${lapId}/analyse`, { method: "DELETE" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setAnalysis(null);
       setUsage(null);
@@ -386,7 +386,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       setAnalysisOpen(false);
       onHighlightsChange?.([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete analysis");
+      setError(err instanceof Error ? err.message : m.aipanel_delete_failed());
     } finally {
       setAnalysisDeleting(false);
     }
@@ -398,7 +398,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           content — otherwise two flex-1 siblings would split the panel 50/50
           and the collapsed row would sit on top of a tall empty box. */}
       <div className={`flex flex-col gap-2.5 overflow-y-auto px-3 py-3 ${analysis && !loading && !analysisCollapsed ? "shrink-0 max-h-[50%]" : !loading ? "shrink-0" : "flex-1 min-h-0"}`}>
-        {analysis && !loading && <PanelSectionHeader title="Lap analysis" collapsed={analysisCollapsed} onToggle={() => setAnalysisCollapsed((collapsed) => !collapsed)} />}
+        {analysis && !loading && <PanelSectionHeader title={m.ai_chat_lap_analysis()} collapsed={analysisCollapsed} onToggle={() => setAnalysisCollapsed((collapsed) => !collapsed)} />}
         <div className={analysisCollapsed ? "hidden" : "contents"}>
           {/* No AI provider configured */}
           {!aiConfigured && (
@@ -472,7 +472,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
             uses, so the two pages stay in lockstep. */}
           {analysis && !loading && (
             <AnalysisResultCard
-              title={trackName || "Lap analysis"}
+              title={trackName || m.ai_chat_lap_analysis()}
               dotClass="bg-app-accent"
               hasResult
               loading={false}
@@ -541,7 +541,6 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           <ChatPanel
             key={chatRemountKey}
             api={`/api/laps/${lapId}/chat`}
-            clearChatApi={`/api/laps/${lapId}/chat?keepAnalysis=true`}
             fetchHistory={(gen) => fetchLapChatHistory(lapId, gen)}
             historyQueryKey={["lap-chat-history", lapId, chatRemountKey]}
             remountKey={`${lapId}:${chatRemountKey}`}

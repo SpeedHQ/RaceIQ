@@ -2,12 +2,28 @@ import type { GameId } from "../games/ids";
 import type { F1ExtendedData } from "./f1-2025";
 import type { KunosExtendedData } from "./kunos";
 import type { IRacingExtendedData } from "./iracing";
+import type { LMUExtendedData, LmuLiveContext } from "./lmu";
+export interface RaceIQExtendedData {
+  /** UTC epoch milliseconds when source frame was acquired; absent in historical captures. */
+  frameTimeMs?: number;
+}
 
 export interface TelemetryPacket {
   gameId: GameId;
+  carId: string;
+  trackId: string;
+  acEvoIdentity?: {
+    carName: string;
+    trackName: string;
+    trackConfiguration: string;
+  };
   f1?: F1ExtendedData;
   acc?: KunosExtendedData;
   iracing?: IRacingExtendedData;
+  lmu?: LMUExtendedData;
+  ams2?: { carName: string; trackName: string; trackLengthM: number; lapDistanceM: number; sessionType: string; lapInvalidated: boolean; inPits: boolean };
+  lmuContext?: LmuLiveContext;
+  extendedRaceIQ?: RaceIQExtendedData;
 
   // Game session UID (used for reliable session boundary detection)
   sessionUID?: string;
@@ -82,17 +98,23 @@ export interface TelemetryPacket {
   // Tire slip combined (set 2)
   TireSlipCombinedFL_2: number;
 
-  // Common representative tire temperature. Unit comes from game adapter.
+  // Primary per-wheel temperature selected by game adapter. Unit is game-native.
   TireTempFL: number;
   TireTempFR: number;
   TireTempRL: number;
   TireTempRR: number;
 
-  // Detailed tire temperatures (°C). Optional when source lacks this fidelity.
+  // One core value per tire when provided directly by game.
   TireCarcassTempFL?: number;
   TireCarcassTempFR?: number;
   TireCarcassTempRL?: number;
   TireCarcassTempRR?: number;
+  // Source-native mean carcass temperature; separate from core temperature.
+  TireCarcassAverageTempFL?: number;
+  TireCarcassAverageTempFR?: number;
+  TireCarcassAverageTempRL?: number;
+  TireCarcassAverageTempRR?: number;
+  // Source-native lateral carcass bands; no averaging or relabeling.
   TireCarcassTempLeftFL?: number;
   TireCarcassTempLeftFR?: number;
   TireCarcassTempLeftRL?: number;
@@ -130,7 +152,6 @@ export interface TelemetryPacket {
   LastLap: number;
   CurrentLap: number;
   CurrentRaceTime: number;
-
 
   // Lap/position
   LapNumber: number; // u16
@@ -179,12 +200,6 @@ export interface TelemetryPacket {
   SuspensionTravelMRR: number;
 
   // Car info
-  CarOrdinal: number; // s32
-  /**
-   * Raw car name/model string from telemetry when CarOrdinal is -1 (car not
-   * in the game's cars.csv). Lets the session layer register the car in
-   * discovered_cars instead of storing an unresolvable -1. AC Evo only.
-   */
   carModelName?: string;
   CarClass: number; // s32 (0-7)
   CarPerformanceIndex: number; // s32
@@ -199,9 +214,6 @@ export interface TelemetryPacket {
   Power: number; // f32 watts
   Torque: number; // f32 newton meters
 
-  // Track ID
-  TrackOrdinal: number; // s32
-
   // Brake temps (ACC only)
   BrakeTempFrontLeft?: number;
   BrakeTempFrontRight?: number;
@@ -215,18 +227,18 @@ export interface TelemetryPacket {
   TirePressureRearRight?: number;
 
   // DRS/ERS (F1 only)
-  DrsActive?: number;       // 1 = open, 0 = closed
-  ErsStoreEnergy?: number;  // joules
-  ErsDeployMode?: number;   // 0=none, 1=low, 2=medium, 3=high, 4=overtake
-  ErsDeployed?: number;     // joules deployed this lap
-  ErsHarvested?: number;    // joules harvested this lap
+  DrsActive?: number; // 1 = open, 0 = closed
+  ErsStoreEnergy?: number; // joules
+  ErsDeployMode?: number; // F1: 0=none, 1=medium, 2=hotlap; 3=overtake (2025 UDP), boost (2026 UDP)
+  ErsDeployed?: number; // joules deployed this lap
+  ErsHarvested?: number; // joules harvested this lap
 
   // Weather/track conditions (F1/ACC)
-  WeatherType?: number;     // 0=clear, 1=light cloud, 2=overcast, 3=light rain, 4=heavy rain, 5=storm
-  TrackTemp?: number;       // °C
-  AirTemp?: number;         // °C
-  RainPercent?: number;     // 0-100
+  WeatherType?: number; // 0=clear, 1=light cloud, 2=overcast, 3=light rain, 4=heavy rain, 5=storm
+  TrackTemp?: number; // °C
+  AirTemp?: number; // °C
+  RainPercent?: number; // 0-100
 
   // Tyre compound (F1: visual compound number, ACC: string via acc.tireCompound)
-  TyreCompound?: number;    // F1 visual: 16=soft, 17=medium, 18=hard, 7=inter, 8=wet
+  TyreCompound?: number; // F1 visual: 16=soft, 17=medium, 18=hard, 7=inter, 8=wet
 }
