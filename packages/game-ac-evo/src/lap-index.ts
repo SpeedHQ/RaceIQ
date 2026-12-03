@@ -60,7 +60,7 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     DistanceTraveled: distance,
     PositionX: graphics.readFloatLE(coordinateBase),
     PositionZ: graphics.readFloatLE(coordinateBase + 8),
-    Yaw: physics.readFloatLE(EVO_PHYSICS.heading.offset),
+    Yaw: -physics.readFloatLE(EVO_PHYSICS.heading.offset),
     Fuel: physics.readFloatLE(EVO_PHYSICS.fuel.offset),
     TireWearFL: physics.readFloatLE(EVO_PHYSICS.tyreWearFL.offset),
     TireWearFR: physics.readFloatLE(EVO_PHYSICS.tyreWearFR.offset),

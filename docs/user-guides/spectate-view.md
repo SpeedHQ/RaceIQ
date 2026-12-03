@@ -13,9 +13,11 @@ Open **Compare** and select two different laps on the same track. **Spectate** o
 - Select a numbered segment to seek to its start. Forward and rewind segment seeks ease in and out over 1.2 seconds, or happen immediately when reduced motion is enabled.
 - Returning to Compare preserves the physical cursor location. Returning to Spectate remains paused. Selecting another pair starts a new replay.
 - Both tabs share cached comparison data. Switching tabs during loading keeps the original background fetch running; the destination waits for that result instead of starting another request. Recorded replay data also remains cached briefly after leaving the page.
-- Car bodies and position markers retain A/B identity colors. Wheels retain Lap Analysis's default rim appearance and recorded tire-temperature colors; lap lines use the selected focus mode.
+- Car bodies use a neutral finish so virtual tire and brake indicators stand out. Position markers retain A/B identity colors; lap lines use the selected focus mode.
 
 The scene samples recorded positions and headings at paint time from the same replay clock. A/B position icons identify cars when zoomed out and fade away when the models become large enough to read. Both cars use the same virtual-wheel rendering and telemetry interpretation as Analyse's 3D view, replacing the model's native wheels. Tire colours follow the game's temperature channel and operating thresholds, including surface bands, carcass, or core readings when recorded; missing readings retain the unavailable colour. Front wheels follow the recorded steering input, while per-wheel metric cards are not added. A representative model is labeled rather than presented as the exact selected car. Missing positions, models, or rendering support are reported explicitly.
+
+AC EVO cars also use recorded pitch and roll, so the car tilts on slopes and banked corners even with the installed track scene off.
 
 Suspension springs appear beside all four wheels when you zoom in to the 3D car in Replay or Spectate. Recorded travel animates the springs and chassis; missing or invalid travel hides the springs. Native normalized travel and specified game ranges take precedence. Otherwise, each lap's finite minimum and maximum travel define a shared display scale for its four wheels. This scale is not a physical suspension limit or a wheel-load measurement, and constant travel remains centered.
 
@@ -42,6 +44,30 @@ Replay uses RaceIQ's automatic model until you choose **Car model**, select a mo
 Use **Adjust fit** to align the body to the four virtual tires. The arrow points forward (+X); +Y is up and +Z is right. Compare the top, side, and front views while rotating, scaling, or moving the body. Clear a guide field to restore its default. These controls change the visualisation, not the recording.
 
 The same file can serve several cars with different fits. Cancelling a preview leaves the current assignment unchanged. Select **Automatic (RaceIQ default)** and apply to remove only this car's override. Recordings without a car ID support preview only.
+
+Without installed scenery, the close-up view clips virtual track and lap lines to a local window extending 100 metres beyond the cars on each horizontal axis. The window expands as you zoom out to the full schematic.
+
+### Installed AC EVO track scene
+
+In an AC EVO replay or comparison, turn on **AC EVO track scene** to display the installed layout at any zoom. The switch defaults to off and remembers your last choice in this browser. RaceIQ uses the track and layout from the recording; there is no manual track selection. Switch the scene off to return to the standard replay and its zoomed-out schematic.
+
+Use the local dashboard on the computer running RaceIQ and AC EVO. RaceIQ reads the installed `content.kspkg` on demand; you do not need to extract files or install a separate reader. For a nonstandard installation, set `AC_EVO_KSPKG` to the full archive path before starting RaceIQ. If the installation or recorded layout is unavailable, the standard replay still works.
+
+Replay and Compare load the recorded car's installed chassis when it can be matched and decoded, even with the track scene off. The body uses the same neutral finish as bundled models instead of installed paint or liveries. If the installed chassis is unavailable, replay uses its previous car model.
+
+Virtual wheels use installed wheel positions and default tire sizes when available. These sizes may differ from the recorded setup. Suspension overlays and traction trails follow the same wheel positions; missing data keeps the estimated placement.
+
+The 3D view uses the same orientation for the track, recorded lap, car, and tire trails. The road stays loaded. Close up, RaceIQ streams nearby scenery, including pit buildings, grandstands, and trackside trees. Trees use the game's lower-detail assets at their authored placements. Zoom out to load all indexed scenery for the selected layout. Zoom back in to release distant detail. This is not the game's full renderer. Some road materials lack a usable base-color texture and appear untextured; RaceIQ does not substitute another circuit's texture.
+
+### Installed F1 25 track scene
+
+In an F1 25 replay or comparison, enable **F1 25 track scene** on the local dashboard. RaceIQ uses the recording’s UDP track ID to select the installed circuit, including its reverse layout where available. It reads the game’s ERP files without modifying them. For a nonstandard installation, set `F1_25_DIR` to the game directory before starting RaceIQ.
+
+F1 25 replay uses the McLaren chassis from the local installation when available. It remains a representative body for other teams, not their exact car. If the chassis cannot load, replay uses the bundled McLaren instead. Neither source requires the track scene. The virtual road wheels and steering display use recorded telemetry, not animation from the car asset.
+
+Zooming out shows the full circuit without the distant city backdrop. Terrain and scenery are limited to a band roughly 100 metres around the authored driving surface, not a rectangle around the entire venue.
+
+The driving surface and supported apex kerbs load together and stay visible while nearby scenery streams. RaceIQ prioritizes their installed textures over trackside detail. Unsupported materials use a flat color; unsupported debris and skid overlays are omitted rather than covering the asphalt. The replay does not reproduce the game's full lighting or layered shaders. Unsupported layouts and missing or unreadable circuit files leave the standard replay available. The scenery switch shares its saved preference with AC EVO.
 
 ## Focus modes
 

@@ -39,7 +39,7 @@ on:
         type: string
         default: ""
       seed-database-artifact:
-        description: "Optional pre-seeded app.db artifact for seeded Playwright gate"
+        description: "Optional pre-seeded app.db artifact restored by seeded server sets instead of importing fixtures"
         required: false
         type: string
         default: ""
@@ -85,7 +85,7 @@ jobs:
           node-version: 22
 
       - name: Download seeded database artifact
-        if: inputs.server-set == 'seeded' && inputs.seed-database-artifact != ''
+        if: inputs.seed-database-artifact != ''
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.seed-database-artifact }}
@@ -145,7 +145,7 @@ jobs:
           PW_WORKERS: "1"
           RACEIQ_DISABLE_TRAY: "1"
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
-          PW_SEEDED_DATABASE: ${{ inputs.server-set == 'seeded' && inputs.seed-database-artifact != '' && 'playwright/test-data-seed-artifact/app.db' || '' }}
+          PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'playwright/test-data-seed-artifact/app.db' || '' }}
         run: bun run ../scripts/playwright-ci.ts test ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
 
       - name: Upload Playwright artifacts

@@ -14,10 +14,15 @@ type OpponentReference = Extract<OpponentLapReference, { kind: "opponent" }>;
 export type TrackMapBoundaries = TrackBoundaries & { centerLine: Point[]; raceLine?: Point[] | null; additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[] };
 export type { Point } from "@raceiq/tracks-catalogue/contracts";
 export interface ReplayLineSpread { fracs: number[]; spreadM: number[]; consistencyScore: number; overallSpreadM: number; lapCount: number }
-export interface ReplayUnits { speed: (value: number) => number; speedLabel: string; temp: (value: number) => number; tempLabel: string }
+export interface ReplayUnits { speed: (value: number) => number; speedLabel: string; temp: (value: number) => number; tempLabel: string; temperatureUnit: "C" | "F" }
 export interface ReplayModelResources {
   loadCarModelConfigs: () => Promise<void>;
   resolveCarModelSelection: (gameId: GameId, carId: string | undefined) => { model: CarModelEnrichment & { hasModel: boolean }; label: "exact" | "generic" };
+}
+
+export interface ReplaySceneAuthEffects {
+  csrfToken?: string | null;
+  unauthorized?: true;
 }
 export interface ReplayDataProps {
   currentFrame: SemanticAnalysisFrame | null;
@@ -59,16 +64,22 @@ export interface ReplayHost {
   TooltipContent: ComponentType<BaseTooltip.Popup.Props & Pick<BaseTooltip.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">>;
   LoadingIndicator: ComponentType<{ label: string }>;
   TireDiagram: ComponentType<{ frame: SemanticAnalysisFrame; gameId: GameId; readable?: boolean }>;
+  SteeringWheel: ComponentType<{ steer: number; size?: number }>;
   DataContent: ComponentType<ReplayDataProps>;
   CompareAiPanel: ComponentType<ReplayComparisonAiProps>;
   useSettings: () => { displaySettings: { renderFpsCap: number } };
   useUnits: (gameId?: GameId) => ReplayUnits;
   useTirePressureOptimal: (gameId: GameId, carId: string | undefined, enabled: boolean) => { min: number; max: number } | undefined;
   useLocalStorage: <T>(key: string, fallback: T) => [T, Dispatch<SetStateAction<T>>];
-  useLapSemanticTelemetry: (id: number | null) => { data: SemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
+  useLapSemanticTelemetry: (id: number | null, sessionId?: number, motionOnly?: boolean) => { data: SemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useOpponentLapSemanticTelemetry: (reference: OpponentReference | null) => { data: OpponentSemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useCompareLineSpread: (gameId: GameId, lapIds: readonly number[]) => { data: ReplayLineSpread | null | undefined };
   useTrackBoundaries: (id: string | undefined, gameId?: GameId) => { data: unknown };
+  spectateWorker: {
+    create: () => Worker;
+    requestScenery: (path: string, init?: RequestInit) => Promise<Response>;
+    onAuthResponse: (effects: ReplaySceneAuthEffects) => void;
+  };
   getLocale: () => string;
   formatLapTime: (seconds: number) => string;
   syncCanvasSize: (canvas: HTMLCanvasElement, width: number, height: number, requestedDpr?: number, setStyle?: boolean, maxDpr?: number, maxPixelArea?: number) => void;

@@ -1,16 +1,14 @@
 .fit-page {
   color-scheme: dark;
-  background: #000;
-  color: #f5f5f5;
+  background: var(--app-bg);
+  color: var(--app-text);
   min-height: 100%;
   width: 100%;
   min-width: 0;
-  font:
-    13px/1.4 system-ui,
-    sans-serif;
-  --edge: #303030;
-  --muted: #aaa;
-  --cyan: #22d3ee;
+  font: var(--text-app-detail)/1.4 var(--font-sans, system-ui);
+  --edge: var(--app-border);
+  --muted: var(--app-text-secondary);
+  --cyan: var(--app-accent);
 }
 .fit-page
   :is(button, select, summary, input[type="range"], input[type="checkbox"]) {
@@ -19,13 +17,13 @@
 .fit-page :is(button, select) {
   border: 1px solid var(--edge);
   border-radius: 5px;
-  background: #181818;
+  background: var(--app-surface-hover);
   color: inherit;
   padding: 5px 9px;
 }
 .fit-page button:hover:not(:disabled),
 .fit-page summary:hover {
-  background: #292929;
+  background: var(--app-surface-hover);
 }
 .fit-page button:disabled {
   opacity: 0.45;
@@ -55,7 +53,7 @@
 .fit-breadcrumb {
   padding: 8px 20px;
   border-bottom: 1px solid var(--edge);
-  font-size: 12px;
+  font-size: var(--text-app-label);
 }
 .fit-breadcrumb button,
 .fit-tools small,
@@ -79,12 +77,12 @@
   margin-right: auto;
 }
 .fit-pagehead h1 {
-  font-size: 23px;
-  font-weight: 660;
+  font-size: var(--text-app-label);
+  font-weight: var(--font-weight-medium, 500);
   letter-spacing: -0.65px;
 }
 .fit-pagehead p {
-  font-size: 12px;
+  font-size: var(--text-app-label);
   margin-top: 4px;
 }
 .fit-pagehead > div:nth-child(2) {
@@ -100,7 +98,7 @@
 .fit-inspector {
   border: 1px solid var(--edge);
   border-radius: 8px;
-  background: #0e0e0e;
+  background: var(--app-surface);
   min-width: 0;
 }
 .fit-editor {
@@ -112,19 +110,19 @@
   padding: 8px;
   gap: 5px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--text-app-label);
 }
 .fit-toolset {
   display: flex;
   gap: 2px;
 }
 .fit-tools button[aria-pressed="true"] {
-  background: #133339;
-  color: #89eefb;
-  border-color: #26646c;
+  background: color-mix(in srgb, var(--app-accent) 18%, var(--app-surface));
+  color: var(--app-accent-hover);
+  border-color: color-mix(in srgb, var(--app-accent) 35%, var(--app-surface));
 }
 .fit-tools kbd {
-  font-size: 10px;
+  font-size: var(--text-app-label);
   margin-left: 3px;
 }
 .fit-tools label {
@@ -148,7 +146,7 @@
   right: 0;
   z-index: 4;
   min-width: 160px;
-  background: #161616;
+  background: var(--app-surface-alt);
   border: 1px solid var(--edge);
   border-radius: 5px;
   padding: 8px;
@@ -165,7 +163,7 @@
       minmax(0, 1fr)
     );
   flex: 1;
-  background: #0c1012;
+  background: var(--app-surface);
   min-height: 460px;
 }
 .fit-panes.solo {
@@ -182,7 +180,7 @@
   position: relative;
   overflow: hidden;
   min-width: 0;
-  border: 1px solid #303537;
+  border: 1px solid var(--app-border);
   touch-action: none;
   user-select: none;
   cursor: grab;
@@ -208,28 +206,28 @@
 }
 .fit-viewhead :is(button, select) {
   pointer-events: auto;
-  font-size: 11px;
-  background: #141719;
+  font-size: var(--text-app-label);
+  background: var(--app-surface-alt);
 }
 .fit-viewhead b,
 .fit-viewhead select {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--text-app-label);
+  font-weight: var(--font-weight-medium, 500);
 }
 .fit-viewhead small {
   text-transform: uppercase;
   letter-spacing: 1px;
-  font: 10px monospace;
-  color: #abb9bc;
+  font: var(--text-app-caption)/1.4 var(--font-mono, ui-monospace);
+  color: var(--app-text-secondary);
 }
 .fit-viewfoot {
   bottom: 7px;
   justify-content: space-between;
-  font: 10px monospace;
-  color: #c3cbcd;
+  font: var(--text-app-caption)/1.4 var(--font-mono, ui-monospace);
+  color: var(--app-text-secondary);
 }
 .fit-viewfoot span {
-  background: #101417c9;
+  background: color-mix(in srgb, var(--app-surface) 80%, transparent);
   padding: 2px 4px;
 }
 .fit-axis {
@@ -242,34 +240,34 @@
 .fit-axis span {
   border: 1px solid currentColor;
   padding: 2px 7px;
-  font: 11px monospace;
+  font: var(--text-app-caption)/1.4 var(--font-mono, ui-monospace);
   cursor: move;
-  background: #121619;
+  background: var(--app-surface);
 }
 .fit-axis [data-axis="x"],
 .fit-fields > :first-child label {
-  color: #f87171;
+  color: var(--status-danger);
 }
 .fit-axis [data-axis="y"],
 .fit-fields > :nth-child(2) label {
-  color: #86d695;
+  color: var(--status-success);
 }
 .fit-axis [data-axis="z"],
 .fit-fields > :nth-child(3) label {
-  color: #70a9ff;
+  color: var(--status-info);
 }
 .fit-legend,
 .fit-status {
   padding: 8px 12px;
-  font-size: 11px;
+  font-size: var(--text-app-label);
   flex-wrap: wrap;
-  color: #b1b1b1;
+  color: var(--app-text-secondary);
 }
 .fit-legend span:before {
   content: "";
   display: inline-block;
   width: 12px;
-  border-top: 2px solid #ddd;
+  border-top: 2px solid var(--app-text);
   margin-right: 5px;
   vertical-align: middle;
 }
@@ -277,7 +275,7 @@
   border-color: var(--cyan);
 }
 .fit-legend span:nth-child(3):before {
-  border-color: #39737a;
+  border-color: color-mix(in srgb, var(--app-accent) 40%, var(--app-border));
   border-top-style: dashed;
 }
 .fit-inspector header,
@@ -287,21 +285,21 @@
   border-bottom: 1px solid var(--edge);
 }
 .fit-inspector header {
-  font-size: 15px;
+  font-size: var(--text-app-label);
 }
 .fit-inspector h2,
 .fit-inspector legend {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--text-app-label);
+  font-weight: var(--font-weight-medium, 500);
   margin: 0 0 6px;
 }
 .fit-inspector :is(header, h2) button {
-  font-weight: 400;
+  font-weight: var(--font-weight-medium, 500);
   border: 0;
   background: none;
   color: var(--muted);
   padding: 2px;
-  font-size: 11px;
+  font-size: var(--text-app-label);
 }
 .fit-fields,
 .fit-helpers,
@@ -318,16 +316,16 @@
   margin-top: 7px;
 }
 .fit-inspector label {
-  font-size: 11px;
+  font-size: var(--text-app-label);
 }
 .fit-inspector input[type="number"] {
-  color: #eee;
-  background: #161616;
-  border: 1px solid #393939;
+  color: var(--app-text);
+  background: var(--app-surface-alt);
+  border: 1px solid var(--app-border-hover);
   border-radius: 4px;
   padding: 5px 7px;
   width: 100%;
-  font: 12px monospace;
+  font: var(--text-app-caption)/1.4 var(--font-mono, ui-monospace);
 }
 .fit-inspector input[type="range"] {
   width: 100%;
@@ -335,7 +333,7 @@
 }
 .fit-inspector p {
   margin: 5px 0 0;
-  font-size: 10px;
+  font-size: var(--text-app-label);
 }
 .fit-scale {
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -348,7 +346,7 @@
   display: grid;
   grid-template-columns: 1fr 126px;
   align-items: center;
-  color: #c8c8c8;
+  color: var(--app-text-secondary);
 }
 .fit-guides input[type="number"] {
   appearance: textfield;
@@ -367,9 +365,9 @@
   width: 100%;
 }
 .fit-actions button[type="submit"] {
-  background: #22d3ee;
-  color: #071619;
-  font-weight: 650;
+  background: var(--app-accent);
+  color: var(--app-surface);
+  font-weight: var(--font-weight-medium, 500);
 }
 .fit-status {
   border-top: 1px solid var(--edge);
@@ -379,12 +377,12 @@
   position: absolute;
   inset: 40% 10% auto;
   text-align: center;
-  background: #161616;
+  background: var(--app-surface-alt);
   padding: 12px;
 }
 .fit-inspector button,
 .fit-tools button {
-  font-size: 12px;
+  font-size: var(--text-app-label);
 }
 @media (max-width: 1120px) {
   .fit-workspace {
@@ -437,7 +435,7 @@
     margin-left: 0;
   }
   .fit-viewfoot {
-    font-size: 9px;
+    font-size: var(--text-app-label);
   }
   .fit-viewhead {
     gap: 3px;

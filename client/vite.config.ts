@@ -28,9 +28,14 @@ const forwardDashboardOrigin: NonNullable<ProxyOptions["configure"]> = (proxy) =
     forward(outgoing, incoming);
     outgoing.removeHeader(proofHeader);
     const { remoteAddress, remotePort } = incoming.socket;
-    if (localAiProxyToken && portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
-      && incoming.headers.host === portlessUrl.host && incoming.url?.startsWith("/api/")
-      && remoteAddress === "127.0.0.1" && remotePort !== undefined && !relayedDashboardPorts.has(remotePort)) {
+    const throughPortless = portlessUrl?.protocol === "http:" && portlessUrl.hostname.endsWith(".localhost")
+      && incoming.headers.host === portlessUrl.host;
+    const directVite = incoming.headers.host === `127.0.0.1:${incoming.socket.localPort}`;
+    const scene = /^\/api\/replay\/(?:(?:evo|f1)-scene|game-installs)\//.test(incoming.url ?? "");
+    const trustedRoute = scene ? throughPortless || directVite
+      : process.platform === "darwin" && throughPortless && incoming.url?.startsWith("/api/");
+    if (localAiProxyToken && trustedRoute && remoteAddress === "127.0.0.1"
+      && remotePort !== undefined && !relayedDashboardPorts.has(remotePort)) {
       outgoing.setHeader(proofHeader, localAiProxyToken);
     }
   };
@@ -157,13 +162,14 @@ export default defineConfig(({ command }) => {
       dashboardPortPlugin(),
       paraglideFullReloadPlugin(),
       devtools(),
+      TanStackRouterVite({ autoCodeSplitting: isBuild }),
       react(),
       tailwindcss(),
-      TanStackRouterVite(),
       gameImagesPlugin(),
       ...(isBuild ? [paraglideBuildPlugin()] : []),
     ],
     customLogger: logger,
+    worker: { format: "es" },
     define: {
       // Use the page origin so API and WebSocket share the same session cookie.
       __RACEIQ_DEV_WS_TARGET__: "undefined",
