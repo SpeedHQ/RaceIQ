@@ -262,10 +262,10 @@ ran v39 before the `car`/`driver` rename.
 - Write `Features`, `Breaking`, and `Fixes` for customers. Use plain, concise wording that tells users what changed and how it affects them; avoid internal terminology and implementation details.
 - Name the product surface when useful, and describe outcomes at the level users recognize.
 - For breaking changes, state what users must do or what no longer works.
-- Use one user-visible change per bullet. Lead with outcome and avoid vague verbs such as `improve`, `enhance`, or `handle`.
-- Keep `Internal` for non-user-facing work; technical detail and implementation context are acceptable there.
+- Keep [unreleased notes](UNRELEASED.md) to the fewest bullets that cover distinct user outcomes versus the PR's target branch. Update an existing PR bullet when related work lands; do not append a bullet per commit, game, or implementation step.
+- Use one short sentence per outcome. Omit PR-only regressions, minor polish, and routine internals; keep separate bullets for distinct outcomes and breaking changes. See the [release-note workflow](.agents/skills/update-release-notes/SKILL.md).
 - Keep section categories accurate. Do not claim behavior broader than shipped.
-- Preserve `### Fixes` and `### Internal` headings in `## Unreleased`, even when empty.
+- Preserve `### Fixes` and `### Internal` headings in `UNRELEASED.md`, even when empty. Do not add an `## Unreleased` heading; the filename already identifies ongoing notes.
 - ⚠️ **IMPORTANT — NO DYNAMIC IMPORTS.** `await import(...)` is **banned** in this repo. Static imports at the top of the file, always. The *only* exception is a literal platform-specific switch (e.g. a Windows-only native module guarded by `process.platform === "win32"`) where the target genuinely doesn't exist on other platforms — and even then, document the reason inline. "Lazy-load to avoid startup cost", "break a circular dep", or "match the pattern in this file" are **NOT** valid reasons — fix the architecture instead. This rule has repeatedly caused test hangs (234s `isNewer` case) and opaque module-load chains; it is non-negotiable.
 
 ### Branch and PR targeting
@@ -412,11 +412,13 @@ When creating or updating a pull request:
 
 Read and follow the [update-release-notes skill](.agents/skills/update-release-notes/SKILL.md) before writing or updating PR changelog entries.
 
-Classify each change before editing `CHANGELOG.md`:
-- **Customer-facing behavior** — add concise user-facing bullet under `## Unreleased` in `### Breaking`, `### Features`, or `### Fixes`.
-- **Internal-only CI, tooling, maintenance, tests, or developer workflow** — add concise note under `## Unreleased` → `### Internal`, not under customer-facing sections.
+Classify each change before editing `UNRELEASED.md`:
+- **Customer-facing behavior** — add a concise user-facing bullet in `### Breaking`, `### Features`, or `### Fixes`.
+- **Internal-only CI, tooling, maintenance, tests, or developer workflow** — add a concise note in `### Internal`, not under customer-facing sections.
 
-Never put internal mechanics in customer-facing release notes. Run `bun test test/changelog.test.ts --timeout 60000` only when changing `CHANGELOG.md`.
+Keep ongoing changes in `UNRELEASED.md`, not `CHANGELOG.md`. The release finalization workflow moves those notes into a versioned `CHANGELOG.md` entry and resets `UNRELEASED.md`.
+
+Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
 
 ### AI Evaluators
 

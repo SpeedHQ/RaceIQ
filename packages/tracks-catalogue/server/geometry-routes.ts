@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
-import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapMetaById, getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTrackOutline as getDbTrackOutline } from "@raceiq/backend-core/db/track-queries";
 import { getBundledOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/geometry/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
@@ -12,14 +12,8 @@ import {
 } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { loadSharedBoundary } from "@raceiq/shared/racing/tracks/geometry/shared";
 import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
-import {
-  calibrateFromPositions,
-  computeStaticAlignment,
-  getCalibrationComparison,
-  getCalibrationStatus,
-  transformToSourceSpace,
-} from "@raceiq/backend-core/tracks/calibration";
-import { getSharedTrackName, requireGameId, resolveTrackOutline } from "./support";
+import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getSharedTrackName, recordingProcessingHttpError, requireGameId, resolveTrackOutline } from "./support";
 
 export const trackCalibrationRoutes = new Hono()
 
@@ -28,12 +22,12 @@ export const trackCalibrationRoutes = new Hono()
     zValidator("param", TrackIdParamSchema),
     (c) => {
       const { trackId } = c.req.valid("param");
-      return c.json(getCalibrationStatus(trackId));
+      return c.json(getServerGame("fm-2023").runtime.trackCalibration!.getCalibrationStatus(trackId));
     }
   )
   .get("/api/track-calibration/:trackId/comparison",
     zValidator("param", TrackIdParamSchema),
-    (c) => c.json(getCalibrationComparison(c.req.valid("param").trackId))
+    (c) => c.json(getServerGame("fm-2023").runtime.trackCalibration!.getCalibrationComparison(c.req.valid("param").trackId))
   )
 
   // POST /api/track-calibration/:trackId/from-lap — calibrate using a stored lap's positions
@@ -44,8 +38,18 @@ export const trackCalibrationRoutes = new Hono()
 
       const body = await c.req.json<{ lapId: number }>();
       if (!body?.lapId) return c.json({ error: "lapId required" }, 400);
+      const gameId = requireGameId(c);
+      if (gameId !== "fm-2023") return c.json({ error: "Stored-lap track calibration is only available for Forza Motorsport" }, 400);
 
-      const lapData = await getLapById(body.lapId);
+      const lapMeta = await getLapMetaById(body.lapId);
+      if (!lapMeta) return c.json({ error: "Lap not found" }, 404);
+      if (lapMeta.gameId !== gameId || lapMeta.trackId !== trackId) return c.json({ error: "Lap is not from this game and track" }, 400);
+      const processingFailure = recordingProcessingHttpError([lapMeta.processing]);
+      if (processingFailure) {
+        return c.json(processingFailure.body, processingFailure.status);
+      }
+
+      const lapData = await getLapById(body.lapId, lapMeta.processing);
       if (!lapData) return c.json({ error: "Lap not found" }, 404);
       if (lapData.trackId !== trackId) return c.json({ error: "Lap is not from this track" }, 400);
       if (!lapData.telemetry || lapData.telemetry.length < 50) {
@@ -53,14 +57,14 @@ export const trackCalibrationRoutes = new Hono()
       }
 
       // Get the track geometry
-      const gameId = requireGameId(c);
       const outline = (await resolveTrackOutline(trackId, gameId))?.points;
       if (!outline || outline.length === 0) return c.json({ error: "No outline available for this track" }, 400);
 
       // Extract positions from telemetry
       const positions = lapData.telemetry.map(p => ({ x: p.PositionX, z: p.PositionZ }));
 
-      const success = calibrateFromPositions(
+      const calibration = getServerGame(gameId).runtime.trackCalibration!;
+      const success = calibration.calibrateFromPositions(
         trackId,
         positions,
         outline,
@@ -68,7 +72,7 @@ export const trackCalibrationRoutes = new Hono()
       );
       if (!success) return c.json({ error: "Calibration failed — not enough valid position points" }, 400);
 
-      return c.json(getCalibrationStatus(trackId));
+      return c.json(calibration.getCalibrationStatus(trackId));
     }
   );
 
@@ -114,13 +118,14 @@ export const trackGeometryRoutes = new Hono()
           raceLine: getTrackRacelineById(trackId, validGameId),
           pitLane,
           ...(extractedBoundaries.additionalSections ? { additionalSections: extractedBoundaries.additionalSections } : {}),
-          coordSystem: validGameId === "f1-2025" ? "f1-2025" : (validGameId === "acc" || validGameId === "ac-evo") ? "acc" : "forza",
+          coordSystem: validGameId === "ams2" ? "ams2-world" : validGameId === "f1-2025" ? "f1-2025" : (validGameId === "acc" || validGameId === "ac-evo") ? "acc" : "forza",
         });
       }
 
       // Shared TUMFTM boundaries only work for Forza (has calibration transforms).
       // F1/ACC use different coordinate spaces — shared data would be misaligned.
       if (validGameId !== "fm-2023") return c.json(null);
+      const calibration = getServerGame(validGameId).runtime.trackCalibration!;
 
       // Fall back to shared TUMFTM boundaries (need coordinate transform)
       type SharedBoundary = { leftEdge: { x: number; z: number }[]; rightEdge: { x: number; z: number }[]; pitLane: { x: number; z: number }[] | null };
@@ -132,7 +137,7 @@ export const trackGeometryRoutes = new Hono()
       const recordedOutline = (await getDbTrackOutline(trackId, validGameId)) ?? (hasRecordedOutlineById(trackId, validGameId) ? getTrackOutlineById(trackId, validGameId) : null);
       const bundledOutline = getBundledOutlineByOrdinal(Number(trackId));
       if (recordedOutline && bundledOutline) {
-        computeStaticAlignment(trackId, bundledOutline, recordedOutline);
+        calibration.computeStaticAlignment(trackId, bundledOutline, recordedOutline);
       }
 
       // Compute geometric center-line from midpoint of left/right edges
@@ -146,10 +151,10 @@ export const trackGeometryRoutes = new Hono()
       }
 
       // Transform TUMFTM coords -> Forza coords (uses live calibration or static alignment)
-      const leftForza = transformToSourceSpace(trackId, boundaries.leftEdge);
-      const rightForza = transformToSourceSpace(trackId, boundaries.rightEdge);
-      const centerForza = transformToSourceSpace(trackId, centerLine);
-      const pitForza = boundaries.pitLane ? transformToSourceSpace(trackId, boundaries.pitLane) : null;
+      const leftForza = calibration.transformToSourceSpace(trackId, boundaries.leftEdge);
+      const rightForza = calibration.transformToSourceSpace(trackId, boundaries.rightEdge);
+      const centerForza = calibration.transformToSourceSpace(trackId, centerLine);
+      const pitForza = boundaries.pitLane ? calibration.transformToSourceSpace(trackId, boundaries.pitLane) : null;
 
       if (leftForza && rightForza && centerForza) {
         return c.json({

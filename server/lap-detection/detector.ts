@@ -167,6 +167,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     this.onLapSaved = opts.callbacks?.onLapSaved;
     this.engine = new OrdinalDetectorEngine({
       now: () => Date.now(),
+      ...(this.lapPolicy.resolveLapReset ? { resolveLapReset: this.lapPolicy.resolveLapReset } : {}),
       log: (message) => console.log(message),
       createSession: async (packet) => {
         const created = await this.startNewSession(packet);
@@ -244,6 +245,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   setCurrentLapByteOffset(offset: number, rawOrdinal?: number): void { this.engine.setCurrentLapByteOffset(offset, rawOrdinal); }
   drainOwnershipTransitions(): LapOwnershipTransition[] { return this.engine.drainOwnershipTransitions(); }
   async snapshotIncompleteLap(): Promise<void> {
+    if (this.engine.hasCompletedCurrentLap()) return;
     this.engine.markProvisionalSnapshot();
     if (this.pendingIncompleteLapId !== null) return;
     if (this.pendingIncompleteLapWrite) return this.pendingIncompleteLapWrite;
@@ -287,7 +289,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     await Promise.all(this.pendingLapWrites);
     this.attributionLapStartObserved = false;
     const gameId = packet.gameId;
-    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType;
+    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType;
     const carId = packet.carId;
     const trackId = packet.trackId;
     let sessionId: number;

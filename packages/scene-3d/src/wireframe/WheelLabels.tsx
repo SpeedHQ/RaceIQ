@@ -7,7 +7,7 @@ import { severityRangeColor } from "../colors";
 
 const CARD_W = 320, ROW_H = 36, SCALE = 2;
 const worldPosition = new THREE.Vector3();
-function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+function drawHeart(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, x: number, y: number, size: number): void {
   ctx.beginPath();
   ctx.moveTo(x, y + size * 0.8);
   ctx.bezierCurveTo(x, y + size * 0.3, x - size, y + size * 0.3, x - size, y - size * 0.2);
@@ -19,12 +19,12 @@ function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: nu
 export type WheelLabelConfig = {
   temperatureReadings: TireTemperatureReading[]; carcassBands: readonly [number | null, number | null, number | null]; fmtTemp: (value: number) => string;
   temperatureThresholds: { cold: number; warm: number; hot: number }; temperatureLabels: Record<"inner" | "middle" | "outer" | "core" | "carcass" | "surface", string>; displayBrakeTemp?: string | null;
-  wear: number; wearRate: number; brakeTemp: number; pressurePsi: number; pressureOptimal?: { min: number; max: number };
+  wear: number | null; wearRate: number; brakeTemp: number | null; pressurePsi: number | null; pressureOptimal?: { min: number; max: number };
   side: "left" | "right"; isRear: boolean;
 };
 export type WheelLabelResource = {
-  sprite: THREE.Sprite; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D;
-  texture: THREE.CanvasTexture; material: THREE.SpriteMaterial; policy: WheelLabelRefreshPolicy<string>;
+  sprite: THREE.Sprite; canvas: HTMLCanvasElement | OffscreenCanvas; ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  texture: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>; material: THREE.SpriteMaterial; policy: WheelLabelRefreshPolicy<string>;
   contentKey: string; baseScale: number; cardHeight: number;
 };
 type LabelCell = { label: string; text: string; color: string };
@@ -39,19 +39,20 @@ function labelRows(config: WheelLabelConfig): LabelRow[] {
   const surface = temperatureReadings.filter(({ kind }) => kind === "inner" || kind === "middle" || kind === "outer");
   const carcassKinds = config.side === "left" ? ["outer", "middle", "inner"] : ["inner", "middle", "outer"];
   const carcass = config.carcassBands.map((value, index) => cell(carcassKinds[index], value));
-  const rows: LabelRow[] = [{ kind: "health", label: `${config.isRear ? "R" : "F"}${config.side === "left" ? "L" : "R"}`, values: [{ label: "", text: `${Math.round((1 - config.wear) * 100)}%`, color: severityRangeColor(config.wear, [0.3, 0.6]) }] }];
+  const rows: LabelRow[] = [{ kind: "health", label: `${config.isRear ? "R" : "F"}${config.side === "left" ? "L" : "R"}`, values: [{ label: "", text: config.wear === null ? "—" : `${Math.round((1 - config.wear) * 100)}%`, color: config.wear === null ? "var(--status-unavailable)" : severityRangeColor(config.wear, [0.3, 0.6]) }] }];
   if (surface.length) rows.push({ kind: "profile", label: config.temperatureLabels.surface, values: surface.map(({ kind, value }) => cell(kind, value)) });
   else { const reading = temperatureReadings.find(({ kind }) => kind === "surface"); if (reading) rows.push({ kind: "profile", label: config.temperatureLabels.surface, values: [cell("surface", reading.value)] }); }
   if (carcass.some(({ text }) => text !== "—")) rows.push({ kind: "profile", label: config.temperatureLabels.carcass, values: carcass });
   else { const reading = temperatureReadings.find(({ kind }) => kind === "carcass"); if (reading) rows.push({ kind: "profile", label: config.temperatureLabels.carcass, values: [cell("carcass", reading.value)] }); }
   for (const reading of temperatureReadings) if (reading.kind === "core") rows.push({ kind: "stat", label: config.temperatureLabels.core, values: [cell("core", reading.value)] });
-  if (config.displayBrakeTemp) rows.push({ kind: "stat", label: "Brake", values: [{ label: "", text: config.displayBrakeTemp, color: brakeTempColor(config.brakeTemp, config.isRear) }] });
-  if (config.pressurePsi > 0) rows.push({ kind: "stat", label: "Pressure", values: [{ label: "", text: `${config.pressurePsi.toFixed(1)} psi`, color: tirePressureColor(config.pressurePsi, config.pressureOptimal) }] });
+  if (config.displayBrakeTemp && config.brakeTemp !== null) rows.push({ kind: "stat", label: "Brake", values: [{ label: "", text: config.displayBrakeTemp, color: brakeTempColor(config.brakeTemp, config.isRear) }] });
+  if (config.pressurePsi !== null) rows.push({ kind: "stat", label: "Pressure", values: [{ label: "", text: `${config.pressurePsi.toFixed(1)} psi`, color: tirePressureColor(config.pressurePsi, config.pressureOptimal) }] });
   if (config.wearRate > 0.0001) rows.push({ kind: "stat", label: "Wear", values: [{ label: "", text: `-${(config.wearRate * 100).toFixed(2)}%/s`, color: "var(--telemetry-wear)" }] });
   return rows;
 }
 export function createWheelLabelResource(scene: THREE.Scene, config: WheelLabelConfig): WheelLabelResource {
-  const canvas = document.createElement("canvas"); canvas.width = CARD_W * SCALE; canvas.height = 256 * SCALE;
+  const canvas = typeof document === "undefined" ? new OffscreenCanvas(CARD_W * SCALE, 256 * SCALE) : document.createElement("canvas");
+  canvas.width = CARD_W * SCALE; canvas.height = 256 * SCALE;
   const ctx = getSemanticCanvasContext(canvas);
   if (!ctx) throw new Error("Unable to create 3D wheel label canvas");
   const texture = new THREE.CanvasTexture(canvas);

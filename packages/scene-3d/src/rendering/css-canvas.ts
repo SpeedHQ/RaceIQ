@@ -1,16 +1,15 @@
 import { resolveCssColor, resolveCssFont } from "./css-values";
 
-const semanticCanvasContexts = new WeakMap<CanvasRenderingContext2D, CanvasRenderingContext2D>();
+type SemanticContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+const semanticCanvasContexts = new WeakMap<SemanticContext, SemanticContext>();
 
 /**
- * Return a main-thread HTML Canvas context that resolves theme-owned colors
- * and fonts at the imperative rendering boundary.
- *
- * OffscreenCanvas is deliberately unsupported: a worker has no document or
- * getComputedStyle, so worker rendering must receive already-resolved values.
- * A detached HTMLCanvasElement can be used for main-thread buffered drawing.
+ * Resolve CSS values for DOM canvases and themed replay-worker sprites.
  */
-export function getSemanticCanvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
+export function getSemanticCanvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null;
+export function getSemanticCanvasContext(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D | null;
+export function getSemanticCanvasContext(canvas: HTMLCanvasElement | OffscreenCanvas): SemanticContext | null;
+export function getSemanticCanvasContext(canvas: HTMLCanvasElement | OffscreenCanvas): SemanticContext | null {
   const context = canvas.getContext("2d");
   if (!context) return null;
 

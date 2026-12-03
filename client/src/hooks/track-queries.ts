@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect } from "react";
+import { isReplaySceneryEnabled } from "@raceiq/lap-replay/ui";
 import { resolveLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PitLine } from "../lib/canvas/draw-track";
@@ -12,7 +14,7 @@ type TrackIdRoutes = {
   "track-name": { ":trackId": { $get: TrackIdGet } };
   "track-sectors": { ":trackId": { $get: TrackIdGet } };
   "track-sector-boundaries": { ":trackId": { $get: TrackIdGet } };
-  "track-outline": { ":trackId": { $get: TrackIdGet } };
+  "track-outline": { ":trackId": { $get: (input: { param: { trackId: string }; query: { gameId?: string; optional?: "1" } }) => Promise<Response> } };
   "track-boundaries": { ":trackId": { $get: TrackIdGet } };
   tracks: { ":trackId": { corners: { $get: TrackIdGet } } };
 };
@@ -76,17 +78,29 @@ export function useTrackOutline(trackId: string | undefined, gameIdOverride?: Ga
   });
 }
 
-export function useTrackBoundaries(trackId: string | undefined, gameIdOverride?: GameId | null) {
-  const storeGameId = useGameId();
-  const gameId = gameIdOverride ?? storeGameId;
-  return useQuery({
-    queryKey: ["track-boundaries", trackId!, gameId ?? null],
+function trackBoundariesOptions(trackId: string | undefined, gameId: GameId | null) {
+  return {
+    queryKey: ["track-boundaries", trackId, gameId],
     queryFn: async () => {
       const res = await trackIdRoutes["track-boundaries"][":trackId"].$get({ param: { trackId: encodeURIComponent(trackId!) }, query: { gameId: gameId ?? undefined } });
       return rpcJson(res);
     },
     enabled: trackId != null && !!gameId && !isUnresolvedLmuDisplayName(trackId, gameId),
-  });
+  };
+}
+
+export function useTrackBoundaries(trackId: string | undefined, gameIdOverride?: GameId | null) {
+  const storeGameId = useGameId();
+  return useQuery(trackBoundariesOptions(trackId, gameIdOverride ?? storeGameId));
+}
+
+export function usePrefetchReplayTrackBoundaries(gameId: GameId | null, trackId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  useLayoutEffect(() => {
+    if (!gameId || !trackId || gameId === "ac-evo" || gameId === "f1-2025" || !isReplaySceneryEnabled()) return;
+    const options = trackBoundariesOptions(trackId, gameId);
+    if (options.enabled) void queryClient.prefetchQuery(options);
+  }, [queryClient, gameId, trackId]);
 }
 
 export interface TrackCorner {

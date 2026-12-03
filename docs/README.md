@@ -18,11 +18,13 @@ Documentation is organized by audience. Start with a user guide; use contributor
 - [Contributing](../CONTRIBUTING.md) — repository entry point and contribution workflow.
 - [Development](contributing/development.md) — install, run, seed data, and manage schema changes.
 - [Working with Effect](contributing/effect.md) — required Effect Solutions guidance, pinned v4 API checks, lifecycle and durable retry conventions, and verification.
+- [macOS desktop build](../apps/desktop/README.md) — build the local Tauri app and verify its Bun backend lifecycle.
 - [Frontend development](contributing/frontend.md) — component ownership, live-state boundaries, and routing contracts.
 - [Background operation flow](contributing/background-operation-flow.md) — reuse sparse recording conversion's confirmation dialog, non-modal bottom-right progress, result/retry, and inline maintenance pattern.
 - [Performance benchmarks](contributing/performance-benchmarks.md) — run parser, replay, and process-isolated performance measurements.
 - [Track curation](contributing/track-curation.md) — curate and verify track metadata and geometry.
 - [Telemetry recordings](contributing/telemetry-recordings.md) — capture, import, and preserve development telemetry.
+- [AMS2 dump recording](development/ams2-dump-recording.md) — record raw AMS2 session transitions for fixture testing.
 - [Adding new game support](contributing/adding-new-game-support.md) — implementation locations, human capture steps, sparse recording, fixture preparation, and correctness verification.
 - [Test troubleshooting](contributing/test-troubleshooting.md) — diagnose test processes that do not exit.
 - [End-to-end testing](contributing/e2e-testing.md) — audit route surfaces, seeded five-game coverage, telemetry semantics, and visual evidence.

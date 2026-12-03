@@ -1,5 +1,5 @@
 import { createClient as createSqliteClient, type Client } from "@libsql/client/sqlite3";
-import { drizzle } from "drizzle-orm/libsql";
+import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 import { migrations, migrationHistoryRelocations } from "./migrations";
 import { pendingMigrations, relocateMigrationHistory } from "./migration-plan";
@@ -31,6 +31,7 @@ const DB_DIR = resolveDataDir();
  * Don't flip this default without re-running that comparison.
  */
 const IN_MEMORY = process.env.DB_IN_MEMORY === "1";
+const disabled = process.env.RACEIQ_DISABLE_DATABASE === "1";
 
 // Ensure data directory exists
 if (!existsSync(DB_DIR)) {
@@ -43,7 +44,7 @@ export const DB_PATH = join(
 );
 
 // Check before libSQL can create a replacement or migrate an older database.
-assertDashboardDatabasePresent(DB_PATH);
+if (!disabled) assertDashboardDatabasePresent(DB_PATH);
 
 function migrateLegacyDatabase(): void {
   const legacyPath = join(DB_DIR, "forza-telemetry.db");
@@ -53,26 +54,34 @@ function migrateLegacyDatabase(): void {
   console.log(`[DB] Migrated legacy database from "${legacyPath}" to "${currentPath}".`);
 }
 
-if (!IN_MEMORY && process.env.RACEIQ_TEST_MODE !== "1") {
+if (!disabled && !IN_MEMORY && process.env.RACEIQ_TEST_MODE !== "1") {
   migrateLegacyDatabase();
 }
 
 // Worker contexts must receive the backend authority through the lease bridge.
 // Only the backend/main entry point can install the local permit owner.
-if (isMainThread) installDatabaseWriteAuthority();
+if (!disabled && isMainThread) installDatabaseWriteAuthority();
 
-const client: Client = isMainThread ? createSqliteClient({ url: IN_MEMORY ? ":memory:" : `file:${DB_PATH}` }) : createDatabaseWorkerClient();
+function unavailable<T extends object>(): T {
+  return new Proxy({} as T, { get() { throw new Error("Database access during recording conversion"); } });
+}
+
+const client: Client = disabled ? unavailable<Client>() : isMainThread
+  ? createSqliteClient({ url: IN_MEMORY ? ":memory:" : `file:${DB_PATH}` })
+  : createDatabaseWorkerClient();
 
 // Bindings are created synchronously so importing this module can never block
 // and `db` can never be observed in its temporal dead zone. All async setup
 // (PRAGMAs, migrations, backfills) moved into initDb() below.
-export const db = drizzle(client, { schema });
+const connect = (connection: Client) => drizzle(connection, { schema });
+type AppDatabase = LibSQLDatabase<typeof schema> & { $client: Client };
+export const db = disabled ? unavailable<AppDatabase>() : connect(client);
 export { client };
 
 // Application reads use a separate connection so they never enter another
 // operation's write transaction or wait for the application write permit.
-export const readClient: Client = IN_MEMORY ? client : createSqliteClient({ url: `file:${DB_PATH}` });
-export const readDb = drizzle(readClient, { schema });
+export const readClient: Client = disabled || IN_MEMORY ? client : createSqliteClient({ url: `file:${DB_PATH}` });
+export const readDb = disabled ? db : connect(readClient);
 
 export function closeDb(): void {
   if (readClient !== client) readClient.close();
@@ -95,12 +104,14 @@ let initPromise: Promise<void> | null = null;
 export function initDb(): Promise<void> {
   if (!initPromise) initPromise = withDatabaseWrite(async () => {
 
+// Wait up to 5s when another connection holds the lock. Set this first: switching
+// to WAL needs a lock too, and fails immediately without a busy timeout.
+await client.execute("PRAGMA busy_timeout = 5000");
 // Enable WAL mode for better concurrent read/write performance
 await client.execute("PRAGMA journal_mode = WAL");
 await client.execute("PRAGMA foreign_keys = ON");
-// Wait up to 5s when another process holds the write lock (e.g. during hot-reload)
-await client.execute("PRAGMA busy_timeout = 5000");
 if (readClient !== client) {
+  await readClient.execute("PRAGMA busy_timeout = 5000");
   await readClient.execute("PRAGMA foreign_keys = ON");
   await readClient.execute("PRAGMA query_only = ON");
 }

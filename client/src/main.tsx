@@ -1,7 +1,7 @@
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { Button } from "./components/ui/button";
 import { m } from "./paraglide/messages";
 import { installCrashDiagnostics } from "./lib/crash-diagnostics";
@@ -10,11 +10,15 @@ import { queryClient } from "./lib/queryClient";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
 
+import { markClientLoadStage, startClientLoadTrace } from "./lib/load-tracing";
+
+startClientLoadTrace();
+
 // Surface any crash breadcrumbs from the previous session + monitor heap.
 installCrashDiagnostics();
 
 function createAppRouter() {
-  return createRouter({ routeTree });
+  return createRouter({ routeTree, scrollRestoration: true });
 }
 
 function ClientBootstrap() {
@@ -29,16 +33,24 @@ function ClientBootstrap() {
     setLoading(true);
     setFailed(false);
     try {
+      markClientLoadStage("loading runtime feature flags");
       await loadClientReleaseFeatures();
+      markClientLoadStage("initializing game adapters");
       initGameAdapters(clientReleaseFeatures);
+      markClientLoadStage("creating router");
       setRouter(createAppRouter());
     } catch {
+      markClientLoadStage("bootstrap failed", true);
       setFailed(true);
     } finally {
       requestInFlight.current = false;
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (router) markClientLoadStage("router mounted", true);
+  }, [router]);
 
   useEffect(() => {
     void initialize();
@@ -79,7 +91,10 @@ declare module "@tanstack/react-router" {
 const RaceIqDevtools = import.meta.env.DEV ? lazy(() => import("./devtools/RaceIqDevtools")) : null;
 
 
-createRoot(document.getElementById("root")!).render(
+const container = document.getElementById("root")! as HTMLElement & { raceIqRoot?: Root };
+// Vite can evaluate this entry again without replacing the document.
+const root = container.raceIqRoot ??= createRoot(container);
+root.render(
   <StrictMode>
     <ClientBootstrap />
   </StrictMode>,

@@ -1,5 +1,5 @@
-server/test/games/kunos/recording-mode-pipeline.test.ts
 server/test/games/kunos/triplet-assembler.test.ts
+server/test/session-capture/source-loader-stream.test.ts
 server/test/integrations/raceiq-online/upload-candidates.test.ts
 server/test/integrations/raceiq-online/driver-summary-local.test.ts
 server/test/integrations/raceiq-online/import-source-proof.test.ts

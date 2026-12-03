@@ -4,27 +4,31 @@
 
 ## Manifest
 
-- Catalog version: `0.20.0`
+- Catalog version: `0.24.1`
 - Schema version: `v7`
-- Generator: `RaceIQ telemetry-catalog generator@0.20.0`
-- Generator source SHA-256: `eb906c80e364654832725bf35a0341a4450961000417a1ee6ac47d6f05d21d12`
-- Content SHA-256: `41e57535c8940789f5c4748c8fd80fa424b473d9a4bbb8847b7c558621ae96ee`
+- Generator: `RaceIQ telemetry-catalog generator@0.24.1`
+- Generator source SHA-256: `9d77034c2c4551fc9b8db221467fde46d176fc7fcc2c6346a10d50b25fc4e3d6`
+- Content SHA-256: `0191c1a5d35707be4af2bd9ff2c9a6e1112a71542138da7714e6761bfc2dc47b`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 293 | 293 | 120 | 173 | 0 | 0 | 0 |
+| f1-2025 | 303 | 303 | 120 | 183 | 0 | 0 | 0 |
 | acc | 205 | 172 | 124 | 48 | 0 | 0 | 33 |
-| ac-evo | 265 | 233 | 127 | 106 | 0 | 0 | 32 |
+| ac-evo | 266 | 234 | 127 | 107 | 0 | 0 | 32 |
 | iracing | 953 | 703 | 116 | 18 | 324 | 495 | 0 |
-| lmu | 213 | 213 | 127 | 86 | 0 | 0 | 0 |
+| lmu | 253 | 253 | 127 | 126 | 0 | 0 | 0 |
+| ams2 | 112 | 112 | 108 | 4 | 0 | 0 | 0 |
 
 ## Semantic variables
 
 | Semantic ID | Label | Value type | Dimensions | Unit | Cardinality | Ordering | Value schema | Limitations |
 |---|---|---|---|---|---|---|---|---|
+| `aero.active-aero-activation-distance` | Active aero activation distance | number | length | m | scalar |  |  |  |
+| `aero.active-aero-available` | Active aero available | boolean | dimensionless | boolean | scalar |  |  |  |
+| `aero.active-aero-mode` | Active aero mode | enum | unit:enum | enum | scalar |  | domain: 0, 1 |  |
 | `aero.drs-active` | DRS active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `aero.drs-available` | DRS available | boolean | dimensionless | boolean | scalar |  |  |  |
 | `aero.drs-zone-approaching` | DRS Zone Approaching | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -162,6 +166,9 @@
 | `electronics.abs-raw` | ABS Raw | number | dimensionless | count | scalar |  |  |  |
 | `electronics.abs-vibrations` | ABS Vibrations | number | dimensionless | ratio | scalar |  |  |  |
 | `electronics.motor-map` | Motor Map | number | dimensionless | count | scalar |  |  |  |
+| `electronics.overtake-activation-distance` | Overtake mode activation distance | number | length | m | scalar |  |  |  |
+| `electronics.overtake-active` | Overtake mode active | boolean | dimensionless | boolean | scalar |  |  |  |
+| `electronics.overtake-available` | Overtake mode available | boolean | dimensionless | boolean | scalar |  |  |  |
 | `electronics.pit-limiter-status` | Pit Limiter Status | number | dimensionless | count | scalar |  |  |  |
 | `electronics.tc-active` | TC Active | boolean | dimensionless | boolean | scalar |  |  |  |
 | `electronics.tc-cut` | TC Cut | number | dimensionless | count | scalar |  |  |  |
@@ -211,13 +218,15 @@
 | `engine.water-level` | Water Level | number | length^3 | L | scalar |  |  |  |
 | `engine.water-temperature` | Engine Water Temp | number | temperature | °C | scalar |  |  |  |
 | `fuel.battery-charge-fraction` | Battery Charge Fraction | number | dimensionless | fraction | scalar |  |  |  |
+| `fuel.competitor.ambiguous-fuel-fraction` | Competitor ambiguous fuel fraction | number | dimensionless | fraction | scalar |  |  |  |
 | `fuel.density` | Fuel density | number | unit:kg/l | kg/L | scalar |  |  |  |
 | `fuel.dp-fuel-add-kg` | Dp Fuel Add Kg | number | mass | kg | scalar |  |  |  |
 | `fuel.dp-fuel-auto-fill-active` | Dp Fuel Auto Fill Active | number | length^3 | L | scalar |  |  |  |
 | `fuel.dp-fuel-auto-fill-enabled` | Dp Fuel Auto Fill Enabled | number | length^3 | L | scalar |  |  |  |
 | `fuel.dp-fuel-fill` | Dp Fuel Fill | number | length^3 | L | scalar |  |  |  |
-| `fuel.ers-deploy-mode` | ERS Deploy Mode | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4 |  |
+| `fuel.ers-deploy-mode` | ERS Deploy Mode | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3 |  |
 | `fuel.ers-deployed` | ERS Deployed | number | mass × length^2 × time^-2 | J | scalar |  |  |  |
+| `fuel.ers-harvest-limit-per-lap` | ERS harvest limit per lap | number | mass × length^2 × time^-2 | J | scalar |  |  |  |
 | `fuel.ers-harvested` | ERS Harvested | number | mass × length^2 × time^-2 | J | scalar |  |  |  |
 | `fuel.ers-store-energy` | ERS Store Energy | number | mass × length^2 × time^-2 | J | scalar |  |  |  |
 | `fuel.fuel` | RaceIQ packet fuel value | number | dimensionless | game-native | scalar |  |  |  |
@@ -249,9 +258,13 @@
 | `identity.car-model-name` | Car Model Name | string | dimensionless | text | scalar |  |  |  |
 | `identity.car-name` | Car Name | string | dimensionless | text | scalar |  |  |  |
 | `identity.car-performance-index` | Car Performance Index | number | dimensionless | count | scalar |  |  |  |
+| `identity.competitor.car-name` | Scoring snapshot competitor car name | string | dimensionless | text | scalar |  |  |  |
+| `identity.competitor.driver-name` | Scoring snapshot competitor driver name | string | dimensionless | text | scalar |  |  |  |
+| `identity.competitor.vehicle-class` | Competitor vehicle class | string | dimensionless | text | scalar |  |  |  |
 | `identity.driver-actor` | Driver Actor | number | unit:unitless | unitless | scalar |  |  |  |
 | `identity.driver-name` | Driver Name | string | dimensionless | text | scalar |  |  |  |
 | `identity.drivetrain-type` | Drivetrain Type | number | dimensionless | id | scalar |  |  |  |
+| `identity.f1-regulations-2026` | 2026 F1 regulations | boolean | dimensionless | boolean | scalar |  |  |  |
 | `identity.focused-car-id-words` | Focused Car Id Words | number | dimensionless | count | scalar |  |  |  |
 | `identity.game-version` | Game Version | number | dimensionless | count | scalar |  |  |  |
 | `identity.is-in-garage` | Is In Garage | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -268,6 +281,7 @@
 | `identity.session-name` | Session Name | string | dimensionless | text | scalar |  |  |  |
 | `identity.shared-memory-version` | Shared Memory Version | string | dimensionless | text | scalar |  |  |  |
 | `identity.source-identity` | Source identity | structured | dimensionless | structured | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:string |  |
+| `identity.telemetry-wire-format` | Telemetry wire format | enum | unit:enum | enum | scalar |  | domain: 2025, 2026 |  |
 | `identity.track-id` | Track Id | string | dimensionless | text | scalar |  |  |  |
 | `identity.track-limits-steps` | Track Limits Steps | number | dimensionless | count | scalar |  |  |  |
 | `identity.track-name` | Track name | string | dimensionless | text | scalar |  |  |  |
@@ -325,6 +339,14 @@
 | `motion.angular-velocity-x` | Angular Velocity X | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.angular-velocity-y` | Angular Velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.angular-velocity-z` | Angular Velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.local-velocity.x` | Competitor local velocity X | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.local-velocity.y` | Competitor local velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.local-velocity.z` | Competitor local velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.orientation` | Competitor orientation matrix | structured | unit:matrix | matrix | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.position.x` | Competitor world position X | number | length | m | scalar |  |  |  |
+| `motion.competitor.position.y` | Competitor world position Y | number | length | m | scalar |  |  |  |
+| `motion.competitor.position.z` | Competitor world position Z | number | length | m | scalar |  |  |  |
+| `motion.competitor.speed` | Competitor derived speed | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.driver-head-position.x` | Driver head position X | number | length | m | scalar |  |  |  |
 | `motion.driver-head-position.y` | Driver head position Y | number | length | m | scalar |  |  |  |
 | `motion.driver-head-position.z` | Driver head position Z | number | length | m | scalar |  |  |  |
@@ -353,6 +375,9 @@
 | `motion.yaw` | Yaw | number | angle | rad | scalar |  |  |  |
 | `motion.yaw-north` | Yaw North | number | angle | rad | scalar |  |  |  |
 | `motion.yaw-rate-st` | Yaw Rate ST | number | angle × time^-1 | rad/s | variable:0-* | source-order |  |  |
+| `race.competitor.best-lap-time` | Scoring snapshot competitor best lap time | number | time | s | scalar |  |  |  |
+| `race.competitor.best-sector-1` | Competitor best sector 1 | number | time | s | scalar |  |  |  |
+| `race.competitor.best-sector-2-cumulative` | Competitor best cumulative sector 2 | number | time | s | scalar |  |  |  |
 | `race.competitor.car-class-color` | Competitor car-class color | structured | unit:color | color | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.car-class-id` | Competitor car-class ID | structured | dimensionless | id | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.car-class-license-level` | Competitor class license level | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -368,12 +393,17 @@
 | `race.competitor.car-path` | Competitor car path | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.class-dry-tire-set-limit` | Competitor class dry-tire set limit | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.class-max-fuel-percentage` | Competitor class maximum fuel percentage | structured | dimensionless | % | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.class-position` | Competitor class position | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `race.competitor.class-position` | Competitor class position | number | dimensionless | count | scalar |  |  |  |
 | `race.competitor.class-power-adjust` | Competitor class power adjustment | structured | dimensionless | % | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.class-relative-speed` | Competitor class relative speed | structured | dimensionless | ratio | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.class-weight-penalty` | Competitor class weight penalty | structured | mass | kg | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.club-id` | Club ID | structured | dimensionless | id | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.club-name` | Competitor club name | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
+| `race.competitor.count-lap-flag` | Competitor count-lap flag | number | dimensionless | index | scalar |  |  |  |
+| `race.competitor.current-lap-number` | Scoring snapshot competitor current lap number | number | dimensionless | count | scalar |  |  |  |
+| `race.competitor.current-sector` | Competitor current sector | number | dimensionless | index | scalar |  |  |  |
+| `race.competitor.current-sector-1` | Competitor current sector 1 | number | time | s | scalar |  |  |  |
+| `race.competitor.current-sector-2-cumulative` | Competitor current cumulative sector 2 | number | time | s | scalar |  |  |  |
 | `race.competitor.division-id` | Division ID | structured | dimensionless | id | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.division-name` | Competitor division name | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.driver-abbreviated-name` | Competitor abbreviated name | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
@@ -381,16 +411,26 @@
 | `race.competitor.driver-incident-count` | Competitor current-driver incident count | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.driver-initials` | Competitor initials | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.driver-name` | Competitor driver name | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
+| `race.competitor.estimated-lap-time` | Competitor estimated lap time | number | time | s | scalar |  |  |  |
 | `race.competitor.fast-repairs-used` | Competitor fast repairs used | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.helmet-design` | Competitor helmet design | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
+| `race.competitor.in-pits` | Competitor reported in pits | boolean | dimensionless | boolean | scalar |  |  |  |
 | `race.competitor.incidents` | Competitor incidents | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.is-ai` | Competitor AI status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.is-pace-car` | Competitor pace-car status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.is-spectator` | Competitor spectator status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.joker-laps-complete` | Joker Laps Complete | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `race.competitor.lap-distance` | Competitor lap distance | number | length | m | scalar |  |  |  |
+| `race.competitor.lap-fraction` | Scoring snapshot competitor lap fraction | number | dimensionless | fraction | scalar |  |  |  |
+| `race.competitor.lap-start-time` | Competitor lap start time | number | time | s | scalar |  |  |  |
+| `race.competitor.laps-behind-leader` | Competitor laps behind leader | number | dimensionless | count | scalar |  |  |  |
+| `race.competitor.laps-behind-next` | Competitor laps behind next place | number | dimensionless | count | scalar |  |  |  |
 | `race.competitor.laps-complete` | Competitor laps complete | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.laps-driven` | Laps Driven | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.laps-led` | Competitor laps led | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `race.competitor.last-lap-time` | Scoring snapshot competitor last lap time | number | time | s | scalar |  |  |  |
+| `race.competitor.last-sector-1` | Competitor last sector 1 | number | time | s | scalar |  |  |  |
+| `race.competitor.last-sector-2-cumulative` | Competitor last cumulative sector 2 | number | time | s | scalar |  |  |  |
 | `race.competitor.license-color` | Competitor license color | structured | unit:color | color | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.license-level` | Competitor license level | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.license-name` | Competitor license name | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
@@ -399,7 +439,9 @@
 | `race.competitor.pace-line` | Competitor pace line | structured | dimensionless | index | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.pace-row` | Competitor pace row | structured | dimensionless | index | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.penalties` | Competitor penalties | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `race.competitor.pit-state` | Competitor pit state | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4 |  |
 | `race.competitor.pit-status` | Competitor pit status | structured | unit:enum | enum | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
+| `race.competitor.pit-stop-count` | Scoring snapshot competitor pit-stop count | number | dimensionless | count | scalar |  |  |  |
 | `race.competitor.pit-stops` | Competitor pit-stop count | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.position` | Competitor position | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.primary-sponsor` | Competitor primary sponsor | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
@@ -408,12 +450,18 @@
 | `race.competitor.rating` | Competitor rating | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.reason-out-id` | Reason Out ID | structured | dimensionless | id | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.reason-out-text` | Reason Out Str | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
+| `race.competitor.scoring-time` | Competitor scoring observation time | number | time | s | scalar |  |  |  |
 | `race.competitor.secondary-sponsor` | Competitor secondary sponsor | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
+| `race.competitor.server-scored` | Competitor server-scored report | boolean | dimensionless | boolean | scalar |  |  |  |
 | `race.competitor.session-flags` | Competitor session flags | structured | unit:bitfield | bitfield | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.suit-design` | Competitor suit design | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.team-id` | Competitor team ID | structured | dimensionless | id | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.team-incident-count` | Competitor team incident count | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.team-name` | Competitor team name | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
+| `race.competitor.time-behind-leader` | Competitor time behind leader | number | time | s | scalar |  |  |  |
+| `race.competitor.time-behind-next` | Competitor time behind next place | number | time | s | scalar |  |  |  |
+| `race.competitor.time-into-lap-estimate` | Competitor estimated time into lap | number | time | s | scalar |  |  |  |
+| `race.competitor.total-laps` | Competitor total laps | number | dimensionless | count | scalar |  |  |  |
 | `race.competitor.track-location` | Competitor track location | structured | unit:enum | enum | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.track-surface-material` | Competitor track-surface material | structured | unit:enum | enum | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.control` | Control | enum | unit:enum | enum | scalar |  | domain: -1, 0, 1, 2, 3 |  |
@@ -422,6 +470,7 @@
 | `race.driver-incident-count` | Current-driver incident count | number | dimensionless | count | scalar |  |  |  |
 | `race.driver-marker` | Driver Marker | boolean | dimensionless | boolean | scalar |  |  |  |
 | `race.driver-status` | Driver Status | number | dimensionless | count | scalar |  |  |  |
+| `race.driving-wrong-way` | Driving wrong way | boolean | dimensionless | boolean | scalar |  |  |  |
 | `race.extended-race-iq` | Extended Race IQ | number | unit:unitless | unitless | scalar |  |  |  |
 | `race.finish-status` | Finish Status | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3 |  |
 | `race.flag-status` | Flag Status | string | dimensionless | text | scalar |  |  |  |

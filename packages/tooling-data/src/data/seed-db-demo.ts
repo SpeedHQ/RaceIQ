@@ -5,7 +5,7 @@ import type { DriverAttributionStint } from "@raceiq/shared/driver-attribution";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { setLapDriverAttribution } from "@raceiq/backend-core/db/driver-summary-ledger-queries";
-import { chatThreadId, compareChatThreadId, saveChatMessages } from "@raceiq/backend-core/ai/chat-agent";
+import { chatThreadId, compareChatThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
 import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { SEED_MARKER } from "./seed-db-options";
 

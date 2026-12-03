@@ -3,33 +3,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useCarName, useResolveNames } from "../../hooks/catalog-queries";
-import type { SemanticReplayFrame } from "../../hooks/laps";
-import { useLapSemanticTelemetry, useLaps as useLapsQuery } from "../../hooks/laps";
-import { useTrackBoundaries, useTrackName, useTrackOutline, useTrackSectorBoundaries, useTrackSectors } from "../../hooks/track-queries";
-import { useCookieState } from "../../hooks/useCookieState";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
-import type { AnalyseSearch } from "../../lib/game-routes";
+import { useLapSemanticTelemetry, useLaps as useLapsQuery, useSessionLaps } from "../../hooks/laps";
+import { useTrackName, useTrackOutline, useTrackSectors } from "../../hooks/track-queries";
+import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { mergeNameCache } from "../../lib/name-cache";
 import { routePrefixForGameId } from "../../lib/game-routes";
-import { isPitLine } from "@/lib/canvas/draw-track";
-import { semanticValues, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import {
-  DEFAULT_TRACK_OVERLAYS,
-  type Point,
-  type SectorBoundaries,
-  type TrackMapBoundaries,
-  type TrackMapLabel,
-  type TrackOverlays,
-} from "./track-map/types";
-interface AnalyseSemanticFrame {
-  sequence: number;
-  observedAtMs: number;
-  observedAt: { domain: string; milliseconds: number };
-  values: SemanticAnalysisFrame["values"];
-  states: Readonly<Record<string, string | undefined>>;
-  freshness: Readonly<Record<string, string | undefined>>;
-  source?: LapMeta["source"];
-}
+import type { Point } from "./track-map/types";
 const emptyLaps: LapMeta[] = [];
 
 type IdentityKey = string;
@@ -44,31 +23,22 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
   const [selectedLapId, setSelectedLapId] = useState<number | null>(search.lap ?? null);
   const routeSelectionKey = `${gameId}:${sessionId ?? ""}:${search.track ?? ""}:${search.car ?? ""}:${search.lap ?? ""}`;
   const pendingRouteSelectionKey = useRef<string | null>(null);
+  const requestedRouteLapId = useRef<number | null>(null);
   useEffect(() => {
     pendingRouteSelectionKey.current = routeSelectionKey;
     setSelectedTrack(search.track ?? null);
     setSelectedCar(search.car ?? null);
     setSelectedLapId(search.lap ?? null);
   }, [routeSelectionKey]);
-  const { data: allLaps = emptyLaps } = useLapsQuery();
-  const selectedLap = allLaps.find((lap) => lap.id === selectedLapId && (sessionId == null || lap.sessionId === sessionId) && (lap.gameId == null || lap.gameId === gameId));
-  const { data: semanticReplay, isLoading: semanticLoading, error: semanticError } = useLapSemanticTelemetry(search.view === "track" ? null : sessionId != null && !selectedLap ? null : selectedLapId);
-  const semanticFrames = useMemo<AnalyseSemanticFrame[]>(
-    () =>
-      semanticReplay?.envelopes.map((envelope: SemanticReplayFrame) => ({
-        sequence: envelope.sequence,
-        observedAtMs: envelope.observedAt.milliseconds,
-        observedAt: envelope.observedAt,
-        values: semanticValues(envelope.values),
-        states: Object.fromEntries(envelope.values.filter((entry) => entry.state).map((entry) => [entry.semanticId, entry.state])),
-        freshness: Object.fromEntries(envelope.values.filter((entry) => entry.freshness).map((entry) => [entry.semanticId, entry.freshness])),
-        source: selectedLap?.source ?? null,
-        units: Object.fromEntries(envelope.values.map((entry) => [entry.semanticId, entry.unit])),
-        ...(envelope.lmu ? { lmu: envelope.lmu } : {}),
-      })) ?? [],
-    [semanticReplay, selectedLap?.source],
-  );
-  const lapLoading = semanticLoading;
+  const lapsQuery = useLapsQuery({ enabled: sessionId == null });
+  const sessionLapsQuery = useSessionLaps(sessionId ?? null);
+  const selectedLapsQuery = sessionId == null ? lapsQuery : sessionLapsQuery;
+  const allLaps = selectedLapsQuery.data ?? emptyLaps;
+  const selectedLap = allLaps.find((lap) => lap.id === selectedLapId && (lap.gameId == null || lap.gameId === gameId));
+  const selectedLapReady = selectedLap?.processing?.state === "ready";
+  const selectedLapProcessingLoading = selectedLapId != null && selectedLapsQuery.data === undefined;
+  const { data: semanticReplay, isLoading: semanticLoading, error: semanticError } = useLapSemanticTelemetry(search.view === "track" || !selectedLapReady ? null : selectedLapId, sessionId);
+  const lapLoading = selectedLapReady && semanticLoading;
 
   const parseError = semanticError instanceof Error && "parseError" in semanticError ? String((semanticError as Error & { parseError?: unknown }).parseError ?? "") : null;
   const lapError = parseError ? null : semanticError;
@@ -78,7 +48,6 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
   }, [selectedLap, selectedTrack, selectedCar]);
   const trackId = selectedTrack ?? (selectedLap ? lapTrackKey(selectedLap) : null);
   const { data: outlineRaw } = useTrackOutline(trackId ?? undefined);
-  const closed = !outlineRaw || Array.isArray(outlineRaw) || typeof outlineRaw !== "object" || !("closed" in outlineRaw) || outlineRaw.closed !== false;
   const outline = useMemo(() => {
     if (!outlineRaw) return null;
     if (Array.isArray(outlineRaw)) return outlineRaw as Point[];
@@ -86,38 +55,6 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
     const d = outlineRaw as { points?: unknown };
     return Array.isArray(d.points) ? (d.points as Point[]) : null;
   }, [outlineRaw]);
-  const pitLines = useMemo(() => {
-    if (!outlineRaw || Array.isArray(outlineRaw) || typeof outlineRaw !== "object") return null;
-    if (!("pitLines" in outlineRaw)) return null;
-    const lines = outlineRaw.pitLines;
-    return Array.isArray(lines) ? lines.filter(isPitLine) : null;
-  }, [outlineRaw]);
-  const mapLabels = useMemo(() => {
-    if (!outlineRaw || Array.isArray(outlineRaw) || typeof outlineRaw !== "object") return null;
-    const labels = (outlineRaw as { labels?: unknown }).labels;
-    return Array.isArray(labels) ? (labels as TrackMapLabel[]) : null;
-  }, [outlineRaw]);
-  const { data: boundariesRaw } = useTrackBoundaries(trackId ?? undefined);
-  const boundaries = boundariesRaw && typeof boundariesRaw === "object" ? (boundariesRaw as TrackMapBoundaries) : null;
-  const { data: sectorsRaw } = useTrackSectorBoundaries(trackId ?? undefined);
-  const sectorData = useMemo<{ sectorStarts: number[]; sectorCount: number; firstDist: number; lapDist: number; times: number[] } | null>(() => {
-    if (!semanticReplay || semanticFrames.length < 2) return null;
-    const distances = semanticFrames.map((frame) => frame.values["timing.distance-traveled"]).filter((value): value is number => typeof value === "number");
-    const firstDist = distances[0] ?? 0;
-    const lapDist = (distances.at(-1) ?? 0) - firstDist;
-    const rawSectors = sectorsRaw && typeof sectorsRaw === "object" ? (sectorsRaw as { s1End?: number; s2End?: number }) : null;
-    const starts = semanticReplay.sectorStarts ?? (rawSectors?.s1End != null && rawSectors.s2End != null ? [0, rawSectors.s1End, rawSectors.s2End] : null);
-    if (!starts?.length) return null;
-    const times = semanticReplay.sectorTimes ?? [];
-    return { sectorStarts: starts, sectorCount: starts.length, firstDist, lapDist, times };
-  }, [semanticReplay, semanticFrames, sectorsRaw]);
-  const sectors = useMemo(() => {
-    if (!closed) return { sectorStarts: [0, 1 / 3, 2 / 3], sectorCount: 3 } satisfies SectorBoundaries;
-    if (getGame(gameId).nativeSectors) return sectorData ? ({ sectorStarts: sectorData.sectorStarts, sectorCount: sectorData.sectorCount } satisfies SectorBoundaries) : null;
-    if (!sectorsRaw || typeof sectorsRaw !== "object") return null;
-    const s = sectorsRaw as { s1End?: number; s2End?: number };
-    return s.s1End != null && s.s2End != null ? ({ sectorStarts: [0, s.s1End, s.s2End], sectorCount: 3 } satisfies SectorBoundaries) : null;
-  }, [gameId, sectorData, sectorsRaw, closed]);
   const { data: segmentsRaw } = useTrackSectors(trackId ?? undefined);
   const segments = useMemo(() => {
     if (!segmentsRaw || typeof segmentsRaw !== "object") return null;
@@ -125,20 +62,6 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
     return Array.isArray(s.segments) ? (s.segments as { type: string; name: string; startFrac: number; endFrac: number }[]) : null;
   }, [segmentsRaw]);
   const initialCursor = search.cursor;
-  const [mapZoom, setMapZoom] = useLocalStorage("analyse-mapZoom", 1);
-  const [rotateWithCar, setRotateWithCar] = useLocalStorage("analyse-rotateWithCar", false);
-  const [trackOverlays, setTrackOverlays] = useLocalStorage<TrackOverlays>("analyse-trackOverlays", DEFAULT_TRACK_OVERLAYS);
-  const [vizMode, setWheelTab] = useCookieState<"2d" | "3d">("analyse-vizMode", "2d");
-  const appliedVizParam = useRef(false);
-  useEffect(() => {
-    if (!appliedVizParam.current && (search.viz === "3d" || search.viz === "2d")) {
-      setWheelTab(search.viz);
-      appliedVizParam.current = true;
-    }
-  }, [search.viz]);
-  const [leftColWidth, setLeftColWidth] = useCookieState("analyse-leftCol", 150);
-  const [rightColWidth, setRightColWidth] = useCookieState("analyse-rightCol", 650);
-  const [topHeight, setTopHeight] = useCookieState("analyse-topHeight", 500);
   useEffect(() => {
     setLaps(allLaps.filter((l) => l.lapTime > 0 && (sessionId == null || l.sessionId === sessionId)));
   }, [allLaps, sessionId]);
@@ -190,16 +113,21 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
   const trackName = selectedTrack != null ? (trackNames[selectedTrack] ?? "") : "";
 
   useEffect(() => {
-    if (sessionId != null) {
-      if (selectedLapId == null || selectedLapId === search.lap) return;
-      const routePrefix = routePrefixForGameId(gameId);
-      if (routePrefix) void navigate({
-        to: `/${routePrefix}/sessions/${sessionId}/replay/${selectedLapId}` as never,
-        search: { cursor: search.cursor, viz: search.viz, ai: search.ai, view: search.view } as never,
-        replace: true,
-      });
-      return;
-    }
+    if (sessionId == null) return;
+    const requestedLapId = requestedRouteLapId.current;
+    if (requestedLapId == null || selectedLapId !== requestedLapId) return;
+    requestedRouteLapId.current = null;
+    if (!selectedLapReady) return;
+    const routePrefix = routePrefixForGameId(gameId);
+    if (routePrefix) void navigate({
+      to: `/${routePrefix}/sessions/${sessionId}/replay/${selectedLapId}` as never,
+      search: { cursor: search.cursor, viz: search.viz, ai: search.ai, view: search.view } as never,
+      replace: true,
+    });
+  }, [search.cursor, search.viz, search.ai, search.view, selectedLapId, selectedLapReady, sessionId, gameId, navigate]);
+
+  useEffect(() => {
+    if (sessionId != null) return;
     const pendingKey = pendingRouteSelectionKey.current;
     if (pendingKey != null) {
       const routeMatchesState = selectedTrack === (search.track ?? null) && selectedCar === (search.car ?? null) && selectedLapId === (search.lap ?? null);
@@ -211,18 +139,34 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
       search: (prev: Record<string, unknown>) => ({ ...prev, track: selectedTrack ?? undefined, car: selectedCar ?? undefined, lap: selectedLapId ?? undefined }) as never,
       replace: true,
     });
-  }, [search.track, search.car, search.lap, search.cursor, search.viz, search.ai, search.view, selectedTrack, selectedCar, selectedLapId, sessionId, gameId, navigate]);
+  }, [search.track, search.car, search.lap, selectedTrack, selectedCar, selectedLapId, sessionId, navigate]);
   const handleTrackChange = useCallback((value: IdentityKey | null) => {
+    requestedRouteLapId.current = null;
     setSelectedTrack(value);
     setSelectedCar(null);
     setSelectedLapId(null);
   }, []);
   const handleCarChange = useCallback((value: IdentityKey | null) => {
+    requestedRouteLapId.current = null;
     setSelectedCar(value);
     setSelectedLapId(null);
   }, []);
 
-  const cursorRef = useRef(0);
+  const handleLapChange = useCallback((value: number | null) => {
+    if (value == null) {
+      requestedRouteLapId.current = null;
+      setSelectedLapId(null);
+      return;
+    }
+    if (!allLaps.some((lap) => lap.id === value && lap.processing?.state === "ready")) return;
+    requestedRouteLapId.current = sessionId == null ? null : value;
+    setSelectedLapId(value);
+  }, [allLaps, sessionId]);
+
+
+  const refreshProcessing = useCallback(() => {
+    void selectedLapsQuery.refetch();
+  }, [selectedLapsQuery.refetch]);
   return {
     laps,
     setLaps,
@@ -230,37 +174,20 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
     lapError,
     parseError,
     selectedLap,
+    selectedLapReady,
+    selectedLapProcessingLoading,
+    refreshProcessing,
     semanticReplay,
-    semanticFrames,
     selectedTrack,
     setSelectedTrack,
     selectedCar,
     setSelectedCar,
     selectedLapId,
     setSelectedLapId,
+    handleLapChange,
     outline,
-    closed,
-    mapLabels,
-    boundaries,
-    pitLines,
-    sectorData,
-    sectors,
     segments,
     initialCursor,
-    mapZoom,
-    setMapZoom,
-    rotateWithCar,
-    setRotateWithCar,
-    trackOverlays,
-    setTrackOverlays,
-    vizMode,
-    setWheelTab,
-    leftColWidth,
-    setLeftColWidth,
-    rightColWidth,
-    setRightColWidth,
-    topHeight,
-    setTopHeight,
     trackNames,
     carNames,
     tracks,
@@ -270,6 +197,5 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
     trackName,
     handleTrackChange,
     handleCarChange,
-    cursorRef,
   };
 }

@@ -60,6 +60,32 @@ RACEIQ_DEV_AUTH_PUBLISHABLE_KEY=<development authentication publishable key>
 
 Desktop API requests declare `X-RaceIQ-Client-Environment: development`. The Cloud API rejects these requests by default with `development_client_forbidden`; enable `ALLOW_DEVELOPMENT_CLIENTS=true` only on the local Cloud service. This is an environment policy, not proof that a client binary is unmodified.
 
+LMU tests and recordings are owned by `packages/game-lmu/test/`; fixtures live in
+`fixtures/sessions/` and `fixtures/laps/`. Default LMU seeds omit the broken
+Spa recording and retain the complete 22 October multiplayer recording:
+30,957 native frames stored as one sparse gzip stream in five numbered byte
+parts, each below 100,000,000 bytes. The seed streams the recording and validates
+lap splits before importing. Native v2/v3 seeds retain player and opponent data
+separately; compact v1 fixtures use offline sparse storage. Screenshot seeds
+exclude the large multipart capture
+and use bounded fixtures instead. Existing seeded databases remain no-ops; use
+`--reset` in a disposable database to include new fixtures.
+
+`packages/game-lmu/test` is nested workspace `@raceiq/game-lmu-tests`: actual
+unit cases use `unit/`, backend integrations use `e2e/backend/`, recording
+E2Es use `e2e/recordings/`, and browser specs use `e2e/browser/`. The runtime
+SDK retains strict game boundaries; the child declares cross-layer test
+dependencies. Existing commands remain:
+
+```sh
+bun run --cwd packages/game-lmu test:unit
+bun run --cwd packages/game-lmu test:integration
+bun run --cwd packages/game-lmu test:e2e:recordings
+```
+
+Direct owner-runner selection uses `--package @raceiq/game-lmu-tests`.
+
+
 ## Database changes
 
 `server/db/schema.ts` is the typed schema reference. Runtime migrations come from the embedded SQL list in `server/db/migrations.ts`.

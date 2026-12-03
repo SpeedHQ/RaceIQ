@@ -18,6 +18,7 @@ import { F125TrackGuide } from "@/components/f1/f125/TrackGuide";
 import { F125SetupsWithGuide } from "@/components/f1/f125/TrackSetups";
 import { F125Leaderboard } from "@/components/f1/F125Leaderboard";
 import { OnlineCommunityLaps } from "@raceiq/online/ui"
+import { ProcessingStatus } from "@/components/ProcessingStatus";
 import { useTracks, useResolveNames } from "@/hooks/catalog-queries";
 import { useCatalogTunes, useUserTunes, useLaptimes } from "@/hooks/tunes";
 import { useBulkDeleteLaps } from "@/hooks/laps";
@@ -27,7 +28,7 @@ import { useGameId, getGameRoute } from "@/stores/game";
 import { countryName } from "@/lib/country-names";
 import { trackRoutePath, tracksIndexPath } from "@/lib/track-routes";
 import { tuneMatchesTrack, tracksMatch } from "@/lib/track-match";
-import { parseUtcTimestamp } from "@/lib/utc-date";
+import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { formatLapTime } from "@/lib/format";
 import { storedLapsSectorCount } from "@/lib/lap-sectors";
 import { drawTrack } from "@/lib/canvas/draw-track";
@@ -97,7 +98,7 @@ const host: TracksCatalogueHost = {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead,
   InfoTooltip, SearchSelect, SearchMultiSelect, SetupSettingsPanel,
   AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, F125Leaderboard, OnlineCommunityLaps,
-  useTracks, useResolveNames, useCatalogTunes, useUserTunes, useLaptimes, useBulkDeleteLaps,
+  useTracks, useResolveNames, useCatalogTunes, useUserTunes, useLaptimes, useBulkDeleteLaps, ProcessingStatus,
   useGameId, useUnits, useNavigate: useCatalogueNavigate, useParams: useCatalogueParams, useSetupSearch, useSelectSetup,
   countryName, trackRoutePath, tracksIndexPath, getGameRoute, tuneMatchesTrack, tracksMatch,
   parseUtcTimestamp, formatLapTime, storedLapsSectorCount, drawTrack, getSemanticCanvasContext,

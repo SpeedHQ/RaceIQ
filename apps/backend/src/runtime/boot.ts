@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
 import { hydrateDiscoveredAcEvoCars } from "@raceiq/backend-core/db/discovered-cars";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
+import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
@@ -18,8 +19,9 @@ import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-stora
 import { isFirstRun, loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
+import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { udpListener } from "./udp-listener";
-import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/backend-core/runtime/config/paths";
+import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/backend-core/runtime/config/paths";
 import { getOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { openFirstRunDashboard, preventMacSleep } from "@raceiq/backend-core/runtime/desktop";
 import { clearHttpPort, startHttpServer } from "./http-server";
@@ -38,6 +40,9 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { DashboardAuth, setDashboardAuth } from "./dashboard-auth";
 import { configureHttpAccess, getHttpAccess } from "./http-access";
+import { readDesktopHostOptions } from "./desktop-host";
+import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
+import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 
 export interface BootOptions {
   httpPort?: number;
@@ -59,27 +64,32 @@ function recordingGameIdFromArgs(args: readonly string[]): string | null {
 }
 
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
+  const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
   initGameAdapters(serverReleaseFeatures);
   initServerGameAdapters(serverReleaseFeatures);
   initMotecTargets();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
+  void getChatGptPricing("boot");
 
-  const staticDir = IS_COMPILED && existsSync(resolve(PUBLIC_DIR, "index.html")) ? PUBLIC_DIR : null;
+  const assetDir = IS_COMPILED ? PUBLIC_DIR
+    : directChatGptPilot && chatGptAccounts ? resolve(ROOT_DIR, "client", "dist") : null;
+  const staticDir = assetDir && existsSync(resolve(assetDir, "index.html")) ? assetDir : null;
   if (staticDir) {
     console.log(`[Server] Serving static assets from ${staticDir}`);
   }
   const devPublicDir = !IS_COMPILED ? PUBLIC_DIR : null;
 
-  preventMacSleep();
+  if (!desktop) preventMacSleep();
 
-  const httpPort = options.httpPort ?? (Number(process.env.SERVER_PORT) || 3117);
+  const httpPort = options.httpPort ?? desktop?.httpPort ?? (Number(process.env.SERVER_PORT) || 3117);
   const onboardingOverride = getOnboardingOverride();
   if (onboardingOverride !== null) {
     console.log(`[Server] Development onboarding override: ${onboardingOverride ? "show" : "skip"}`);
   }
 
   const recordingGameId = options.recordingGameId === undefined ? recordingGameIdFromArgs(process.argv) : options.recordingGameId;
+  const dumpMode = process.argv.includes("--dump-only");
   if (recordingGameId) {
     console.log(`[Server] Recording mode enabled for game: ${recordingGameId}`);
   }
@@ -99,6 +109,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   injectDiscoveredIRacingIdentity(iracingCars, iracingTracks);
   const [lmuCars, lmuTracks] = await Promise.all([listDiscoveredCars("lmu"), listDiscoveredTracks("lmu")]);
   injectDiscoveredLMUIdentity(lmuCars, lmuTracks);
+  injectDiscoveredAMS2Identity(await listDiscoveredCars("ams2"), await listDiscoveredTracks("ams2"));
 
   const firstRun = IS_COMPILED && isFirstRun();
   const settings = loadSettings();
@@ -111,8 +122,11 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   // Empty-session cleanup runs after repair so pending candidates remain available.
 
   console.log("[Server] Starting RaceIQ Server...");
-  clearHttpPort(httpPort);
-  console.log("[Boot] Port cleared");
+  // A native app may never kill another listener to claim a port.
+  if (!desktop && httpPort !== 0) {
+    clearHttpPort(httpPort);
+    console.log("[Boot] Port cleared");
+  }
 
   // Dynamic import is required here: dev-studio pulls @mastra/hono and the
   // DuckDB-backed Mastra instance, which must stay out of the production bundle.
@@ -121,7 +135,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     await mountStudioServer(app);
   }
 
-  await startSyncAndStaleSessionJobs();
+  if (!dumpMode) await startSyncAndStaleSessionJobs();
   const httpServer = startHttpServer({
     app,
     port: httpPort,
@@ -142,6 +156,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (recordingGameId === "fm-2023" || recordingGameId === "f1-2025") {
     udpListener.setRecordingGameId(recordingGameId);
   }
+  udpListener.setDumpOnly(dumpMode);
 
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
@@ -157,19 +172,24 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       wsManager.clearDashboardUpdateNotification();
     },
   });
-  const notifyPublication=()=>{wsManager.notifyDashboardUpdated();wakeOnlineWorker();};
+  const notifyPublication = () => { wsManager.notifyDashboardUpdated(); wakeOnlineWorker(); };
   setDashboardPublicationNotifier(notifyPublication);
-  startupWorker = startStartupWorker(
-    notifyPublication,
-    (reprocessed) => {wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed });},
-    () => wsManager.setStaleSessionsNotification(null),
-    options.testDependencies?.workerPort,
-  );
+  if (!dumpMode) {
+    startupWorker = startStartupWorker(
+      notifyPublication,
+      (reprocessed) => { wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }); },
+      () => wsManager.setStaleSessionsNotification(null),
+      options.testDependencies?.workerPort,
+    );
+  }
   startMaintenanceTasks();
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);
+  setDumpOnlyTelemetryRouting(dumpMode);
+  let udpListening = false;
   try {
     await udpListener.start(udpPort);
+    udpListening = true;
   } catch (error) {
     console.error(`[UDP] Unable to listen on port ${udpPort}; recording processing remains available:`, error);
   }
@@ -177,23 +197,28 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   try { onlineWorker = await startOnlineWorker(nativeBindingCandidateHost); }
   catch(cause) { console.error("[OnlineWorker] Unavailable; local recording remains active",cause instanceof OnlineTestPlatformError?cause.reason:"startup_failed"); }
 
-  nativeSources = startNativeSourceSupervisor(recordingGameId);
-  classificationWorker = startClassificationMigrationWorker({ resetInterrupted: true });
+  nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode);
+  classificationWorker = dumpMode ? null : startClassificationMigrationWorker({ resetInterrupted: true });
   const trayCandidates = httpAccess.hosts
-    .map((host) => host === "0.0.0.0" || host === "::" ? "localhost" : host)
+    .map((host) => host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host)
     .map((host) => `http://${host.includes(":") ? `[${host}]` : host}:${boundHttpPort}`);
   const trayUrl = trayCandidates.find((url) => httpAccess.allowsOrigin(url, new Request(url)))
     ?? process.env.SERVER_ALLOWED_ORIGINS?.split(",").map((origin) => origin.trim()).find(Boolean)
     ?? trayCandidates[0];
-  startTray(trayUrl);
+  if (!desktop) startTray(trayUrl);
 
-  if (firstRun) {
+  if (firstRun && !desktop) {
     openFirstRunDashboard(boundHttpPort);
   }
 
-  startMaintenanceJobs();
+  if (!dumpMode) startMaintenanceJobs();
 
   console.log("[Server] RaceIQ Server is ready!");
+  if (desktop) {
+    // Unadorned machine-readable stdout, independent of diagnostic log formatting.
+    process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
+  }
+  process.send?.({ type: "shutdown-ready" });
 
   return { httpServer, httpPort: boundHttpPort, udpPort, dashboardUrl: trayUrl };
 }

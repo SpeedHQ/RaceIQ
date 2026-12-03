@@ -80,7 +80,7 @@ const scratchCur = new THREE.Vector3(), scratchPrev = new THREE.Vector3(), scrat
 const scratchTangent = new THREE.Vector3(), scratchSide = new THREE.Vector3(), scratchIncoming = new THREE.Vector3(), scratchOutgoing = new THREE.Vector3();
 const scratchMiter = new THREE.Vector3(), scratchOffset = new THREE.Vector3(), scratchRadial = new THREE.Vector3();
 const scratchColor = new THREE.Color(), scratchColor2 = new THREE.Color();
-/** Retained camera-facing pixel ribbons. Near-plane crossings split independent visible strips. */
+/** Retained camera-facing pixel ribbons. Near-plane crossings split visible strips. */
 export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCamera, runs: readonly RibbonRun[], width: number, viewportHeight: number): void {
   if (pool.disposed) return;
   camera.updateMatrixWorld();
@@ -94,12 +94,18 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
     const slot = ensureSlot(pool, active++, count), capN = 8;
     let indexCount = 0;
     for (let i = 0; i < count; i++) {
-      const p = points[i], prev = points[i ? i - 1 : 0], next = points[i + 1 < count ? i + 1 : count - 1];
-      scratchCur.set(p.x, p.y, p.z); scratchPrev.set(prev.x, prev.y, prev.z); scratchNext.set(next.x, next.y, next.z);
+      const p = points[i];
+      let previous = i - 1, next = i + 1;
+      while (previous >= 0 && points[previous]!.x === p.x && points[previous]!.y === p.y && points[previous]!.z === p.z) previous--;
+      while (next < count && points[next]!.x === p.x && points[next]!.y === p.y && points[next]!.z === p.z) next++;
+      if (previous < 0) previous = i;
+      if (next >= count) next = i;
+      const prev = points[previous]!, after = points[next]!;
+      scratchCur.set(p.x, p.y, p.z); scratchPrev.set(prev.x, prev.y, prev.z); scratchNext.set(after.x, after.y, after.z);
       scratchTangent.subVectors(scratchNext, scratchPrev).normalize();
       scratchSide.crossVectors(scratchTangent, view).normalize();
       if (scratchSide.lengthSq() < 1e-8) scratchSide.copy(right);
-      if (i && i < count - 1) {
+      if (previous !== i && next !== i) {
         scratchIncoming.subVectors(scratchCur, scratchPrev).normalize();
         scratchOutgoing.subVectors(scratchNext, scratchCur).normalize();
         scratchMiter.addVectors(scratchIncoming, scratchOutgoing).normalize().cross(view).normalize();
@@ -155,12 +161,30 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
   };
   for (let r = 0; r < runs.length; r++) {
     const run = runs[r]; let scratch = pool.workRuns[r];
+    // Reject only segments wholly outside one plane, leaving room for wide joins.
+    const margin = 4 * width * halfFov / viewportHeight;
+    let prevMask = 0, prevDepth = 0;
     if (!scratch) pool.workRuns[r] = scratch = [];
     let count = 0;
     for (let i = 0; i < run.length; i++) {
-      const p = run[i], depth = scratchCur.set(p.x, p.y, p.z).sub(camera.position).dot(view), inside = depth >= camera.near;
+      const p = run[i], relative = scratchCur.set(p.x, p.y, p.z).sub(camera.position);
+      const depth = relative.dot(view), inside = depth >= camera.near;
+      const x = relative.dot(right), y = relative.dot(up);
+      const limitX = depth * (halfFov * camera.aspect + margin), limitY = depth * (halfFov + margin);
+      const mask = (x < -limitX ? 1 : 0) | (x > limitX ? 2 : 0) | (y < -limitY ? 4 : 0) | (y > limitY ? 8 : 0);
       if (i) {
-        const prev = run[i - 1], prevDepth = scratchCur.set(prev.x, prev.y, prev.z).sub(camera.position).dot(view), wasInside = prevDepth >= camera.near;
+        const prev = run[i - 1], wasInside = prevDepth >= camera.near;
+        if (inside && wasInside && (mask & prevMask) !== 0) {
+          process(scratch, count);
+          count = 0;
+          prevMask = mask;
+          prevDepth = depth;
+          continue;
+        }
+        if (count === 0 && wasInside) {
+          const out = point(scratch, count++);
+          out.x = prev.x; out.y = prev.y; out.z = prev.z; out.color.set(prev.color ?? 0xffffff); out.alpha = prev.alpha ?? 1;
+        }
         if (inside !== wasInside) {
           const t = (camera.near - prevDepth) / (depth - prevDepth), out = point(scratch, count++);
           out.x = prev.x + (p.x - prev.x) * t; out.y = prev.y + (p.y - prev.y) * t; out.z = prev.z + (p.z - prev.z) * t;
@@ -173,6 +197,8 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
         const out = point(scratch, count++);
         out.x = p.x; out.y = p.y; out.z = p.z; out.color.set(p.color ?? 0xffffff); out.alpha = p.alpha ?? 1;
       }
+      prevMask = mask;
+      prevDepth = depth;
     }
     process(scratch, count);
   }

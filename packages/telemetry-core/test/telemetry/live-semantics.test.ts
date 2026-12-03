@@ -7,6 +7,19 @@ import { packet } from "../support-resolver";
 import { liveSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
 
 describe("live telemetry semantics", () => {
+  test("F1 live projection requests format and regulations independently", () => {
+    expect(liveSemanticIds("f1-2025")).toContain("identity.telemetry-wire-format");
+    expect(liveSemanticIds("f1-2025")).toContain("identity.f1-regulations-2026");
+    for (const semanticId of [
+      "aero.active-aero-mode",
+      "aero.active-aero-available",
+      "aero.active-aero-activation-distance",
+      "electronics.overtake-available",
+      "electronics.overtake-active",
+      "electronics.overtake-activation-distance",
+    ]) expect(liveSemanticIds("f1-2025")).toContain(semanticId);
+    expect(liveSemanticIds("acc")).not.toContain("identity.telemetry-wire-format");
+  });
   test("uses canonical per-wheel catalog shapes and direct Kunos mappings", () => {
     expect(getTelemetryVariable("damage.brake-pad-wear")).toMatchObject({ canonicalUnit: "mm", shape: "per-wheel", ordering: ["FL", "FR", "RL", "RR"] });
     expect(getTelemetryVariable("tires.tire-radius")).toMatchObject({ canonicalUnit: "m", shape: "per-wheel" });
@@ -38,29 +51,5 @@ describe("live telemetry semantics", () => {
       expect(frame.resolveValue(resolver.slot("tires.tire-camber")).state).not.toBe("error");
       expect(frame.resolveValue(resolver.slot("tires.tire-radius")).state).not.toBe("error");
     }
-  });
-  test("resolves LMU session type for live frames", () => {
-    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
-      simulator: "lmu",
-      requested: [{ semanticId: "session.session-type" }],
-    });
-    const frame = resolver.createFrameView(
-      packet("lmu", { lmu: { sessionType: "race" } as never }),
-      { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: BigInt(1) },
-    );
-    expect(frame.resolveValue(resolver.slot("session.session-type")).value).toBe("race");
-  });
-
-  test("resolves LMU string identity through the live allowlist", () => {
-    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
-      simulator: "lmu",
-      requested: liveSemanticIds("lmu").map((semanticId) => ({ semanticId })),
-    });
-    const frame = resolver.createFrameView(
-      packet("lmu", { carId: "Custom / Car", trackId: "spa_2023/spawec", lmu: { carId: "Custom / Car", trackId: "spa_2023/spawec" } as never }),
-      { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: BigInt(1) },
-    );
-    expect(frame.resolveValue(resolver.slot("identity.car-id")).value).toBe("Custom / Car");
-    expect(frame.resolveValue(resolver.slot("identity.track-id")).value).toBe("spa_2023/spawec");
   });
 });

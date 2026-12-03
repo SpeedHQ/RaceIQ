@@ -6,18 +6,50 @@ Open **Compare** and select two different laps on the same track. **Spectate** o
 
 - Play or pause both cars with the playback button or **Space** anywhere on the page, including when a button has focus. Holding Space toggles playback only once; text fields, selectors, and dialogs keep their normal keyboard behavior. Use the slider to scrub and the speed selector to change playback speed.
 - The bottom time bar marks lap A's recorded sector boundaries as **S1**, **S2**, and so on. Hover a marker for its cumulative split time; select it to seek there immediately. Markers use lap A's clock in both alignment modes and are omitted when sector timing is unavailable.
-- Beneath the time bar, **Balance** shows A and B's current **Understeer**, **Neutral**, or **Oversteer** state and signed balance value. Positive values indicate understeer; negative values indicate oversteer. These use Analyse's physics-derived metric and update during playback and seeking, using each car's own sampled time in either alignment mode. Missing or unsupported telemetry displays **—**, not neutral.
+- Beneath the time bar, **Balance** shows the canonical Neutral, Understeer, or Oversteer classification when recorded speed, lateral acceleration and yaw rate are valid; estimated per-wheel Slip Angles may refine it. Missing required signals remain unavailable.
+
+- **Per-wheel Slip Angle** in AMS2 Replay is estimated from adjacent recorded vehicle positions and yaw, selected car geometry, and front-wheel steering input. Estimate is unavailable when geometry or required signals are missing, speed is below 1 m/s, timing is invalid, or adjacent samples cross a run boundary or replay gap. It is a history-derived kinematic estimate, not a direct tire measurement; other replay modes retain source telemetry behavior. AMS2 does not output this channel. For AMS2 Volkswagen Polo ID `325487790`, missing exact dimensions use a clearly marked estimate based on road-going Polo proxy dimensions (wheelbase 2.552 m, front track 1.500 m, rear track 1.483 m; [Volkswagen spec sheet](https://www.vw.com.na/wp-content/uploads/2024/09/2024-polo-spec-sheet-1-2.pdf)); these values are not verified for the AMS2 TSI Cup car or its game physics. Exact car geometry takes precedence.
 - **Lock cars to same track position** samples each recording at the same physical progress, using each lap's own elapsed time. Turn it off to compare both cars at the same elapsed lap time. Changing alignment does not reset the clock.
 - Select a numbered segment to seek to its start. Forward and rewind segment seeks ease in and out over 1.2 seconds, or happen immediately when reduced motion is enabled.
 - Returning to Compare preserves the physical cursor location. Returning to Spectate remains paused. Selecting another pair starts a new replay.
 - Both tabs share cached comparison data. Switching tabs during loading keeps the original background fetch running; the destination waits for that result instead of starting another request. Recorded replay data also remains cached briefly after leaving the page.
-- Car bodies and position markers retain A/B identity colors. Wheels retain Lap Analysis's default rim appearance and recorded tire-temperature colors; lap lines use the selected focus mode.
+- Car bodies use a neutral finish so virtual tire and brake indicators stand out. Position markers retain A/B identity colors; lap lines use the selected focus mode.
 
 The scene samples recorded positions and headings at paint time from the same replay clock. A/B position icons identify cars when zoomed out and fade away when the models become large enough to read. Both cars use the same virtual-wheel rendering and telemetry interpretation as Analyse's 3D view, replacing the model's native wheels. Tire colours follow the game's temperature channel and operating thresholds, including surface bands, carcass, or core readings when recorded; missing readings retain the unavailable colour. Front wheels follow the recorded steering input, while per-wheel metric cards are not added. A representative model is labeled rather than presented as the exact selected car. Missing positions, models, or rendering support are reported explicitly.
+
+AC EVO cars also use recorded pitch and roll, so the car tilts on slopes and banked corners even with the installed track scene off.
+
+Suspension springs appear beside all four wheels when you zoom in to the 3D car in Replay or Spectate. Recorded travel animates the springs and chassis; missing or invalid travel hides the springs. Native normalized travel and specified game ranges take precedence. Otherwise, each lap's finite minimum and maximum travel define a shared display scale for its four wheels. This scale is not a physical suspension limit or a wheel-load measurement, and constant travel remains centered.
+
+Drag the scene to tilt the camera and see the spring coils in profile; an overhead view shows their circular tops.
 
 When the replay contract omits vertical position, the scene uses a flat plane; it does not reconstruct elevation. The circuit path can come from the recorded racing line when a curated outline has no validated transform into the recording's coordinate system.
 
 Available track edges use the authoritative game-world coordinates supplied by the track geometry API, with the same axis conversion as recorded telemetry. Spectate does not refit native track geometry to either car's racing line, so taking a tighter line or driving off-track cannot move or resize the circuit. LMU's native outline is also preserved when track limits are unavailable. Unregistered geometry still requires a validated coordinate transform. Missing track edges are not replaced with invented boundaries.
+
+Without installed scenery, the close-up view clips virtual track and lap lines to a local window extending 100 metres beyond the cars on each horizontal axis. The window expands as you zoom out to the full schematic.
+
+### Installed AC EVO track scene
+
+In an AC EVO replay or comparison, turn on **AC EVO track scene** to display the installed layout at any zoom. The switch defaults to off and remembers your last choice in this browser. RaceIQ uses the track and layout from the recording; there is no manual track selection. Switch the scene off to return to the standard replay and its zoomed-out schematic.
+
+Use the local dashboard on the computer running RaceIQ and AC EVO. RaceIQ reads the installed `content.kspkg` on demand; you do not need to extract files or install a separate reader. For a nonstandard installation, set `AC_EVO_KSPKG` to the full archive path before starting RaceIQ. If the installation or recorded layout is unavailable, the standard replay still works.
+
+Replay and Compare load the recorded car's installed chassis when it can be matched and decoded, even with the track scene off. The body uses the same neutral finish as bundled models instead of installed paint or liveries. If the installed chassis is unavailable, replay uses its previous car model.
+
+Virtual wheels use installed wheel positions and default tire sizes when available. These sizes may differ from the recorded setup. Suspension overlays and traction trails follow the same wheel positions; missing data keeps the estimated placement.
+
+The 3D view uses the same orientation for the track, recorded lap, car, and tire trails. The road stays loaded. Close up, RaceIQ streams nearby scenery, including pit buildings, grandstands, and trackside trees. Trees use the game's lower-detail assets at their authored placements. Zoom out to load all indexed scenery for the selected layout. Zoom back in to release distant detail. This is not the game's full renderer. Some road materials lack a usable base-color texture and appear untextured; RaceIQ does not substitute another circuit's texture.
+
+### Installed F1 25 track scene
+
+In an F1 25 replay or comparison, enable **F1 25 track scene** on the local dashboard. RaceIQ uses the recording’s UDP track ID to select the installed circuit, including its reverse layout where available. It reads the game’s ERP files without modifying them. For a nonstandard installation, set `F1_25_DIR` to the game directory before starting RaceIQ.
+
+F1 25 replay uses the McLaren chassis from the local installation when available. It remains a representative body for other teams, not their exact car. If the chassis cannot load, replay uses the bundled McLaren instead. Neither source requires the track scene. The virtual road wheels and steering display use recorded telemetry, not animation from the car asset.
+
+Zooming out shows the full circuit without the distant city backdrop. Terrain and scenery are limited to a band roughly 100 metres around the authored driving surface, not a rectangle around the entire venue.
+
+The driving surface and supported apex kerbs load together and stay visible while nearby scenery streams. RaceIQ prioritizes their installed textures over trackside detail. Unsupported materials use a flat color; unsupported debris and skid overlays are omitted rather than covering the asphalt. The replay does not reproduce the game's full lighting or layered shaders. Unsupported layouts and missing or unreadable circuit files leave the standard replay available. The scenery switch shares its saved preference with AC EVO.
 
 ## Focus modes
 
@@ -52,7 +84,7 @@ F1 also shows one compact ERS row with each car's recorded deployment mode: **No
 
 ## Telemetry and circuit overview
 
-The right panel contains numeric channels from either recording, including distinct wheel channels and supported derived metrics. It opens on **Inputs**; category tabs filter the inventory, without an All view. Choose **±5 s** or **±10 s** around the fixed center cursor; the browser remembers this choice. Unrecorded portions and invalid or stale samples remain blank. When position lock maps B to a different native lap time, the chart identifies B's sampled time.
+- The right panel contains numeric channels from either recording, including distinct wheel channels and supported derived metrics. In AMS2 Replay, the **Angle** row shows history-derived per-wheel Slip Angle estimates, **Balance** uses the existing physics-derived status classification, and **Traction** uses recorded wheel rotation with those estimated angles. **Ratio** shows the same estimated longitudinal slip ratio used by Grip Ask and Traction, as a percentage; it uses recorded wheel rotation and vehicle speed, with tire radius inferred when unavailable. **Grip Ask** remains a percentage derived from wheel rotation and estimated angles. Yellow info icons disclose the Ratio and Angle estimates and their methods; none of these estimates represents direct tire measurement. Missing required inputs remain unavailable. It opens on **Inputs**; category tabs filter the inventory, without an All view. Choose **±5 s** or **±10 s** around the fixed center cursor; the browser remembers this choice. Unrecorded portions and invalid or stale samples remain blank. When position lock maps B to a different native lap time, the chart identifies B’s sampled time.
 
 Drag the panel separator or focus it and use Left/Right arrows to resize. Its width is saved separately from Compare's map width. Collapse the panel to expand the scene; reopen it from the right edge. On narrow screens, the panel overlays the scene.
 

@@ -12,10 +12,10 @@
   },
   "dependencies": {
     "@raceiq/capture-formats": "workspace:*",
-    "effect": "4.0.4"
+    "effect": "4.1.5"
   },
   "scripts": {
-    "lint": "../../client/node_modules/.bin/oxlint .",
+    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun run test:unit",
     "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/capture-splitting"

@@ -14,10 +14,13 @@
     "./games/registry": "./games/registry.ts",
     "./games/telemetry": "./games/telemetry.ts",
     "./games/types": "./games/types.ts",
+    "./integrations/ai/chatgpt-subscription": "./integrations/ai/chatgpt-subscription.ts",
     "./integrations/ai/context-window": "./integrations/ai/context-window.ts",
     "./integrations/ai/driver-profile-summary": "./integrations/ai/driver-profile-summary.ts",
     "./integrations/ai/language": "./integrations/ai/language.ts",
+    "./integrations/ai/openai-reasoning": "./integrations/ai/openai-reasoning.ts",
     "./integrations/ai/prompt-snippets": "./integrations/ai/prompt-snippets.ts",
+    "./integrations/ai/providers": "./integrations/ai/providers.ts",
     "./integrations/motec": "./integrations/motec.ts",
     "./platform/http/route-schemas": "./platform/http/route-schemas.ts",
     "./platform/i18n/locales": "./platform/i18n/locales.ts",
@@ -59,6 +62,7 @@
     "./racing/results/types": "./racing/results/types.ts",
     "./racing/sessions/cleanup": "./racing/sessions/cleanup.ts",
     "./racing/sessions/downsample": "./racing/sessions/downsample.ts",
+    "./racing/sessions/opponent-removal": "./racing/sessions/opponent-removal.ts",
     "./racing/sessions/session-type": "./racing/sessions/session-type.ts",
     "./racing/lap-classification": "./racing/lap-classification.ts",
     "./racing/laps/classification-migration": "./racing/laps/classification-migration.ts",
@@ -105,10 +109,11 @@
     "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts"
   },
   "dependencies": {
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "scripts": {
-    "lint": "../client/node_modules/.bin/oxlint .",
+    "lint": "node ../client/node_modules/oxlint/bin/oxlint .",
+    "test:unit": "bun ../scripts/test/run-suite.ts unit --package @raceiq/shared",
     "typecheck": "bun check --project tsconfig.json"
   }
 }

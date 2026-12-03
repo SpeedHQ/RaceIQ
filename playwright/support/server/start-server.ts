@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { resetTestDatabase } from "./reset-test-database";
 import { seedE2ESetupData, seedScreenshotData } from "./seed-screenshot-data";
@@ -26,7 +26,7 @@ const udpPort = Number(process.env.UDP_PORT ?? 15318);
 const binaryName = process.platform === "win32" ? "raceiq.exe" : "raceiq";
 const distDir = resolve(repoDir, "dist");
 const binary = process.env.PW_COMPILED_BINARY ? resolve(process.env.PW_COMPILED_BINARY) : resolve(distDir, binaryName);
-if (process.env.PW_COMPILED_BINARY && !process.env.PW_COMPILED_BINARY.startsWith("/")) {
+if (process.env.PW_COMPILED_BINARY && !isAbsolute(process.env.PW_COMPILED_BINARY)) {
   throw new Error("PW_COMPILED_BINARY must be an absolute path");
 }
 
@@ -51,7 +51,7 @@ const launchEnv = { ...process.env, ...onlinePlatform?.env, NODE_ENV: process.en
 const child = spawn(binary, {
   stdio: "inherit",
   cwd: process.env.PW_COMPILED_BINARY ? resolve(binary, "..") : distDir,
-  env: launchEnv,
+  env: { ...process.env, ...launchEnv, RACEIQ_APP_ROOT: process.env.RACEIQ_APP_ROOT ?? repoDir },
 });
 
 child.on("error", (error) => {
@@ -61,6 +61,7 @@ child.on("error", (error) => {
 
 child.on("exit", (code, signal) => {
   void onlinePlatform?.close().finally(() => {
+    if (!shuttingDown) console.error(`[E2E] Compiled server exited unexpectedly: code=${code}, signal=${signal}`);
     if (signal) process.kill(process.pid, signal);
     else process.exit(code ?? 0);
   });

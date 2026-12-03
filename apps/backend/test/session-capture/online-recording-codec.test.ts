@@ -62,7 +62,7 @@ describe("Online native recording privacy boundary", () => {
       const state = new F1StateAccumulator();
       let localCarId: string | undefined;
       for (const frame of frames) {
-        const packet = f1ServerAdapter.tryParse(frame, state, 20_000);
+        const packet = f1ServerAdapter.tryParse(frame, state);
         if (packet) localCarId = packet.carId;
       }
       expect(localCarId).toBe(String(teamId));

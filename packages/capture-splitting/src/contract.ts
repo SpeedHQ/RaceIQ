@@ -4,13 +4,13 @@ export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 export const ManifestVersion = 3;
 export const MAX_CAPTURE_MANIFEST_BYTES = 16 * 1024 * 1024;
-export const GameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu"]);
+export const GameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2"]);
 export type GameId = typeof GameId.Type;
 export const SourceDescriptorSchema = Schema.Struct({ path: Schema.String, revision: Schema.String });
 export type SourceDescriptor = typeof SourceDescriptorSchema.Type;
 
 
-export const DriverGameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu"]);
+export const DriverGameId = Schema.Literals(["acc", "ac-evo", "ams2", "f1-2025", "fm-2023", "iracing", "lmu"]);
 export const DriverActorSchema = Schema.Struct({
   gameId: DriverGameId,
   source: Schema.String,
@@ -94,6 +94,23 @@ export const ChunkSchema = Schema.Struct({
 });
 export type Chunk = typeof ChunkSchema.Type;
 
+export const LmuFrameKeySchema = Schema.Struct({
+  sessionKey: Schema.String,
+  captureSequence: Schema.String,
+});
+export type LmuFrameKey = typeof LmuFrameKeySchema.Type;
+
+export const OpponentCompanionSchema = Schema.Struct({
+  file: Schema.String,
+  codecVersion: Schema.Literal(1),
+  byteLength: NonNegativeInt,
+  sha256: Schema.String,
+  frameKeyStart: Schema.NullOr(LmuFrameKeySchema),
+  frameKeyEnd: Schema.NullOr(LmuFrameKeySchema),
+  committedPrefix: Schema.Struct({ byteLength: NonNegativeInt, recordCount: NonNegativeInt }),
+});
+export type OpponentCompanion = typeof OpponentCompanionSchema.Type;
+
 export const ManifestSchema = Schema.Struct({
   version: Schema.Literal(ManifestVersion),
   gameId: GameId,
@@ -106,6 +123,9 @@ export const ManifestSchema = Schema.Struct({
   sourceClosed: Schema.optional(Schema.Boolean),
   originalActivityId: Schema.optional(Schema.String),
   ownerUserId: Schema.optional(Schema.NullOr(Schema.String)),
+  opponentRetention: Schema.optional(Schema.Literals(["retained", "removed", "not-recorded"])),
+  opponentCompanion: Schema.optional(OpponentCompanionSchema),
+  cleanupPending: Schema.optional(Schema.Array(Schema.String)),
   chunks: Schema.Array(ChunkSchema),
 });
 export type Manifest = typeof ManifestSchema.Type;

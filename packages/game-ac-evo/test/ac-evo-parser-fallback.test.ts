@@ -136,6 +136,17 @@ describe("AC Evo parser native identity behavior", () => {
     expect(intervention!.acc!.absIntervention).toBe(1);
   });
 
+  test.each([
+    [0, 0.5, undefined], [1, 0, 0], [1, 0.75, 0.75], [1, 1.25, undefined], [1, NaN, undefined],
+  ] as const)("KERS flag %s and native charge %s yield %s", (hasKers, charge, expected) => {
+    const { physics, graphics, staticData } = emptyBuffers();
+    graphics.writeUInt8(hasKers, 2420);
+    graphics.writeFloatLE(charge, 1248);
+    const packet = parseAcEvoBuffers(physics, graphics, staticData, createAcEvoParserCache());
+    expect(packet).not.toBeNull();
+    expect(packet?.acc?.acEvo?.batteryChargeFraction).toBe(expected);
+  });
+
   test("full and compact parsers preserve on-track validity and ignore pit invalidity", () => {
     const { physics, graphics, staticData } = emptyBuffers();
     for (const [raw, inPit, expected] of [

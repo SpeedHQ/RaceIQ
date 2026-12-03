@@ -40,6 +40,7 @@ function makeLap(id: number, day: number, lapNumber: number, lapTime: number, is
     gameId: GAME_ID,
     ownership: "mine",
     trackId: TRACK_ID,
+    processing: { state: "ready", stage: null, error: null },
   };
 }
 
@@ -69,6 +70,7 @@ const sessions: SessionMeta[] = [
     bestLapTime: 95.844,
     ownership: "mine",
     gameId: GAME_ID,
+    processing: { state: "ready", stage: null, error: null },
   },
   {
     id: 9000,
@@ -80,8 +82,9 @@ const sessions: SessionMeta[] = [
     sessionType: "Practice",
     gameId: GAME_ID,
     ownership: "mine",
+    processing: { state: "ready", stage: null, error: null },
   },
-  { id: 9100, carId: "201", trackId: TRACK_ID, createdAt: "2026-07-27T18:45:00.000Z", sessionType: "Race", resultClassification: "finished", resultOutcomeStatus: "confirmed", finishingPosition: 1, gameId: GAME_ID, ownership: "mine" },
+  { id: 9100, carId: "201", trackId: TRACK_ID, createdAt: "2026-07-27T18:45:00.000Z", sessionType: "Race", resultClassification: "finished", resultOutcomeStatus: "confirmed", finishingPosition: 1, gameId: GAME_ID, ownership: "mine", processing: { state: "ready", stage: null, error: null } },
 ];
 
 const recap: SessionRecap = {
@@ -229,7 +232,8 @@ function createQueryClient() {
     runs: [PROFILE_RUN],
   });
 
-  queryClient.setQueryData(["car-name", "201", GAME_ID], "2023 Cadillac V-Series.R");
+  queryClient.setQueryData(["dashboard-cars", GAME_ID], [{ id: recap.carId }]);
+  queryClient.setQueryData(["car-name", recap.carId, GAME_ID], recap.carName);
   queryClient.setQueryData(["track-name", TRACK_ID, GAME_ID], "Hakone Club");
   queryClient.setQueryData(["track-outline", TRACK_ID, GAME_ID], { points: HAKONE_CLUB_OUTLINE, source: "storybook", startYaw: null, flipX: false });
   const sectorBoundaries = { s1End: 1 / 3, s2End: 2 / 3, trackLength: HAKONE_CLUB_TRACK_LENGTH };
