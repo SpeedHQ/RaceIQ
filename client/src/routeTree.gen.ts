@@ -62,6 +62,7 @@ import { Route as AccSetupsNewRouteImport } from './routes/acc/setups/new'
 import { Route as F125SetupsIndexRouteImport } from './routes/f125/setups/index'
 import { Route as F125TunesIndexRouteImport } from './routes/f125/tunes/index'
 import { Route as Fm23CarsCarIdRouteImport } from './routes/fm23/cars_.$carId'
+import { Route as Fm23LiveGearingRouteImport } from './routes/fm23/live/gearing'
 import { Route as Fm23SetupsIndexRouteImport } from './routes/fm23/setups/index'
 import { Route as Fm23SetupsCatalogRouteImport } from './routes/fm23/setups/catalog'
 import { Route as Fm23SetupsNewRouteImport } from './routes/fm23/setups/new'
@@ -340,6 +341,11 @@ const Fm23CarsCarIdRoute = Fm23CarsCarIdRouteImport.update({
   path: '/cars/$carId',
   getParentRoute: () => Fm23Route,
 } as any)
+const Fm23LiveGearingRoute = Fm23LiveGearingRouteImport.update({
+  id: '/live/gearing',
+  path: '/live/gearing',
+  getParentRoute: () => Fm23Route,
+} as any)
 const Fm23SetupsIndexRoute = Fm23SetupsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -447,6 +453,7 @@ export interface FileRoutesByFullPath {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
+  '/fm23/live/gearing': typeof Fm23LiveGearingRoute
   '/fm23/setups/catalog': typeof Fm23SetupsCatalogRoute
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
   '/$gameid/experiments/': typeof GameidExperimentsIndexRoute
@@ -497,6 +504,7 @@ export interface FileRoutesByTo {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
+  '/fm23/live/gearing': typeof Fm23LiveGearingRoute
   '/fm23/setups/catalog': typeof Fm23SetupsCatalogRoute
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
   '/$gameid/experiments': typeof GameidExperimentsIndexRoute
@@ -564,6 +572,7 @@ export interface FileRoutesById {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/fm23/cars_/$carId': typeof Fm23CarsCarIdRoute
+  '/fm23/live/gearing': typeof Fm23LiveGearingRoute
   '/fm23/setups/catalog': typeof Fm23SetupsCatalogRoute
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
   '/$gameid/experiments/': typeof GameidExperimentsIndexRoute
@@ -632,6 +641,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/fm23/cars/$carId'
+    | '/fm23/live/gearing'
     | '/fm23/setups/catalog'
     | '/fm23/setups/new'
     | '/$gameid/experiments/'
@@ -682,6 +692,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/fm23/cars/$carId'
+    | '/fm23/live/gearing'
     | '/fm23/setups/catalog'
     | '/fm23/setups/new'
     | '/$gameid/experiments'
@@ -748,6 +759,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/fm23/cars_/$carId'
+    | '/fm23/live/gearing'
     | '/fm23/setups/catalog'
     | '/fm23/setups/new'
     | '/$gameid/experiments/'
@@ -1161,6 +1173,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Fm23CarsCarIdRouteImport
       parentRoute: typeof Fm23Route
     }
+    '/fm23/live/gearing': {
+      id: '/fm23/live/gearing'
+      path: '/live/gearing'
+      fullPath: '/fm23/live/gearing'
+      preLoaderRoute: typeof Fm23LiveGearingRouteImport
+      parentRoute: typeof Fm23Route
+    }
     '/fm23/setups/': {
       id: '/fm23/setups/'
       path: '/'
@@ -1447,12 +1466,14 @@ interface Fm23RouteChildren {
   Fm23SetupsRoute: typeof Fm23SetupsRouteWithChildren
   Fm23IndexRoute: typeof Fm23IndexRoute
   Fm23CarsCarIdRoute: typeof Fm23CarsCarIdRoute
+  Fm23LiveGearingRoute: typeof Fm23LiveGearingRoute
 }
 
 const Fm23RouteChildren: Fm23RouteChildren = {
   Fm23SetupsRoute: Fm23SetupsRouteWithChildren,
   Fm23IndexRoute: Fm23IndexRoute,
   Fm23CarsCarIdRoute: Fm23CarsCarIdRoute,
+  Fm23LiveGearingRoute: Fm23LiveGearingRoute,
 }
 
 const Fm23RouteWithChildren = Fm23Route._addFileChildren(Fm23RouteChildren)

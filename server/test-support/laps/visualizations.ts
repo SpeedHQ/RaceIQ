@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { generateLapSvg, generateRawSvg } from "./svg";
 
+
 const OUTPUT_DIR = "test/e2e/output";
 
 /** Minimal lap shape needed for visualization output. */

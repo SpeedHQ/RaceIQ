@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { liveSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
-import { buildLiveTelemetryView, indexTelemetrySchema, readIndexedValue } from "../src/lib/live-telemetry-view";
+import { buildLiveTelemetryView, indexTelemetrySchema, readIndexedValue } from "client/src/lib/live-telemetry-view";
 
 function schema(semanticIds: string[], simulator: GameId = "acc", units: Readonly<Record<string, string | null>> = {}): LiveTelemetrySchemaMessageV1 {
   return {
@@ -230,10 +230,11 @@ describe("live telemetry view", () => {
     expect(value.session.type).toBe("race");
   });
 
-  it("projects player pit status and simulator compound names", () => {
-    const definition = schema(["race.pit-status", "tires.tire-compound-name"], "acc");
-    const value = buildLiveTelemetryView(definition, frame(["in_pit", "soft"]))!;
+  it("projects player race state, pit status, and simulator compound names", () => {
+    const definition = schema(["race.is-race-on", "race.pit-status", "tires.tire-compound-name"], "acc");
+    const value = buildLiveTelemetryView(definition, frame([true, "in_pit", "soft"]))!;
 
+    expect(value.race.isRaceOn).toBe(true);
     expect(value.race.pitStatus).toBe("in_pit");
     expect(value.tires.compound).toBe("soft");
   });

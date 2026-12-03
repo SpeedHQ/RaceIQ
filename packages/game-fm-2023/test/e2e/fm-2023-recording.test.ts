@@ -5,7 +5,6 @@ import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-du
 import { assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
 import { generateRecordingVisualizations } from "@raceiq/backend-core/test-support/laps/visualizations";
 import { getRecordingFixture } from "@raceiq/backend-core/test-support/recordings/fixtures";
-
 import { forzaServerAdapter } from "../../src/index";
 
 test("FM-2023 remains without a parser checkpoint codec", () => {
@@ -206,6 +205,7 @@ describe("FM-2023 recording", () => {
       }
     }, { timeout: 30000 });
   });
+
   describe("fm-2023-with-pitting", () => {
     const recordingFile = "fm-2023-with-pitting.bin.gz";
 

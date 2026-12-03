@@ -16,6 +16,8 @@ export interface TuneRow {
   description: string;
   sessionType?: string | null;
   settings: unknown;
+  /** Unit system the stored settings values are denominated in. */
+  unitSystem?: "metric" | "imperial";
 }
 
 export interface SourceTab {

@@ -9,6 +9,7 @@ import { rpcJson } from "@/lib/rpc-json";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { getLocale } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
+import { useSettings } from "../../../hooks/settings";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
 import type { TuneRow } from "./types";
 
@@ -31,12 +32,14 @@ export interface TuneBrowserRowProps {
   onDuplicate?: (row: TuneRow) => void;
   onDelete?: (row: TuneRow) => Promise<void>;
   isDuplicating?: boolean;
-  renderSettings: (row: TuneRow) => ReactNode;
+  renderSettings: (row: TuneRow, unit: "metric" | "imperial") => ReactNode;
   /** Read-only mode hides the per-row owner/clone actions. */
   readOnly?: boolean;
 }
 
 export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isOpen, onToggle, onClone, onEdit, onDelete, onDuplicate, isDuplicating, renderSettings, readOnly }: TuneBrowserRowProps) {
+  const { displaySettings } = useSettings();
+  const displayUnit: "metric" | "imperial" = displaySettings.unit === "imperial" ? "imperial" : "metric";
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -109,7 +112,7 @@ export function TuneBrowserRow({ row, rank, showLapTime, carName, trackName, isO
                   {row.description && <p className="text-xs text-app-text-muted leading-relaxed whitespace-pre-line max-w-[70ch]">{row.description}</p>}
                 </div>
               )}
-              {renderSettings(row)}
+              {renderSettings(row, displayUnit)}
               {!readOnly && (
                 <div className="mt-3.5 flex flex-wrap gap-2">
                   {isUser ? (

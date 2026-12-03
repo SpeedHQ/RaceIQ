@@ -1,14 +1,18 @@
 import { getGame, tryGetGame } from "@raceiq/shared/games/registry"
 import { WATTS_PER_HORSEPOWER } from "@raceiq/shared/games/telemetry"
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
+import { useRef } from "react";
 import { m } from "@/paraglide/messages";
 import { useCarName } from "../hooks/catalog-queries";
+import { useGearingIngest, viewToGearingSample } from "../hooks/useGearingIngest";
 import { useUnits } from "../hooks/useUnits";
+import { getGearingTelemetryState, type GearingSample } from "../lib/gearing-telemetry";
 import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "../lib/live-telemetry-view";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useTelemetryStore } from "../stores/telemetry";
 import { SteeringWheel } from "./SteeringWheel";
 import { ArcGauge, FuelGauge, PowerTorque } from "./telemetry/Gauges";
+import { GearingDashboard } from "./telemetry/GearingDashboard";
 import { GForceCircle } from "./telemetry/GForceCircle";
 import { GripHistory } from "./telemetry/GripHistory";
 import { PitEstimate } from "./telemetry/PitEstimate";
@@ -20,7 +24,7 @@ import { TireGrid } from "./telemetry/TireGrid";
 // Re-export for backward compatibility
 export { formatLapTime } from "../lib/format";
 
-export type DashboardMode = "driver" | "pitcrew";
+export type DashboardMode = "driver" | "pitcrew" | "gearing";
 
 interface Props {
   view: LiveTelemetryView | null;
@@ -33,11 +37,27 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
   const { data: resolvedCarName } = useCarName(carId);
   const carName = resolvedCarName || carId || "";
 
-
   const units = useUnits();
+
+  // Last accepted gearing sample — held so the gearing charts' live needle
+  // keeps the last resolved values while required semantics are unavailable.
+  const lastValidPacketRef = useRef<GearingSample | null>(null);
+
+  // Feed gearing telemetry on every dashboard mode so an armed pull can
+  // complete even if the driver switches tabs.
+  useGearingIngest(view);
   if (!view) {
     return <div className="flex items-center justify-center h-full text-app-text-dim">{m.live_waiting_data()}</div>;
   }
+
+  // Session max speed accumulated by the gearing recorder (m/s).
+  const gearingMaxSpeed = mode === "gearing" ? getGearingTelemetryState().maxSpeed : 0;
+  // GearingSample adapted from the view — passed to GearingDashboard whose
+  // children (PowerBandChart/GearRatioCharts) read the live RPM/power/torque.
+  // Rejected (null) while required semantics are unresolved; fall back to the
+  // last valid sample instead of fabricated zeros.
+  const packet = viewToGearingSample(view) ?? lastValidPacketRef.current;
+  if (packet) lastValidPacketRef.current = packet;
 
   const speed = view.motion.speedMps === undefined ? undefined : units.speed(view.motion.speedMps);
   const throttlePct = view.inputs.throttle === undefined ? undefined : controlInputPercent(view.inputs.throttle);
@@ -102,13 +122,21 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
           </span>
         </div>
       </div>
-      <div className="flex gap-[2px] mb-1">
-        {Array.from({ length: 30 }, (_, i) => {
-          const segPct = ((i + 1) / 30) * 100;
-          const lit = rpmPct !== undefined && rpmPct >= segPct;
-          const color = segPct <= 60 ? "var(--rev-normal)" : segPct <= 80 ? "var(--rev-high)" : "var(--rev-limit)";
-          return <div key={segPct} className={`flex-1 h-4 rounded-sm ${lit && segPct > 90 ? "animate-pulse" : ""}`} style={{ backgroundColor: color, opacity: lit ? 1 : 0.08 }} />;
-        })}
+      <div className="flex items-center gap-2 mb-1">
+        <div className="flex-1 flex gap-[2px]">
+          {Array.from({ length: 30 }, (_, i) => {
+            const segPct = ((i + 1) / 30) * 100;
+            const lit = rpmPct !== undefined && rpmPct >= segPct;
+            const color = segPct <= 60 ? "var(--rev-normal)" : segPct <= 80 ? "var(--rev-high)" : "var(--rev-limit)";
+            return <div key={segPct} className={`flex-1 h-4 rounded-sm ${lit && segPct > 90 ? "animate-pulse" : ""}`} style={{ backgroundColor: color, opacity: lit ? 1 : 0.08 }} />;
+          })}
+        </div>
+        {mode === "gearing" && gearingMaxSpeed > 0 && (
+          <div className="flex items-baseline gap-1.5 shrink-0">
+            <span className="text-app-caption text-app-text-dim font-mono">{m.powerband_max_speed()}</span>
+            <span className="text-5xl font-mono font-black text-app-text-dim tabular-nums leading-none tracking-tighter">{units.speed(gearingMaxSpeed).toFixed(0)}</span>
+          </div>
+        )}
       </div>
       <div className="flex justify-between text-app-micro text-app-text-dim font-mono tabular-nums">
         <span>{idleRpm === undefined ? "—" : idleRpm.toFixed(0)}</span>
@@ -117,6 +145,11 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
       </div>
     </div>
   );
+
+  // ── GEARING MODE ─────────────────────────────────────────────
+  if (mode === "gearing") {
+    return <GearingDashboard packet={packet} hero={heroSection} />;
+  }
 
   // ── DRIVER MODE ──────────────────────────────────────────────
   if (mode === "driver") {

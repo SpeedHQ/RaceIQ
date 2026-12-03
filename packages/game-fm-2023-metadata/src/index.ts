@@ -13,8 +13,15 @@ export const forzaAdapter: GameAdapter = {
     torque: { packetUnit: "newton-metre", binding: { kind: "value", semanticId: "engine.torque" } },
     clutch: { source: "direct", freshness: "continuous", binding: { kind: "value", semanticId: "inputs.clutch" } },
     handBrake: { source: "direct", freshness: "continuous", binding: { kind: "value", semanticId: "brakes.hand-brake" } },
+    // Gear 0 = neutral, gear 11 = reverse; out-of-race frames carry no
+    // usable power telemetry.
+    gearing: { neutralGear: 0, reverseGear: 11, requireRaceOn: true },
     analysis: {
-      balance: { source: "derived", confidence: "high", binding: { kind: "derived", derivation: "physical-balance-v1", requires: ["motion.speed", "motion.acceleration-x", "motion.angular-velocity-y", "tires.normalized-tire-slip-angle"] } },
+      balance: {
+        source: "derived",
+        confidence: "high",
+        binding: { kind: "derived", derivation: "physical-balance-v1", requires: ["motion.speed", "motion.acceleration-x", "motion.angular-velocity-y", "tires.normalized-tire-slip-angle"] },
+      },
       gForce: { source: "derived", confidence: "exact", binding: { kind: "derived", derivation: "g-force-v1", requires: ["motion.acceleration-x", "motion.acceleration-z"] } },
       gripDemand: { source: "direct", freshness: "continuous", display: "per-wheel", binding: { kind: "value", semanticId: "tires.tire-combined-slip" } },
       traction: { source: "derived", confidence: "exact", display: "per-wheel", binding: { kind: "derived", derivation: "traction-v1", requires: ["motion.speed", "inputs.steer", "tires.wheel-rotation-speed"] } },
@@ -28,7 +35,12 @@ export const forzaAdapter: GameAdapter = {
       tireWearRate: { source: "derived", confidence: "high", display: "per-wheel", binding: { kind: "derived", derivation: "wear-rate-v1", requires: ["tires.tire-wear"] } },
       tirePressure: { source: "unavailable", reason: "source-limitation" },
       suspensionTravel: { source: "direct", freshness: "continuous", display: "normalized", binding: { kind: "value", semanticId: "suspension.norm-suspension-travel" } },
-      suspensionCompressionBias: { source: "derived", confidence: "exact", display: "compression-bias", binding: { kind: "derived", derivation: "compression-bias-v1", requires: ["suspension.norm-suspension-travel"] } },
+      suspensionCompressionBias: {
+        source: "derived",
+        confidence: "exact",
+        display: "compression-bias",
+        binding: { kind: "derived", derivation: "compression-bias-v1", requires: ["suspension.norm-suspension-travel"] },
+      },
     },
   },
   coordSystem: "forza",
@@ -37,7 +49,7 @@ export const forzaAdapter: GameAdapter = {
   authoritativeTrackLength: false,
   steeringCenter: 0,
   steeringRange: 127,
-  tireHealthThresholds: { green: 0.70, yellow: 0.40 },
+  tireHealthThresholds: { green: 0.7, yellow: 0.4 },
   tireTempThresholds: { cold: 75, warm: 115, hot: 150 },
   suspensionThresholds: { values: [25, 65, 85] },
 
@@ -71,6 +83,10 @@ export const forzaAdapter: GameAdapter = {
     2: "AWD",
   },
 
-  carForwardOffset(yaw) { return [Math.sin(yaw), Math.cos(yaw)]; },
-  followViewRotation(yaw) { return Math.PI - yaw; },
+  carForwardOffset(yaw) {
+    return [Math.sin(yaw), Math.cos(yaw)];
+  },
+  followViewRotation(yaw) {
+    return Math.PI - yaw;
+  },
 };

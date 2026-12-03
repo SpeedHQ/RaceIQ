@@ -26,6 +26,16 @@ function PageHeader({ dashMode, demo }: { dashMode: DashboardMode; demo: ReturnT
         <Link to="/live/pit" aria-current={dashMode === "pitcrew" ? "page" : undefined} className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${dashMode === "pitcrew" ? "bg-app-accent/20 text-app-accent" : "text-app-text-muted hover:text-app-text"}`}>
           {m.label_pit_crew()}
         </Link>
+        <Link
+          to="/fm23/live/gearing"
+          className={`text-app-caption font-semibold px-2 py-0.5 rounded transition-colors ${
+            dashMode === "gearing"
+              ? "bg-app-accent/20 text-app-accent"
+              : "text-app-text-muted hover:text-app-text"
+          }`}
+        >
+          {m.tune_section_gearing()}
+        </Link>
       </div>
       {import.meta.env.DEV && (
         <Button
@@ -86,6 +96,18 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
           <div className="flex-1 min-h-0 overflow-y-auto">
             <RecordedLaps laps={sessionLaps} />
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── GEARING MODE ─────────────────────────────────────────────
+  if (mode === "gearing") {
+    return (
+      <div className="flex h-full flex-1 flex-col">
+        <PageHeader dashMode={mode} demo={demo} />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <LiveTelemetry view={view} mode={mode} />
         </div>
       </div>
     );

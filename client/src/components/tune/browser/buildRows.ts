@@ -14,6 +14,7 @@ export interface RawUserTune {
   trackId: string | null;
   description: string;
   settings: unknown;
+  unitSystem?: string;
   bestLapTime: number | null;
 }
 
@@ -39,6 +40,8 @@ export function buildRows(catalog: CatalogTune[], userTunes: RawUserTune[]): Tun
     trackId: t.trackId ?? null,
     description: t.description ?? "",
     settings: t.settings,
+    // Community tunes ship with no unit metadata and are imperial-denominated.
+    unitSystem: "imperial",
     ...lapFields(t.description ?? ""),
   }));
   const usr: TuneRow[] = userTunes.map((t) => ({
@@ -53,6 +56,7 @@ export function buildRows(catalog: CatalogTune[], userTunes: RawUserTune[]): Tun
     trackId: t.trackId ?? null,
     description: t.description ?? "",
     settings: t.settings,
+    unitSystem: t.unitSystem === "imperial" || t.unitSystem === "metric" ? t.unitSystem : undefined,
     lapTimeSec: t.bestLapTime != null && t.bestLapTime > 0 ? t.bestLapTime : null,
     lapTimeRaw: t.bestLapTime != null && t.bestLapTime > 0 ? formatLapTime(t.bestLapTime) : null,
     lapTimeTrack: null,

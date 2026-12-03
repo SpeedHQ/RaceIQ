@@ -2205,6 +2205,11 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
        WHERE session_id IN (SELECT id FROM sessions WHERE ownership='mine')`,
     ],
   },
+  {
+    version: 83,
+    name: "fix catalog-clone unit system",
+    sql: [`UPDATE tunes SET unit_system = 'imperial' WHERE source = 'catalog-clone' AND unit_system = 'metric'`],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);
