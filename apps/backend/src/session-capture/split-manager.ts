@@ -140,7 +140,7 @@ async function execute(work: SessionCaptureSplitWork): Promise<void> {
   }
 }
 
-export async function runSessionCaptureSplitQueueOnce(): Promise<boolean> {
+export async function runSessionCaptureSplitQueueOnce(sessionIds?: ReadonlySet<number>): Promise<boolean> {
   if (running || getRecordingStorageActivity().relocating) return false;
   const releaseStorage = beginRecordingStorageImport();
   running = true;
@@ -150,6 +150,7 @@ export async function runSessionCaptureSplitQueueOnce(): Promise<boolean> {
     if (shutdownRequested) return false;
     let work: SessionCaptureSplitWork | undefined;
     for (const candidate of jobs) {
+      if (sessionIds && !sessionIds.has(candidate.sessionId)) continue;
       if (!await shouldHoldStartupSplitMigration(candidate)) {
         work = candidate;
         break;

@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createHash, randomUUID, type Hash } from "node:crypto";
 import { basename, join, resolve } from "node:path";
 import { Schema } from "effect";
 import { ChunkSchema, ManifestSchema, type Chunk, type Manifest } from "@raceiq/capture-splitting";
@@ -7,8 +6,7 @@ import { encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeS
 import { PreopenedFileWriter, type PreopenedFileInfo, type PreopenedFileWriterOptions } from "@raceiq/capture-formats/session/preopened-file-writer";
 import { persistCaptureManifest } from "./manifest-persistence";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
-import { getLMUPartitionSourceLength, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
+import { getLMUPartitionSourceLength, LMUPartitionContextCache, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
@@ -29,6 +27,7 @@ export interface DirectCaptureRecordingOptions {
   recordLmuOpponents?: boolean;
   opponentRetentionOverride?: "retained" | "removed" | "not-recorded";
   deferOpponentIndexEnqueue?: boolean;
+  preparedLap?: (binding: PersistedLapBinding, sourceFrameStart: number) => void;
 }
 type Owner = { binding?: PersistedLapBinding; startOrdinal: number; count: number; trailing: number; finalized: boolean; abandoned: boolean; ownedByteOffset: number };
 type Part = { info: PreopenedFileInfo; encoder: SparseCaptureEncoder | null; localOffset: number; prefixBytes: number; records: number; firstOrdinal: number; sourceStart: number; sourceEnd: number; kind: "lap" | "auxiliary"; owner?: Owner; bootstrapHash?: string; firstTimestamp?: number; lastTimestamp?: number; closed?: boolean; chunkId?: string };
@@ -59,6 +58,8 @@ export class DirectCaptureRecording {
   private readonly releaseActiveOpponentSource: (() => void) | null;
   private readonly companionWriter: PreopenedFileWriter | null;
   private readonly companionEncoder: SparseCaptureEncoder | null;
+  private readonly companionDigest: Hash | null;
+  private partitionCache?: LMUPartitionContextCache;
   private companionRecordCount = 0;
   private companionFirstKey: { sessionKey: string; captureSequence: string } | null = null;
   private companionLastKey: { sessionKey: string; captureSequence: string } | null = null;
@@ -73,6 +74,7 @@ export class DirectCaptureRecording {
   private readonly ignoredUncapturedWindows = new Set<string>();
   private readonly bindings = new Map<number, PersistedLapBinding>();
   private readonly publishedLapIds = new Set<number>();
+  private readonly preparedLap: DirectCaptureRecordingOptions["preparedLap"];
   private readonly manifestRevision = randomUUID();
   private manifest: Manifest;
   private persistedManifest: Manifest;
@@ -109,6 +111,7 @@ export class DirectCaptureRecording {
   constructor(gameId: GameId, directory: string, manifestPath: string, options: DirectCaptureRecordingOptions = {}) {
     this.gameId = gameId; this.manifestPath = manifestPath; this.sourcePath = manifestPath;
     this.opponentRetentionOverride = options.opponentRetentionOverride;
+    this.preparedLap = options.preparedLap;
     this.deferOpponentIndexEnqueue = options.deferOpponentIndexEnqueue ?? false;
     this.releaseActiveOpponentSource = gameId === "lmu"
       ? registerActiveLmuOpponentSource(manifestPath, this.deferOpponentIndexEnqueue ? "import" : "live")
@@ -131,13 +134,15 @@ export class DirectCaptureRecording {
       })
       : null;
     this.companionEncoder = this.companionWriter ? new SparseCaptureEncoder("lmu") : null;
+    this.companionDigest = this.companionWriter ? createHash("sha256") : null;
+    if (this.companionWriter) this.partitionCache = new LMUPartitionContextCache();
     this.current = this.part(this.writer.active, 0, this.sourceBytes, "auxiliary");
     this.parts.set(this.current.info.id, this.current);
     this.ready = this.writer.ready;
     if (this.companionWriter) {
       void this.companionWriter.ready.catch((error) => this.failCompanion(error));
       const companionHeader = Buffer.concat([encodeMetaFrame(), encodeSparseCaptureFormatFrame()]);
-      try { this.companionWriter.appendOwned(companionHeader); }
+      try { this.appendCompanionBytes(companionHeader); }
       catch (error) { this.failCompanion(error); }
       this.companionDescriptor = {
         file: basename(this.companionWriter.active.path), codecVersion: 1, byteLength: this.companionWriter.active.byteLength,
@@ -165,8 +170,10 @@ export class DirectCaptureRecording {
       const snapshot = this.buildManifestSnapshot();
       await persistCaptureManifest(this.manifestPath, snapshot);
       this.persistedManifest = snapshot;
-      const updated = await withDatabaseWrite(() => db.update(sessions).set({ rawFile: this.manifestPath, captureManifestFile: this.manifestPath, captureLayoutVersion: 1, captureArchiveFile: null }).where(eq(sessions.id, sessionId)).run());
-      if (updated.rowsAffected !== 1) throw new Error(`Session ${sessionId} changed before direct capture publication`);
+      if (!this.preparedLap) {
+        const updated = await withDatabaseWrite(() => db.update(sessions).set({ rawFile: this.manifestPath, captureManifestFile: this.manifestPath, captureLayoutVersion: 1, captureArchiveFile: null }).where(eq(sessions.id, sessionId)).run());
+        if (updated.rowsAffected !== 1) throw new Error(`Session ${sessionId} changed before direct capture publication`);
+      }
       await this.publishReady(snapshot);
     }).catch((error) => this.fail(error));
   }
@@ -260,6 +267,9 @@ export class DirectCaptureRecording {
             this.current.sourceEnd = window.startOffset;
             this.rotate(window, locator, ordinal);
           }
+          if (this.pendingCandidate && this.pendingCandidate.frame.start < window.startOffset) {
+            this.pendingCandidate = null;
+          }
           const binding = this.bindings.get(window.startOffset);
           this.current.owner ??= { binding, startOrdinal: ordinal, count: 1, trailing: 0, finalized: false, abandoned: false, ownedByteOffset: this.lastFrame!.localOffset };
           this.current.owner.binding ??= binding;
@@ -298,7 +308,7 @@ export class DirectCaptureRecording {
   writeMetaFrame(): void {}
   writeRecord(frame: Buffer, timestamp?: number): void {
     const version = this.gameId === "lmu" && frame.length >= 10 ? frame.readUInt16LE(8) : 0;
-    const partition = this.gameId === "lmu" ? partitionLMUSourceFrame(frame) : null;
+    const partition = this.gameId === "lmu" ? partitionLMUSourceFrame(frame, this.recordLmuOpponents && !this.companionFailure, this.partitionCache) : null;
     if (this.gameId === "lmu" && (version === 2 || version === 3) && !partition) {
       const error = new Error("LMU source frame cannot be safely partitioned");
       this.fail(error);
@@ -310,7 +320,7 @@ export class DirectCaptureRecording {
       throw error;
     }
     const storedFrame = partition?.primary ?? frame;
-    if (this.recordLmuOpponents && partition?.companion) this.appendCompanionFrame(partition.companion, frame, timestamp);
+    if (this.recordLmuOpponents && partition?.companion) this.appendCompanionFrame(partition.companion, partition.frameKey, timestamp);
     const start = this.sourceBytes;
     const localOffset = this.current.localOffset;
     const encoded = this.current.encoder!.encode(storedFrame, localOffset);
@@ -327,20 +337,28 @@ export class DirectCaptureRecording {
     if (this.pendingCandidate && ordinal > this.pendingCandidate.frame.ordinal) {
       this.pendingCandidate.suffix.push(this.lastFrame);
       if (this.pendingCandidate.suffix.length > MAX_CANDIDATE_SUFFIX_RECORDS) {
-        const error = new Error("Preparation candidate exceeded retained source record limit");
-        this.fail(error);
-        throw error;
+        if (this.pendingCandidate.window.holdForResolution) {
+          const error = new Error("Preparation candidate exceeded retained source record limit");
+          this.fail(error);
+          throw error;
+        }
+        // Speculative starts can be wrong. Their frames are already in the
+        // current source part, so only the in-memory suffix expires.
+        this.pendingCandidate = null;
       }
     }
   }
-  private appendCompanionFrame(companion: Buffer, sourceFrame: Buffer, timestamp?: number): void {
+  private appendCompanionBytes(bytes: Buffer): void {
+    this.companionWriter!.appendOwned(bytes);
+    this.companionDigest!.update(bytes);
+  }
+  private appendCompanionFrame(companion: Buffer, key: { sessionKey: string; captureSequence: string } | undefined, timestamp?: number): void {
     if (this.companionFailure || !this.companionWriter || !this.companionEncoder) return;
     try {
       const localOffset = this.companionWriter.active.byteLength;
       const encoded = this.companionEncoder.encode(companion, localOffset);
-      this.companionWriter.appendOwned(Buffer.concat([encodeFrameLength(encoded.length, timestamp), encoded]));
+      this.appendCompanionBytes(Buffer.concat([encodeFrameLength(encoded.length, timestamp), encoded]));
       this.companionRecordCount++;
-      const key = decodeLMUSourceFrame(sourceFrame)?.lmuContext?.key;
       if (key) {
         const value = { sessionKey: key.sessionKey, captureSequence: key.captureSequence };
         this.companionFirstKey ??= value;
@@ -382,9 +400,9 @@ export class DirectCaptureRecording {
       let wireLength = record.endOffset - record.offset;
       if (record.kind === "frame") {
         const version = record.frame.length >= 10 ? record.frame.readUInt16LE(8) : 0;
-        const partition = partitionLMUSourceFrame(record.frame);
+        const partition = partitionLMUSourceFrame(record.frame, this.recordLmuOpponents && !this.companionFailure, this.partitionCache);
         if ((version === 2 || version === 3) && !partition) throw new Error("LMU raw context frame cannot be safely partitioned");
-        if (this.recordLmuOpponents && partition?.companion) this.appendCompanionFrame(partition.companion, record.frame, record.frameTimeMs);
+        if (this.recordLmuOpponents && partition?.companion) this.appendCompanionFrame(partition.companion, partition.frameKey, record.frameTimeMs);
         const primary = partition?.primary ?? record.frame;
         const encoded = this.current.encoder!.encode(primary, this.current.localOffset);
         this.append(Buffer.concat([encodeFrameLength(encoded.length, record.frameTimeMs), encoded]));
@@ -429,6 +447,7 @@ export class DirectCaptureRecording {
 
   stop(): Promise<void> {
     if (!this.stopTask) {
+      this.partitionCache = undefined;
       this.stopTask = this.stopImpl().finally(() => this.releaseActiveOpponentSource?.());
     }
     return this.stopTask;
@@ -445,10 +464,8 @@ export class DirectCaptureRecording {
         await this.companionWriter.close();
         if (!this.companionFailure) {
           const info = this.companionWriter.active;
-          const digest = createHash("sha256");
-          for await (const chunk of createReadStream(info.path)) digest.update(chunk);
           this.companionDescriptor = {
-            file: basename(info.path), codecVersion: 1, byteLength: info.byteLength, sha256: digest.digest("hex"),
+            file: basename(info.path), codecVersion: 1, byteLength: info.byteLength, sha256: this.companionDigest!.digest("hex"),
             frameKeyStart: this.companionFirstKey, frameKeyEnd: this.companionLastKey,
             committedPrefix: { byteLength: info.byteLength, recordCount: this.companionRecordCount },
           };
@@ -502,7 +519,7 @@ export class DirectCaptureRecording {
         const contextStart = encodeSegmentContextFrame(); next.prefixBytes += contextStart.length; this.append(contextStart);
         for (const record of plan.precedingRecords) {
           const version = this.gameId === "lmu" && record.frame.length >= 10 ? record.frame.readUInt16LE(8) : 0;
-          const partition = this.gameId === "lmu" ? partitionLMUSourceFrame(record.frame) : null;
+          const partition = this.gameId === "lmu" ? partitionLMUSourceFrame(record.frame, false) : null;
           if (this.gameId === "lmu" && (version === 2 || version === 3) && !partition) throw new Error("LMU parser context cannot be safely partitioned");
           const contextFrame = partition?.primary ?? record.frame;
           const bytes = Buffer.concat([encodeFrameLength(contextFrame.length, record.timestampMs), contextFrame]);
@@ -614,11 +631,17 @@ export class DirectCaptureRecording {
     await this.sourceRegistered;
     for (const chunk of snapshot.chunks) {
       if (chunk.kind !== "lap" || chunk.lapId === undefined || chunk.ownedFrameCount === undefined) continue;
+      if (this.publishedLapIds.has(Number(chunk.lapId))) continue;
       const part = [...this.parts.values()].find((candidate) => basename(candidate.info.path) === chunk.path);
       const binding = part?.owner?.binding;
-      if (!binding || this.publishedLapIds.has(binding.lapId)) continue;
+      if (!binding) continue;
       if (String(binding.lapId) !== chunk.lapId || chunk.ownedFrameCount !== binding.frameCount ||
           chunk.lapNumber !== binding.lapNumber) throw new Error(`Persisted lap ${binding.lapId} disagrees with direct capture ownership`);
+      if (this.preparedLap) {
+        this.preparedLap(binding, part!.owner!.startOrdinal);
+        this.publishedLapIds.add(binding.lapId);
+        continue;
+      }
       await withDatabaseWrite(() => db.transaction(async (tx) => {
         const updated = await tx.update(laps).set({
           captureChunkId: chunk.id, sourceFrameStart: part!.owner!.startOrdinal, sourceFrameCount: chunk.ownedFrameCount,

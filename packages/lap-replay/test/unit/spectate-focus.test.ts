@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { buildSpectateFocus, focusRuns, inputFocusColor } from "../../ui/spectate-focus"
+import { availableSpectateFocusModes, buildSpectateFocus, focusRuns, inputFocusColor } from "../../ui/spectate-focus"
 import type { SpectateLap, SpectatePair, SpectateSample } from "../../contracts/spectate"
 
 initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
@@ -32,6 +32,37 @@ describe("spectate focus classification", () => {
     });
     for (const value of [-1, 4, 1.5, "1.0", "", null, undefined]) {
       expect(focus.color(sample(0, { "fuel.ers-deploy-mode": value }))).toBe("--app-text-muted");
+    }
+  });
+
+  test("ERS focus is available for a valid sample from either lap, including mode zero", () => {
+    const missing = sample(0), invalid = sample(1, { "fuel.ers-deploy-mode": 4 });
+    const modeZero = sample(2, { "fuel.ers-deploy-mode": "0" });
+    expect(availableSpectateFocusModes({ ...pair([missing, invalid]), b: null })).not.toContain("ers");
+    expect(availableSpectateFocusModes(pair([missing], [invalid]))).not.toContain("ers");
+    expect(availableSpectateFocusModes(pair([missing], [invalid, modeZero]))).toContain("ers");
+    expect(availableSpectateFocusModes({ ...pair([modeZero]), b: null })).toContain("ers");
+  });
+
+  test.each([
+    ["battery", "fuel.battery-charge-fraction", 1],
+    ["state-of-charge", "fuel.state-of-charge", 100],
+    ["virtual-energy", "fuel.virtual-energy", 1],
+  ] as const)("%s uses only its recorded channel and native scale", (mode, id, maximum) => {
+    const missing = sample(0), zero = sample(1, { [id]: 0 });
+    const session = pair([missing], [zero]);
+    expect(availableSpectateFocusModes(session).filter((mode) => !["inputs", "balance", "speed"].includes(mode))).toEqual([mode]);
+    expect(availableSpectateFocusModes({ ...session, b: null })).not.toContain(mode);
+    expect(availableSpectateFocusModes({ ...session, a: lap([zero]), b: null })).toContain(mode);
+    const focus = buildSpectateFocus(session, mode);
+    expect(focus.color(zero)).toBe(focus.legend[0].token);
+    expect(focus.color(sample(2, { [id]: maximum / 2 }))).toBe(focus.legend[1].token);
+    expect(focus.color(sample(3, { [id]: maximum }))).toBe(focus.legend[2].token);
+    expect(focus.color(missing)).toBe("--app-text-muted");
+    for (const value of [-1, maximum + 1, NaN, Infinity, "0", null]) {
+      const invalid = sample(0, { [id]: value });
+      expect(focus.color(invalid)).toBe("--app-text-muted");
+      expect(availableSpectateFocusModes(pair([invalid])).includes(mode)).toBe(false);
     }
   });
 

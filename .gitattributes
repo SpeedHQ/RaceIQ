@@ -5,3 +5,4 @@
 shared/telemetry/catalog/generated/* text eol=lf
 test/artifacts/laps/*.bin.gz.part* -text
 test/artifacts/sessions/*.bin.gz.part* -text
+test/artifacts/sessions/**/*.bin.gz.part* -text

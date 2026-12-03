@@ -2,11 +2,124 @@ import * as THREE from "three";
 import { expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TrackMapBoundaries } from "../../contracts/host"
-import type { SpectatePair } from "../../contracts/spectate"
+import type { SpectatePair, SpectateReading } from "../../contracts/spectate";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
-import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type Point } from "../support/spectate-track-geometry";
+import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { liftTrackLine } from "../../ui/spectate-elevation";
+import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
+import { createSpectateController } from "../../ui/spectate-replay";
 
 initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
+
+function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: SpectateReading | null, radius: number) {
+  const camera = new THREE.PerspectiveCamera();
+  const target = new THREE.Vector3();
+  camera.position.set(0, radius, 0);
+  camera.lookAt(target);
+  const snapshot = { a, b, time: a?.time ?? 0, playing: false, seeking: false };
+  runtime.overlayWindow.clippingPlanes = [
+    new THREE.Plane(new THREE.Vector3(1, 0, 0)), new THREE.Plane(new THREE.Vector3(-1, 0, 0)),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1)), new THREE.Plane(new THREE.Vector3(0, 0, -1)),
+  ];
+  const groups = [new THREE.Group(), new THREE.Group()];
+  Object.assign(runtime, {
+    camera, controls: { target, update: () => {} }, groups, markers: [new THREE.Sprite(), new THREE.Sprite()],
+    slots: [{ springs: [], wheels: [] }, { springs: [], wheels: [] }],
+    modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
+    controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
+    renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
+    edgePool: createRibbonPool(), centerLinePool: createRibbonPool(),
+    linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()],
+    targetScratch: new THREE.Vector3(), positionScratch: new THREE.Vector3(), deltaScratch: new THREE.Vector3(),
+    separationScratch: new THREE.Vector3(), quaternionScratch: new THREE.Quaternion(), sphericalScratch: new THREE.Spherical(),
+    zoomIndicator: () => {}, ready: () => {}, error: (message: string) => { throw new Error(message); },
+  });
+  Reflect.get(runtime, "canvas").clientHeight = 800;
+  Reflect.get(runtime, "draw").call(runtime, 1000);
+  for (const key of ["edgePool", "centerLinePool", "linePools", "schematicLinePools"]) {
+    const value = Reflect.get(runtime, key);
+    for (const pool of Array.isArray(value) ? value : [value]) disposeRibbonPool(pool);
+  }
+  return target;
+}
+
+test("track overlays without a calibrated centerline clip only at close zoom", () => {
+  const runtime = geometry("lmu", [{ x: 10, z: 20 }, { x: 210, z: 20 }]);
+  runtime.setOutline([{ x: 10, z: 20 }, { x: 210, z: 20 }], null);
+  const reading = { time: 0, distance: 0, pose: { x: 10, y: 4, z: 20, yaw: 0 }, values: {} };
+  drawGeometry(runtime, reading, null, 10);
+  expect(runtime.focusLaneAvailable).toBe(false);
+  expect(runtime.overlayWindow.enabled).toBe(true);
+  expect(runtime.overlayWindow.clippingPlanes[1]!.distanceToPoint(new THREE.Vector3(200, 0, 0))).toBeLessThan(0);
+
+  drawGeometry(runtime, reading, null, 400);
+  expect(runtime.overlayWindow.enabled).toBe(false);
+  expect(runtime.edgeRuns[0]!.at(-1)!.x).toBe(200);
+});
+
+for (const gameId of ["ac-evo", "f1-2025"] as const) {
+  test(`${gameId} car and camera follow the resolved replay path and preserve recorded zero`, () => {
+    const runtime = geometry(gameId, [0, 4, 8, 12].map(z => ({ x: 0, z })));
+    const { a } = Reflect.get(runtime, "pair") as SpectatePair;
+    Reflect.get(runtime, "pair").b = null;
+    const samples = a.samples.map((sample, i) => ({
+      ...sample, values: { ...sample.values, "motion.yaw": 0, "motion.position-y": [100, undefined, 104, 0][i] },
+    }));
+    Object.assign(a, { samples, duration: samples.at(-1)!.time, motionSamples: gameId === "f1-2025" ? samples : undefined, replay: { envelopes: [] } });
+    runtime.setOutline(null);
+    expect(runtime.lineRuns[0][0]!.map(({ y }) => y + origin.y)).toEqual([100, 102, 104, 0]);
+    const controller = createSpectateController(a, null);
+    try {
+      for (const [time, y] of [[0.025, 101], [0.05, 102], [samples.at(-1)!.time, 0]]) {
+        const reading = controller.sample(time).a;
+        const target = drawGeometry(runtime, reading, null, 10);
+        expect(target.y + origin.y).toBe(y);
+        expect(Reflect.get(runtime, "canvas").dataset.aRenderedCarWorldY).toBe(String(y));
+      }
+    } finally { controller.dispose(); }
+  });
+
+  test(`${gameId} opponent car, camera and path keep the game-specific altitude policy`, () => {
+    const runtime = geometry(gameId, [0, 4, 8].map(z => ({ x: 0, z })));
+    const { a, b } = Reflect.get(runtime, "pair") as SpectatePair;
+    const samples = b.samples.map(sample => ({
+      ...sample, values: { ...sample.values, "motion.yaw": 0, "motion.position-y": 123 },
+    }));
+    Object.assign(a, { duration: 0.1, replay: { envelopes: [] } });
+    Object.assign(b, { samples, duration: 0.1, replay: { opponentLapId: "test", envelopes: [] } });
+    runtime.setOutline(null);
+    const controller = createSpectateController(a, b);
+    try {
+      const expectedY = gameId === "ac-evo" ? 123 : 0;
+      const reading = controller.sample(0.05).b;
+      expect(reading?.pose?.y).toBe(0);
+      const target = drawGeometry(runtime, null, reading, 10);
+      expect(target.y + origin.y).toBe(expectedY);
+      expect(runtime.lineRuns[1][0]![1]!.y + origin.y).toBe(expectedY);
+      expect(Reflect.get(runtime, "canvas").dataset.bRenderedCarWorldY).toBe(String(expectedY));
+    } finally { controller.dispose(); }
+  });
+}
+
+test("F1 interpolates car elevation through held motion packets but preserves an exact frame's altitude", () => {
+  const runtime = geometry("f1-2025", [0, 0, 8].map(z => ({ x: 0, z })));
+  const { a } = Reflect.get(runtime, "pair") as SpectatePair;
+  Reflect.get(runtime, "pair").b = null;
+  const envelopes = a.samples.map((_, i) => ({ sequence: i }));
+  const samples = a.samples.map((sample, i) => ({
+    ...sample, frame: envelopes[i], values: { ...sample.values, "motion.yaw": 0, "motion.position-y": i === 2 ? 108 : 100 },
+  }));
+  Object.assign(a, { samples, duration: 0.1, motionSamples: [samples[0], samples[2]], replay: { envelopes } });
+  runtime.setOutline(null);
+  const controller = createSpectateController(a, null);
+  try {
+    const interpolatedTarget = drawGeometry(runtime, controller.sample(0.05).a, null, 10);
+    expect(interpolatedTarget.y + origin.y).toBe(104);
+    controller.seekFrame("a", 1);
+    const exactTarget = drawGeometry(runtime, controller.getSnapshot().a, null, 10);
+    expect(exactTarget.y + origin.y).toBe(100);
+  } finally { controller.dispose(); }
+});
 
 
 test("track dashes retain 6/1 metre alpha masking across uneven samples, duplicates and corners", () => {
@@ -70,8 +183,8 @@ test("near-plane crossings retain CPU clipping and use visible-span meshes", () 
 const cases = [
   ["fm-2023", "forza", false],
   ["f1-2025", "f1-2025", false],
-  ["acc", "acc", true],
-  ["ac-evo", "acc", true],
+  ["acc", "acc", false],
+  ["ac-evo", "acc", false],
   ["lmu", "lmu", false],
   ["ams2", "ams2-world", false],
 ] as const;
@@ -99,6 +212,13 @@ for (const [gameId, coordSystem, flip] of cases) {
 
 
 
+test("a partial ACC lap cannot mirror or resize the loaded fallback outline", () => {
+  const runtime = geometry("acc", center.slice(0, 2));
+  runtime.setOutline(center, null);
+  expect(runtime.edgeRuns).toHaveLength(1);
+  expectOnPaths(runtime.edgeRuns, [center.map(p => ({ x: p.x - origin.x, z: p.z - origin.z }))]);
+});
+
 test("fallback outline stays solid while recorded car lines retain true run gaps", () => {
   const runtime = geometry("lmu", center);
   const pair = Reflect.get(runtime, "pair") as SpectatePair;
@@ -121,6 +241,20 @@ test("unregistered geometry retains validated coordinate fitting", () => {
   expect(runtime.edgeRuns[0][0].z).toBeCloseTo(leftEdge[0].z - origin.z, 6);
 });
 
+test("both F1 track edges follow the recorded lap uphill instead of passing beneath asphalt", () => {
+  const runtime = geometry("f1-2025", [0, 5, 10].map(z => ({ x: 0, z })));
+  const { a, b } = Reflect.get(runtime, "pair") as SpectatePair;
+  const samples = a.samples.map((s, i) => ({ ...s, values: { ...s.values, "motion.position-y": 100 + i } }));
+  for (const lap of [a, b]) Object.assign(lap, { samples });
+  const edge = (x: number) => [0, 5, 10].map(z => ({ x, z }));
+  runtime.setOutline(null, { coordSystem: "f1-2025", leftEdge: edge(-4), rightEdge: edge(4), centerLine: edge(0), pitLane: null });
+  expect(runtime.edgeRuns).toHaveLength(2);
+  for (const run of runtime.edgeRuns) {
+    expect(run[0]!.y + origin.y).toBe(100);
+    expect(run.at(-1)!.y + origin.y).toBe(102);
+  }
+});
+
 test("schematic F1 geometry interpolates held moving packets without freezing badges", () => {
   const positions = [0, 2, 2, 6, 8];
   const runtime = geometry("f1-2025", positions.map(z => ({ x: 0, z })));
@@ -138,4 +272,73 @@ test("schematic F1 geometry interpolates held moving packets without freezing ba
   const sources = Reflect.get(runtime, "projectedLaneSources") as { z: number }[][][];
   expect(sources[0][0].map(p => p.z + origin.z)).toEqual([0, 2, 4, 6, 8]);
   expect(runtime.lineRuns[0][0].map(p => p.z + origin.z)).toEqual(positions);
+});
+
+test("EVO replay matches authored XYZ without mirroring native or calibrated track geometry", () => {
+  const runtime = geometry("ac-evo", [12, 16, 20].map(x => ({ x, z: 23 })));
+  const pair = Reflect.get(runtime, "pair") as SpectatePair;
+  const canvas = Reflect.get(runtime, "canvas") as HTMLCanvasElement;
+  const root = Reflect.get(runtime, "evoSceneRoot") as THREE.Group;
+  const setVenueLines = (lines: VenueLines | null) => Reflect.get(runtime, "setVenueLines").call(runtime, lines);
+  const standard = [12, 16, 20].map(x => ({ x, z: 21 }));
+  const samples = pair.a.samples.map((sample, index) => ({
+    ...sample, values: { ...sample.values, "motion.position-y": [7, undefined, 13][index] },
+  }));
+  for (const lap of [pair.a, pair.b]) Object.assign(lap, { samples });
+  runtime.setOutline(null, {
+    coordSystem: "acc", leftEdge: standard, rightEdge: standard.map(({ x, z }) => ({ x, z: z + 4 })),
+    centerLine: standard.map(({ x, z }) => ({ x, z: z + 2 })), raceLine: standard, pitLane: null,
+  });
+  const fallbackRuns = runtime.edgeRuns.map(run => [...run]);
+  const fallbackDots = [...Reflect.get(runtime, "racingLinePositions")];
+  const calibratedDots = runtime.racingLinePoints;
+  expect(calibratedDots.parent).toBe(runtime.overlayWindow);
+  expect(canvas.dataset.trackGeometrySource).toBe("calibrated-boundaries");
+  expect(canvas.dataset.trackEdgeWorldYRange).toBe("7,13");
+  expect(runtime.lineRuns[0]![0]!.map(({ y }) => y + origin.y)).toEqual([7, 10, 13]);
+  const authored = [{ x: 12, y: 60, z: 21 }, { x: 18, y: 68, z: 21 }];
+  root.visible = true;
+  setVenueLines({ leftEdge: authored, raceLine: authored, centerLine: authored });
+  expect(canvas.dataset.trackGeometrySource).toBe("native-venue");
+  expect(canvas.dataset.trackEdgeWorldYRange).toBe("7,68");
+  expect(calibratedDots.parent).toBeNull();
+  expect(runtime.racingLinePoints.parent).toBe(runtime.overlayWindow);
+  const firstDash = runtime.edgeRuns[0]!;
+  expect(firstDash[0]).toMatchObject({ x: 12 - origin.x, y: 60 - origin.y, z: 21 - origin.z, alpha: 1 });
+  expect(firstDash[1]!.x + origin.x).toBeCloseTo(15.6);
+  expect(firstDash[1]!.y + origin.y).toBeCloseTo(64.8);
+  expect(firstDash[2]).toMatchObject({ x: firstDash[1]!.x, y: firstDash[1]!.y, z: firstDash[1]!.z, alpha: 0 });
+  expect(runtime.edgeRuns[1]).toEqual(fallbackRuns[1]!);
+  const dots = Reflect.get(runtime, "racingLinePositions") as number[];
+  expect(dots[3]! + origin.x).toBeCloseTo(13.8);
+  expect(dots[4]! + origin.y).toBeCloseTo(62.4);
+  expect(dots[5]! + origin.z).toBe(21);
+  const schematic = Reflect.get(runtime, "centerLineRuns") as RibbonRun[];
+  expect(schematic[0]!.every(point => point.y + origin.y === 0)).toBe(true);
+
+  Reflect.get(runtime, "selectTrackGeometry").call(runtime, false);
+  expect(runtime.edgeRuns).toEqual(fallbackRuns);
+  Reflect.get(runtime, "selectTrackGeometry").call(runtime, true);
+  expect(canvas.dataset.trackGeometrySource).toBe("native-venue");
+  root.visible = false;
+  setVenueLines(null);
+  expect(canvas.dataset.trackGeometrySource).toBe("calibrated-boundaries");
+  expect(runtime.edgeRuns).toEqual(fallbackRuns);
+  expect(Reflect.get(runtime, "racingLinePositions")).toEqual(fallbackDots);
+});
+
+test("XZ-only geometry extends and interpolates trusted elevations without dropping to world zero", () => {
+  const points = [0, 10, 20, 30, 50].map(x => ({ x, z: 2 }));
+  const elevated = liftTrackLine(points, x => x === 10 ? 30 : x === 30 ? 36 : undefined, 0);
+  expect(elevated.map(({ y }) => y)).toEqual([30, 30, 33, 36, 36]);
+});
+
+test("venue manifests accept partial native lines but reject geometry without finite XYZ", async () => {
+  const venue = { cellSize: 64, cells: ["base"], meshCount: 1, roadBounds: [-5, 2, 0, 5, 8, 10] };
+  const load = (lines?: unknown) => loadVenue("/api/replay/evo-scene/venue", new AbortController().signal, async () => Response.json({ ...venue, lines }));
+  await expect(load()).resolves.toMatchObject(venue);
+  const lines = { rightEdge: [{ x: 2, y: 3, z: 4 }, { x: 3, y: 5, z: 6 }] };
+  await expect(load(lines)).resolves.toMatchObject({ lines });
+  await expect(load({ rightEdge: [{ x: 2, z: 4 }] })).rejects.toThrow("Invalid venue manifest");
+  await expect(load({ additionalSections: [{ leftEdge: [], rightEdge: [{ x: 2, y: null, z: 4 }] }] })).rejects.toThrow("Invalid venue manifest");
 });

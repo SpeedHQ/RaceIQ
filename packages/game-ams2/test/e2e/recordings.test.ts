@@ -2,6 +2,8 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
+import sparseRace from "../../../../test/artifacts/sessions/ams2-race-pit-stop/fixture.json";
 import manifest from "../../../../test/artifacts/sessions/ams2-fixtures.json";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
@@ -22,9 +24,13 @@ async function replay(name: string) {
   const provenance = manifest.find(fixture => fixture.name === name)!;
   expect(provenance).toBeDefined();
   const compressed = readFileSync(fixturePath);
-  expect(compressed.length).toBe(provenance.bytes);
   expect(compressed.length).toBeLessThan(100_000_000);
-  expect(createHash("sha256").update(compressed).digest("hex")).toBe(provenance.sha256);
+  if (name === "race-pit-stop") {
+    expect(createHash("sha256").update(gunzipSync(compressed)).digest("hex")).toBe(sparseRace.rawSha256);
+  } else {
+    expect(compressed.length).toBe(provenance.bytes);
+    expect(createHash("sha256").update(compressed).digest("hex")).toBe(provenance.sha256);
+  }
   const channels = {
     Speed: { min: Infinity, max: -Infinity },
     Accel: { min: Infinity, max: -Infinity },

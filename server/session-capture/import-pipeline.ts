@@ -261,6 +261,7 @@ export interface ImportSessionOptions {
   requireLaps?: boolean;
   /** Opt out of background profile generation for offline imports such as seeds. */
   notifyDriverProfile?: boolean;
+  enqueueCaptureSplits?: boolean;
   /** Ownership classification applied to every created session. */
   ownership?: SessionOwnership;
   /** Recorder used to persist the source representation. */
@@ -281,7 +282,7 @@ type ImportItemHandler<T> = (
   item: T,
   packetIndex: number,
   pipeline: LiveTelemetryPipeline,
-  capture: ImportCaptureAdapter,
+  capture: Pick<ImportCaptureAdapter, "sessionIds" | "continueSessionOnNextInsert">,
 ) => Promise<boolean>;
 
 async function importTelemetrySource<T>(
@@ -357,8 +358,8 @@ async function importTelemetrySource<T>(
   } catch (error) {
     await rollbackImport(db, error, deferredOpponentIndexRevocations);
   }
-  for (const sessionId of db.sessionIds) {
-    await enqueueSessionCaptureSplit(sessionId);
+  if (options.enqueueCaptureSplits !== false) {
+    for (const sessionId of db.sessionIds) await enqueueSessionCaptureSplit(sessionId);
   }
   if (finalizedOpponentSourcePath) enqueueLmuOpponentIndex(finalizedOpponentSourcePath);
 
@@ -390,6 +391,10 @@ export function importSessionFrames(
   gameId: GameId,
   options: ImportSessionOptions = {},
 ): Promise<ImportSessionResult> {
+  return importTelemetrySource(frames, gameId, options, createFrameReplay(gameId));
+}
+
+export function createFrameReplay(gameId: GameId): ImportItemHandler<SessionFrame> {
   const serverGame = getServerGame(gameId);
   let state: unknown = serverGame.createParserState?.() ?? null;
   let expectsSessionContext = gameId === "iracing";
@@ -399,11 +404,7 @@ let capturePrefixes: Buffer[] = [];
   let parserContextRecords: Buffer[] = [];
   let lastOwnedPacket: LapIndexPacket | null = null;
   let sourceSequence = 0;
-  return importTelemetrySource(
-    frames,
-    gameId,
-    options,
-    async (sourceFrame, _packetIndex, pipeline, capture) => {
+  return async (sourceFrame, _packetIndex, pipeline, capture) => {
       countSourceFrameScanned();
       if (sourceFrame === SESSION_SEGMENT_BOUNDARY) {
         if (capture.sessionIds.size > 0) {
@@ -495,8 +496,7 @@ capturePrefixes = [];
         acknowledgeRecorded: () => {},
       } : frame, frameTimeMs);
       return true;
-    },
-  );
+    };
 }
 
 export function importSessionPackets(

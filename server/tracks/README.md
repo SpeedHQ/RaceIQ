@@ -7,7 +7,7 @@ Resolve a game and track ordinal into shared track metadata, and align bundled t
 ## Structure
 
 - `info.ts` is the track-resolution entry point. `resolveTrack` returns names, facts, game geometry, labelled segments, sectors, and lazy outline/length accessors.
-- `calibration.ts` collects driven positions, computes live or static Procrustes transforms, refines static alignment with curb anchors, and transforms bundled geometry into source coordinates.
+- Forza owns live and static calibration in `packages/game-fm-2023/src/track-calibration.ts`. `server/tracks/calibration.ts` contains stateless fit math shared with MoTeC import.
 
 ## Boundaries and invariants
 
@@ -49,46 +49,28 @@ The fit intentionally uses the whole valid racing line rather than forcing every
 
 The first accepted live transform is frozen for the rest of the telemetry session. Later laps update neither rotation nor scale nor translation. `resetLiveCalibration` clears live evidence and the accepted transform at an independent session/import boundary while preserving static alignment. Static alignment remains the fallback until a live fit exists.
 
-`calibrateFromPositions` supports explicit stored-lap calibration. It spatially downsamples positions, fills the same 100-bin budget, applies boundary-aware fitting when boundaries exist, and records the accepted transform.
+`calibrateFromPositions` supports explicit stored-lap calibration. It spatially downsamples positions, fills the same 100-bin budget, applies boundary-aware fitting when boundaries exist, and records the accepted transform. The stored-lap endpoint accepts only Forza laps from the requested track.
 
 ### Game applicability and visual comparison
 
 Calibration is selected by each server game adapter:
 
-| Game | `requiresTrackCalibration` | Runtime behavior |
+| Game | Calibration adapter | Runtime behavior |
 | --- | --- | --- |
-| F1 25 | `true` | Fit telemetry coordinates to bundled F1 geometry once per session. |
+| F1 25 | `false` | Use game-extracted boundaries in normalized telemetry coordinates without a lap fit. |
 | Forza Motorsport | `true` | Fit telemetry coordinates to bundled Forza geometry once per session. |
 | Assetto Corsa Competizione | `false` | Extracted boundaries already use ACC world coordinates; use identity alignment. |
 | Assetto Corsa EVO | `false` | Extracted boundaries already use AC EVO world coordinates; use identity alignment. |
 
-The fitting algorithm is game-independent. F1 and Forza supply the same canonical position/progress inputs and differ only in their track data. ACC and AC EVO bypass calibration deliberately; applying another fitted transform would distort geometry that already shares the telemetry frame.
+Forza fits external geometry to game coordinates. F1, ACC, and AC EVO use game-space boundaries directly.
 
 White lines below are bundled track edges, amber is previous behavior, green is current behavior, and cyan dots are representative telemetry positions. Rendering applies no pixel correction.
-
-#### F1 25 — Mexico
-
-![F1 25 Mexico lap 3 calibration comparison](../../artifacts/calibration-comparison/calibration-lap-3-correspondence-fit.svg)
-
-![F1 25 Mexico lap 4 calibration comparison](../../artifacts/calibration-comparison/calibration-lap-4-correspondence-fit.svg)
 
 #### Forza Motorsport — Road America East
 
 Amber shows the previous progress-paired fit. Green shows the boundary-aware, spatial-arc fit.
 
-![Forza Road America East calibration comparison](../../artifacts/calibration-comparison/forza-old-new-fit.svg)
-
-#### Assetto Corsa Competizione — Brands Hatch GP
-
-Amber and green both use the identity transform and therefore overlap. The recorded racing line already sits between the exported ACC boundaries.
-
-![ACC Brands Hatch direct alignment](../../artifacts/calibration-comparison/acc-direct-alignment.svg)
-
-#### Assetto Corsa EVO — Brands Hatch GP
-
-Amber and green both use the identity transform and therefore overlap. The recorded racing line already sits between the exported AC EVO boundaries.
-
-![AC EVO Brands Hatch direct alignment](../../artifacts/calibration-comparison/ac-evo-direct-alignment.svg)
+![Forza Road America East calibration comparison](../../packages/game-fm-2023/docs/calibration-comparison/forza-old-new-fit.svg)
 
 ## Testing
 

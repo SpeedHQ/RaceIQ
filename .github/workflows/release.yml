@@ -234,6 +234,7 @@ jobs:
     uses: ./.github/workflows/playwright-e2e.yml
     with:
       runner-labels: '["ubuntu-latest"]'
+      seed-runner: ubuntu-latest
       hardware-webgpu: false
   draft-release:
     timeout-minutes: 30

@@ -47,7 +47,7 @@ test/artifacts/sessions/iracing-<timestamp>.bin
 packages/game-lmu/test/fixtures/laps/lmu-<timestamp>.bin
 ```
 
-Default LMU seed omits the broken Spa fixture and retains Sep 22 input plus the complete Oct 22 multiplayer source as 11 gzip parts. The LMU seed streams native dump frames directly; native v2/v3 input uses the production player/opponent-partitioning recorder. Do not upload historical full-frame recordings; `/api/laps/import` accepts sparse RaceIQ captures only.
+Default LMU seed uses the complete Oct 22 multiplayer capture. It is one lossless sparse gzip stream stored in five byte parts to meet the repository file limit. The bounded Sep 22 fixture remains available for browser seeds. Native v2/v3 input uses the production player/opponent-partitioning recorder. Do not upload historical full-frame recordings; `/api/laps/import` accepts sparse RaceIQ captures only.
 
 ## Replay a dump
 

@@ -17,7 +17,6 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { PitTracker } from "../live-strategy/pit-tracker";
-import { feedCalibrationPosition, resetLiveCalibration } from "../tracks/calibration";
 import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import type { TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
@@ -70,6 +69,7 @@ export class LiveTelemetryPipeline {
   private _skipHistorySeeding: boolean;
   private _skipDevState: boolean;
   private readonly _engineerEnabled: boolean | ((gameId: GameId) => boolean);
+  private readonly prepareOnly: boolean;
   private projector: LiveTelemetryProjector;
   private _sessionLaps: LapMeta[] = [];
   /** Live Tuning Dashboard: gates the per-packet transient issue detector.
@@ -140,6 +140,7 @@ export class LiveTelemetryPipeline {
       skipHistorySeeding?: boolean;
       skipDevState?: boolean;
       engineerEnabled?: boolean | ((gameId: GameId) => boolean);
+      prepareOnly?: boolean;
       recorder?: SessionRecorderAdapter;
       enqueueSessionCaptureSplits?: boolean;
       onSessionFinalized?: (sessionId: number, gameId: GameId) => Promise<void>;
@@ -149,6 +150,7 @@ export class LiveTelemetryPipeline {
     this.projector = new LiveTelemetryProjector({ engineerEnabled: this._engineerEnabled });
     this.db = db;
     this.ws = ws;
+    this.prepareOnly = options?.prepareOnly ?? false;
     this.recorder = options?.recorder ?? (db instanceof RealDbAdapter
       ? new DirectSessionRecorderAdapter()
       : new SparseSessionRecorderAdapter("mine", {}, "offline"));
@@ -425,6 +427,7 @@ export class LiveTelemetryPipeline {
 
   /** Persist packet-pass facts only after raw capture is closed and source revision checkpointed. */
   async finalizeDashboardCaptureFacts(sessionIds?: readonly number[]): Promise<void> {
+    if (this.prepareOnly) return;
     const requested = new Set(sessionIds ?? this._dashboardCaptureObservations.keys());
     const selected = new Set<number>();
     for (const id of requested) {
@@ -526,7 +529,7 @@ export class LiveTelemetryPipeline {
             recorderOwnsStart = true;
             this._pendingRecordingStarts--;
             const rawFile = this.recorder.path;
-            this._dashboardCaptureObservations.set(session.sessionId, {
+            if (!this.prepareOnly) this._dashboardCaptureObservations.set(session.sessionId, {
               observation: new DashboardCaptureObservation(session.gameId, session.trackId ?? null), rawFile,
             });
             if (rawFile) {
@@ -534,7 +537,7 @@ export class LiveTelemetryPipeline {
                 session.sessionId, rawFile, this._lapDetector?.detectorId ?? LAP_DETECTOR_ID,
                 this.recorder instanceof SparseSessionRecorderAdapter,
               );
-              if (this.db instanceof RealDbAdapter && this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.capture) {
+              if ((this.prepareOnly || this.db instanceof RealDbAdapter) && this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.capture) {
                 recording.directCapture = this.recorder.capture;
                 recording.directCapture.attachSession(session.sessionId, registration,
                   (event) => {
@@ -556,7 +559,7 @@ export class LiveTelemetryPipeline {
               this._writeProcessingTrigger();
               await registration;
               await recording.directCapture?.ready;
-              await markDashboardCaptureCheckpoint(session.sessionId, false);
+              if (!this.prepareOnly) await markDashboardCaptureCheckpoint(session.sessionId, false);
             }
           });
           } finally {
@@ -574,12 +577,13 @@ export class LiveTelemetryPipeline {
 
         const trackIdentity = session.trackId;
         const carIdentity = session.carId;
-        resetLiveCalibration(trackIdentity);
-        this._calibrationBoundary = getTrackBoundariesById(trackIdentity, session.gameId);
+        const adapter = getServerGame(session.gameId);
+        const calibration = adapter.runtime.trackCalibration;
+        calibration?.resetLiveCalibration(trackIdentity);
+        this._calibrationBoundary = calibration ? getTrackBoundariesById(trackIdentity, session.gameId) : null;
 
         await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
         this.pitTracker.reset();
-        const adapter = getServerGame(session.gameId);
         this._timelineEpoch += 1;
         this._voiceEngine.reset();
         this._triggerCatalog.reset();
@@ -685,11 +689,15 @@ export class LiveTelemetryPipeline {
   }
 
   private async _finalizeCurrentSession(): Promise<void> {
-    const session = this._recordingSession;
-    this._observeSourceTail();
-    await this._lapDetector?.finalizeCurrentSession?.();
-    await this._finishRecordedSession(session);
-    await Promise.all(this._retiringCaptures);
+    const retirements = [...this._retiringCaptures];
+    const finishCurrent = async () => {
+      const session = this._recordingSession;
+      this._observeSourceTail();
+      await this._lapDetector?.finalizeCurrentSession?.();
+      await this._finishRecordedSession(session);
+    };
+    const results = await Promise.allSettled([finishCurrent(), ...retirements]);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 
   /** Detect game-specific stale finalization and finish its durable capture. */
@@ -730,7 +738,6 @@ export class LiveTelemetryPipeline {
    * Stages: record sourceFrame → optional native dev copy → normalize → detector/sector/pit/BestLap → project → publish.
    */
   async processPacket(packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
-    while (this._ingressBarrier) await this._ingressBarrier;
     const reservedBytes = 16 * 1024 + (Buffer.isBuffer(source) ? source.length + (this._parserSourceFrames.get(source)?.locator?.byteCost ?? 0) : 0);
     if (this._queuedPacketBytes + reservedBytes > 8 * 1024 * 1024) {
       const error = new Error("Recording detector queue capacity exhausted");
@@ -739,6 +746,7 @@ export class LiveTelemetryPipeline {
       throw error;
     }
     this._queuedPacketBytes += reservedBytes;
+    while (this._ingressBarrier) await this._ingressBarrier;
     const previous = this._packetQueue;
     let release!: () => void;
     this._packetQueue = new Promise<void>((resolve) => { release = resolve; });
@@ -855,7 +863,7 @@ export class LiveTelemetryPipeline {
     const pit = this.pitTracker.feed(packet, this.sectorTracker.getTrackLength(), this.sectorTracker.getLapDistStart());
 
     // Collect calibration positions for adapters that require track-outline alignment.
-    if (this._totalProcessed % 6 === 0 && adapter.runtime.requiresTrackCalibration) {
+    if (this._totalProcessed % 6 === 0 && adapter.runtime.trackCalibration) {
       const session = detector.session;
       const trackIdentity = session?.trackId;
       if (session && trackIdentity) {
@@ -866,7 +874,7 @@ export class LiveTelemetryPipeline {
             Number.isFinite(packet.DistanceTraveled) && Number.isFinite(trackLength) && trackLength > 0
               ? (((packet.DistanceTraveled % trackLength) + trackLength) % trackLength) / trackLength
               : undefined;
-          feedCalibrationPosition(trackIdentity, { x: packet.PositionX, z: packet.PositionZ }, packet.LapNumber, outline, normalizedProgress, this._calibrationBoundary ?? undefined);
+          adapter.runtime.trackCalibration.feedCalibrationPosition(trackIdentity, { x: packet.PositionX, z: packet.PositionZ }, packet.LapNumber, outline, normalizedProgress, this._calibrationBoundary ?? undefined);
         }
       }
     }
@@ -1049,7 +1057,7 @@ export class LiveTelemetryPipeline {
   flushSessionRecorderBuffer(): void {
     this.recorder.flush();
     const sessionId = this._recordingSession?.sessionId;
-    if (sessionId !== undefined) {
+    if (!this.prepareOnly && sessionId !== undefined) {
       void markDashboardCaptureCheckpoint(sessionId, false).catch((error) => {
         console.error(`[DashboardProcessor] Capture checkpoint failed for session ${sessionId}:`, error);
       });

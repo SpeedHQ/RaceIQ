@@ -36,7 +36,7 @@ async function waitForDisposableSplits(request: APIRequestContext, sessionIds: n
     .toEqual(sessionIds.map(() => "settled"));
 }
 
-export async function importDisposableLap(request: APIRequestContext, gameId: GameId, label: string, sourceLapId?: number): Promise<DisposableImport> {
+export async function importDisposableLap(request: APIRequestContext, gameId: GameId, label: string, sourceLapId?: number, transformCapture?: (source: Buffer) => Buffer): Promise<DisposableImport> {
   const sessionsBefore = await sessionsFor(request, gameId);
   const available = await lapsFor(request, gameId);
   const source = sourceLapId == null
@@ -44,9 +44,10 @@ export async function importDisposableLap(request: APIRequestContext, gameId: Ga
     : available.find((lap) => lap.id === sourceLapId && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
   expect(source, `${gameId} needs a valid lap with an available raw capture for disposable import`).toBeDefined();
 
-  const exportResponse = await request.get(`/api/laps/${source!.id}/export-bin`);
+  const exportResponse = await request.get(`/api/laps/${source!.id}/export-bin`, { timeout: 30_000 });
   expect(exportResponse.ok(), "seeded lap export for disposable import").toBe(true);
-  const buffer = await exportResponse.body();
+  const exported = await exportResponse.body();
+  const buffer = transformCapture ? transformCapture(exported) : exported;
   const result: { response?: APIResponse } = {};
   await expect.poll(async () => {
     const importResponse = await request.post("/api/laps/import", {

@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "gameId": "fm-2023",
+  "rawHeader": "",
+  "rawFraming": "capture",
+  "rawSha256": "f8f722eacf850f9a825c13cbca0a8c7e1e201b272332b56dc6d6b2147d252979",
+  "file": "fm-2023-with-pitting.bin.gz",
+  "parts": 1,
+  "frameCount": 21078
+}

@@ -99,3 +99,11 @@ test/e2e/output/
 /artifacts/ScribeDecrypt.cs.txt
 /apps/desktop/src-tauri/target/
 /apps/desktop/src-tauri/gen/
+/test/artifacts/.raw/
+/test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz
+/test/artifacts/sessions/ams2-race-pit-stop.bin.gz
+/test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz
+/test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz
+/test/artifacts/sessions/fm-2023-with-pitting.bin.gz
+/test/artifacts/sessions/iracing-road-america-gt3.bin.gz
+/test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz

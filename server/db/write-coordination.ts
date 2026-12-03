@@ -9,13 +9,14 @@ export type WriteLeaseResponse = { type: "write-lease-granted"; requestId: numbe
 export type WriteLeaseTransport = { request(message: WriteLeaseRequest): void; subscribe(listener: (message: WriteLeaseResponse) => void): () => void };
 type Lease = { release(): void | Promise<void>; sql?: WorkerSqlSender };
 const leaseContext = new AsyncLocalStorage<Lease>();
-let localAcquire: ((operation?: string) => Promise<Lease>) | null = null;
+let localAcquire: ((operation?: string, origin?: Error) => Promise<Lease>) | null = null;
 let workerTransport: WriteLeaseTransport | null = null;
 let stopLocalAuthority: (() => Promise<void>) | null = null;
 let sequence = 0;
 let sqlSequence = 0;
 const writeRuntime = ManagedRuntime.make(Layer.empty);
 let writeTestHooks: { waiting(operation: string): void } | null = null;
+const SLOW_WRITE_HOLD_MS = 2_000;
 
 /** Injected by the backend test dependency port, never by production requests. */
 export function installDatabaseWriteTestHooks(hooks: { waiting(operation: string): void }): () => void {
@@ -29,30 +30,38 @@ export function installDatabaseWriteAuthority(): () => Promise<void> {
   if (stopLocalAuthority) return stopLocalAuthority;
   let stopping = false;
   let active = false;
-  const waiters: Array<{ resolve(lease: Lease): void; reject(error: Error): void }> = [];
+  const waiters: Array<{ operation: string; origin?: Error; resolve(lease: Lease): void; reject(error: Error): void }> = [];
   let resolveDrained: (() => void) | null = null;
   let stopPromise: Promise<void> | null = null;
-  const makeLease = (): Lease => {
+  const makeLease = (operation: string, origin?: Error): Lease => {
     let released = false;
+    const acquiredAt = Date.now();
+    const slowHolder = setTimeout(() => {
+      console.warn(`[DatabaseWrite] ${operation} has held the write slot for over ${SLOW_WRITE_HOLD_MS}ms; ${waiters.length} write(s) waiting.${origin?.stack ? ` Acquired at:\n${origin.stack}` : ""}`);
+    }, SLOW_WRITE_HOLD_MS);
+    slowHolder.unref?.();
     return { release() {
       if (released) return;
       released = true;
+      clearTimeout(slowHolder);
+      const heldMs = Date.now() - acquiredAt;
+      if (heldMs > SLOW_WRITE_HOLD_MS) console.warn(`[DatabaseWrite] ${operation} released the write slot after ${heldMs}ms`);
       const next = stopping ? undefined : waiters.shift();
-      if (next) next.resolve(makeLease());
+      if (next) next.resolve(makeLease(next.operation, next.origin));
       else {
         active = false;
         resolveDrained?.();
       }
     } };
   };
-  localAcquire = (operation = "write") => {
+  localAcquire = (operation = "write", origin) => {
     if (stopping) return Promise.reject(new Error("Database writes are stopping"));
     if (active) {
       writeTestHooks?.waiting(operation);
-      return new Promise<Lease>((resolve, reject) => waiters.push({ resolve, reject }));
+      return new Promise<Lease>((resolve, reject) => waiters.push({ operation, origin, resolve, reject }));
     }
     active = true;
-    return Promise.resolve(makeLease());
+    return Promise.resolve(makeLease(operation, origin));
   };
   stopLocalAuthority = () => {
     if (stopPromise) return stopPromise;
@@ -270,10 +279,10 @@ export function createDatabaseWorkerClient(): Client {
   });
 }
 
-async function acquireLease(signal?: AbortSignal, operation?: string): Promise<Lease> {
+async function acquireLease(signal?: AbortSignal, operation?: string, origin?: Error): Promise<Lease> {
   if (signal?.aborted) throw signal.reason ?? new Error("Database write admission interrupted");
   if (localAcquire) {
-    const pending = localAcquire(operation);
+    const pending = localAcquire(operation, origin);
     if (!signal) return pending;
     return new Promise<Lease>((resolve, reject) => {
       let settled = false;
@@ -335,8 +344,19 @@ async function acquireLease(signal?: AbortSignal, operation?: string): Promise<L
       if (message.type === "write-lease-rejected") reject(new Error(message.reason));
       else {
         let released: Promise<void> | undefined;
+        const acquiredAt = Date.now();
+        const label = operation ?? "worker write";
+        const slowHolder = setTimeout(() => {
+          console.warn(`[DatabaseWrite] Worker ${label} has held the write slot for over ${SLOW_WRITE_HOLD_MS}ms.${origin?.stack ? ` Acquired at:\n${origin.stack}` : ""}`);
+        }, SLOW_WRITE_HOLD_MS);
+        slowHolder.unref?.();
         resolve({
-          release: () => released ??= releaseWorkerLease(transport, message.leaseId),
+          release: () => released ??= (() => {
+            clearTimeout(slowHolder);
+            const heldMs = Date.now() - acquiredAt;
+            if (heldMs > SLOW_WRITE_HOLD_MS) console.warn(`[DatabaseWrite] Worker ${label} released the write slot after ${heldMs}ms`);
+            return releaseWorkerLease(transport, message.leaseId);
+          })(),
           sql: (operation) => requestWorkerSql(transport, message.leaseId, operation),
         });
       }
@@ -359,9 +379,11 @@ async function acquireLease(signal?: AbortSignal, operation?: string): Promise<L
 /** Acquires the permit as a scoped resource; Promise I/O settles before finalization releases it. */
 export function withDatabaseWrite<T>(operation: () => Promise<T>, signal?: AbortSignal, operationName?: string): Promise<T> {
   if (leaseContext.getStore()) return operation();
+  // Captured synchronously so a slow-holder warning names the caller, not the Effect runtime.
+  const origin = new Error("Database write");
   const leaseEffect = Effect.scoped(Effect.gen(function* () {
     const lease = yield* Effect.acquireRelease(
-      Effect.promise(() => acquireLease(signal, operationName)),
+      Effect.promise(() => acquireLease(signal, operationName, origin)),
       (acquired) => Effect.promise(async () => { await acquired.release(); }),
     );
     return yield* Effect.uninterruptible(Effect.promise(() => leaseContext.run(lease, () => {
@@ -379,10 +401,11 @@ export function withDatabaseTransaction<T>(
 ): Promise<T> {
   const signal = options.signal;
   const inheritedLease = leaseContext.getStore();
+  const origin = inheritedLease ? undefined : new Error("Database transaction");
   let failed = false;
   const transactionEffect = Effect.scoped(Effect.gen(function* () {
     const lease = inheritedLease ?? (yield* Effect.acquireRelease(
-      Effect.promise(() => acquireLease(signal)),
+      Effect.promise(() => acquireLease(signal, "transaction", origin)),
       (acquired) => Effect.promise(async () => { await acquired.release(); }),
     ));
     const transaction = yield* Effect.acquireRelease(
