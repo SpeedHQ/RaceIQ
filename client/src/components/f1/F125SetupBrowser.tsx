@@ -21,7 +21,7 @@ interface F125Setup {
 interface F125TrackSetups {
   trackSlug: string;
   trackName: string;
-  trackOrdinal: number;
+  trackId: string;
   setups: F125Setup[];
 }
 
@@ -47,54 +47,49 @@ export function F125SetupBrowser() {
   });
 
   const { rows, carNames, trackNames } = useMemo(() => {
-    const teamNames = new Map<string, string>();
     const carNames: Record<string, string> = {};
     const trackNames: Record<string, string> = {};
     const rows: TuneRow[] = [];
-
-    for (const track of tracks) {
-      const trackId = String(track.trackOrdinal);
-      trackNames[trackId] = track.trackName;
-      track.setups?.forEach((setup, i) => {
-        const team = setup.team || "Unknown";
-        teamNames.set(team, team);
-        const carId = team;
+    for (const t of tracks) {
+      trackNames[t.trackId] = t.trackName;
+      t.setups?.forEach((s, i) => {
+        const team = s.team || "Unknown";
+        carNames[team] = team;
         rows.push({
-          key: `${track.trackSlug}-${i}`,
-          id: `${track.trackSlug}-${i}`,
+          key: `${t.trackSlug}-${i}`,
+          id: `${t.trackSlug}-${i}`,
           dbId: null,
-          name: setup.author || team,
-          author: setup.author || setup.provider || "—",
+          name: s.author || team,
+          author: s.author || s.provider || "—",
           source: "community",
-          category: (setup.weather || "").toLowerCase() === "wet" ? "wet" : "dry",
-          carId,
-          trackId: track.trackOrdinal == null ? null : trackId,
-          lapTimeSec: parseLap(setup.lapTime),
-          lapTimeRaw: setup.lapTime || null,
-          lapTimeTrack: track.trackName,
-          description: [setup.sessionType, setup.inputDevice, setup.provider].filter(Boolean).join(" · "),
-          settings: setup.setup,
+          category: (s.weather || "").toLowerCase() === "wet" ? "wet" : "dry",
+          carId: team,
+          trackId: t.trackId,
+          lapTimeSec: parseLap(s.lapTime),
+          lapTimeRaw: s.lapTime || null,
+          lapTimeTrack: t.trackName,
+          description: [s.inputDevice, s.provider].filter(Boolean).join(" · "),
+          sessionType: s.sessionType,
+          settings: s.setup,
         });
       });
     }
-    Object.assign(carNames, Object.fromEntries(teamNames));
     return { rows, carNames, trackNames };
   }, [tracks]);
 
   const trackOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) if (row.trackId != null) counts.set(row.trackId, (counts.get(row.trackId) ?? 0) + 1);
-    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: trackNames[id] ?? `Track ${id}`, count })).sort((a, b) => b.count - a.count);
-    return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...opts];
+    const options = [...counts.entries()].map(([id, count]) => ({ value: id, label: trackNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
+    return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...options];
   }, [rows, trackNames, uiLocale]);
 
   const carOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) counts.set(row.carId, (counts.get(row.carId) ?? 0) + 1);
-    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: carNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
-    return [{ value: "any", label: m.setup_any_car(), count: rows.length }, ...opts];
+    const options = [...counts.entries()].map(([id, count]) => ({ value: id, label: carNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
+    return [{ value: "any", label: m.setup_any_car(), count: rows.length }, ...options];
   }, [rows, carNames, uiLocale]);
-
 
   const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: SOURCE_LABELS[s.key]() })), [uiLocale]);
 

@@ -6,8 +6,8 @@
  * both reuse the exact constants from `tune-symptoms.ts` so the feed and the
  * live alerts never disagree about what counts as "locked" or "bottomed".
  */
-import type { TelemetryPacket } from "../../shared/telemetry/types";
-import type { TuneIssue } from "../../shared/racing/tuning/issues";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { TuneSymptoms } from "./tune-symptoms";
 import {
   BALANCE_THRESHOLD,
@@ -16,6 +16,7 @@ import {
   BRAKE_ON,
   ACC_PRESSURE_TARGET,
   brakeFrac,
+  supportsBottoming,
 } from "./tune-symptoms";
 
 // psi delta from the target window mid before we call it a live issue.
@@ -124,10 +125,10 @@ export function detectLiveIssues(packet: TelemetryPacket, trackLength?: number):
 
   // Suspension bottoming.
   if (
-    packet.NormSuspensionTravelFL > BOTTOM_TRAVEL ||
+    supportsBottoming(packet) && (packet.NormSuspensionTravelFL > BOTTOM_TRAVEL ||
     packet.NormSuspensionTravelFR > BOTTOM_TRAVEL ||
     packet.NormSuspensionTravelRL > BOTTOM_TRAVEL ||
-    packet.NormSuspensionTravelRR > BOTTOM_TRAVEL
+    packet.NormSuspensionTravelRR > BOTTOM_TRAVEL)
   ) {
     issues.push({
       kind: "bottoming",

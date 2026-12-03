@@ -4,17 +4,20 @@
  */
 import { getServerGame } from "../games/registry";
 import { CapturingDbAdapter, currentTelemetryVersionIdentity } from "../telemetry/pipeline-ports";
-import type { GameId } from "../../shared/games/ids";
-import { loadSessionSource } from "./source-loader";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { loadSessionSource, iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
-import { getLapsForSession, updateLapRawIndex, insertReprocessedLap, deleteLapsForSession } from "../db/lap-reprocessing-queries";
-import { updateSessionRawFile } from "../db/session-queries";
-import { db } from "../db/index";
-import { sessions } from "../db/schema";
+import { getLapsForSession, updateLapRawIndex, replaceLapsForSession } from "../db/lap-reprocessing-queries";
+import { liveCaptures, sessions } from "../db/schema";
 import { eq } from "drizzle-orm";
+import { readDb } from "../db/index";
+import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-queries";
 import { withSessionCaptureMaintenanceLock } from "./cleanup";
-import { readFrameStreamStart, iterateSessionCaptureRecords } from "./framing";
-interface ReprocessResult {
+import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
+import { applyFrameTime } from "./frame-time";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
+export interface ReprocessResult {
   sessionId: number;
   lapsDetected: number;
   lapsUpdated: number;
@@ -44,15 +47,21 @@ export class SessionNotFoundError extends Error {
  * Updates lap frame indexes and metadata in the DB.
  */
 export async function reprocessSession(sessionId: number): Promise<ReprocessResult> {
-  return withSessionCaptureMaintenanceLock(() => reprocessSessionUnlocked(sessionId));
+  const result = await withSessionCaptureMaintenanceLock(() => reprocessSessionUnlocked(sessionId));
+  await enqueueSessionCaptureSplit(sessionId);
+  return result;
 }
 
 async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessResult> {
-  const sessionRows = await db
-    .select({ rawFile: sessions.rawFile, source: sessions.source, gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId })
+  const sessionRows = await readDb.select({ rawFile: sessions.rawFile, source: sessions.source, gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId, lapDetectorVersion: sessions.lapDetectorVersion, captureFormatVersion: sessions.captureFormatVersion })
     .from(sessions)
     .where(eq(sessions.id, sessionId))
     .all();
+  const liveCapture = await readDb.select({ status: liveCaptures.status }).from(liveCaptures)
+    .where(eq(liveCaptures.sessionId, sessionId)).get();
+  if (liveCapture && ["recording", "finalizing", "recovering"].includes(liveCapture.status)) {
+    throw new Error(`Session ${sessionId} live capture is ${liveCapture.status}; reprocess after capture recovery/seal`);
+  }
   const session = sessionRows[0];
   if (!session) {
     throw new SessionNotFoundError(sessionId);
@@ -68,28 +77,15 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   const serverGame = getServerGame(gameId);
   const versionIdentity = currentTelemetryVersionIdentity(gameId);
 
-  const loaded = await loadSessionSource({
+  const source = {
     rawFile: session.rawFile, source: session.source, gameId,
-    carId: session.carId ?? "", trackId: session.trackId ?? "",
-  });
+    carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion,
+  };
+  const loaded = session.rawFile.endsWith(".motec.zip") ? await loadSessionSource(source) : null;
   const existingLaps = await getLapsForSession(sessionId);
-  if (loaded.kind === "capture") {
-    const frameStreamStart = readFrameStreamStart(loaded.buffer);
-    const hasSegmentBoundaries = [...iterateSessionCaptureRecords(loaded.buffer, frameStreamStart)]
-      .some((record) => record.kind === "segment-boundary");
-    if (hasSegmentBoundaries) {
-      return {
-        sessionId,
-        lapsDetected: existingLaps.length,
-        lapsUpdated: existingLaps.length,
-        strategy: "in-place",
-      };
-    }
-  }
-
   const capturingDb = new CapturingDbAdapter();
-  const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true });
-  if (loaded.kind === "packets") {
+  let detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true });
+  if (loaded?.kind === "packets") {
     for (let index = 0; index < loaded.packets.length; index++) {
       const offset = loaded.offsetEncoding === "packet-index"
         ? index
@@ -97,17 +93,27 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
       await detector.feed(loaded.packets[index], offset);
     }
   } else {
-    const buf = loaded.buffer;
-    const frameStreamStart = readFrameStreamStart(buf);
-    let parserState = serverGame.createParserState?.() ?? null;
+    // Canonical captures, including gzip and sparse records, stream one frame
+    // at a time; only MoTeC archives require packet materialization.
+    let parserState: unknown = serverGame.createParserState?.() ?? null;
     let inContext = false;
-    for (const record of iterateSessionCaptureRecords(buf, frameStreamStart)) {
+    let segmentHasFrames = false;
+    let lastOwnedPacket: TelemetryPacket | null = null;
+    let sourceOrdinal = 0;
+    for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
       if (record.kind === "segment-boundary") {
+        // Imports start a fresh detector per segment while retaining the same
+        // session. A boundary discards the previous detector's partial lap.
+        detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true });
+        detector.expectCompleteLapStart?.();
         parserState = serverGame.createParserState?.() ?? null;
+        segmentHasFrames = false;
         inContext = false;
+        lastOwnedPacket = null;
         continue;
       }
       if (record.kind === "segment-context") {
+        if (!segmentHasFrames) detector.expectCompleteLapStart?.();
         inContext = true;
         continue;
       }
@@ -115,26 +121,92 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         inContext = false;
         continue;
       }
+      if (record.kind === "parser-bootstrap") {
+        if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
+          throw new Error("Parser bootstrap does not match reprocessed game");
+        }
+        if (!serverGame.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
+        parserState = serverGame.restoreParserCheckpoint(parserState, record.payload);
+        inContext = false;
+        continue;
+      }
       if (record.kind !== "frame") continue;
+      const ordinal = sourceOrdinal++;
       const packet = serverGame.tryParse(record.frame, parserState);
-      if (packet && !inContext) await detector.feed(packet, record.offset);
+      if (!packet) continue;
+      applyFrameTime(packet, record.frameTimeMs);
+      if (inContext) {
+        // Completion context may finish the preceding lap, but never owns source records.
+        if (lastOwnedPacket && (packet.LapNumber > lastOwnedPacket.LapNumber ||
+            isDelayedFinishContext(lastOwnedPacket, packet))) {
+          await detector.feed(packet, undefined, ordinal);
+        }
+      } else {
+        segmentHasFrames = true;
+        lastOwnedPacket = packet;
+        await detector.feed(packet, record.offset, ordinal);
+      }
     }
   }
 
   await detector.flushIncompleteLap?.();
-
   const detectedLaps = capturingDb.laps;
+  if (existingLaps.length > 0 && detectedLaps.length === 0) {
+    throw new Error(`Session ${sessionId} replay detected no laps; preserving ${existingLaps.length} existing lap(s)`);
+  }
+  const detectedSession = capturingDb.sessions[0];
+  const identityChanged = Boolean(detectedSession &&
+    ((detectedSession.carId && detectedSession.carId !== session.carId) ||
+      (detectedSession.trackId && detectedSession.trackId !== session.trackId)));
+  const carId = detectedSession?.carId || session.carId;
+  const trackId = detectedSession?.trackId || session.trackId;
 
   let strategy: "in-place" | "replace";
   let lapsUpdated = 0;
 
-  if (detectedLaps.length === existingLaps.length) {
-    // Same count — update frame indexes and metadata in-place, matched by lap number
+  const frameOrdinals = new Map<number, number>();
+  if (loaded?.kind === "packets") {
+    for (let index = 0; index < loaded.packets.length; index++) {
+      const offset = loaded.offsetEncoding === "packet-index"
+        ? index
+        : packetIndexToLegacyMotecOffset(gameId, index);
+      frameOrdinals.set(offset, index);
+    }
+  } else {
+    let frameIndex = 0;
+    for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
+      if (record.kind === "frame") frameOrdinals.set(record.offset, frameIndex++);
+    }
+  }
+  const frameInterval = (offset: number | null, count: number): [number, number] | null => {
+    if (offset == null || count <= 0) return null;
+    const start = frameOrdinals.get(offset);
+    return start == null ? null : [start, start + count];
+  };
+  const overlaps = (a: [number, number] | null, b: [number, number] | null) =>
+    a != null && b != null && a[0] < b[1] && b[0] < a[1];
+  const sharedFrames = (a: [number, number], b: [number, number]) =>
+    Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+
+  const inPlaceMatches = detectedLaps.map((detected) => {
+    const detectedWindow = frameInterval(detected.rawByteOffset, detected.rawFrameCount);
+    if (!detectedWindow) return undefined;
+    const candidates = existingLaps
+      .map((lap) => ({ lap, window: frameInterval(lap.rawByteOffset, lap.rawFrameCount ?? 0) }))
+      .filter((candidate): candidate is { lap: typeof existingLaps[number]; window: [number, number] } =>
+        candidate.window != null && overlaps(detectedWindow, candidate.window))
+      .sort((a, b) => sharedFrames(detectedWindow, b.window) - sharedFrames(detectedWindow, a.window));
+    return candidates[0]?.lap;
+  });
+  const uniqueInPlaceMatches = new Set(inPlaceMatches.filter(Boolean).map((lap) => lap!.id)).size === inPlaceMatches.length;
+  if (detectedLaps.length === existingLaps.length && uniqueInPlaceMatches &&
+      inPlaceMatches.every((lap, index) => lap?.lapNumber === detectedLaps[index]!.lapNumber &&
+        lap.rawByteOffset === detectedLaps[index]!.rawByteOffset && lap.rawFrameCount === detectedLaps[index]!.rawFrameCount) &&
+      !identityChanged && session.lapDetectorVersion !== null) {
     strategy = "in-place";
-    const existingByLapNum = new Map(existingLaps.map(l => [l.lapNumber, l]));
-    for (const detected of detectedLaps) {
-      const existing = existingByLapNum.get(detected.lapNumber);
-      if (!existing) continue;
+    for (let index = 0; index < detectedLaps.length; index++) {
+      const detected = detectedLaps[index]!;
+      const existing = inPlaceMatches[index]!;
       const sectors = detected.sectors ? [...detected.sectors] : null;
       await updateLapRawIndex(
         existing.id,
@@ -144,70 +216,45 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         detected.isValid,
         detected.invalidReason,
         sectors,
+        detected.classification,
         versionIdentity,
       );
       lapsUpdated++;
     }
   } else {
-    // Count changed — rebuild detected laps. Match old rows by lap number and
-    // raw offset so notes and tune links survive on detected replacements.
-    // Existing rows without a detected replacement are removed.
     strategy = "replace";
-    const candidatesByLapNumber = new Map<
-      number,
-      (typeof existingLaps)[number][]
-    >();
-    for (const existing of existingLaps) {
-      const candidates = candidatesByLapNumber.get(existing.lapNumber);
-      if (candidates) candidates.push(existing);
-      else candidatesByLapNumber.set(existing.lapNumber, [existing]);
-    }
+    const available = [...existingLaps];
     const replacements = detectedLaps.map((detected) => {
-      const candidates = candidatesByLapNumber.get(detected.lapNumber) ?? [];
-      const exactIndex = candidates.findIndex(
-        (candidate) =>
-          candidate.rawByteOffset === detected.rawByteOffset,
-      );
-      const candidateIndex = exactIndex >= 0 ? exactIndex : 0;
-      const preserved =
-        candidates.length > 0
-          ? candidates.splice(candidateIndex, 1)[0]
-          : undefined;
-      return { detected, preserved };
-    });
-    await deleteLapsForSession(sessionId);
-    for (const { detected, preserved } of replacements) {
-      const sectors = detected.sectors ? [...detected.sectors] : null;
-      await insertReprocessedLap(
-        sessionId,
-        detected.lapNumber,
-        detected.lapTime,
-        detected.isValid,
-        preserved?.isFavorite ?? false,
-        detected.rawByteOffset,
-        detected.rawFrameCount,
-        preserved?.tuneId ?? null,
-        preserved?.notes ?? null,
-        detected.invalidReason,
-        sectors,
+      const detectedWindow = frameInterval(detected.rawByteOffset, detected.rawFrameCount);
+      const candidates = detectedWindow == null ? [] : available
+        .map((lap) => ({ lap, window: frameInterval(lap.rawByteOffset, lap.rawFrameCount ?? 0) }))
+        .filter((candidate): candidate is { lap: typeof existingLaps[number]; window: [number, number] } =>
+          candidate.window != null && overlaps(detectedWindow, candidate.window))
+        .sort((a, b) => sharedFrames(detectedWindow, b.window) - sharedFrames(detectedWindow, a.window));
+      const preserved = candidates.length > 0
+        ? available.splice(available.findIndex((lap) => lap.id === candidates[0]!.lap.id), 1)[0]
+        : undefined;
+      return {
+        lapId: preserved?.id ?? null,
+        lapNumber: detected.lapNumber,
+        lapTime: detected.lapTime,
+        isValid: detected.isValid,
+        isFavorite: preserved?.isFavorite ?? false,
+        rawByteOffset: detected.rawByteOffset,
+        rawFrameCount: detected.rawFrameCount,
+        tuneId: preserved?.tuneId ?? null,
+        notes: preserved?.notes ?? null,
+        invalidReason: detected.invalidReason,
+        sectors: detected.sectors ? [...detected.sectors] : null,
+        classification: detected.classification,
         versionIdentity,
-      );
-      lapsUpdated++;
-    }
+      };
+    });
+    await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined);
+    lapsUpdated = detectedLaps.length;
   }
 
-  // Update session lap detector version
-  await updateSessionRawFile(
-    sessionId,
-    session.rawFile,
-    detector.detectorId,
-    versionIdentity,
-  );
+  await updateSessionRawFile(sessionId, session.rawFile, detector.detectorId, versionIdentity);
 
-  return {
-    sessionId,
-    lapsDetected: detectedLaps.length,
-    lapsUpdated,
-    strategy,
-  };
+  return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated, strategy };
 }

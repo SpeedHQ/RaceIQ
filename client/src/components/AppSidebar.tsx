@@ -1,5 +1,5 @@
 import { Select } from "@base-ui/react/select";
-import { getAllGames } from "@shared/games/registry";
+import { getAllGames } from "@raceiq/shared/games/registry"
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Binary,
@@ -8,9 +8,8 @@ import {
   Code2,
   FlaskConical,
   Gamepad2,
-  Gauge,
-  GitCompareArrows,
   History,
+  GitCompareArrows,
   House,
   LayoutDashboard,
   type LucideIcon,
@@ -18,6 +17,7 @@ import {
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Radio,
   RefreshCw,
   Settings2,
   SlidersHorizontal,
@@ -58,7 +58,7 @@ type SidebarLinkProps = {
 };
 
 function SidebarLink({ collapsed, exact = false, icon: Icon, label, logoSrc, onClick, to }: SidebarLinkProps) {
-  const className = `flex min-h-9 items-center gap-2 border-l-2 px-3 text-xs font-semibold uppercase tracking-wider transition-colors ${collapsed ? "justify-center px-0" : ""}`;
+  const className = `flex min-h-9 items-center gap-2 px-3 text-xs font-semibold transition-colors ${collapsed ? "justify-center px-0" : ""}`;
   const activeProps = { className: `${className} border-app-accent bg-app-surface-alt text-app-accent` };
   const inactiveProps = { className: `${className} border-transparent text-app-text-muted hover:bg-app-surface-hover hover:text-app-text-secondary` };
   const content = (
@@ -95,7 +95,7 @@ function SidebarLink({ collapsed, exact = false, icon: Icon, label, logoSrc, onC
 }
 
 function SidebarAction({ children, collapsed, label, onClick, className: customClassName }: { children: ReactNode; collapsed: boolean; label: string; onClick: () => void; className?: string }) {
-  const className = `w-full justify-start ${collapsed ? "justify-center px-0" : ""} ${customClassName ?? ""}`;
+  const className = `w-full min-h-9 justify-start px-3 py-0 text-xs font-semibold ${collapsed ? "justify-center px-0" : "px-3"} ${customClassName ?? ""}`;
 
   if (!collapsed) {
     return (
@@ -121,7 +121,7 @@ const FEATURE_LINKS: ReadonlyArray<{
   segment: string;
   feature?: GameRouteFeature;
 }> = [
-  { segment: "live", label: m.tab_live, icon: Gauge },
+
   { segment: "sessions", label: m.label_sessions, icon: History },
   { segment: "compare", label: m.label_compare, icon: GitCompareArrows },
   { segment: "driver", label: m.label_driver, icon: UserRound, feature: "driver" },
@@ -160,7 +160,7 @@ export function AppSidebar({
   const [gameSelectOpen, setGameSelectOpen] = useState(false);
   const closeTimer = useRef<number | null>(null);
   const activeGame = getAllGames().find((game) => isGameContextPath(location.pathname, [game.routePrefix]));
-  const isRootHome = location.pathname === "/";
+  const showGameLinks = location.pathname === "/" || location.pathname === "/live" || location.pathname.startsWith("/live/");
   const visibleGames = getAllGames().filter((game) => !hiddenGames.includes(game.id) || game.id === activeGame?.id);
   const selectItems = useMemo(() => visibleGames.map((game) => ({ value: game.id, label: game.displayName })), [visibleGames]);
   const visibleFeatures = activeGame ? FEATURE_LINKS.filter((feature) => !feature.feature || supportsGameFeature(activeGame.routePrefix, feature.feature)) : [];
@@ -242,7 +242,7 @@ export function AppSidebar({
                 to="/"
                 onClick={onClose}
                 aria-label={m.nav_home()}
-                className={`flex min-h-9 min-w-0 items-center gap-2 border-l-2 border-transparent px-1 text-xs font-semibold uppercase tracking-wider text-app-text-muted transition-colors hover:bg-app-surface-hover hover:text-app-text-secondary ${
+                className={`flex min-h-9 min-w-0 items-center gap-2 border-l-2 border-transparent px-1 text-xs font-semibold text-app-text-muted transition-colors hover:bg-app-surface-hover hover:text-app-text-secondary ${
                   showCollapsed ? "size-9 justify-center px-0" : "flex-1"
                 }`}
               >
@@ -301,7 +301,7 @@ export function AppSidebar({
             <div className="border-b border-app-border py-2">
               <SidebarLink collapsed={showCollapsed} exact icon={House} label={m.nav_home()} to="/" onClick={onClose} />
             </div>
-            {isRootHome && (
+            {showGameLinks && (
               <div className="min-h-0 flex-1 overflow-y-auto py-2" aria-label={m.label_games()}>
                 {visibleGames.map((game) => (
                   <SidebarLink key={game.id} collapsed={showCollapsed} icon={Gamepad2} logoSrc={GAME_LOGO_SRC[game.id]} label={game.displayName} to={`/${game.routePrefix}`} onClick={onClose} />
@@ -320,8 +320,8 @@ export function AppSidebar({
           </div>
         )}
 
-        <div className="mt-auto border-t border-app-border p-2">
-          <SidebarLink collapsed={showCollapsed} icon={LayoutDashboard} label={m.nav_portable()} to="/portable" onClick={onClose} />
+        <div className="mt-auto border-t border-app-border py-2 pr-2 pl-0">
+          <SidebarLink collapsed={showCollapsed} icon={Radio} label={m.tab_live()} to="/live" onClick={onClose} />
           {import.meta.env.DEV && <SidebarLink collapsed={showCollapsed} icon={Code2} label={m.nav_dev()} to="/dev" onClick={onClose} />}
           {updateAvailable && (
             <SidebarAction collapsed={showCollapsed} label={updateLabel} onClick={handleUpdate}>
@@ -333,6 +333,7 @@ export function AppSidebar({
             <Settings2 className="size-4" />
             <span className={showCollapsed ? "sr-only" : "truncate"}>{m.nav_settings()}</span>
           </SidebarAction>
+          <SidebarLink collapsed={showCollapsed} icon={LayoutDashboard} label={m.nav_portable()} to="/portable" onClick={onClose} />
           <ConnectionStatus connected={connected} packetsPerSec={packetsPerSec} forzaReceiving={forzaReceiving} collapsed={showCollapsed} />
         </div>
       </nav>

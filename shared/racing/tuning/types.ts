@@ -79,7 +79,7 @@ export interface Tune {
   author: string;
   carId: string;
   category: TuneCategory;
-  trackId?: string;
+  trackId?: string | null;
   description: string;
   strengths: string[];
   weaknesses: string[];

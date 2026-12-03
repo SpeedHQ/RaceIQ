@@ -1,31 +1,34 @@
+import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { resolve } from "node:path";
-import { mkdirSync } from "node:fs";
-import type { GameId } from "../../shared/games/ids";
-import type { LapMeta, SessionOwnership } from "../../shared/racing/sessions/types";
-import type { LivePitData, LiveSectorData } from "../../shared/racing/live/types";
-import type { TelemetryPacket } from "../../shared/telemetry/types";
-import type { TelemetryVersionIdentity } from "../../shared/telemetry/version";
-import type { TuneIssue } from "../../shared/racing/tuning/issues";
-import type { LiveProjection } from "./live-projector";
+import { randomUUID } from "node:crypto";
+import type { Worker } from "node:worker_threads";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
+import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import {
   TELEMETRY_CATALOG_HASH,
   TELEMETRY_CATALOG_SCHEMA_VERSION,
   TELEMETRY_CATALOG_VERSION,
-} from "../../shared/telemetry/catalog/data";
-import { TELEMETRY_DERIVATION_VERSION } from "../../shared/telemetry/derivations/builtins";
+} from "@raceiq/shared/telemetry/catalog/data";
+import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/derivations/builtins";
 import {
   TELEMETRY_PARSER_VERSIONS,
   TELEMETRY_RESOLVER_VERSION,
-} from "../../shared/telemetry/resolver/versions";
-import { insertSession, updateSessionRawFile, updateSessionCarTrack } from "../db/session-queries";
-import { deleteLapOnly, insertLap, setLapMetrics } from "../db/lap-mutation-queries";
+} from "@raceiq/shared/telemetry/resolver/versions";
+import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent } from "../db/session-queries";
+import { deleteLapOnly, insertLap, setLapMetrics, updateLapCarSetup as updateLapCarSetupQuery } from "../db/lap-mutation-queries";
 import { getLaps } from "../db/lap-read-queries";
 import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } from "../db/experiment-lap-queries";
-import { notifyDriverProfileLap } from "../driver-profile/runner";
+import { notifyDriverProfileLap } from "../driver-profile/lap-notifier";
 import type { ExclusionScopeLap } from "../experiments/auto-exclude";
 import { getTuneAssignment } from "../db/tune-queries";
-import { SessionRecorder } from "../session-capture/recorder";
-import { resolveDataDir } from "../runtime/config/data-dir";
+import { WorkerSessionRecorder, type WorkerRecorderOptions } from "@raceiq/capture-formats/session/worker-recorder";
+import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
+import { resolveRecordingGameDirectory } from "../runtime/config/recording-directory";
 import { timestampForFilename } from "../session-capture/filename";
 
 export function currentTelemetryVersionIdentity(gameId: GameId): TelemetryVersionIdentity {
@@ -38,6 +41,11 @@ export function currentTelemetryVersionIdentity(gameId: GameId): TelemetryVersio
     derivationVersion: TELEMETRY_DERIVATION_VERSION,
   };
 }
+export interface SessionIdentity {
+  carId: string;
+  trackId: string;
+}
+
 
 export interface CapturedSession {
   carId: string;
@@ -58,13 +66,23 @@ export interface CapturedLap {
   profileId: number | null;
   tuneId: number | null;
   invalidReason: string | null;
+  classification: LapClassification | null;
   sectors: number[] | null;
   /** Populated by parseDump helpers for test assertions only — not present in production. */
   packets?: TelemetryPacket[];
   versionIdentity?: TelemetryVersionIdentity;
 }
 
+export interface PersistedLapBinding {
+  sessionId: number;
+  lapId: number;
+  lapNumber: number;
+  startByteOffset: number;
+  frameCount: number;
+}
+
 export interface DbAdapter {
+  resolveAcEvoIdentity?(carName: string, trackName: string, configuration: string): SessionIdentity | undefined;
   insertSession(
     carId: string,
     trackId: string,
@@ -84,6 +102,7 @@ export interface DbAdapter {
     tuneId: number | null,
     invalidReason: string | null,
     sectors: number[] | null,
+    classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
   ): Promise<number>;
   deleteLap(lapId: number): Promise<void>;
@@ -91,14 +110,12 @@ export interface DbAdapter {
    *  Called right after insertLap so /lap-metrics is a pure column read and
    *  never has to decode telemetry on first open. */
   setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void>;
+  updateLapCarSetup(lapId: number, carSetup: object | null): Promise<void>;
   getLaps(gameId: GameId, limit: number): Promise<LapMeta[]>;
-  updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string): Promise<void>;
+  updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string, sparseCapture?: boolean): Promise<void>;
   updateSessionCarTrack(sessionId: number, carId: string, trackId: string): Promise<void>;
-  getTuneAssignment(
-    gameId: GameId,
-    carId: string,
-    trackId: string
-  ): Promise<{ carId: string; trackId: string; tuneId: number; tuneName: string } | null>;
+  correctProvisionalAcEvoSessionType?(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void>;
+  getTuneAssignment(gameId: GameId, carId: string, trackId: string): Promise<{ carId: string; trackId: string; tuneId: number; tuneName: string } | null>;
   /** Auto-exclude fastest-5 curation (server/experiments/auto-exclude.ts). */
   getLapsForExclusionScope(experimentId: number, tuneId: number): Promise<ExclusionScopeLap[]>;
   setLapAutoExclusion(lapId: number, excluded: boolean): Promise<void>;
@@ -121,7 +138,8 @@ export interface SessionRecorderAdapter {
   readonly epoch: number;
   start(gameId: GameId): void;
   writeMetaFrame(): void;
-  writeRecord(buf: Buffer): void;
+  writeRecord(buf: Buffer, frameTimeMs?: number): void;
+  requestFullCheckpoint?(): void;
   writeRawCaptureBytes(buf: Buffer): void;
   writeSegmentBoundary(): void;
   getCurrentByteOffset(): number;
@@ -150,6 +168,37 @@ export interface WsAdapter {
 
 /** Delegates to the real query functions. Used in production. */
 export class RealDbAdapter implements DbAdapter {
+  private readonly lapBindingListeners = new Set<(binding: PersistedLapBinding) => void>();
+  private readonly pendingLapWrites = new Map<number, Set<Promise<number>>>();
+  private readonly lapWriteFailures = new Map<number, Error>();
+  private readonly lapWriteFailureListeners = new Set<(sessionId: number, error: Error) => void>();
+  private readonly lapInvalidationListeners = new Set<(lapId: number) => void>();
+
+  async drainLapWrites(sessionId: number): Promise<void> {
+    try {
+      const writes = this.pendingLapWrites.get(sessionId);
+      if (writes) await Promise.all(writes);
+      const failure = this.lapWriteFailures.get(sessionId);
+      if (failure) throw failure;
+    } finally {
+      this.lapWriteFailures.delete(sessionId);
+    }
+  }
+
+  subscribeLapBindings(listener: (binding: PersistedLapBinding) => void): () => void {
+    this.lapBindingListeners.add(listener);
+    return () => this.lapBindingListeners.delete(listener);
+  }
+
+  subscribeLapWriteFailures(listener: (sessionId: number, error: Error) => void): () => void {
+    this.lapWriteFailureListeners.add(listener);
+    return () => this.lapWriteFailureListeners.delete(listener);
+  }
+
+  subscribeLapInvalidations(listener: (lapId: number) => void): () => void {
+    this.lapInvalidationListeners.add(listener);
+    return () => this.lapInvalidationListeners.delete(listener);
+  }
   private readonly sessionScopes = new Map<number, {
     gameId: GameId;
     carId: string;
@@ -169,37 +218,68 @@ export class RealDbAdapter implements DbAdapter {
     return sessionId;
   }
 
-  async insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, versionIdentity?: TelemetryVersionIdentity): Promise<number> {
-    const scope = this.sessionScopes.get(sessionId);
-    const lapId = await insertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, versionIdentity ?? scope?.versionIdentity);
-    if (scope && this.options.notifyDriverProfile !== false) notifyDriverProfileLap(scope.gameId);
-    return lapId;
+  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity): Promise<number> {
+    let writes = this.pendingLapWrites.get(sessionId);
+    if (!writes) {
+      writes = new Set();
+      this.pendingLapWrites.set(sessionId, writes);
+    }
+    const pending = (async () => {
+      const scope = this.sessionScopes.get(sessionId);
+      const lapId = await insertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity ?? scope?.versionIdentity);
+      if (scope && this.options.notifyDriverProfile !== false) notifyDriverProfileLap(scope.gameId);
+      if (rawByteOffset !== null) {
+        const binding = { sessionId, lapId, lapNumber, startByteOffset: rawByteOffset, frameCount: rawFrameCount };
+        for (const listener of this.lapBindingListeners) listener(binding);
+      }
+      return lapId;
+    })();
+    writes.add(pending);
+    void pending.finally(() => {
+      writes.delete(pending);
+      if (writes.size === 0) this.pendingLapWrites.delete(sessionId);
+    }).catch(() => {});
+    void pending.catch((failure) => {
+      const error = failure instanceof Error ? failure : new Error(String(failure));
+      this.lapWriteFailures.set(sessionId, error);
+      for (const listener of this.lapWriteFailureListeners) listener(sessionId, error);
+    });
+    return pending;
   }
   async deleteLap(lapId: number): Promise<void> {
     await deleteLapOnly(lapId);
+    for (const listener of this.lapInvalidationListeners) listener(lapId);
   }
   setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void> {
     return setLapMetrics(lapId, fuelPerLap, tyreWear);
   }
+  updateLapCarSetup(lapId: number, carSetup: object | null): Promise<void> {
+    return updateLapCarSetupQuery(lapId, carSetup);
+  }
   getLaps(gameId: GameId, limit: number): Promise<LapMeta[]> {
     return getLaps(gameId, limit);
   }
-  updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string): Promise<void> {
-    return updateSessionRawFile(sessionId, rawFile, lapDetectorVersion);
+  async updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string, sparseCapture = false): Promise<void> {
+    await updateSessionRawFile(sessionId, rawFile, lapDetectorVersion);
+    if (sparseCapture) await markSessionCaptureFormatCurrent(sessionId);
   }
+  async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
+    await correctProvisionalAcEvoSessionType(sessionId, provisionalType, sessionType);
+  }
+
   async updateSessionCarTrack(sessionId: number, carId: string, trackId: string): Promise<void> {
     await updateSessionCarTrack(sessionId, carId, trackId);
     const existing = this.sessionScopes.get(sessionId);
     if (existing) this.sessionScopes.set(sessionId, { ...existing, carId, trackId });
-  }
-  getTuneAssignment(gameId: GameId, carId: string, trackId: string): Promise<{ carId: string; trackId: string; tuneId: number; tuneName: string } | null> {
-    return getTuneAssignment(gameId, carId, trackId);
   }
   getLapsForExclusionScope(experimentId: number, tuneId: number): Promise<ExclusionScopeLap[]> {
     return getLapsForExclusionScope(experimentId, tuneId);
   }
   setLapAutoExclusion(lapId: number, excluded: boolean): Promise<void> {
     return setLapAutoExclusion(lapId, excluded);
+  }
+  getTuneAssignment(gameId: GameId, carId: string, trackId: string): Promise<{ carId: string; trackId: string; tuneId: number; tuneName: string } | null> {
+    return getTuneAssignment(gameId, carId, trackId);
   }
   getLapExperimentScope(lapId: number): Promise<{ experimentId: number | null; tuneId: number | null }> {
     return getLapExperimentScope(lapId);
@@ -219,16 +299,26 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(++this._sessionId);
   }
 
-  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, versionIdentity?: TelemetryVersionIdentity): Promise<number> {
-    this.laps.push({ sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, versionIdentity });
+  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity): Promise<number> {
+    this.laps.push({ sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, versionIdentity });
     const id = ++this._lapId;
     this._lapIds.push(id);
     return Promise.resolve(id);
   }
 
+  async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
+    const session = this.sessions[sessionId - 1];
+    if (session?.gameId === "ac-evo" && (session.sessionType ?? null) === provisionalType) {
+      session.sessionType = sessionType;
+    }
+  }
+
   readonly lapMetrics: { lapId: number; fuelPerLap: number | null; tyreWear: number | null }[] = [];
   setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void> {
     this.lapMetrics.push({ lapId, fuelPerLap, tyreWear });
+    return Promise.resolve();
+  }
+  updateLapCarSetup(_lapId: number, _carSetup: object | null): Promise<void> {
     return Promise.resolve();
   }
   deleteLap(lapId: number): Promise<void> {
@@ -290,7 +380,7 @@ export class NullDbAdapter implements DbAdapter {
   insertSession(_carId: string, _trackId: string, _gameId: GameId, _sessionType?: string, _versionIdentity?: TelemetryVersionIdentity, _ownership?: SessionOwnership): Promise<number> {
     return Promise.resolve(1);
   }
-  insertLap(_sessionId: number, _lapNumber: number, _lapTime: number, _isValid: boolean, _rawByteOffset: number | null, _rawFrameCount: number, _profileId: number | null, _tuneId: number | null, _invalidReason: string | null, _sectors: number[] | null, _versionIdentity?: TelemetryVersionIdentity): Promise<number> {
+  insertLap(_sessionId: number, _lapNumber: number, _lapTime: number, _isValid: boolean, _rawByteOffset: number | null, _rawFrameCount: number, _profileId: number | null, _tuneId: number | null, _invalidReason: string | null, _sectors: number[] | null, _classification: LapClassification | null, _versionIdentity?: TelemetryVersionIdentity): Promise<number> {
     return Promise.resolve(1);
   }
   setLapMetrics(_lapId: number, _fuelPerLap: number | null, _tyreWear: number | null): Promise<void> {
@@ -301,6 +391,9 @@ export class NullDbAdapter implements DbAdapter {
   }
   getLaps(_gameId: GameId, _limit: number): Promise<LapMeta[]> {
     return Promise.resolve([]);
+  }
+  updateLapCarSetup(_lapId: number, _carSetup: object | null): Promise<void> {
+    return Promise.resolve();
   }
   updateSessionRawFile(_sessionId: number, _rawFile: string, _lapDetectorVersion: string): Promise<void> {
     return Promise.resolve();
@@ -322,37 +415,75 @@ export class NullDbAdapter implements DbAdapter {
   }
 }
 
-/** Real session recorder — writes telemetry records to `<DATA_DIR>/sessions/<game>/<timestamp>.bin`. */
-export class RealSessionRecorderAdapter implements SessionRecorderAdapter {
-  private _inner: SessionRecorder | null = null;
-  private _epoch = 0;
 
-  get active(): boolean { return this._inner?.recording ?? false; }
-  get path(): string | null { return this._inner?.path ?? null; }
-  get epoch(): number { return this._epoch; }
+let liveCaptureWorkerFactory: ((gameId: GameId) => Worker) | null = null;
 
-  start(gameId: GameId): void {
-    const dataDir = resolveDataDir();
-    const timestamp = timestampForFilename();
-    const sessionDir = resolve(dataDir, "sessions", gameId);
-    mkdirSync(sessionDir, { recursive: true });
-    const filePath = resolve(sessionDir, `${timestamp}.bin`);
-    this._inner = new SessionRecorder();
-    this._inner.start(filePath);
-    this._epoch++;
+/** Backend binds concrete worker codecs without importing game registries here. */
+export function configureLiveCaptureWorkerFactory(factory: (gameId: GameId) => Worker): void {
+  liveCaptureWorkerFactory = factory;
+}
+
+/** Production recorder; all supported games use sparse checkpoints where beneficial. */
+export class SparseSessionRecorderAdapter implements SessionRecorderAdapter {
+  private readonly ownership: SessionOwnership;
+  private readonly workerOptions: WorkerRecorderOptions;
+  private readonly mode: "live" | "offline";
+
+  constructor(ownership: SessionOwnership = "mine", workerOptions: WorkerRecorderOptions = {}, mode: "live" | "offline" = "live") {
+    this.ownership = ownership;
+    this.workerOptions = workerOptions;
+    this.mode = mode;
   }
 
-  writeMetaFrame(): void { this._inner?.writeMetaFrame(); }
+  private inner: WorkerSessionRecorder | SparseSessionRecorder | null = null;
+  private currentEpoch = 0;
+  get active(): boolean { return this.inner?.recording ?? false; }
+  get path(): string | null { return this.inner?.path ?? null; }
+  get epoch(): number { return this.currentEpoch; }
+  get workerRecorder(): WorkerSessionRecorder | null { return this.inner instanceof WorkerSessionRecorder ? this.inner : null; }
+  /** Zero-based ordinal of the most recently accepted native source record. */
+  get sourceOrdinal(): number | undefined {
+    const count = this.inner?.recordCount;
+    return count === undefined || count === 0 ? undefined : count - 1;
+  }
+  get supportsLiveSplitting(): boolean { return this.mode === "live" && liveCaptureWorkerFactory !== null; }
 
-  writeSegmentBoundary(): void { this._inner?.writeSegmentBoundary(); }
-  writeRecord(buf: Buffer): void { this._inner?.writeRecord(buf); }
-  writeRawCaptureBytes(buf: Buffer): void { this._inner?.writeRawCaptureBytes(buf); }
-  getCurrentByteOffset(): number { return this._inner?.getCurrentByteOffset() ?? 0; }
-  flush(): void { this._inner?.flush(); }
+  start(gameId: GameId): void {
+    const sessionDir = resolveRecordingGameDirectory(gameId, this.ownership);
+    if (this.mode === "offline") this.inner = new SparseSessionRecorder(gameId);
+    else {
+      const worker = this.workerOptions.worker ?? liveCaptureWorkerFactory?.(gameId);
+      const maxInFlightBytes = this.workerOptions.maxInFlightBytes ?? 16 * 1024 * 1024;
+      this.inner = new WorkerSessionRecorder(gameId, { ...this.workerOptions, maxInFlightBytes,
+        maxBatchBytes: this.workerOptions.maxBatchBytes ?? Math.min(4 * 1024 * 1024, maxInFlightBytes),
+        worker, canonicalRawCaptureBytes: true });
+    }
+    this.inner.start(resolve(sessionDir, `${timestampForFilename()}-${randomUUID()}.bin`));
+    this.currentEpoch++;
+  }
+
+  writeMetaFrame(): void { this.inner?.writeMetaFrame(); }
+  requestFullCheckpoint(): void { this.inner?.requestFullCheckpoint(); }
+  writeSegmentBoundary(): void { this.inner?.writeSegmentBoundary(); }
+  writeRecord(frame: Buffer, frameTimeMs?: number): void { this.inner?.writeRecord(frame, frameTimeMs); }
+  writeRawCaptureBytes(bytes: Buffer): void { this.inner?.writeRawCaptureBytes(bytes); }
+  getCurrentByteOffset(): number { return this.inner?.getCurrentByteOffset() ?? 0; }
+  flush(): void { this.inner?.flush(); }
+  detachRecorder(): WorkerSessionRecorder | null {
+    const recorder = this.inner;
+    if (recorder && !(recorder instanceof WorkerSessionRecorder)) throw new Error("Cannot detach an offline recorder as a live worker");
+    this.inner = null;
+    return recorder;
+  }
   async stop(): Promise<void> {
-    const inner = this._inner;
-    this._inner = null;
-    if (inner) await inner.stop();
+    const recorder = this.inner;
+    this.inner = null;
+    if (recorder) {
+      try { await recorder.stop(); }
+      finally {
+        if (recorder instanceof WorkerSessionRecorder && (liveCaptureWorkerFactory || this.workerOptions.worker)) await recorder.worker.terminate();
+      }
+    }
   }
 }
 
@@ -363,8 +494,9 @@ export class NullSessionRecorderAdapter implements SessionRecorderAdapter {
   get epoch(): number { return 0; }
   start(_gameId: GameId): void {}
   writeMetaFrame(): void {}
+  requestFullCheckpoint(): void {}
   writeRawCaptureBytes(_buf: Buffer): void {}
-  writeRecord(_buf: Buffer): void {}
+  writeRecord(_buf: Buffer, _frameTimeMs?: number): void {}
 
   writeSegmentBoundary(): void {}
   getCurrentByteOffset(): number { return 0; }

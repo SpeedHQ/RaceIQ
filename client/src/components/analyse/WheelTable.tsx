@@ -1,6 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/AppTable";
 
 interface WheelTableRow {
   id?: string;
@@ -11,6 +10,8 @@ interface WheelTableRow {
   rr: ReactNode;
   /** Optional: colspan the 4 cells into 2 pairs */
   span2?: boolean;
+  /** Optional: render one value across all four wheel columns */
+  span4?: boolean;
 }
 
 interface WheelTableProps {
@@ -43,10 +44,10 @@ function getRowKey(row: WheelTableRow, seen: Map<string, number>): string {
 }
 
 export function WheelTable({ title, showHeaders = true, borderTop = false, rows }: WheelTableProps) {
-  const headerContentClass = borderTop ? "block pt-2 border-t border-app-border" : undefined;
+  const headerContentClass = borderTop ? "block border-t border-app-border pt-2" : undefined;
   const rowKeyState = new Map<string, number>();
   return (
-    <Table density="telemetry" fit variant="embedded">
+    <table className="w-full min-w-0 table-fixed font-mono text-app-compact">
       <colgroup>
         <col className="w-[85px]" />
         <col />
@@ -55,51 +56,44 @@ export function WheelTable({ title, showHeaders = true, borderTop = false, rows 
         <col />
       </colgroup>
       {showHeaders && (
-        <TableHeader>
-          <TableHead>
-            <span className={cn("block font-semibold uppercase tracking-wider", headerContentClass)}>{title}</span>
-          </TableHead>
-          <TableHead align="center">
-            <span className={headerContentClass}>FL</span>
-          </TableHead>
-          <TableHead align="center">
-            <span className={headerContentClass}>FR</span>
-          </TableHead>
-          <TableHead align="center">
-            <span className={headerContentClass}>RL</span>
-          </TableHead>
-          <TableHead align="center">
-            <span className={headerContentClass}>RR</span>
-          </TableHead>
-        </TableHeader>
+        <thead className="sticky top-0 z-10 bg-app-surface">
+          <tr className="text-app-label text-app-text-muted uppercase tracking-wider">
+            <th scope="col" className="p-0 text-left">
+              <span className={cn("block font-semibold", headerContentClass)}>{title}</span>
+            </th>
+            {(["FL", "FR", "RL", "RR"] as const).map((wheel) => (
+              <th key={wheel} scope="col" className="p-0 text-right">
+                <span className={headerContentClass}>{wheel}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
       )}
-      <TableBody>
+      <tbody>
         {rows.map((row) => {
           const key = getRowKey(row, rowKeyState);
           return (
-            <TableRow key={key}>
-              <TableCell tone="muted">{row.label}</TableCell>
-              {row.span2 ? (
+            <tr key={key}>
+              <td className="p-0 text-left">{row.label}</td>
+              {row.span4 ? (
+                <td className="p-0 text-right" colSpan={4}>{row.fl}</td>
+              ) : row.span2 ? (
                 <>
-                  <TableCell align="end" colSpan={2}>
-                    {row.fl}
-                  </TableCell>
-                  <TableCell align="end" colSpan={2}>
-                    {row.rl}
-                  </TableCell>
+                  <td className="p-0 text-right" colSpan={2}>{row.fl}</td>
+                  <td className="p-0 text-right" colSpan={2}>{row.rl}</td>
                 </>
               ) : (
                 <>
-                  <TableCell align="end">{row.fl}</TableCell>
-                  <TableCell align="end">{row.fr}</TableCell>
-                  <TableCell align="end">{row.rl}</TableCell>
-                  <TableCell align="end">{row.rr}</TableCell>
+                  <td className="p-0 text-right">{row.fl}</td>
+                  <td className="p-0 text-right">{row.fr}</td>
+                  <td className="p-0 text-right">{row.rl}</td>
+                  <td className="p-0 text-right">{row.rr}</td>
                 </>
               )}
-            </TableRow>
+            </tr>
           );
         })}
-      </TableBody>
-    </Table>
+      </tbody>
+    </table>
   );
 }

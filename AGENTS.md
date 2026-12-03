@@ -2,6 +2,22 @@
 
 This file provides guidance to coding agents working in this repository.
 
+Respond terse like smart caveman. All technical substance stay. Only fluff die.
+
+Rules:
+- Drop: articles (a/an/the), filler (just/really/basically), pleasantries, hedging
+- Fragments OK. Short synonyms. Technical terms exact. Code unchanged.
+- Pattern: [thing] [action] [reason]. [next step].
+- Not: "Sure! I'd be happy to help you with that."
+- Yes: "Bug in auth middleware. Fix:"
+
+Switch level: /caveman lite|full|ultra|wenyan
+Stop: "stop caveman" or "normal mode"
+
+Auto-Clarity: drop caveman for security warnings, irreversible actions, user confused. Resume after.
+
+Boundaries: code/commits/PRs written normal.
+
 
 ## Project Overview
 
@@ -19,6 +35,10 @@ may be stale or unavailable. Fall back to repository search when needed.
 
 Always run `bun run typecheck` before handing work back to user as complete.
 
+## Cross-layer implementation plans
+
+When a feature plan includes both UI and backend changes, split implementation into separate UI and backend plans so the work can proceed in parallel. Both plans MUST reference the same agreed contract Markdown document defining their shared API and data behavior. Agree on that contract before implementation; make each plan's dependencies and acceptance criteria explicit against it.
+
 ## Commands
 
 ```bash
@@ -31,8 +51,8 @@ bun run dev:server
 # Client only (Vite with portless)
 bun run dev:client
 
-# Tests (Bun test runner)
-bun run test                        # use bun run test, not bun test (sets --timeout 60000)
+# Tests (bun run test executes all suites; bun test runs selected files)
+bun run test                        # full suite: unit, tooling, integration, recording E2E, Playwright E2E
 bun test --timeout 60000 test/parser.test.ts   # single test file
 
 # Database
@@ -54,7 +74,7 @@ bun run start
 bun run build:installer
 
 # Client-specific
-cd client && bun run build   # production build (tsc + vite)
+cd client && bun run build   # production build (Vite + bun check)
 cd client && bun run lint    # Oxlint
 
 # Dump mode (develop without a running game — captures raw packets)
@@ -66,7 +86,6 @@ bun run dev:dump:acc           # dump ACC packets
 bun run mastra:studio          # Studio UI (localhost:3000) reading the running dev server's in-process Mastra API (:3117)
 
 # Utility scripts
-bun run extract:tracks         # extract track data from game files
 bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
@@ -229,25 +248,20 @@ ran v39 before the `car`/`driver` rename.
 - Database file: `<DATA_DIR>/app.db` (SQLite)
 - Settings persisted to: `data/settings.json`
 - UI components use shadcn (in `client/src/components/ui/`) with Tailwind CSS v4
+- Prioritise reusing existing components in `client/src/components/`, including shared controls in `client/src/components/ui/`, before creating new components or custom markup.
 - **Translations:** all user-facing client copy must use Paraglide messages from `client/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
 - 3D visualizations use React Three Fiber (Three.js wrapper for React)
 - **Never fall back to "fm-2023"** when gameId is missing — make gameId required
 **Release-note wording**
 
-- Write for customers scanning quickly.
-- Every bullet must name an explicit product subject, affected page or surface when relevant, and user-visible outcome.
-- Prefer short capability statements: `Publish RaceIQ as a non-root Linux Docker image`.
-- Use exact user-facing surfaces: `Live dashboards` and `Analyse pages`, not vague terms such as `the app`.
-- Describe data at user-understandable granularity: `inner, middle, and outer surface temperatures plus core temperature`, not unexplained terms such as `temperature fidelity`.
-- Use generic wording when capability applies across games; name a simulator only when it changes scope or behavior.
-- Omit implementation mechanics such as `from compact metadata summaries` unless they materially change what users can do.
-- Use one capability or correction per bullet. Split unrelated outcomes.
-- Lead with outcome, use concise present tense, and avoid vague verbs (`improve`, `enhance`, `handle`).
-- Prefer `Fix <user action or result>` for corrections.
-- Omit internal names, code paths, PR numbers, and test/CI details. Do not claim broader behavior than shipped.
-- Keep `Features` focused on new capability, `Fixes` on corrected behavior, `Breaking` on migration or compatibility risk, and `Internal` on non-user-facing work.
-- Preserve `### Fixes` and `### Internal` headings in `## Unreleased`, even when empty.
+- Write `Features`, `Breaking`, and `Fixes` for customers. Use plain, concise wording that tells users what changed and how it affects them; avoid internal terminology and implementation details.
+- Name the product surface when useful, and describe outcomes at the level users recognize.
+- For breaking changes, state what users must do or what no longer works.
+- Keep [unreleased notes](UNRELEASED.md) to the fewest bullets that cover distinct user outcomes versus the PR's target branch. Update an existing PR bullet when related work lands; do not append a bullet per commit, game, or implementation step.
+- Use one short sentence per outcome. Omit PR-only regressions, minor polish, and routine internals; keep separate bullets for distinct outcomes and breaking changes. See the [release-note workflow](.agents/skills/update-release-notes/SKILL.md).
+- Keep section categories accurate. Do not claim behavior broader than shipped.
+- Preserve `### Fixes` and `### Internal` headings in `UNRELEASED.md`, even when empty. Do not add an `## Unreleased` heading; the filename already identifies ongoing notes.
 - ⚠️ **IMPORTANT — NO DYNAMIC IMPORTS.** `await import(...)` is **banned** in this repo. Static imports at the top of the file, always. The *only* exception is a literal platform-specific switch (e.g. a Windows-only native module guarded by `process.platform === "win32"`) where the target genuinely doesn't exist on other platforms — and even then, document the reason inline. "Lazy-load to avoid startup cost", "break a circular dep", or "match the pattern in this file" are **NOT** valid reasons — fix the architecture instead. This rule has repeatedly caused test hangs (234s `isNewer` case) and opaque module-load chains; it is non-negotiable.
 
 ### Branch and PR targeting
@@ -392,11 +406,15 @@ When creating or updating a pull request:
 
 ### Pull Request Changelog
 
-Classify each change before editing `CHANGELOG.md`:
-- **Customer-facing behavior** — add concise user-facing bullet under `## Unreleased` in `### Breaking`, `### Features`, or `### Fixes`.
-- **Internal-only CI, tooling, maintenance, tests, or developer workflow** — add concise note under `## Unreleased` → `### Internal`, not under customer-facing sections.
+Read and follow the [update-release-notes skill](.agents/skills/update-release-notes/SKILL.md) before writing or updating PR changelog entries.
 
-Never put internal mechanics in customer-facing release notes. Run `bun test test/changelog.test.ts --timeout 60000` only when changing `CHANGELOG.md`.
+Classify each change before editing `UNRELEASED.md`:
+- **Customer-facing behavior** — add a concise user-facing bullet in `### Breaking`, `### Features`, or `### Fixes`.
+- **Internal-only CI, tooling, maintenance, tests, or developer workflow** — add a concise note in `### Internal`, not under customer-facing sections.
+
+Keep ongoing changes in `UNRELEASED.md`, not `CHANGELOG.md`. The release finalization workflow moves those notes into a versioned `CHANGELOG.md` entry and resets `UNRELEASED.md`.
+
+Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
 
 ### AI Evaluators
 
@@ -450,3 +468,20 @@ initServerGameAdapters();
 ### Documentation
 
 Use [docs landing page](docs/README.md) for maintained documentation, [architecture overview](docs/architecture/overview.md) for current service, adapter, and data-flow boundaries, and [track curation](docs/contributing/track-curation.md) before changing track metadata or segment geometry.
+
+<!-- effect-solutions:start -->
+## Effect Best Practices
+
+**IMPORTANT:** Always consult `effect-solutions` before writing Effect code.
+
+1. Run `effect-solutions list` to see available guides.
+2. Run `effect-solutions show <topic>...` for relevant patterns (supports multiple topics).
+3. Search `~/.local/share/effect-solutions/effect` for real implementations.
+
+Topics: quick-start, project-setup, tsconfig, basics, services-and-layers, data-modeling, error-handling, config, testing, cli.
+
+## Local Effect Source
+
+Effect v4 source is cloned to `~/.local/share/effect-solutions/effect` for reference.
+<!-- effect-solutions:end -->
+

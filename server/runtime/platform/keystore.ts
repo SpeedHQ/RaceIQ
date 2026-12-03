@@ -3,7 +3,6 @@
  *   macOS:   Keychain via `security` CLI
  *   Windows: Credential Manager via PowerShell
  */
-import { execSync } from "node:child_process";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +10,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { IS_COMPILED } from "../config/paths";
 import { IS_DARWIN, IS_WINDOWS, runPowerShellScript } from "./shell";
+import { createMacKeychain } from "./mac-keychain";
 
 const SERVICE = "RaceIQ";
 
@@ -43,42 +43,40 @@ function ps(args: string[]): string {
 
 // ── macOS helpers ────────────────────────────────────────────
 
-function macGet(account: string): string {
-  return execSync(
-    `security find-generic-password -s "${SERVICE}" -a "${account}" -w 2>/dev/null`,
-    { encoding: "utf-8", timeout: 5000 },
-  ).trim();
-}
+const macKeychain = createMacKeychain();
 
-function macSet(account: string, password: string): void {
-  // Delete first to avoid "already exists" error, then add
-  try { execSync(`security delete-generic-password -s "${SERVICE}" -a "${account}" 2>/dev/null`, { timeout: 5000 }); } catch { /* ok if missing */ }
-  execSync(
-    `security add-generic-password -s "${SERVICE}" -a "${account}" -w "${password.replace(/"/g, '\\"')}"`,
-    { timeout: 5000 },
-  );
-}
+// ── Dev fallback ─────────────────────────────────────────────
 
-function macDelete(account: string): void {
-  execSync(
-    `security delete-generic-password -s "${SERVICE}" -a "${account}" 2>/dev/null`,
-    { timeout: 5000 },
-  );
-}
+// Source checkouts on Linux/WSL have no credential store. Keep secrets in
+// memory for the life of the dev server so API keys can be tested; they are
+// never written to disk and compiled builds keep the warn-and-drop behavior.
+const devMemoryStore = IS_COMPILED ? null : new Map<string, string>();
+
+// Reading Windows Credential Manager spawns PowerShell synchronously (hundreds
+// of ms each) and blocks the server. Secrets only change through setSecret, so
+// cache every read, including "not set", for the life of the process.
+const windowsSecretCache = new Map<string, string>();
 
 // ── Public API ───────────────────────────────────────────────
 
 export async function getSecret(key: string): Promise<string> {
   if (IS_DARWIN) {
-    try { return macGet(key); } catch { return ""; }
+    try { return macKeychain.get(key); } catch { return ""; }
   }
-  if (!WIN_STORE_AVAILABLE) { warnUnavailableOnce(); return ""; }
+  if (!WIN_STORE_AVAILABLE) {
+    if (devMemoryStore) return devMemoryStore.get(key) ?? "";
+    warnUnavailableOnce();
+    return "";
+  }
+  const cached = windowsSecretCache.get(key);
+  if (cached !== undefined) return cached;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const tmpFile = join(tmpdir(), `raceiq-cred-${process.pid}-${key}-${randomUUID()}`);
       ps(["read", `${SERVICE}:${key}`, "", tmpFile]);
       const value = readFileSync(tmpFile, "utf-8");
       try { unlinkSync(tmpFile); } catch { /* ignore */ }
+      windowsSecretCache.set(key, value);
       return value;
     } catch (err) {
       if (attempt === 3) {
@@ -94,16 +92,26 @@ export async function getSecret(key: string): Promise<string> {
 export async function setSecret(key: string, value: string): Promise<void> {
   if (IS_DARWIN) {
     if (!value) {
-      macDelete(key);
+      macKeychain.delete(key);
     } else {
-      macSet(key, value);
+      macKeychain.set(key, value);
     }
     return;
   }
-  if (!WIN_STORE_AVAILABLE) { warnUnavailableOnce(); return; }
+  if (!WIN_STORE_AVAILABLE) {
+    if (devMemoryStore) {
+      if (value) devMemoryStore.set(key, value);
+      else devMemoryStore.delete(key);
+      return;
+    }
+    warnUnavailableOnce();
+    return;
+  }
+  windowsSecretCache.delete(key);
   if (!value) {
     ps(["delete", `${SERVICE}:${key}`]);
   } else {
     ps(["write", `${SERVICE}:${key}`, value]);
   }
+  windowsSecretCache.set(key, value);
 }

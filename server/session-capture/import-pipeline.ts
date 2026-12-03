@@ -1,17 +1,27 @@
+import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { beginRecordingStorageImport, registerActiveLmuOpponentSource } from "./storage-activity";
 import { existsSync, unlinkSync } from "node:fs";
-import type { GameId } from "../../shared/games/ids";
-import type { TelemetryPacket } from "../../shared/telemetry/types";
-import type { LapMeta, SessionOwnership } from "../../shared/racing/sessions/types";
-import type { TelemetryVersionIdentity } from "../../shared/telemetry/version";
-import { deleteSession, updateSessionSource } from "../db/session-queries";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
+import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
+import { deleteSessionForImportRollback, enqueueSessionCaptureSplit, revokeUnreferencedLmuOpponentIndexes, updateSessionSource } from "../db/session-queries";
+import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
 import { getServerGame } from "../games/registry";
-import { isIRacingSessionFrame } from "../games/iracing/source-frame";
-import { SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "./framing";
+import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
+import { PARSER_BOOTSTRAP_VERSION, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "@raceiq/capture-formats/session/framing";
+import { applyFrameTime } from "./frame-time";
+import { DirectSessionRecorderAdapter } from "./direct-recorder";
 import { LiveTelemetryPipeline } from "../telemetry/live-pipeline";
-import { NullWsAdapter, RealDbAdapter, type DbAdapter, type SessionRecorderAdapter } from "../telemetry/pipeline-ports";
+import { NullWsAdapter, RealDbAdapter, SparseSessionRecorderAdapter, type SessionRecorderAdapter } from "../telemetry/pipeline-ports";
 import { reconcileSessionResult } from "../race-results/reconcile";
+import { getAMS2DiscoveredCarName, getAMS2DiscoveredTrackName } from "@raceiq/game-ams2-metadata/index";
+import { registerDiscoveredCar } from "../db/discovered-cars";
+import { registerDiscoveredTrack } from "../db/discovered-tracks";
 
 import { countIndexSampleMaterialized, countSourceFrameScanned } from "./test-instrumentation";
+import { enqueueLmuOpponentIndex } from "./lmu-opponent-index-runtime";
 
 
 
@@ -21,10 +31,10 @@ export interface ImportedLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
+  classification: LapClassification | null;
   carId: string;
   trackId: string;
 }
-
 export interface ImportSessionResult {
   packetCount: number;
   laps: ImportedLap[];
@@ -32,12 +42,9 @@ export interface ImportSessionResult {
 }
 
 /**
- * Delegates to RealDbAdapter but captures the returned lap IDs + session
- * metadata so an import caller can tell the UI what got inserted and build
- * deep links into the analyse page.
+ * Captures import metadata while inheriting real DB lap-binding publication.
  */
-export class ImportCaptureAdapter implements DbAdapter {
-  private readonly _inner: RealDbAdapter;
+export class ImportCaptureAdapter extends RealDbAdapter {
   readonly laps: ImportedLap[] = [];
   readonly sessionIds = new Set<number>();
   readonly rawFiles = new Set<string>();
@@ -47,17 +54,17 @@ export class ImportCaptureAdapter implements DbAdapter {
   private _continueSession = false;
   private readonly _sessionSource?: string;
 
-
   constructor(options: {
     notifyDriverProfile?: boolean;
     ownership?: SessionOwnership;
     sessionSource?: string;
     rollbackFiles?: Iterable<string>;
   } = {}) {
-    this._inner = new RealDbAdapter(options);
+    super(options);
     this._sessionSource = options.sessionSource;
     for (const path of options.rollbackFiles ?? []) this.rawFiles.add(path);
   }
+
 
 
   async insertSession(
@@ -68,6 +75,13 @@ export class ImportCaptureAdapter implements DbAdapter {
     versionIdentity?: TelemetryVersionIdentity,
     ownership?: SessionOwnership,
   ): Promise<number> {
+    if (gameId === "ams2") {
+      // Parsing has already read the original names. Persist once per session,
+      // so offline imports have the same restart behavior as the native source.
+      const carName=getAMS2DiscoveredCarName(carId), trackName=getAMS2DiscoveredTrackName(trackId);
+      if(carName) await registerDiscoveredCar("ams2",carId,carName);
+      if(trackName) await registerDiscoveredTrack("ams2",trackId,trackName);
+    }
     if (this._continueSession) {
       this._continueSession = false;
       const sessionId = [...this.sessionIds].at(-1);
@@ -79,24 +93,16 @@ export class ImportCaptureAdapter implements DbAdapter {
         throw new Error("Import segment game does not match its source session");
       }
       if (meta && (meta.carId !== carId || meta.trackId !== trackId)) {
-        await this._inner.updateSessionCarTrack(sessionId, carId, trackId);
+        await super.updateSessionCarTrack(sessionId, carId, trackId);
       }
       this._sessionMeta.set(sessionId, { carId, trackId, gameId });
       return sessionId;
     }
-    const id = await this._inner.insertSession(
-      carId,
-      trackId,
-      gameId,
-      sessionType,
-      versionIdentity,
-      ownership,
-    );
+    const id = await super.insertSession(carId, trackId, gameId, sessionType, versionIdentity, ownership);
     this.sessionIds.add(id);
     this._sessionMeta.set(id, { carId, trackId, gameId });
     if (this._sessionSource) await updateSessionSource(id, this._sessionSource);
     return id;
-
   }
 
   continueSessionOnNextInsert(): void {
@@ -117,10 +123,11 @@ export class ImportCaptureAdapter implements DbAdapter {
     tuneId: number | null,
     invalidReason: string | null,
     sectors: number[] | null,
+    classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
   ): Promise<number> {
-    const pending = this._inner.insertLap(
-      sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, versionIdentity
+    const pending = super.insertLap(
+      sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity
     ).then((id) => {
       const meta = this._sessionMeta.get(sessionId);
       this.laps.push({
@@ -129,6 +136,7 @@ export class ImportCaptureAdapter implements DbAdapter {
         lapNumber,
         lapTime,
         isValid,
+        classification,
         carId: meta?.carId ?? "",
         trackId: meta?.trackId ?? "",
       });
@@ -145,37 +153,19 @@ export class ImportCaptureAdapter implements DbAdapter {
     return pending;
   }
   async deleteLap(lapId: number): Promise<void> {
-    await this._inner.deleteLap(lapId);
+    await super.deleteLap(lapId);
     const index = this.laps.findIndex((lap) => lap.lapId === lapId);
     if (index >= 0) this.laps.splice(index, 1);
   }
 
-  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void> {
-    return this._inner.setLapMetrics(lapId, fuelPerLap, tyreWear);
-  }
-  getLaps(gameId: GameId, limit: number): Promise<LapMeta[]> {
-    return this._inner.getLaps(gameId, limit);
-  }
-  getTuneAssignment(gameId: GameId, carId: string, trackId: string) {
-    return this._inner.getTuneAssignment(gameId, carId, trackId);
-  }
-  updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string): Promise<void> {
+  updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string, sparseCapture = false): Promise<void> {
     this.rawFiles.add(rawFile);
-    return this._inner.updateSessionRawFile(sessionId, rawFile, lapDetectorVersion);
+    return super.updateSessionRawFile(sessionId, rawFile, lapDetectorVersion, sparseCapture);
   }
   updateSessionCarTrack(sessionId: number, carId: string, trackId: string): Promise<void> {
     const existing = this._sessionMeta.get(sessionId);
     if (existing) this._sessionMeta.set(sessionId, { ...existing, carId, trackId });
-    return this._inner.updateSessionCarTrack(sessionId, carId, trackId);
-  }
-  getLapsForExclusionScope(experimentId: number, tuneId: number) {
-    return this._inner.getLapsForExclusionScope(experimentId, tuneId);
-  }
-  setLapAutoExclusion(lapId: number, excluded: boolean): Promise<void> {
-    return this._inner.setLapAutoExclusion(lapId, excluded);
-  }
-  getLapExperimentScope(lapId: number) {
-    return this._inner.getLapExperimentScope(lapId);
+    return super.updateSessionCarTrack(sessionId, carId, trackId);
   }
 
   async waitForPendingLapWrites(): Promise<void> {
@@ -189,28 +179,51 @@ export class ImportCaptureAdapter implements DbAdapter {
    * Best-effort rollback for an isolated file import. The recorder must be
    * stopped before this runs so no process still owns the canonical capture.
    */
-  async rollback(): Promise<void> {
+  async rollback(): Promise<string[]> {
+    const indexSourcePaths = new Set<string>(this.rawFiles);
     for (const sessionId of this.sessionIds) {
-      await deleteSession(sessionId);
+      try {
+        const deleted = await deleteSessionForImportRollback(sessionId);
+        if (deleted.indexSourcePath) indexSourcePaths.add(deleted.indexSourcePath);
+      } catch (error) {
+        console.error(`[Import] Failed to delete session ${sessionId} during rollback:`, error);
+      }
     }
     for (const rawFile of this.rawFiles) {
-      if (existsSync(rawFile)) unlinkSync(rawFile);
+      try {
+        if (existsSync(rawFile)) unlinkSync(rawFile);
+      } catch (error) {
+        console.error(`[Import] Failed to remove rollback file ${rawFile}:`, error);
+      }
     }
     this.laps.length = 0;
+    return [...indexSourcePaths];
   }
 }
 
 async function rollbackImport(
   capture: ImportCaptureAdapter,
   error: unknown,
+  deferredOpponentIndexRevocations: Set<string>,
 ): Promise<never> {
-  await capture.rollback();
+  try {
+    for (const path of await capture.rollback()) deferredOpponentIndexRevocations.add(path);
+  } catch (rollbackError) {
+    console.error("[Import] Rollback failed:", rollbackError);
+  }
   throw error;
 }
 
-type SessionFrameSource =
-  | Iterable<Buffer | typeof SESSION_SEGMENT_BOUNDARY | typeof SESSION_SEGMENT_CONTEXT | typeof SESSION_SEGMENT_CONTEXT_END>
-  | AsyncIterable<Buffer | typeof SESSION_SEGMENT_BOUNDARY | typeof SESSION_SEGMENT_CONTEXT | typeof SESSION_SEGMENT_CONTEXT_END>;
+
+type SessionFrame = Buffer | { frame: Buffer; frameTimeMs?: number }
+  | { kind: "parser-bootstrap"; gameId: GameId; formatVersion: number; payload: Buffer }
+  | typeof SESSION_SEGMENT_BOUNDARY | typeof SESSION_SEGMENT_CONTEXT | typeof SESSION_SEGMENT_CONTEXT_END;
+type SessionFrameSource = Iterable<SessionFrame> | AsyncIterable<SessionFrame>;
+type ParserBootstrapFrame = Extract<SessionFrame, { kind: "parser-bootstrap" }>;
+function isParserBootstrapFrame(frame: SessionFrame): frame is ParserBootstrapFrame {
+  return typeof frame === "object" && frame !== null && !Buffer.isBuffer(frame) &&
+    "kind" in frame && frame.kind === "parser-bootstrap";
+}
 
 /** Tracks canonical offsets for imports without persisting derived `.bin` bytes. */
 export class ImportSourceRecorder implements SessionRecorderAdapter {
@@ -247,6 +260,7 @@ export interface ImportSessionOptions {
   requireLaps?: boolean;
   /** Opt out of background profile generation for offline imports such as seeds. */
   notifyDriverProfile?: boolean;
+  enqueueCaptureSplits?: boolean;
   /** Ownership classification applied to every created session. */
   ownership?: SessionOwnership;
   /** Recorder used to persist the source representation. */
@@ -257,6 +271,8 @@ export interface ImportSessionOptions {
   rollbackFiles?: Iterable<string>;
   /** Source-specific metadata persisted transactionally before reconciliation. */
   onImportedLaps?: (laps: readonly ImportedLap[]) => Promise<void>;
+  /** Import-only LMU retention state; never modifies the saved live-session preference. */
+  opponentRetention?: "retained" | "removed" | "not-recorded";
 }
 
 
@@ -265,7 +281,7 @@ type ImportItemHandler<T> = (
   item: T,
   packetIndex: number,
   pipeline: LiveTelemetryPipeline,
-  capture: ImportCaptureAdapter,
+  capture: Pick<ImportCaptureAdapter, "sessionIds" | "continueSessionOnNextInsert">,
 ) => Promise<boolean>;
 
 async function importTelemetrySource<T>(
@@ -274,22 +290,38 @@ async function importTelemetrySource<T>(
   options: ImportSessionOptions,
   processItem: ImportItemHandler<T>,
 ): Promise<ImportSessionResult> {
+  const deferredOpponentIndexRevocations = new Set<string>();
+  let releaseImportOpponentSource: (() => void) | null = null;
+  let releaseStorageImport: (() => void) | null = null;
+  try {
+  releaseStorageImport = beginRecordingStorageImport();
   const db = new ImportCaptureAdapter({
     notifyDriverProfile: options.notifyDriverProfile,
     ownership: options.ownership,
     sessionSource: options.sessionSource,
     rollbackFiles: options.rollbackFiles,
   });
+  const recorder = options.recorder ?? (options.opponentRetention
+    ? new DirectSessionRecorderAdapter(options.ownership, {
+      opponentRetentionOverride: options.opponentRetention,
+      deferOpponentIndexEnqueue: true,
+      writerOptions: { maxQueuedBytes: 16 * 1024 * 1024 + 12 },
+    })
+    : new SparseSessionRecorderAdapter(options.ownership, {}, "offline"));
   const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {
     bypassPacketRateFilter: true,
-    recorder: options.recorder,
+    enqueueSessionCaptureSplits: false,
+    recorder,
   });
 
   let packetCount = 0;
   let failure: unknown;
+  let finalizedOpponentSourcePath: string | null = null;
+
   try {
     for await (const item of source) {
       if (await processItem(item, packetCount, pipeline, db)) packetCount++;
+      if (options.opponentRetention) await pipeline.drainSessionRecorderWrites();
     }
     await pipeline.flushIncompleteLap();
     await db.waitForPendingLapWrites();
@@ -297,17 +329,22 @@ async function importTelemetrySource<T>(
     failure = error;
   } finally {
     try {
+      if (gameId === "lmu" && options.opponentRetention === "retained" && recorder.path) {
+        finalizedOpponentSourcePath = recorder.path;
+        releaseImportOpponentSource = registerActiveLmuOpponentSource(recorder.path, "import");
+      }
       await pipeline.flushSessionRecorder();
     } catch (error) {
       failure ??= error;
     }
   }
 
-  if (failure) return rollbackImport(db, failure);
+  if (failure) await rollbackImport(db, failure, deferredOpponentIndexRevocations);
   if (options.requireLaps && db.laps.length === 0) {
-    return rollbackImport(
+    await rollbackImport(
       db,
       new Error("No complete, importable laps were found"),
+      deferredOpponentIndexRevocations,
     );
   }
 
@@ -316,15 +353,31 @@ async function importTelemetrySource<T>(
     for (const sessionId of db.sessionIds) {
       await reconcileSessionResult(sessionId, gameId);
     }
+    await pipeline.finalizeDashboardCaptureFacts([...db.sessionIds]);
   } catch (error) {
-    return rollbackImport(db, error);
+    await rollbackImport(db, error, deferredOpponentIndexRevocations);
   }
+  if (options.enqueueCaptureSplits !== false) {
+    for (const sessionId of db.sessionIds) await enqueueSessionCaptureSplit(sessionId);
+  }
+  if (finalizedOpponentSourcePath) enqueueLmuOpponentIndex(finalizedOpponentSourcePath);
 
   return {
     packetCount,
     laps: db.laps,
     sessionIds: [...db.sessionIds],
   };
+  } finally {
+    releaseImportOpponentSource?.();
+    releaseStorageImport?.();
+    if (gameId === "lmu" && deferredOpponentIndexRevocations.size > 0) {
+      try {
+        await revokeUnreferencedLmuOpponentIndexes([...deferredOpponentIndexRevocations]);
+      } catch (error) {
+        console.error("[Import] Failed to revoke opponent indexes after rollback:", error);
+      }
+    }
+  }
 }
 
 /**
@@ -337,26 +390,31 @@ export function importSessionFrames(
   gameId: GameId,
   options: ImportSessionOptions = {},
 ): Promise<ImportSessionResult> {
+  return importTelemetrySource(frames, gameId, options, createFrameReplay(gameId));
+}
+
+export function createFrameReplay(gameId: GameId): ImportItemHandler<SessionFrame> {
   const serverGame = getServerGame(gameId);
-  let state = serverGame.createParserState?.() ?? null;
+  let state: unknown = serverGame.createParserState?.() ?? null;
   let expectsSessionContext = gameId === "iracing";
   let completeLapStart = false;
   let inParserContext = false;
-  return importTelemetrySource(
-    frames,
-    gameId,
-    options,
-    async (sourceFrame, _packetIndex, pipeline, capture) => {
+  let lastOwnedPacket: LapIndexPacket | null = null;
+  let sourceSequence = 0;
+  return async (sourceFrame, _packetIndex, pipeline, capture) => {
       countSourceFrameScanned();
       if (sourceFrame === SESSION_SEGMENT_BOUNDARY) {
         if (capture.sessionIds.size > 0) {
+          await pipeline.flushIncompleteLap();
           capture.continueSessionOnNextInsert();
           pipeline.beginSessionSegment();
         }
+        pipeline.expectCompleteLapStart();
         state = serverGame.createParserState?.() ?? null;
         expectsSessionContext = gameId === "iracing";
         completeLapStart = true;
         inParserContext = false;
+        lastOwnedPacket = null;
         return false;
       }
       if (sourceFrame === SESSION_SEGMENT_CONTEXT) {
@@ -367,27 +425,61 @@ export function importSessionFrames(
         inParserContext = false;
         return false;
       }
-      if (inParserContext) {
-        serverGame.tryParse(sourceFrame, state);
-        pipeline.recordSessionContextFrame(sourceFrame);
+      if (isParserBootstrapFrame(sourceFrame)) {
+        if (sourceFrame.gameId !== gameId || sourceFrame.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
+          throw new Error("Parser bootstrap does not match imported game");
+        }
+        if (!serverGame.restoreParserCheckpoint) {
+          throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
+        }
+        state = serverGame.restoreParserCheckpoint(state, sourceFrame.payload);
+        pipeline.recordParserBootstrap(sourceFrame.gameId, sourceFrame.payload, completeLapStart);
+        inParserContext = false;
+        expectsSessionContext = false;
+        completeLapStart = false;
         return false;
       }
-      if (completeLapStart && expectsSessionContext && isIRacingSessionFrame(sourceFrame)) {
-        serverGame.tryParse(sourceFrame, state);
-        pipeline.recordSessionContextFrame(sourceFrame, completeLapStart);
+      const frameTimeMs = Buffer.isBuffer(sourceFrame) ? undefined : sourceFrame.frameTimeMs;
+      const frame = Buffer.isBuffer(sourceFrame) ? sourceFrame : sourceFrame.frame;
+      if (inParserContext) {
+        const packet = lastOwnedPacket
+          ? serverGame.tryParseLapIndex(frame, state)
+          : (serverGame.tryParse(frame, state), null);
+        pipeline.recordSessionContextFrame(frame, false, frameTimeMs);
+        // Trailing context can complete detection, but is persisted outside the owned window.
+        if (lastOwnedPacket && packet &&
+            (packet.LapNumber > lastOwnedPacket.LapNumber || isDelayedFinishContext(lastOwnedPacket, packet))) {
+          applyFrameTime(packet, frameTimeMs);
+          await pipeline.processLapIndexPacket(packet, undefined, frameTimeMs);
+        }
+        return false;
+      }
+      if (completeLapStart && expectsSessionContext && isIRacingSessionFrame(frame)) {
+        serverGame.tryParse(frame, state);
+        pipeline.recordSessionContextFrame(frame, completeLapStart, frameTimeMs);
         expectsSessionContext = false;
         completeLapStart = false;
         return false;
       }
       expectsSessionContext = false;
+      if (serverGame.isSessionEndFrame?.(frame)) {
+        await pipeline.finalizeCurrentSession();
+        return false;
+      }
+      pipeline.captureParserSource({ gameId, sequence: sourceSequence++, frame, locator: null,
+        ...(frameTimeMs === undefined ? {} : { timestampMs: frameTimeMs }) });
+      const packet = serverGame.tryParseLapIndex(frame, state);
+      if (!packet) {
+        if (completeLapStart) pipeline.recordSessionContextFrame(frame, true, frameTimeMs);
+        return false;
+      }
       completeLapStart = false;
-      const packet = serverGame.tryParseLapIndex(sourceFrame, state);
-      if (!packet) return false;
+      lastOwnedPacket = packet;
+      applyFrameTime(packet, frameTimeMs);
       countIndexSampleMaterialized();
-      await pipeline.processLapIndexPacket(packet, sourceFrame);
+      await pipeline.processLapIndexPacket(packet, frame, frameTimeMs);
       return true;
-    },
-  );
+    };
 }
 
 export function importSessionPackets(

@@ -3,27 +3,9 @@
  * Loaded from server (data/car-model-configs.json).
  * Falls back to default wireframe dimensions when no config exists.
  */
-import { client } from "../lib/rpc";
+import { authenticatedFetch } from "../lib/rpc";
+import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 
-export interface CarModelEnrichment {
-  modelPath: string;
-  halfWheelbase: number;
-  halfFrontTrack: number;
-  halfRearTrack: number;
-  bodyLength: number;
-  tireRadius: number;
-  frontTireWidth?: number; // meters (default 0.30)
-  rearTireWidth?: number; // meters (default 0.30)
-  frontTireRadius?: number; // meters (overrides tireRadius for front)
-  rearTireRadius?: number; // meters (overrides tireRadius for rear)
-  /** Full suspension travel range in metres (total stroke, compressed→extended). Optional — falls back to 0.08 default. */
-  suspStroke?: number;
-  glbWheelbase?: number;
-  glbOffsetX?: number;
-  glbOffsetY?: number;
-  glbOffsetZ?: number;
-  solidHiddenMeshes?: number[];
-}
 
 export const DEFAULT_CAR: CarModelEnrichment = {
   modelPath: "",
@@ -70,17 +52,17 @@ export const LMU_HYPERCAR_CAR: CarModelEnrichment & { hasModel: true } = {
 let configs: Record<string, CarModelEnrichment> = {};
 let loaded = false;
 
-export async function loadCarModelConfigs(): Promise<void> {
+export async function loadCarModelConfigs(request: (path: string) => Promise<Response> = authenticatedFetch): Promise<void> {
   if (loaded) return;
   try {
-    const res = await client.api["car-model-configs"].$get();
+    const res = await request("/api/car-model-configs");
     if (res.ok) configs = await res.json();
     loaded = true;
   } catch {}
 }
 
-export function getCarModel(carOrdinal: number): CarModelEnrichment & { hasModel: boolean } {
-  const config = configs[String(carOrdinal)];
+export function getCarModel(carId: string): CarModelEnrichment & { hasModel: boolean } {
+  const config = configs[carId];
   if (config?.modelPath) return { ...DEFAULT_CAR, ...config, hasModel: true };
   return { ...DEFAULT_CAR, hasModel: false };
 }

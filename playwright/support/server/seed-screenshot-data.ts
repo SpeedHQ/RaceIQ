@@ -1,6 +1,9 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import Database from "libsql";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { restoreSeededDatabase } from "./seeded-database";
+import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
 
 export function seedE2ESetupData(repoDir: string, dataDir: string): void {
   const setupHome = resolve(dataDir, "setup-home");
@@ -14,15 +17,39 @@ export function seedE2ESetupData(repoDir: string, dataDir: string): void {
 
 export function seedScreenshotData(repoDir: string, dataDir: string): void {
   if (process.env.PW_SEED_SCREENSHOTS !== "1") return;
+  if (process.env.PW_SEEDED_DATABASE) {
+    restoreSeededDatabase(repoDir, dataDir, process.env.PW_SEEDED_DATABASE);
+  } else {
+    const seedArgs = [
+      "run",
+      "apps/backend/scripts/data/seed-db.ts",
+      `--games=${process.env.PW_SEED_GAMES ?? DEFAULT_GAMES.join(",")}`,
+      "--playwright",
+    ];
+    const result = spawnSync("bun", seedArgs, {
+      cwd: repoDir,
+      env: {
+        ...process.env,
+        DATA_DIR: dataDir,
+        DB_IN_MEMORY: "0",
+        RACEIQ_TEST_MODE: "0",
+        SERVER_PASSWORD: "",
+      },
+      stdio: "inherit",
+    });
 
-  const result = spawnSync("bun", ["run", "scripts/data/seed-db.ts", `--games=${process.env.PW_SEED_GAMES ?? "fm-2023,f1-2025,acc,ac-evo,iracing"}`], {
-    cwd: repoDir,
-    env: { ...process.env, DATA_DIR: dataDir },
-    stdio: "inherit",
-  });
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      const cause = result.signal ? `signal ${result.signal}` : `exit code ${result.status ?? "unknown"}`;
+      throw new Error(`Screenshot database seed failed with ${cause}`);
+    }
+  }
 
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error(`Screenshot database seed failed with exit code ${result.status ?? "unknown"}`);
+  // Generic screenshot fixtures are not the startup-migration scenario; that flow has isolated coverage.
+  const database = new Database(resolve(dataDir, "app.db"));
+  try {
+    database.prepare("DELETE FROM session_capture_split_jobs WHERE status IN ('queued', 'failed')").run();
+  } finally {
+    database.close();
   }
 }

@@ -4,10 +4,11 @@ import { buildRows, type RawUserTune } from "@/components/tune/browser/buildRows
 import { SetupBrowser } from "@/components/tune/browser/SetupBrowser";
 import type { SourceTab, TuneRow } from "@/components/tune/browser/types";
 import type { CatalogTune } from "@/data/tune-catalog";
+import { useResolveNames } from "@/hooks/catalog-queries";
 import { useCatalogTunes, useCloneCatalogTune, useDeleteTune, useDuplicateTune, useUserTunes } from "@/hooks/tunes";
 import { m } from "@/paraglide/messages";
 import { useUiStore } from "@/stores/ui";
-import type { GameId } from "../../../../shared/games/ids";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { SetupSettingsPanel } from "./SetupSettingsPanel";
 import type { GameCarOption } from "./use-game-cars";
 
@@ -23,7 +24,7 @@ const SOURCE_LABELS: Record<string, () => string> = {
  *  and pagination as the FM browser, with a game-specific read-only settings
  *  summary and an "Import from file" link instead of the built-in JSON
  *  file-picker (ACC/AC-EVO import from the game's own Setups folder). */
-export function SetupTuneBrowser({ gameId, routePrefix, cars: _cars }: { gameId: GameId; routePrefix: string; cars: GameCarOption[] }) {
+export function SetupTuneBrowser({ gameId, routePrefix, cars }: { gameId: GameId; routePrefix: string; cars: GameCarOption[] }) {
   const navigate = useNavigate();
   const { data: userTunes = [] } = useUserTunes(gameId);
   const { data: apiCatalog = [] } = useCatalogTunes();
@@ -35,24 +36,41 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars: _cars }: { gameId:
   const catalog: CatalogTune[] = apiCatalog;
   const rows = useMemo(() => buildRows(catalog, userTunes as RawUserTune[]), [catalog, userTunes]);
 
-  const carIds = useMemo(() => [...new Set(rows.map((row) => row.carId))], [rows]);
-  const trackIds = useMemo(() => [...new Set(rows.map((row) => row.trackId).filter((id): id is string => id != null))], [rows]);
-  const carNames = useMemo(() => Object.fromEntries(carIds.map((id) => [id, id])), [carIds]);
-  const trackNames = useMemo(() => Object.fromEntries(trackIds.map((id) => [id, id])), [trackIds]);
+  const trackIds = useMemo(() => [...new Set(rows.map((r) => r.trackId).filter((id): id is string => id != null))], [rows]);
+  const carIds = useMemo(() => [...new Set(rows.map((r) => r.carId))], [rows]);
+  const { data: names } = useResolveNames(trackIds, carIds);
+
+  const carNameLookup = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of cars) m.set(c.id, c.name);
+    return m;
+  }, [cars]);
+
+  const carNames: Record<string, string> = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const id of carIds) map[id] = carNameLookup.get(id) ?? names?.carNames[id] ?? `Car #${id}`;
+    return map;
+  }, [carIds, carNameLookup, names]);
+
+  const trackNames: Record<string, string> = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const id of trackIds) map[id] = names?.trackNames[id] ?? `Track #${id}`;
+    return map;
+  }, [trackIds, names]);
 
   const carOptions = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const row of rows) counts.set(row.carId, (counts.get(row.carId) ?? 0) + 1);
-    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: carNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
+    for (const r of rows) counts.set(r.carId, (counts.get(r.carId) ?? 0) + 1);
+    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: carNames[id] ?? `Car #${id}`, count })).sort((a, b) => b.count - a.count);
     return [{ value: "any", label: m.setup_any_car(), count: rows.length }, ...opts];
   }, [rows, carNames, uiLocale]);
 
   const trackOptions = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const row of rows) if (row.trackId != null) counts.set(row.trackId, (counts.get(row.trackId) ?? 0) + 1);
-    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: trackNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
+    for (const r of rows) if (r.trackId != null) counts.set(r.trackId, (counts.get(r.trackId) ?? 0) + 1);
+    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: names?.trackNames[id] ?? `Track ${id}`, count })).sort((a, b) => b.count - a.count);
     return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...opts];
-  }, [rows, trackNames, uiLocale]);
+  }, [rows, names, uiLocale]);
 
   const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: SOURCE_LABELS[s.key]() })), [uiLocale]);
 
@@ -69,8 +87,8 @@ export function SetupTuneBrowser({ gameId, routePrefix, cars: _cars }: { gameId:
       onEdit={(row: TuneRow) => {
         if (row.dbId != null) navigate({ to: `${routePrefix}/setups/edit/${row.dbId}` });
       }}
-      onDelete={(row: TuneRow) => {
-        if (row.dbId != null) del.mutate(row.dbId);
+      onDelete={async (row: TuneRow) => {
+        if (row.dbId != null) await del.mutateAsync({ id: row.dbId, confirmInUse: true });
       }}
       onDuplicate={(row: TuneRow) => {
         if (row.dbId != null) duplicate.mutate(row.dbId);

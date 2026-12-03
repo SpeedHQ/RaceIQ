@@ -251,30 +251,32 @@ export function AccSetupBrowser() {
   });
 
   const { rows, carNames, trackNames } = useMemo(() => {
+    const carModelName = new Map(cars.map((c) => [c.model, c.name] as const));
     const carNames: Record<string, string> = {};
     const trackNames: Record<string, string> = {};
     const rows: TuneRow[] = [];
 
-    setups.forEach((setup, index) => {
-      const carId = setup.carModel || "";
-      const trackId = setup.trackName || "";
-      if (carId) carNames[carId] = cars.find((car) => car.model === carId)?.name ?? carId;
-      if (trackId) trackNames[trackId] = trackId;
+    setups.forEach((s, i) => {
+      const carId = s.carModel || "Unknown";
+      const carLabel = carModelName.get(carId) ?? carId;
+      carNames[carId] = carLabel;
+      const trackId = s.trackName || "Unknown";
+      trackNames[trackId] = trackId;
       rows.push({
-        key: `${carId}-${trackId}-${index}`,
-        id: `${carId}-${trackId}-${index}`,
+        key: `${s.carModel}-${s.trackName}-${i}`,
+        id: `${s.carModel}-${s.trackName}-${i}`,
         dbId: null,
-        name: setup.name || setup.author || "Setup",
-        author: setup.author || "Unknown",
+        name: s.name || s.author || "Setup",
+        author: s.author || "Unknown",
         source: "community",
-        category: setup.hasWet ? "wet" : "dry",
+        category: s.hasWet ? "wet" : "dry",
         carId,
-        trackId: trackId || null,
-        lapTimeSec: parseLap(setup.lapTime),
-        lapTimeRaw: setup.lapTime || null,
+        trackId,
+        lapTimeSec: parseLap(s.lapTime),
+        lapTimeRaw: s.lapTime || null,
         lapTimeTrack: trackId,
-        description: setup.carClass ?? "",
-        settings: setup,
+        description: s.carClass ?? "",
+        settings: s,
       });
     });
     return { rows, carNames, trackNames };
@@ -283,16 +285,17 @@ export function AccSetupBrowser() {
   const carOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) counts.set(row.carId, (counts.get(row.carId) ?? 0) + 1);
-    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: carNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
-    return [{ value: "any", label: m.setup_any_car(), count: rows.length }, ...opts];
+    const options = [...counts.entries()].map(([id, count]) => ({ value: id, label: carNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
+    return [{ value: "any", label: m.setup_any_car(), count: rows.length }, ...options];
   }, [rows, carNames, uiLocale]);
 
   const trackOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) if (row.trackId != null) counts.set(row.trackId, (counts.get(row.trackId) ?? 0) + 1);
-    const opts = [...counts.entries()].map(([id, count]) => ({ value: id, label: trackNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
-    return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...opts];
+    const options = [...counts.entries()].map(([id, count]) => ({ value: id, label: trackNames[id] ?? id, count })).sort((a, b) => b.count - a.count);
+    return [{ value: "any", label: m.setup_any_track(), count: rows.length }, ...options];
   }, [rows, trackNames, uiLocale]);
+
 
   const sources: SourceTab[] = useMemo(() => SOURCE_KEYS.map((s) => ({ ...s, label: SOURCE_LABELS[s.key]() })), [uiLocale]);
 

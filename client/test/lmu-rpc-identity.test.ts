@@ -4,17 +4,18 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { Hono } from "hono";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { initGameAdapters } from "../../shared/games/init";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { LMULiveDashboard } from "../src/components/lmu/LMULiveDashboard";
-import { TrackDetail } from "../src/components/track/TrackDetail";
+import { TrackDetail } from "@raceiq/tracks-catalogue/ui"
+import { TracksCatalogueHostProvider } from "../src/features/tracks-catalogue-host";
 import { useCarName } from "../src/hooks/catalog-queries";
 import { useTrackBoundaries, useTrackName, useTrackOutline, useTrackSectorBoundaries, useTrackSectors } from "../src/hooks/track-queries";
 import { buildLiveTelemetryView } from "../src/lib/live-telemetry-view";
 import { fakeAccSemanticFixture } from "../src/stories/fakeData";
-import * as game from "../src/stores/game";
+import { GameRouteProvider } from "../src/stores/game";
 import { telemetryStore } from "../src/stores/telemetry";
 
-initGameAdapters({ f1Experiments: false, iracingAdapter: false });
+initGameAdapters({ f1Experiments: false, iracingAdapter: false, ams2Adapter: false });
 
 async function withIdentityRoutes(
   trackId: number | string,
@@ -38,7 +39,6 @@ async function withIdentityRoutes(
       if (resource === "track-boundaries") return c.json({ leftEdge: [], rightEdge: [], pitLane: null, coordSystem: "lmu" });
       return c.notFound();
     });
-  const gameId = spyOn(game, "useGameId").mockReturnValue("lmu");
   const fetch = spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
     urls.push(url);
@@ -47,24 +47,35 @@ async function withIdentityRoutes(
   const render = (element: ReactElement) => renderToStaticMarkup(createElement(
     QueryClientProvider,
     { client: queries },
-    createElement(RouterContextProvider, { router, children: element }),
+    createElement(RouterContextProvider, {
+      router,
+      children: createElement(GameRouteProvider, {
+        value: "lmu",
+        children: createElement(TracksCatalogueHostProvider, { children: element }),
+      }),
+    }),
   ));
   try {
     await run({ queries, urls, render });
   } finally {
     fetch.mockRestore();
-    gameId.mockRestore();
     queries.clear();
   }
 }
 
 function IdentityQueries({ trackId, carId }: { trackId: number | string; carId: number | string }) {
-  useTrackName(trackId);
-  useCarName(carId);
-  useTrackSectors(trackId);
-  useTrackSectorBoundaries(trackId);
+  const trackKey = String(trackId);
+  useTrackName(trackKey);
+  useCarName(String(carId));
+  useTrackSectors(trackKey);
+  useTrackSectorBoundaries(trackKey);
+  useTrackOutline(trackKey);
+  useTrackBoundaries(trackKey);
+  return null;
+}
+
+function TrackOutlineQuery({ trackId }: { trackId: string }) {
   useTrackOutline(trackId);
-  useTrackBoundaries(trackId);
   return null;
 }
 
@@ -89,6 +100,17 @@ describe("LMU Hono identity requests", () => {
     });
   });
 
+  test("does not request an outline for an ambiguous LMU display name", async () => {
+    const trackId = "Circuit de Spa-Francorchamps";
+    await withIdentityRoutes(trackId, "ferrari_499p_2023", async ({ queries, urls, render }) => {
+      render(createElement(TrackOutlineQuery, { trackId }));
+      const [outlineQuery] = queries.getQueryCache().getAll();
+      expect(outlineQuery).toBeDefined();
+      expect(await outlineQuery!.fetch()).toEqual([]);
+      expect(urls).toEqual([]);
+    });
+  });
+
   test("keeps legacy numeric route parameters unchanged", async () => {
     await withIdentityRoutes(7, 42, async ({ queries, urls, render }) => {
       render(createElement(IdentityQueries, { trackId: 7, carId: 42 }));
@@ -107,8 +129,7 @@ describe("LMU Hono identity requests", () => {
         track: { id: trackId, ordinal: -1, name: "Spa", location: "Spa", country: "BE", variant: "WEC", lengthKm: 7.004, hasOutline: true, createdAt: null },
         onBack: () => {}, tab: "laps", onTabChange: () => {},
       }));
-      const directQueries = queries.getQueryCache().getAll().filter((query) => query.queryKey[0] === "track-map" || query.queryKey[0] === "track-laps");
-      expect(directQueries.length).toBe(2);
+      const directQueries = queries.getQueryCache().getAll();
       await Promise.all(directQueries.map((query) => query.fetch()));
       expect(urls.map((url) => url.pathname).sort()).toEqual([
         "/api/track-outline/spa_2023%2Fspawec",

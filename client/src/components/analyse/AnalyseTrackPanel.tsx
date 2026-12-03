@@ -1,4 +1,5 @@
-import type { GameId } from "../../../../shared/games/ids";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { PitLine } from "@/lib/canvas/draw-track";
 import type { RefObject } from "react";
 import type { AnalysisHighlight } from "@/components/ai/analysis-types";
 import { m } from "../../paraglide/messages";
@@ -8,11 +9,11 @@ import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { DropdownMenu } from "../ui/DropdownMenu";
 import { AnalyseTrackMap } from "./AnalyseTrackMap";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import {
   DEFAULT_TRACK_OVERLAYS,
   type Point,
   type SectorBoundaries,
-  type SemanticAnalysisFrame,
   type TrackMapBoundaries,
   type TrackMapHandle,
   type TrackMapLabel,
@@ -27,8 +28,10 @@ interface AnalyseTrackPanelProps {
   telemetry: SemanticAnalysisFrame[];
   cursorIdx: number;
   outline: Point[] | null;
+  closed?: boolean;
   mapLabels?: TrackMapLabel[] | null;
   boundaries: TrackMapBoundaries | null;
+  pitLines?: PitLine[] | null;
   sectors: SectorBoundaries | null;
   segments: { type: string; name: string; startFrac: number; endFrac: number }[] | null;
   currentFrame: SemanticAnalysisFrame | null;
@@ -56,19 +59,18 @@ interface AnalyseTrackPanelProps {
 }
 
 /**
- * AnalyseTrackPanel — the track map + overlays block (map, weather widget,
- * rotate/overlay toggles, zoom, compass, steering/pedal overlay). Extracted
- * from AnalyseTopSection's middle column so Analyse and the Setup Engineer
- * live dashboard render the identical panel instead of each re-assembling it.
+ * Shared track map, overlays, and controls for recorded replay and live telemetry.
  * Always renders — no live packet just means the compass/steering overlay
  * and weather widget stay hidden, not the whole panel.
  */
 export function AnalyseTrackPanel({
   gameId,
   telemetry,
+  closed = true,
   cursorIdx,
   outline,
   mapLabels,
+  pitLines,
   boundaries,
   sectors,
   segments,
@@ -111,7 +113,7 @@ export function AnalyseTrackPanel({
   return (
     <div
       data-testid="analyse-track-map-panel"
-      className="relative h-full min-w-0 bg-app-bg p-2"
+      className="@container/trackpanel relative h-full min-w-0 bg-app-bg p-2"
       onWheel={(e) => {
         if (zoomBehavior === "disabled") return;
         e.preventDefault();
@@ -124,8 +126,10 @@ export function AnalyseTrackPanel({
         telemetry={telemetry}
         cursorIdx={cursorIdx}
         outline={outline}
+        closed={closed}
         mapLabels={trackOverlays.segments ? mapLabels : null}
         boundaries={boundaries}
+        pitLines={pitLines}
         sectors={trackOverlays.sectors ? sectors : null}
         segments={trackOverlays.segments ? segments : null}
         highlights={aiPanelOpen ? aiHighlights : null}
@@ -168,7 +172,7 @@ export function AnalyseTrackPanel({
         )}
       </div>
 
-      <div className="pointer-events-none absolute top-2 right-2 flex items-start gap-2">
+      <div className="pointer-events-none absolute top-20 right-2 flex items-start gap-2 @sm/trackpanel:top-2">
         {onZoomBehaviorChange && (
           <Button
             type="button"

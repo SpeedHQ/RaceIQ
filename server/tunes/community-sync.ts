@@ -45,9 +45,10 @@ const ManifestSchema = z.object({
 const CdnTuneSchema = z.object({
   id: z.string().min(1),
   gameId: z.string().min(1),
-  carId: z.union([z.string().min(1), z.number().int()]).optional(),
+  carId: z.string().min(1).optional(),
+  trackId: z.string().nullable().optional(),
+  // Legacy CDN ordinal properties are read only at this external source boundary.
   carOrdinal: z.number().int().optional(),
-  trackId: z.union([z.string().min(1), z.number().int()]).nullable().optional(),
   trackOrdinal: z.number().int().nullable().optional(),
   name: z.string().min(1),
   author: z.string().min(1),
@@ -125,16 +126,13 @@ function toCommunityTuneRows(
       continue;
     }
     const t = parsed.data;
-    const carId = t.carId ?? t.carOrdinal;
-    if (carId == null) {
-      skipped++;
-      continue;
-    }
+    const carId = t.carId ?? (t.carOrdinal != null ? String(t.carOrdinal) : null);
+    if (carId == null) { skipped++; continue; }
     rows.push({
       id: t.id,
       gameId: t.gameId,
-      carId: String(carId),
-      trackId: t.trackId == null && t.trackOrdinal == null ? null : String(t.trackId ?? t.trackOrdinal),
+      carId,
+      trackId: t.trackId ?? (t.trackOrdinal != null ? String(t.trackOrdinal) : null),
       name: t.name,
       author: t.author,
       category: t.category,

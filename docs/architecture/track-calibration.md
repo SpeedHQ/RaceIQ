@@ -1,6 +1,6 @@
 # Track calibration
 
-RaceIQ aligns a known track outline with simulator source coordinates so live telemetry can be projected onto the outline. Implementation lives in `server/tracks/calibration.ts` and is consumed by the live telemetry pipeline.
+Forza Motorsport aligns external track outlines with simulator coordinates. Its adapter owns calibration in `packages/game-fm-2023/src/track-calibration.ts`. MoTeC import uses only the stateless fit math in `server/tracks/calibration.ts`.
 
 ## State and lifecycle
 
@@ -22,13 +22,14 @@ Procrustes alignment estimates scale, rotation, and translation. Robust fitting 
 
 Calibration behavior is covered by:
 
-- `test/tracks/calibration.test.ts` — DB-free fit, malformed-position, sparse-progress, and partial-lap behavior.
-- `test/telemetry/live-pipeline-calibration.test.ts` — live pipeline lifecycle and reset/fallback behavior.
+- `packages/game-fm-2023/test/track-calibration.test.ts` — Forza calibration, including malformed positions, sparse progress, and partial laps.
+- `apps/backend/test/tracks/lap-fit.test.ts` — stateless lap fitting across a cyclic offset.
+- `apps/backend/test/telemetry/live-pipeline-calibration.test.ts` — live pipeline lifecycle and reset/fallback behavior.
 
 Run focused checks with:
 
 ```sh
-bun test test/tracks/calibration.test.ts test/telemetry/live-pipeline-calibration.test.ts
+bun test packages/game-fm-2023/test/track-calibration.test.ts apps/backend/test/tracks/lap-fit.test.ts apps/backend/test/telemetry/live-pipeline-calibration.test.ts
 ```
 
 Do not treat a process-local fit or its visual comparison history as durable data; restart/reload behavior must tolerate an empty live history and use static fallback where available.

@@ -1,5 +1,3 @@
-import type { TelemetryPacket } from "../../shared/telemetry/types";
-
 export interface MotecCarTrack {
   carId: string;
   trackId: string;
@@ -9,12 +7,17 @@ export interface MotecCarTrack {
   trackName: string;
 }
 
-/** Caller-supplied identity, which always beats what the log header claims. */
+/** Caller-supplied car/track, which always beats what the log header claims. */
 export interface MotecCarTrackOverride {
   carId?: string;
   trackId?: string;
+  carName?: string;
+  trackName?: string;
+  trackConfiguration?: string;
 }
 
+
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 export interface MotecConversionResult {
   packets: TelemetryPacket[];

@@ -1,4 +1,4 @@
-name: Render dashboard screenshots
+name: Compare responsive screenshots
 
 # Renders responsive app screenshots on pull requests that change the client
 # and compares them against each pull request's base branch. Any differences produce
@@ -16,11 +16,20 @@ on:
         description: "Pull request number to render"
         required: true
         type: number
+      head-ref:
+        description: "Optional immutable PR head revision"
+        required: false
+        type: string
+        default: ""
+      base-ref:
+        type: string
+        required: false
+        default: ""
   # Manual dispatch remains available for any PR, including non-client changes.
   workflow_dispatch:
     inputs:
       pr:
-        description: "PR number to render (merges its base into the PR head and comments on it)"
+        description: "PR number to render and compare against its base branch"
         required: true
         type: number
 
@@ -34,13 +43,16 @@ permissions:
 
 jobs:
   render:
+    name: Render
     timeout-minutes: 30
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-    runs-on: mars-windows-x64-4vcpu-15g
+        shard: [1, 2, 3, 4]
+    runs-on:
+      - mars-ubuntu-2vcpu-6g
+      - mars-retry-3
     env:
       PR_NUMBER: ${{ inputs.pr || github.event.pull_request.number }}
     steps:
@@ -48,6 +60,8 @@ jobs:
       # aligned with the PR's current base revision too.
       - name: Resolve pull request revisions
         id: pull-request
+        env:
+          PLANNED_BASE: ${{ inputs.base-ref }}
         uses: actions/github-script@v9
         with:
           script: |
@@ -58,28 +72,23 @@ jobs:
               pull_number: prNumber,
             });
             core.setOutput("base-ref", pull.base.ref);
-            core.setOutput("base-sha", pull.base.sha);
+            core.setOutput("base-sha", process.env.PLANNED_BASE || pull.base.sha);
 
-      # Check out the PR HEAD rather than GitHub's lazily updated merge ref,
-      # then merge the resolved base revision ourselves.
+      # Check out the PR HEAD rather than GitHub's lazily updated merge ref.
       - uses: actions/checkout@v7
         with:
-          ref: refs/pull/${{ github.event.pull_request.number || inputs.pr }}/head
+          ref: ${{ inputs.head-ref || format('refs/pull/{0}/head', github.event.pull_request.number || inputs.pr) }}
           fetch-depth: 0
+          filter: blob:none
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4
+          bun-version: 1.4.4
 
       - name: Mark workspace safe for git
         run: bun scripts/ci/workflow-ops.ts safe-git
 
-      - name: Merge pull request base into the PR head
-        env:
-          BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
-          BASE_SHA: ${{ steps.pull-request.outputs.base-sha }}
-        run: bun scripts/ci/workflow-ops.ts merge-base
-
+      # Render the checked-out PR head and base worktree independently; do not merge base into PR code.
       - name: Prepare base comparison worktree
         env:
           BASE_SHA: ${{ steps.pull-request.outputs.base-sha }}
@@ -99,18 +108,19 @@ jobs:
       - name: Pin Playwright Chromium
         working-directory: playwright
         run: bunx playwright install chromium
-      - name: Download current compiled artifact
-        uses: actions/download-artifact@v7
-        with:
-          name: raceiq-dist-windows
-          path: dist
 
+      - name: Prepare shared responsive screenshot seed
+        env:
+          DATA_DIR: ${{ runner.temp }}/test-data-responsive-seed
+        run: bun playwright/support/server/prepare-seeded-database.ts
 
       - name: Capture current responsive screenshots
         id: current-responsive
         continue-on-error: true
         env:
           SHARD: ${{ matrix.shard }}
+          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
+          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bun scripts/ci/workflow-ops.ts screenshot-current
 
       - name: Capture base responsive screenshots with current tests
@@ -119,6 +129,8 @@ jobs:
         timeout-minutes: 15
         env:
           SHARD: ${{ matrix.shard }}
+          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
+          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bun scripts/ci/workflow-ops.ts screenshot-base
       - name: Save shard render outputs
         if: always()
@@ -127,7 +139,7 @@ jobs:
           CURRENT_STATUS: ${{ steps.current-responsive.outcome }}
           BASE_STATUS: ${{ steps.base-responsive.outcome }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
-          BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
+          BASE_REF: ${{ steps.pull-request.outputs.base-sha }}
         run: bun scripts/ci/workflow-ops.ts save-render
 
       - name: Upload shard render outputs
@@ -146,21 +158,21 @@ jobs:
           BASE_STATUS: ${{ steps.base-responsive.outcome }}
         run: bun scripts/ci/workflow-ops.ts fail-render
   collect:
-    timeout-minutes: 30
+    name: Collect
     if: needs.render.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     needs: render
     runs-on:
-      - mars-any-4vcpu-15g
-      - mars-macos-arm64-2vcpu-10g
+      - mars-ubuntu-2vcpu-6g
+      - mars-retry-3
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/pull/${{ github.event.pull_request.number || inputs.pr }}/head
+          ref: ${{ inputs.head-ref || format('refs/pull/{0}/head', github.event.pull_request.number || inputs.pr) }}
           fetch-depth: 1
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4
+          bun-version: 1.4.4
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -171,14 +183,27 @@ jobs:
           path: ${{ runner.temp }}/screenshot-renders
           merge-multiple: false
 
+      - name: Require every successful responsive shard
+        env:
+          SHARDS: ${{ runner.temp }}/screenshot-renders
+        run: |
+          for shard in 1 2 3 4; do
+            dir="$SHARDS/pr-screenshot-render-$shard"
+            test "$(cat "$dir/current-status.txt")" = success
+            test "$(cat "$dir/base-status.txt")" = success
+            cmp "$dir/pr-number.txt" "$SHARDS/pr-screenshot-render-1/pr-number.txt"
+            cmp "$dir/base-ref.txt" "$SHARDS/pr-screenshot-render-1/base-ref.txt"
+          done
+
       - name: Collect responsive diffs
         run: bun scripts/ci/workflow-ops.ts collect-screenshots
 
-      - name: Upload preview artifact
-        if: always()
+      - name: Upload responsive preview artifact
+        if: success()
         uses: actions/upload-artifact@v7
         with:
-          name: pr-screenshot-preview
+          name: pr-visual-responsive-preview
           path: pr-preview/
+          if-no-files-found: error
           retention-days: 14
 

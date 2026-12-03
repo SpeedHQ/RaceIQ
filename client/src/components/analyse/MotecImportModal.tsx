@@ -1,20 +1,20 @@
-import { decodeAcEvoTrackId } from "../../../../shared/racing/tracks/ac-evo-identity";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { analyseSemanticIds } from "../../../../shared/games/metric-contracts";
-import { getGame } from "../../../../shared/games/registry";
-import { TELEMETRY_CATALOG } from "../../../../shared/telemetry/catalog/data";
-import type { SemanticAnalysisFrame } from "./track-map/types";
-import type { SessionOwnership } from "../../../../shared/racing/sessions/types";
-import type { GameId } from "../../../../shared/games/ids";
+import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
+import { getGame } from "@raceiq/shared/games/registry";
+import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
+import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { OwnershipChoice } from "../import/OwnershipChoice";
-import { useMotecTargets } from "../../hooks/catalog-queries";
+import { useMotecTargets, useCarsFromEndpoint, useCarsForGame, useTracksForGame } from "../../hooks/catalog-queries";
 import type { MotecTargetInfo } from "../../hooks/catalog-queries";
+import { authenticatedFetch } from "@/lib/rpc";
 import { useUserTunes } from "../../hooks/tunes";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import { SearchSelect } from "../ui/SearchSelect";
 import { formatMotecLapTime, hasCompleteMotecSource } from "./motec-import-utils";
 import { m } from "../../paraglide/messages";
-import { SearchSelect } from "../ui/SearchSelect";
 export interface MotecImportedLap {
   lapId: number;
   lapNumber: number;
@@ -207,6 +207,7 @@ export function MotecImportModal({
   const { data: targets = [] } = useMotecTargets();
   const [selectedGameId, setSelectedGameId] = useState<GameId | "">(fixedTarget?.gameId ?? initialGameId ?? "");
   const target = fixedTarget ?? targets.find((item) => item.gameId === selectedGameId);
+  const catalogGameId = fixedTarget?.gameId ?? (selectedGameId || null);
   const [ld, setLd] = useState<File | null>(initialLd ?? null);
   const [ldx, setLdx] = useState<File | null>(null);
   const [archiveToken, setArchiveToken] = useState(stagedToken ?? "");
@@ -224,13 +225,17 @@ export function MotecImportModal({
   const stagedTokenRef = useRef(archiveToken);
   const archiveRequestRef = useRef(0);
   const initialArchiveStartedRef = useRef(false);
+  const { data: targetCars = [] } = useCarsFromEndpoint(target?.carsEndpoint ?? null);
+  const { data: catalogCars = [] } = useCarsForGame(target ? null : catalogGameId);
+  const cars: { id: string | number; name: string; class?: string }[] = target ? targetCars : catalogCars;
+  const { data: tracks = [] } = useTracksForGame(catalogGameId);
   const { data: tunes = [] } = useUserTunes(target?.gameId);
   const ldRef = useRef<HTMLInputElement>(null);
   const ldxRef = useRef<HTMLInputElement>(null);
 
   async function cancelStagedToken(token: string) {
     if (!token) return;
-    await fetch("/api/laps/cancel-motec", {
+    await authenticatedFetch("/api/laps/cancel-motec", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
@@ -249,7 +254,7 @@ export function MotecImportModal({
     try {
       const body = new FormData();
       body.append("file", file);
-      const response = await fetch("/api/laps/stage-motec", { method: "POST", body });
+      const response = await authenticatedFetch("/api/laps/stage-motec", { method: "POST", body });
       const data = (await response.json().catch(() => null)) as { token?: string; ldName?: string; ldxName?: string; error?: string } | null;
       if (!response.ok || !data?.token || !data.ldName || !data.ldxName) {
         throw new Error(data?.error ?? `Archive extraction failed (${response.status})`);
@@ -309,18 +314,23 @@ export function MotecImportModal({
     setTuneId("");
   };
 
-  const tuneOptions = useMemo(
-    () => (tunes as { id: number; name: string }[]).map((t) => ({ value: String(t.id), label: t.name })),
-    [tunes],
+  const carOptions = useMemo(() => cars.map((c) => ({ value: String(c.id), label: c.name, group: c.class })), [cars]);
+  const trackOptions = useMemo(
+    () => tracks.toSorted((a, b) => a.name.localeCompare(b.name)).map((t) => ({ value: String(t.id), label: t.variant ? `${t.name} (${t.variant})` : t.name })),
+    [tracks],
   );
+  const tuneOptions = useMemo(() => {
+    if (!carId) return [];
+    return (tunes as { id: number; name: string; carId?: string | null }[])
+      .filter((t) => t.carId == null || t.carId === carId)
+      .map((t) => ({ value: String(t.id), label: t.name }));
+  }, [tunes, carId, target?.gameId]);
 
   const isArchive = ld?.name.toLowerCase().endsWith(".zip") ?? false;
-  const evoTrackPair = target?.gameId === "ac-evo" ? decodeAcEvoTrackId(trackId) : null;
-  const evoTrackValid = target?.gameId !== "ac-evo" || (!!evoTrackPair && evoTrackPair.every((part) => part.trim().length > 0));
-  const canSubmit = !!target && hasCompleteMotecSource(ld, ldx, archiveToken) && (!isArchive || archiveStatus === "ready") && !!carId.trim() && !!trackId.trim() && evoTrackValid && !busy;
 
+  const canSubmit = !!target && cars.some((car) => String(car.id) === carId) && tracks.some((track) => String(track.id) === trackId) && hasCompleteMotecSource(ld, ldx, archiveToken) && (!isArchive || archiveStatus === "ready") && !!carId && !!trackId && !busy;
   async function submit() {
-    if (!target || !hasCompleteMotecSource(ld, ldx, archiveToken) || (isArchive && archiveStatus !== "ready") || !carId.trim() || !trackId.trim() || !evoTrackValid) return;
+    if (!target || !cars.some((car) => String(car.id) === carId) || !tracks.some((track) => String(track.id) === trackId) || !hasCompleteMotecSource(ld, ldx, archiveToken) || (isArchive && archiveStatus !== "ready") || !carId || !trackId) return;
     setBusy(true);
     setError(null);
     try {
@@ -332,13 +342,13 @@ export function MotecImportModal({
         if (ldx) body.append("ldx", ldx);
       }
       body.append("gameId", target.gameId);
-      body.append("carId", carId.trim());
-      body.append("trackId", trackId.trim());
-      if (tuneId) body.append("tuneId", tuneId);
+      body.append("carId", carId);
+      body.append("trackId", trackId);
+      if (tuneId && catalogGameId !== "f1-2025") body.append("tuneId", tuneId);
       body.append("ownership", ownership);
       // Multipart upload — no RPC binding for form bodies, same as
       // /api/laps/import and /api/laps/import-zip.
-      const res = await fetch("/api/laps/import-motec", { method: "POST", body });
+      const res = await authenticatedFetch("/api/laps/import-motec", { method: "POST", body });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         setError(data?.error ? `${data.error}${data.details ? `: ${data.details}` : ""}` : `Import failed (${res.status})`);
@@ -382,6 +392,8 @@ export function MotecImportModal({
                 <>
                   {m.analyse_import_filed_as({ game: target.displayName })}
                 </>
+              ) : catalogGameId && targets.length > 0 ? (
+                m.analyse_motec_unsupported_game({ game: getGame(catalogGameId).displayName })
               ) : (
                 m.analyse_import_choose_game()
               )}
@@ -417,20 +429,19 @@ export function MotecImportModal({
 
             {/* Car / track / setup */}
             <div className="space-y-2">
-              <label className="block text-app-text-dim">
-                {m.analyse_car_label()}
-                <input value={carId} onChange={(event) => setCarId(event.target.value)} className="mt-1 w-full rounded border border-app-border bg-app-bg px-3 py-2 text-app-text" />
-              </label>
-              <label className="block text-app-text-dim">
-                {m.analyse_track_label()}
-                <input value={trackId} onChange={(event) => setTrackId(event.target.value)} className="mt-1 w-full rounded border border-app-border bg-app-bg px-3 py-2 text-app-text" />
-              </label>
               <div className="block text-app-text-dim">
-                {m.analyse_setup_optional()}
-                <SearchSelect value={tuneId} onChange={setTuneId} options={tuneOptions} placeholder={m.analyse_search_setups()} className="mt-1" />
+                {m.analyse_car_label()}
+                <SearchSelect value={carId} onChange={setCarId} options={carOptions} placeholder={m.analyse_search_cars()} className="mt-1" />
               </div>
-              {target?.gameId === "ac-evo" && !evoTrackValid && (
-                <p className="text-status-danger">Enter a valid AC Evo track key as JSON pair: [&quot;exact track&quot;, &quot;exact configuration&quot;]. Catalog variants are not identity.</p>
+              <div className="block text-app-text-dim">
+                {m.analyse_track_label()}
+                <SearchSelect value={trackId} onChange={setTrackId} options={trackOptions} placeholder={m.analyse_search_tracks()} className="mt-1" />
+              </div>
+              {catalogGameId !== "f1-2025" && (
+                <div className="block text-app-text-dim">
+                  {m.analyse_setup_optional()}
+                  <SearchSelect value={tuneId} onChange={setTuneId} options={tuneOptions} placeholder={carId ? m.analyse_search_setups() : m.analyse_pick_car()} disabled={!carId} className="mt-1" />
+                </div>
               )}
               <p className="text-app-text-muted">
                 {m.analyse_import_catalog_explanation()}
