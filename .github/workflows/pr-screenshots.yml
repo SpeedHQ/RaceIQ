@@ -110,9 +110,7 @@ jobs:
         run: bunx playwright install chromium
 
       - name: Prepare shared responsive screenshot seed
-        env:
-          DATA_DIR: ${{ runner.temp }}/test-data-responsive-seed
-        run: bun playwright/support/server/prepare-seeded-database.ts
+        run: bun scripts/ci/workflow-ops.ts responsive-seed
 
       - name: Capture current responsive screenshots
         id: current-responsive
