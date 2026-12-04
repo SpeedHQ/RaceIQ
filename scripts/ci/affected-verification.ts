@@ -243,7 +243,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error(`Affected verification: ${reason}; selecting full inventory`);
-    return plan("full", reason, mapped, scope, checkout);
+    return plan("full", reason, mapped, scope, checkout, "", scope !== "pr");
   }
 }
 try {
