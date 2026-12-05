@@ -26,6 +26,7 @@
 - AI agents answer from measured lap evidence tools (corner and sector summaries, detector findings, driver inputs at corner landmarks, segment gaps and line comparisons) instead of raw lap traces.
 - Single-lap reports take wheel temperature peaks and aid-intervention findings from telemetry detectors.
 - Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.
+- Browser e2e CI reuses the seeded database when seed inputs are unchanged, and E2E tests no longer count seeding in test time.
 - `bun mastra:studio` connects to the running development backend for the current checkout without manual URL or API prefix configuration.
 - With `bun dev`, Mastra Studio shows saved model-eval datasets and experiments from the development data directory.
 - PR screenshot comparisons render both revisions with the same seeded data, community setups, and page readiness checks, including pull requests that add database migrations.
