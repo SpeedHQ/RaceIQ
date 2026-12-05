@@ -42,3 +42,6 @@
 - The server logs the caller and wait queue when a database write holds the write slot for more than 2 seconds.
 - Affected CI test selection no longer reruns every package's tests when live-pipeline or AI tuning code changes; only tests that import the changed code run.
 - Track segment alignment checks and generated SVG renders cover Forza Motorsport only; other games use native track coordinates.
+- Local browser test launchers restore the preseeded database like CI, the Playwright seed imports only two LMU laps, the migration dialog browser test uses API fixtures instead of building an old release, and browser tests no longer exercise the recording split migration.
+- Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
+- The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.

@@ -282,7 +282,7 @@ describe("affected verification selector", () => {
         "scripts/i18n/check-message-keys.ts",
         "apps/desktop/src-tauri/Cargo.toml",
         "client/.storybook/main.ts",
-        "playwright/tests/setup/sparse-split-migration.spec.ts",
+        "playwright/tests/setup/seeded-startup.spec.ts",
         "docs/adr/0016-task-level-affected-verification.md",
         "playwright/tests/fresh-install/fresh-install.spec.ts",
       ];
@@ -496,7 +496,7 @@ describe("affected verification selector", () => {
     });
 
     scenario("setup spec selects seeded suites and database seeding", () => {
-      const setup = select("playwright/tests/setup/sparse-split-migration.spec.ts");
+      const setup = select("playwright/tests/setup/seeded-startup.spec.ts");
       assertAffected(setup);
       expect(projects(setup).has("seeded-e2e")).toBe(true);
       expect(setup.seedDatabase).toBe(true);

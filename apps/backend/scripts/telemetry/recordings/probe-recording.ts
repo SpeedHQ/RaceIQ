@@ -13,7 +13,6 @@ import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
  */
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
 import type { RecordingGameSupport } from "@raceiq/backend-core/test-support/recordings/parse-dump";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -59,8 +58,8 @@ if (!path || !existsSync(path)) {
 }
 
 console.error(`Probing: ${path}`);
-initGameAdapters(developmentReleaseFeatures);
-initServerGameAdapters(developmentReleaseFeatures);
+initGameAdapters();
+initServerGameAdapters();
 const support = recordingGames[gameId];
 if (!support) throw new Error(`No probe fixture support for ${gameId}; use native session replay.`);
 const laps = await parseDump(support, path);

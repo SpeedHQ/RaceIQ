@@ -5,7 +5,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { client } from "@/lib/rpc";
-import { clientReleaseFeatures } from "@/lib/release-features";
 import { m } from "@/paraglide/messages";
 import type { IRacingCaptureStatus } from "../../../../../apps/backend/src/runtime/iracing-capture";
 
@@ -36,7 +35,7 @@ function reasonLabel(reason: NonNullable<IRacingCaptureStatus["reason"]>): strin
 
 export function IRacingConnection() {
   const queryClient = useQueryClient();
-  const enabled = clientReleaseFeatures.iracingAdapter && getAllGames().some((game) => game.id === "iracing");
+  const enabled = getAllGames().some((game) => game.id === "iracing");
   const query = useQuery({
     queryKey,
     enabled,

@@ -9,7 +9,7 @@ import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
 import { createSpectateController } from "../../ui/spectate-replay";
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
+initGameAdapters();
 
 test("iRacing map elevations come only from fixed reference vertices", () => {
   const runtime = geometry("iracing", center);

@@ -13,7 +13,6 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { getServerGame } from "@raceiq/backend-core/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { ACEVO_STATUS, GRAPHICS_EVO } from "@raceiq/capture-formats/ac-evo/structs";
@@ -21,8 +20,8 @@ import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 
-initGameAdapters(developmentReleaseFeatures);
-initServerGameAdapters(developmentReleaseFeatures);
+initGameAdapters();
+initServerGameAdapters();
 
 const path = process.argv[2];
 if (!path) {

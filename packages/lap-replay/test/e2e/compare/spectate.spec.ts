@@ -45,8 +45,6 @@ for (const gameId of requiredGames) {
     await expect(page.locator("#compare-tab-spectate")).toHaveAttribute("aria-selected", "true");
     const body = page.locator("[data-spectate-view]");
     await expect(body).toBeVisible();
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    if (await split.isVisible()) await split.click();
     const replayClock = page.locator("[data-spectate-playback]");
     await expect(replayClock).toHaveAttribute("data-duration", /[1-9]/);
     await expect.poll(async () => page.locator("[data-spectate-scene]").getAttribute("data-scene-ready")).toBe("true");

@@ -1,12 +1,12 @@
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { gameAdaptersForFeatures } from "@raceiq/game-catalogs/games/init";
+import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
 import { useSaveSettings, useSettings } from "../../hooks/settings";
 import { GameInstallLocation } from "./GameInstallLocations";
 
-const games = gameAdaptersForFeatures({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
+const games = gameAdapters();
 
 export function GamesSection() {
   const { displaySettings } = useSettings();

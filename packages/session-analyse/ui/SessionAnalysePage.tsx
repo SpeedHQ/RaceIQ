@@ -7,6 +7,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
 import { useReviewLaps } from "./queries";
 import { SessionReviewDashboard } from "./SessionReviewDashboard";
+import { showsNoValidLaps } from "./lap-selection";
 
 export function SessionProcessingShell({
   processing,
@@ -142,7 +143,7 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
       </div>
     );
   }
-  if (requestedLapIds == null && evaluationLaps.length === 0) {
+  if (showsNoValidLaps(requestedLapIds, evaluationLaps)) {
     return (
       <div className={gameId === "iracing" ? "flex min-h-full flex-col" : "flex h-full flex-col items-center justify-center gap-3 p-8 text-center"}>
         <div className={gameId === "iracing" ? "flex flex-col items-center justify-center gap-3 p-8 text-center" : "contents"}>

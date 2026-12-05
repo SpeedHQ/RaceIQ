@@ -15,7 +15,7 @@ import { alignLmuOpponentPositionTraces } from "../../server/opponent-routes";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { createRendererPlayback } from "../../ui/spectate-scene-worker";
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
+initGameAdapters();
 test("AMS2 dashboard metric descriptors retain canonical balance and traction outputs", () => {
   const balanceMetric = {
     source: "derived" as const,

@@ -18,8 +18,6 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     await page.addInitScript(() => localStorage.setItem("spectate-track-overview", "true"));
     const pair = await getDistinctPair(request, gameId);
     await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    await page.addLocatorHandler(split, () => split.click());
     const scene = page.locator("[data-spectate-scene]");
     await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
     for (const name of ["Telemetry", "Car layout"]) {
@@ -226,8 +224,6 @@ for (const gameId of ["f1-2025", "fm-2023"] as const) {
   test(`${gameId} Fuel tab shows stable ERS mode bands only when channel exists`, async ({ page, request }, testInfo) => {
     const pair = await getDistinctPair(request, gameId);
     await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    await page.addLocatorHandler(split, () => split.click());
     await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
     const telemetry = page.getByRole("button", { name: "Telemetry", exact: true });
     if (await telemetry.getAttribute("aria-pressed") !== "true") await telemetry.click();
