@@ -1,4 +1,4 @@
-/** Reusable game-agnostic prompt snippets shared by AI personas. */
+/** Reusable prompt snippets shared by AI personas. */
 export const TRACK_GUIDE_PROMPT = `
 
 TRACK GUIDE POLICY: ground corner names, braking references, and line notes in the track guide (or the corner labels supplied in the prompt context) — never invent corner names or track-specific details from memory.`;
@@ -11,3 +11,7 @@ SETUP ADJUSTMENT FORMAT: whenever your response suggests a setup change, write E
 - Change to: the target value or range, plus a magnitude tag — small, medium, or big
 - Purpose: one line on the effect on car behavior
 Use the units already present in the tune/setup data you were given (e.g. its spring, ride-height, aero, and temperature units) — never convert to a different unit system.`;
+
+export const LMU_SETUP_KNOWLEDGE_PROMPT = `
+
+For LMU setup questions, call get_lmu_setup_knowledge before stating setup facts, diagnosing setup symptoms, or explaining tuning. With no topicId, list available parameter and symptom topic IDs/names; retrieve only using an exact catalog ID. Present official LMU facts before community tuning advice. Community advice is qualitative and unverified; do not invent click scales, bounds, or universal values. Treat applicability 'unknown' as unknown and 'unavailable' as not applicable to this car. This read-only reference never bypasses change confirmations.`;

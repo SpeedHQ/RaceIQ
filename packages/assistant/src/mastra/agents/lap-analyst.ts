@@ -7,12 +7,13 @@
  * across two laps.
  */
 import { Agent } from "@mastra/core/agent";
+import type { ToolSet } from "@mastra/core/tools";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
 import { compareF1SetupToCatalogTool } from "@raceiq/assistant/mastra/tools/f1-setup-compare";
 import { createCornerMetricsTool, type ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import { getTrackGuideTool, listTrackGuidesTool } from "@raceiq/assistant/mastra/tools/track-guide";
 import { liveAnalystScorers } from "@raceiq/assistant/mastra/evals/index";
-import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { LMU_SETUP_KNOWLEDGE_PROMPT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 const LAP_ANALYST_INSTRUCTIONS = `You are a senior race engineer reviewing a single driver's lap from telemetry data. Your job is to issue a structured verdict on the lap covering pace, handling, problem corners, braking, throttle application, coaching, and setup recommendations.
 
@@ -24,9 +25,9 @@ DISCIPLINE (applies to every game):
 - Every \`setup[]\` entry must explain WHY in \`fix\`. When a reference source is available (e.g. the F1 tool returns ranked community setups), cite it by rank and name (e.g. "rank 2 — mitchlobbes, Mercedes"). Do not fall back to vague phrasing like "as seen in top community setups".
 - Every \`symptom\` must cite a concrete data point (distance marker, frame count, temperature, occurrence count). Avoid generic statements like "rear-end snapping" with no data attached.
 
-For F1 2025 laps: the prompt already contains a block labelled "F1 CURRENT SETUP + TOP-5 REFERENCE SETUPS" with the driver's current setup and pre-diffed top-5 community references. Use that inline data to fill \`setup[]\` — cite \`rank N — team / author\` per entry, stay within the F1 25 setup ranges. The \`compare-f1-setup-to-catalog\` tool is available as a redundant source but you do NOT need to call it when the inline block is present; prefer emitting the final JSON immediately.${TRACK_GUIDE_PROMPT}`;
+For F1 2025 laps: the prompt already contains a block labelled "F1 CURRENT SETUP + TOP-5 REFERENCE SETUPS" with the driver's current setup and pre-diffed top-5 community references. Use that inline data to fill \`setup[]\` — cite \`rank N — team / author\` per entry, stay within the F1 25 setup ranges. The \`compare-f1-setup-to-catalog\` tool is available as a redundant source but you do NOT need to call it when the inline block is present; prefer emitting the final JSON immediately.${TRACK_GUIDE_PROMPT}${LMU_SETUP_KNOWLEDGE_PROMPT}`;
 
-export function createLapAnalystAgent(resolveLapCorners: ResolveLapCorners) {
+export function createLapAnalystAgent(resolveLapCorners: ResolveLapCorners, lmuSetupKnowledgeTool: ToolSet[string]) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "lap-analyst",
@@ -42,6 +43,7 @@ export function createLapAnalystAgent(resolveLapCorners: ResolveLapCorners) {
     get_corner_metrics: createCornerMetricsTool(resolveLapCorners),
     get_track_guide: getTrackGuideTool,
     list_track_guides: listTrackGuidesTool,
+    get_lmu_setup_knowledge: lmuSetupKnowledgeTool,
   },
   // Live scoring in Studio: deterministic suite always, LLM-judge when
   // EVAL_LOCAL_JUDGE=1 (LM Studio running). See mastra/evals/index.ts.

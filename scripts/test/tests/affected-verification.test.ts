@@ -278,7 +278,7 @@ describe("affected verification selector", () => {
         "packages/tracks-catalogue/test/e2e/tracks.spec.ts",
         "packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",
         "playwright/tests/tunes/fm23.spec.ts",
-        "playwright/tests/responsive/mobile-screenshots.spec.ts",
+        "playwright/tests/responsive/mobile-dashboard-screenshots.spec.ts",
         "scripts/i18n/check-message-keys.ts",
         "apps/desktop/src-tauri/Cargo.toml",
         "client/.storybook/main.ts",
@@ -565,7 +565,7 @@ describe("affected verification selector", () => {
     });
 
     scenario("visual suites select their preview artifacts", () => {
-      const responsive = select("playwright/tests/responsive/mobile-screenshots.spec.ts");
+      const responsive = select("playwright/tests/responsive/mobile-dashboard-screenshots.spec.ts");
       assertAffected(responsive);
       expect(responsive.artifacts.previews).toEqual(["responsive"]);
       const storybook = select("client/.storybook/main.ts");

@@ -164,8 +164,14 @@ async function installInPlace(
       const saved = join(backup, file);
       await mkdir(dirname(saved), { recursive: true });
       await copyFile(destination, saved);
-      await renameParaglideOutput(join(staged, file), destination);
-      undo.push(() => renameParaglideOutput(saved, destination));
+      if (process.platform === "win32") {
+        // A reader can share writes but deny the delete access needed for rename.
+        undo.push(() => copyFile(saved, destination));
+        await copyFile(join(staged, file), destination);
+      } else {
+        await renameParaglideOutput(join(staged, file), destination);
+        undo.push(() => renameParaglideOutput(saved, destination));
+      }
     } else {
       await mkdir(dirname(destination), { recursive: true });
       await renameParaglideOutput(join(staged, file), destination);

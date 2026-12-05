@@ -8,13 +8,11 @@ import { startSparseSplitMigration } from "../support/sparse-split-migration";
 // Runs against seeded webServer with isolated DATA_DIR. Screenshot workflows
 // load committed demo fixtures and every route case is eligible.
 //
-// Inventory covers representative high-risk screens at phone, tablet boundary,
-// and desktop widths. Structural route reachability and extra breakpoint edges
-// remain in workspaces.spec.ts so screenshot count stays bounded.
-//
-// Output: playwright/screenshots/mobile/<viewport>/<page>.png (gitignored).
+// Desktop-only route and interaction evidence. Device behavior remains covered by dedicated responsive screenshot configuration.
+// Output: playwright/screenshots/app/<viewport>/<page>.png (gitignored).
 
-const SCREENSHOT_DIR = process.env.RACEIQ_SCREENSHOT_DIR ?? "./screenshots/mobile";
+const SCREENSHOT_DIR = process.env.RACEIQ_SCREENSHOT_DIR ?? "./screenshots/app";
+const BASE_SCREENSHOT = process.env.PW_BASE_SCREENSHOT === "1";
 
 async function dismissTransientNotification(page: Page) {
   await page.addStyleTag({
@@ -71,23 +69,10 @@ async function waitForScreenshotData(page: Page, name: string) {
   }
 }
 
-async function openSettings(page: Page, viewportWidth: number) {
-  if (viewportWidth < 768) {
-    await page.getByLabel("Open navigation").click();
-  }
+async function openSettings(page: Page) {
   await page.getByRole("button", { name: /Settings|TestDriver/ }).click();
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 }
-
-test.beforeAll(async ({ request }) => {
-  test.setTimeout(180_000);
-  await expect.poll(async () => {
-    const response = await request.get("/api/sessions/classification-migration-status");
-    expect(response.ok()).toBe(true);
-    const status = await response.json();
-    return status.total > 0 && status.pending === 0 && status.running === 0 && !status.aggregatesPending && status.status !== "running";
-  }, { timeout: 175_000 }).toBe(true);
-});
 
 for (const viewport of RESPONSIVE_VIEWPORTS) {
   test.describe(`${viewport.name} ${viewport.width}x${viewport.height}`, () => {
@@ -97,8 +82,9 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
       if (page.viewports && !page.viewports.includes(viewport.name)) continue;
 
       test(page.name, async ({ page: p, request }) => {
+        test.skip((page.path === "/lmu/setups" && process.env.PW_BASE_MISSING_LMU_SETUPS === "1") || (page.path === "/lmu/experiments" && process.env.PW_BASE_MISSING_LMU_EXPERIMENTS === "1"), "Route is absent from baseline");
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
-        await p.goto(page.path, { waitUntil: "domcontentloaded" });
+        await p.goto(page.path, { waitUntil: "networkidle" });
         await startSparseSplitMigration(p);
         await expect(p.locator("[data-responsive-workspace]")).toBeVisible();
         if (page.liveGameId) {
@@ -110,8 +96,8 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (page.seedReadyText) {
           await expect(p.getByText(page.seedReadyText, { exact: false }).first()).toBeVisible();
         }
-        await waitForScreenshotData(p, page.name);
         await dismissTransientNotification(p);
+        await waitForScreenshotData(p, page.name);
         await p.screenshot({
           path: `${SCREENSHOT_DIR}/${viewport.name}/${page.name}.png`,
           fullPage: true,
@@ -122,7 +108,6 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
 
     for (const screenshotCase of RESPONSIVE_INTERACTION_CASES) {
       if (screenshotCase.viewports && !screenshotCase.viewports.includes(viewport.name)) continue;
-      if (screenshotCase.mobileOnly && viewport.width >= 768) continue;
 
       test(screenshotCase.name, async ({ page: p, request }) => {
         const replayGame = screenshotCase.kind === "analyse-actions" ? "fm-2023" : screenshotCase.kind === "analyse-data-panel-loaded" ? "f1-2025" : null;
@@ -130,19 +115,17 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         const target = replayGame ? await getSeededLapTarget(request, replayGame) : null;
         const path = target ? `/${replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
         await p.goto(path, { waitUntil: replayGame ? "domcontentloaded" : "networkidle" });
+        const replayActions = p.getByRole("button", { name: BASE_SCREENSHOT ? /^(Actions|Overlays)$/ : "Actions", exact: true });
         if (replayGame) {
-          await expect(p.getByRole("button", { name: "Actions", exact: true })).toBeVisible();
+          await expect(replayActions).toBeVisible();
           const notice = p.getByRole("dialog").filter({ has: p.getByRole("heading", { name: "Historical lap classification" }) });
           if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click();
         }
         await startSparseSplitMigration(p);
         await dismissTransientNotification(p);
         if (screenshotCase.kind === "analyse-data-panel-loaded") await expect(p.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible();
-        if (screenshotCase.kind === "nav-drawer") {
-          await p.getByLabel("Open navigation").click();
-          await expect(p.getByRole("navigation").last()).toBeVisible();
-        } else if (screenshotCase.kind === "settings") {
-          await openSettings(p, viewport.width);
+        if (screenshotCase.kind === "settings") {
+          await openSettings(p);
           const overlay = p.getByRole("button", { name: "Dismiss settings" });
           await expect(overlay).toHaveCSS("position", "absolute");
           await expect(overlay).toHaveCSS("inset", "0px");
@@ -154,11 +137,13 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
             await expect(overlay).toHaveCSS("background-color", background);
           }
         } else if (screenshotCase.kind === "settings-language") {
-          await openSettings(p, viewport.width);
+          await openSettings(p);
           await p.getByRole("combobox", { name: "Search language...", exact: true }).click();
           await expect(p.getByRole("listbox", { name: "Search language..." })).toBeVisible();
         } else if (screenshotCase.kind === "analyse-actions") {
-          await p.getByRole("button", { name: "Actions", exact: true }).click();
+          // Historical layouts may overlap the trigger; keyboard activation still works.
+          if (BASE_SCREENSHOT) await replayActions.press("Enter");
+          else await replayActions.click();
           await expect(p.getByRole("menu")).toBeVisible();
         } else if (screenshotCase.kind === "analyse-data-panel-loaded") {
           // The loaded panel itself is the screenshot target.

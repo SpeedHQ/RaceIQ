@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { watch, type FSWatcher } from "node:fs";
-import { copyFile, mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, mkdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { getParaglideBuildKey, renameParaglideOutput, withParaglideBuildLock } from "../../dev/paraglide-build";
@@ -50,6 +50,7 @@ test("Paraglide CLI publishes with a live watcher, rolls back a failed install, 
   const runtime = join(output, "runtime.js");
   const obsolete = join(generatedMessages, "obsolete.js");
   let watcher: FSWatcher | undefined;
+  let reader: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined;
   const build = async () => {
     const child = Bun.spawn([process.execPath, join(root, "scripts/dev/paraglide-build.ts"), "--client-root", client], {
       cwd: client, stdout: "pipe", stderr: "pipe",
@@ -76,7 +77,19 @@ test("Paraglide CLI publishes with a live watcher, rolls back a failed install, 
     await writeFile(obsolete, "previous obsolete output");
 
     const directory = await stat(generatedMessages);
-    if (process.platform === "win32") watcher = watch(generatedMessages, { persistent: false }, () => {});
+    if (process.platform === "win32") {
+      watcher = watch(generatedMessages, { persistent: false }, () => {});
+      reader = Bun.spawn(["powershell", "-NoProfile", "-Command",
+        "$file = [System.IO.File]::Open($env:PARAGLIDE_LOCK_FILE, 'Open', 'Read', 'ReadWrite'); try { [Console]::WriteLine('READY'); [Console]::ReadLine() | Out-Null } finally { $file.Dispose() }"],
+        { env: { ...process.env, PARAGLIDE_LOCK_FILE: messages }, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+      const stdout = reader.stdout.getReader();
+      try {
+        const ready = await stdout.read();
+        expect(new TextDecoder().decode(ready.value)).toContain("READY");
+      } finally {
+        stdout.releaseLock();
+      }
+    }
     const failed = await build();
     expect(failed.code).not.toBe(0);
     expect(failed.stdout).toContain("Installing output");
@@ -90,14 +103,21 @@ test("Paraglide CLI publishes with a live watcher, rolls back a failed install, 
     expect(await build()).toMatchObject({ code: 0 });
     if (watcher) expect((await stat(generatedMessages)).ino).toBe(directory.ino);
     expect(await Bun.file(obsolete).exists()).toBe(false);
+    expect(await readFile(messages, "utf8")).not.toBe("previous output");
+    expect(await Bun.file(join(output, "messages.d.ts")).exists()).toBe(true);
     expect(await Bun.file(join(output, "runtime.d.ts")).exists()).toBe(true);
     const generatedRuntime = await readFile(runtime, "utf8");
     expect(await build()).toMatchObject({ code: 0, stdout: expect.stringContaining("Reusing validated translations") });
 
+    await utimes(messages, 1_700_000_000, 1_700_000_000);
+    const unchangedMtime = (await stat(messages)).mtimeMs;
     await writeFile(runtime, "corrupted generated output");
     expect(await build()).toMatchObject({ code: 0, stdout: expect.stringContaining("Compiling translations") });
     expect(await readFile(runtime, "utf8")).toBe(generatedRuntime);
+    expect((await stat(messages)).mtimeMs).toBe(unchangedMtime);
   } finally {
+    reader?.stdin.end();
+    await reader?.exited;
     watcher?.close();
     await rm(fixture, { recursive: true, force: true });
   }

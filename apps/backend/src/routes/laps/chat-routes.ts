@@ -192,6 +192,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       requestContext.set(CHAT_TURN_CONTEXT_KEY, systemPrompt);
+      requestContext.set("gameId", lap.gameId);
       requestContext.set(CHAT_TURN_MESSAGES_KEY, messages);
       const stream = await agent.stream(
         messages,

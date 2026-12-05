@@ -6,6 +6,7 @@
  */
 import { Agent } from "@mastra/core/agent";
 import type { Processor } from "@mastra/core/processors";
+import type { ToolSet } from "@mastra/core/tools";
 import { getChatTurnContext, getLatestChatTurnText } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
@@ -14,7 +15,7 @@ import { compareF1SetupToCatalogTool } from "@raceiq/assistant/mastra/tools/f1-s
 import { createCornerMetricsTool, type ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import { getLapInsightsTool } from "@raceiq/assistant/mastra/tools/lap-insights";
 import { getLapAnalysisTool, getGenerateLapAnalysisTool, type GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
-import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { LMU_SETUP_KNOWLEDGE_PROMPT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 const LAP_CHAT_INSTRUCTIONS = `You are a senior race engineer answering a driver's questions about a single lap of theirs. Lap context, telemetry summary, and (if available) the previous structured analysis are supplied per request via the system prompt. Be brief, use bullet points where helpful, cite specific numbers with units, and refer to the driver as "you". Do NOT output JSON.
 
@@ -24,7 +25,7 @@ For requests about diagnosis, where time is lost, improvement, driving technique
 
 Lap numbers are for conversation. The internal lap reference is only for RaceIQ tools; never ask the driver to find or provide an internal ID. When lap context changes, use only the current request's lap and setup context.
 
-For F1 2025 setup questions: when the driver asks about their car setup or how to tune it, call the \`compare-f1-setup-to-catalog\` tool with the internal lap reference supplied in the system prompt. It returns their current setup alongside the top-5 community setups for the same track with per-field deltas. Ground your answer in those comparisons — cite the reference team/driver and the delta — rather than offering generic advice.${TRACK_GUIDE_PROMPT}`;
+For F1 2025 setup questions: when the driver asks about their car setup or how to tune it, call the \`compare-f1-setup-to-catalog\` tool with the internal lap reference supplied in the system prompt. It returns their current setup alongside the top-5 community setups for the same track with per-field deltas. Ground your answer in those comparisons — cite the reference team/driver and the delta — rather than offering generic advice.${TRACK_GUIDE_PROMPT}${LMU_SETUP_KNOWLEDGE_PROMPT}`;
 
 export function buildLapChatInstructions(requestContext?: { get: (key: string) => unknown }): string {
   const context = getChatTurnContext(requestContext);
@@ -89,7 +90,7 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
   },
 };
 
-export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
+export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, lmuSetupKnowledgeTool: ToolSet[string]) {
   return new Agent({
   id: "lap-chat",
   name: "Lap Chat",
@@ -108,6 +109,7 @@ export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generat
     get_lap_insights: getLapInsightsTool,
     get_lap_analysis: getLapAnalysisTool,
     generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
+    get_lmu_setup_knowledge: lmuSetupKnowledgeTool,
   },
   memory: getChatMemory(),
   });
