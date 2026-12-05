@@ -507,6 +507,7 @@ export async function getLapById(
 }
 
 type LapResultRow = {
+  invalidReason?: string | null;
   processing: ProcessingMetadata;
   id: number;
   sessionId: number;
@@ -552,6 +553,7 @@ function buildLapResult(
     lapNumber: row.lapNumber,
     lapTime: row.lapTime,
     isValid: Boolean(row.isValid),
+    invalidReason: row.invalidReason ?? undefined,
     classification: row.classification,
     isFavorite: Boolean(row.isFavorite),
     telemetryAvailable: (row.rawFile != null && row.rawByteOffset != null && (row.rawFrameCount ?? 0) > 0) || Boolean(row.standaloneCaptureReady),
@@ -601,6 +603,7 @@ export async function getLapsByIds(
       lapNumber: laps.lapNumber,
       lapTime: laps.lapTime,
       isValid: laps.isValid,
+      invalidReason: laps.invalidReason,
       classification: laps.classification,
       isFavorite: laps.isFavorite,
       createdAt: laps.createdAt,

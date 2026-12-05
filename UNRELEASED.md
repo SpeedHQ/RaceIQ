@@ -10,6 +10,7 @@
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 
 ### Fixes
+- On the Session Analyse Overview, keep completed lap maps intact when selected with an unfinished session tail.
 - F1 25 uses the game’s track boundaries without fitting them to live laps; only Forza Motorsport accepts calibration from a recorded lap.
 - AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
 - ACC steering traces and steering wheel readouts show right turns as positive, matching other games.
