@@ -85,8 +85,9 @@ async function processClaimedRecording(recordingId: string, sourceKey: string, s
   try { game = getServerGame(gameId); } catch { return finish(recordingId, sourceRevision, "limited", "insufficient_evidence", sourcePath, sourceStat); }
   const capture = new CapturingDbAdapter();
   let deferred = false;
+  let replay;
   try {
-    const completed = await detectCaptureLaps({
+    replay = await detectCaptureLaps({
       rawFile: sourcePath,
       source: existing[0]!.source,
       gameId,
@@ -101,11 +102,11 @@ async function processClaimedRecording(recordingId: string, sourceKey: string, s
         return !deferred;
       },
     });
-    if (!completed && !deferred) throw new Error("Classification replay stopped without a deferral");
+    if (!replay && !deferred) throw new Error("Classification replay stopped without a deferral");
   } catch {
     return finish(recordingId, sourceRevision, "failed", "corrupt_source", sourcePath, sourceStat);
   }
-  if (deferred) return deferRecording(recordingId, "active_capture");
+  if (deferred || !replay) return deferRecording(recordingId, "active_capture");
   const existingLaps = await readDb.select().from(laps).where(inArray(laps.sessionId, existing.map((session) => session.id))).all();
   const detected = capture.laps;
   if (!existingLaps.length || !detected.length) return finish(recordingId, sourceRevision, "limited", "insufficient_evidence", sourcePath, sourceStat);
@@ -123,11 +124,12 @@ async function processClaimedRecording(recordingId: string, sourceKey: string, s
   for (const detectedLap of detected) {
     const capturedSession = capture.sessions[detectedLap.sessionId - 1];
     if (!capturedSession) return finish(recordingId, sourceRevision, "limited", "ambiguous_match", sourcePath, sourceStat);
+    const legacyFrameCount = replay.ownedCloseLaps.has(detectedLap) ? detectedLap.rawFrameCount + 1 : null;
     const matches = existingLaps.filter((lap) =>
       !used.has(lap.id) &&
       lap.rawByteOffset != null &&
       lap.rawByteOffset === detectedLap.rawByteOffset &&
-      lap.rawFrameCount === detectedLap.rawFrameCount
+      (lap.rawFrameCount === detectedLap.rawFrameCount || lap.rawFrameCount === legacyFrameCount)
     );
     if (matches.length !== 1) return finish(recordingId, sourceRevision, "limited", "ambiguous_match", sourcePath, sourceStat);
     const matchedLap = matches[0]!;

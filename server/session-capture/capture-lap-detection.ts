@@ -1,7 +1,7 @@
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "../games/types";
-import type { CapturingDbAdapter } from "../telemetry/pipeline-ports";
+import type { CapturedLap, CapturingDbAdapter } from "../telemetry/pipeline-ports";
 import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
 import { applyFrameTime } from "./frame-time";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
@@ -13,17 +13,26 @@ export interface CaptureLapDetectionOptions {
   batchSize?: number;
 }
 
+export interface CaptureLapDetection {
+  detectorId: string;
+  /**
+   * Laps closed by the owned frame directly after their last frame. Releases before ordinal-fed
+   * replay stored those laps with that closing frame included, so their row counts one more frame.
+   */
+  ownedCloseLaps: ReadonlySet<CapturedLap>;
+}
+
 /**
  * Replay a stored capture through the game's lap detector exactly as recording and import did:
  * owned frames carry their byte offset and source ordinal, completion context only closes laps.
- * Returns the detector id, or null when `onFrameBatch` stopped the replay.
+ * Returns null when `onFrameBatch` stopped the replay.
  */
 export async function detectCaptureLaps(
   source: SessionCaptureSource,
   game: ServerGameAdapter,
   db: CapturingDbAdapter,
   options: CaptureLapDetectionOptions = {},
-): Promise<{ detectorId: string } | null> {
+): Promise<CaptureLapDetection | null> {
   const batchSize = options.batchSize ?? 256;
   let detector = game.createLapDetector({ db, bypassPacketRateFilter: true });
   let parserState: unknown = game.createParserState?.() ?? null;
@@ -31,6 +40,9 @@ export async function detectCaptureLaps(
   let segmentHasFrames = false;
   let lastOwnedPacket: TelemetryPacket | null = null;
   let sourceOrdinal = 0;
+  // Owned frame ordinals by byte offset since the last emitted lap start; later laps never start earlier.
+  const ownedOrdinals = new Map<number, number>();
+  const ownedCloseLaps = new Set<CapturedLap>();
   for await (const record of iterateSessionCaptureRecordsFromSource(source, {
     strict: true,
     ...(options.allowLegacyFullFrames ? { allowLegacyFullFrames: true } : {}),
@@ -44,6 +56,7 @@ export async function detectCaptureLaps(
       segmentHasFrames = false;
       inContext = false;
       lastOwnedPacket = null;
+      ownedOrdinals.clear();
       continue;
     }
     if (record.kind === "segment-context") {
@@ -78,11 +91,22 @@ export async function detectCaptureLaps(
       } else {
         segmentHasFrames = true;
         lastOwnedPacket = packet;
+        ownedOrdinals.set(record.offset, ordinal);
+        const lapCount = db.laps.length;
         await detector.feed(packet, record.offset, ordinal);
+        for (const lap of db.laps.slice(lapCount)) {
+          const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
+          if (startOrdinal === undefined) continue;
+          if (startOrdinal + lap.rawFrameCount === ordinal) ownedCloseLaps.add(lap);
+          for (const [offset, owned] of ownedOrdinals) {
+            if (owned >= startOrdinal) break;
+            ownedOrdinals.delete(offset);
+          }
+        }
       }
     }
     if (options.onFrameBatch && sourceOrdinal % batchSize === 0 && !(await options.onFrameBatch())) return null;
   }
   await detector.flushIncompleteLap?.();
-  return { detectorId: detector.detectorId };
+  return { detectorId: detector.detectorId, ownedCloseLaps };
 }
