@@ -5,6 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { Button } from "./components/ui/button";
 import { m } from "./paraglide/messages";
 import { installCrashDiagnostics } from "./lib/crash-diagnostics";
+import { syncDocumentLang } from "./lib/locale";
+import { installTranslationDomGuard } from "./lib/translation-dom-guard";
 import { clientReleaseFeatures, loadClientReleaseFeatures } from "./lib/release-features";
 import { queryClient } from "./lib/queryClient";
 import { routeTree } from "./routeTree.gen";
@@ -16,6 +18,9 @@ startClientLoadTrace();
 
 // Surface any crash breadcrumbs from the previous session + monitor heap.
 installCrashDiagnostics();
+syncDocumentLang();
+// Browser page translation rewrites React-owned DOM; keep it from crashing routes.
+installTranslationDomGuard();
 
 function createAppRouter() {
   return createRouter({ routeTree, scrollRestoration: true });
