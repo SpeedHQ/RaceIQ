@@ -162,10 +162,13 @@ test("[E9] session and lap opening stays blocked through queued, processing, fai
       .toEqual({ state: "queued", stage: "capture", error: null });
     await page.goto(`${baseURL}/acc/tracks/20/laps`, { waitUntil: "domcontentloaded" });
     const classificationNotice = page.getByRole("dialog", { name: "Historical lap classification" });
-    if (await classificationNotice.isVisible()) {
-      await classificationNotice.getByRole("button", { name: "Close", exact: true }).click();
-    }
-    await expect(classificationNotice).toBeHidden();
+    // The notice mounts after settings load, so a single isVisible() check races it: retry until it is gone.
+    await expect(async () => {
+      if (await classificationNotice.isVisible()) {
+        await classificationNotice.getByRole("button", { name: "Close", exact: true }).click();
+      }
+      await expect(classificationNotice).toBeHidden({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     const olderReadyTrackRow = page.getByTestId(`track-lap-${trackFixture.olderReadyLapId}`);
     const queuedTrackRow = page.getByTestId(`track-lap-${trackFixture.queuedLapId}`);
     await expect(olderReadyTrackRow).toHaveAttribute("aria-busy", "false");
