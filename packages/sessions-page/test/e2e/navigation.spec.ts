@@ -8,10 +8,9 @@ import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types"
 import { makeLmuOpponentCapture } from "../../../game-lmu/src/test-support/opponents";
 import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors"
 import { lapsFor, sessionRows, sessionsFor } from "../../../../playwright/tests/support/session-fixtures";
-import { restoreSeededDatabase } from "../../../../playwright/support/server/seeded-database";
+import { provisionSeededData } from "../../../../playwright/support/server/seed-screenshot-data";
 import {
   readSeededLmuPlayerIdentity,
-  seedLmuOpponentColdLoadData,
   startOpponentColdLoadServer,
   type OpponentColdLoadServer,
   type SeededLmuOpponentIdentity,
@@ -135,15 +134,9 @@ const opponentColdLoadTest = test.extend<object, { coldLoad: OpponentColdLoadEnv
     const dataDir = await mkdtemp(join(tmpdir(), "raceiq-test-data-e9-opponent-"));
     let server: OpponentColdLoadServer | undefined;
     try {
-      // CI pre-seeds one database (same LMU capture as the cold-load seed) and copies it per run; only seed from scratch when that artifact is absent.
-      const preSeeded = process.env.PW_SEEDED_DATABASE;
-      if (preSeeded) {
-        const repoDir = resolve(__dirname, "../../../..");
-        restoreSeededDatabase(repoDir, dataDir, preSeeded);
-        // The CI seed artifact carries only the database and captures; mark onboarding complete as the full seed does.
-        writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true }));
-      }
-      else await seedLmuOpponentColdLoadData(dataDir);
+      provisionSeededData(resolve(__dirname, "../../../.."), dataDir);
+      // The seed artifact carries only the database and captures; mark onboarding complete as the full seed does.
+      writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true }));
       const seededIdentity = readSeededLmuPlayerIdentity(dataDir);
       const trackFixture = seedAccTrackLapReadiness(dataDir);
       server = await startOpponentColdLoadServer({ dataDir });
