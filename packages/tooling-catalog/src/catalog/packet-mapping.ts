@@ -58,6 +58,7 @@ const AMS2_PACKET_SOURCES: Record<string, string[]> = {
   ...Object.fromEntries(Object.entries(ams2Sources).map(([field, source]) => [field, [source]])),
   Fuel: ["AMS2.mFuelLevel", "AMS2.mFuelCapacity"],
   DistanceTraveled: ["AMS2.mParticipantInfo.mCurrentLapDistance", "AMS2.mParticipantInfo.mLapsCompleted", "AMS2.mTrackLength"],
+  nativeInputs: ["AMS2.mUnfilteredSteering", "AMS2.mUnfilteredThrottle", "AMS2.mUnfilteredBrake"],
   carId: ["AMS2.mCarName"],
   trackId: ["AMS2.mTrackLocation", "AMS2.mTrackVariation"],
   sessionUID: ["AMS2.SharedMemory.connectionEpoch", "AMS2.mSessionState", "AMS2.mCarName", "AMS2.mTrackLocation", "AMS2.mTrackVariation"],

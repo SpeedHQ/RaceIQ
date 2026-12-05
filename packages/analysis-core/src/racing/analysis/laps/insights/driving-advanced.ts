@@ -26,6 +26,7 @@ export function createAdvancedDrivingScan(
   const kerbWithRumble = new EventRun(2 / 60, 20 / 60);
   const kerbWithoutRumble = new EventRun(2 / 60, 20 / 60);
   const downshifts: number[] = [];
+  const downshiftOnsets: number[] = [];
   const pendingDownshifts: { start: number; elapsed: number; shiftTime: number }[] = [];
   const reversalTimes: number[] = [];
   let reversalHead = 0;
@@ -59,8 +60,8 @@ export function createAdvancedDrivingScan(
   const brakeZones = new EventRun(5 / 60, 10 / 60);
   type CornerSummary = {
     start: number; direction: number; candidates: number; geometrySeconds: number; minimumOutside: number;
-    geometricOverlap: number; geometricLongest: number; geometricPeak: number;
-    fallbackOverlap: number; fallbackLongest: number; fallbackPeak: number;
+    geometricOverlap: number; geometricLongest: number; geometricPeak: number; geometricStart: number; geometricOnset: number;
+    fallbackOverlap: number; fallbackLongest: number; fallbackPeak: number; fallbackStart: number; fallbackOnset: number;
   };
   const lateEvents: [number, number][] = [];
   let geometricEvents = 0;
@@ -69,8 +70,8 @@ export function createAdvancedDrivingScan(
   let corners: CornerSummary[] = [];
   const makeCorner = (start: number, direction: number): CornerSummary => ({
     start, direction, candidates: 0, geometrySeconds: 0, minimumOutside: Number.POSITIVE_INFINITY,
-    geometricOverlap: 0, geometricLongest: 0, geometricPeak: start,
-    fallbackOverlap: 0, fallbackLongest: 0, fallbackPeak: start,
+    geometricOverlap: 0, geometricLongest: 0, geometricPeak: start, geometricStart: start, geometricOnset: start,
+    fallbackOverlap: 0, fallbackLongest: 0, fallbackPeak: start, fallbackStart: start, fallbackOnset: start,
   });
   const finishCorner = () => {
     if (corner) corners.push(corner);
@@ -83,7 +84,7 @@ export function createAdvancedDrivingScan(
         summary.geometrySeconds >= summary.candidates * 0.5;
       const longest = useGeometry ? summary.geometricLongest : summary.fallbackLongest;
       if (longest + 1e-9 < 10 / 60) continue;
-      lateEvents.push([summary.start, useGeometry ? summary.geometricPeak : summary.fallbackPeak]);
+      lateEvents.push([useGeometry ? summary.geometricOnset : summary.fallbackOnset, useGeometry ? summary.geometricPeak : summary.fallbackPeak]);
       if (useGeometry) geometricEvents++;
     }
     corners = [];
@@ -233,19 +234,23 @@ export function createAdvancedDrivingScan(
             projected.offset > RACING_LINE_OUTSIDE_M &&
             projected.offset - corner.minimumOutside > RACING_LINE_GROWTH_M;
           if (geometricOverlap) {
+            if (!corner.geometricOverlap) corner.geometricStart = index;
             corner.geometricOverlap += seconds;
             if (corner.geometricOverlap > corner.geometricLongest) {
               corner.geometricLongest = corner.geometricOverlap;
               corner.geometricPeak = index;
+              corner.geometricOnset = corner.geometricStart;
             }
           } else corner.geometricOverlap = 0;
           const fallbackOverlap = seconds > 0 && candidate && projected.offset === undefined &&
             balance?.state === "understeer" && balance.severity > 0.3;
           if (fallbackOverlap) {
+            if (!corner.fallbackOverlap) corner.fallbackStart = index;
             corner.fallbackOverlap += seconds;
             if (corner.fallbackOverlap > corner.fallbackLongest) {
               corner.fallbackLongest = corner.fallbackOverlap;
               corner.fallbackPeak = index;
+              corner.fallbackOnset = corner.fallbackStart;
             }
           } else corner.fallbackOverlap = 0;
         }
@@ -284,6 +289,7 @@ export function createAdvancedDrivingScan(
           pendingDownshifts.splice(pending, 1);
         } else if (maxRpm > 0 && packet.CurrentEngineRpm >= maxRpm * 0.97) {
           downshifts.push(index);
+          downshiftOnsets.push(state.start);
           lastShiftElapsed = state.shiftTime;
           pendingDownshifts.splice(pending, 1);
         } else {
@@ -313,7 +319,7 @@ export function createAdvancedDrivingScan(
           accelDeficitLoss(telemetry as TelemetryPacket[], lossDt, start, end, lossRef))))
         : undefined;
       const makeEvent = (id: string, label: string, severity: "info" | "warning" | "critical", detail: string, events: [number, number][], frames?: number[]): LapInsight | null =>
-        events.length ? { id, category: "driving", severity, label, detail, frameIndices: frames ?? midFrame(events) } : null;
+        events.length ? { id, category: "driving", severity, label, detail, occurrencePackets: events.map(([start]) => start), frameIndices: frames ?? midFrame(events) } : null;
       const dragEvents = drag.events;
       const dragTotal = drag.acceptedSeconds;
       const underEvents = under.events;
@@ -330,7 +336,7 @@ export function createAdvancedDrivingScan(
         severity: downshifts.length >= 4 ? "warning" : "info",
         label: "Aggressive Downshifts",
         detail: `${downshifts.length} downshift${downshifts.length > 1 ? "s" : ""} spiked RPM near the limiter — shift down later to avoid engine-braking lockups`,
-        frameIndices: downshifts,
+        frameIndices: downshifts, occurrencePackets: downshiftOnsets,
       } : null);
       appendInsights(results, INSIGHT_ORDER.lateBrakingOvershoot, lateEvents.length ? {
         id: "driving-late-braking-overshoot", category: "driving",
@@ -341,6 +347,7 @@ export function createAdvancedDrivingScan(
           : geometricEvents === 0
             ? "still braking hard with heavy steering and front scrub"
             : `${geometricEvents} departed the reference racing line; the others combined hard braking, heavy steering and front scrub where geometry was unavailable`}. Brake earlier or release sooner to rotate.`,
+        occurrencePackets: lateEvents.map(([start]) => start),
         frameIndices: lateEvents.map(([, peak]) => peak),
       } : null);
       appendInsights(results, INSIGHT_ORDER.understeerScrub, makeEvent("driving-understeer-scrub", "Understeer Scrub",
@@ -360,7 +367,7 @@ export function createAdvancedDrivingScan(
         severity: liftFrames.length >= 8 ? "warning" : "info",
         label: "Throttle Micro-Lifts",
         detail: `${liftFrames.length} quick lifts under power with rear slip — feeding throttle more progressively beats stabbing and lifting`,
-        frameIndices: liftFrames,
+        frameIndices: liftFrames, occurrencePackets: liftWindows.map(([start]) => start),
         timeLossS: microLiftLoss,
       } : null);
       const kerbInsight = makeEvent("driving-kerb-riding", hasRumble ? "Hard Kerb Strikes" : "Suspension Spikes",
@@ -392,11 +399,11 @@ function balanceForPacket(packet: TelemetryPacket, physicalSlipAngles: boolean):
 const RACING_LINE_OUTSIDE_M = 1.5;
 const RACING_LINE_GROWTH_M = 1;
 const RACING_LINE_MAX_PROJECTION_M = 12;
-function projectRacingLinePacket(
+export function projectRacingLinePacket(
   packet: TelemetryPacket,
   racingLine: readonly LapPathPoint[],
   previousSegment: number,
-): { offset?: number; direction: number; segment: number } {
+): { offset?: number; signedLateral?: number; direction: number; segment: number } {
   const segmentCount = racingLine.length;
   const px = packet.PositionX;
   const pz = packet.PositionZ;
@@ -448,15 +455,15 @@ function projectRacingLinePacket(
   const outgoingZ = after.z - end.z;
   const incomingLength = Math.hypot(incomingX, incomingZ);
   const outgoingLength = Math.hypot(outgoingX, outgoingZ);
-  if (!(incomingLength > 0) || !(outgoingLength > 0)) return { direction: 0, segment: bestSegment };
-  const curvature = (incomingX * outgoingZ - incomingZ * outgoingX) / (incomingLength * outgoingLength);
-  if (Math.abs(curvature) < 0.015) return { direction: 0, segment: bestSegment };
   const tangentX = end.x - start.x;
   const tangentZ = end.z - start.z;
   const tangentLength = Math.hypot(tangentX, tangentZ);
   if (!(tangentLength > 0)) return { direction: 0, segment: bestSegment };
   const signedLateral = (tangentX * (pz - bestProjectionZ) - tangentZ * (px - bestProjectionX)) / tangentLength;
-  return { offset: -Math.sign(curvature) * signedLateral, direction: Math.sign(curvature), segment: bestSegment };
+  const curvature = incomingLength > 0 && outgoingLength > 0
+    ? (incomingX * outgoingZ - incomingZ * outgoingX) / (incomingLength * outgoingLength) : 0;
+  const direction = Math.abs(curvature) < 0.015 ? 0 : Math.sign(curvature);
+  return { signedLateral, offset: direction ? -direction * signedLateral : undefined, direction, segment: bestSegment };
 }
 
 export function detectDownshiftOverRev(telemetry: TelemetryPacket[]): LapInsight | null {

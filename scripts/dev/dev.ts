@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { dashboardName } from "./dashboard-name";
 import { createServer } from "node:net";
 import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
+import { resolve } from "node:path";
 
 async function availableHttpPort(): Promise<number> {
   const server = createServer();
@@ -18,13 +18,6 @@ async function availableHttpPort(): Promise<number> {
   } finally {
     server.close();
   }
-}
-
-
-function isLinkedWorktree(): boolean {
-  const gitDir = execFileSync("git", ["rev-parse", "--absolute-git-dir"], { encoding: "utf8" }).trim();
-  const commonDir = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim();
-  return gitDir !== commonDir;
 }
 
 async function run(command: string[]): Promise<void> {
@@ -43,17 +36,12 @@ const onboarding = parseOnboardingOverride(process.argv.slice(2));
 
 await run(["bun", "run", "dev:proxy"]);
 const serverPort = process.env.SERVER_PORT ?? String(await availableHttpPort());
-const linkedWorktree = isLinkedWorktree();
 const udpPort = process.env.RACEIQ_DEV_UDP_PORT ?? "5301";
-// Portless prefixes branch names, but different worktrees can share a branch name
-// (or be detached). Add a stable path identity to keep their routes distinct.
-const worktreeId = linkedWorktree
-  ? createHash("sha256").update(realpathSync(process.cwd())).digest("hex").slice(0, 16)
-  : undefined;
-const portlessName = worktreeId ? `raceiq-${worktreeId}` : "raceiq";
+const portlessName = dashboardName();
 const environment = {
   ...process.env,
   SERVER_PORT: serverPort,
+  MASTRA_STORAGE_URL: process.env.MASTRA_STORAGE_URL ?? `file:${resolve(process.env.DATA_DIR ?? "data", "mastra-model-evals.db")}`,
   RACEIQ_DEV_PORTLESS_NAME: portlessName,
   DEV_LOCAL_AI_PROXY_TOKEN: randomBytes(32).toString("hex"),
   ...(udpPort ? { RACEIQ_DEV_UDP_PORT: udpPort } : {}),

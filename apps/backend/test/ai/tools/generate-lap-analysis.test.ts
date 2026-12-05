@@ -9,9 +9,10 @@ import {
 import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
 import { OpenAiProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { diagnosticsRoutes } from "../../../src/routes/system/diagnostics-routes";
+import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 
 const validAnalysis = JSON.stringify({
-  verdict: "Clean lap",
+  verdict: "Recorded lap [lap]",
   pace: [],
   handling: [],
   corners: [],
@@ -55,7 +56,7 @@ function makeDeps(
     saves,
     getLapById: async () => lap as never,
     resolveLapCorners: async () => [],
-    getOrComputeLapInsights: async () => [],
+    getOrComputeLapMetrics: async () => null,
     getAnalysis: async () => cached,
     saveAnalysis: async (_lapId, analysis) => {
       saves.push(analysis);
@@ -80,7 +81,6 @@ function makeDeps(
         aiThinkingBudget: null,
       }) as never,
     resolveTrack: () => ({ segments: [], sectors: {} }) as never,
-    buildAnalystPrompt: () => "prompt" as never,
     resolveAi: async () => ({
       feature: "analysis",
       provider: "openai-compatible",
@@ -113,13 +113,93 @@ function makeDeps(
 }
 
 describe("generateLapAnalysis", () => {
-  test("reuses valid cache without generation", async () => {
+  test.each(["f1-2025", "fm-2023"] as const)("excludes source frames and attaches an uncited critical finding for %s", async gameId => {
     const deps = makeDeps({ cached: validAnalysis });
+    deps.getLapById = async () => ({ ...lap, gameId, telemetry: [{ DistanceTraveled: 900, rawSampleMarker: 987654321 }] }) as never;
+    deps.getOrComputeLapMetrics = async () => ({
+      lapId: 7, algoVersion: 4, insightVersion: 11, computedAt: "", segmentStats: [],
+      insights: [{ id: "susp-overload", category: "suspension", severity: "critical", label: "Suspension overload", detail: "Suspension overloaded", frameIndices: [0], occurrencePackets: [0] }],
+    });
+    deps.runAiStructured = async (_ai, { prompt }) => {
+      expect(prompt).not.toContain("rawSampleMarker");
+      expect(prompt).not.toContain("987654321");
+      const packet = JSON.parse(prompt.split("\n").at(-1)!);
+      expect(packet["alert-susp-overload"]).toMatchObject({ count: 1 });
+      expect(packet["alert-susp-overload"]).not.toHaveProperty("locations");
+      expect(packet).not.toHaveProperty("racingLine");
+      return { analysis: validAnalysis, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "test-model" } };
+    };
+    const stale = await generateLapAnalysis(7, { cacheOnly: true }, deps);
+    expect(stale).toMatchObject({ cached: true, outdated: true, usage: { inputTokens: 1, outputTokens: 2, durationMs: 3, model: "test-model" } });
+    expect(JSON.parse(stale.analysis!).verdict).toBe(JSON.parse(validAnalysis).verdict);
+    expect(deps.saves).toHaveLength(0);
+    const result = await generateLapAnalysis(7, {}, deps);
+    expect(result.cached).toBe(false);
+    expect(result).not.toHaveProperty("outdated");
+    expect(JSON.parse(result.analysis!).handling).toEqual([expect.objectContaining({ assessment: "critical", detail: "Suspension overloaded" })]);
+    expect(deps.saves).toHaveLength(1);
+    const refreshed = await generateLapAnalysis(7, { cacheOnly: true }, deps);
+    expect(refreshed.cached).toBe(true);
+    expect(refreshed).not.toHaveProperty("outdated");
+  });
+  test("keeps grounded verdict sentences and drops only ungrounded items", async () => {
+    const deps = makeDeps({ generated: JSON.stringify({
+      ...JSON.parse(validAnalysis),
+      verdict: "Recorded lap [7] [sic]. Right-rear hot [alert-tire-overheat-RL].",
+      pace: [{ label: "Pace", value: "slow", detail: "Slow without a citation", assessment: "warning" }],
+    }) });
+    deps.getOrComputeLapMetrics = async () => ({
+      lapId: 7, algoVersion: 4, insightVersion: 12, computedAt: "", segmentStats: [],
+      insights: [{ id: "tire-overheat-RL", category: "tires", severity: "warning", label: "Tire Overheat", detail: "RL exceeded 110°C (peak 115°C)", frameIndices: [0], occurrencePackets: [0] }],
+    });
+    const report = JSON.parse((await generateLapAnalysis(7, {}, deps)).analysis!);
+    expect(report.verdict).toBe("Recorded lap [sic]. RL exceeded 110°C (peak 115°C)");
+    expect(report.pace).toEqual([]);
+  });
+  test("retains detector-owned temperature and inferred ABS when generated prose reverses the wheel", async () => {
+    const wrong = "Right-rear reached 115°C [alert-tire-overheat-RL]";
+    const deps = makeDeps({ generated: JSON.stringify({ ...JSON.parse(validAnalysis), verdict: wrong, handling: [{ label: "Right-rear", value: "115°C", detail: wrong, assessment: "warning" }] }) });
+    deps.getOrComputeLapMetrics = async () => ({
+      lapId: 7, algoVersion: 4, insightVersion: 12, computedAt: "", segmentStats: [], unavailableDetectors: ["tire-lockup"],
+      insights: [
+        { id: "tire-overheat-RL", category: "tires", severity: "warning", label: "Tire Overheat", detail: "RL exceeded 110°C (peak 115°C)", frameIndices: [0], occurrencePackets: [0] },
+        { id: "driving-abs-activation", category: "driving", severity: "info", label: "Possible ABS Activation", detail: "1 possible ABS intervention inferred from wheel-speed pulsing under braking", evidenceSource: "inferred", frameIndices: [0], occurrencePackets: [0] },
+      ],
+    });
+    const result = await generateLapAnalysis(7, {}, deps);
+    expect(result.analysis).not.toBeNull();
+    expect(result.analysis).not.toContain("Right-rear");
+    expect(result.analysis).toContain("RL exceeded 110°C (peak 115°C)");
+    expect(result.analysis).toContain("possible ABS intervention inferred");
+  });
+  test("reuses valid cache without generation", async () => {
+    const deps = makeDeps({ cached: JSON.stringify({ ...JSON.parse(validAnalysis), evidenceVersion: lapEvidenceVersion }) });
     const result = await generateLapAnalysis(7, {}, deps);
 
+    expect(result.cached).toBe(true);
+    expect(result).not.toHaveProperty("outdated");
+    expect(deps.generateCalls).toBe(0);
     const output = JSON.parse(result.analysis!);
     expect(output.setup).toEqual([]);
     expect(output.setupProvenance).toMatchObject({ gameId: "fm-2023", lapId: 7, setupVersion: null });
+  });
+
+  test("serves a different evidence version only to cache-only reads, flagged outdated", async () => {
+    const deps = makeDeps({ cached: JSON.stringify({ ...JSON.parse(validAnalysis), evidenceVersion: "0:older" }) });
+    const cacheOnly = await generateLapAnalysis(7, { cacheOnly: true }, deps);
+    expect(cacheOnly).toMatchObject({ cached: true, outdated: true });
+    expect(JSON.parse(cacheOnly.analysis!).evidenceVersion).toBe("0:older");
+    expect(deps.generateCalls).toBe(0);
+    const preflight = await generateLapAnalysis(7, { regenerate: true, cacheOnly: true, preflight: true }, deps);
+    expect(preflight).toEqual(expect.objectContaining({ analysis: null, cached: false }));
+    expect(preflight).not.toHaveProperty("outdated");
+  });
+
+  test("never serves a malformed cached row, even cache-only", async () => {
+    const result = await generateLapAnalysis(7, { cacheOnly: true }, makeDeps({ cached: "{not json" }));
+    expect(result.analysis).toBeNull();
+    expect(result.cached).toBe(false);
+    expect(result).not.toHaveProperty("outdated");
   });
 
   test("later-lap corner highlights use lap-relative fractions", async () => {
@@ -137,6 +217,7 @@ describe("generateLapAnalysis", () => {
 
   test("drops unsupported cached setup recommendations before returning them", async () => {
     const cached = JSON.stringify({
+      evidenceVersion: lapEvidenceVersion,
       verdict: "Clean lap", pace: [], handling: [], corners: [], technique: [],
       setup: [{ component: "Front Anti-Roll Bar", symptom: "x", fix: "x", current: "3", target: "4", direction: "increase" }],
     });
@@ -147,7 +228,7 @@ describe("generateLapAnalysis", () => {
 
   test("does not cache unsupported generated setup recommendations", async () => {
     const generated = JSON.stringify({
-      verdict: "Clean lap", pace: [], handling: [], corners: [], technique: [],
+      verdict: "Recorded lap [lap]", pace: [], handling: [], corners: [], technique: [],
       setup: [{ component: "Front Anti-Roll Bar", symptom: "x", fix: "x", current: "3", target: "4", direction: "increase" }],
     });
     const deps = makeDeps({ generated });
@@ -160,9 +241,9 @@ describe("generateLapAnalysis", () => {
   test("validates linked AC-EVO tune recommendations against that lap's setup snapshot", async () => {
     const deps = makeDeps({
       generated: JSON.stringify({
-        verdict: "Clean lap", pace: [], handling: [], corners: [], technique: [],
+        verdict: "Recorded lap [lap]", pace: [], handling: [], corners: [], technique: [],
         setup: [{
-          component: "Front Anti-Roll Bar", symptom: "balance", fix: "Increase one click",
+          component: "Front Anti-Roll Bar", symptom: "balance [setup]", fix: "Increase one click",
           current: "3 clicks", target: "3 clicks", direction: "increase",
         }],
       }),
@@ -250,7 +331,7 @@ describe("generateLapAnalysis", () => {
 
     expect(result.error).toBeUndefined();
     expect(result.cached).toBe(false);
-    expect(JSON.parse(result.analysis!)).toMatchObject(JSON.parse(validAnalysis));
+    expect(JSON.parse(result.analysis!)).toMatchObject({ ...JSON.parse(validAnalysis), verdict: "Recorded lap" });
     expect(deps.saves).toHaveLength(1);
   });
 
@@ -279,7 +360,7 @@ describe("generateLapAnalysis", () => {
         return Response.json({ error: { message: "This model does not support reasoning effort none.", param: "reasoning.effort" } }, { status: 400 });
       }
       const output = requests.length === 1 && rejection !== "sdk"
-        ? [{ type: "function_call", id: "fc_1", call_id: "call_1", name: "get_track_guide", arguments: '{"trackName":"Monza"}', status: "completed" }]
+        ? [{ type: "function_call", id: "fc_1", call_id: "call_1", name: "read_report_windows", arguments: '{"ranges":[{"start":0,"end":0.1}],"channels":["motion.speed"]}', status: "completed" }]
         : [{ type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: validAnalysis, annotations: [] }] }];
       return Response.json({
         id: `resp_${requests.length}`,
@@ -301,7 +382,7 @@ describe("generateLapAnalysis", () => {
         else expect(body).not.toHaveProperty("reasoning");
         expect(body).not.toHaveProperty("reasoning_effort");
       }
-      expect(requests[0].body.tools).toContainEqual(expect.objectContaining({ type: "function", name: "get_track_guide" }));
+      expect(requests[0].body.tools).toContainEqual(expect.objectContaining({ type: "function", name: "read_report_windows" }));
       if (rejection) {
         expect(requests).toHaveLength(1);
         expect(result.error).toContain("Choose another Reasoning level in Settings and retry.");
@@ -309,13 +390,13 @@ describe("generateLapAnalysis", () => {
         return;
       }
       expect(result.error).toBeUndefined();
-      expect(JSON.parse(result.analysis!)).toMatchObject(JSON.parse(validAnalysis));
+      expect(JSON.parse(result.analysis!)).toMatchObject({ ...JSON.parse(validAnalysis), verdict: "Recorded lap" });
       expect(deps.saves).toHaveLength(1);
       expect(requests).toHaveLength(2);
       expect(requests[1].body.input).toContainEqual(expect.objectContaining({
         type: "function_call_output",
         call_id: "call_1",
-        output: expect.stringContaining('"available":true'),
+        output: expect.stringContaining('"windows":'),
       }));
     } finally {
       globalThis.fetch = originalFetch;
@@ -349,7 +430,7 @@ describe("generateLapAnalysis", () => {
     const deps = makeDeps({
       cached: validAnalysis,
       generated: JSON.stringify({
-        verdict: "Regenerated",
+        verdict: "Regenerated [lap]",
         pace: [],
         handling: [],
         corners: [],
@@ -427,7 +508,9 @@ describe("generateLapAnalysis", () => {
 });
 
 test("uses every native sector in iRacing analysis context", async () => {
-  let capturedSectors: unknown;
+  let prompt = "";
+  const times = [10, 11, 12, 13, 14, 15];
+  const sectorStarts = [0, 0.17, 0.34, 0.51, 0.68, 0.84];
   const deps = Object.assign(makeDeps(), {
     getLapById: async () =>
       ({
@@ -448,32 +531,21 @@ test("uses every native sector in iRacing analysis context", async () => {
     }),
     computeNativeSectorTimeline: () => ({
       sectorCount: 6,
-      times: [10, 11, 12, 13, 14, 15],
+      times,
       boundaryIndices: [10, 20, 30, 40, 50],
-      sectorStarts: [0, 0.17, 0.34, 0.51, 0.68, 0.84],
+      sectorStarts,
     }),
     resolveTrack: () => ({ segments: [], sectors: {} }),
-    buildAnalystPrompt: (
-      _lap: unknown,
-      _telemetry: unknown,
-      _corners: unknown,
-      _unit: unknown,
-      _temperatureUnit: unknown,
-      _tune: unknown,
-      _segments: unknown,
-      _externalGuide: unknown,
-      _language: unknown,
-      sectors: unknown,
-    ) => {
-      capturedSectors = sectors;
-      return "prompt";
+    runAiStructured: async (_ai: unknown, input: { prompt: string }) => {
+      prompt = input.prompt;
+      return { analysis: validAnalysis, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0, durationMs: 1, model: "test-model" } };
     },
   });
 
   await generateLapAnalysis(7, { regenerate: true }, deps);
 
-  expect(capturedSectors).toEqual({
-    times: [10, 11, 12, 13, 14, 15],
-    sectorStarts: [0, 0.17, 0.34, 0.51, 0.68, 0.84],
+  const facts = JSON.parse(prompt.split("\n").at(-1)!);
+  times.forEach((seconds, index) => {
+    expect(facts[`sector-${index + 1}`]).toEqual({ seconds, startFraction: sectorStarts[index] });
   });
 });

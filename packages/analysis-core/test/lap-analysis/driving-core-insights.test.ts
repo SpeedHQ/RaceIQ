@@ -2,13 +2,16 @@ import { describe, expect, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AllWheelStates } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import {
+  createCoreDrivingScan,
   detectBinaryThrottle,
   detectCoasting,
   detectDelayedThrottlePickup,
   detectEarlyBraking,
   detectEarlyThrottle,
   detectOverSlowing,
+  localizeInsightSpeeds,
 } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
+import { runSelectedInsightScan } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 
 function recording(hz: number, seconds: number, at: (t: number) => Partial<TelemetryPacket>): TelemetryPacket[] {
   return Array.from({ length: Math.round(hz * seconds) }, (_, i) => ({
@@ -159,4 +162,14 @@ describe("corner control observations", () => {
     })))).toBeNull();
     expect(detectDelayedThrottlePickup(packets.map((p) => p.TimestampMS >= 2800 ? { ...p, Brake: 80 } : p))).toBeNull();
   });
+});
+
+test("low-pedal interval speed follows the user's unit system", () => {
+  const packets = recording(50, 1, (t) => ({ CurrentLap: t, Speed: 30 }));
+  const insights = runSelectedInsightScan(packets, createCoreDrivingScan(packets)).map(({ insight }) => insight);
+  const metric = localizeInsightSpeeds(insights, "metric").find(({ id }) => id === "driving-low-pedal-window");
+  const imperial = localizeInsightSpeeds(insights, "imperial").find(({ id }) => id === "driving-low-pedal-window");
+  expect(metric?.detail).toContain("speed 108 to 108 km/h");
+  expect(imperial?.detail).toContain("speed 67 to 67 mph");
+  expect(imperial?.detail).not.toContain("km/h");
 });

@@ -2205,6 +2205,16 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
        WHERE session_id IN (SELECT id FROM sessions WHERE ownership='mine')`,
     ],
   },
+  {
+    version: 83,
+    name: "persist unavailable lap detectors",
+    sql: [`ALTER TABLE lap_metrics ADD COLUMN unavailable_detectors TEXT`],
+  },
+  {
+    version: 84,
+    name: "drop orphaned direction-less inputs compare analyses",
+    sql: [`DELETE FROM compare_analyses WHERE kind = 'inputs'`],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

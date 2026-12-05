@@ -1,3 +1,4 @@
+import { assertLapInBoundScope } from "./lap-scope";
 /**
  * Mastra tool: getCornerMetrics
  *
@@ -99,8 +100,9 @@ export function createCornerMetricsTool(resolveLapCorners: ResolveLapCorners) {
       })
     ),
   }),
-  execute: async (inputData) => {
+  execute: async (inputData, ctx) => {
     const { lapId, cornerId } = inputData;
+    assertLapInBoundScope(ctx?.requestContext, lapId);
 
     const lap = await getLapById(lapId);
     if (!lap) {
