@@ -48,7 +48,7 @@ async function main() {
         ]);
         console.log(`Recording ${item.gameId}, trial ${trial}, ${args.fps} native frames/s`);
         const child = Bun.spawn([process.execPath, "run", resolve(import.meta.dir, "direct-lap-recording-worker.ts"), `--config=${config}`], {
-          cwd: root, env: { ...process.env, DATA_DIR: resolve(workDir, "data"), RACEIQ_TEST_MODE: "1", RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" },
+          cwd: root, env: { ...process.env, DATA_DIR: resolve(workDir, "data"), RACEIQ_TEST_MODE: "1", RACEIQ_FEATURE_F1_EXPERIMENTS: "true" },
           stdout: Bun.file(`${args.output}.${item.gameId}-${trial}.stdout.log`),
           stderr: Bun.file(`${args.output}.${item.gameId}-${trial}.stderr.log`),
         });

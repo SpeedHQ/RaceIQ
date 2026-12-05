@@ -2,18 +2,14 @@ import { stat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { and, eq, inArray, lte } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import { client, readDb } from "../db/index";
 import { withDatabaseTransaction } from "../db/write-coordination";
 import { classificationMigrationMeta, classificationMigrationRecordings, laps, sessions } from "../db/schema";
 import { CapturingDbAdapter } from "../telemetry/pipeline-ports";
 import { getServerGame } from "../games/registry";
-import { iterateSessionCaptureRecordsFromSource } from "./source-loader";
-import { applyFrameTime } from "./frame-time";
+import { detectCaptureLaps } from "./capture-lap-detection";
 import { withSessionCaptureMaintenanceLock } from "./cleanup";
 import { isSessionActive } from "../telemetry/live-pipeline";
-import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { wsManager } from "../runtime/websocket-manager";
 import {
   classificationMigrationBarrier,
@@ -88,76 +84,29 @@ async function processClaimedRecording(recordingId: string, sourceKey: string, s
   let game;
   try { game = getServerGame(gameId); } catch { return finish(recordingId, sourceRevision, "limited", "insufficient_evidence", sourcePath, sourceStat); }
   const capture = new CapturingDbAdapter();
-  let detector = game.createLapDetector({ db: capture, bypassPacketRateFilter: true });
-  let parserState: unknown = game.createParserState?.() ?? null;
-  let segmentHasFrames = false;
-  let inContext = false;
-  let lastOwnedPacket: TelemetryPacket | null = null;
-  let frameIndex = 0;
+  let deferred = false;
+  let replay;
   try {
-    for await (const record of iterateSessionCaptureRecordsFromSource({
+    replay = await detectCaptureLaps({
       rawFile: sourcePath,
       source: existing[0]!.source,
       gameId,
       carId: existing[0]!.carId,
       trackId: existing[0]!.trackId,
-    }, { strict: true, allowLegacyFullFrames: true })) {
-      if (record.kind === "segment-boundary") {
-        detector = game.createLapDetector({ db: capture, bypassPacketRateFilter: true });
-        detector.expectCompleteLapStart?.();
-        parserState = game.createParserState?.() ?? null;
-        segmentHasFrames = false;
-        inContext = false;
-        lastOwnedPacket = null;
-        continue;
-      }
-      if (record.kind === "segment-context") {
-        if (!segmentHasFrames) detector.expectCompleteLapStart?.();
-        inContext = true;
-        continue;
-      }
-      if (record.kind === "segment-context-end") {
-        inContext = false;
-        continue;
-      }
-      if (record.kind === "parser-bootstrap") {
-        if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
-          throw new Error("Parser bootstrap does not match migration game");
-        }
-        if (!game.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-        parserState = game.restoreParserCheckpoint(parserState, record.payload);
-        inContext = false;
-        continue;
-      }
-      if (record.kind !== "frame") continue;
-      const packet = game.tryParse(record.frame, parserState);
-      if (packet) {
-        applyFrameTime(packet, record.frameTimeMs);
-        if (inContext) {
-          if (lastOwnedPacket && (packet.LapNumber > lastOwnedPacket.LapNumber ||
-            isDelayedFinishContext(lastOwnedPacket, packet))) {
-            await detector.feed(packet);
-          }
-        } else {
-          segmentHasFrames = true;
-          lastOwnedPacket = packet;
-          await detector.feed(packet, record.offset);
-        }
-      }
-      frameIndex++;
-      if (frameIndex % 256 === 0) {
+    }, game, capture, {
+      allowLegacyFullFrames: true,
+      onFrameBatch: async () => {
         await new Promise<void>((resolve) => setImmediate(resolve));
         await classificationMigrationBarrier("duringDecodeBatch");
-        if (isSessionActive()) {
-          await deferRecording(recordingId, "active_capture");
-          return;
-        }
-      }
-    }
-    await detector.flushIncompleteLap?.();
+        deferred = isSessionActive();
+        return !deferred;
+      },
+    });
+    if (!replay && !deferred) throw new Error("Classification replay stopped without a deferral");
   } catch {
     return finish(recordingId, sourceRevision, "failed", "corrupt_source", sourcePath, sourceStat);
   }
+  if (deferred || !replay) return deferRecording(recordingId, "active_capture");
   const existingLaps = await readDb.select().from(laps).where(inArray(laps.sessionId, existing.map((session) => session.id))).all();
   const detected = capture.laps;
   if (!existingLaps.length || !detected.length) return finish(recordingId, sourceRevision, "limited", "insufficient_evidence", sourcePath, sourceStat);
@@ -175,11 +124,12 @@ async function processClaimedRecording(recordingId: string, sourceKey: string, s
   for (const detectedLap of detected) {
     const capturedSession = capture.sessions[detectedLap.sessionId - 1];
     if (!capturedSession) return finish(recordingId, sourceRevision, "limited", "ambiguous_match", sourcePath, sourceStat);
+    const legacyFrameCount = replay.ownedCloseLaps.has(detectedLap) ? detectedLap.rawFrameCount + 1 : null;
     const matches = existingLaps.filter((lap) =>
       !used.has(lap.id) &&
       lap.rawByteOffset != null &&
       lap.rawByteOffset === detectedLap.rawByteOffset &&
-      lap.rawFrameCount === detectedLap.rawFrameCount
+      (lap.rawFrameCount === detectedLap.rawFrameCount || lap.rawFrameCount === legacyFrameCount)
     );
     if (matches.length !== 1) return finish(recordingId, sourceRevision, "limited", "ambiguous_match", sourcePath, sourceStat);
     const matchedLap = matches[0]!;

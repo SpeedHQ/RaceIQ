@@ -3,8 +3,6 @@ import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/s
 
 test("F1 Spectate camera follows playback without catch-up rubberbanding at close zoom", async ({ page, request }, testInfo) => {
   test.setTimeout(120_000);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const pair = await getDistinctPair(request, "f1-2025");
   await page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const nativeGPU = await page.evaluate(async () => {

@@ -19,7 +19,6 @@ import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { profiles, sessions } from "@raceiq/backend-core/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -127,8 +126,8 @@ async function main(): Promise<void> {
   let importDurationMs = 0;
   const options = parseOptions();
   await initDb();
-  initGameAdapters(developmentReleaseFeatures);
-  initServerGameAdapters(developmentReleaseFeatures);
+  initGameAdapters();
+  initServerGameAdapters();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
   await assertSafeTarget(options.force);
   if (options.reset) await removeSeedData();
@@ -152,7 +151,8 @@ async function main(): Promise<void> {
       if (basename(fixture) === "fixture.json") {
         const path = resolve(ROOT_DIR, fixture);
         const started = performance.now();
-        const result = await importSeedSplits(path, game);
+        // Playwright specs import their own LMU captures; two seeded laps keep the startup opponent index build short.
+        const result = await importSeedSplits(path, game, options.playwright && game === "lmu" ? 2 : undefined);
         if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
         if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
         importDurationMs += performance.now() - started;

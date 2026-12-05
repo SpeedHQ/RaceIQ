@@ -21,8 +21,6 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     });
     await testInfo.attach("webgpu-adapter", { body: JSON.stringify(nativeGPU), contentType: "application/json" });
     expect(nativeGPU, "WebGPU project requires an adapter").not.toBeNull();
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    await page.addLocatorHandler(split, () => split.click());
     await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
     for (const name of ["Telemetry", "Car layout"]) {
       const button = page.getByRole("button", { name, exact: true });

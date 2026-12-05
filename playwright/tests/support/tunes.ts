@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { startSparseSplitMigration } from "./sparse-split-migration";
 
 /** Clear existing tunes before each spec by hitting the REST API directly —
  *  the Playwright webServer brings up a real Hono server with its own
@@ -17,9 +16,9 @@ export async function resetTunes(page: Page) {
   }
 }
 
-/** Prepare seeded test state: persist onboarding completion, accept the one-time
- * recording-split prompt, then leave the dashboard so unrelated requests do
- * not leak into later page-specific browser-error assertions. */
+/** Prepare seeded test state: persist onboarding completion, then leave the
+ * dashboard so unrelated requests do not leak into later page-specific
+ * browser-error assertions. */
 export async function completeOnboarding(page: Page) {
   // The settings endpoint merges partial updates server-side. Avoid a
   // preliminary GET: on Windows, loading settings also queries launch-on-login
@@ -31,7 +30,6 @@ export async function completeOnboarding(page: Page) {
   if (!res.ok()) {
     throw new Error(`completeOnboarding: PUT ${res.url()} failed with status ${res.status()}`);
   }
-  await startSparseSplitMigration(page);
   await page.goto("about:blank");
 }
 
