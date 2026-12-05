@@ -1,3 +1,4 @@
+import { assertLapInBoundScope } from "./lap-scope";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
@@ -28,7 +29,9 @@ export function getCompareAnalysisToolFor(
       "If available is false, do not claim findings from the missing comparison.",
     inputSchema: CompareAnalysisInput,
     outputSchema: CompareAnalysisOutput,
-    execute: async ({ lapAId, lapBId }) => {
+    execute: async ({ lapAId, lapBId }, ctx) => {
+      assertLapInBoundScope(ctx?.requestContext, lapAId);
+      assertLapInBoundScope(ctx?.requestContext, lapBId);
       try {
         const row = await readAnalysis(lapAId, lapBId, "inputs");
         if (!row) {

@@ -14,3 +14,7 @@ export type LapClassification = (typeof LAP_CLASSIFICATIONS)[number];
 export function isPaceLap(classification: LapClassification | null | undefined): boolean {
   return classification == null || classification === "pace";
 }
+
+export function isCoachingPaceLap(lap: { isValid: boolean; classification?: LapClassification | null; experimentExcluded?: boolean | null; lapTime: number }): boolean {
+  return !lap.experimentExcluded && lap.lapTime > 0 && (lap.isValid ? isPaceLap(lap.classification) : lap.classification === "pace");
+}

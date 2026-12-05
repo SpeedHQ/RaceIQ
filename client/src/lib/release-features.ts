@@ -3,17 +3,13 @@ import { client } from "./rpc";
 
 export let clientReleaseFeatures = releaseFeatureFlags({
   RACEIQ_FEATURE_F1_EXPERIMENTS: import.meta.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
-  RACEIQ_FEATURE_IRACING_ADAPTER: import.meta.env.RACEIQ_FEATURE_IRACING_ADAPTER,
-  RACEIQ_FEATURE_AMS2_ADAPTER: import.meta.env.RACEIQ_FEATURE_AMS2_ADAPTER,
 });
 
 function isReleaseFeatureFlags(value: unknown): value is typeof clientReleaseFeatures {
   if (typeof value !== "object" || value === null) return false;
   const flags = value as Record<string, unknown>;
   return (
-    typeof flags.f1Experiments === "boolean" &&
-    typeof flags.iracingAdapter === "boolean" &&
-    typeof flags.ams2Adapter === "boolean"
+    typeof flags.f1Experiments === "boolean"
   );
 }
 

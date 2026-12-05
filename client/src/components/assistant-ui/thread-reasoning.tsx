@@ -4,11 +4,30 @@ import { useAuiState } from "@assistant-ui/react";
 import type { FC, PropsWithChildren } from "react";
 import { ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger } from "@/components/assistant-ui/reasoning";
 import type { ThreadGroupPart } from "./thread-context";
+import { m } from "@/paraglide/messages";
+import { getLocale } from "@/paraglide/runtime";
+
+function reasoningDurationMs(custom: Record<string, unknown>): number | undefined {
+  const ms = (custom.reasoning as { durationMs?: number } | undefined)?.durationMs;
+  return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms : undefined;
+}
+
+export const ReasoningTimeLabel: FC = () => {
+  const ms = useAuiState((s) => {
+    if (s.message.parts.some((part) => part.type === "reasoning" && part.text.trim())) return undefined;
+    return reasoningDurationMs(s.message.metadata.custom);
+  });
+  if (ms === undefined) return null;
+  const duration = new Intl.NumberFormat(getLocale(), {
+    style: "unit", unit: ms < 1000 ? "millisecond" : "second", maximumFractionDigits: 1,
+  }).format(ms < 1000 ? ms : ms / 1000);
+  return <p className="text-muted-foreground py-1.5 text-sm tabular-nums">{m.ai_chat_thought_for({ duration })}</p>;
+};
 
 function useReasoningDurationSec(): number | undefined {
   return useAuiState((s) => {
-    const ms = (s.message.metadata as { reasoning?: { durationMs?: number } } | undefined)?.reasoning?.durationMs;
-    return typeof ms === "number" && ms > 0 ? Math.max(1, Math.round(ms / 1000)) : undefined;
+    const ms = reasoningDurationMs(s.message.metadata.custom);
+    return ms === undefined ? undefined : Math.max(1, Math.round(ms / 1000));
   });
 }
 
@@ -37,6 +56,8 @@ export const ReasoningGroupFallback: FC<PropsWithChildren<{ group: ThreadGroupPa
 export const ReasoningPart: FC<PropsWithChildren> = ({ children }) => {
   const isReasoningStreaming = useAuiState((s) => s.message.status?.type === "running" && s.message.parts[s.message.parts.length - 1]?.type === "reasoning");
   const durationSec = useReasoningDurationSec();
+  const hasText = useAuiState((s) => s.part.type === "reasoning" && Boolean(s.part.text.trim()));
+  if (!isReasoningStreaming && !hasText) return null;
   return (
     <ReasoningRoot streaming={isReasoningStreaming}>
       <ReasoningTrigger active={isReasoningStreaming} duration={isReasoningStreaming ? undefined : durationSec} />

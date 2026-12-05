@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 
-import { getGenerateLapAnalysisTool } from "../../../src/mastra/tools/lap-analysis";
+import { getGenerateLapAnalysisTool, getLapAnalysisToolFor } from "../../../src/mastra/tools/lap-analysis";
 
 const validAnalysis = JSON.stringify({
   verdict: "clean",
@@ -61,7 +62,7 @@ describe("lap analysis generation tool", () => {
 
     const execute = tool.execute;
     if (!execute) throw new Error("Generate lap analysis tool has no execute function");
-    const rawResult = await execute({ lapId: 42 }, {} as never);
+    const rawResult = await execute({ lapId: 42 }, { requestContext: bindLapScope(undefined, [42]) } as never);
     if (!isGenerateResult(rawResult)) throw new Error("Unexpected generate lap analysis tool result");
     const result = rawResult;
 
@@ -110,7 +111,7 @@ describe("lap analysis generation tool", () => {
 
     const execute = tool.execute;
     if (!execute) throw new Error("Generate lap analysis tool has no execute function");
-    const rawResult = await execute({ lapId: 7, regenerate: true }, {} as never);
+    const rawResult = await execute({ lapId: 7, regenerate: true }, { requestContext: bindLapScope(undefined, [7]) } as never);
     if (!isGenerateResult(rawResult)) throw new Error("Unexpected generate lap analysis tool result");
     const result = rawResult;
 
@@ -120,5 +121,21 @@ describe("lap analysis generation tool", () => {
     expect(result.analysis).toBeUndefined();
     expect(result.error).toBe("AI provider is not configured");
     expect(result.readable).toContain("AI provider is not configured");
+  });
+
+  test("reference laps stay read-only: generation rejects them while cached reads accept them", async () => {
+    const generated: number[] = [];
+    const generate = getGenerateLapAnalysisTool(async (lapId) => {
+      generated.push(lapId);
+      return { analysis: validAnalysis, cached: false, cornerFracs: [], hasTune: false };
+    }).execute;
+    const read = getLapAnalysisToolFor(async () => null).execute;
+    if (!generate || !read) throw new Error("Lap analysis tools have no execute function");
+    const requestContext = bindLapScope(undefined, [4]);
+    allowReferenceLap(requestContext, 9);
+
+    await expect(generate({ lapId: 9 }, { requestContext } as never)).rejects.toThrow("Lap outside this request.");
+    expect(generated).toEqual([]);
+    expect(await read({ lapId: 9 }, { requestContext } as never)).toMatchObject({ available: false, lapId: 9 });
   });
 });

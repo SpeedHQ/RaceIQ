@@ -10,8 +10,6 @@ test("compare exposes recorded telemetry categories with per-wheel A/B charts", 
   const panel = page.locator("#compare-body-compare");
   const channels = panel.getByTestId("compare-telemetry-channels");
   await expect(channels.locator(".uplot").first()).toBeVisible({ timeout: 30_000 });
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  if (await split.isVisible()) await split.click();
   await expect(panel.locator("select")).toHaveCount(0);
   await panel.locator("#compare-category-tires").click();
   await page.screenshot({ path: testInfo.outputPath("telemetry-channels-desktop.png"), animations: "disabled" });
@@ -49,8 +47,6 @@ test("Spectate precedes Focus View and Home/End follow visual order", async ({ p
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=compare`);
   const tabs = page.locator('[role="tablist"]').filter({ has: page.locator("#compare-tab-spectate") });
   await expect(tabs.getByRole("tab").first()).toHaveAttribute("id", "compare-tab-spectate");
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  if (await split.isVisible()) await split.click();
   await page.getByRole("tab", { name: "Focus View", exact: true }).press("Home");
   await expect(page.locator("#compare-tab-spectate")).toBeFocused();
   await expect(page.locator("#compare-tab-spectate")).toHaveAttribute("aria-selected", "true");
@@ -70,8 +66,6 @@ test("Spectate keeps time delta visible across categories and channel scrolling"
   const panel = page.locator("#spectate-telemetry-panel");
   const delta = panel.locator('[data-channel-id="comparison.time-delta"]');
   await expect(delta).toBeVisible({ timeout: 30_000 });
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  if (await split.isVisible()) await split.click();
   const categories = await panel.getByRole("tab").evaluateAll((elements) => elements.map((element) => element.id));
   for (const id of categories) {
     await panel.locator(`#${id}`).click();

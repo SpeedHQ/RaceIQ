@@ -646,6 +646,7 @@ export const lapMetrics = sqliteTable("lap_metrics", {
 	algoVersion: integer("algo_version").notNull().default(1),
 	insightVersion: integer("insight_version").notNull().default(0),
 	insights: text("insights").notNull(),
+	unavailableDetectors: text("unavailable_detectors"),
 	segmentStats: text("segment_stats").notNull(),
 	computedAt: text("computed_at").notNull().default(sql`(datetime('now'))`),
 });

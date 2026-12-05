@@ -10,7 +10,7 @@ Own tuning-experiment state, setup lineage, reversible actions, lap evidence, an
 - `setup-lineage.ts` resolves setup-bearing ancestors and active setup context across file-backed and snapshot-backed games.
 - `representative-lap.ts` provides the single-lap fallback used when aggregate evidence is unavailable.
 - `lap-evidence/aggregate.ts` selects clean laps and builds symptom, track-condition, consistency, and line-spread evidence.
-- `lap-issues.ts` dispatches completed-lap issue analysis only when the AI Engineer invokes `get-lap-issues` in an experiment; `lap-issues-worker.ts` is an explicit standalone-build entrypoint.
+- `lap-issues.ts` dispatches completed-lap issue analysis only when the AI Engineer invokes `get-setup-issues` in an experiment; `lap-issues-worker.ts` is an explicit standalone-build entrypoint.
 - `comparison/metrics.ts` defines metric-specific curation and sampling; `stream.ts` samples frame metrics within the disclosed frame budget; `compare.ts` performs deterministic statistical comparison; `load.ts` connects those pure calculations to experiment and lap reads.
 
 ## Boundaries and invariants

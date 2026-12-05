@@ -159,10 +159,10 @@ describe("ACC parser", () => {
     expect(packet!.Yaw).toBeCloseTo(1.5);
   });
 
-  test.each([[1, -127], [0, 0], [-1, 127]])("maps ACC steering %d to right-positive input %d", (native, expected) => {
-    const steer = parseAccBuffers(makePhysicsBuf({ steerAngle: native }), makeGraphicsBuf(), makeStaticBuf())!.Steer;
-    expect(steer).toBe(expected);
-    expect(accServerAdapter.driverSteeringInput!(steer)).toBe(native * 127);
+  test.each([[1, 127], [0, 0], [-1, -127]])("maps right-positive ACC steering %d to input %d", (native, expected) => {
+    const packet = parseAccBuffers(makePhysicsBuf({ steerAngle: native }), makeGraphicsBuf(), makeStaticBuf())!;
+    expect(packet.Steer).toBe(expected);
+    expect(packet.nativeInputs).toMatchObject({ steering: native, steeringPositive: "right" });
   });
 
   test("full and compact parsers agree on known, unknown, and legacy validity", () => {

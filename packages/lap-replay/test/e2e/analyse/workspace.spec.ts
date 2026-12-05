@@ -238,8 +238,6 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       await page.goto(single
         ? `/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`
         : `/fm23/compare?${compareQuery(pair)}&view=spectate`);
-      const split = page.getByRole("button", { name: "Split recordings", exact: true });
-      await page.addLocatorHandler(split, () => split.click());
       const workspace = page.locator("[data-spectate-workspace]");
       await expect(workspace).toBeVisible();
       const toggle = async (index: number, open: boolean) => {
@@ -505,8 +503,6 @@ test("AMS2 reduced-rate Polo replay keeps the car and telemetry visible between 
   const lap = laps.find(lap => lap.lapNumber === 4 && lap.lapTime > 60);
   expect(lap, "uploaded Polo race fixture needs its fourth completed lap").toBeDefined();
   await page.goto(`/ams2/sessions/${lap!.sessionId}/replay/${lap!.id}?forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const scene = page.locator("[data-replay-scene]");
   await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
   const clock = page.locator('[data-spectate-playback]');

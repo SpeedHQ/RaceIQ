@@ -7,8 +7,7 @@
  * Usage: bun run apps/backend/scripts/data/backfill-unknown-cars.ts
  */
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
-initServerGameAdapters(developmentReleaseFeatures);
+initServerGameAdapters();
 
 import { and, eq } from "drizzle-orm";
 import { db, initDb } from "@raceiq/backend-core/db/index";

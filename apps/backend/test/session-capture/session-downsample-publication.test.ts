@@ -10,7 +10,6 @@ import { compareAnalyses, dashboardSummaryState, experiments, lapAnalyses, lapMe
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { processDashboardSession } from "@raceiq/backend-core/session-capture/dashboard-processor";
 const trackedSessions: number[] = [];
@@ -20,7 +19,7 @@ const path = resolve("recording-publication-test.bin");
 const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
 const tempDirs: string[] = [];
 
-beforeAll(() => initServerGameAdapters(developmentReleaseFeatures));
+beforeAll(() => initServerGameAdapters());
 
 const newPath = resolve("recording-publication-test-downsample.bin");
 

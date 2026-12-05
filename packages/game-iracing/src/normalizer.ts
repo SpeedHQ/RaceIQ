@@ -441,6 +441,7 @@ export function normalizeIRacingFrame(
     Clutch: input255(scalar(values, "Clutch", 0)),
     HandBrake: 0,
     Gear: canonicalGear(scalar(values, "Gear", 0)),
+    nativeInputs: { steering: scalar(values, "SteeringWheelAngle", NaN), steeringUnit: "rad", steeringPositive: "left", throttle: scalar(values, "Throttle", NaN), throttleUnit: "fraction", brake: scalar(values, "Brake", NaN), brakeUnit: "fraction" },
     Steer: steer,
     NormDrivingLine: 0,
     NormAIBrakeDiff: 0,

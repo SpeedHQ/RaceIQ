@@ -12,7 +12,7 @@ import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button
 import { cn } from "@/lib/utils";
 import { EditComposer } from "./thread-composer";
 import { RegenerateContext, ThreadComponentsContext } from "./thread-context";
-import { ReasoningGroupFallback, ReasoningPart } from "./thread-reasoning";
+import { ReasoningGroupFallback, ReasoningPart, ReasoningTimeLabel } from "./thread-reasoning";
 import { m } from "@/paraglide/messages";
 import { localizeChatGptRecovery } from "@/lib/chatgpt-recovery";
 
@@ -54,6 +54,7 @@ const AssistantMessage: FC = () => {
       className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
     >
       <div data-slot="aui_assistant-message-content" className="text-foreground px-2 leading-relaxed wrap-break-word">
+        <ReasoningTimeLabel />
         <MessagePrimitive.GroupedParts groupBy={groupPartByType({ reasoning: [], "tool-call": ["group-chainOfThought", "group-tool"], "standalone-tool-call": [] })}>
           {({ part, children }) => {
             switch (part.type) {

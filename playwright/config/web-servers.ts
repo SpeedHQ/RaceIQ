@@ -34,7 +34,6 @@ function serverDefinition(runtime: E2ERuntime, ports: ServerPorts, seeded: boole
     if (runtime.screenshotOnly) env.COMMUNITY_TUNES_URL = pathToFileURL(resolve(__dirname, "../fixtures/community-tunes")).href;
     env.PW_SKIP_STARTUP_SPLIT_MIGRATION = "1";
     env.PW_SEED_SCREENSHOTS = "1";
-    env.RACEIQ_FEATURE_IRACING_ADAPTER = "true";
     env.PW_SEED_GAMES = DEFAULT_GAMES.join(",");
     if (seedSetups) env.PW_SEED_SETUP_DATA = "1";
   }

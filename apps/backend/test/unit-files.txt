@@ -2,7 +2,9 @@ apps/backend/test/ai/chatgpt-credential-store.test.ts
 apps/backend/test/ai/chatgpt-subscription-oauth.test.ts
 apps/backend/test/ai/providers/chatgpt-chat-pricing.test.ts
 apps/backend/test/ai/diagnostic-logging.test.ts
+apps/backend/test/ai/tools/corner-action.test.ts
 apps/backend/test/ai/tools/generate-lap-analysis.test.ts
+apps/backend/test/ai/tools/lap-evidence.test.ts
 apps/backend/test/archive/bounded-unzip.test.ts
 apps/backend/test/games/shared/parser.test.ts
 apps/backend/test/lap-analysis/clean-lap-aggregate.test.ts
