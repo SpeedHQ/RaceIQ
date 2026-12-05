@@ -11,6 +11,7 @@
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
 - Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
+- Pages no longer crash with a "removeChild" error when the browser's built-in page translation is turned on.
 
 ### Internal
 

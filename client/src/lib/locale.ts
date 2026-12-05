@@ -1,4 +1,4 @@
-import { isLocale, setLocale } from "@/paraglide/runtime";
+import { getLocale, isLocale, setLocale } from "@/paraglide/runtime";
 import { uiStore } from "@/stores/ui";
 
 /**
@@ -17,4 +17,10 @@ export function applyLocale(code: string): void {
   if (!isLocale(code)) return;
   setLocale(code, { reload: false });
   uiStore.actions.setUiLocale(code);
+  syncDocumentLang();
+}
+
+/** Keep `<html lang>` matching the rendered language so browsers don't offer page translation. */
+export function syncDocumentLang(): void {
+  document.documentElement.lang = getLocale();
 }
