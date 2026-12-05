@@ -16,10 +16,10 @@ import { processDashboardSession } from "@raceiq/backend-core/session-capture/da
 import { SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
 import type { PreparedSeedFixture } from "./prepare-seed-splits";
 
-export async function importSeedSplits(path: string, gameId: GameId) {
+export async function importSeedSplits(path: string, gameId: GameId, maxLaps?: number) {
   const scratch = await mkdtemp(join(tmpdir(), "raceiq-seed-split-"));
   try {
-    const worker = Bun.spawn([process.execPath, join(import.meta.dir, "prepare-seed-splits.ts"), path, gameId, scratch], {
+    const worker = Bun.spawn([process.execPath, join(import.meta.dir, "prepare-seed-splits.ts"), path, gameId, scratch, ...(maxLaps === undefined ? [] : [String(maxLaps)])], {
       env: { ...process.env, DATA_DIR: scratch },
       stdout: "inherit",
       stderr: "inherit",

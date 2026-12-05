@@ -6,15 +6,14 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { getServerGame } from "@raceiq/backend-core/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 
-initGameAdapters(developmentReleaseFeatures);
-initServerGameAdapters(developmentReleaseFeatures);
+initGameAdapters();
+initServerGameAdapters();
 const raw = readFileSync("test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz");
 const buf = Buffer.from(gunzipSync(raw));
 let offset = 0;

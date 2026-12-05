@@ -50,11 +50,18 @@ switch (operation) {
   case "add-worktree":
     run(["git", "worktree", "add", "--detach", join(env.RUNNER_TEMP!, "raceiq-base"), env.BASE_SHA!]);
     break;
+  case "responsive-seed": {
+    // Seed with the base revision: the PR build migrates the older schema forward, but the base build cannot open a database carrying the PR's newer migrations.
+    const root = join(env.RUNNER_TEMP!, "raceiq-base");
+    run(["bun", "install"], root);
+    run(["bun", "playwright/support/server/prepare-seeded-database.ts"], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
+    break;
+  }
   case "screenshot-current":
   case "screenshot-base": {
     const isBase = operation === "screenshot-base";
     const root = isBase ? join(env.RUNNER_TEMP!, "raceiq-base") : process.cwd();
-    if (isBase) run(["bun", "install"], root);
+    // The base revision may still gate iRacing behind its build flag; current builds ignore it.
     run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
     const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
@@ -144,14 +151,10 @@ switch (operation) {
       const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
       const expected = releaseFeatureFlags({
         RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
-        RACEIQ_FEATURE_IRACING_ADAPTER: productionEnv.RACEIQ_FEATURE_IRACING_ADAPTER,
-        RACEIQ_FEATURE_AMS2_ADAPTER: productionEnv.RACEIQ_FEATURE_AMS2_ADAPTER,
       });
       if (!body || typeof body !== "object" || !("features" in body) ||
           !body.features || typeof body.features !== "object" ||
-          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments ||
-          !("iracingAdapter" in body.features) || body.features.iracingAdapter !== expected.iracingAdapter ||
-          !("ams2Adapter" in body.features) || body.features.ams2Adapter !== expected.ams2Adapter) {
+          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments) {
         throw new Error("Packaged RaceIQ feature flags do not match .env.production");
       }
     } finally {

@@ -7,7 +7,6 @@ export type ProviderSetupState = {
   setKey: (provider: string, value: string) => void;
   saveKey: (provider: string, value: string) => Promise<void>;
   localEndpoint: string;
-  setLocalEndpoint: (value: string) => void;
   saveEndpoint: (value: string) => Promise<void>;
   keyStatus: Record<string, boolean>;
 };
@@ -26,8 +25,6 @@ export interface AiAnalysisState {
   setReasoningLevel: (value: OpenAiReasoningLevel) => void;
   apiKey: string;
   setApiKey: (value: string) => void;
-  localEndpoint: string;
-  setLocalEndpoint: (value: string) => void;
   keyInfo?: KeyInfo;
   keyStatus: Record<string, boolean>;
   hasProviderKey: boolean;

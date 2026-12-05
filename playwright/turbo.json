@@ -111,8 +111,7 @@
       "inputs": ["$TURBO_ROOT$/server/**", "!$TURBO_ROOT$/server/test-support/**", "$TURBO_ROOT$/shared/**", "$TURBO_ROOT$/package.json", "$TURBO_ROOT$/tsconfig.base.json"]
     },
     "verify:desktop:impact": {
-      "dependsOn": ["verify:build:impact"],
-      "inputs": ["$TURBO_ROOT$/apps/desktop/**", "$TURBO_ROOT$/scripts/desktop/**", "$TURBO_ROOT$/scripts/build-browser.ts"]
+      "inputs": ["$TURBO_ROOT$/apps/desktop/**", "$TURBO_ROOT$/scripts/desktop/**", "$TURBO_ROOT$/scripts/build-browser.ts", "$TURBO_ROOT$/.github/workflows/build-test.yml", "$TURBO_ROOT$/bun.lock"]
     },
     "ci:check-shards": {
       "inputs": ["$TURBO_ROOT$/**/*.test.ts", "$TURBO_ROOT$/**/*.test.tsx", "$TURBO_ROOT$/**/test/*-files.txt", "$TURBO_ROOT$/**/package.json", "$TURBO_ROOT$/scripts/test/check-shards.ts", "$TURBO_ROOT$/scripts/test/owners.ts"]

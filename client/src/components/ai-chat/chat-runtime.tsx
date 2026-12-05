@@ -5,7 +5,7 @@ import { AssistantChatTransport, createResumableSessionStorage, useChatRuntime }
 import { useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";
 import { Maximize2, Minimize2, MoreHorizontal } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Thread, type ThreadProps } from "@/components/assistant-ui/thread";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu } from "@/components/ui/DropdownMenu";
@@ -18,13 +18,15 @@ import { m } from "@/paraglide/messages";
 import type { ChatGeneration } from "./chat-history";
 import { TokenUsageFooter } from "./token-usage";
 
-function PendingPromptSubmit({ prompt, onSubmitted }: { prompt?: string; onSubmitted: () => void }) {
+function PendingRegeneration({ messageId, onSubmitted }: { messageId?: string; onSubmitted: () => void }) {
   const aui = useAui();
+  const started = useRef(false);
   useEffect(() => {
-    if (!prompt) return;
-    aui.thread().append({ role: "user", content: [{ type: "text", text: prompt }] });
+    if (!messageId || started.current) return;
+    started.current = true;
+    aui.thread().startRun({ parentId: messageId });
     onSubmitted();
-  }, [aui, onSubmitted, prompt]);
+  }, [aui, messageId, onSubmitted]);
   return null;
 }
 
@@ -70,7 +72,7 @@ export function ChatPanelThread({
   onViewGen,
   onForked,
   onRegenerate,
-  regeneratePrompt,
+  regenerateMessageId,
   onSubmitted,
   readOnly,
   inputDisabled,
@@ -78,6 +80,7 @@ export function ChatPanelThread({
   imageDisabled,
   imageNotice,
   onRemoveFailedTurn,
+  headerStart,
 }: {
   api: string;
   initialMessages: UIMessage[];
@@ -94,7 +97,7 @@ export function ChatPanelThread({
   onViewGen: (gen: number) => void;
   onForked: (newGen: number) => void;
   onRegenerate?: (messageId: string, prompt: string) => void;
-  regeneratePrompt?: string;
+  regenerateMessageId?: string;
   onSubmitted: () => void;
   readOnly: boolean;
   inputDisabled?: boolean;
@@ -102,6 +105,7 @@ export function ChatPanelThread({
   imageNotice?: string;
   onRemoveFailedTurn: (messageId: string) => Promise<void>;
   onClearChat: () => void;
+  headerStart?: React.ReactNode;
 }) {
   const [requestError, setRequestError] = useState<unknown>(null);
   const fetchChat = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -205,7 +209,10 @@ export function ChatPanelThread({
         </div>
       )}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-app-border/40 px-2 py-1">
-        <span className="font-medium text-app-text">{fullscreen ? m.ai_chat_title() : ""}</span>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {fullscreen && <span className="shrink-0 font-medium text-app-text">{m.ai_chat_title()}</span>}
+          {headerStart}
+        </div>
         <div className="flex items-center gap-1">
           <Button
             type="button"
@@ -236,14 +243,13 @@ export function ChatPanelThread({
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
-        <PendingPromptSubmit prompt={regeneratePrompt} onSubmitted={onSubmitted} />
+        <PendingRegeneration messageId={regenerateMessageId} onSubmitted={onSubmitted} />
         <Thread components={components} inputDisabled={compacting || readOnly || inputDisabled} imageDisabled={imageDisabled} imageNotice={imageNotice} onRegenerate={readOnly ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
           await onRemoveFailedTurn(messageId);
           await runtime.thread.deleteMessage(messageId);
         }} />
       </div>
       <TokenUsageFooter
-        compactThreadId={compactThreadId}
         generations={generations}
         viewingGen={viewingGen}
         activeGen={activeGen}

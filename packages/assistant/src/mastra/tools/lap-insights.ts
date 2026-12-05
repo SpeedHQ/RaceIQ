@@ -1,6 +1,7 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
+import { assertLapInBoundScope } from "./lap-scope";
 
 const LapInsightsInput = z.object({ lapId: z.number().int().positive() });
 const insightSchema = z.object({
@@ -10,6 +11,7 @@ const insightSchema = z.object({
   label: z.string(),
   detail: z.string(),
   frameIndices: z.array(z.number().int()),
+  occurrencePackets: z.array(z.number().int().nonnegative()),
   evidenceSource: z.enum(["native", "inferred"]).optional(),
   timeLossS: z.number().optional(),
 });
@@ -26,10 +28,11 @@ type Loader = typeof getOrComputeLapInsights;
 export function getLapInsightsToolFor(loadInsights: Loader = getOrComputeLapInsights) {
   return createTool({
     id: "get_lap_insights",
-    description: "Retrieve deterministic automated lap findings for this lap. These are unverified hints, not confirmed faults; use as evidence, not as diagnosis certainty. Always retrieve for current-turn diagnosis, improvement, technique, or setup recommendations. An empty available result means no findings were detected; unavailable means analysis could not be produced.",
+    description: "Retrieve deterministic automated lap findings for this lap. These are unverified hints, not confirmed faults; use as evidence, not as diagnosis certainty. occurrencePackets lists zero-based onsets; inspect any occurrence with get_lap_window. Empty means no local event. frameIndices are replay markers, not necessarily onsets. Always retrieve for current-turn diagnosis, improvement, technique, or setup recommendations. An empty available result means no findings were detected; unavailable means analysis could not be produced.",
     inputSchema: LapInsightsInput,
     outputSchema,
-    execute: async ({ lapId }) => {
+    execute: async ({ lapId }, context) => {
+      assertLapInBoundScope(context?.requestContext, lapId);
       const warning = "Automated detections are unverified hints, not confirmed faults.";
       try {
         const findings = await loadInsights(lapId);

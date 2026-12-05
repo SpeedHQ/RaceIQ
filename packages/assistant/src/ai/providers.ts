@@ -614,12 +614,17 @@ export async function getOpenAiCompatibleModelsDetailed(endpoint: string, apiKey
     }
     const data = await res.json() as any;
     const contextByModel = anthropic ? new Map<string, number>() : await getLmStudioContextLengths(endpoint, apiKey);
+    const seen = new Set<string>();
     return {
-      models: (data.data ?? []).map((m: any) => ({
-        id: m.id,
-        name: m.id,
-        contextLength: contextByModel.get(m.id),
-      })),
+      models: (data.data ?? []).flatMap((m: { id?: unknown; task?: unknown; quant?: unknown }) => {
+        // Unsloth Studio lists non-chat models with a `task`, and bare ids beside a `quant` that chat requests must pin as `id:quant`.
+        if (typeof m.id !== "string" || (typeof m.task === "string" && m.task !== "text-generation")) return [];
+        const id = typeof m.quant === "string" && m.quant && !m.id.includes(":") ? `${m.id}:${m.quant}` : m.id;
+        // Unsloth Studio can list one model once per slot.
+        if (seen.has(id)) return [];
+        seen.add(id);
+        return [{ id, name: id, contextLength: contextByModel.get(m.id) }];
+      }),
       error: null,
     };
   } catch (err) {

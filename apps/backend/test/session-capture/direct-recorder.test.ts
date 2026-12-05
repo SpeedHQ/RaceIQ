@@ -145,7 +145,7 @@ describe("DirectCaptureRecording", () => {
     expect(publishedLaps.map((lap) => lap.sourceFrameStart)).toEqual([0, 1]);
   });
   it.each([false, true])("verifies AMS2 rotation after abandoning the opening window (rotated window abandoned: %p)", async (abandonRotatedWindow) => {
-    initServerGameAdapters({ ams2Adapter: true, iracingAdapter: false, f1Experiments: false });
+    initServerGameAdapters();
     resetParserState("ams2");
     const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-abandoned-opening-"));
     directories.push(directory);

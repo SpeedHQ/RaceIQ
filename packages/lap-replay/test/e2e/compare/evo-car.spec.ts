@@ -8,8 +8,6 @@ for (const unavailable of [false, true]) {
   test(`AC EVO replay keeps virtual wheels with ${unavailable ? "unavailable" : "installed"} car`, async ({ page, request, baseURL }) => {
     test.skip(!unavailable && !env.AC_EVO_KSPKG, "Set AC_EVO_KSPKG to exercise the installed game archive.");
     const pair = await getDistinctPair(request, "ac-evo");
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    await page.addLocatorHandler(split, () => split.click());
     if (unavailable) await page.route(`**${installedPrefix}*`, route => route.fulfill({ status: 404 }));
     const response = page.waitForResponse(r => new URL(r.url()).pathname === installedPrefix);
     const dashboard = new URL(baseURL!);

@@ -10,7 +10,6 @@ import { modelsOrFallback } from "./recommended-model";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
 type SavedChatBaseline = { provider: string; model: string; thinkingBudget: number | null; reasoningLevel: OpenAiReasoningLevel };
-type SavedAnalysisBaseline = SavedChatBaseline & { localEndpoint: string };
 type SavedSubscriptionChatBaseline = SavedChatBaseline & { subscriptionReasoningLevel: OpenAiReasoningLevel | null };
 type DriverProfileSettings = {
   driverProfileBackgroundEnabled?: boolean;
@@ -45,19 +44,17 @@ export function useAiSettings(): AiSettingsState {
   const [thinkingBudget, setThinkingBudget] = useState<number | null>(displaySettings.aiThinkingBudget ?? null);
   const [reasoningLevel, setReasoningLevel] = useState(displaySettings.aiReasoningLevel ?? "medium");
   const [apiKey, setApiKey] = useState("");
-  const [localEndpoint, setLocalEndpoint] = useState(displaySettings.localEndpoint ?? "http://localhost:1234/v1");
   const apiKeyRef = useRef("");
   const setApiKeyValue = (value: string) => {
     apiKeyRef.current = value;
     setApiKey(value);
   };
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [analysisBaseline, setAnalysisBaseline] = useState<SavedAnalysisBaseline>(() => ({
+  const [analysisBaseline, setAnalysisBaseline] = useState<SavedChatBaseline>(() => ({
     provider: displaySettings.aiProvider ?? "",
     model: displaySettings.aiModel ?? "",
     thinkingBudget: (displaySettings.aiProvider ?? "") === "gemini" ? (displaySettings.aiThinkingBudget ?? null) : null,
     reasoningLevel: displaySettings.aiReasoningLevel ?? "medium",
-    localEndpoint: displaySettings.localEndpoint ?? "http://localhost:1234/v1",
   }));
 
   const synced = useRef(false);
@@ -66,16 +63,14 @@ export function useAiSettings(): AiSettingsState {
     synced.current = true;
     const nextProvider = displaySettings.aiProvider ?? "";
     const nextModel = displaySettings.aiModel ?? "";
-    const nextLocalEndpoint = displaySettings.localEndpoint ?? "http://localhost:1234/v1";
     const nextThinkingBudget = nextProvider === "gemini" ? (displaySettings.aiThinkingBudget ?? null) : null;
     const nextReasoningLevel = displaySettings.aiReasoningLevel ?? "medium";
     setProvider(nextProvider);
     setModel(nextModel);
-    setLocalEndpoint(nextLocalEndpoint);
     setThinkingBudget(nextThinkingBudget);
     setReasoningLevel(nextReasoningLevel);
-    setAnalysisBaseline({ provider: nextProvider, model: nextModel, thinkingBudget: nextThinkingBudget, reasoningLevel: nextReasoningLevel, localEndpoint: nextLocalEndpoint });
-  }, [settingsLoaded, displaySettings.aiProvider, displaySettings.aiModel, displaySettings.aiThinkingBudget, displaySettings.aiReasoningLevel, displaySettings.localEndpoint]);
+    setAnalysisBaseline({ provider: nextProvider, model: nextModel, thinkingBudget: nextThinkingBudget, reasoningLevel: nextReasoningLevel });
+  }, [settingsLoaded, displaySettings.aiProvider, displaySettings.aiModel, displaySettings.aiThinkingBudget, displaySettings.aiReasoningLevel]);
 
   const [chatProvider, setChatProvider] = useState<string>(displaySettings.chatProvider ?? "");
   const [chatModel, setChatModel] = useState(displaySettings.chatModel ?? "");
@@ -262,8 +257,7 @@ export function useAiSettings(): AiSettingsState {
     provider !== analysisBaseline.provider ||
     model !== analysisBaseline.model ||
     nextThinkingBudget !== analysisBaseline.thinkingBudget ||
-    reasoningLevel !== analysisBaseline.reasoningLevel ||
-    (provider === "openai-compatible" && localEndpoint !== analysisBaseline.localEndpoint);
+    reasoningLevel !== analysisBaseline.reasoningLevel;
   const canSaveAnalysis = (analysisConfigDirty || apiKey.trim().length > 0) && isSelectable(provider, model, models);
   const nextChatThinkingBudget = chatProvider === "gemini" ? effectiveChatThinkingBudget : null;
   const chatConfigDirty = chatProvider !== chatBaseline.provider || chatModel !== chatBaseline.model
@@ -288,8 +282,10 @@ export function useAiSettings(): AiSettingsState {
     async (endpoint: string) => {
       updateSettingsInCache({ localEndpoint: endpoint });
       await saveSettings.mutateAsync({ localEndpoint: endpoint });
+      // The model list belongs to the endpoint; drop the previous server's models.
+      await qc.invalidateQueries({ queryKey: ["ai-models"] });
     },
-    [saveSettings],
+    [qc, saveSettings],
   );
   const canSaveChat = (chatConfigDirty || chatApiKey.trim().length > 0) && isSelectable(chatProvider, chatModel, chatModels);
   const autoTuneConfigDirty = autoTuneProvider !== autoTuneBaseline.provider || autoTuneModel !== autoTuneBaseline.model;
@@ -322,7 +318,6 @@ export function useAiSettings(): AiSettingsState {
       const keyPromise = apiKeyRef.current && providerKeyId ? saveApiKey.mutateAsync({ provider: providerKeyId, apiKey: apiKeyRef.current }) : null;
       const updates: Record<string, unknown> = { aiProvider: provider, aiModel: model, aiThinkingBudget: nextThinkingBudget };
       if (reasoningLevel !== analysisBaseline.reasoningLevel) updates.aiReasoningLevel = reasoningLevel;
-      if (provider === "openai-compatible") updates.localEndpoint = localEndpoint;
       await Promise.all([saveSettings.mutateAsync(updates), keyPromise]);
       if (keyPromise) {
         updateKeyStatusInSettingsCache(providerKeyId, true);
@@ -331,17 +326,17 @@ export function useAiSettings(): AiSettingsState {
       }
       console.info(`[AI Settings] analysis save completed in ${Math.round(performance.now() - startedAt)}ms`);
       qc.invalidateQueries({ queryKey: ["settings"] });
-      setAnalysisBaseline({ provider, model, thinkingBudget: nextThinkingBudget, reasoningLevel, localEndpoint: provider === "openai-compatible" ? localEndpoint : analysisBaseline.localEndpoint });
+      setAnalysisBaseline({ provider, model, thinkingBudget: nextThinkingBudget, reasoningLevel });
     } catch (err) {
       console.error(`[AI Settings] analysis save failed in ${Math.round(performance.now() - startedAt)}ms`, err instanceof Error ? err.message : String(err));
       setSaveError(err instanceof Error ? err.message : m.ai_save_settings_failed());
     }
-  }, [analysisBaseline.localEndpoint, analysisBaseline.reasoningLevel, apiKey, localEndpoint, model, nextThinkingBudget, provider, qc, reasoningLevel, saveApiKey, saveSettings]);
+  }, [analysisBaseline.reasoningLevel, apiKey, model, nextThinkingBudget, provider, qc, reasoningLevel, saveApiKey, saveSettings]);
   useEffect(() => {
     if (!settingsLoaded || !canSaveAnalysis) return;
     const timeout = setTimeout(() => void handleSave(), 500);
     return () => clearTimeout(timeout);
-  }, [apiKey, canSaveAnalysis, handleSave, localEndpoint, model, provider, settingsLoaded, thinkingBudget]);
+  }, [apiKey, canSaveAnalysis, handleSave, model, provider, settingsLoaded, thinkingBudget]);
   const handleChatSave = useCallback(async () => {
     setChatSaveError(null);
     try {
@@ -465,8 +460,7 @@ export function useAiSettings(): AiSettingsState {
       keys: providerSetupKeys,
       setKey: (provider: string, value: string) => setProviderSetupKeys((previous) => ({ ...previous, [provider]: value })),
       saveKey: saveProviderKey,
-      localEndpoint,
-      setLocalEndpoint,
+      localEndpoint: displaySettings.localEndpoint ?? "http://localhost:1234/v1",
       saveEndpoint: saveProviderEndpoint,
       keyStatus,
     },
@@ -481,8 +475,6 @@ export function useAiSettings(): AiSettingsState {
       setReasoningLevel,
       apiKey,
       setApiKey: setApiKeyValue,
-      localEndpoint,
-      setLocalEndpoint,
       keyInfo: PROVIDER_KEY_LABELS[provider],
       keyStatus,
       hasProviderKey,

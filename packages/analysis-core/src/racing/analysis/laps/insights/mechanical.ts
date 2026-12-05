@@ -91,7 +91,7 @@ export function createMechanicalScan(
           severity: lapsRemaining < 3 ? "critical" : lapsRemaining < 5 ? "warning" : "info",
           label: "Fuel",
           detail: `Used ${usedLabel} — ~${lapsRemaining === Number.POSITIVE_INFINITY ? "∞" : lapsRemaining.toFixed(1)} laps remaining`,
-          frameIndices: [telemetry.length - 1],
+          frameIndices: [telemetry.length - 1], occurrencePackets: [],
         };
       }
       const events = run.finish(5 / 60);
@@ -101,7 +101,7 @@ export function createMechanicalScan(
         severity: events.length >= 3 ? "critical" as const : "warning" as const,
         label: "Boost Drop",
         detail: `${events.length} unexpected boost drop${events.length > 1 ? "s" : ""} at full throttle`,
-        frameIndices: midFrame(events),
+        frameIndices: midFrame(events), occurrencePackets: events.map(([start]) => start),
       };
       const results: OrderedInsight[] = [];
       appendInsights(results, INSIGHT_ORDER.fuel, fuel);

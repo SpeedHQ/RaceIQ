@@ -298,7 +298,7 @@ export function createChatsRoutes(
       }
       try {
         const result = await truncateChatAfterUserMessage(threadId, body.messageId);
-        return c.json({ ok: true, prompt: result.prompt });
+        return c.json({ ok: true, prompt: result.prompt, messageId: result.messageId });
       } catch (err: any) {
         if (err?.message === "User message not found") {
           return c.json({ error: err.message }, 404);

@@ -2,18 +2,26 @@ import { expect, test, type Page } from "@playwright/test";
 import Database from "libsql";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { makeLmuOpponentCapture } from "../../../game-lmu/src/test-support/opponents";
 import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors"
 import { lapsFor, sessionRows, sessionsFor } from "../../../../playwright/tests/support/session-fixtures";
+import { provisionSeededData } from "../../../../playwright/support/server/seed-screenshot-data";
 import {
   readSeededLmuPlayerIdentity,
-  seedLmuOpponentColdLoadData,
   startOpponentColdLoadServer,
+  type OpponentColdLoadServer,
+  type SeededLmuOpponentIdentity,
 } from "../../../game-lmu/test/support/opponent-cold-load-server";
 
-function seedAccTrackLapReadiness(dataDir: string) {
+interface TrackLapFixture {
+  olderReadyLapId: number;
+  queuedLapId: number;
+}
+
+function seedAccTrackLapReadiness(dataDir: string): TrackLapFixture {
   const database = new Database(join(dataDir, "app.db"));
   try {
     const readySessionId = Number(database.prepare(
@@ -112,20 +120,44 @@ test("replaying an available seeded lap opens analysis and AI panel", async ({ p
   expect(browserErrors.errors).toEqual([]);
 });
 
-test("[E9] session and lap opening stays blocked through queued, processing, failure, and recovery", async ({ page, request }) => {
+interface OpponentColdLoadEnv {
+  server: OpponentColdLoadServer;
+  seededIdentity: SeededLmuOpponentIdentity;
+  trackFixture: TrackLapFixture;
+}
+
+// Seeding and booting the server are fixture cost, not test behaviour: a worker fixture has its own timeout and stays out of the test's timing.
+const opponentColdLoadTest = test.extend<object, { coldLoad: OpponentColdLoadEnv }>({
+  // Playwright requires the first fixture argument to be a destructuring pattern, even with no dependencies.
+  // eslint-disable-next-line no-empty-pattern
+  coldLoad: [async ({}, use) => {
+    const dataDir = await mkdtemp(join(tmpdir(), "raceiq-test-data-e9-opponent-"));
+    let server: OpponentColdLoadServer | undefined;
+    try {
+      provisionSeededData(resolve(__dirname, "../../../.."), dataDir);
+      // The seed artifact carries only the database and captures; mark onboarding complete as the full seed does.
+      writeFileSync(join(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true }));
+      const seededIdentity = readSeededLmuPlayerIdentity(dataDir);
+      const trackFixture = seedAccTrackLapReadiness(dataDir);
+      server = await startOpponentColdLoadServer({ dataDir });
+      await server.reconcile();
+      await use({ server, seededIdentity, trackFixture });
+    } finally {
+      try {
+        await server?.stop();
+      } finally {
+        await rm(dataDir, { recursive: true, force: true });
+      }
+    }
+  }, { scope: "worker", timeout: 10 * 60 * 1000 }],
+});
+
+opponentColdLoadTest("[E9] session and lap opening stays blocked through queued, processing, failure, and recovery", async ({ page, request, coldLoad }) => {
   test.setTimeout(15 * 60 * 1000);
   const browserErrors = collectBrowserErrors(page);
-  let dataDir: string | undefined;
-  let stopServer: (() => Promise<void>) | undefined;
+  const { server, seededIdentity, trackFixture } = coldLoad;
   let listPage: Page | undefined;
   try {
-    dataDir = await mkdtemp(join(tmpdir(), "raceiq-test-data-e9-opponent-"));
-    await seedLmuOpponentColdLoadData(dataDir);
-    const seededIdentity = await readSeededLmuPlayerIdentity(dataDir);
-    const trackFixture = seedAccTrackLapReadiness(dataDir);
-    const server = await startOpponentColdLoadServer({ dataDir });
-    stopServer = server.stop;
-    await server.reconcile();
     const baseURL = server.baseURL;
     const appOrigin = new URL(baseURL).origin;
     const routeListRequests: string[] = [];
@@ -162,10 +194,13 @@ test("[E9] session and lap opening stays blocked through queued, processing, fai
       .toEqual({ state: "queued", stage: "capture", error: null });
     await page.goto(`${baseURL}/acc/tracks/20/laps`, { waitUntil: "domcontentloaded" });
     const classificationNotice = page.getByRole("dialog", { name: "Historical lap classification" });
-    if (await classificationNotice.isVisible()) {
-      await classificationNotice.getByRole("button", { name: "Close", exact: true }).click();
-    }
-    await expect(classificationNotice).toBeHidden();
+    // The notice mounts after settings load, so a single isVisible() check races it: retry until it is gone.
+    await expect(async () => {
+      if (await classificationNotice.isVisible()) {
+        await classificationNotice.getByRole("button", { name: "Close", exact: true }).click();
+      }
+      await expect(classificationNotice).toBeHidden({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     const olderReadyTrackRow = page.getByTestId(`track-lap-${trackFixture.olderReadyLapId}`);
     const queuedTrackRow = page.getByTestId(`track-lap-${trackFixture.queuedLapId}`);
     await expect(olderReadyTrackRow).toHaveAttribute("aria-busy", "false");
@@ -179,7 +214,7 @@ test("[E9] session and lap opening stays blocked through queued, processing, fai
 
     const captureIdentity = `opening-gates-${crypto.randomUUID()}`;
     await server.holdAt("source-discovery-complete");
-    const importResponse = await request.post(`${baseURL}/api/laps/import`, {
+    const importCapture = () => request.post(`${baseURL}/api/laps/import`, {
       timeout: 120_000,
       multipart: {
         file: {
@@ -190,6 +225,12 @@ test("[E9] session and lap opening stays blocked through queued, processing, fai
         ownership: "mine",
       },
     });
+    let importResponse = await importCapture();
+    // A pre-seeded database leaves startup storage maintenance running; imports are rejected until it idles.
+    for (let attempt = 0; attempt < 240 && !importResponse.ok() && (await importResponse.text()).includes("Recording storage operation is active"); attempt++) {
+      await page.waitForTimeout(500);
+      importResponse = await importCapture();
+    }
     expect(importResponse.ok(), `controlled LMU import: ${await importResponse.text()}`).toBe(true);
     const imported = await importResponse.json() as { laps?: { lapId: number; sessionId: number }[] };
     const importedLaps = imported.laps ?? [];
@@ -394,14 +435,6 @@ test("[E9] session and lap opening stays blocked through queued, processing, fai
     expect(browserErrors.errors).toEqual([]);
     expect(listBrowserErrors.errors).toEqual([]);
   } finally {
-    try {
-      await listPage?.close();
-    } finally {
-      try {
-        await stopServer?.();
-      } finally {
-        if (dataDir) await rm(dataDir, { recursive: true, force: true });
-      }
-    }
+    await listPage?.close();
   }
 });

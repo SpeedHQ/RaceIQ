@@ -9,7 +9,7 @@ import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
 import { createSpectateController } from "../../ui/spectate-replay";
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
+initGameAdapters();
 
 function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: SpectateReading | null, radius: number) {
   const camera = new THREE.PerspectiveCamera();

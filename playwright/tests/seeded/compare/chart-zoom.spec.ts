@@ -9,8 +9,6 @@ async function openComparison(page: Page, request: Parameters<typeof getDistinct
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=compare`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#compare-category-motion")).toBeVisible({ timeout: 30_000 });
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  if (await split.isVisible()) await split.click();
   await page.locator("#compare-category-motion").click();
   const chart = page.locator('[data-channel="motion.speed:"] .uplot');
   await expect(chart).toBeVisible();

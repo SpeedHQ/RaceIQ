@@ -31,6 +31,7 @@ export function insight(id: string, over: Partial<LapInsight> = {}): LapInsight 
     label: id,
     detail: `${id} detail`,
     frameIndices: [10],
+    occurrencePackets: [],
     ...over,
   };
 }

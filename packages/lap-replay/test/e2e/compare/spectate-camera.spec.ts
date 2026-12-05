@@ -13,11 +13,6 @@ async function settle(page: Page, frames = 4) {
   );
 }
 
-test.beforeEach(async ({ page }) => {
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
-});
-
 const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "fm-2023" && candidate.supportedFeatures.includes("compare"));
 if (!game) throw new Error("Spectate camera acceptance requires seeded FM compare case");
 
