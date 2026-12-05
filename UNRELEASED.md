@@ -41,3 +41,4 @@
 - The seeded database upgrade CI check retries transient `git fetch` failures.
 - The server logs the caller and wait queue when a database write holds the write slot for more than 2 seconds.
 - Affected CI test selection no longer reruns every package's tests when live-pipeline or AI tuning code changes; only tests that import the changed code run.
+- Track segment alignment checks and generated SVG renders cover Forza Motorsport only; other games use native track coordinates.
