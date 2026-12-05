@@ -18,7 +18,7 @@ import { getLapAnalysisTool, getGenerateLapAnalysisTool, type GenerateLapAnalysi
 import { getCompareAnalysisTool } from "@raceiq/assistant/mastra/tools/compare-analysis";
 import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
-export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
+export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: Record<string, unknown> = {}) {
   const getCornerMetricsTool = createCornerMetricsTool(resolveLapCorners);
   const generateLapAnalysisTool = getGenerateLapAnalysisTool(generateLapAnalysis);
   return new Agent({
@@ -45,6 +45,7 @@ export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, gen
     get_lap_analysis: getLapAnalysisTool,
     get_compare_analysis: getCompareAnalysisTool,
     generate_lap_analysis: generateLapAnalysisTool,
+    ...extraTools,
   },
   memory: getChatMemory(),
   });

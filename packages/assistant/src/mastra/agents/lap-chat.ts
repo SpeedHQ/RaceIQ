@@ -89,7 +89,7 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
   },
 };
 
-export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
+export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: Record<string, unknown> = {}) {
   return new Agent({
   id: "lap-chat",
   name: "Lap Chat",
@@ -108,6 +108,7 @@ export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generat
     get_lap_insights: getLapInsightsTool,
     get_lap_analysis: getLapAnalysisTool,
     generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
+    ...extraTools,
   },
   memory: getChatMemory(),
   });

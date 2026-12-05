@@ -1,6 +1,7 @@
 ## v0.24.1 - 2026-11-28
 
 ### Features
+- Make AI corner references in analysis and chat actionable: focus the replay segment, mark it on the map and telemetry chart, and play one pass from entry to exit with Shift-loop.
 
 ### Fixes
 - Start a new ACC recording and show the correct live track when switching circuits without closing the game.
