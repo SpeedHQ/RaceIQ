@@ -23,6 +23,7 @@
 - Pages no longer crash with a "removeChild" error when the browser's built-in page translation is turned on.
 
 ### Internal
+- Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
 - Run macOS desktop CI on an available GitHub-hosted runner and remove a telemetry catalog check that pinned descriptive wording rather than behavior.
 - AI agents answer from measured lap evidence tools (corner and sector summaries, detector findings, driver inputs at corner landmarks, segment gaps and line comparisons) instead of raw lap traces.
 - Single-lap reports take wheel temperature peaks and aid-intervention findings from telemetry detectors.

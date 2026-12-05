@@ -742,6 +742,9 @@
         "libsql": "^0.5.29",
       },
     },
+    "scripts/test/selection": {
+      "name": "@raceiq/tooling-selection-tests",
+    },
     "server": {
       "name": "@raceiq/backend-core",
       "dependencies": {
@@ -1499,6 +1502,8 @@
     "@raceiq/tooling-marketing": ["@raceiq/tooling-marketing@workspace:packages/tooling-marketing"],
 
     "@raceiq/tooling-release": ["@raceiq/tooling-release@workspace:packages/tooling-release"],
+
+    "@raceiq/tooling-selection-tests": ["@raceiq/tooling-selection-tests@workspace:scripts/test/selection"],
 
     "@raceiq/tooling-ui": ["@raceiq/tooling-ui@workspace:packages/tooling-ui"],
 

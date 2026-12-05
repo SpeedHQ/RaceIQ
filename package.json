@@ -10,6 +10,7 @@
     "shared",
     "server",
     "scripts",
+    "scripts/test/selection",
     "apps/*",
     "packages/*",
     "packages/game-lmu/test"
