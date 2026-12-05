@@ -1,4 +1,11 @@
 /**
+ * The only game whose segments come from centerline alignment. Other games
+ * place segments from their own native track coordinates, so alignment and
+ * detector checks run against this game alone.
+ */
+export const ALIGNED_GAME = "fm-2023";
+
+/**
  * Sanctioned gaps in track segment generation, shared by
  * test/track-segment-generate.test.ts and test/track-turn-counts.test.ts so the
  * two cannot disagree about what is known-broken.

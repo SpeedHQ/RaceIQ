@@ -1,4 +1,4 @@
-import { getGame } from "@raceiq/shared/games/registry"
+import type { GameId } from "@raceiq/shared/games/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -15,7 +15,7 @@ type IdentityKey = string;
 
 const lapTrackKey = (lap: LapMeta): IdentityKey | null => lap.trackId ?? null;
 const lapCarKey = (lap: LapMeta): IdentityKey | null => lap.carId ?? null;
-export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<typeof getGame>[0], sessionId?: number) {
+export function useAnalyseSelections(search: AnalyseSearch, gameId: GameId, sessionId?: number) {
   const navigate = useNavigate();
   const [laps, setLaps] = useState<LapMeta[]>([]);
   const [selectedTrack, setSelectedTrack] = useState<IdentityKey | null>(search.track ?? null);
@@ -47,7 +47,7 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
     if (selectedCar == null && selectedLap) setSelectedCar(lapCarKey(selectedLap));
   }, [selectedLap, selectedTrack, selectedCar]);
   const trackId = selectedTrack ?? (selectedLap ? lapTrackKey(selectedLap) : null);
-  const { data: outlineRaw } = useTrackOutline(trackId ?? undefined);
+  const { data: outlineRaw } = useTrackOutline(trackId ?? undefined, gameId);
   const outline = useMemo(() => {
     if (!outlineRaw) return null;
     if (Array.isArray(outlineRaw)) return outlineRaw as Point[];
@@ -55,6 +55,7 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
     const d = outlineRaw as { points?: unknown };
     return Array.isArray(d.points) ? (d.points as Point[]) : null;
   }, [outlineRaw]);
+  const trackProjection = outlineRaw && !Array.isArray(outlineRaw) ? outlineRaw.projection ?? null : null;
   const { data: segmentsRaw } = useTrackSectors(trackId ?? undefined);
   const segments = useMemo(() => {
     if (!segmentsRaw || typeof segmentsRaw !== "object") return null;
@@ -186,6 +187,7 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: Parameters<t
     setSelectedLapId,
     handleLapChange,
     outline,
+    trackProjection,
     segments,
     initialCursor,
     trackNames,

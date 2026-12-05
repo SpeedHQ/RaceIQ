@@ -1,6 +1,7 @@
 import Database from "libsql";
 import { DASHBOARD_PROCESSOR_VERSION } from "./dashboard-summary-queries";
 import { DB_PATH } from "./index";
+import { registerProcessDisposer } from "../runtime/process-disposers";
 import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
@@ -30,6 +31,7 @@ export function closeDashboardReadDatabase(): void {
   dashboardDatabase?.close();
   dashboardDatabase = null;
 }
+registerProcessDisposer(closeDashboardReadDatabase);
 type DashboardQueryObserver = (sql: string, args: (string | number | null)[], rows: unknown[], elapsedMs: number) => void;
 let dashboardQueryObserver: DashboardQueryObserver | undefined;
 

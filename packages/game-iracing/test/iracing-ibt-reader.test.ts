@@ -4,6 +4,7 @@ import { registerServerGame } from "@raceiq/backend-core/games/registry";
 import {
   describe,
   expect,
+  spyOn,
   test,
 } from "bun:test";
 import {
@@ -12,6 +13,7 @@ import {
 } from "node:fs";
 import { IRacingIbtReader } from "../src/ibt-reader";
 import { previewIbtFile } from "../src/ibt-preview";
+import { iterateIbtSource } from "../src/ibt-source";
 import { normalizeIRacingFrame } from "../src/normalizer";
 import { IRacingTelemetrySource } from "../src/source";
 import {
@@ -27,6 +29,7 @@ import {
   DISK_HEADER_SIZE,
   ROW_LENGTH,
   createRecording,
+  drivenRows,
   syntheticSessionInfo,
   writeCString,
 } from "./support/games/iracing-ibt";
@@ -184,6 +187,36 @@ describe("IRacingIbtReader", () => {
     } finally {
       recording.cleanup();
     }
+  });
+  test("reads native-cadence packets and channels without modifying the IBT", async () => {
+    const recording = createRecording("source.ibt", drivenRows());
+    try {
+      const before = readFileSync(recording.path);
+      const preview = await previewIbtFile(recording.path);
+      const imported = await Array.fromAsync(iterateIbtSource(recording.path, undefined, preview));
+      expect(preview.canImport).toBe(true);
+      expect(imported).toHaveLength(preview.recordCount);
+      expect(imported.map(row => row.nativeValues.SessionTick)).toEqual([0, 2700, 3000, 6300, 6600, 6720]);
+      expect(imported[0]?.nativeValues.Speed).toBe(45);
+      expect(imported[0]?.packet.gameId).toBe("iracing");
+      expect(imported[0]?.packet.trackId).toBe("99");
+      expect(readFileSync(recording.path)).toEqual(before);
+    } finally {
+      recording.cleanup();
+    }
+  });
+
+
+  test("late replay windows skip earlier laps and preserve the normalized lap clock", async () => {
+    const rows = drivenRows();
+    const recording = createRecording("late-window.ibt", [...Array.from({ length: 1200 }, () => rows[0]!), ...rows]);
+    const read = spyOn(IRacingIbtReader.prototype, "readLatest");
+    try {
+      const [row] = await Array.fromAsync(iterateIbtSource(recording.path, { offset: 1203, count: 1 }));
+      expect(row?.packet.CurrentLap).toBe(55);
+      expect(row?.nativeValues.SessionTick).toBe(6300);
+      expect(read.mock.calls.length).toBeLessThan(12);
+    } finally { read.mockRestore(); recording.cleanup(); }
   });
 
   test("rejects a recording whose declared rows are truncated", () => {

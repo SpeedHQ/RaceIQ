@@ -91,7 +91,7 @@ export const createSessionRoutes = (
       const [lap, source] = await Promise.all([getLapById(weatherLapId), getLapReplaySource(weatherLapId)]);
       const packet = lap?.telemetry[0];
       if (packet && source && !lap?.parseError) {
-        const rawCapture = gameId === "iracing" && source.rawFile ? await loadRawCaptureIdentity(source.rawFile) : undefined;
+        const rawCapture = gameId === "iracing" && source.rawFile && !source.rawFile.toLowerCase().endsWith(".ibt") ? await loadRawCaptureIdentity(source.rawFile) : undefined;
         const values = resolveTelemetryReplay(weatherLapId, source, [packet], ["weather.weather-type", "weather.rain-percent"], rawCapture).envelopes[0]?.values;
         const number = (id: string) => {
           const value = values?.find((entry) => entry.semanticId === id);

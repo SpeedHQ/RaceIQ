@@ -1,9 +1,10 @@
 /**
  * Turn-count accuracy against real-world data: the corner roster in each
  * shared/data/tracks/meta/<slug>.json is the official turn count from the
- * circuit's own map / FIA track guide (see the `source` field). Every
- * available game must place every official turn 1..officialTurnCount, using
- * curated geometry overrides where present and centerline alignment otherwise.
+ * circuit's own map / FIA track guide (see the `source` field). FM must place
+ * every official turn 1..officialTurnCount, using curated geometry overrides
+ * where present and centerline alignment otherwise. Other games use native
+ * track coordinates and are not aligned.
  *
  * This is deliberately NOT a snapshot of what the detector currently finds — a
  * detector regression that drops Blanchimont must fail, not be re-baselined.
@@ -22,7 +23,7 @@ import {
   listCuratedSlugs,
   listMetaSlugs,
 } from "@raceiq/shared/racing/tracks/curation/generate";
-import { KNOWN_ALIGNMENT_GAPS } from "@raceiq/backend-core/test-support/tracks/known-gaps";
+import { ALIGNED_GAME, KNOWN_ALIGNMENT_GAPS } from "@raceiq/backend-core/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
 
@@ -54,32 +55,6 @@ describe("turn counts match real-world circuit data", () => {
     expect(orphaned, "source with no corner roster — transcribe it or drop the citation").toEqual([]);
   });
 
-  // An optional corner is only honest if EVERY game misses it. Where one game
-  // finds it and another doesn't, the corner is real and the detector is the
-  // problem — surface that instead of letting `optional` absorb it.
-  test("no detector gaps between games for optional corners", () => {
-    const found: string[] = [];
-    for (const slug of slugs) {
-      const facts = loadTrackFacts(slug)!;
-      const hints = loadDetectHints(slug);
-      const optional = facts.corners.filter((c) => hints.get(c.number)?.optional);
-      if (optional.length === 0) continue;
-      const { aligned } = generateTrackSegments(slug, facts);
-      if (aligned.length < 2) continue; // nothing to compare against
-
-      for (const opt of optional) {
-        const misses = aligned.filter((a) => !a.corners.some((c) => turnNumbers(c).includes(opt.number)));
-        const hits = aligned.filter((a) => a.corners.some((c) => turnNumbers(c).includes(opt.number)));
-        if (hits.length === 0 || misses.length === 0) continue; // all or nothing is consistent
-        for (const m of misses) found.push(`${slug} T${opt.number} ${m.gameId}`);
-      }
-    }
-    expect(
-      found,
-      `detector gap — these games see the corner, this one doesn't: ${found.join(", ")}`,
-    ).toEqual([]);
-  });
-
   for (const slug of slugs) {
     const facts = loadTrackFacts(slug)!;
     const turnCount = officialTurnCount(facts);
@@ -101,7 +76,7 @@ describe("turn counts match real-world circuit data", () => {
       }
     });
 
-    const { aligned, outcomes } = generateTrackSegments(slug, facts);
+    const { aligned, outcomes } = generateTrackSegments(slug, facts, ALIGNED_GAME);
     // Turns a game's centerline is permitted to miss entirely.
     const hints = loadDetectHints(slug);
     const optional = new Set(
@@ -110,8 +85,8 @@ describe("turn counts match real-world circuit data", () => {
 
     // A failed alignment produces no GameAlignment, so without this every
     // per-game assertion below would silently vanish instead of failing.
-    test(`${slug}: every game has curated segments or aligns its centerline`, () => {
-      const games = [...new Set(findCenterlines(slug).map((c) => c.gameId))];
+    test(`${slug}: FM has curated segments or aligns its centerline`, () => {
+      const games = [...new Set(findCenterlines(slug, ALIGNED_GAME).map((c) => c.gameId))];
       if (games.length === 0) {
         expect(outcomes).toContainEqual(expect.objectContaining({
           ok: false,

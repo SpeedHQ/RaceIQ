@@ -4,8 +4,8 @@
  * Curated ≠ correct. A roster can be hand-authored and still wrong, and the
  * per-game geometry the app renders can be plain bad (f1-2025 segments are known
  * inaccurate). "Verified" means a human compared the data against a real
- * turn-by-turn guide / circuit map — or, for segments, the committed render in
- * `test/e2e/output/track-segments/<slug>-<gameId>.svg` — and signed it off.
+ * turn-by-turn guide / circuit map — or, for FM segments, the committed render in
+ * `test/e2e/output/track-segments/<slug>-fm-2023.svg` — and signed it off.
  *
  * Entries are keyed by the **path of the file signed**, relative to the repo root:
  *   - `shared/data/tracks/meta/<slug>.json`              — the shared roster.

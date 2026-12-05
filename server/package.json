@@ -172,7 +172,6 @@
     "./test-support/laps/visualizations": "./test-support/laps/visualizations.ts",
     "./test-support/motec/from-centerline": "./test-support/motec/from-centerline.ts",
     "./test-support/motec/ld": "./test-support/motec/ld.ts",
-    "./test-support/motec/overlay-svg": "./test-support/motec/overlay-svg.ts",
     "./test-support/recordings/fixtures": "./test-support/recordings/fixtures.ts",
     "./test-support/recordings/parse-dump": "./test-support/recordings/parse-dump.ts",
     "./test-support/recordings/replayed-kunos-memory-reader": "./test-support/recordings/replayed-kunos-memory-reader.ts",

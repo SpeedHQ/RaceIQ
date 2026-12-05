@@ -43,7 +43,7 @@ const ZIP64_U16_SENTINEL = 0xffff;
 const ZIP64_U32_SENTINEL = 0xffffffff;
 const zipNameDecoder = new TextDecoder();
 
-function preflightZip(bytes: Uint8Array, limits: ZipExtractionLimits): void {
+export function preflightZip(bytes: Uint8Array, limits: ZipExtractionLimits): void {
   if (bytes.byteLength > limits.maxArchiveBytes) {
     throw new Error("ZIP archive exceeds the compressed size limit");
   }

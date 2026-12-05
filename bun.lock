@@ -723,6 +723,7 @@
         "@playwright/test": "1.65.1",
         "@raceiq/assistant": "workspace:*",
         "@raceiq/backend-core": "workspace:*",
+        "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/lap-replay": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -740,6 +741,9 @@
         "@raceiq/tooling-release": "workspace:*",
         "libsql": "^0.5.29",
       },
+    },
+    "scripts/test/selection": {
+      "name": "@raceiq/tooling-selection-tests",
     },
     "server": {
       "name": "@raceiq/backend-core",
@@ -1498,6 +1502,8 @@
     "@raceiq/tooling-marketing": ["@raceiq/tooling-marketing@workspace:packages/tooling-marketing"],
 
     "@raceiq/tooling-release": ["@raceiq/tooling-release@workspace:packages/tooling-release"],
+
+    "@raceiq/tooling-selection-tests": ["@raceiq/tooling-selection-tests@workspace:scripts/test/selection"],
 
     "@raceiq/tooling-ui": ["@raceiq/tooling-ui@workspace:packages/tooling-ui"],
 
