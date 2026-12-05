@@ -40,3 +40,4 @@
 - The `tunes` browser job restores the shared seeded database instead of re-importing every demo fixture.
 - The seeded database upgrade CI check retries transient `git fetch` failures.
 - The server logs the caller and wait queue when a database write holds the write slot for more than 2 seconds.
+- Affected CI test selection no longer reruns every package's tests when live-pipeline or AI tuning code changes; only tests that import the changed code run.
