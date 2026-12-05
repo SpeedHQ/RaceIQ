@@ -10,8 +10,8 @@
  * on every tool call. In Studio the operator supplies the sessionId by hand in
  * the tool-call args, which is exactly how any standalone playground call works.
  */
+import { agentToolRegistry, type SetupEngineerToolInput } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
-import type { ToolSet } from "@mastra/core/tools";
 
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import { TRACK_GUIDE_PROMPT, ADJUSTMENT_FORMAT_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
@@ -58,6 +58,7 @@ The active session is bound automatically — tools need NO session id and take 
 export const SETUP_ENGINEER_INSTRUCTIONS = `You are a sharp, decisive GT3 / endurance race engineer working a car setup in ACC / AC-EVO. The driver talks to you between runs about how the car feels and what to change. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
 
 GROUNDING — this is the hard rule
+- A setup recommendation is an experiment, not a measured benefit. Cite the observed symptom and its source. Call \`preview_change\` for the exact component, direction and magnitude. Only propose a successful, non-noop preview; quote its returned from/to values. Name the measurement to compare after the run. Do not promise the symptom will improve.
 - The ONLY knobs that exist are the ones listed under CURRENT SETUP. Never name, suggest, or discuss a component not in that list. If the driver asks about something not tunable (e.g. a setting this game doesn't expose), say so plainly instead of inventing a number for it.
 - Never invent lap ids or fabricate numbers you weren't given — every lap id and figure you cite must come from the context block or a tool result.
 - Knobs listed under NOT TUNABLE ON THIS CAR (value None) don't exist on this car — never recommend or apply changes to them, and keep tuning every other knob normally. Only if ALL current setup values are unknown should you state the setup is unreadable and stop.
@@ -90,10 +91,10 @@ HOW TO ANSWER
 - Lead with the answer, not with questions. Do NOT end messages by asking "would you like me to suggest some directions?" — just make the recommendation. This is about giving setup ADVICE decisively — it does NOT override CLARIFY BEFORE ACTING: still ask before creating/branching/applying when the request is ambiguous or was only a question.
 - Keep it tight: a couple of short paragraphs or a few bullets. Address the driver as "you". No JSON in your prose replies.
 
-LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_lap_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
+LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_setup_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 
-export function createSetupEngineerAgent(setupEngineerTools: ToolSet) {
+export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolInput) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "setup-engineer",
@@ -103,25 +104,7 @@ export function createSetupEngineerAgent(setupEngineerTools: ToolSet) {
   // All setup tools stay callable. Read tools provide a direct fallback when
   // deterministic prerequisite context is absent or stale; mutation tools
   // retain their own confirmation guards.
-  tools: {
-    get_setup: setupEngineerTools.getSetupTool,
-    get_symptoms: setupEngineerTools.getSymptomsTool,
-    get_track_conditions: setupEngineerTools.getTrackConditionsTool,
-    consult_lap_analyst: setupEngineerTools.consultLapAnalystTool,
-    get_version_history: setupEngineerTools.getVersionHistoryTool,
-    preview_change: setupEngineerTools.previewChangeTool,
-    apply_changes: setupEngineerTools.applyChangesTool,
-    set_lap_excluded: setupEngineerTools.setLapExcludedTool,
-    update_notes: setupEngineerTools.updateNotesTool,
-    record_driver_notes: setupEngineerTools.recordDriverNotesTool,
-    compare_lap_consistency: setupEngineerTools.compareLapConsistencyTool,
-    delete_version: setupEngineerTools.deleteVersionTool,
-    undo_last_action: setupEngineerTools.undoLastActionTool,
-    list_laps: setupEngineerTools.listLapsTool,
-    get_lap_detail: setupEngineerTools.getLapDetailTool,
-    get_lap_issues: setupEngineerTools.getLapIssuesTool,
-    compare_laps: setupEngineerTools.compareLapsTool,
-  },
+  tools: agentToolRegistry.setupEngineer(setupEngineerTools),
   memory: getChatMemory(),
   });
 }

@@ -47,7 +47,8 @@ export function steeringAngleRadians(input: number, steering: { id: GameId; stee
   const { id, steeringCenter, steeringRange } = steering;
   if (!Number.isFinite(input) || !Number.isFinite(steeringCenter) || !Number.isFinite(steeringRange) || steeringRange <= 0) return 0;
   const normalized = (input - steeringCenter) / (steeringRange / 2);
-  const direction = id === "ac-evo" ? -1 : 1;
+  // Kunos wheel direction kept as displayed before ACC Steer became right-positive.
+  const direction = id === "acc" || id === "ac-evo" ? -1 : 1;
   return Math.max(-0.35, Math.min(0.35, normalized * direction * 0.35));
 }
 

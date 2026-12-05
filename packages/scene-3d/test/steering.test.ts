@@ -20,7 +20,7 @@ describe("steeringAngleRadians", () => {
   for (const adapter of adapters) {
     test(`${adapter.id} adapter metadata centers steering and gives canonical input correct heading`, () => {
       const { steeringCenter, steeringRange } = adapter;
-      const direction = adapter.id === "ac-evo" ? -1 : 1;
+      const direction = adapter.id === "acc" || adapter.id === "ac-evo" ? -1 : 1;
       const heading = (input: number) => worldHeading(steeringAngleRadians(input, adapter)).x;
       expect(heading(steeringCenter)).toBeCloseTo(0);
       expect(heading(steeringCenter + steeringRange) * direction).toBeGreaterThan(0);

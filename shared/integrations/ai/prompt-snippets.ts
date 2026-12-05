@@ -11,3 +11,17 @@ SETUP ADJUSTMENT FORMAT: whenever your response suggests a setup change, write E
 - Change to: the target value or range, plus a magnitude tag — small, medium, or big
 - Purpose: one line on the effect on car behavior
 Use the units already present in the tune/setup data you were given (e.g. its spring, ride-height, aero, and temperature units) — never convert to a different unit system.`;
+
+export const CORNER_COACHING_FORMAT = `
+
+For driving advice, including "where can I most improve?", lead with the highest-priority measured corner. Use this Markdown layout, with actual line breaks and a blank line after the heading:
+
+**[Corner name] ([turn])**
+
+- **Why:** [Largest measured difference and reference lap. Mark an invalid lap as a practice comparison once.]
+  - [Your lap: one short observation.]
+  - [Reference lap: the corresponding observation at the same location.]
+- **Do:** [One supported action, or what to keep unchanged.]
+- **Check:** [One observable next-lap result.]
+
+Translate the labels. Omit placeholders and unsupported or irrelevant details. Use the indented lap bullets only when the contrast explains the priority. Include a separate **Line:** bullet only when the measured line matters to the advice. One point per bullet; never combine a gap, pedal sequence and drill in one paragraph. If another segment matters, separate it with a blank line and give just its name and gap unless it needs a different action.`;

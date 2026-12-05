@@ -7,6 +7,8 @@ import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { liveSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
 import { runInsightScanWithCoverage } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/analysis/laps/insights/process";
+import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
+import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { INSIGHT_DETECTORS } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
 import { getOrComputeLapInsights, recomputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
@@ -183,7 +185,7 @@ export const replayRoutes = new Hono()
       const metadata = {
         lapId: id, requestedSemanticIds: requestedSemanticIds ?? replay!.requestedSemanticIds,
         sectorTimes: meta.sectorTimes ?? null, sectorStarts: nativeLayout?.starts ?? null,
-        insights: analysis.insights, detectorCoverage: analysis.detectorCoverage, parseError: lap.parseError ?? null,
+        insights: localizeInsightSpeeds(analysis.insights, loadSettings().unit), detectorCoverage: analysis.detectorCoverage, parseError: lap.parseError ?? null,
       };
       if (encoder) {
         return c.body(JSON.stringify(encoder.finish(metadata)), 200, { "Content-Type": SEMANTIC_REPLAY_MEDIA_TYPE });

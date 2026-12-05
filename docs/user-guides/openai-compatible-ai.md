@@ -1,6 +1,6 @@
 # OpenAI-Compatible AI Setup
 
-Use LM Studio, Ollama, OpenRouter, LiteLLM, or any OpenAI-compatible endpoint.
+Use LM Studio, Unsloth Studio, Ollama, OpenRouter, LiteLLM, or any OpenAI-compatible endpoint.
 
 ## Requirements
 
@@ -15,6 +15,13 @@ Use LM Studio, Ollama, OpenRouter, LiteLLM, or any OpenAI-compatible endpoint.
 2. Load a model from **Discover** or **Local**.
 3. Open **Developer** tab and start the server.
 4. Copy endpoint URL (commonly `http://localhost:1234/v1`).
+
+### Unsloth Studio
+
+1. Install and start Unsloth Studio from <https://unsloth.ai/>, then load a model.
+2. Create an API key in Studio's API settings.
+3. In RaceIQ, set the endpoint to `http://localhost:8888/v1`. Studio started with a custom port (`unsloth studio -p <port>`) needs that port instead.
+4. Enter the Studio API key as the **OpenAI-compatible API Key**.
 
 ### Ollama
 

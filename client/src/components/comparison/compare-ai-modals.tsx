@@ -1,13 +1,8 @@
 import { Sparkles, X } from "lucide-react";
-import { useState } from "react";
-import { AnalysisDisplay } from "@/components/ai/analysis-display";
-import { SetupList } from "@/components/ai/analysis-primitives";
-import { AnalysisModalShell } from "@/components/ai/analysis-summary";
-import type { AnalysisData } from "@/components/ai/analysis-types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { m } from "@/paraglide/messages";
-import type { AnalysisSummary, InputsAnalysis } from "./compare-ai-types";
+import type { InputsAnalysis } from "./compare-ai-types";
 
 const SEVERITY_DOT = {
   minor: "bg-app-text-dim",
@@ -121,21 +116,5 @@ export function InputsModal({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-export function AnalysisModal({ label, summary, onClose }: { label: string; summary: AnalysisSummary; onClose: () => void }) {
-  const a = (summary.raw ?? {}) as AnalysisData;
-  const [tab, setTab] = useState("analysis");
-  const setup = a.setup ?? [];
-  return (
-    <AnalysisModalShell
-      subtitle={label}
-      onClose={onClose}
-      tabs={[{ key: "analysis", label: m.label_ai_analysis() }, ...(setup.length ? [{ key: "setup", label: m.aidisplay_setup(), badge: setup.length }] : [])]}
-      activeTab={tab}
-      onTabChange={setTab}
-    >
-      {tab === "setup" ? <SetupList setup={setup} lookupSegs={null} /> : <AnalysisDisplay analysis={a} />}
-    </AnalysisModalShell>
   );
 }

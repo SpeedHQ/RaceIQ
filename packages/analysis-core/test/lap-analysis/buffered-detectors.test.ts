@@ -25,6 +25,8 @@ test("buffered detectors preserve event gaps, final event, and independent lap a
   expect(insightsAt(result, INSIGHT_ORDER.overload).map(({ id, severity, frameIndices }) => ({ id, severity, frameIndices }))).toEqual([
     { id: "susp-overload-FL", severity: "warning", frameIndices: [1, 138] },
   ]);
+  expect(insightsAt(result, INSIGHT_ORDER.overload)[0]?.occurrencePackets).toEqual([0, 138]);
+  expect(insightAt(result, INSIGHT_ORDER.imbalance)?.occurrencePackets).toEqual([]);
   expect(insightAt(result, INSIGHT_ORDER.imbalance)?.detail).toContain("left side compressed 30% more");
   expect(insightAt(result, INSIGHT_ORDER.peakPower)?.frameIndices).toEqual([100]);
   expect(insightAt(result, INSIGHT_ORDER.peakPower)?.detail).toBe("200 hp @ 6000 RPM (gear 4)");

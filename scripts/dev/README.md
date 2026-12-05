@@ -8,10 +8,12 @@ Start local development services.
 | `bun scripts/dev/dump.ts <game-id>` | Start an unwatched dump-only backend and client; await cooperative recorder shutdown on Ctrl+C. Used by all `dev:dump:*` commands after proxy startup. |
 | `bun clean` | Delete the repository-local `data/` directory, including databases, settings, logs, and captures. Stop development services first. Ignores `DATA_DIR` overrides; safe to repeat when the directory is absent. |
 | `bun scripts/dev/dev-proxy.ts` | Start shared HTTP portless proxy on port `1355` without stopping existing proxy. |
-| `bun scripts/dev/mastra-studio.ts` | Start Mastra Studio on `PORT` (default `4111`) against local server port `3117`. |
+| `bun mastra:studio` | Connect Studio to this checkout’s running `bun dev` backend. No Studio settings are required. For a standalone backend, set `SERVER_PORT` to its listening port. |
 | `bun run --cwd client i18n:compile` | Generate production Paraglide message modules and declarations, or reuse validated output. |
 
 Inputs: optional onboarding override, `SERVER_PORT` for a fixed backend port, `PORT` for Mastra Studio, and local source/dependencies. Outputs: inherited child-process logs and exit status from development process. Portless provides `http://<branch>.raceiq-<worktree-id>.localhost:1355` for linked worktrees (actual URL printed at startup) and `http://raceiq.localhost:1355` for main checkout.
+
+`bun dev` points the backend's Mastra storage at `<DATA_DIR>/mastra-model-evals.db` (`DATA_DIR` defaults to `data/`), the same store model-eval commands write. Studio connected to that backend shows saved datasets and experiments under Evaluation. Set `MASTRA_STORAGE_URL` before both commands to use another store. Standalone backends and production builds keep in-memory Mastra storage unless `MASTRA_STORAGE_URL` is set.
 
 Startup does not open a browser automatically. Open the printed Portless URL manually when needed.
 

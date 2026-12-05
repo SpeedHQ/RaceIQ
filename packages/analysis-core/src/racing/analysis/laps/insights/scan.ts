@@ -89,7 +89,9 @@ export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], g
   if (!wheelEnabled) unavailableReason[31] = "Wheel-rotation evidence for rear slip unavailable";
   if (!game.telemetry.boost) unavailableReason[36] = "Game does not provide boost telemetry";
   if (!game.telemetry.power) unavailableReason[35] = "Game does not provide power telemetry";
-  if (telemetry.length < 2) for (let order = 0; order < 37; order++) unavailableReason[order] = "Insufficient lap telemetry";
+  if (!telemetry.some(p => Number.isFinite(p.CurrentLap) && Number.isFinite(p.Accel) && Number.isFinite(p.Brake) && Number.isFinite(p.Speed))) {
+    unavailableReason[INSIGHT_ORDER.lowPedalWindow] = "Lap time, speed or pedal inputs unavailable";
+  }
 
   const dt = new Array<number>(telemetry.length);
   const states = wheelEnabled ? new Array<AllWheelStates>(telemetry.length) : undefined;

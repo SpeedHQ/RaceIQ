@@ -3,7 +3,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { m } from "@/paraglide/messages";
 import { OPENAI_REASONING_LEVELS, type OpenAiReasoningLevel as ReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 
-const labels: Record<ReasoningLevel, string> = {
+export const labels: Record<ReasoningLevel, string> = {
   none: "None", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max",
 };
 

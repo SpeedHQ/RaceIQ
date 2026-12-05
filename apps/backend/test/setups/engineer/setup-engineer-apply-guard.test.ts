@@ -252,14 +252,14 @@ describe("apply_changes — no-op guard when every change is skipped", () => {
 });
 
 
-describe("get_lap_issues — explicit experiment-scoped worker analysis", () => {
+describe("get_setup_issues — explicit experiment-scoped worker analysis", () => {
   async function invokeIssues(lapId?: number, sessionId = 61) {
     const context = new RequestContext();
     context.set("gameId", "acc");
     context.set("sessionId", sessionId);
     context.set("raceiq.experimentChatBranch", testBranch(sessionId));
-    const executionContext = { requestContext: context } as Parameters<NonNullable<typeof setupEngineerTools.getLapIssuesTool.execute>>[1];
-    const result = await setupEngineerTools.getLapIssuesTool.execute!({ lapId }, executionContext);
+    const executionContext = { requestContext: context } as Parameters<NonNullable<typeof setupEngineerTools.getSetupIssuesTool.execute>>[1];
+    const result = await setupEngineerTools.getSetupIssuesTool.execute!({ lapId }, executionContext);
     if (!result || !("ok" in result)) throw new Error("Unexpected tool validation failure");
     return result;
   }
