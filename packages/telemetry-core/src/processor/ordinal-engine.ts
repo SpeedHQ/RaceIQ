@@ -242,7 +242,7 @@ export class OrdinalDetectorEngine {
   }
   private observeRunningStartCandidate(packet: TelemetryPacket): void {
     const previous = this.lastInputTelemetry;
-    if (previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && previous.CurrentLap > 5 && packet.CurrentLap < 1) {
+    if (previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && isRunningStart(previous, packet)) {
       // Candidate is preparation-only; trimRunningStartPackets remains ownership authority.
       this.publishOwnership("candidate-start", {
         revision: this.ownershipRevision + 1,
@@ -363,7 +363,7 @@ export class OrdinalDetectorEngine {
     this.trimRunningStartPackets(true);
     const window = this.activeWindow("incomplete");
     if (window) s.lapFrameCount = window.frameCount;
-    if (!this.hasCompletedCurrentLap() && s.lapBuffer.length && s.lapBuffer[s.lapBuffer.length - 1].CurrentLap >= 10) {
+    if (!this.hasCompletedCurrentLap() && retainIncompleteLap(s.lapBuffer)) {
       await this.effects.finalizeIncompleteLap(s);
       this.publishOwnership("final-incomplete", window);
     } else {
@@ -395,8 +395,8 @@ export class OrdinalDetectorEngine {
     if (s.lapBuffer.length < 30) return;
     const last = s.lapBuffer[s.lapBuffer.length - 1];
     const isComplete = last.LastLap > 0 && last.LastLap !== s.lastLastLap;
-    const lapTime = isComplete ? last.LastLap : last.CurrentLap;
-    if (lapTime < 10) return;
+    const lapTime = isComplete ? last.LastLap : incompleteLapElapsed(s.lapBuffer);
+    if (isComplete ? lapTime < 10 : !retainIncompleteLap(s.lapBuffer)) return;
     await this.effects.finalizeStaleLap(lapTime, isComplete, silenceMs, s);
     this.publishOwnership(isComplete ? "window-finalized" : "final-incomplete", this.activeWindow(isComplete ? "final" : "incomplete"));
     this.discardIncompleteLap();
@@ -467,10 +467,44 @@ export class OrdinalDetectorEngine {
   }
 }
 
+function isRunningStart(previous: TelemetryPacket, packet: TelemetryPacket): boolean {
+  return previous.CurrentLap > 5 && packet.CurrentLap < 1 &&
+    (packet.gameId !== "ams2" || packet.CurrentLap >= 0);
+}
+
+function hasFrozenAMS2CooldownTimer(packets: readonly TelemetryPacket[]): boolean {
+  const first = packets[0];
+  if (first?.gameId !== "ams2" || first.ams2?.sessionType !== "race" || !first.ams2.finished ||
+      packets.length < 2 || !Number.isFinite(first.CurrentLap) || first.CurrentLap <= 0) return false;
+  // The owned lap window begins in the finished phase and the timer never
+  // advances within it. This also works on an exported cooldown-only window.
+  return packets.every(packet => packet.ams2?.finished === true &&
+    packet.sessionUID === first.sessionUID && packet.LapNumber === first.LapNumber &&
+    packet.CurrentLap === first.CurrentLap);
+}
+
+export function retainIncompleteLap(packets: readonly TelemetryPacket[]): boolean {
+  if (hasFrozenAMS2CooldownTimer(packets)) {
+    return packets.at(-1)!.TimestampMS - packets[0]!.TimestampMS >= 10_000;
+  }
+  return incompleteLapElapsed(packets) >= 10;
+}
+
+export function incompleteLapElapsed(packets: readonly TelemetryPacket[]): number {
+  const last = packets.at(-1);
+  if (!last || hasFrozenAMS2CooldownTimer(packets)) return 0;
+  // AMS2 clears the timer when entering the pits, before the session ends.
+  if (last.gameId === "ams2" && last.ams2?.inPits && last.CurrentLap < 0) {
+    return packets.findLast(packet => packet.LapNumber === last.LapNumber &&
+      packet.sessionUID === last.sessionUID && Number.isFinite(packet.CurrentLap) && packet.CurrentLap >= 0)?.CurrentLap ?? 0;
+  }
+  return last.CurrentLap;
+}
+
 export function runningStartPacketIndex(packets: readonly TelemetryPacket[]): number {
   let start = 0;
   for (let index = 1; index < packets.length; index++) {
-    if (packets[index - 1]!.CurrentLap > 5 && packets[index]!.CurrentLap < 1) {
+    if (isRunningStart(packets[index - 1]!, packets[index]!)) {
       start = index;
     }
   }
