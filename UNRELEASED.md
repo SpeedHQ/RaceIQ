@@ -20,6 +20,7 @@
 - Saved AI lap reports stay visible after updates, with a notice and a Regenerate button when they were made from older lap data.
 - AI chats on local OpenAI-compatible models such as Qwen no longer get stuck thinking without an answer or tool calls.
 - Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
+- Pages no longer crash with a "removeChild" error when the browser's built-in page translation is turned on.
 
 ### Internal
 
