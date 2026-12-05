@@ -82,8 +82,13 @@ export async function deleteAnalysis(lapId: number): Promise<void> {
 
 /**
  * Look up a cached compare-analysis for a lap pair.
- * The pair key is canonical (min, max) so the order of arguments doesn't matter.
+ * The pair key is canonical (min, max); "inputs" analyses are direction-specific,
+ * so their kind records whether the arguments arrived in (min, max) order.
  */
+
+function compareCacheKind(kind: string, idA: number, idB: number) {
+  return kind === "inputs" ? `inputs-evidence-v3-${idA < idB ? "forward" : "reverse"}` : kind;
+}
 
 export async function getCompareAnalysis(
   idA: number,
@@ -92,6 +97,7 @@ export async function getCompareAnalysis(
 ): Promise<AnalysisRow | null> {
   const lo = Math.min(idA, idB);
   const hi = Math.max(idA, idB);
+  kind = compareCacheKind(kind, idA, idB);
   const row = await readDb.select({
     analysis: compareAnalyses.analysis,
     inputTokens: compareAnalyses.inputTokens,
@@ -122,6 +128,7 @@ export async function saveCompareAnalysis(
 ): Promise<void> {
   const lo = Math.min(idA, idB);
   const hi = Math.max(idA, idB);
+  kind = compareCacheKind(kind, idA, idB);
   const existing = await readDb.select({ id: compareAnalyses.id })
     .from(compareAnalyses)
     .where(
@@ -169,6 +176,7 @@ export async function deleteCompareAnalysis(
 ): Promise<void> {
   const lo = Math.min(idA, idB);
   const hi = Math.max(idA, idB);
+  kind = compareCacheKind(kind, idA, idB);
   await withDatabaseWrite(() => db.delete(compareAnalyses)
     .where(
       and(

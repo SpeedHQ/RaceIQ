@@ -69,13 +69,42 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      # The seed is a pure function of the importer/parser code, the migrations and the fixtures the seeder imports.
+      # UI-only, test-only and unrelated-recording changes leave the key alone and skip the ~4 minute seed.
+      # Bump the v1 prefix to force a rebuild.
+      - name: Hash seeder fixtures
+        id: seed-fixtures
+        run: echo "hash=$(bun packages/tooling-data/src/data/seed-fixture-key.ts)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore seeded database cache
+        id: seed-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            playwright/test-data-seed-producer/app.db
+            playwright/test-data-seed-producer/chat-memory.db
+            playwright/test-data-seed-producer/sessions/
+          key: playwright-seeded-database-v1-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}-${{ hashFiles('apps/backend/**', 'server/**', 'shared/**', 'packages/**', '!packages/**/test/**', '!packages/**/ui/**', '!**/node_modules/**', '!**/.turbo/**', 'playwright/support/**', 'bun.lock') }}
+
       - name: Install workspace dependencies
+        if: steps.seed-cache.outputs.cache-hit != 'true'
         run: bun scripts/ci/workflow-ops.ts install-retry
 
       - name: Prepare seeded database
+        if: steps.seed-cache.outputs.cache-hit != 'true'
         env:
           DATA_DIR: playwright/test-data-seed-producer
         run: bun playwright/support/server/prepare-seeded-database.ts
+
+      - name: Save seeded database cache
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            playwright/test-data-seed-producer/app.db
+            playwright/test-data-seed-producer/chat-memory.db
+            playwright/test-data-seed-producer/sessions/
+          key: ${{ steps.seed-cache.outputs.cache-primary-key }}
 
       - name: Upload seeded database
         uses: actions/upload-artifact@v7

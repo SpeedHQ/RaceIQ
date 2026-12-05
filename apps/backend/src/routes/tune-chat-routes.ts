@@ -1,10 +1,13 @@
+import { cornerInputSummary } from "@raceiq/assistant/ai/driver-inputs";
+import { loadRepresentativeLap } from "../experiments/representative-lap";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { bindCornerCoaching } from "../ai/corner-coaching";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import { getActiveRun, reserveChatRun, buildReplayStream, finishRun } from "@raceiq/assistant/ai/chat-run-registry";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
-import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { CHATGPT_SUBSCRIPTION_ERROR_STATUS, chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
@@ -28,7 +31,7 @@ import {
   ensureSystemPrompt,
   deleteChatLineage,
 } from "@raceiq/assistant/ai/chat-agent";
-import { buildGoogleReasoningProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
+import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { startDetachedAgentTurn } from "@raceiq/assistant/ai/agent-stream";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY, sanitizeChatHistoryMessages } from "@raceiq/assistant/ai/chat-message-context";
 import { createUIMessageStreamResponse } from "ai";
@@ -257,6 +260,8 @@ export const tuneChatRoutes = new Hono()
       reqCtx.set("gameId", gameId);
       reqCtx.set("sessionId", id);
       reqCtx.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, branch);
+      bindLapScope(reqCtx, branch.lapIds, gameId);
+      if (focus === "driver") bindCornerCoaching(reqCtx, { branchLaps: branch.laps });
       let gatheredContext: string;
       try {
         const prereqRun = await setupEngineerTurnWorkflow.createRun();
@@ -270,6 +275,16 @@ export const tuneChatRoutes = new Hono()
         console.error("[SetupEngineer] prereq workflow failed:", err instanceof Error ? err.message : String(err));
         finishRun(run);
         return c.json({ error: "Could not gather grounded experiment context. Refresh and retry.", code: "branch_context_unavailable" }, 500);
+      }
+      try {
+        const representative = await loadRepresentativeLap(id, { lapIds: branch.lapIds });
+        if (representative) {
+          const corners = await resolveLapCorners(representative.trackId, representative.gameId, representative.telemetry);
+          gatheredContext += `\nRepresentative lap ${representative.id}:` + cornerInputSummary(representative.telemetry, corners);
+        } else gatheredContext += "\nCorner driver inputs unavailable: no eligible lap on this branch.";
+      } catch (err: unknown) {
+        console.error("[SetupEngineer] corner input summary failed:", err instanceof Error ? err.message : String(err));
+        gatheredContext += "\nCorner driver inputs unavailable: representative lap could not be loaded.";
       }
 
       // Provider/key/model plumbing — inlined from startChatStream (see
@@ -305,6 +320,7 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
       const turnContext = [
         sessionSystemPrompt,
         branchEvidenceScope,
+        focus === "driver" && branch.laps.length ? `Driver-visible lap numbers and their tool IDs: ${branch.laps.map(lap => `Lap ${lap.lapNumber} (lapId ${lap.id}, recording ${lap.sessionId})`).join("; ")}. Resolve the requested lap number here, not from the ID list. If ambiguous, ask which recording.` : null,
         gatheredContext,
         extendedContext ? `SUPPLEMENTAL LAP REVIEW (does not change current branch evidence):\n${extendedContext}` : null,
       ]
@@ -316,10 +332,7 @@ Only these IDs are current evidence. Empty/undriven branches have no attached ev
         ...chatMemoryOptions(threadId),
         requestContext: reqCtx,
         abortSignal: run.abortController.signal,
-        providerOptions: {
-          openai: { reasoningEffort: openAiReasoningEffort(chatProvider, settings.chatReasoningLevel) },
-          google: buildGoogleReasoningProviderOptions(chatModelLabel, settings.chatThinkingBudget) as never,
-        },
+        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
       });
 
         startDetachedAgentTurn(run, {

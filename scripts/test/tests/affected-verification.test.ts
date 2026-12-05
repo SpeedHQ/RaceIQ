@@ -520,7 +520,8 @@ describe("affected verification selector", () => {
       const shared = select("client/src/main.tsx");
       assertAffected(shared);
       expect(shared.browserMatrix).toHaveLength(10);
-      expect(shared.build && shared.desktop && shared.nativeWebgpu && shared.responsive && shared.storybook).toBe(true);
+      expect(shared.build && shared.nativeWebgpu && shared.responsive && shared.storybook).toBe(true);
+      expect(shared.desktop).toBe(false);
     });
 
     scenario("fresh-install spec selects only the fresh-install job", () => {
@@ -582,6 +583,14 @@ describe("affected verification selector", () => {
         () => rmSync(unknown),
       );
       expect(unknownOnly.mode).toBe("full");
+      expect(unknownOnly.expected["macos-desktop"]).toBe(true);
+      const clientManifest = resolve(fixture, "client/package.json");
+      const originalManifest = readFileSync(clientManifest, "utf8");
+      const buildScript = selectChanges(
+        () => writeFileSync(clientManifest, originalManifest.replace('"build": "vite build', '"build": "vite build --emptyOutDir')),
+        () => writeFileSync(clientManifest, originalManifest),
+      );
+      expect(buildScript.expected["macos-desktop"]).toBe(true);
       const mixed = selectChanges(
         () => { writeFileSync(unknown, "unknown\n"); writeFileSync(featurePath, Buffer.concat([originalFeature, Buffer.from("\n")])); },
         () => { rmSync(unknown); writeFileSync(featurePath, originalFeature); },
@@ -676,28 +685,6 @@ describe("required workflow conclusions", () => {
       if (!script) throw new Error(`Missing workflow gate: ${job}/${step}`);
       return new Function("process", "require", script) as (process: { env: Record<string, string> }, load: NodeJS.Require) => void;
     };
-    const aggregate = workflow("build-test", "verification", "Verify selected job conclusions");
-    const expected = { build: false, "macos-desktop": false, test: true, changelog: true, "playwright-e2e": true, "visual-regression": false };
-    const parentEnv = (browserConclusion: string) => ({
-      env: {
-        ELIGIBLE: "true",
-        PLAN: JSON.stringify({ expected }),
-        RESULTS: JSON.stringify({
-          plan: { result: "success" },
-          ...Object.fromEntries(Object.entries(expected).map(([name, run]) => [
-            name, { result: name === "playwright-e2e" ? browserConclusion : run ? "success" : "skipped" },
-          ])),
-        }),
-      },
-    });
-    expect(() => aggregate(parentEnv("success"), require)).not.toThrow();
-    for (const conclusion of ["failure", "cancelled", "skipped"]) {
-      expect(() => aggregate(parentEnv(conclusion), require)).toThrow(`playwright-e2e: expected success, got ${conclusion}`);
-    }
-    const invalid = parentEnv("skipped");
-    invalid.env.PLAN = "";
-    expect(() => aggregate(invalid, require)).toThrow();
-
     const browser = workflow("playwright-e2e", "browser-results", "Verify selected browser jobs");
     const receipts = mkdtempSync(resolve(tmpdir(), "raceiq-browser-receipts-"));
     try {

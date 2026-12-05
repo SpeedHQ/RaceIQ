@@ -306,7 +306,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await ai.click();
   await expect(ai).toHaveAttribute("aria-pressed", "true");
   await expectScenePreserved();
-  const prompt = page.getByText("Analyse both laps to start a comparison chat", { exact: true }).filter({ visible: true });
+  const prompt = page.getByRole("region", { name: "AI Analysis" }).filter({ visible: true });
   await expect(prompt).toBeVisible();
   const clearChat = page.getByRole("button", { name: "Clear chat", exact: true });
   await expect(clearChat).toBeVisible();

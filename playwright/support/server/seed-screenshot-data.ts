@@ -17,6 +17,15 @@ export function seedE2ESetupData(repoDir: string, dataDir: string): void {
 
 export function seedScreenshotData(repoDir: string, dataDir: string): void {
   if (process.env.PW_SEED_SCREENSHOTS !== "1") return;
+  provisionSeededData(repoDir, dataDir);
+}
+
+/**
+ * One path for every e2e data directory that needs the baseline demo data: copy the pre-seeded
+ * database when CI (or a local run) provides one, otherwise seed from scratch. Callers run this
+ * in setup, never inside a test body, so seeding cost stays out of test timing.
+ */
+export function provisionSeededData(repoDir: string, dataDir: string): void {
   if (process.env.PW_SEEDED_DATABASE) {
     restoreSeededDatabase(repoDir, dataDir, process.env.PW_SEEDED_DATABASE);
   } else {

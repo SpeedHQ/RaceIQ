@@ -50,12 +50,19 @@ switch (operation) {
   case "add-worktree":
     run(["git", "worktree", "add", "--detach", join(env.RUNNER_TEMP!, "raceiq-base"), env.BASE_SHA!]);
     break;
+  case "responsive-seed": {
+    // Seed with the base revision: the PR build migrates the older schema forward, but the base build cannot open a database carrying the PR's newer migrations.
+    const root = join(env.RUNNER_TEMP!, "raceiq-base");
+    run(["bun", "install"], root);
+    run(["bun", "playwright/support/server/prepare-seeded-database.ts"], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
+    break;
+  }
   case "screenshot-current":
   case "screenshot-base": {
     const isBase = operation === "screenshot-base";
     const root = isBase ? join(env.RUNNER_TEMP!, "raceiq-base") : process.cwd();
-    if (isBase) run(["bun", "install"], root);
-    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true" });
+    // The base revision may still gate iRacing behind its build flag; current builds ignore it.
+    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
     const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
     run(["bun", "run", "../scripts/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "playwright", {
