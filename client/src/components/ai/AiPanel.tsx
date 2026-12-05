@@ -6,7 +6,7 @@ import { ChatPanel } from "@/components/ai-chat/ChatPanel";
 import { Button } from "@/components/ui/button";
 import { useSettings } from "@/hooks/settings";
 import { type ChatStreamError, type ChatStreamStatus, readChatStream } from "@/lib/chat-stream";
-import { isAiAnalysisConfigured, launchAiFeature } from "@/lib/is-ai-configured";
+import { isAiAnalysisConfigured, isAiChatConfigured, launchAiFeature } from "@/lib/is-ai-configured";
 import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 import { authenticatedFetch, client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
@@ -19,6 +19,7 @@ import { SetupList } from "./analysis-primitives";
 import { AnalysisModalShell, AnalysisResultCard, AnalysisSummaryRow } from "./analysis-summary";
 import type { AnalysisData, AnalysisHighlight, AnalysisUsage, Segment } from "./analysis-types";
 import { findSegment } from "./analysis-utils";
+import { OutdatedReportNotice } from "./outdated-report-notice";
 
 type StreamErrorEvent = ChatStreamError;
 
@@ -79,6 +80,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   const { displaySettings } = useSettings();
   const openSettings = uiStore.actions.openSettings;
   const aiConfigured = isAiAnalysisConfigured(displaySettings);
+  const chatConfigured = isAiChatConfigured(displaySettings);
 
   // Analysis state
   const [analysis, setAnalysis] = useState<AnalysisData | null>(null);
@@ -98,6 +100,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   const [modalTab, setModalTab] = useState("analysis");
   const [analysisCollapsed, setAnalysisCollapsed] = useState(false);
   const [analysisDeleting, setAnalysisDeleting] = useState(false);
+  const [reportOutdated, setReportOutdated] = useState(false);
 
   useImperativeHandle(
     ref,
@@ -111,6 +114,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       },
       clearAnalysis: () => {
         setAnalysis(null);
+        setReportOutdated(false);
         setUsage(null);
         setError(null);
         setHasTune(false);
@@ -126,6 +130,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       },
       clearAll: () => {
         setAnalysis(null);
+        setReportOutdated(false);
         setUsage(null);
         setError(null);
         setHasTune(false);
@@ -158,7 +163,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
 
         // Apply one analysis payload (analysis JSON + usage + cornerFracs) —
         // shared by cached-JSON and streamed-NDJSON code paths.
-        const apply = (data: { analysis: string | object | null; usage?: AnalysisUsage; cornerFracs?: { label: string; startFrac: number; endFrac: number }[]; hasTune?: boolean }) => {
+        const apply = (data: { analysis: string | object | null; outdated?: boolean; usage?: AnalysisUsage; cornerFracs?: { label: string; startFrac: number; endFrac: number }[]; hasTune?: boolean }) => {
           // Empty string = model produced no text (e.g. it burned through
           // maxSteps calling tools without finalising). Treat as error.
           if (typeof data.analysis === "string" && data.analysis.trim().length === 0) {
@@ -166,6 +171,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           }
           const parsed = (typeof data.analysis === "string" ? safeParseAnalysis(data.analysis) : data.analysis) as AnalysisData | null;
           setAnalysis(parsed);
+          setReportOutdated(data.outdated === true);
           if (data.usage) setUsage(data.usage);
           if (data.cornerFracs) {
             setCornerFracs(
@@ -238,6 +244,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
         } else {
           const data = (await res.json()) as {
             analysis: string | object | null;
+            outdated?: boolean;
             usage?: AnalysisUsage;
             cornerFracs?: { label: string; startFrac: number; endFrac: number }[];
             hasTune?: boolean;
@@ -266,6 +273,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       const data = (await res.json()) as {
         analysis: string | object | null;
         cached: boolean;
+        outdated?: boolean;
         usage?: AnalysisUsage;
         cornerFracs?: { label: string; startFrac: number; endFrac: number }[];
         hasTune?: boolean;
@@ -273,6 +281,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       if (!data.cached) return;
       const parsed = (typeof data.analysis === "string" ? safeParseAnalysis(data.analysis) : data.analysis) as AnalysisData | null;
       setAnalysis(parsed);
+      setReportOutdated(data.outdated === true);
       if (data.usage) setUsage(data.usage);
       if (data.cornerFracs) {
         setCornerFracs(
@@ -324,6 +333,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   // Reset lap-scoped display state before loading the next cached result.
   useEffect(() => {
     setAnalysis(null);
+    setReportOutdated(false);
     setUsage(null);
     setError(null);
     setHasTune(false);
@@ -353,26 +363,9 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
     }
   }, [carName, trackName]);
 
-  const clearChat = useCallback(() => {
-    authenticatedFetch(`/api/laps/${lapId}/chat?keepAnalysis=true`, { method: "DELETE" })
-      .catch(() => {})
-      .finally(() => setChatRemountKey((k) => k + 1));
-  }, [lapId]);
-
   const configureAi = useCallback(() => openSettings("ai"), [openSettings]);
   const runAnalysis = useCallback((regenerate = false) => launchAiFeature(aiConfigured, () => void fetchAnalysis(regenerate), configureAi), [aiConfigured, configureAi, fetchAnalysis]);
-  const regenerateAnalysis = useCallback(
-    () =>
-      launchAiFeature(
-        aiConfigured,
-        () => {
-          clearChat();
-          void fetchAnalysis(true);
-        },
-        configureAi,
-      ),
-    [aiConfigured, clearChat, configureAi, fetchAnalysis],
-  );
+  const regenerateAnalysis = useCallback(() => runAnalysis(true), [runAnalysis]);
   const deleteAnalysis = useCallback(async () => {
     if (analysisDeleting || loading || !window.confirm(m.aipanel_delete_confirmation())) return;
     setAnalysisDeleting(true);
@@ -380,6 +373,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       const res = await authenticatedFetch(`/api/laps/${lapId}/analyse`, { method: "DELETE" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setAnalysis(null);
+      setReportOutdated(false);
       setUsage(null);
       setError(null);
       setHasTune(false);
@@ -397,7 +391,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       {/* Analysis area. Once the chat is mounted below it this shrinks to its
           content — otherwise two flex-1 siblings would split the panel 50/50
           and the collapsed row would sit on top of a tall empty box. */}
-      <div className={`flex flex-col gap-2.5 overflow-y-auto px-3 py-3 ${analysis && !loading && !analysisCollapsed ? "shrink-0 max-h-[50%]" : !loading ? "shrink-0" : "flex-1 min-h-0"}`}>
+      <div className="flex max-h-[50%] shrink-0 flex-col gap-2.5 overflow-y-auto px-3 py-3">
         {analysis && !loading && <PanelSectionHeader title={m.ai_chat_lap_analysis()} collapsed={analysisCollapsed} onToggle={() => setAnalysisCollapsed((collapsed) => !collapsed)} />}
         <div className={analysisCollapsed ? "hidden" : "contents"}>
           {/* No AI provider configured */}
@@ -487,6 +481,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
               deleteLabel={m.label_clear()}
               actionsDisabled={analysisDeleting}
             >
+              {reportOutdated && <OutdatedReportNotice onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-1.5" />}
               <AnalysisSummaryRow
                 detail={`${analysis.corners?.length ?? 0} corners · ${analysis.coaching?.length ?? 0} tips · ${analysis.setup?.length ?? 0} setup`}
                 onView={() => {
@@ -517,30 +512,34 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
                   onHighlightsChange={onHighlightsChange}
                 />
               ) : (
-                <AnalysisDisplay
-                  analysis={analysis}
-                  cornerFracs={cornerFracs}
-                  segments={segments}
-                  usage={usage}
-                  loading={loading || analysisDeleting}
-                  containerRef={analysisRef}
-                  onJumpToFrac={onJumpToFrac}
-                  onHighlightsChange={onHighlightsChange}
-                  onExport={handleExport}
-                  onRegenerate={regenerateAnalysis}
-                  onClear={deleteAnalysis}
-                />
+                <>
+                  {reportOutdated && <OutdatedReportNotice onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-3" />}
+                  <AnalysisDisplay
+                    analysis={analysis}
+                    cornerFracs={cornerFracs}
+                    segments={segments}
+                    usage={usage}
+                    loading={loading || analysisDeleting}
+                    containerRef={analysisRef}
+                    onJumpToFrac={onJumpToFrac}
+                    onHighlightsChange={onHighlightsChange}
+                    onExport={handleExport}
+                    onRegenerate={regenerateAnalysis}
+                    onClear={deleteAnalysis}
+                  />
+                </>
               )}
             </AnalysisModalShell>
           )}
         </div>
       </div>
 
-      {analysis && !loading && (
+      {(chatConfigured || aiConfigured) && (
         <div className="flex-1 min-h-0 flex flex-col border-t border-app-border">
           <ChatPanel
-            key={chatRemountKey}
+            key={`${lapId}:${chatRemountKey}`}
             api={`/api/laps/${lapId}/chat`}
+            clearChatApi={`/api/laps/${lapId}/chat?keepAnalysis=true`}
             fetchHistory={(gen) => fetchLapChatHistory(lapId, gen)}
             historyQueryKey={["lap-chat-history", lapId, chatRemountKey]}
             remountKey={`${lapId}:${chatRemountKey}`}

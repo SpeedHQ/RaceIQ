@@ -149,7 +149,7 @@ export function buildDriverCoachTools() {
     compareLapConsistencyTool,
     listLapsTool,
     getLapDetailTool,
-    getLapIssuesTool,
+    getSetupIssuesTool,
     compareLapsTool,
   } = setupEngineerTools;
 
@@ -164,7 +164,7 @@ export function buildDriverCoachTools() {
     compareLapConsistencyTool,
     listLapsTool,
     getLapDetailTool,
-    getLapIssuesTool,
+    getSetupIssuesTool,
     compareLapsTool,
     recordDrillTool,
   };

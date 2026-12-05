@@ -1,7 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
 import { LMU_TELEMETRY, LMU_TELEMETRY_INFO_OFFSET, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import { encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +8,7 @@ import { tmpdir } from "node:os";
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { getRecordedElapsedSeconds } from "@raceiq/backend-core/session-capture/elapsed-duration";
 import { playerMemory } from "../../../support/player-memory";
-beforeAll(() => initServerGameAdapters(developmentReleaseFeatures));
+beforeAll(() => initServerGameAdapters());
 function lmuSourceFrame(captureTimestampMs: number, elapsedTime: number): Buffer {
   const memory = playerMemory();
   memory.writeDoubleLE(elapsedTime, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);

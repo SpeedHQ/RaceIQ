@@ -27,7 +27,7 @@ export const InputsCompareSchema = z.object({
     .array(
       z.object({
         name: z.string().describe("Segment name from the prompt's segment list."),
-        deltaSeconds: z.number().describe("Lap A time minus Lap B time for this segment, in seconds. Positive = A slower."),
+        deltaSeconds: z.number().optional().describe("Measured Lap A minus Lap B segment time in seconds. Omit when unavailable."),
         throttle: z.string().describe("1 sentence on throttle input differences."),
         brake: z.string().describe("1 sentence on brake input differences."),
         steering: z.string().describe("1 sentence on steering input differences."),
@@ -52,7 +52,8 @@ export const InputsCompareSchema = z.object({
 
 export type InputsCompareResult = z.infer<typeof InputsCompareSchema>;
 
-interface LapInfo {
+export interface LapInfo {
+  id?: number;
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
@@ -165,7 +166,7 @@ export function buildSegmentTimingTable(
 }
 
 /** Synthesise evenly spaced segments when the track has no metadata. */
-function fallbackSegments(count: number): PromptSegment[] {
+export function fallbackSegments(count: number): PromptSegment[] {
   const segs: PromptSegment[] = [];
   for (let i = 0; i < count; i++) {
     segs.push({
@@ -303,7 +304,7 @@ export function buildInputsComparePrompt(
   // compareEngineerAgent already carries the persona (built from the same
   // settings) as its system instructions. Prepending it here shipped the whole
   // persona twice in every request.
-  return `This task: produce a structured per-segment comparison of driver inputs (throttle, brake, steering) plus coaching for the slower lap.
+  return `This task: produce a structured per-segment comparison of driver inputs (throttle, brake, steering) plus coaching for the slower lap.${lapA.id !== undefined && lapB.id !== undefined ? `\nTool lap IDs: Lap A = ${lapA.id}; Lap B = ${lapB.id}. Inspect Lap A before Lap B.` : ""}
 
 CRITICAL OUTPUT REQUIREMENTS:
 - Your "segments" array MUST contain EXACTLY ${expectedCount} entries.

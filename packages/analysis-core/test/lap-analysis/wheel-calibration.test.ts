@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { calibratedWheelStates, type AllWheelStates } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
+import { calibratedWheelStates, wheelDynamicsFrame, type AllWheelStates } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 function packet(timestamp: number, overrides: Partial<TelemetryPacket> = {}): TelemetryPacket {
@@ -164,5 +164,19 @@ describe("lap wheel radius calibration", () => {
     };
     const result = calibratedWheelStates([packet(0, overrides), packet(20, overrides)]);
     expect(states(result[1])).toEqual(["grip", "idle", "idle", "idle"]);
+  });
+
+  test("right-positive steer treats the turn-side wheels as inner", () => {
+    // Front slip 0.12 sits between the inner (0.10) and full-lock outer (0.15) spin thresholds; rears get no steer allowance.
+    const rotation = 30 / 0.88 * 3;
+    const wheels = { WheelRotationSpeedFL: rotation, WheelRotationSpeedFR: rotation, WheelRotationSpeedRL: rotation, WheelRotationSpeedRR: rotation };
+    const overrides = { Accel: 255, ...wheels, acc: { tireRadius: [1 / 3, 1 / 3, 1 / 3, 1 / 3] } as NonNullable<TelemetryPacket["acc"]> };
+    const right = ["grip", "spin", "spin", "spin"], left = ["spin", "grip", "spin", "spin"];
+    for (const [steer, expected] of [[127, right], [-127, left]] as const) {
+      const result = calibratedWheelStates([packet(0, { ...overrides, Steer: steer }), packet(20, { ...overrides, Steer: steer })]);
+      expect(states(result[1])).toEqual([...expected]);
+      const frame = wheelDynamicsFrame({ speedMps: 30, steer, wheelRotationRadS: { fl: rotation, fr: rotation, rl: rotation, rr: rotation }, wheelRadiusM: 1 / 3 });
+      expect(states(frame)).toEqual([...expected]);
+    }
   });
 });

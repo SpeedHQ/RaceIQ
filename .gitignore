@@ -93,6 +93,7 @@ test/e2e/output/
 /artifacts/ScribeDecrypt.cs.txt
 /apps/desktop/src-tauri/target/
 /apps/desktop/src-tauri/gen/
+/test/artifacts/model-evals/
 /test/artifacts/.raw/
 /test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz
 /test/artifacts/sessions/ams2-race-pit-stop.bin.gz

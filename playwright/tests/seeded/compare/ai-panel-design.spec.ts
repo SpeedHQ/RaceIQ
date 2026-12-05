@@ -8,8 +8,6 @@ test("Focus View AI panel shares Spectate header controls and panel styling", as
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=compare`);
   await expect(page.getByTestId("compare-telemetry-channels").locator(".uplot").first()).toBeVisible({ timeout: 30_000 });
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  if (await split.isVisible()) await split.click();
   const toggle = page.locator('[data-panel-toggle="compare-ai-panel"]');
   await expect(toggle).toBeEnabled({ timeout: 30_000 });
   if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();

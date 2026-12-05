@@ -55,9 +55,10 @@ export const AnalystOutputSchema = z.object({
   corners: z.array(CornerIssue),
   technique: z.array(TechniqueTip),
   setup: z.array(AnalystSetupItemSchema),
+  evidenceVersion: z.string().optional(),
   setupProvenance: AnalystSetupProvenanceSchema.optional(),
 });
 
 /** Model output excludes provenance, which is attached only by the server. */
-export const AnalystModelOutputSchema = AnalystOutputSchema.omit({ setupProvenance: true });
+export const AnalystModelOutputSchema = AnalystOutputSchema.omit({ setupProvenance: true, evidenceVersion: true });
 export type AnalystOutput = z.infer<typeof AnalystOutputSchema>;

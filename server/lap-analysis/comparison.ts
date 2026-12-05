@@ -47,6 +47,7 @@ export interface ComparisonAlignmentIndex {
   distancesA: number[];
   distancesB: number[];
   nominalSpan: number;
+  worldProjected?: boolean;
 }
 
 function lowerBound(values: readonly number[], target: number): number {
@@ -206,7 +207,7 @@ export function prepareComparisonAlignmentIndex(
   if (hasWorldPositions(packetsA) && hasWorldPositions(packetsB) && nominalSpan > 0) {
     const distancesA = projectedDistances(packetsA, referencePackets, nominalSpan);
     const distancesB = projectedDistances(packetsB, referencePackets, nominalSpan);
-    if (distancesA && distancesB) return { distancesA, distancesB, nominalSpan };
+    if (distancesA && distancesB) return { distancesA, distancesB, nominalSpan, worldProjected: true };
   }
   const fractionsA = fractionDistances(packetsA, nominalSpan);
   const fractionsB = fractionDistances(packetsB, nominalSpan);

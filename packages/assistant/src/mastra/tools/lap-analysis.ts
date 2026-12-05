@@ -1,3 +1,4 @@
+import { assertLapInBoundScope, assertPrimaryLapInScope } from "./lap-scope";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
@@ -7,6 +8,7 @@ import { getTuneById } from "@raceiq/backend-core/db/tune-queries";
 import { getGame } from "@raceiq/shared/games/registry";
 import { sanitizeAnalystOutput, parseAnalystOutput, type SetupValidationContext } from "@raceiq/backend-core/ai/schemas";
 import { linkedTuneSetupForLap, setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
+import { isCurrentLapReport } from "@raceiq/assistant/ai/lap-evidence";
 import type { AiUsage } from "@raceiq/assistant/ai/ai-types";
 
 type AnalysisUsage = AiUsage;
@@ -82,7 +84,8 @@ export function getLapAnalysisToolFor(
       "If available is false, do not claim findings from the missing analysis.",
     inputSchema: LapAnalysisInput,
     outputSchema: LapAnalysisOutput,
-    execute: async ({ lapId }) => {
+    execute: async ({ lapId }, ctx) => {
+      assertLapInBoundScope(ctx?.requestContext, lapId);
       try {
         const row = await readAnalysis(lapId);
         if (!row) {
@@ -114,6 +117,15 @@ export function getLapAnalysisToolFor(
             readable: `Cached analysis for lap ${lapId} is invalid and cannot be used safely.`,
             model: row.model,
             error: parsed.error,
+          };
+        }
+        if (!isCurrentLapReport(parsed.analysis as { evidenceVersion?: string })) {
+          return {
+            available: false,
+            lapId,
+            readable: `The saved analysis for lap ${lapId} was generated from older lap evidence. Do not make lap-specific claims from it.`,
+            model: row.model,
+            error: "Cached analysis is outdated",
           };
         }
 
@@ -194,7 +206,8 @@ export function getGenerateLapAnalysisTool(
       "If this also reports unavailable, do not make lap-specific claims.",
     inputSchema: GenerateLapAnalysisInput,
     outputSchema: GenerateLapAnalysisOutput,
-    execute: async ({ lapId, regenerate }) => {
+    execute: async ({ lapId, regenerate }, ctx) => {
+      assertPrimaryLapInScope(ctx?.requestContext, lapId);
       try {
         const result = await generate(lapId, { regenerate });
         if (!result.analysis) {

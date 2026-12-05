@@ -24,7 +24,6 @@ async function legacyTrial(gameId: GameId, frames: Frames, root: string, run: nu
   process.env.DATA_DIR = join(root, "data");
   process.env.RACEIQ_TEST_MODE = "1";
   process.env.RACEIQ_FEATURE_F1_EXPERIMENTS = "true";
-  process.env.RACEIQ_FEATURE_IRACING_ADAPTER = "true";
   await mkdir(process.env.DATA_DIR, { recursive: true });
   const [{ initDb, db }, schema, ports, pipelines, dispatch, games, drizzle, split, replayStorage] = await Promise.all([
     import("@raceiq/backend-core/db/index"), import("@raceiq/backend-core/db/schema"),

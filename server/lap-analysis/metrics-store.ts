@@ -2,15 +2,16 @@ import { and, asc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
+import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
+import { loadSettings } from "../runtime/config/settings";
 import { db, readDb } from "../db/index"
 import { withDatabaseWrite } from "../db/write-coordination";
 import { lapMetrics, laps } from "../db/schema";
 import { getLapById, getLapsByIds } from "../db/lap-read-queries";
-import { resolveLapSegments, resolveLapAnalysisContext, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
-import { analyzeLap } from "@raceiq/analysis-core/racing/analysis/laps/insights/analyze";
-import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/analysis/laps/insights/process";
+import { resolveLapSegments, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
 import {
   computeLapMetrics,
+  scanRecordedLap,
   deriveFuelPerLap,
   deriveTyreWear,
   LAP_METRICS_ALGO_VERSION,
@@ -40,6 +41,7 @@ interface MetricsRow {
   algoVersion: number;
   insightVersion: number;
   insights: string;
+  unavailableDetectors: string | null;
   segmentStats: string;
   computedAt: string;
 }
@@ -48,7 +50,19 @@ function rowInsights(row: MetricsRow): LapInsight[] | null {
   if (row.insightVersion !== STATIC_LAP_ANALYSIS_VERSION) return null;
   try {
     const parsed = JSON.parse(row.insights) as unknown;
-    return Array.isArray(parsed) ? parsed as LapInsight[] : null;
+    return Array.isArray(parsed) ? localizeInsightSpeeds(parsed as LapInsight[], loadSettings().unit) : null;
+  } catch {
+    return null;
+  }
+}
+
+function rowScan(row: MetricsRow): ReturnType<typeof scanRecordedLap> | null {
+  const insights = rowInsights(row);
+  if (!insights) return null;
+  try {
+    const unavailableDetectors: unknown = row.unavailableDetectors && JSON.parse(row.unavailableDetectors);
+    if (!Array.isArray(unavailableDetectors) || !unavailableDetectors.every(id => typeof id === "string")) return null;
+    return { insights, unavailableDetectors };
   } catch {
     return null;
   }
@@ -56,8 +70,8 @@ function rowInsights(row: MetricsRow): LapInsight[] | null {
 
 function rowToMetrics(row: MetricsRow): LapMetrics | null {
   if (row.algoVersion !== LAP_METRICS_ALGO_VERSION) return null;
-  const insights = rowInsights(row);
-  if (!insights) return null;
+  const scan = rowScan(row);
+  if (!scan) return null;
   try {
     const segmentStats = JSON.parse(row.segmentStats) as unknown;
     if (!Array.isArray(segmentStats)) return null;
@@ -65,7 +79,7 @@ function rowToMetrics(row: MetricsRow): LapMetrics | null {
       lapId: row.lapId,
       algoVersion: row.algoVersion,
       insightVersion: row.insightVersion,
-      insights,
+      ...scan,
       segmentStats: segmentStats as SegmentStat[],
       computedAt: row.computedAt,
     };
@@ -76,6 +90,7 @@ function rowToMetrics(row: MetricsRow): LapMetrics | null {
 
 async function persist(metrics: LapMetrics): Promise<void> {
   const insights = JSON.stringify(metrics.insights);
+  const unavailableDetectors = JSON.stringify(metrics.unavailableDetectors);
   const segmentStats = JSON.stringify(metrics.segmentStats);
   await withDatabaseWrite(() => db
     .insert(lapMetrics)
@@ -84,6 +99,7 @@ async function persist(metrics: LapMetrics): Promise<void> {
       algoVersion: metrics.algoVersion,
       insightVersion: metrics.insightVersion,
       insights,
+      unavailableDetectors,
       segmentStats,
       computedAt: metrics.computedAt,
     })
@@ -93,30 +109,33 @@ async function persist(metrics: LapMetrics): Promise<void> {
         algoVersion: metrics.algoVersion,
         insightVersion: metrics.insightVersion,
         insights,
+        unavailableDetectors,
         segmentStats,
         computedAt: metrics.computedAt,
       },
     }).run());
 }
 
-async function persistInsights(lapId: number, insights: LapInsight[]): Promise<void> {
+async function persistInsights(lapId: number, scan: ReturnType<typeof scanRecordedLap>): Promise<void> {
   await withDatabaseWrite(() => db.update(lapMetrics).set({
     insightVersion: STATIC_LAP_ANALYSIS_VERSION,
-    insights: JSON.stringify(insights),
+    insights: JSON.stringify(scan.insights),
+    unavailableDetectors: JSON.stringify(scan.unavailableDetectors),
     computedAt: new Date().toISOString(),
   }).where(eq(lapMetrics.lapId, lapId)).run());
 }
 
-function computeForLap(lap: NonNullable<Awaited<ReturnType<typeof getLapById>>>, cachedInsights?: LapInsight[]): LapMetrics {
+function computeForLap(lap: NonNullable<Awaited<ReturnType<typeof getLapById>>>, scan?: ReturnType<typeof scanRecordedLap>): LapMetrics {
   const segments = resolveLapSegments(lap.gameId as GameId, lap.trackId);
-  return computeLapMetrics(
+  const metrics = computeLapMetrics(
     lap.id,
     lap.telemetry,
     lap.gameId as GameId,
     lap.trackId,
     segments,
-    cachedInsights,
+    scan,
   );
+  return { ...metrics, insights: localizeInsightSpeeds(metrics.insights, loadSettings().unit) };
 }
 
 /** Serialize reads and writes for each lap; an explicit rerun must not lose to an older computation. */
@@ -136,7 +155,7 @@ function withLapWork<T>(lapId: number, work: () => Promise<T>): Promise<T> {
 async function computeMissingMetrics(lapId: number, existing?: MetricsRow): Promise<LapMetrics | null> {
   const lap = await getLapById(lapId);
   if (!lap || lap.telemetry.length === 0 || !lap.gameId) return null;
-  const metrics = computeForLap(lap, existing ? rowInsights(existing) ?? undefined : undefined);
+  const metrics = computeForLap(lap, (existing && rowScan(existing)) ?? undefined);
   await persist(metrics);
   return metrics;
 }
@@ -162,16 +181,14 @@ async function rerunLapInsights(lapId: number, existing?: MetricsRow): Promise<L
   const lap = await getLapById(lapId);
   if (!lap || lap.telemetry.length === 0 || !lap.gameId) return null;
   const gameId = lap.gameId as GameId;
-  const processed = processLap(lap.telemetry, gameId);
-  const insights = analyzeLap(processed.packets, gameId, resolveLapAnalysisContext(gameId, lap.trackId, processed.packets));
-  restoreFrameIndices(insights, processed.sourceIndices);
+  const scan = scanRecordedLap(lap.telemetry, gameId, lap.trackId);
   if (row) {
-    await persistInsights(lapId, insights);
-    const refreshed = { ...row, insightVersion: STATIC_LAP_ANALYSIS_VERSION, insights: JSON.stringify(insights), computedAt: new Date().toISOString() };
+    await persistInsights(lapId, scan);
+    const refreshed = { ...row, insightVersion: STATIC_LAP_ANALYSIS_VERSION, insights: JSON.stringify(scan.insights), unavailableDetectors: JSON.stringify(scan.unavailableDetectors), computedAt: new Date().toISOString() };
     const hit = rowToMetrics(refreshed);
     if (hit) return hit;
   }
-  const metrics = computeForLap(lap, insights);
+  const metrics = computeForLap(lap, scan);
   await persist(metrics);
   return metrics;
 }
@@ -202,7 +219,7 @@ export async function getOrComputeLapMetricsBatch(lapIds: number[]): Promise<Map
       const current = await readDb.select().from(lapMetrics).where(eq(lapMetrics.lapId, lap.id)).get();
       const hit = current ? rowToMetrics(current) : null;
       if (hit) return hit;
-      const computed = computeForLap(lap, current ? rowInsights(current) ?? undefined : undefined);
+      const computed = computeForLap(lap, (current && rowScan(current)) ?? undefined);
       await persist(computed);
       return computed;
     });
@@ -245,12 +262,10 @@ export async function getOrComputeLapInsightsBatch(lapIds: number[]): Promise<Ma
       const hit = current ? rowInsights(current) : null;
       if (hit) return hit;
       const gameId = lap.gameId as GameId;
-      const processed = processLap(lap.telemetry, gameId);
-      const computed = analyzeLap(processed.packets, gameId, resolveLapAnalysisContext(gameId, lap.trackId, processed.packets));
-      restoreFrameIndices(computed, processed.sourceIndices);
-      if (current) await persistInsights(lap.id, computed);
-      else await persist(computeForLap(lap, computed));
-      return computed;
+      const scan = scanRecordedLap(lap.telemetry, gameId, lap.trackId);
+      if (current) await persistInsights(lap.id, scan);
+      else await persist(computeForLap(lap, scan));
+      return localizeInsightSpeeds(scan.insights, loadSettings().unit);
     });
     output.set(lap.id, insights);
   }

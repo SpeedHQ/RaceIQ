@@ -344,12 +344,16 @@ export async function truncateChatAfterUserMessage(
   threadId: string,
   messageId: string,
   mem: ChatMutationMemory = getChatMemory(),
-): Promise<{ messages: unknown[]; prompt: string }> {
+): Promise<{ messages: unknown[]; prompt: string; messageId: string }> {
   const messages = (await mem.recall({ threadId, perPage: false })).messages ?? [];
-  const selectedIndex = messages.findIndex((message: any) => message?.id === messageId && message?.role === "user");
+  const selectedIndex = messages.findIndex(message => {
+    const user = message as { id?: string; role?: string; content?: { metadata?: { submittedMessageId?: string } } };
+    return user?.role === "user" && (user.id === messageId || user.content?.metadata?.submittedMessageId === messageId);
+  });
   if (selectedIndex < 0) throw new Error("User message not found");
 
   const removed = messages.slice(selectedIndex + 1);
   if (removed.length) await mem.deleteMessages(removed.map((message: any) => message.id));
-  return { messages: messages.slice(0, selectedIndex + 1), prompt: messageText(messages[selectedIndex]) };
+  const selected = messages[selectedIndex] as { id: string };
+  return { messages: messages.slice(0, selectedIndex + 1), prompt: messageText(selected), messageId: selected.id };
 }

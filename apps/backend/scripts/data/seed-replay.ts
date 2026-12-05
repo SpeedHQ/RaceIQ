@@ -97,7 +97,8 @@ class SeedReplay extends NullDbAdapter {
   override async updateLapCarSetup(id: number, setup: object | null) { this.laps.get(id)!.carSetup = setup ? JSON.stringify(setup) : null; }
 }
 
-export async function replaySeedFrames(frames: Parameters<typeof importSessionFrames>[0], gameId: GameId, retained = false) {
+/** `maxLaps` stops the replay once that many laps are saved, dropping the remainder of the recording. */
+export async function replaySeedFrames(frames: Parameters<typeof importSessionFrames>[0], gameId: GameId, retained = false, maxLaps?: number) {
   const capture = new SeedReplay(retained);
   const pipeline = new LiveTelemetryPipeline(capture, new NullWsAdapter(), { prepareOnly: true, bypassPacketRateFilter: true,
     skipHistorySeeding: true, skipDevState: true, enqueueSessionCaptureSplits: false, recorder: capture.recorder });
@@ -107,8 +108,9 @@ export async function replaySeedFrames(frames: Parameters<typeof importSessionFr
     for await (const frame of frames) {
       if (await replay(frame, packetCount, pipeline, capture)) packetCount++;
       if (retained) await pipeline.drainSessionRecorderWrites();
+      if (maxLaps !== undefined && capture.laps.size >= maxLaps) break;
     }
-    await pipeline.flushIncompleteLap();
+    if (maxLaps === undefined || capture.laps.size < maxLaps) await pipeline.flushIncompleteLap();
   } finally {
     await pipeline.flushSessionRecorder();
   }

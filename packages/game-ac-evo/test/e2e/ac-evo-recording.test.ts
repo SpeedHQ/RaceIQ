@@ -150,6 +150,34 @@ describe("AC Evo v0.6 recording", () => {
 		expect(liveCount / packets.length).toBeGreaterThan(0.5);
 	});
 
+	test("steering sign matches Brands Hatch GP corner directions", () => {
+		if (!recording) return;
+		// This recording is Brands Hatch GP (3.9 km lap, same world bounds as the
+		// ACC brands_hatch capture). Windows are npos ranges of sustained steering.
+		const corners = [
+			{ name: "Paddock Hill Bend", from: 0.035, to: 0.09, direction: "right" },
+			{ name: "Druids", from: 0.145, to: 0.165, direction: "right" },
+			{ name: "Surtees", from: 0.3, to: 0.315, direction: "left" },
+			{ name: "Westfield Bend", from: 0.592, to: 0.608, direction: "right" },
+			{ name: "Stirling's Bend", from: 0.76, to: 0.78, direction: "left" },
+		] as const;
+		const positive = packets.find((p) => p.nativeInputs)?.nativeInputs?.steeringPositive;
+		expect(positive).toBe("right");
+		for (const corner of corners) {
+			const inCorner = packets.filter((p) => {
+				const npos = (p.acc as { normalizedCarPosition?: number } | undefined)?.normalizedCarPosition ?? NaN;
+				return p.Speed > 10 && npos >= corner.from && npos <= corner.to;
+			});
+			expect(inCorner.length).toBeGreaterThan(50);
+			const native = inCorner.reduce((sum, p) => sum + p.nativeInputs!.steering, 0) / inCorner.length;
+			const canonical = inCorner.reduce((sum, p) => sum + p.Steer, 0) / inCorner.length;
+			const expected = corner.direction === positive ? 1 : -1;
+			expect({ corner: corner.name, native: Math.sign(native) }).toEqual({ corner: corner.name, native: expected });
+			// Canonical Steer is right-positive for every game.
+			expect({ corner: corner.name, canonical: Math.sign(canonical) }).toEqual({ corner: corner.name, canonical: corner.direction === "right" ? 1 : -1 });
+		}
+	});
+
 	test("compact replay retains AC Evo track-limits classification", async () => {
 		if (!recording) return;
 		const cache = createAcEvoParserCache();

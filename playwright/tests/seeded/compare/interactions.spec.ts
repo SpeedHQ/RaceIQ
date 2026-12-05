@@ -120,10 +120,10 @@ for (const game of SEEDED_GAME_CASES) {
       const aiToggle = page.getByRole("button", { name: /AI Analysis/ });
       await expect(aiToggle).toBeVisible();
       await aiToggle.click();
-      await expect(page.getByText("Analyse both laps to start a comparison chat", { exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "AI Analysis" })).toBeVisible();
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect(workspace.locator(".uplot").first()).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByText("Analyse both laps to start a comparison chat", { exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: "AI Analysis" })).toBeVisible();
 
       expect(browserErrors.errors, `unexpected browser errors before injected Compare failure in ${game.name}`).toEqual([]);
       const errorBody = JSON.stringify({ error: "Seeded compare failure" });

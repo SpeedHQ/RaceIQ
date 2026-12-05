@@ -37,7 +37,9 @@ mkdirSync(dir, { recursive: true });
 writeFileSync(resolve(dir, "settings.json"), JSON.stringify({ udpPort, onboardingComplete: process.env.RACEIQ_E2E === "1" }));
 if (process.env.PW_SEED_SETUP_DATA === "1") seedE2ESetupData(repoDir, dir);
 seedScreenshotData(repoDir, dir);
-const access = spawnSync("bun", [resolve(repoDir, "playwright/support/server/initialize-access.ts")], { cwd: repoDir, env: { ...process.env, DATA_DIR: dir }, stdio: "inherit" });
+// Initialize with the same revision as the binary under test: a newer checkout would migrate the database past what an older (base) binary can open.
+const appRoot = process.env.RACEIQ_APP_ROOT ? resolve(process.env.RACEIQ_APP_ROOT) : repoDir;
+const access = spawnSync("bun", [resolve(appRoot, "playwright/support/server/initialize-access.ts")], { cwd: appRoot, env: { ...process.env, DATA_DIR: dir }, stdio: "inherit" });
 if (access.status !== 0) throw new Error("Failed to initialize dashboard access fixture");
 
 // cwd = dist/ so the binary resolves its native libsql addon from

@@ -20,13 +20,12 @@ import { readRecordedTelemetry } from "@raceiq/backend/test-support/replay-packe
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 const fixturePath = "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz";
 const directories: string[] = [];
 const sessionIds: number[] = [];
 
 
-beforeAll(() => initServerGameAdapters(developmentReleaseFeatures));
+beforeAll(() => initServerGameAdapters());
 afterEach(async () => {
   for (const id of sessionIds.splice(0)) await deleteSession(id);
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });

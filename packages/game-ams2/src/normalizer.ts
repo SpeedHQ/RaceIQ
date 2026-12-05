@@ -95,6 +95,7 @@ export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
     CurrentRaceTime: 0,
     LapNumber: Math.max(1, memory.readUInt32LE(p + 92)),
     RacePosition: memory.readUInt32LE(p + 84),
+    nativeInputs: { steering: memory.readFloatLE(L.mUnfilteredSteering), steeringUnit: "ratio", steeringPositive: "right", throttle: memory.readFloatLE(L.mUnfilteredThrottle), throttleUnit: "fraction", brake: memory.readFloatLE(L.mUnfilteredBrake), brakeUnit: "fraction" },
     Accel: input255(f(L.mUnfilteredThrottle)),
     Brake: input255(f(L.mUnfilteredBrake)),
     Clutch: input255(f(L.mUnfilteredClutch)),

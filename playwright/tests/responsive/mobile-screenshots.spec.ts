@@ -2,7 +2,6 @@ import { expect, type Page, test } from "@playwright/test";
 import { mockLiveScreenshotTelemetry } from "../support/responsive/live-screenshot";
 import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS } from "../support/responsive/cases";
 import { getSeededLapTarget } from "../support/seeded/laps";
-import { startSparseSplitMigration } from "../support/sparse-split-migration";
 // Responsive screenshot tests.
 //
 // Runs against seeded webServer with isolated DATA_DIR. Screenshot workflows
@@ -99,7 +98,6 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
       test(page.name, async ({ page: p, request }) => {
         if (page.liveGameId) await mockLiveScreenshotTelemetry(p, request, page.liveGameId);
         await p.goto(page.path, { waitUntil: "domcontentloaded" });
-        await startSparseSplitMigration(p);
         await expect(p.locator("[data-responsive-workspace]")).toBeVisible();
         if (page.liveGameId) {
           await expect(p.locator("[data-live-dashboard-layout]")).toBeVisible();
@@ -135,7 +133,6 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
           const notice = p.getByRole("dialog").filter({ has: p.getByRole("heading", { name: "Historical lap classification" }) });
           if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click();
         }
-        await startSparseSplitMigration(p);
         await dismissTransientNotification(p);
         if (screenshotCase.kind === "analyse-data-panel-loaded") await expect(p.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible();
         if (screenshotCase.kind === "nav-drawer") {

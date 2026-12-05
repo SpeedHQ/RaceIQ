@@ -12,7 +12,7 @@
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../../scripts/test/check-feature-boundaries.ts tracks-catalogue",
     "e2e:impact": "bun ../../scripts/test/check-feature-boundaries.ts tracks-catalogue",
-    "test:e2e": "cd ../../playwright && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3124 PW_SEEDED_E2E_CLIENT_PORT=4124 PW_SEEDED_E2E_UDP_PORT=15324 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-tracks-catalogue RACEIQ_FEATURE_F1_EXPERIMENTS=true RACEIQ_FEATURE_IRACING_ADAPTER=true bun ../scripts/playwright-ci.ts test --config=playwright.config.ts --project=tracks-catalogue --output=test-results/tracks-catalogue"
+    "test:e2e": "cd ../../playwright && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3124 PW_SEEDED_E2E_CLIENT_PORT=4124 PW_SEEDED_E2E_UDP_PORT=15324 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-tracks-catalogue RACEIQ_FEATURE_F1_EXPERIMENTS=true bun ../scripts/test/seeded-database.ts bun ../scripts/playwright-ci.ts test --config=playwright.config.ts --project=tracks-catalogue --output=test-results/tracks-catalogue"
   },
   "dependencies": {
     "react": "^19.3.1",

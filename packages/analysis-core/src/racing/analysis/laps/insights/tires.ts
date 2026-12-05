@@ -109,7 +109,7 @@ export function createTireScan(
   })) : undefined;
   const pressureTotals = [0, 0], pressureSeconds = [0, 0], pressurePeaks = [0, 0], pressurePeakIndex = [0, 0];
   let pressureImbalance: LapInsight | null = null;
-  const surfaceWindows: { edge: number; shape: number; edgeSign: number; shapeSign: number; frame: number }[][] = WHEELS.map(() => []);
+  const surfaceWindows: { edge: number; shape: number; edgeSign: number; shapeSign: number; start: number; frame: number }[][] = WHEELS.map(() => []);
   const surfaceWaiting = [3, 3, 3, 3], surfaceSeconds = [0, 0, 0, 0];
   const surfaceEdge = [0, 0, 0, 0], surfaceShape = [0, 0, 0, 0], surfacePosEdge = [0, 0, 0, 0], surfaceNegEdge = [0, 0, 0, 0], surfacePosShape = [0, 0, 0, 0], surfaceNegShape = [0, 0, 0, 0];
   const surfaceStartTemp = [0, 0, 0, 0], surfaceStart = [0, 0, 0, 0];
@@ -174,7 +174,7 @@ export function createTireScan(
               edge: surfaceEdge[w] / surfaceSeconds[w], shape: surfaceShape[w] / surfaceSeconds[w],
               edgeSign: stable && surfacePosEdge[w] >= 1.6 ? 1 : stable && surfaceNegEdge[w] >= 1.6 ? -1 : 0,
               shapeSign: stable && surfacePosShape[w] >= 1.6 ? 1 : stable && surfaceNegShape[w] >= 1.6 ? -1 : 0,
-              frame: Math.round((surfaceStart[w] + index) / 2),
+              start: surfaceStart[w], frame: Math.round((surfaceStart[w] + index) / 2),
             });
             surfaceSeconds[w] = surfaceEdge[w] = surfaceShape[w] = surfacePosEdge[w] = surfaceNegEdge[w] = surfacePosShape[w] = surfaceNegShape[w] = 0;
             surfaceWaiting[w] = 1;
@@ -245,7 +245,7 @@ export function createTireScan(
                 const cooling=before!==undefined&&after!==undefined?Math.max(0,(reference.pressures[w]+14.7)*(before-after)/(before+273.15)):0;
                 if(drop<Math.max(2,reference.pressures[w]*.08)||drop-peerDrop<1.5||drop-cooling<1.5){pressurePending[w]=undefined;continue;}
                 const candidate=pressurePending[w]??{baseline:reference,seconds:0,frame:current.frame};candidate.seconds+=pressureWindowSeconds;pressurePending[w]=candidate;
-                if(candidate.seconds>=2-1e-9){pressureReported[w]=true;pressureResults[w]={id:`tire-rapid-pressure-loss-${WHEELS[w]}`,category:"tires",severity:"warning",label:"Rapid Tire Pressure Loss",detail:`${WHEELS[w]} pressure fell ${drop.toFixed(1)} psi to ${current.pressures[w].toFixed(1)} psi relative to its recent baseline and peer tires, sustained for at least 2 seconds — inspect the tire; cause is not confirmed`,frameIndices:[candidate.frame]};}
+                if(candidate.seconds>=2-1e-9){pressureReported[w]=true;const previousLoss=pressureResults[w];if(previousLoss){previousLoss.frameIndices.push(candidate.frame);previousLoss.occurrencePackets.push(candidate.frame);continue;}pressureResults[w]={id:`tire-rapid-pressure-loss-${WHEELS[w]}`,category:"tires",severity:"warning",label:"Rapid Tire Pressure Loss",detail:`${WHEELS[w]} pressure fell ${drop.toFixed(1)} psi to ${current.pressures[w].toFixed(1)} psi relative to its recent baseline and peer tires, sustained for at least 2 seconds — inspect the tire; cause is not confirmed`,frameIndices:[candidate.frame],occurrencePackets:[candidate.frame]};}
               }
               pressureHistory.push(current);
             } else pressurePending.fill(undefined);
@@ -273,7 +273,7 @@ export function createTireScan(
             category: "tires", severity: critical.events.length ? "critical" : "warning",
             label: core ? "Tire Core Overheat" : "Tire Overheat",
             detail: `${WHEELS[w]}${core ? " core" : ""} exceeded ${110 * scale.factor + (packetUnit === "fahrenheit" ? 32 : 0)}${scale.unit} (peak ${peak.toFixed(0)}${scale.unit})`,
-            frameIndices: midFrame(run.events),
+            frameIndices: midFrame(run.events), occurrencePackets: run.events.map(([start]) => start),
           };
           (core && separateCore ? coreOverheat : overheat).push(insight);
         };
@@ -286,7 +286,7 @@ export function createTireScan(
         id: "tire-wear-imbalance", category: "tires", severity: wearDelta > 0.3 ? "critical" : "warning",
         label: "Wear Imbalance",
         detail: `${WHEELS[wears.indexOf(Math.max(...wears))]} most worn, ${WHEELS[wears.indexOf(Math.min(...wears))]} least (${(wearDelta * 100).toFixed(0)}% spread)`,
-        frameIndices: [telemetry.length - 1],
+        frameIndices: [telemetry.length - 1], occurrencePackets: [],
       } : null;
       let tempSplit: LapInsight | null = null;
       if (options.temperatureSplit && (options.primaryTemperature || options.separateCoreTemperature) &&
@@ -298,7 +298,7 @@ export function createTireScan(
           severity: Math.abs(delta) > 22 ? "warning" : "info",
           label: "Front/Rear Temp Split",
           detail: `${delta > 0 ? "front" : "rear"} axle ${(Math.abs(delta) * scale.factor).toFixed(0)}${scale.unit} hotter on average — measured thermal balance, not a setup diagnosis`,
-          frameIndices: [tempEvidence],
+          frameIndices: [tempEvidence], occurrencePackets: [],
         };
       }
       if (pressurePrefix) {
@@ -320,7 +320,7 @@ export function createTireScan(
           id: "tire-pressure-imbalance", category: "tires",
           severity: Math.abs(delta) >= 3 ? "critical" : "warning", label: "Tire Pressure Imbalance",
           detail: `${axle === 0 ? "front" : "rear"} ${delta > 0 ? "left" : "right"} tire averaged ${Math.abs(delta).toFixed(1)} psi higher — compare pressure histories and cold settings`,
-          frameIndices: [prefixes[axle].peakIndex],
+          frameIndices: [prefixes[axle].peakIndex], occurrencePackets: [],
         };
       }
       const surfaceProfile: LapInsight[] = [];
@@ -339,6 +339,7 @@ export function createTireScan(
               category: "tires", severity: "info",
               label: kind === "edge" ? "Persistent Tire Edge Gradient" : "Persistent Tire Tread Gradient",
               detail: `${WHEELS[w]} ${kind === "edge" ? (sign > 0 ? "inner edge" : "outer edge") : (sign > 0 ? "center" : "shoulders")} averaged ${(Math.abs(average) * factor).toFixed(1)}${unit} hotter across ${matches.length} separated operating windows — observed thermal pattern, not a camber or pressure diagnosis`,
+              occurrencePackets: matches.map(window => window.start),
               frameIndices: matches.map((window) => window.frame),
             });
           }
