@@ -55,7 +55,7 @@ switch (operation) {
     const isBase = operation === "screenshot-base";
     const root = isBase ? join(env.RUNNER_TEMP!, "raceiq-base") : process.cwd();
     if (isBase) run(["bun", "install"], root);
-    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
+    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true" });
     const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
     run(["bun", "run", "../scripts/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "playwright", {
@@ -144,14 +144,10 @@ switch (operation) {
       const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
       const expected = releaseFeatureFlags({
         RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
-        RACEIQ_FEATURE_IRACING_ADAPTER: productionEnv.RACEIQ_FEATURE_IRACING_ADAPTER,
-        RACEIQ_FEATURE_AMS2_ADAPTER: productionEnv.RACEIQ_FEATURE_AMS2_ADAPTER,
       });
       if (!body || typeof body !== "object" || !("features" in body) ||
           !body.features || typeof body.features !== "object" ||
-          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments ||
-          !("iracingAdapter" in body.features) || body.features.iracingAdapter !== expected.iracingAdapter ||
-          !("ams2Adapter" in body.features) || body.features.ams2Adapter !== expected.ams2Adapter) {
+          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments) {
         throw new Error("Packaged RaceIQ feature flags do not match .env.production");
       }
     } finally {

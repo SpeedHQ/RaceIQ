@@ -11,7 +11,6 @@ import {
 } from "@raceiq/backend-core/session-capture/source-loader";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
 
@@ -73,8 +72,8 @@ async function verifySplitFixtures(): Promise<void> {
 
 try {
   await initDb();
-  initGameAdapters(developmentReleaseFeatures);
-  initServerGameAdapters(developmentReleaseFeatures);
+  initGameAdapters();
+  initServerGameAdapters();
   const emptySessions = await deleteEmptySessions();
   console.log(`[Split Seed] Removed ${emptySessions} empty sessions using release startup cleanup`);
   await recoverSessionCaptureSplitJobs();

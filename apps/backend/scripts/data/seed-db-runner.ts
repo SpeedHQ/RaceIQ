@@ -19,7 +19,6 @@ import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { profiles, sessions } from "@raceiq/backend-core/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -127,8 +126,8 @@ async function main(): Promise<void> {
   let importDurationMs = 0;
   const options = parseOptions();
   await initDb();
-  initGameAdapters(developmentReleaseFeatures);
-  initServerGameAdapters(developmentReleaseFeatures);
+  initGameAdapters();
+  initServerGameAdapters();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
   await assertSafeTarget(options.force);
   if (options.reset) await removeSeedData();

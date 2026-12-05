@@ -115,7 +115,6 @@ jobs:
         if: inputs.server-mode == 'compiled' && (inputs.dist-artifact == '' || runner.os != 'Linux' || runner.arch != 'X64')
         env:
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bunx turbo run build --concurrency=1
 
       - name: Install Chromium
@@ -127,7 +126,6 @@ jobs:
         env:
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
           PW_SERVER_SET: ${{ inputs.server-set }}
           PW_WORKERS: "1"
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
@@ -140,7 +138,6 @@ jobs:
           BUN_OPTIONS: "--smol"
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
           PW_SERVER_SET: ${{ inputs.server-set }}
           PW_WORKERS: "1"
           RACEIQ_DISABLE_TRAY: "1"

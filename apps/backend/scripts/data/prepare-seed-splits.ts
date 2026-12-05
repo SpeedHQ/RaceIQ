@@ -5,7 +5,6 @@ import { join } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { readRecordingFixtureIndex, recordingFixtureFrames } from "@raceiq/tooling-data/data/recording-fixture";
 import { registerSeedIRacingFrames } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
@@ -118,8 +117,8 @@ if (import.meta.main) {
   const maxLaps = maxLapsArg === undefined ? undefined : Number(maxLapsArg);
   if (maxLaps !== undefined && (!Number.isInteger(maxLaps) || maxLaps < 1)) throw new Error(`Invalid lap limit: ${maxLapsArg}`);
   try {
-    initGameAdapters(developmentReleaseFeatures);
-    initServerGameAdapters(developmentReleaseFeatures);
+    initGameAdapters();
+    initServerGameAdapters();
     await writeFile(join(directory, "fixture-result.json"), JSON.stringify(await prepareSeedSplits(path, game as GameId, maxLaps)), { flag: "wx" });
   } finally {
     stopMaintenanceTasks();

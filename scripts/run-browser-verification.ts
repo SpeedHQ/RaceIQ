@@ -4,7 +4,6 @@ import { seededDatabase } from "./test/seeded-database";
 const [kind, ...args] = Bun.argv.slice(2);
 const flags = {
   RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
-  RACEIQ_FEATURE_IRACING_ADAPTER: "true",
 };
 const root = fileURLToPath(new URL("..", import.meta.url));
 const projects: Record<string, string[]> = {

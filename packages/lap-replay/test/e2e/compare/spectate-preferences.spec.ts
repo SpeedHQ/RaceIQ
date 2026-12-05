@@ -8,8 +8,6 @@ test("Spectate panel headers stay aligned and remember opened panels", async ({ 
   const pair = await getDistinctPair(request, "acc");
   await page.setViewportSize({ width: 2600, height: 1000 });
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const ids = ["spectate-telemetry-panel", "spectate-2d-panel", "spectate-data-panel", "spectate-insights-panel", "spectate-ai-panel"];
   const toggle = async (id: string, open: boolean) => {
     const button = page.locator(`[data-panel-toggle="${id}"]`);
@@ -97,8 +95,6 @@ test("Spectate Data switches one recorded lap at a time and follows seeks", asyn
   });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const toggle = page.locator('[data-panel-toggle="spectate-data-panel"]');
   await toggle.click();
   const panel = page.locator("#spectate-data-panel");
@@ -166,8 +162,6 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   const pair = await getDistinctPair(request, "acc");
   const url = `/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`;
   await page.goto(url);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const direction = page.getByRole("switch", { name: "Follow car A direction", exact: true });
   const trails = page.locator("[data-tire-trail-mode]");
   const line = page.getByRole("switch", { name: "Racing line", exact: true });
@@ -556,8 +550,6 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
   const scene = page.locator("[data-spectate-scene]");
   const canvas = scene.locator("canvas").first();
   const model = scene.locator("[data-spectate-car-model-toggle]");
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const ready = async () => {
     await expect(scene).toHaveAttribute("data-scene-ready", "true");
     const open = await page.locator('[data-panel-toggle][aria-expanded="true"]').evaluateAll((buttons) =>

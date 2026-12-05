@@ -32,8 +32,6 @@ function migrationApi(context: BrowserContext) {
         fileCount: state.layoutFiles, sessionCount: state.layoutFiles,
         progress: { ...idleProgress, phase: null },
       }));
-      // No sparse recordings to split, so the split dialog never competes with the classification dock.
-      await context.route("**/api/storage/split-migration", (route) => json(route, { sessionCount: 0, progress: idleProgress }));
       await context.route("**/api/sessions/classification-migration-status", (route) =>
         state.statusAvailable ? json(route, state.status) : json(route, { error: "unavailable" }, 503));
       await context.route("**/api/sessions/classification-migration-recordings*", (route) =>

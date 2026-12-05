@@ -59,7 +59,7 @@ const suites = [
   { name: "integration", args: ["run", "test:integration"] },
   { name: "recording E2E", args: ["run", "test:e2e:recordings"] },
   { name: "browser verification build", args: ["run", "build:browser"] },
-  { name: "Playwright E2E", args: ["scripts/test/seeded-database.ts", process.execPath, "scripts/test/run-turbo.ts", "test", "--filter=raceiq-e2e"], env: { E2E_SERVER_MODE: "compiled", RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true", PW_SERVER_SET: "all" } },
+  { name: "Playwright E2E", args: ["scripts/test/seeded-database.ts", process.execPath, "scripts/test/run-turbo.ts", "test", "--filter=raceiq-e2e"], env: { E2E_SERVER_MODE: "compiled", RACEIQ_FEATURE_F1_EXPERIMENTS: "true", PW_SERVER_SET: "all" } },
 ];
 const failures: string[] = [];
 

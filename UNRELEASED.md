@@ -24,4 +24,6 @@
 - The `tunes` browser job restores the shared seeded database instead of re-importing every demo fixture.
 - The seeded database upgrade CI check retries transient `git fetch` failures.
 - The server logs the caller and wait queue when a database write holds the write slot for more than 2 seconds.
-- Local browser test launchers restore the preseeded database like CI, the Playwright seed imports only two LMU laps, and the migration dialog browser test uses API fixtures instead of building an old release.
+- Local browser test launchers restore the preseeded database like CI, the Playwright seed imports only two LMU laps, the migration dialog browser test uses API fixtures instead of building an old release, and browser tests no longer exercise the recording split migration.
+- Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
+- The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.

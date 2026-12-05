@@ -120,7 +120,6 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bun scripts/ci/workflow-ops.ts screenshot-current
 
       - name: Capture base responsive screenshots with current tests
@@ -130,7 +129,6 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bun scripts/ci/workflow-ops.ts screenshot-base
       - name: Save shard render outputs
         if: always()

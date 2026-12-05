@@ -7,7 +7,7 @@ import { m } from "./paraglide/messages";
 import { installCrashDiagnostics } from "./lib/crash-diagnostics";
 import { syncDocumentLang } from "./lib/locale";
 import { installTranslationDomGuard } from "./lib/translation-dom-guard";
-import { clientReleaseFeatures, loadClientReleaseFeatures } from "./lib/release-features";
+import { loadClientReleaseFeatures } from "./lib/release-features";
 import { queryClient } from "./lib/queryClient";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
@@ -41,7 +41,7 @@ function ClientBootstrap() {
       markClientLoadStage("loading runtime feature flags");
       await loadClientReleaseFeatures();
       markClientLoadStage("initializing game adapters");
-      initGameAdapters(clientReleaseFeatures);
+      initGameAdapters();
       markClientLoadStage("creating router");
       setRouter(createAppRouter());
     } catch {
