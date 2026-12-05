@@ -152,7 +152,8 @@ async function main(): Promise<void> {
       if (basename(fixture) === "fixture.json") {
         const path = resolve(ROOT_DIR, fixture);
         const started = performance.now();
-        const result = await importSeedSplits(path, game);
+        // Playwright specs import their own LMU captures; two seeded laps keep the startup opponent index build short.
+        const result = await importSeedSplits(path, game, options.playwright && game === "lmu" ? 2 : undefined);
         if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
         if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
         importDurationMs += performance.now() - started;

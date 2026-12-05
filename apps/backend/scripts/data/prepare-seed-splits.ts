@@ -18,7 +18,7 @@ import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeli
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplit } from "../../src/session-capture/split-runner";
 
-async function detectSeedFixture(path: string, gameId: GameId) {
+async function detectSeedFixture(path: string, gameId: GameId, maxLaps?: number) {
   const index = await readRecordingFixtureIndex(path);
   if (index.gameId !== gameId) throw new Error(`Expected ${gameId} recording in ${path}`);
   const records = recordingFixtureFrames(path, index);
@@ -46,7 +46,7 @@ async function detectSeedFixture(path: string, gameId: GameId) {
       if (!first.done) yield first.value;
       yield* records;
     }
-    return await replaySeedFrames(source(), gameId, retained);
+    return await replaySeedFrames(source(), gameId, retained, maxLaps);
   } finally {
     await records.return(undefined);
   }
@@ -64,8 +64,8 @@ export interface PreparedSeedFixture {
   tracks: ReplayTrack[];
 }
 
-async function prepareSeedSplits(path: string, gameId: GameId): Promise<PreparedSeedFixture> {
-  const { capture, packetCount } = await detectSeedFixture(path, gameId);
+async function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number): Promise<PreparedSeedFixture> {
+  const { capture, packetCount } = await detectSeedFixture(path, gameId, maxLaps);
   if (!capture.sessions.length) throw new Error(`No ${gameId} telemetry detected in ${path}`);
   const preparedSessions: PreparedSeedFixture["sessions"] = [];
   for (const session of capture.sessions) {
@@ -113,12 +113,14 @@ async function prepareSeedSplits(path: string, gameId: GameId): Promise<Prepared
 }
 
 if (import.meta.main) {
-  const [path, game, directory] = process.argv.slice(2);
+  const [path, game, directory, maxLapsArg] = process.argv.slice(2);
   if (!path || !game || !directory || directory !== resolveDataDir()) throw new Error("Expected fixture, game, and isolated seed directory");
+  const maxLaps = maxLapsArg === undefined ? undefined : Number(maxLapsArg);
+  if (maxLaps !== undefined && (!Number.isInteger(maxLaps) || maxLaps < 1)) throw new Error(`Invalid lap limit: ${maxLapsArg}`);
   try {
     initGameAdapters(developmentReleaseFeatures);
     initServerGameAdapters(developmentReleaseFeatures);
-    await writeFile(join(directory, "fixture-result.json"), JSON.stringify(await prepareSeedSplits(path, game as GameId)), { flag: "wx" });
+    await writeFile(join(directory, "fixture-result.json"), JSON.stringify(await prepareSeedSplits(path, game as GameId, maxLaps)), { flag: "wx" });
   } finally {
     stopMaintenanceTasks();
   }
