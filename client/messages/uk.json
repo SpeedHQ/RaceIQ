@@ -2952,6 +2952,7 @@
   "spectate_playback_speed": "Швидкість відтворення",
   "spectate_resize_panel": "Змінити розмір панелей",
   "spectate_resize_between": "Змінити розмір {left} і {right}",
+  "spectate_resize_column": "Змінити розмір {panel}",
   "spectate_show_telemetry": "Показати телеметрію",
   "spectate_hide_telemetry": "Приховати телеметрію",
   "spectate_telemetry": "Телеметрія",

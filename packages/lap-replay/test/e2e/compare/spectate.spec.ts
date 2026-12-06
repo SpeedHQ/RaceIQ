@@ -5,6 +5,10 @@ import { collectBrowserErrors } from "../../../../../playwright/tests/support/br
 import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
 import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers"
 import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { resetPanelLayouts } from "../../support/panel-layouts";
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 async function animationFrames(page: Page, count: number) {
   await page.evaluate(

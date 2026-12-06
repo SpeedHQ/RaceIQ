@@ -2957,6 +2957,7 @@
   "spectate_playback_speed": "Wiedergabegeschwindigkeit",
   "spectate_resize_panel": "Panelbereich skalieren",
   "spectate_resize_between": "{left} und {right} skalieren",
+  "spectate_resize_column": "{panel} skalieren",
   "spectate_show_telemetry": "Telemetrie anzeigen",
   "spectate_hide_telemetry": "Telemetrie ausblenden",
   "spectate_telemetry": "Telemetrie",

@@ -10,7 +10,7 @@ import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { udpListener } from "../runtime/udp-listener";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema } from "@raceiq/backend-core/runtime/config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
@@ -345,6 +345,15 @@ export const settingsRoutes = new Hono()
       // OS helper errors may contain credential-bearing command arguments.
       return c.json({ ok: false, error: "Failed to store API key" }, 500);
     }
+  })
+
+  // PUT /api/settings/panel-layouts/:key — replaces one workspace's desktop panel arrangement
+  .put("/api/settings/panel-layouts/:key", zValidator("param", z.object({ key: PanelLayoutKeySchema })), zValidator("json", PanelLayoutSchema), (c) => {
+    const { key } = c.req.valid("param");
+    const settings = loadSettings();
+    settings.panelLayouts = { ...settings.panelLayouts, [key]: c.req.valid("json") };
+    saveSettings(settings);
+    return c.json({ ok: true });
   })
 
   // PUT /api/settings

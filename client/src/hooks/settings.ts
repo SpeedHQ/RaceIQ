@@ -1,4 +1,6 @@
+import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReplayPanelLayout } from "@raceiq/lap-replay/contracts";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { client } from "../lib/rpc";
 import { DEFAULT_DISPLAY_SETTINGS, type DisplaySettings } from "../stores/telemetry";
@@ -40,4 +42,18 @@ export function useSaveSettings() {
       void qc.invalidateQueries({ queryKey: queryKeys.settings });
     },
   });
+}
+
+/** Server-persisted desktop panel layout for one workspace key. */
+export function usePanelLayout(key: string) {
+  const qc = useQueryClient();
+  const { displaySettings, settingsLoaded } = useSettings();
+  const save = useCallback((layout: ReplayPanelLayout) => {
+    qc.setQueryData(queryKeys.settings, (current: DisplaySettings | undefined) => current && { ...current, panelLayouts: { ...current.panelLayouts, [key]: layout } });
+    // keepalive lets the final drag or drop save finish when the page reloads right after it.
+    void client.api.settings["panel-layouts"][":key"].$put({ param: { key }, json: layout }, { init: { keepalive: true } })
+      .then((res) => { if (!res.ok) console.warn(`[Settings] Panel layout ${key} not saved: ${res.status}`); })
+      .catch((error: unknown) => console.warn(`[Settings] Panel layout ${key} not saved`, error));
+  }, [qc, key]);
+  return { layout: displaySettings.panelLayouts?.[key], loaded: settingsLoaded, save };
 }
