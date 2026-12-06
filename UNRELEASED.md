@@ -9,6 +9,7 @@
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
 - In Replay and Compare’s Spectate view, tracks and cars follow recorded hills in every game except iRacing, and car bodies pitch, roll and bounce on their recorded suspension while the wheels stay on the road.
 - In Replay and Compare’s Spectate view, AC EVO suspension springs turn red at the bumpstop from the setup linked to the lap or its experiment, or the car’s default setup.
+- In Replay and Compare’s Spectate view, drag a panel tab above or below another panel to stack them in one column, and drag the divider to resize them. On desktop, RaceIQ saves the panel arrangement with your settings, so it carries over to other browsers.
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 
 ### Fixes
@@ -30,6 +31,7 @@
 - Le Mans Ultimate sessions recognise the car when its livery is entered for a different event, so Replay no longer asks you to assign the car and track.
 - The Replay circuit overview still shows the track map for laps where the car reversed after a spin or stop.
 - Le Mans Ultimate replays no longer show the track mirrored, and wheels spin forward while the car drives forward.
+- In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
 
 ### Internal
 
