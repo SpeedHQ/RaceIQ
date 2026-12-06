@@ -1,7 +1,7 @@
 import { createHash, randomUUID, type Hash } from "node:crypto";
 import { basename, join, resolve } from "node:path";
 import { Schema } from "effect";
-import { ChunkSchema, ManifestSchema, type Chunk, type Manifest } from "@raceiq/capture-splitting";
+import { ChunkSchema, ManifestSchema, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, type Chunk, type Manifest } from "@raceiq/capture-splitting";
 import { encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentBoundaryFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
 import { PreopenedFileWriter, type PreopenedFileInfo, type PreopenedFileWriterOptions } from "@raceiq/capture-formats/session/preopened-file-writer";
 import { persistCaptureManifest } from "./manifest-persistence";
@@ -30,9 +30,8 @@ export interface DirectCaptureRecordingOptions {
   preparedLap?: (binding: PersistedLapBinding, sourceFrameStart: number) => void;
 }
 type Owner = { binding?: PersistedLapBinding; startOrdinal: number; count: number; trailing: number; finalized: boolean; abandoned: boolean; ownedByteOffset: number };
-type Part = { info: PreopenedFileInfo; encoder: SparseCaptureEncoder | null; localOffset: number; prefixBytes: number; records: number; firstOrdinal: number; sourceStart: number; sourceEnd: number; kind: "lap" | "auxiliary"; owner?: Owner; bootstrapHash?: string; firstTimestamp?: number; lastTimestamp?: number; closed?: boolean; chunkId?: string };
+type Part = { info: PreopenedFileInfo; encoder: SparseCaptureEncoder | null; localOffset: number; prefixBytes: number; records: number; firstOrdinal: number; sourceStart: number; sourceEnd: number; kind: "lap" | "auxiliary"; owner?: Owner; bootstrapHash?: string; firstTimestamp?: number; lastTimestamp?: number; trailingContextFrameCount?: number; closed?: boolean; chunkId?: string };
 type FrameRef = { frame: Buffer; timestamp?: number; start: number; end: number; ordinal: number; localOffset: number };
-const MAX_CANDIDATE_SUFFIX_RECORDS = 1_200;
 type DirectCaptureStopTestBarrier = (point: "before-writer-close" | "before-final-seal" | "index-enqueued" | "index-skipped-non-lmu" | "index-skipped-retention" | "index-skipped-companion-failure" | "index-skipped-deferred", detail?: string) => Promise<void> | void;
 let directCaptureStopTestBarrier: DirectCaptureStopTestBarrier | null = null;
 export function setDirectCaptureStopTestBarrierForTest(barrier: DirectCaptureStopTestBarrier | null): () => void {
@@ -107,6 +106,7 @@ export class DirectCaptureRecording {
   get sourceOrdinal(): number | undefined { return this.nativeFrameCount ? this.nativeFrameCount - 1 : undefined; }
   get rotationCount(): number { return this.parts.size - 1; }
   isLapReady(lapId: number): boolean { return this.publishedLapIds.has(lapId); }
+  private get recordsTrailingContext(): boolean { return TRAILING_CONTEXT_GAME_IDS.has(this.gameId); }
 
   constructor(gameId: GameId, directory: string, manifestPath: string, options: DirectCaptureRecordingOptions = {}) {
     this.gameId = gameId; this.manifestPath = manifestPath; this.sourcePath = manifestPath;
@@ -251,6 +251,7 @@ export class DirectCaptureRecording {
           if (candidate) {
             const suffix = candidate.suffix;
             this.current.records -= suffix.length;
+            if (this.recordsTrailingContext) this.current.trailingContextFrameCount = suffix.length;
             if (this.current.owner) {
               this.current.owner.trailing = Math.max(this.current.owner.trailing, 1);
               if (!this.current.owner.finalized) this.current.owner.count = Math.max(0, this.current.owner.count - suffix.length);
@@ -260,7 +261,9 @@ export class DirectCaptureRecording {
             this.rotate(window, candidate.locator, ordinal);
             for (let index = 1; index < suffix.length; index++) this.appendStoredFrame(suffix[index]!);
             this.pendingCandidate = null;
-          } else if (this.windows.size > 0 && this.current.records > 0) {
+          } else if (this.current.records > 0 &&
+            (this.recordsTrailingContext ? this.current.sourceStart < window.startOffset : this.windows.size > 0)) {
+            if (this.recordsTrailingContext) this.current.trailingContextFrameCount = 1;
             if (this.current.owner && !this.current.owner.abandoned) this.current.owner.trailing = 1;
             this.current.records--;
             this.current.sourceEnd = window.startOffset;
@@ -293,6 +296,9 @@ export class DirectCaptureRecording {
           const abandoned = this.windows.get(window.startOffset);
           for (const part of this.parts.values()) {
             if (!part.owner || part.owner.startOrdinal !== abandoned?.ordinal) continue;
+            if (this.recordsTrailingContext) {
+              part.trailingContextFrameCount = Math.max(part.trailingContextFrameCount ?? 0, part.owner.trailing);
+            }
             part.owner.abandoned = true; part.owner = undefined; part.kind = "auxiliary";
             publishClosedPrefix ||= !!part.closed;
           }
@@ -335,7 +341,7 @@ export class DirectCaptureRecording {
     this.sourceBytes = end;
     if (this.pendingCandidate && ordinal > this.pendingCandidate.frame.ordinal) {
       this.pendingCandidate.suffix.push(this.lastFrame);
-      if (this.pendingCandidate.suffix.length > MAX_CANDIDATE_SUFFIX_RECORDS) {
+      if (this.pendingCandidate.suffix.length > MAX_CANDIDATE_SUFFIX_FRAMES) {
         if (this.pendingCandidate.window.holdForResolution) {
           const error = new Error("Preparation candidate exceeded retained source record limit");
           this.fail(error);
@@ -568,7 +574,10 @@ export class DirectCaptureRecording {
         sourceByteStart: part.sourceStart, sourceByteEnd: part.sourceEnd, sourceRecordByteOffset: part.prefixBytes,
         ...(part.firstTimestamp === undefined ? {} : { firstTimestamp: part.firstTimestamp }),
         ...(part.lastTimestamp === undefined ? {} : { lastTimestamp: part.lastTimestamp }),
-        ...(binding && owner ? { ownedFrameByteOffset: owner.ownedByteOffset, ownedFrameCount: owner.count, trailingContextFrameCount: owner.trailing } : {}),
+        ...(binding && owner ? { ownedFrameByteOffset: owner.ownedByteOffset, ownedFrameCount: owner.count } : {}),
+        ...(this.recordsTrailingContext
+          ? { trailingContextFrameCount: Math.max(part.trailingContextFrameCount ?? 0, owner?.trailing ?? 0) }
+          : binding && owner ? { trailingContextFrameCount: owner.trailing } : {}),
         ...(part.bootstrapHash ? { parserBootstrapHash: part.bootstrapHash } : {}),
       });
       chunks.push(chunk);

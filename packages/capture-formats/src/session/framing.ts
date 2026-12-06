@@ -18,6 +18,8 @@ export const SEGMENT_CONTEXT_VERSION = 1;
 export const SEGMENT_CONTEXT_END_MAGIC = 0x454e4353;
 export const PARSER_BOOTSTRAP_MAGIC = 0x54425043;
 export const PARSER_BOOTSTRAP_VERSION = 1;
+/** Native frames between live parser-state anchors; bounds parser context copied at capture rotation. */
+export const PARSER_ANCHOR_INTERVAL = 64;
 export type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2";
 const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2"] as const;
 export const SPARSE_CAPTURE_FORMAT_MAGIC = 0x31505352;

@@ -306,8 +306,8 @@ function appendDelayedFinishPacket(packets: TelemetryPacket[], trailing: Telemet
   packets.push(appended);
 }
 
-function trimRunningStartPackets(packets: TelemetryPacket[]): void {
-  const start = runningStartPacketIndex(packets);
+function trimRunningStartPackets(packets: TelemetryPacket[], game: ReplayGame): void {
+  const start = runningStartPacketIndex(packets, game.lapPolicy?.isRunningStart);
   if (start > 0) {
     packets.copyWithin(0, start);
     packets.length -= start;
@@ -329,7 +329,7 @@ function replayCanonicalLap(
   const trailingSource = sourcePackets[start + frameCount];
   const trailing = trailingSource ? freshReplayPacket(trailingSource) : null;
   if (trailing) normalizeReplayPacket(trailing, game);
-  trimRunningStartPackets(packets);
+  trimRunningStartPackets(packets, game);
   appendDelayedFinishPacket(packets, trailing, game);
   return packets;
 }
@@ -519,7 +519,7 @@ async function parseRawLapFramesFromSource(
       rawFile: source.rawFile, rawByteOffset, rawFrameCount, fileSize, framesParsed: 0, reason: "no-packets-parsed",
     });
   }
-  trimRunningStartPackets(packets);
+  trimRunningStartPackets(packets, serverGame);
   appendDelayedFinishPacket(packets, trailingPacket, serverGame);
   return packets;
 }
@@ -534,7 +534,7 @@ export async function parseRawLapFrames(source: SessionCaptureSource, rawByteOff
       if (packets.length === rawFrameCount) trailing = packet;
       else packets.push(packet);
     }
-    trimRunningStartPackets(packets);
+    trimRunningStartPackets(packets, game);
     appendDelayedFinishPacket(packets, trailing, game);
     return packets;
   }
@@ -599,7 +599,7 @@ export function parseRawLapFramesFromBuffer(buf: Buffer, rawByteOffset: number, 
       rawFile, rawByteOffset, rawFrameCount, fileSize, framesParsed: 0, reason: "no-packets-parsed",
     });
   }
-  trimRunningStartPackets(packets);
+  trimRunningStartPackets(packets, serverGame);
   appendDelayedFinishPacket(packets, trailingPacket, serverGame);
   return packets;
 }
@@ -796,7 +796,7 @@ export async function parseSessionLapsBatched(source: SessionCaptureSource, lapM
       if (frameIndex < lap.end) {
         if (packet && !inContext) lap.packets.push(packet);
       } else if (frameIndex === lap.end) {
-        trimRunningStartPackets(lap.packets);
+        trimRunningStartPackets(lap.packets, serverGame);
         appendDelayedFinishPacket(lap.packets, packet, serverGame);
       }
     }
@@ -810,7 +810,7 @@ export async function parseSessionLapsBatched(source: SessionCaptureSource, lapM
     frameIndex++;
   }
   for (const lap of active) {
-    trimRunningStartPackets(lap.packets);
+    trimRunningStartPackets(lap.packets, serverGame);
     if (lap.packets.length > 0) out.set(lap.meta.id, lap.packets);
   }
   return out;

@@ -109,7 +109,7 @@ export const resourceRoutes = new Hono()
     const inputs: AlignmentLapInput[] = request.ids.map((id) => {
       const lap = byId.get(id)!;
       return {
-        lapId: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, telemetry: lap.telemetry,
+        lapId: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, invalidReason: lap.invalidReason, telemetry: lap.telemetry,
         sectorTimes: lap.sectorTimes ?? null,
         sectorStarts: getGame(lap.gameId as GameId).getNativeSectorLayout?.(lap.telemetry[0]!)?.starts ?? null,
       };
