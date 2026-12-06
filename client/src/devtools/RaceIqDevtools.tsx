@@ -29,7 +29,7 @@ export type RaceIqDevtoolsEvents = {
   "server-state-subscription": boolean;
 };
 
-export const raceIqRuntimeEventClient = new EventClient<RaceIqDevtoolsEvents>({ pluginId: "raceiq-runtime" });
+const raceIqRuntimeEventClient = new EventClient<RaceIqDevtoolsEvents>({ pluginId: "raceiq-runtime" });
 
 type Router = ComponentProps<typeof TanStackRouterDevtoolsPanel>["router"];
 

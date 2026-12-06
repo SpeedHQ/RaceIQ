@@ -65,7 +65,7 @@ function LapProcessingNotice({ lap, onRefresh }: { lap: LapMeta; onRefresh: () =
 }
 
 
-export function ComparisonCursorLoadingIndicator({ loading, position }: { loading: boolean; position: { x: number; y: number } | null }) {
+function ComparisonCursorLoadingIndicator({ loading, position }: { loading: boolean; position: { x: number; y: number } | null }) {
   return <PointerLoadingIndicator loading={loading} position={position} label={m.compare_fetching_higher_fidelity_datapoints()} />;
 }
 

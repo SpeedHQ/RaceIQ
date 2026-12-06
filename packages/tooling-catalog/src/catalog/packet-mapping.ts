@@ -934,17 +934,6 @@ function attachChild(groups: Map<string, CatalogGroup>, parentId: string, childI
   if (!parent.children.includes(childId)) parent.children.push(childId);
 }
 export {
-  SOURCE_ROOTS,
-  PACKET_SOURCE_OVERRIDES,
-  UNAVAILABLE_PACKET_FIELDS,
-  nativeSources,
-  specialIRacingSources,
-  expressionText,
-  expandedExpressionText,
-  packetNativeMetadata,
-  isPacketSemanticDerivation,
-  isPacketRepresentationNormalization,
-  classifyPacketMapping,
   packetGameLink,
   nativeFuelUnit,
   ensureCategoryGroups,

@@ -69,4 +69,4 @@ function Button({ className, variant = "default", size = "default", type = "butt
   return <ButtonPrimitive data-slot="button" className={cn(buttonVariants({ variant, size }), className, "rounded")} type={type} {...props} />;
 }
 
-export { Button, buttonVariants };
+export { Button };

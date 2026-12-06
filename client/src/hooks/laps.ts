@@ -154,7 +154,7 @@ type ProcessingReadinessError = Error & {
   code: "RECORDING_PROCESSING" | "RECORDING_PROCESSING_FAILED";
 };
 
-export function isProcessingReadinessError(error: unknown): error is ProcessingReadinessError {
+function isProcessingReadinessError(error: unknown): error is ProcessingReadinessError {
   if (!(error instanceof Error)) return false;
   const { status, code } = error as ProcessingReadinessError;
   return (status === 409 && code === "RECORDING_PROCESSING") ||

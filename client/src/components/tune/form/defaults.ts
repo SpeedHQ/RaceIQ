@@ -1,7 +1,7 @@
 // Tune form defaults.
 import type { TuneSettings } from "@/data/tune-catalog";
 
-export function defaultTuneSettings(): TuneSettings {
+function defaultTuneSettings(): TuneSettings {
   return {
     tires: { frontPressure: 1.7, rearPressure: 1.7 },
     gearing: {

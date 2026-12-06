@@ -34,4 +34,4 @@ function Badge({ className, variant, size, ...props }: BadgeProps) {
 }
 
 export type { BadgeProps };
-export { Badge, badgeVariants };
+export { Badge };

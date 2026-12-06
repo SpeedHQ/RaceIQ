@@ -517,7 +517,7 @@ export const fakeF1SemanticFixture = makeSemanticFixture(fakeF1Packet);
 
 // ── Forza Motorsport Fake Packet ─────────────────────────────────────────────
 
-export const fakeForzaPacket: TelemetryPacket = {
+const fakeForzaPacket: TelemetryPacket = {
   ...basePacket,
   gameId: "fm-2023",
   CurrentEngineRpm: 6850,
@@ -638,7 +638,7 @@ export const fakeAccPacket: TelemetryPacket = {
 
 // AC Evo exposes continuous surface, core, pressure, and wear channels.
 // AC Evo IDs use native trimmed model name and JSON [track, layout] tuple.
-export const fakeAcEvoPacket: TelemetryPacket = {
+const fakeAcEvoPacket: TelemetryPacket = {
   ...fakeAccPacket,
   gameId: "ac-evo",
   carId: "lamborghini_huracan_gt3_evo2",
@@ -654,7 +654,7 @@ export const fakeAcEvoPacket: TelemetryPacket = {
   TireCarcassTempRR: 89,
 };
 
-export const fakeIRacingPacket: TelemetryPacket = {
+const fakeIRacingPacket: TelemetryPacket = {
   ...basePacket,
   gameId: "iracing",
   CurrentEngineRpm: 6400,

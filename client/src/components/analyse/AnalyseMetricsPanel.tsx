@@ -4,7 +4,6 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { useUnits } from "../../hooks/useUnits";
 import { getSteeringLock } from "@/lib/settings-storage";
-import { operatingRangeColor, severityRangeColor } from "@raceiq/scene-3d/colors";
 import { m } from "../../paraglide/messages";
 
 
@@ -85,7 +84,7 @@ export function MetricsPanel({ frame, startFuel, gameId }: { frame: SemanticAnal
   );
 }
 
-export function MetricRow({ label, value, color }: { label: string; value: string; color?: string }) {
+function MetricRow({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div className="flex justify-between gap-2">
       <span className="text-app-text-muted">{label}</span>
@@ -93,59 +92,5 @@ export function MetricRow({ label, value, color }: { label: string; value: strin
         {value}
       </span>
     </div>
-  );
-}
-export function WearValue({ label, value }: { label: string; value: number }) {
-  const health = 1 - value;
-  const color = severityRangeColor(value, [0.3, 0.6]);
-  return (
-    <span className="text-app-text-secondary">
-      {label}:{" "}
-      <span className="tabular-nums" style={{ color }}>
-        {(health * 100).toFixed(1)}%
-      </span>
-    </span>
-  );
-}
-export function SlipValue({ label, value }: { label: string; value: number }) {
-  const color = severityRangeColor(Math.abs(value), [0.5, 1.5]);
-  return (
-    <span className="text-app-text-secondary">
-      {label}:{" "}
-      <span className="tabular-nums" style={{ color }}>
-        {value.toFixed(2)}
-      </span>
-    </span>
-  );
-}
-export function SlipAngleValue({ label, value, speedMph }: { label: string; value: number; speedMph?: number }) {
-  const deg = value * (180 / Math.PI);
-  const speedFactor = speedMph != null ? Math.max(0.3, Math.min(1, speedMph / 80)) : 1;
-  const color = severityRangeColor(Math.abs(deg), [4 / speedFactor, 8 / speedFactor, 14 / speedFactor]);
-  return (
-    <span className="text-app-text-secondary">
-      {label}:{" "}
-      <span className="tabular-nums" style={{ color }}>
-        {deg.toFixed(1)}°
-      </span>
-    </span>
-  );
-}
-export function WheelSpeedValue({ label, value }: { label: string; value: number }) {
-  return (
-    <span className="text-app-text-secondary">
-      {label}: <span className="tabular-nums">{value.toFixed(1)}</span>
-    </span>
-  );
-}
-export function SuspValue({ label, value }: { label: string; value: number }) {
-  const color = operatingRangeColor(value, [0.25, 0.65, 0.85]);
-  return (
-    <span className="text-app-text-secondary">
-      {label}:{" "}
-      <span className="tabular-nums" style={{ color }}>
-        {(value * 100).toFixed(0)}%
-      </span>
-    </span>
   );
 }

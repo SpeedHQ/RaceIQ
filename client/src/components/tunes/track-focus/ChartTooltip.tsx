@@ -21,7 +21,7 @@ interface ChartTooltipProps {
 
 export interface LapTooltipSample { id: number; label: string; value: number; }
 
-export function orderedTooltipStats(samples: readonly { id: number; value: number }[], primaryId: number | null): Array<readonly [string, number | undefined]> {
+function orderedTooltipStats(samples: readonly { id: number; value: number }[], primaryId: number | null): Array<readonly [string, number | undefined]> {
   const sorted = samples.map(({ value }) => value).sort((a, b) => a - b);
   if (sorted.length === 0) return [];
   const median = sorted.length % 2 === 0 ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2 : sorted[Math.floor(sorted.length / 2)];
