@@ -12,6 +12,7 @@ export const ams2ServerAdapter: ServerGameAdapter = {
   processNames: ["AMS2AVX.exe", "AMS2.exe"],
   ...ams2Parser,
   isSessionEndFrame: isAMS2SessionEndFrame,
+  lapPolicy: AMS2_LAP_DETECTOR_POLICY,
   createLapDetector: options => new LapDetector({...options, bypassPacketRateFilter: true, policy: AMS2_LAP_DETECTOR_POLICY}),
   aiSystemPrompt: `You are an Automobilista 2 driving coach. Use only the supplied telemetry. Never infer unavailable slip or setup data. Return JSON matching: ${renderAnalystSchemaForPrompt()}`,
 };
