@@ -27,6 +27,7 @@ import { META_FRAME_BYTES, iterateSessionCaptureRecords, iterateSessionFrames } 
 import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
+import { getSessions } from "@raceiq/backend-core/db/session-queries";
 import { getSessionResult } from "@raceiq/backend-core/db/session-result-queries";
 import { buildLapsZip, importLapsZip, type LapsZipManifest } from "../../src/laps/archive";
 import { importMotec } from "@raceiq/backend-core/motec/import";
@@ -48,6 +49,7 @@ import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
+import { materializeRawFixture } from "@raceiq/tooling-data/data/materialize-recording-fixtures";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
@@ -178,6 +180,50 @@ describe("lap export → import round-trip (real capture)", () => {
 
     const match = result.laps.find((l) => Math.abs(l.lapTime - exported.lapTime) < 0.001);
     expect(match).toBeDefined();
+  }, 120000);
+
+  test("AMS2 native invalid finish and pit timer clear preserve saved timing and replay", async () => {
+    const capture = await materializeRawFixture("test/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/fixture.json");
+    const { rows } = await seedSession({ gameId: "ams2", capture, minimumLaps: 4 });
+    expect(rows.map(row => row.lapTime.toFixed(3))).toEqual(["53.881", "53.682", "54.957", "52.909"]);
+    expect(rows[2]).toMatchObject({ isValid: false, invalidReason: "game-invalidated" });
+    const inlap = rows[3]!;
+    expect(inlap).toMatchObject({ isValid: false, classification: "in_lap" });
+    const original = await queryLapTelemetryBySemanticId(inlap.id, ["motion.speed"]);
+    expect(original?.envelopes.length).toBeGreaterThan(100);
+    const { bytes } = await buildLapsZip([inlap.id]);
+    const result = await importLapsZip(bytes);
+    createdSessions.push(...result.laps.map(lap => lap.sessionId));
+    expect(result.errors).toEqual([]);
+    expect(result.laps).toHaveLength(1);
+    expect(result.laps[0]!.lapTime).toBeCloseTo(52.9088134765625, 5);
+    expect((await queryLapTelemetryBySemanticId(result.laps[0]!.lapId, ["motion.speed"]))?.envelopes.length).toBe(original?.envelopes.length);
+  }, 120000);
+
+  test("AMS2 race cooldown has unavailable timing and survives capture and ZIP round-trip", async () => {
+    const { sid, rows } = await seedSession({
+      gameId: "ams2", capture: "test/artifacts/sessions/ams2-race-pit-stop.bin.gz", minimumLaps: 6,
+    });
+    const finish = rows.find(row => row.lapNumber === 5)!;
+    const cooldown = rows.find(row => row.lapNumber === 6)!;
+    expect(finish.lapTime.toFixed(3)).toBe("66.820");
+    expect(cooldown).toMatchObject({ lapTime: 0, isValid: false, classification: "in_lap", sectorTimes: null });
+    expect(cooldown.rawFrameCount).toBeGreaterThan(100);
+    const summary = (await getSessions("ams2")).find(session => session.id === sid);
+    expect(summary?.bestLapTime?.toFixed(3)).toBe("66.820");
+    expect(summary?.lapCount).toBe(6);
+
+    const original = await queryLapTelemetryBySemanticId(cooldown.id, ["motion.speed"]);
+    expect(original?.envelopes.length).toBeGreaterThan(100);
+    const { bytes, manifest } = await buildLapsZip([cooldown.id]);
+    expect(manifest.entries[0]?.laps).toEqual([{ lapNumber: 6, lapTime: 0, isValid: false }]);
+    const imported = await importLapsZip(bytes);
+    createdSessions.push(...imported.laps.map(lap => lap.sessionId));
+    expect(imported.errors).toEqual([]);
+    expect(imported.laps).toHaveLength(1);
+    const importedRow = await db.select().from(laps).where(eq(laps.id, imported.laps[0]!.lapId)).get();
+    expect(importedRow).toMatchObject({ lapTime: 0, isValid: false, classification: "in_lap", sectorTimes: null });
+    expect((await queryLapTelemetryBySemanticId(importedRow!.id, ["motion.speed"]))?.envelopes.length).toBe(original?.envelopes.length);
   }, 120000);
 
   for (const gameId of KNOWN_GAME_IDS) {

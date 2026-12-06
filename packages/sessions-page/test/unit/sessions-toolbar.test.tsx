@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { createElement, type ComponentProps } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { host, m } from "../fixtures/host";
@@ -19,7 +20,7 @@ const Button: SessionsPageHost["Button"] = (props) => {
 };
 
 // Load after mocking the router so the unit test needs no application router.
-const { SessionToolbar, SessionsPageProvider } = await import("@raceiq/sessions-page/ui");
+const { SessionLapTable, SessionToolbar, SessionsPageProvider } = await import("@raceiq/sessions-page/ui");
 
 const session: SessionMeta = { id: 1, trackId: "10", carId: "20", createdAt: "", processing: { state: "ready", stage: null, error: null } };
 const sessions = [session];
@@ -109,4 +110,31 @@ describe("Sessions toolbar controls", () => {
     toolbar(new Set([lap.id, secondLap.id]), [lap, secondLap]);
     expect(capturedButtons.find(({ children }) => children === m.sessions_compare_two())?.disabled).toBe(false);
   });
+});
+
+test("AMS2 race shows unavailable cooldown timing and preserves equal measured durations", () => {
+  const children = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+  const tableHost = {
+    ...host, Table: children, TableHeader: children, TableBody: children,
+    TableRow: children, TableCell: children, TableHead: children,
+    bestSectorLapIds: () => [], formatLapTime: (time: number) => time === 0 ? "--:--.---" : `lap-time-${time}`,
+  };
+  const race: SessionMeta = { ...session, gameId: "ams2", sessionType: "race" };
+  const markup = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionsPageProvider host={tableHost}>
+        <SessionLapTable session={race} laps={[
+          { ...lap, isValid: false, invalidReason: "game-invalidated" },
+          { ...secondLap, isValid: false, invalidReason: "incomplete" },
+          { ...lap, id: 103, lapNumber: 3, isValid: false, invalidReason: "incomplete" },
+          { ...lap, id: 104, lapNumber: 4, lapTime: 91, isValid: false, invalidReason: "incomplete" },
+          { ...lap, id: 105, lapNumber: 5, lapTime: 0, isValid: false, invalidReason: "incomplete", classification: "in_lap" },
+        ]} sectorCount={0} lapSortKey="lap" lapSortDir="asc" toggleLapSort={() => {}}
+          selectedLaps={new Set()} toggleLapSelection={() => {}} refreshProcessingStatus={() => {}} />
+      </SessionsPageProvider>
+    </QueryClientProvider>,
+  );
+  expect(markup.match(/lap-time-90/g)).toHaveLength(3);
+  expect(markup).toContain("lap-time-91");
+  expect(markup).toContain("--:--.---");
 });

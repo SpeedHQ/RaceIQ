@@ -1,6 +1,7 @@
 import type { GameAdapter } from "@raceiq/shared/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapDetectorFactory } from "../lap-detection/types";
+import type { LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import type { Transform } from "../tracks/calibration";
@@ -91,6 +92,9 @@ export interface ServerGameAdapter extends GameAdapter {
 
   /** Factory that creates the lap detector implementation for this game. */
   createLapDetector: LapDetectorFactory;
+
+  /** Game-owned lap rules shared by live detection and replay; omitted = default policy. */
+  lapPolicy?: LapDetectorPolicy;
 
   /**
    * Candidate directories (in preference order) where this game stores user
