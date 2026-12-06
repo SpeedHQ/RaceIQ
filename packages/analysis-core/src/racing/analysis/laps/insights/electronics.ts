@@ -20,7 +20,7 @@ export interface AidDetectionOptions {
 const wheelRotation = ["WheelRotationSpeedFL", "WheelRotationSpeedFR", "WheelRotationSpeedRL", "WheelRotationSpeedRR"] as const;
 const wheelKeys = ["fl", "fr", "rl", "rr"] as const;
 const f1Surfaces = ["surfaceTypeFL", "surfaceTypeFR", "surfaceTypeRL", "surfaceTypeRR"] as const;
-function nativeInsight(aid: Aid, frames: number[], activeSeconds: number, demandSeconds: number, activeDemandSeconds: number, explicit: boolean): LapInsight | null {
+function nativeInsight(aid: Aid, frames: number[], occurrencePackets: number[], activeSeconds: number, demandSeconds: number, activeDemandSeconds: number, explicit: boolean): LapInsight | null {
   if (frames.length === 0) return null;
   const duty =
     demandSeconds > 0
@@ -34,12 +34,12 @@ function nativeInsight(aid: Aid, frames: number[], activeSeconds: number, demand
     detail: explicit
       ? `${frames.length} ${aid} intervention${frames.length === 1 ? "" : "s"} reported by game's explicit aid-active flag, ${activeSeconds.toFixed(2)}s active${duty}`
       : `${frames.length} possible ${aid} intervention period${frames.length === 1 ? "" : "s"} inferred from physics aid signal, signal present for ${activeSeconds.toFixed(2)}s${duty}`,
-    frameIndices: frames,
+    frameIndices: frames, occurrencePackets,
     evidenceSource: explicit ? "native" : "inferred",
   };
 }
 
-function inferredInsight(aid: Aid, eventFrames: number[], evidence: string): LapInsight | null {
+function inferredInsight(aid: Aid, eventFrames: number[], occurrencePackets: number[], evidence: string): LapInsight | null {
   if (eventFrames.length === 0) return null;
   return {
     id: aid === "ABS" ? "driving-abs-activation" : "driving-traction-control-activation",
@@ -47,7 +47,7 @@ function inferredInsight(aid: Aid, eventFrames: number[], evidence: string): Lap
     severity: "info",
     label: `Possible ${aid} Activation`,
     detail: `${eventFrames.length} possible ${aid} intervention${eventFrames.length === 1 ? "" : "s"} inferred from ${evidence}`,
-    frameIndices: eventFrames,
+    frameIndices: eventFrames, occurrencePackets,
     evidenceSource: "inferred",
   };
 }
@@ -255,6 +255,7 @@ function createAidScan(telemetry: readonly TelemetryPacket[], aid: Aid, options:
   // Count each uninterrupted aid-active burst; do not merge across inactive time.
   const nativeEvents = createOnlineEvents(0, 0);
   const frames: number[] = [];
+  const occurrencePackets: number[] = [];
   const observedWheelStates = aid === "Traction Control" && !options.wheelStates ? new Array<AllWheelStates | undefined>(telemetry.length) : undefined;
   let activeSeconds = 0,
     demandSeconds = 0,
@@ -352,7 +353,7 @@ function createAidScan(telemetry: readonly TelemetryPacket[], aid: Aid, options:
   };
   const accept = (i: number, seconds: number, isEligible: boolean, isPulse: boolean) => {
     const flush = () => {
-      if (count >= 2) frames.push(Math.round((first + last) / 2));
+      if (count >= 2) { frames.push(Math.round((first + last) / 2)); occurrencePackets.push(first); }
       first = -1;
       count = 0;
       gap = 0;
@@ -404,15 +405,16 @@ function createAidScan(telemetry: readonly TelemetryPacket[], aid: Aid, options:
     },
     finish() {
       if (options.nativeChannelAvailable) {
-        return nativeInsight(aid, nativeEvents.finish().frames, activeSeconds, demandSeconds, activeDemandSeconds, options.nativeChannelExplicit);
+        const events = nativeEvents.finish();
+        return nativeInsight(aid, events.frames, events.occurrencePackets, activeSeconds, demandSeconds, activeDemandSeconds, options.nativeChannelExplicit);
       }
       while (nextIndex < telemetry.length) {
         const j = nextIndex++;
         const ok = eligible(j);
         accept(j, dt(j), ok, false);
       }
-      if (count >= 2) frames.push(Math.round((first + last) / 2));
-      return inferredInsight(aid, frames, aid === "ABS" ? "wheel-speed pulsing under braking" : "RPM cuts with independently measured wheelspin");
+      if (count >= 2) { frames.push(Math.round((first + last) / 2)); occurrencePackets.push(first); }
+      return inferredInsight(aid, frames, occurrencePackets, aid === "ABS" ? "wheel-speed pulsing under braking" : "RPM cuts with independently measured wheelspin");
     },
   };
 }
@@ -424,8 +426,9 @@ function createOnlineEvents(minSeconds: number, mergeGap: number) {
     gap = 0,
     eventSecondsTotal = 0;
   const frames: number[] = [];
+  const occurrencePackets: number[] = [];
   const flush = () => {
-    if (start >= 0 && active + 1e-9 >= minSeconds) frames.push(Math.round((start + end) / 2));
+    if (start >= 0 && active + 1e-9 >= minSeconds) { frames.push(Math.round((start + end) / 2)); occurrencePackets.push(start); }
     start = -1;
     active = 0;
     gap = 0;
@@ -446,12 +449,12 @@ function createOnlineEvents(minSeconds: number, mergeGap: number) {
     },
     finish() {
       flush();
-      return { frames, seconds: eventSecondsTotal };
+      return { frames, occurrencePackets, seconds: eventSecondsTotal };
     },
   };
 }
 
-function onlineEventInsight(event: { frames: number[]; seconds: number }, family: "drs" | "ers"): LapInsight | null {
+function onlineEventInsight(event: { frames: number[]; occurrencePackets: number[]; seconds: number }, family: "drs" | "ers"): LapInsight | null {
   if (!event.frames.length) return null;
   if (family === "drs")
     return {
@@ -460,7 +463,7 @@ function onlineEventInsight(event: { frames: number[]; seconds: number }, family
       severity: "info",
       label: "DRS Available but Closed",
       detail: `DRS remained closed while reported available for ${event.seconds.toFixed(1)}s after a 0.5s response allowance on full-throttle straights; source packet ages are unavailable`,
-      frameIndices: event.frames,
+      frameIndices: event.frames, occurrencePackets: event.occurrencePackets,
       evidenceSource: "native",
     };
   return {
@@ -469,7 +472,7 @@ function onlineEventInsight(event: { frames: number[]; seconds: number }, family
     severity: "info",
     label: "ERS Depletion Under Load",
     detail: `Stored ERS energy approached zero with reduced electrical power and deployment rate for ${event.seconds.toFixed(1)}s at continued demand; deployment strategy and source packet ages are not known`,
-    frameIndices: event.frames,
+    frameIndices: event.frames, occurrencePackets: event.occurrencePackets,
     evidenceSource: "native",
   };
 }

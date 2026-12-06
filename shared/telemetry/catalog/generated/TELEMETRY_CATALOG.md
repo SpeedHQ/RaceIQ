@@ -7,20 +7,20 @@
 - Catalog version: `0.24.1`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator@0.24.1`
-- Generator source SHA-256: `02ea6279d294fcc4306f6cfe8ba46341b8c0698e3e04ecef357a8375d7909157`
-- Content SHA-256: `fa7d67336dd2dd10cae88887cf4f94e316c5b43fdc65557741671926a90af80e`
+- Generator source SHA-256: `6fe42686afaf8e9ca783155f754bc36592310dfc7c4b67c87b86cc2c5af03d6c`
+- Content SHA-256: `08bfc1e192a1828147b28287bf3bc3aff94833ea07524c6d1edbf5ad579da4de`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 302 | 302 | 119 | 183 | 0 | 0 | 0 |
-| acc | 205 | 172 | 124 | 48 | 0 | 0 | 33 |
-| ac-evo | 259 | 227 | 126 | 101 | 0 | 0 | 32 |
-| iracing | 952 | 702 | 115 | 18 | 324 | 495 | 0 |
-| lmu | 251 | 251 | 126 | 125 | 0 | 0 | 0 |
-| ams2 | 112 | 112 | 108 | 4 | 0 | 0 | 0 |
+| f1-2025 | 303 | 303 | 120 | 183 | 0 | 0 | 0 |
+| acc | 206 | 173 | 125 | 48 | 0 | 0 | 33 |
+| ac-evo | 260 | 228 | 127 | 101 | 0 | 0 | 32 |
+| iracing | 953 | 703 | 116 | 18 | 324 | 495 | 0 |
+| lmu | 252 | 252 | 127 | 125 | 0 | 0 | 0 |
+| ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
 
 ## Semantic variables
 
@@ -110,6 +110,7 @@
 | `diagnostics.mem-page-fault-sec` | Mem Page Fault Sec | number | unit:unitless | unitless | scalar |  |  |  |
 | `diagnostics.mem-soft-page-fault-sec` | Mem Soft Page Fault Sec | number | unit:unitless | unitless | scalar |  |  |  |
 | `diagnostics.migration` | Migration | number | dimensionless | ratio | scalar |  |  |  |
+| `diagnostics.native-inputs` | Native Inputs | number | dimensionless | ratio | scalar |  |  |  |
 | `diagnostics.number-of-sessions` | Number Of Sessions | number | dimensionless | count | scalar |  |  |  |
 | `diagnostics.pace-mode` | Pace Mode | number | unit:irsdk_pacemode | irsdk_PaceMode | scalar |  |  |  |
 | `diagnostics.push-to-pass` | Push To Pass | boolean | dimensionless | boolean | scalar |  |  |  |

@@ -2057,7 +2057,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     sql: [`ALTER TABLE sessions ADD COLUMN downsampled_frequency_hz INTEGER`],
   },
   {
-    version: 84,
+    version: 86,
     name: "persist durable stint strategy evidence and ordering",
     sql: [
       `CREATE TABLE strategy_stints (
@@ -2141,7 +2141,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 83,
+    version: 85,
     name: "persist saved race plans",
     sql: [
       `CREATE TABLE race_plans (
@@ -2158,7 +2158,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 85,
+    version: 87,
     name: "pin race plans by combo",
     sql: [
       `CREATE TABLE active_race_plans (
@@ -2321,6 +2321,16 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
        SET processor_version=0,metadata_dirty=1
        WHERE session_id IN (SELECT id FROM sessions WHERE ownership='mine')`,
     ],
+  },
+  {
+    version: 83,
+    name: "persist unavailable lap detectors",
+    sql: [`ALTER TABLE lap_metrics ADD COLUMN unavailable_detectors TEXT`],
+  },
+  {
+    version: 84,
+    name: "drop orphaned direction-less inputs compare analyses",
+    sql: [`DELETE FROM compare_analyses WHERE kind = 'inputs'`],
   },
 ];
 const dashboardCanonicalTriggers = (() => {

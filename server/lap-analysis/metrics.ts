@@ -4,7 +4,7 @@
  */
 
 import { resolveLapAnalysisContext, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
-import { analyzeLap } from "@raceiq/analysis-core/racing/analysis/laps/insights/analyze";
+import { runInsightScanWithCoverage } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/analysis/laps/insights/process";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { tryGetGame } from "@raceiq/shared/games/registry";
@@ -77,6 +77,7 @@ export interface LapMetrics {
   insightVersion: number;
   algoVersion: number;
   insights: LapInsight[];
+  unavailableDetectors?: string[];
   segmentStats: SegmentStat[];
   computedAt: string;
 }
@@ -268,7 +269,7 @@ function extractChannels(packets: TelemetryPacket[]): LapChannels {
  *
  * Pure: no DB, no track lookup. `getOrComputeLapMetrics` supplies the segments.
  */
-function computeLapSegmentStats(
+export function computeLapSegmentStats(
   packets: TelemetryPacket[],
   segments: NamedSegment[],
   steerScale: SteerScale,
@@ -308,24 +309,26 @@ function computeLapSegmentStats(
 }
 
 /** Compute (but do not persist) metrics for an already-decoded lap. */
+export function scanRecordedLap(packets: TelemetryPacket[], gameId: GameId, trackId: string | null | undefined) {
+  const processed = processLap(packets, gameId);
+  const { insights, detectorCoverage } = runInsightScanWithCoverage(processed.packets, gameId, resolveLapAnalysisContext(gameId, trackId, processed.packets));
+  restoreFrameIndices(insights, processed.sourceIndices);
+  return { insights, unavailableDetectors: detectorCoverage.filter(check => check.status === "unavailable").map(check => check.id) };
+}
+
 export function computeLapMetrics(
   lapId: number,
   packets: TelemetryPacket[],
   gameId: GameId,
   trackId: string | null | undefined,
   segments: NamedSegment[],
-  insights?: LapInsight[],
+  scan = scanRecordedLap(packets, gameId, trackId),
 ): LapMetrics {
-  if (!insights) {
-    const processed = processLap(packets, gameId);
-    insights = analyzeLap(processed.packets, gameId, resolveLapAnalysisContext(gameId, trackId, processed.packets));
-    restoreFrameIndices(insights, processed.sourceIndices);
-  }
   return {
     lapId,
     algoVersion: LAP_METRICS_ALGO_VERSION,
     insightVersion: STATIC_LAP_ANALYSIS_VERSION,
-    insights,
+    ...scan,
     segmentStats: computeLapSegmentStats(packets, segments, steerScaleFor(gameId)),
     computedAt: new Date().toISOString(),
   };

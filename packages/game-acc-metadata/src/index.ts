@@ -40,7 +40,6 @@ export const accAdapter: GameAdapter = {
   // convention), so the usable range is 127 — not 1. Corner detection scales
   // its steering thresholds by this; a value of 1 breaks detection entirely.
   steeringRange: 127,
-  driverSteeringInput: (steer) => steer === 0 ? 0 : -steer,
   replayTrailMountSign: -1,
   tireHealthThresholds: { green: 0.85, yellow: 0.70 },
   tireTempThresholds: { cold: 70, warm: 100, hot: 120 },

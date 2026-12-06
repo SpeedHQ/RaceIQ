@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSessionAnalyseHost } from "./host";
 import type { ReviewExperiment, MetricKey, CornerKey } from "../contracts/ui";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
+import { resolveLapSelection } from "./lap-selection";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import { useSessionLineSpread } from "./queries";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
@@ -70,12 +71,8 @@ export function SessionReviewDashboard({
   const validLaps = useMemo(() => [...laps].filter((l) => l.isValid && isPaceLap(l.classification) && Number.isFinite(l.lapTime) && l.lapTime > 0 && !l.experimentExcluded).sort((a, b) => b.lapNumber - a.lapNumber), [laps]);
   const evaluationLaps = useMemo(() => selectEvaluationLaps(laps).chosen, [laps]);
   const search = useSearch({ strict: false }) as { lap?: number; laps?: string; primary?: number; view?: ReviewView; tab?: TuneReviewTrackTab };
-  const requestedIds = search.laps?.split(",").map(Number);
-  const displayedLaps = stayOnSessionReview && requestedIds && requestedIds.every(Number.isInteger) ? laps.filter((lap) => requestedIds.includes(lap.id)) : evaluationLaps;
+  const { displayedLaps, selectionInvalid, primaryLapId, primaryLap } = resolveLapSelection({ laps, evaluationLaps, search, stayOnSessionReview });
   const displayedLapIds = useMemo(() => displayedLaps.map((lap) => lap.id), [displayedLaps]);
-  const selectionInvalid = stayOnSessionReview && (requestedIds != null && (requestedIds.length === 0 || requestedIds.length > 5 || requestedIds.some((id) => !Number.isInteger(id) || id <= 0) || displayedLaps.length !== requestedIds.length || (search.primary != null && !requestedIds.includes(search.primary))));
-  const primaryLapId = stayOnSessionReview ? (selectionInvalid ? 0 : search.primary ?? displayedLaps[0]?.id ?? 0) : evaluationLaps[0]?.id ?? 0;
-  const primaryLap = displayedLaps.find((lap) => lap.id === primaryLapId) ?? displayedLaps[0];
   const aligned = useAlignedTelemetry(selectionInvalid ? [] : displayedLapIds, selectionInvalid ? null : displayedLapIds.length ? { step: 1 } : null);
   const sessionSpread = useSessionLineSpread(
     sessionId ?? null,

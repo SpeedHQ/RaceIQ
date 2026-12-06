@@ -8,12 +8,11 @@ import { sessions } from "@raceiq/backend-core/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { getServerGame } from "@raceiq/backend-core/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 
-initGameAdapters(developmentReleaseFeatures);
-initServerGameAdapters(developmentReleaseFeatures);
+initGameAdapters();
+initServerGameAdapters();
 // DB setup is no longer implicit in the import — it must be awaited explicitly.
 await initDb();
 

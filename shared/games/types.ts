@@ -138,9 +138,6 @@ export interface GameAdapter {
   /** Steering range: abs(max deviation from center) */
   steeringRange: number;
 
-  /** Converts signed wheel steering into the game's driver-input readout. Defaults to identity. */
-  driverSteeringInput?(steer: number): number;
-
   /** Lateral sign for wheel mounts in Replay's reflected traction-history frame. Defaults to +1. */
   replayTrailMountSign?: -1 | 1;
 

@@ -35,7 +35,7 @@ test("Setup chat submits a prompt and renders a streamed response", async ({ pag
     const settings = (await response.json()) as Record<string, unknown>;
     await route.fulfill({
       response,
-      json: { ...settings, aiProvider: "openai-compatible", aiModel: "seeded-e2e", chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatGptSubscriptionConnected: true },
+      json: { ...settings, aiProvider: "openai-compatible", aiModel: "seeded-e2e", chatProvider: "chatgpt-subscription", chatModel: "gpt-6.2-sol", chatSubscriptionReasoningLevel: "high", chatGptSubscriptionConnected: true },
     });
   });
   await page.route("**/api/ai-chat-pricing", (route) => route.fulfill({
@@ -45,6 +45,7 @@ test("Setup chat submits a prompt and renders a streamed response", async ({ pag
     `data: ${JSON.stringify({
       type: "finish",
       messageMetadata: {
+        reasoning: { durationMs: 154 },
         usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
         subscriptionUsage: [{ model: "gpt-6.2-sol", inputTokens: 1000, cachedInputTokens: 500, outputTokens: 100 }],
       },
@@ -59,7 +60,10 @@ test("Setup chat submits a prompt and renders a streamed response", async ({ pag
       if (generation === "2") {
         await route.fulfill({ json: { messages: [] } });
       } else {
-        await route.continue();
+        await route.fulfill({ json: { messages: [
+          { id: "plain", role: "assistant", parts: [{ type: "text", text: "No reasoning recorded" }] },
+          { id: "timed", role: "assistant", metadata: { reasoning: { durationMs: 112 } }, parts: [{ type: "reasoning", text: "" }, { type: "text", text: "Saved reply" }] },
+        ] } });
       }
       return;
     }
@@ -71,7 +75,7 @@ test("Setup chat submits a prompt and renders a streamed response", async ({ pag
         "cache-control": "no-cache",
         "x-vercel-ai-ui-message-stream": "v1",
       },
-      body: chatStream,
+      body: 'data: {"type":"reasoning-start","id":"r"}\n\ndata: {"type":"reasoning-end","id":"r"}\n\n' + chatStream,
     });
   });
 
@@ -79,20 +83,25 @@ test("Setup chat submits a prompt and renders a streamed response", async ({ pag
   const prompt = "Explain this seeded setup";
   const messageInput = page.getByRole("textbox", { name: "Message input" });
   await expect(messageInput).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Thought for 112 ms", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Thought for /)).toHaveCount(1);
+  await expect(page.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
   const send = page.getByRole("button", { name: "Send message" });
   await expect(send).toBeDisabled();
   const inputBounds = (await messageInput.boundingBox())!;
   const sendBounds = (await send.boundingBox())!;
   expect(sendBounds.x).toBeGreaterThanOrEqual(inputBounds.x + inputBounds.width);
   expect(sendBounds.y).toBeLessThan(inputBounds.y + inputBounds.height);
-  await expect(page.getByText("Model: gpt-6.2-sol", { exact: true })).toBeVisible();
-  await expect(page.getByText("0 / 922k", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reasoning level: High", { exact: true })).toBeVisible();
+  await expect(page.getByText("8 / 922k", { exact: true })).toBeVisible();
   await messageInput.fill(prompt);
   const migrationClose = page.getByRole("dialog", { name: "Historical lap classification" }).getByRole("button", { name: "Close" });
   if (await migrationClose.isVisible()) await migrationClose.click();
   await send.click();
   await expect.poll(() => submittedPrompt).toContain(prompt);
   await expect(page.getByText("Seeded streamed reply", { exact: true })).toBeVisible();
+  await expect(page.getByText("Thought for 154 ms", { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="reasoning-trigger"]')).toHaveCount(0);
   await expect(page.getByText("1k / 922k", { exact: true })).toBeVisible();
   await expect(page.getByText("Estimated API cost: $0.00205", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();

@@ -1,3 +1,4 @@
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { resolveAi } from "./ai-runtime";
 import { createModelContext } from "./model-provider";
 /**
@@ -32,7 +33,7 @@ export function createConsultLapAnalystForSession(deps: {
   resolveLapCorners: (track: string | null | undefined, game: string | null | undefined, telemetry: TelemetryPacket[], options: { segments: readonly NamedSegment[] }) => Promise<Corner[]>;
   resolveLapSegments: (track: string | null | undefined, game: string | null | undefined) => Promise<NamedSegment[]>;
   loadRepresentativeLap: (sessionId: number, opts?: { lapIds?: readonly number[] }) => Promise<(LapMeta & { telemetry: TelemetryPacket[] }) | null>;
-  generate: (prompt: string, options: { requestContext?: ReturnType<typeof createModelContext>; maxSteps: number; activeTools?: never[]; modelSettings: { maxOutputTokens: number; temperature: number } }) => Promise<{ text?: string }>;
+  generate: (prompt: string, options: { requestContext?: ReturnType<typeof createModelContext>; maxSteps: number; activeTools?: "get_lap_window"[]; modelSettings: { maxOutputTokens: number; temperature: number } }) => Promise<{ text?: string }>;
 }) {
 const { resolveLapCorners, resolveLapSegments, loadRepresentativeLap, generate } = deps;
 return async function consultLapAnalystForSession(
@@ -75,9 +76,9 @@ return async function consultLapAnalystForSession(
 
   const hideTools = provider === "openai-compatible";
   const result = await generate(prompt, {
-    requestContext: provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined,
+    requestContext: bindLapScope(provider === "chatgpt-subscription" ? createModelContext(await resolveAi("analysis", settings)) : undefined, [lap.id], lap.gameId),
     maxSteps: 5,
-    ...(hideTools ? { activeTools: [] as never[] } : {}),
+    ...(hideTools ? { activeTools: ["get_lap_window" as const] } : {}),
     modelSettings: { maxOutputTokens: 4096, temperature: 0 },
   });
   const text = typeof result.text === "string" ? result.text.trim() : "";

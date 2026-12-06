@@ -1,4 +1,19 @@
-// Wrapper so portless can set PORT without shell-quoting issues (Windows-safe).
+import { dashboardName } from "./dashboard-name";
+
+async function backendPort(): Promise<string> {
+  if (process.env.SERVER_PORT) return process.env.SERVER_PORT;
+  const url = (await Bun.$`portless get ${dashboardName()}`.text()).trim();
+  try {
+    const response = await fetch(new URL("/api/auth/status", url), { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const { port } = await response.json();
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid backend port");
+    return String(port);
+  } catch (cause) {
+    throw new Error(`Cannot discover the backend at ${url}. Start bun dev in this checkout, or set SERVER_PORT for a standalone server.`, { cause });
+  }
+}
+
 const port = process.env.PORT ?? "4111";
 
 const proc = Bun.spawn(
@@ -11,7 +26,7 @@ const proc = Bun.spawn(
     "--server-host",
     "localhost",
     "--server-port",
-    "3117",
+    await backendPort(),
     "--server-protocol",
     "http",
     "--server-api-prefix",
@@ -21,5 +36,3 @@ const proc = Bun.spawn(
 );
 
 process.exit(await proc.exited);
-
-export {};

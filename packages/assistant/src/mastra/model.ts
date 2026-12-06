@@ -211,6 +211,7 @@ function reasoningContentToThinkFetch(baseFetch: FetchFunction): FetchFunction {
 export type MastraRequestContext = {
   get(key: string): unknown;
 };
+
 /** Return the provider-bound model attached to this request, if present. */
 export function modelFromRequestContext(
   requestContext: MastraRequestContext | undefined,

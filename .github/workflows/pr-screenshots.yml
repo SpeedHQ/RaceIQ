@@ -110,9 +110,7 @@ jobs:
         run: bunx playwright install chromium
 
       - name: Prepare shared responsive screenshot seed
-        env:
-          DATA_DIR: ${{ runner.temp }}/test-data-responsive-seed
-        run: bun playwright/support/server/prepare-seeded-database.ts
+        run: bun scripts/ci/workflow-ops.ts responsive-seed
 
       - name: Capture current responsive screenshots
         id: current-responsive
@@ -120,7 +118,6 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bun scripts/ci/workflow-ops.ts screenshot-current
 
       - name: Capture base responsive screenshots with current tests
@@ -130,7 +127,6 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bun scripts/ci/workflow-ops.ts screenshot-base
       - name: Save shard render outputs
         if: always()

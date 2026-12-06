@@ -12,21 +12,13 @@ async function assertNoRouteErrors(page: Page) {
   }
 }
 
-async function gotoSeededRoute(page: Page, path: string, expectSplitStatus = false): Promise<void> {
-  const splitStatus = expectSplitStatus
-    ? page.waitForResponse(
-        (response) => new URL(response.url()).pathname === "/api/storage/split-migration",
-        { timeout: 60_000 },
-      )
-    : null;
+async function gotoSeededRoute(page: Page, path: string): Promise<void> {
   await page.goto(path, { waitUntil: "domcontentloaded", timeout: 60_000 });
-  if (splitStatus) expect((await splitStatus).ok()).toBe(true);
 }
 
 async function assertHealthySeededRoute(page: Page, trackHeading?: string) {
   const workspace = page.locator("[data-responsive-workspace]");
   await expect(workspace).toHaveCount(1, { timeout: 15_000 });
-  await expect(page.getByRole("dialog", { name: "Split recordings for faster lap loading?" })).toHaveCount(0);
   await expect(workspace).toBeVisible();
   await assertNoRouteErrors(page);
   await assertNoHorizontalOverflow(page);
@@ -41,7 +33,7 @@ async function assertHealthySeededRoute(page: Page, trackHeading?: string) {
 for (const route of SEEDED_GLOBAL_ROUTE_CASES) {
   test(`Global — ${route.label} (${route.path})`, async ({ page }) => {
     const browserErrors = collectBrowserErrors(page);
-    await gotoSeededRoute(page, route.path, route.path === "/");
+    await gotoSeededRoute(page, route.path);
     await assertHealthySeededRoute(page);
     expect(browserErrors.errors, `unexpected browser errors on ${route.path}`).toEqual([]);
   });

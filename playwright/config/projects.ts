@@ -19,7 +19,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     "compare/spectate-transition.spec.ts",
   ];
 
-  const splitMigrationSpec = "setup/sparse-split-migration.spec.ts";
+  const startupSpec = "setup/seeded-startup.spec.ts";
 
   return [
     {
@@ -30,7 +30,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     },
     {
       name: "tunes-setup",
-      testMatch: splitMigrationSpec,
+      testMatch: startupSpec,
       workers: 1,
       use: { baseURL: tunesBaseURL, viewport: { width: 1440, height: 900 } },
     },
@@ -51,7 +51,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     },
     {
       name: "seeded-setup",
-      testMatch: splitMigrationSpec,
+      testMatch: startupSpec,
       workers: 1,
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },

@@ -392,10 +392,10 @@ export function wheelDynamicsFrame(frame: WheelDynamicsFrame): AllWheelStates {
   const turningRight = steer > 5;
   const turningLeft = steer < -5;
   return {
-    fl: wheelState(frame.wheelRotationRadS.fl, gs, frame.wheelRadiusM, steer, turningRight),
-    fr: wheelState(frame.wheelRotationRadS.fr, gs, frame.wheelRadiusM, steer, turningLeft),
-    rl: wheelState(frame.wheelRotationRadS.rl, gs, frame.wheelRadiusM, 0, turningRight),
-    rr: wheelState(frame.wheelRotationRadS.rr, gs, frame.wheelRadiusM, 0, turningLeft),
+    fl: wheelState(frame.wheelRotationRadS.fl, gs, frame.wheelRadiusM, steer, turningLeft),
+    fr: wheelState(frame.wheelRotationRadS.fr, gs, frame.wheelRadiusM, steer, turningRight),
+    rl: wheelState(frame.wheelRotationRadS.rl, gs, frame.wheelRadiusM, 0, turningLeft),
+    rr: wheelState(frame.wheelRotationRadS.rr, gs, frame.wheelRadiusM, 0, turningRight),
   };
 }
 
@@ -499,7 +499,7 @@ export function createWheelCalibration(): {
       } else {
         states[wheel] = wheelState(
           rotations[wheel], p.Speed, radius, wheel < 2 ? p.Steer : 0,
-          wheel % 2 === 0 ? p.Steer > 5 : p.Steer < -5,
+          wheel % 2 === 0 ? p.Steer < -5 : p.Steer > 5,
         );
       }
     }

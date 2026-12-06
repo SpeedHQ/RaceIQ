@@ -6,7 +6,6 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { client, db } from "@raceiq/backend-core/db/index";
 import { sessions } from "@raceiq/backend-core/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
@@ -23,7 +22,7 @@ const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/ac
 const sessionIds: number[] = [];
 const tempDirs: string[] = [];
 
-beforeAll(() => initServerGameAdapters(developmentReleaseFeatures));
+beforeAll(() => initServerGameAdapters());
 
 afterEach(async () => {
   for (const sessionId of sessionIds.splice(0)) await deleteSession(sessionId);

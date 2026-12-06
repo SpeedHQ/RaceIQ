@@ -35,5 +35,8 @@ export function processLap(telemetry: TelemetryPacket[], gameId: GameId): { pack
 /** Translate insight indices from coalesced frames back to original packet positions. */
 export function restoreFrameIndices(insights: LapInsight[], sourceIndices: number[] | undefined): void {
   if (!sourceIndices) return;
-  for (const insight of insights) insight.frameIndices = insight.frameIndices.map((index) => sourceIndices[index]);
+  for (const insight of insights) {
+    insight.frameIndices = insight.frameIndices.map((index) => sourceIndices[index]);
+    insight.occurrencePackets = insight.occurrencePackets.map(index => sourceIndices[index]);
+  }
 }

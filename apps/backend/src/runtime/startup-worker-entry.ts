@@ -1,7 +1,6 @@
 import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
 import { initServerGameAdapters } from "../games/init";
 import { initDb, closeDb } from "@raceiq/backend-core/db/index";
 import { backfillAllRaceResults } from "@raceiq/backend-core/race-results/reconcile";
@@ -177,8 +176,8 @@ const startupStageRunner = createStartupStageRunner(
 
 async function start(): Promise<void> {
   try {
-    initGameAdapters(serverReleaseFeatures);
-    initServerGameAdapters(serverReleaseFeatures);
+    initGameAdapters();
+    initServerGameAdapters();
     initMotecTargets();
     await initDb();
     await hydrateDiscoveredAcEvoCars();

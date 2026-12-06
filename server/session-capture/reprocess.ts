@@ -5,7 +5,7 @@
 import { getServerGame } from "../games/registry";
 import { CapturingDbAdapter, currentTelemetryVersionIdentity } from "../telemetry/pipeline-ports";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { loadSessionSource, iterateSessionCaptureRecordsFromSource, loadCaptureManifest, resolveLapCaptureArtifact } from "./source-loader";
+import { loadSessionSource, iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
 import { getLapsForSession, updateLapRawIndex, replaceLapsForSession } from "../db/lap-reprocessing-queries";
 import { liveCaptures, sessions } from "../db/schema";
@@ -13,16 +13,13 @@ import { eq } from "drizzle-orm";
 import { client, readDb } from "../db/index";
 import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-queries";
 import { withSessionCaptureMaintenanceLock } from "./cleanup";
-import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
-import { applyFrameTime } from "./frame-time";
 import { invalidateClassificationMigrationSource } from "./classification-migration";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
 import { withDatabaseWrite } from "../db/write-coordination";
 import { raceStrategyRuntime } from "../telemetry/race-strategy-ports";
 import type { LapDetectorCallbacks } from "../lap-detection/types";
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
+import { detectCaptureLaps } from "./capture-lap-detection";
 export interface ReprocessResult {
   sessionId: number;
   lapsDetected: number;
@@ -104,9 +101,9 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false)
     onLapComplete: (event) => strategyRebuild.prepare(event),
     onLapSaved: (event) => strategyRebuild.saved(event, capturingDb.getCapturedLap(event.lapId)),
   };
-  let detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, callbacks });
-  let unownedCompletionTail = false;
+  let detectorId: string;
   if (loaded?.kind === "packets") {
+    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, callbacks });
     for (let index = 0; index < loaded.packets.length; index++) {
       const offset = loaded.offsetEncoding === "packet-index"
         ? index
@@ -115,92 +112,15 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false)
       await detector.feed(loaded.packets[index], offset);
       strategyRebuild.observe(loaded.packets[index]);
     }
+    await detector.flushIncompleteLap?.();
+    detectorId = detector.detectorId;
   } else {
     // Canonical captures, including gzip and sparse records, stream one frame
     // at a time; only MoTeC archives require packet materialization.
-    let parserState: unknown = serverGame.createParserState?.() ?? null;
-    let inContext = false;
-    let segmentHasFrames = false;
-    let lastOwnedPacket: TelemetryPacket | null = null;
-    let sourceOrdinal = 0;
-    for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
-      if (record.kind === "segment-boundary") {
-        // Imports start a fresh detector per segment while retaining the same
-        // session. A boundary discards the previous detector's partial lap.
-        strategyRebuild.breakSegment();
-        detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, callbacks });
-        detector.expectCompleteLapStart?.();
-        parserState = serverGame.createParserState?.() ?? null;
-        segmentHasFrames = false;
-        inContext = false;
-        lastOwnedPacket = null;
-        continue;
-      }
-      if (record.kind === "segment-context") {
-        if (!segmentHasFrames) detector.expectCompleteLapStart?.();
-        inContext = true;
-        continue;
-      }
-      if (record.kind === "segment-context-end") {
-        inContext = false;
-        continue;
-      }
-      if (record.kind === "parser-bootstrap") {
-        if (record.gameId !== gameId || record.formatVersion !== PARSER_BOOTSTRAP_VERSION) {
-          throw new Error("Parser bootstrap does not match reprocessed game");
-        }
-        if (!serverGame.restoreParserCheckpoint) throw new Error(`Parser checkpoint restore unavailable for ${gameId}`);
-        parserState = serverGame.restoreParserCheckpoint(parserState, record.payload);
-        inContext = false;
-        continue;
-      }
-      if (record.kind !== "frame") continue;
-      const ordinal = sourceOrdinal++;
-      const packet = serverGame.tryParse(record.frame, parserState);
-      if (!packet) continue;
-      applyFrameTime(packet, record.frameTimeMs);
-      if (inContext) {
-        // Completion context may finish the preceding lap, but never owns source records.
-        if (lastOwnedPacket && (packet.LapNumber > lastOwnedPacket.LapNumber ||
-            isDelayedFinishContext(lastOwnedPacket, packet))) {
-          await detector.feed(packet, undefined, ordinal);
-          unownedCompletionTail = true;
-        }
-      } else {
-        segmentHasFrames = true;
-        unownedCompletionTail = false;
-        lastOwnedPacket = packet;
-        strategyRebuild.ensure(packet);
-        await detector.feed(packet, record.offset, ordinal);
-        strategyRebuild.observe(packet);
-      }
-    }
-    // Native-wire manifests intentionally expose owned frames only. The final lap's
-    // independently replayable artifact retains its real finish-line context.
-    if (source.rawFile.endsWith("manifest.json") && lastOwnedPacket) {
-      const manifest = await loadCaptureManifest(source.rawFile);
-      const tail = manifest.chunks.findLast((chunk) => chunk.kind === "lap");
-      if (tail && (tail.trailingContextFrameCount ?? 0) > 0) {
-        const artifact = await resolveLapCaptureArtifact(source.rawFile, tail.id);
-        let frames = 0;
-        let trailing = 0;
-        for await (const record of iterateSessionCaptureRecordsFromSource({ ...source, rawFile: artifact.path, artifact: artifact.artifact }, { strict: true })) {
-          if (record.kind !== "frame" || record.offset < tail.ownedFrameByteOffset!) continue;
-          if (frames++ < tail.ownedFrameCount!) continue;
-          if (trailing++ >= (tail.trailingContextFrameCount ?? 0)) break;
-          const packet = serverGame.tryParse(record.frame, parserState);
-          if (!packet) continue;
-          applyFrameTime(packet, record.frameTimeMs);
-          if (packet.LapNumber > lastOwnedPacket.LapNumber || isDelayedFinishContext(lastOwnedPacket, packet)) {
-            await detector.feed(packet, undefined, sourceOrdinal++);
-            unownedCompletionTail = true;
-          }
-        }
-      }
-    }
+    // Without a batch callback the replay cannot stop early, so it always returns a result.
+    detectorId = (await detectCaptureLaps(source, serverGame, capturingDb, { callbacks, observer: strategyRebuild, replayCompletionTail: true }))!.detectorId;
   }
 
-  if (!unownedCompletionTail) await detector.flushIncompleteLap?.();
   const detectedLaps = capturingDb.laps;
   strategyRebuild.finish();
   if (existingLaps.length > 0 && detectedLaps.length === 0) {
@@ -332,7 +252,7 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false)
     lapsUpdated = detectedLaps.length;
   }
 
-  await updateSessionRawFile(sessionId, session.rawFile!, detector.detectorId, versionIdentity, transaction);
+  await updateSessionRawFile(sessionId, session.rawFile!, detectorId, versionIdentity, transaction);
   const savedLaps = await transaction.execute({
     sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?",
     args: [sessionId],

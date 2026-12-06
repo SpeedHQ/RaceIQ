@@ -9,8 +9,6 @@ for (const unavailable of [false, true]) {
   test(`F1 replay keeps virtual wheels with ${unavailable ? "unavailable" : "installed"} car`, async ({ page, request, baseURL }, testInfo) => {
     test.skip(!unavailable && !env.F1_25_DIR, "Set F1_25_DIR to exercise the installed game archive.");
     const pair = await getDistinctPair(request, "f1-2025");
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    await page.addLocatorHandler(split, () => split.click());
     if (unavailable) await page.route(`**${installed}`, route => route.fulfill({ status: 404 }));
     const response = page.waitForResponse(r => new URL(r.url()).pathname === installed);
     const dashboard = new URL(baseURL!);

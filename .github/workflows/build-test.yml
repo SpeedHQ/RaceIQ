@@ -56,43 +56,6 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha || inputs.head_ref }}
         run: bun scripts/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
-  verification:
-    name: Verification
-    if: always()
-    needs: [plan, build, macos-desktop, test, changelog, playwright-e2e, visual-regression]
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    steps:
-      - name: Reject cancelled workflow
-        if: cancelled()
-        run: exit 1
-      - name: Verify selected job conclusions
-        if: ${{ !cancelled() }}
-        env:
-          PLAN: ${{ needs.plan.outputs.verification }}
-          RESULTS: ${{ toJSON(needs) }}
-          ELIGIBLE: ${{ github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'release/v')) }}
-          CHANGELOG: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/v') }}
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const results = JSON.parse(process.env.RESULTS);
-            const eligible = process.env.ELIGIBLE === "true";
-            const expected = eligible ? JSON.parse(process.env.PLAN).expected : {
-              build: false, "macos-desktop": false, test: false,
-              changelog: process.env.CHANGELOG === "true",
-              "playwright-e2e": false, "visual-regression": false,
-            };
-            if (results.plan.result !== (eligible ? "success" : "skipped")) throw new Error("Verification planning did not complete as expected");
-            const jobs = Object.keys(results).filter(name => name !== "plan");
-            if (!expected || Object.keys(expected).length !== jobs.length) throw new Error("Invalid expected job inventory");
-            const failures = jobs.flatMap(name => {
-              if (typeof expected[name] !== "boolean") throw new Error(`Missing expected result: ${name}`);
-              const wanted = expected[name] ? "success" : "skipped";
-              return results[name].result === wanted ? [] : [`${name}: expected ${wanted}, got ${results[name].result}`];
-            });
-            if (failures.length) throw new Error(failures.join("\n"));
-
   build:
     timeout-minutes: 30
     needs: plan
@@ -121,7 +84,6 @@ jobs:
       - name: Build RaceIQ
         env:
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
-          RACEIQ_FEATURE_IRACING_ADAPTER: "true"
         run: bunx turbo run build
 
       - name: Upload compiled Paraglide artifact

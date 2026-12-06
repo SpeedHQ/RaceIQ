@@ -1,5 +1,4 @@
 import { getAllGames } from "@raceiq/shared/games/registry"
-import { clientReleaseFeatures } from "../lib/release-features";
 import { useSettings } from "../hooks/settings";
 import { m } from "@/paraglide/messages";
 
@@ -141,7 +140,7 @@ export function NoDataView() {
         <div className="text-xs text-app-text-muted mt-1">{m.nodata_waiting_desc()}</div>
       </div>
       <div className="w-full max-w-lg space-y-2">
-        {getAllGames().filter((game) => game.id !== "iracing" || clientReleaseFeatures.iracingAdapter).map((game) => (
+        {getAllGames().map((game) => (
           <details key={game.id} name="telemetry-guide" className="rounded-lg border border-app-border bg-app-surface-alt px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium text-app-accent">{game.displayName}</summary>
             <div className="max-h-[50vh] overflow-y-auto">

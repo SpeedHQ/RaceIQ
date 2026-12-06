@@ -140,7 +140,7 @@ function startBackend(dataDir: string, pauseDashboard = false): Backend {
     } });
     const server = await bootServer({ httpPort:0, udpPort:0, recordingGameId:null, testDependencies:{ workerPort:port1 } });
     console.log("[W-E2E] READY " + server.httpServer.port + " " + control.port);
-  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_FEATURE_IRACING_ADAPTER: "true", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_DASHBOARD: String(pauseDashboard) }, stdout: "pipe", stderr: "pipe" });
+  `], { cwd: ROOT, env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", SERVER_ALLOWED_ORIGINS: "", RACEIQ_TEST_MODE: "0", DB_IN_MEMORY: "0", RACEIQ_E2E_PAUSE_DASHBOARD: String(pauseDashboard) }, stdout: "pipe", stderr: "pipe" });
   let output = "";
   let ports: { api: number; control: number } | undefined;
   const ready = Promise.withResolvers<void>();

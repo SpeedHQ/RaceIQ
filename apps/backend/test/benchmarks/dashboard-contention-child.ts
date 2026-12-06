@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import Database from "libsql";
 import { readdir, readFile } from "node:fs/promises";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
 import { initDb } from "@raceiq/backend-core/db/index";
 import { RealDbAdapter, type DbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -159,7 +158,7 @@ if (!Number.isSafeInteger(fixtureOptions.lapCount) || !Number.isSafeInteger(fixt
 }
 
 await initDb();
-initGameAdapters(serverReleaseFeatures);
+initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
 registerDriverProfileLapNotifier(notifyDriverProfileLap);

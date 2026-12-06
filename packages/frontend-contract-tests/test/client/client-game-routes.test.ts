@@ -16,14 +16,12 @@ import { validateSessionsSearch } from "@raceiq/sessions-page/contracts";
 
 const developmentEnv = {
   RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
-  RACEIQ_FEATURE_IRACING_ADAPTER: "true",
 };
 const productionEnv = {
   RACEIQ_FEATURE_F1_EXPERIMENTS: "false",
-  RACEIQ_FEATURE_IRACING_ADAPTER: "false",
 };
 
-initGameAdapters(releaseFeatureFlags(developmentEnv));
+initGameAdapters();
 
 describe("game route helpers", () => {
   test("resolves every supported route prefix and game id", () => {

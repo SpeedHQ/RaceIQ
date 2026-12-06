@@ -14,6 +14,7 @@ import { uiStore } from "@/stores/ui";
 import { type ChatGeneration, fetchChatGenerations, fetchChatRunStatus } from "./chat-history";
 import { ChatPanelThread } from "./chat-runtime";
 import { resolvedResumableThreadId } from "./resumable-chat";
+import { ChatModelSwitcher } from "./ChatModelSwitcher";
 
 
 export interface ChatPanelProps {
@@ -39,7 +40,7 @@ export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, re
   const queryClient = useQueryClient();
   const [clearVersion, setClearVersion] = useState(0);
   const [regenerateVersion, setRegenerateVersion] = useState(0);
-  const [regeneratePrompt, setRegeneratePrompt] = useState<string>();
+  const [regenerateMessageId, setRegenerateMessageId] = useState<string>();
   const clearChat = async () => {
     try {
       const response = await authenticatedFetch(clearChatApi ?? api, { method: "DELETE" });
@@ -102,10 +103,10 @@ export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, re
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messageId }),
       });
-      const data = (await res.json().catch(() => null)) as { prompt?: string; error?: string } | null;
+      const data = (await res.json().catch(() => null)) as { messageId?: string; error?: string } | null;
       if (!res.ok) throw new Error(data?.error ?? m.ai_chat_regenerate_failed());
       await queryClient.invalidateQueries({ queryKey: historyQueryKey });
-      setRegeneratePrompt(data?.prompt ?? prompt);
+      setRegenerateMessageId(data?.messageId ?? messageId);
       setRegenerateVersion((version) => version + 1);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : m.ai_chat_regenerate_failed());
@@ -155,14 +156,15 @@ export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, re
         setViewingGen(newGen);
       }}
       onRegenerate={readOnly || !activeThreadId || runStatus?.status === "active" ? undefined : regenerateChat}
-      regeneratePrompt={regeneratePrompt}
-      onSubmitted={() => setRegeneratePrompt(undefined)}
+      regenerateMessageId={regenerateMessageId}
+      onSubmitted={() => setRegenerateMessageId(undefined)}
       readOnly={readOnly}
       inputDisabled={inputDisabled}
       imageDisabled={visionCapability !== "supported"}
       imageNotice={visionCapability === "unsupported" ? m.ai_chat_image_unsupported() : visionCapability === "unknown" ? m.ai_chat_image_unverified() : undefined}
       onRemoveFailedTurn={removeFailedTurn}
       onClearChat={() => void clearChat()}
+      headerStart={readOnly ? undefined : <ChatModelSwitcher />}
     />
   );
 }

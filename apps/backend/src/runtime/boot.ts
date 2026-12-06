@@ -3,7 +3,6 @@ import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capt
 import { existsSync } from "node:fs";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolve } from "node:path";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
 import { hydrateDiscoveredAcEvoCars } from "@raceiq/backend-core/db/discovered-cars";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
@@ -61,8 +60,8 @@ function recordingGameIdFromArgs(args: readonly string[]): string | null {
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
-  initGameAdapters(serverReleaseFeatures);
-  initServerGameAdapters(serverReleaseFeatures);
+  initGameAdapters();
+  initServerGameAdapters();
   initMotecTargets();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
   void getChatGptPricing("boot");
