@@ -62,7 +62,7 @@ export interface ReplayHost {
   TooltipProvider: ComponentType<BaseTooltip.Provider.Props>;
   TooltipContent: ComponentType<BaseTooltip.Popup.Props & Pick<BaseTooltip.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">>;
   LoadingIndicator: ComponentType<{ label: string }>;
-  TireDiagram: ComponentType<{ frame: SemanticAnalysisFrame; gameId: GameId; readable?: boolean }>;
+  TireDiagram: ComponentType<{ frame: SemanticAnalysisFrame; gameId: GameId; readable?: boolean; estimatedSlipAngles?: readonly [number | null, number | null, number | null, number | null] }>;
   SteeringWheel: ComponentType<{ steer: number; size?: number }>;
   DataContent: ComponentType<ReplayDataProps>;
   CompareAiPanel: ComponentType<ReplayComparisonAiProps>;

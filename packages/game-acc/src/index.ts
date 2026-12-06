@@ -52,7 +52,7 @@ export const accServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: true,
-    normSuspensionTravelMm: { min: 0, max: 50 },
+    normSuspensionTravelMm: accAdapter.suspensionTravelRangeMm,
   },
 
   processNames: ["acc.exe", "acs2.exe", "AC2-Win64-Shipping.exe"],

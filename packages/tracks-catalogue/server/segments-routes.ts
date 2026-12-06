@@ -281,7 +281,8 @@ export const trackSegmentRoutes = new Hono()
       const gameId = c.req.query("gameId");
       if (gameId === "lmu") {
         const track = getLMUTrack(trackId);
-        return c.json(track ? getTrackGuide(track.name, { slug: track.commonTrackName }) : null);
+        // Name matching would hand a distinct layout (e.g. Bahrain Outer) the Grand Prix guide.
+        return c.json(track?.commonTrackName ? getTrackGuide(track.name, { slug: track.commonTrackName }) : null);
       }
       const guide = getTrackGuide(resolveTrackName(trackId, gameId), { slug: getSharedTrackName(trackId, gameId) });
       return c.json(guide);

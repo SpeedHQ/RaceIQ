@@ -45,7 +45,7 @@ export const forzaServerAdapter: ServerGameAdapter = {
 		},
 		bestLapFromSession: false,
 		trackCalibration,
-		normSuspensionTravelMm: { min: 20, max: 80 },
+		normSuspensionTravelMm: forzaAdapter.suspensionTravelRangeMm,
 	},
 
 	processNames: ["ForzaMotorsport.exe", "forza_steamworks_release_final"],

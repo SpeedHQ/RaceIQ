@@ -99,6 +99,7 @@ export function TrackCard({
   const [outline, setOutline] = useState<Point[] | null>(null);
   const [pitLines, setPitLines] = useState<PitLine[]>([]);
   const [flipX, setFlipX] = useState(false);
+  const [flipZ, setFlipZ] = useState(false);
 
   useEffect(() => {
     if (!track.hasOutline || !cardRef.current) return;
@@ -113,14 +114,17 @@ export function TrackCard({
           setOutline(data.points);
           setPitLines(Array.isArray(data.pitLines) ? data.pitLines : []);
           setFlipX(data.flipX ?? false);
+          setFlipZ(data.flipZ ?? false);
         } else if (Array.isArray(data)) {
           setOutline(data);
           setPitLines([]);
           setFlipX(false);
+          setFlipZ(false);
         } else {
           setOutline(null);
           setPitLines([]);
           setFlipX(false);
+          setFlipZ(false);
         }
       })
       .catch(() => {});
@@ -128,8 +132,8 @@ export function TrackCard({
 
   useEffect(() => {
     if (!outline || !canvasRef.current) return;
-    drawTrack(canvasRef.current, outline, false, null, 1, { x: 0, z: 0 }, undefined, flipX, undefined, undefined, undefined, undefined, pitLines);
-  }, [outline, flipX, pitLines]);
+    drawTrack(canvasRef.current, outline, false, null, 1, { x: 0, z: 0 }, undefined, flipX, undefined, undefined, undefined, undefined, pitLines, flipZ);
+  }, [outline, flipX, flipZ, pitLines]);
 
   const map = outline ? (
     <canvas ref={canvasRef} className="w-full h-full" />

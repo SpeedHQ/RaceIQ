@@ -37,6 +37,7 @@ export function TrackDetail({
   const [outline, setOutline] = useState<Point[] | null>(null);
   const [pitLines, setPitLines] = useState<PitLine[]>([]);
   const [flipX, setFlipX] = useState(false);
+  const [flipZ, setFlipZ] = useState(false);
   const [sectors, setSectors] = useState<TrackSectors | null>(null);
   const [segSource, setSegSource] = useState<string>(""); // "user" | "extracted" | "named" | "shared" | "auto"
 
@@ -138,14 +139,17 @@ export function TrackDetail({
       setOutline(outlineData.points);
       setPitLines(Array.isArray(outlineData.pitLines) ? outlineData.pitLines : []);
       setFlipX(outlineData.flipX ?? false);
+      setFlipZ(outlineData.flipZ ?? false);
     } else if (Array.isArray(outlineData)) {
       setOutline(outlineData as Point[]);
       setPitLines([]);
       setFlipX(false);
+      setFlipZ(false);
     } else {
       setOutline(null);
       setPitLines([]);
       setFlipX(false);
+      setFlipZ(false);
     }
   }, [outlineData]);
 
@@ -180,8 +184,8 @@ export function TrackDetail({
     // While editing, every turn of a complex gets its own label so the row
     // being edited is identifiable on the map; otherwise the complex is
     // labelled once under its group name.
-    drawTrack(canvasRef.current, outline, true, showSectors ? null : displaySectors, zoom, pan, sectorOverride, flipX, undefined, editing, previewSegment, previewSector, pitLines);
-  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, flipX, editing, hoveredSegments, hoveredSector]);
+    drawTrack(canvasRef.current, outline, true, showSectors ? null : displaySectors, zoom, pan, sectorOverride, flipX, undefined, editing, previewSegment, previewSector, pitLines, flipZ);
+  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, flipX, flipZ, editing, hoveredSegments, hoveredSector]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

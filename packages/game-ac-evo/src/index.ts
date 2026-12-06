@@ -54,7 +54,7 @@ export const acEvoServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: true,
-    normSuspensionTravelMm: { min: 0, max: 50 },
+    normSuspensionTravelMm: acEvoAdapter.suspensionTravelRangeMm,
   },
   processNames: ["AssettoCorsaEVO.exe"],
   getSetupsDirCandidates(home: string): string[] {

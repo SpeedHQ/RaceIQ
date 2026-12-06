@@ -3,6 +3,8 @@
  */
 
 import { SLIP_ANGLE_PEAK_RAD, SLIP_RATIO_PEAK } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
+import { resolveWheelMetric, resolveWheelStates, type SemanticMetricFrame } from "@raceiq/analysis-core/racing/analysis/metric-values";
+import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
 import { operatingColor, severityColor, severityRangeColor } from "./colors";
 
 /** Convert RaceIQ's canonical 0–255 pedal input to a clamped display percentage. */
@@ -53,6 +55,41 @@ export function tireStateFromUtilization(wheelStateLabel: string, slipRatio: num
 
 export function tireState(wheelStateLabel: string, slipRatio: number, slipAngleRad: number): TireState {
   return tireStateFromUtilization(wheelStateLabel, slipRatio, Math.abs(slipAngleRad) / SLIP_ANGLE_PEAK_RAD);
+}
+
+const ESTIMATED_TRACTION_METRIC: AnalysisTelemetryMetric = {
+  source: "derived",
+  confidence: "exact",
+  display: "per-wheel",
+  binding: { kind: "derived", derivation: "traction-v1", requires: ["motion.speed", "inputs.steer", "tires.wheel-rotation-speed"] },
+};
+
+/** Traction metric a view must resolve wheel states with; estimated slip angles imply the derived one. */
+export function tractionMetricFor(analysis: { readonly traction: AnalysisTelemetryMetric }, slipAngles: readonly (number | null)[] | undefined): AnalysisTelemetryMetric {
+  return slipAngles ? ESTIMATED_TRACTION_METRIC : analysis.traction;
+}
+
+/**
+ * Per-wheel tire status shared by every view, so the car layout and the data panel never disagree.
+ * The lateral term comes from the game's own slip-angle binding: a physical angle (radians) or, for
+ * games like FM, a source-normalized utilization (1 = at the limit). Null where it cannot be resolved.
+ * `slipAngles` overrides the bound channel (replays that estimate angles, e.g. AMS2) and derives
+ * traction from wheel rotation, since such games publish no traction metric of their own.
+ */
+export function resolveTireStatuses(
+  frame: SemanticMetricFrame,
+  analysis: { readonly traction: AnalysisTelemetryMetric; readonly slipAngle: AnalysisTelemetryMetric },
+  slipAngles?: readonly (number | null)[],
+): (TireState | null)[] {
+  const states = resolveWheelStates(frame, tractionMetricFor(analysis, slipAngles));
+  const binding = analysis.slipAngle.source !== "unavailable" && analysis.slipAngle.binding?.kind === "value" ? analysis.slipAngle.binding : undefined;
+  const lateral = slipAngles ?? (binding && frame.states?.[binding.semanticId] !== "missing" ? resolveWheelMetric(frame, binding) : [null, null, null, null]);
+  const normalized = !slipAngles && binding?.semanticId === "tires.normalized-tire-slip-angle";
+  return states.map((state, index) => {
+    const value = lateral[index];
+    if (!state || value == null) return null;
+    return normalized ? tireStateFromUtilization(state.state, state.slipRatio, value) : tireState(state.state, state.slipRatio, value);
+  });
 }
 
 // ── Color helpers ──────────────────────────────────────────────────

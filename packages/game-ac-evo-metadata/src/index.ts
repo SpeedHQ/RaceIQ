@@ -63,6 +63,7 @@ export const acEvoAdapter: GameAdapter = {
   tireHealthThresholds: { green: 0.85, yellow: 0.7 },
   tireTempThresholds: { cold: 70, warm: 100, hot: 120 },
   suspensionThresholds: { values: [25, 65, 85], millimeterMode: "centered" },
+  suspensionTravelRangeMm: { min: 0, max: 50 },
   brakeTempThresholds: {
     front: { warm: 650, hot: 700 },
     rear: { warm: 450, hot: 500 },

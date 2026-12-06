@@ -370,7 +370,8 @@ export class SpectateSceneRuntime {
     this.fpsCap = Number.isFinite(fpsCap) && fpsCap > 0 ? fpsCap : 30;
     this.forceWebGL = forceWebGL;
     this.pair = pair;
-    this.flipSceneX = pair.gameId === "f1-2025";
+    // F1, FM and LMU world X runs opposite to the scene's; unflipped they render mirrored.
+    this.flipSceneX = pair.gameId === "f1-2025" || pair.gameId === "fm-2023" || pair.gameId === "lmu" || pair.gameId === "ams2";
     this.controller = controller;
     this.ready = (ready) => { this.flushDataset(); onReady(ready); };
     this.zoomIndicator = zoomIndicator;
@@ -1423,7 +1424,9 @@ export class SpectateSceneRuntime {
       group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, (worldY ?? pose.y) + this.slots[side].groundLift - this.origin.y, pose.z - this.origin.z);
       const yaw = (this.flipSceneX ? -pose.yaw : pose.yaw) - Math.PI / 2;
       group.rotation.set(attitude.roadRoll, yaw, attitude.roadPitch, "YZX");
-      this.slots[side].body?.root.rotation.set(attitude.chassis.roll, 0, attitude.chassis.pitch);
+      const bodyRoot = this.slots[side].body?.root;
+      // Keep the model's canonical yaw alignment; only roll and pitch follow the recorded chassis.
+      if (bodyRoot) bodyRoot.rotation.set(attitude.chassis.roll, bodyRoot.rotation.y, attitude.chassis.pitch);
     }
     this.canvas.dataset[`${name}RenderedCarWorldY`] = pose ? String(group.position.y + this.origin.y) : "";
     this.canvas.dataset[`${name}RenderedCarPitch`] = pose ? String(group.rotation.z) : "";

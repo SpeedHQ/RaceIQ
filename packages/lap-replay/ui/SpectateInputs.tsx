@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { getTelemetryVariable } from "@raceiq/shared/telemetry/catalog/query";
-import { controlInputPercent, balanceColor, tireState, tireStateFromUtilization } from "@raceiq/scene-3d/vehicle-dynamics";
+import { controlInputPercent, balanceColor, resolveTireStatuses } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useReplayHost } from "./host"
 import { useUnits } from "./host"
 import type { SpectateController, ReplaySession, SpectateReading } from "../contracts/spectate";
@@ -8,7 +8,7 @@ import { channelValue, type SpectateChannel } from "./spectate-channels";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
-import { resolveBalance, resolveWheelStates } from "@raceiq/analysis-core/racing/analysis/metric-values";
+import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { estimateWheelSlipAngles, resolveWheelSlipGeometry, AMS2_POLO_GEOMETRY_DISCLOSURE, type WheelSlipGeometry } from "./spectate-replay";
 import { ERS_DEPLOY_MODES, readERSDeployMode } from "./spectate-ers-mode";
 
@@ -16,12 +16,6 @@ const AMS2_BALANCE_METRIC = {
   source: "derived",
   confidence: "high",
   binding: { kind: "derived", derivation: "physical-balance-v1", requires: ["motion.speed", "motion.acceleration-x", "motion.angular-velocity-y"] },
-} satisfies AnalysisTelemetryMetric;
-const AMS2_TRACTION_METRIC = {
-  source: "derived",
-  confidence: "exact",
-  display: "per-wheel",
-  binding: { kind: "derived", derivation: "traction-v1", requires: ["motion.speed", "inputs.steer", "tires.wheel-rotation-speed"] },
 } satisfies AnalysisTelemetryMetric;
 
 function number(reading: SpectateReading | null, key: string): number | null {
@@ -70,22 +64,15 @@ return (
   </div>
 ); }
 
-function TractionRail({ reading, metric, side, compare }: { reading: SpectateReading | null; metric: AnalysisTelemetryMetric; side: "a" | "b"; compare: boolean }) {
+function TractionRail({ reading, analysis, estimated, side, compare }: { reading: SpectateReading | null; analysis: Pick<ReturnType<typeof resolveAnalysisTelemetry>, "traction" | "slipAngle">; estimated: boolean; side: "a" | "b"; compare: boolean }) {
   const m = useMessages();
-  const states = reading ? resolveWheelStates(reading, metric) : [null, null, null, null];
-  const angles = reading?.values["tires.tire-slip-angle"];
-  const lateral = reading?.values["tires.normalized-tire-slip-angle"];
+  const recorded = estimated ? reading?.values["tires.tire-slip-angle"] : undefined;
+  const statuses = reading ? resolveTireStatuses(reading, analysis, Array.isArray(recorded) ? recorded : undefined) : [];
   return <div className="flex items-center gap-1.5">
     {compare && <strong style={{ color: `var(--comparison-lap-${side})` }}>{side.toUpperCase()}</strong>}
     <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
       {["FL", "FR", "RL", "RR"].map((wheel, index) => {
-        const state = states[index];
-        const angle = Array.isArray(angles) ? angles[index] : null;
-        const utilization = Array.isArray(lateral) ? lateral[index] : null;
-        const status = !state ? null
-          : typeof angle === "number" && Number.isFinite(angle) ? tireState(state.state, state.slipRatio, angle)
-          : typeof utilization === "number" && Number.isFinite(utilization) ? tireStateFromUtilization(state.state, state.slipRatio, utilization)
-          : state.state === "idle" || state.state === "lockup" ? tireStateFromUtilization(state.state, state.slipRatio, 0) : null;
+        const status = statuses[index] ?? null;
         return <output key={wheel} aria-label={`${compare ? `${side.toUpperCase()} ` : ""}${m.analyse_dynamics_traction()} ${wheel}`} aria-live="off" data-traction-side={side} data-traction-wheel={wheel} data-traction-state={status?.label ?? "unavailable"} className="whitespace-nowrap font-mono tabular-nums" style={{ color: status?.color ?? "var(--app-text-secondary)" }}>
           <span className="text-app-text-secondary">{wheel} </span>{status?.label ?? "—"}
         </output>;
@@ -140,7 +127,6 @@ const balanceMetricFor = (reading: SpectateReading | null): AnalysisTelemetryMet
     ? { ...AMS2_BALANCE_METRIC, binding: { kind: "derived", derivation: "physical-balance-v1", requires: [...AMS2_BALANCE_METRIC.binding!.requires, "tires.tire-slip-angle"] } }
     : AMS2_BALANCE_METRIC;
 };
-const tractionMetric = pair.gameId === "ams2" ? AMS2_TRACTION_METRIC : analysis.traction;
 const balanceA = tractionA ? resolveBalance(tractionA, balanceMetricFor(tractionA)) : null;
 const balanceB = tractionB ? resolveBalance(tractionB, balanceMetricFor(tractionB)) : null;
 const deltaChannel = useMemo<SpectateChannel | null>(() => pair.b && pair.comparison.traces && pair.comparison.timeDelta
@@ -200,7 +186,7 @@ const needle = (value: number | null, radius: number) => {
   const angle = Math.PI - Math.PI * Math.min(1, Math.max(0, value / speedScale));
   return <line x1="60" y1="52" x2={60 + Math.cos(angle) * radius} y2={52 - Math.sin(angle) * radius} stroke="currentColor" strokeWidth="2.5" />;
 };
-const markerX = (value: number) => 16 + (Math.max(-1, Math.min(1, value / steeringScale * (pair.gameId === "lmu" ? -1 : 1))) + 1) * 64;
+const markerX = (value: number) => 16 + (Math.max(-1, Math.min(1, value / steeringScale)) + 1) * 64;
 return (
   <section
     className="relative z-20 mx-auto my-3 grid sm:absolute sm:bottom-3 sm:left-1/2 sm:m-0 sm:-translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[calc(100%-1.5rem)] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content_max-content_max-content] items-end gap-1 overflow-x-auto rounded-md border border-app-border bg-app-bg/80 px-2 py-1.5 text-app-caption backdrop-blur-md sm:w-max sm:grid-cols-[minmax(132px,1fr)_minmax(132px,1fr)_max-content_max-content_max-content] sm:gap-3 sm:px-3 sm:py-2 sm:text-app-label"
@@ -299,8 +285,8 @@ return (
       </div>
       <div role="group" aria-label={m.analyse_dynamics_traction()} className="flex items-center justify-center gap-2 text-app-caption" title={geometryA?.estimated || geometryB?.estimated ? AMS2_POLO_GEOMETRY_DISCLOSURE : undefined}>
         <span className="text-app-text-secondary">{m.analyse_dynamics_traction()}</span>
-        <TractionRail reading={tractionA} metric={tractionMetric} side="a" compare={!!pair.b} />
-        {pair.b && <TractionRail reading={tractionB} metric={tractionMetric} side="b" compare />}
+        <TractionRail reading={tractionA} analysis={analysis} estimated={pair.gameId === "ams2"} side="a" compare={!!pair.b} />
+        {pair.b && <TractionRail reading={tractionB} analysis={analysis} estimated={pair.gameId === "ams2"} side="b" compare />}
       </div>
     </div>
   </section>

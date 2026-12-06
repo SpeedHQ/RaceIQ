@@ -148,6 +148,8 @@ export function drawTrack(
   /** Zero-based sector preview, using the source-defined boundaries. */
   highlightedSector?: number | null,
   pitLines?: readonly PitLine[] | null,
+  /** Draw +Z up instead of down; with flipX this rotates the map 180°. */
+  flipZ?: boolean,
  ) {
   const ctx = getSemanticCanvasContext(canvas);
   if (!ctx || outline.length < 2) return;
@@ -181,7 +183,7 @@ export function drawTrack(
   const offsetZ = (h - rangeZ * scale) / 2 + pan.z;
 
   function toCanvas(x: number, z: number): [number, number] {
-    return [flipX ? offsetX + (x - minX) * scale : offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
+    return [flipX ? offsetX + (x - minX) * scale : offsetX + (maxX - x) * scale, flipZ ? offsetZ + (maxZ - z) * scale : offsetZ + (z - minZ) * scale];
   }
 
   // Track outline

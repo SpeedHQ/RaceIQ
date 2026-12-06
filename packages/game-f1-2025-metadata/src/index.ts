@@ -46,6 +46,7 @@ export const f1Adapter: GameAdapter = {
   tireHealthThresholds: { green: 0.70, yellow: 0.50 },
   tireTempThresholds: { cold: 80, warm: 110, hot: 135 },
   suspensionThresholds: { values: [25, 65, 85] },
+  suspensionTravelRangeMm: { min: 20, max: 80 },
 
   // Stubs — server adapter overrides with real lookups
   getCarName(carId: string): string {

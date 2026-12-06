@@ -164,6 +164,13 @@ export interface GameAdapter {
     millimeterMode?: "absolute" | "centered";
   };
 
+  /**
+   * Millimetre travel that spans 0–1 normalized suspension travel. Every view
+   * (packet normalization, data panels, 3D springs) scales travel with this range.
+   * `extensionPositive`: native travel grows as the wheel extends, so 1 means compressed after flipping.
+   */
+  suspensionTravelRangeMm: { min: number; max: number; extensionPositive?: true };
+
   /** Optimal tire pressure range in PSI — shown green when in range, blue
    *  below, orange above. Games that need class-aware windows (e.g. ACC's
    *  GT3/GT4/TCX split) resolve this server-side via a game-specific API. */

@@ -11,13 +11,13 @@ import type { SpectateLap, SpectateReading, SpectateSample } from "../contracts/
  * See docs/reference/motion-attitude.md.
  */
 export const SCENE_ATTITUDE_SIGNS: Readonly<Record<GameId, { readonly pitch: 1 | -1; readonly roll: 1 | -1 }>> = {
-  "fm-2023": { pitch: -1, roll: 1 },
+  "fm-2023": { pitch: -1, roll: -1 },
   "f1-2025": { pitch: -1, roll: 1 },
   acc: { pitch: 1, roll: -1 },
   "ac-evo": { pitch: 1, roll: 1 },
   iracing: { pitch: -1, roll: -1 },
   lmu: { pitch: 1, roll: 1 },
-  ams2: { pitch: 1, roll: -1 },
+  ams2: { pitch: 1, roll: 1 },
 };
 
 /**
@@ -32,7 +32,7 @@ export function replaySpringTravel(values: SpectateReading["values"], lap: Spect
   const normalized = values["suspension.norm-suspension-travel"];
   if (Array.isArray(normalized) && normalized.length >= 4 && normalized.slice(0, 4).every(value => typeof value === "number" && Number.isFinite(value))) return normalized as number[];
   return lap && Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every(value => typeof value === "number" && Number.isFinite(value))
-    ? normalizeSuspensionTravel(raw, sceneSuspensionRange(lap.samples, gameId)) : null;
+    ? normalizeSuspensionTravel(raw, sceneSuspensionRange(gameId)) : null;
 }
 
 /**

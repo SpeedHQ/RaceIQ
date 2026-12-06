@@ -49,6 +49,7 @@ export const ams2Adapter: GameAdapter = {
   },
   tireHealthThresholds: {green: .85, yellow: .7}, tireTempThresholds: {cold: 70, warm: 105, hot: 125},
   suspensionThresholds: {values: [25,65,85]},
+  suspensionTravelRangeMm: { min: 0, max: 200, extensionPositive: true },
   getCarName: id => cars.get(id) ?? `AMS2 car #${id}`,
   getTrackName: getAMS2DisplayTrackName,
   getSharedTrackName: getAMS2SharedTrackName,

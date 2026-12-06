@@ -1,55 +1,35 @@
 import { expect, test } from "bun:test";
 import { normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionHeaveProfile, sceneSuspensionRange, suspensionHeave } from "../src/suspension";
+import { getGame } from "@raceiq/shared/games/registry";
+import { registerGame } from "@raceiq/shared/games/registry";
+import { accAdapter } from "@raceiq/game-acc-metadata/index";
+import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
+import { forzaAdapter } from "@raceiq/game-fm-2023-metadata/index";
+import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
+import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
+import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 import type { SemanticAnalysisFrame } from "../src/semantic-frame";
+
+const adapters = [accAdapter, acEvoAdapter, forzaAdapter, f1Adapter, iracingAdapter, lmuAdapter];
+for (const adapter of adapters) registerGame(adapter);
 
 const frame = (values: unknown[]): SemanticAnalysisFrame => ({
   values: { "suspension.suspension-travel-m": values }, states: {}, freshness: {},
 });
 
-test("unspecified game ranges span the lap and preserve differences between wheels", () => {
-  const frames = [frame([-.02, -.01, 0, .01]), frame([0, .01, .02, .03])];
-  for (const game of ["lmu", "ac-evo", "fm-2023", "f1-2025"]) {
-    const range = sceneSuspensionRange(frames, game);
-    expect(range).toEqual({ min: -20, max: 30 });
-    expect(normalizeSuspensionTravel(frames[0]!.values["suspension.suspension-travel-m"] as number[], range)).toEqual([0, .2, .4, .6]);
-    expect(normalizeSuspensionTravel(frames[1]!.values["suspension.suspension-travel-m"] as number[], range)).toEqual([.4, .6, .8, 1]);
+test("each game scales travel with its adapter range, whatever the lap contains", () => {
+  const frames = [frame([-.1, 0, .1, .2])];
+  for (const adapter of adapters) {
+    expect(sceneSuspensionRange(adapter.id)).toBe(getGame(adapter.id).suspensionTravelRangeMm);
   }
+  expect(sceneSuspensionRange("acc")).toEqual({ min: 0, max: 50 });
+  expect(normalizeSuspensionTravel(frames[0]!.values["suspension.suspension-travel-m"] as number[], sceneSuspensionRange("fm-2023"))).toEqual([0, 0, 1, 1]);
 });
 
 test("AMS2 extension-positive travel normalizes so 1 means compressed", () => {
-  const frames = [frame([-.02, -.01, 0, .01]), frame([0, .01, .02, .03])];
-  const range = sceneSuspensionRange(frames, "ams2");
-  expect(normalizeSuspensionTravel([-.02, -.01, 0, .03], range)).toEqual([1, .8, .6, 0]);
-});
-
-test("specified ranges do not change with observed extrema", () => {
-  const frames = [frame([-.1, 0, .1, .2])];
-  expect(sceneSuspensionRange(frames, "acc")).toEqual({ min: 0, max: 50 });
-  expect(sceneSuspensionRange(frames, "iracing")).toEqual({ min: 0, max: 100 });
-});
-
-test("constant travel stays centered; invalid and absent readings do not define extrema", () => {
-  const frames = [frame([NaN, null, Infinity]), frame([.004, .004, .004, .004])];
-  const range = sceneSuspensionRange(frames, "ams2");
-  expect(normalizeSuspensionTravel([.004, .004, .004, .004], range)).toEqual([.5, .5, .5, .5]);
-  expect(normalizeSuspensionTravel(undefined, sceneSuspensionRange([], "ams2"))).toEqual([0, 0, 0, 0]);
-});
-
-test("range remains stable while seeking and resets for replacement or appended telemetry", () => {
-  const frames = [frame([.001, .002, .003, .004])];
-  const first = sceneSuspensionRange(frames, "lmu");
-  expect(sceneSuspensionRange(frames, "lmu")).toBe(first);
-  frames.push(frame([.005, .006, .007, .008]));
-  expect(sceneSuspensionRange(frames, "lmu")).toEqual({ min: 1, max: 8 });
-  expect(sceneSuspensionRange([frame([.010, .020, .030, .040])], "lmu")).toEqual({ min: 10, max: 40 });
-});
-
-test("one kerb strike does not widen the display range", () => {
-  const frames = Array.from({ length: 100 }, (_, i) => frame([.01 + i * .0001, .01, .01, .01]));
-  frames.push(frame([.5, .5, .5, .5]));
-  const range = sceneSuspensionRange(frames, "lmu");
-  expect(range.max).toBeLessThan(25);
-  expect(normalizeSuspensionTravel([.5, .5, .5, .5], range)).toEqual([1, 1, 1, 1]);
+  const range = { min: 0, max: 200, extensionPositive: true } as const;
+  expect(normalizeSuspensionTravel([0, .05, .1, .2], range)).toEqual([1, .75, .5, 0]);
+  expect(normalizeSuspensionTravel(undefined, range)).toEqual([0, 0, 0, 0]);
 });
 
 test("heave is metric compression past each wheel's lap median", () => {

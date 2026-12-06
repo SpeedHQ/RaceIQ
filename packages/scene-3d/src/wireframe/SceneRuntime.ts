@@ -361,7 +361,7 @@ export class SceneRuntime {
     const config = this.config;
     if (!config) return;
     const normalized = frame.values["suspension.norm-suspension-travel"];
-    const range = sceneSuspensionRange(frames, config.gameId);
+    const range = sceneSuspensionRange(config.gameId);
     const suspension = Array.isArray(normalized) && normalized.length >= 4 &&
       Number.isFinite(normalized[0]) && Number.isFinite(normalized[1]) &&
       Number.isFinite(normalized[2]) && Number.isFinite(normalized[3])

@@ -148,13 +148,14 @@ const geometry = useMemo(() => {
       maxZ = Math.max(maxZ, point.z);
       pointCount++;
     }
-  if (pointCount < 2 || (!pair.a.hasProgress && !pair.a.trackLengthM) || !(maximum > 0)) return null;
+  // Reversing after a spin makes distance non-monotonic; runs split there, so the map still draws.
+  if (pointCount < 2 || !(maximum > 0)) return null;
   const bounds = { minX, maxX, minZ, maxZ };
   // Leave room for numbered markers outside the track stroke.
   const scale = Math.min(152 / (bounds.maxX - bounds.minX || 1), 60 / (bounds.maxZ - bounds.minZ || 1));
   const project = (point: { x: number; z: number }) => ({
     x: (200 - (bounds.maxX - bounds.minX) * scale) / 2 +
-      (pair.gameId === "f1-2025" ? bounds.maxX - point.x : point.x - bounds.minX) * scale,
+      (pair.gameId === "f1-2025" || pair.gameId === "fm-2023" || pair.gameId === "lmu" || pair.gameId === "ams2" ? bounds.maxX - point.x : point.x - bounds.minX) * scale,
     y: (108 - (bounds.maxZ - bounds.minZ) * scale) / 2 + (point.z - bounds.minZ) * scale,
   });
   const projectString = (point: { x: number; z: number }) => {

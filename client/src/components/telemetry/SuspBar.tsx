@@ -38,18 +38,20 @@ function SuspBarCentered({ norm, thresholds, mmTravel }: { norm: number; thresho
     </div>
   );
 }
-/** Raw shock deflection without a source-defined normalized range. */
-function SuspBarAbsolute({ mmTravel }: { mmTravel: number }) {
+/** Raw shock deflection scaled by the game's shared travel range; the label stays in absolute millimetres. */
+function SuspBarAbsolute({ norm, thresholds, mmTravel }: { norm: number; thresholds: number[]; mmTravel: number }) {
   return (
     <div className="flex flex-col items-center gap-0.5">
-      <div className="w-4 h-16 rounded-sm border border-dashed border-app-border" />
+      <div className="w-4 h-16 bg-app-surface-alt/80 border border-app-border/50 rounded-sm overflow-hidden relative">
+        <div className="absolute top-0 w-full rounded-sm" style={{ backgroundColor: suspColor(norm, thresholds), height: `${Math.min(norm * 100, 100)}%` }} />
+      </div>
       <span className="text-app-caption font-mono text-app-text-muted tabular-nums w-10 text-center">{Math.round(mmTravel)}mm</span>
     </div>
   );
 }
 export function SuspBar({ norm, thresholds, mmTravel, mmMode = "centered" }: { norm: number; thresholds: number[]; mmTravel?: number; mmMode?: "centered" | "absolute" }) {
   if (mmTravel !== undefined) {
-    return mmMode === "absolute" ? <SuspBarAbsolute mmTravel={mmTravel} /> : <SuspBarCentered norm={norm} thresholds={thresholds} mmTravel={mmTravel} />;
+    return mmMode === "absolute" ? <SuspBarAbsolute norm={norm} thresholds={thresholds} mmTravel={mmTravel} /> : <SuspBarCentered norm={norm} thresholds={thresholds} mmTravel={mmTravel} />;
   }
   return <SuspBarStandard norm={norm} thresholds={thresholds} />;
 }

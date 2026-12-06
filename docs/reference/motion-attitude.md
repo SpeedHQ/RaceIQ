@@ -73,13 +73,13 @@ them into scene space with `SCENE_ATTITUDE_SIGNS` in
 
 | Game | Pitch sign | Roll sign |
 |---|---|---|
-| FM 2023 | −1 | +1 |
+| FM 2023 | −1 | −1 |
 | F1 25 | −1 | +1 |
 | ACC | +1 | −1 |
 | AC Evo | +1 | +1 |
 | iRacing | −1 | −1 |
 | LMU | +1 | +1 |
-| AMS2 | +1 | −1 |
+| AMS2 | +1 | +1 |
 
 `SCENE_ATTITUDE_SIGNS` is keyed by every `GameId`, so a new game fails
 typecheck until it declares its signs.
@@ -131,8 +131,8 @@ and flips sign between tracks.
 
 | Game | Recording | pitch~grade | HP pitch~F−R compression | HP roll~L−R compression | L−R compression~right turn |
 |---|---|---|---|---|---|
-| FM 2023 | `fm-2023-with-pitting` | −0.99 | +0.41 | +0.63 | −0.87 |
-| FM 2023 | `fm-2023-2026-04-09T21-55-03-186Z` | −0.99 | +0.47 | +0.70 | −0.74 |
+| FM 2023 | `fm-2023-with-pitting` | −0.99 | +0.41 | −0.63 | +0.87 |
+| FM 2023 | `fm-2023-2026-04-09T21-55-03-186Z` | −0.99 | +0.47 | −0.70 | +0.74 |
 | F1 25 | `f1-2025-2026-04-09T21-34-10-190Z` | −0.91 | +0.53 | −0.57 | +0.96 |
 | F1 25 | `f1-2025-2026-04-22T11-42-43-029Z` | −0.80 | +0.51 | −0.57 | +0.94 |
 | ACC | `acc-2026-04-23T16-42-16-158Z` | +1.00 | −0.35 | +0.56 (±0.15 s) | +0.97 |

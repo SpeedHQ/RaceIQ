@@ -10,7 +10,7 @@ import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { CalibrationComparison } from "./calibration";
 
 export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
-export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]; flipX?: boolean } | Point[];
+export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]; flipX?: boolean; flipZ?: boolean } | Point[];
 export interface SectorBounds { s1End: number; s2End: number }
 export type SourcedTrackSectors = TrackSectors & { source?: string };
 export interface F125TrackCounts { trackId: string; setupCount: number; guideCount: number; guideUrl: string }
@@ -209,7 +209,7 @@ export interface TracksCatalogueHost {
   TRACK_STRAIGHT_COLOR_VARS: readonly string[];
   VISUALIZATION_COLOR_VARS: readonly string[];
   getSemanticCanvasContext: (canvas: HTMLCanvasElement) => CanvasRenderingContext2D | null;
-  drawTrack: (canvas: HTMLCanvasElement, points: Point[], large: boolean, sectors?: TrackSectors | null, zoom?: number, pan?: Point, sectorOverride?: { starts: number[] }, flipX?: boolean, sectorColors?: string[], perSegmentLabels?: boolean, highlightedSegments?: readonly number[] | null, highlightedSector?: number | null, pitLines?: readonly PitLine[] | null) => void;
+  drawTrack: (canvas: HTMLCanvasElement, points: Point[], large: boolean, sectors?: TrackSectors | null, zoom?: number, pan?: Point, sectorOverride?: { starts: number[] }, flipX?: boolean, sectorColors?: string[], perSegmentLabels?: boolean, highlightedSegments?: readonly number[] | null, highlightedSector?: number | null, pitLines?: readonly PitLine[] | null, flipZ?: boolean) => void;
   queryKeys: {
     trackSectors: (id: number | string) => readonly ["track-sectors", number | string];
     trackSectorBoundaries: (id: number | string) => readonly ["track-sector-boundaries", number | string];

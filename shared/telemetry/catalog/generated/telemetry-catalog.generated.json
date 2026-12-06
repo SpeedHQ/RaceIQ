@@ -17,12 +17,12 @@
       "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
       "packages/game-iracing/src/normalizer.ts": "444068a72ebbae7c9df30a028fa933821a4e66d7f097312cca9caf45d23def1f",
-      "packages/game-lmu/src/normalizer.ts": "8d780b091e989ef1208115ab5f7320bde2946c08789fb2e6e55f2a80a0718275",
+      "packages/game-lmu/src/normalizer.ts": "2a2c0fe5aae0efa993e953bc01d24ba3502039dfe816e0178289141301695de8",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378",
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "9f924b91e3ecee898bcaad54a6eb2c897449d99794cc922f0df8fbe64c4efcbc"
+    "contentHash": "87a16db8b50be04cd538699bef5a7bb1e1f7329cf31083d6859c9ee093e3791e"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",

@@ -18,6 +18,7 @@
 - AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
 - ACC steering traces and steering wheel readouts show right turns as positive, matching other games.
 - Wheelspin detection in corners no longer flags the outside wheels by mistake. Lap insights are recalculated.
+- Le Mans Ultimate track maps on the Tracks page are no longer mirrored, and alternate layouts such as Bahrain Outer show their own start line and corners.
 - Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
@@ -25,6 +26,9 @@
 - AI chats on local OpenAI-compatible models such as Qwen no longer get stuck thinking without an answer or tool calls.
 - Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
 - Pages no longer crash with a "removeChild" error when the browser's built-in page translation is turned on.
+- Le Mans Ultimate sessions recognise the car when its livery is entered for a different event, so Replay no longer asks you to assign the car and track.
+- The Replay circuit overview still shows the track map for laps where the car reversed after a spin or stop.
+- Le Mans Ultimate replays no longer show the track mirrored, and wheels spin forward while the car drives forward.
 
 ### Internal
 

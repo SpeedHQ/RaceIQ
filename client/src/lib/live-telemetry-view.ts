@@ -59,6 +59,7 @@ export interface LiveTelemetryView {
     wear?: WheelValues<number>;
     pressurePsi?: WheelValues<number>;
     slipAngleRad?: WheelValues<number>;
+    normalizedSlipAngle?: WheelValues<number>;
     slipRatio?: WheelValues<number>;
     combinedSlip?: WheelValues<number>;
     rotationRadS?: WheelValues<number>;
@@ -305,6 +306,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       wear: wheel("tires.tire-wear"),
       pressurePsi: wheel("tires.tire-pressure"),
       slipAngleRad: wheel("tires.tire-slip-angle"),
+      normalizedSlipAngle: wheel("tires.normalized-tire-slip-angle"),
       slipRatio: wheel("tires.tire-slip-ratio"),
       combinedSlip: wheel("tires.tire-combined-slip"),
       rotationRadS: wheel("tires.wheel-rotation-speed"),

@@ -39,6 +39,8 @@ export interface ServerGameRuntimePolicy {
   normSuspensionTravelMm: {
     min: number;
     max: number;
+    /** Native travel grows as the wheel extends; normalization flips it so 1 means compressed. */
+    extensionPositive?: true;
   };
 }
 
