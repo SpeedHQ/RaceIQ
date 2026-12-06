@@ -137,7 +137,7 @@ const recordDrillTool = createTool({
  * The coach's tool set: the engineer's read tools (they describe the session,
  * not the car), plus the drill write path.
  */
-export function buildDriverCoachTools() {
+function buildDriverCoachTools() {
   const {
     getSymptomsTool,
     getTrackConditionsTool,

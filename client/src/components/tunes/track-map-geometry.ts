@@ -26,8 +26,8 @@ export interface Geometry {
 }
 
 export const VIEW = 300;
-export const PAD = 14;
-export const TARGET_POINTS = 600;
+const PAD = 14;
+const TARGET_POINTS = 600;
 
 export interface StartMarker {
   x: number;
@@ -128,14 +128,3 @@ export function buildGeometry(telemetry: SemanticTuneSample[], sectorTimes: Sect
   };
 }
 
-/** Project a single world-space point into the same viewbox as `buildGeometry`,
- *  given the min/max bounds computed from the same telemetry+edges inputs.
- *  Used by consumers that need to place markers (corners, issues) at an
- *  arbitrary point not already in the downsampled line. */
-export function projectPoint(point: Pt, telemetry: SemanticTuneSample[], edges: { left: Pt[]; right: Pt[] } | null): { x: number; y: number } | null {
-  const boundsPoints = telemetry.flatMap((sample) => (sample.positionM ? [sample.positionM] : []));
-  if (boundsPoints.length === 0) return null;
-  if (edges) boundsPoints.push(...edges.left, ...edges.right);
-  const projection = makeTrackProjection(boundsPoints, { width: VIEW, height: VIEW, padPx: PAD });
-  return projection?.project(point) ?? null;
-}

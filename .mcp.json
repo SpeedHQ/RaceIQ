@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "fallow": {
+      "type": "stdio",
+      "command": "fallow-mcp",
+      "args": [],
+      "env": {
+        "FALLOW_MCP_SKILLS": "off"
+      }
+    }
+  }
+}

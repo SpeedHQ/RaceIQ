@@ -72,7 +72,7 @@ export const METRICS: MetricDef[] = [
   },
 ];
 
-export function metricDisplayUnit(metric: MetricDef, tempLabel: string): string {
+function metricDisplayUnit(metric: MetricDef, tempLabel: string): string {
   return metric.quantity === "temperature" ? tempLabel : metric.unit;
 }
 

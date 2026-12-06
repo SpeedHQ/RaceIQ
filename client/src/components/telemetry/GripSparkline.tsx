@@ -3,8 +3,8 @@ import { severityRangeColor } from "@raceiq/scene-3d/colors";
 import { useEffect, useRef } from "react";
 
 // Rolling window constants (shared with GripHistory)
-export const GRIP_HISTORY_SECONDS = 60;
-export const GRIP_SAMPLE_RATE = 10;
+const GRIP_HISTORY_SECONDS = 60;
+const GRIP_SAMPLE_RATE = 10;
 export const GRIP_MAX_SAMPLES = GRIP_HISTORY_SECONDS * GRIP_SAMPLE_RATE;
 
 /**

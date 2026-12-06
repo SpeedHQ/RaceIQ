@@ -119,9 +119,9 @@ export function sampleFocusLane(out: { x: number; y: number; z: number }, runs: 
   return false;
 }
 
-export const FOCUS_ZOOM_NEAR = 48;
-export const FOCUS_ZOOM_FAR = 16;
-export const FOCUS_ZOOM_SNAP_OUT = 8;
+const FOCUS_ZOOM_NEAR = 48;
+const FOCUS_ZOOM_FAR = 16;
+const FOCUS_ZOOM_SNAP_OUT = 8;
 export const FOCUS_ZOOM_SNAP_ZONE_END = Math.log(FOCUS_ZOOM_NEAR / FOCUS_ZOOM_FAR) / Math.log(FOCUS_ZOOM_NEAR / FOCUS_ZOOM_SNAP_OUT);
 
 /** Threefold zoom interval, eased at both ends and reversible without animation lag. */

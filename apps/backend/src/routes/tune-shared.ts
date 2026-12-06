@@ -56,7 +56,7 @@ export function sanitisePathSegment(s: string): string {
 /** Forza's TuneSettings has a specific shape that the built-in Forza UI expects.
  *  ACC / AC-EVO / F1 save raw game-specific JSON blobs instead, so validation
  *  is skipped for those games — any object shape is accepted. */
-export function validateForzaTuneSettings(settings: any): boolean {
+function validateForzaTuneSettings(settings: any): boolean {
   if (!settings || typeof settings !== "object") return false;
   const required = [
     "tires", "gearing", "alignment", "antiRollBars", "springs",

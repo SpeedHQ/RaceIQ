@@ -20,7 +20,7 @@ const TRACK_ALIASES: [RegExp, string][] = [
 
 const TRACK_STOPWORDS = new Set(["circuit", "of", "the", "de", "du", "di", "autodromo", "nazionale", "internazionale", "gp", "national", "park", "24h"]);
 
-export function normalizeTrack(raw: string): string {
+function normalizeTrack(raw: string): string {
   let s = raw
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")

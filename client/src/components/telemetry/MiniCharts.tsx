@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { GRIP_MAX_SAMPLES } from "./GripSparkline";
 
 // Stable FL/FR/RL/RR identities; the theme owns the actual colors.
-export const TIRE_COLORS = WHEEL_COLOR_VARS;
-export const TIRE_LABELS = ["FL", "FR", "RL", "RR"];
+const TIRE_COLORS = WHEEL_COLOR_VARS;
+const TIRE_LABELS = ["FL", "FR", "RL", "RR"];
 
 /**
  * FourLineChart — Overlays all 4 tire channels on one canvas (e.g., temp, wear, grip).

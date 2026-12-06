@@ -3,7 +3,7 @@ import { sampleAt } from "../../../lib/stint-traces";
 import type { LapTrace } from "../../../lib/stint-traces";
 export const BRAKE_ACTIVE_THRESHOLD = 0.05;
 export const THROTTLE_PICKUP_THRESHOLD = 0.3;
-export const FULL_THROTTLE_THRESHOLD = 0.95;
+const FULL_THROTTLE_THRESHOLD = 0.95;
 export interface CornerInputMetric {
   corner: TrackCorner;
   frac: number;

@@ -1,6 +1,6 @@
 import type { ExperimentVersion } from "@/hooks/experiments";
 
-export const byVersionDesc = (a: ExperimentVersion, b: ExperimentVersion) => b.version - a.version;
+const byVersionDesc = (a: ExperimentVersion, b: ExperimentVersion) => b.version - a.version;
 
 /** Build parent/child forest while recovering orphaned cycles as roots. */
 export function buildForest(tests: ExperimentVersion[]): { roots: ExperimentVersion[]; childrenOf: Map<number, ExperimentVersion[]> } {

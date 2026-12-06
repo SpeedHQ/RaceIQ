@@ -23,7 +23,7 @@ export function MetricCard({ item }: { item: PaceItem | HandlingItem }) {
   );
 }
 
-export function TuneBar({ current, target, component }: { current: number; target: number; component?: string }) {
+function TuneBar({ current, target, component }: { current: number; target: number; component?: string }) {
   const known = lookupFieldRange(component);
   let min: number;
   let max: number;
