@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
-import { normalizeSuspensionTravel, type SuspensionTravelRangeMm } from "../suspension";
+import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
+import { normalizeSuspensionTravel } from "../suspension";
 import { steeringAngleRadians, THREE_COLORS, visualWheelRotationSpeed } from "../wireframe-utils";
 import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
 import { tireTemperatureReadings, type TireTemperatureReading } from "../tire-temperature-profile"

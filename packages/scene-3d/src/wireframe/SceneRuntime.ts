@@ -4,7 +4,8 @@ import { WebGPURenderer } from "three/webgpu";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { CarModelEnrichment } from "../model-types";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
-import { normalizeSuspensionTravel, sceneSuspensionRange } from "../suspension";
+import { getGame } from "@raceiq/shared/games/registry";
+import { isTravelQuad, normalizeSuspensionTravel } from "../suspension";
 import { VIEW_PRESETS, type ViewPreset, type ViewToggles } from "../wireframe-data";
 import { SCENE_PRESENTATION } from "../wireframe-utils";
 import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
@@ -366,12 +367,11 @@ export class SceneRuntime {
   private updatePose(frame: SemanticAnalysisFrame, frames: SemanticAnalysisFrame[], cursorIdx: number, now: number, elapsed: number): void {
     const config = this.config;
     if (!config) return;
+    const range = getGame(config.gameId).suspensionTravelRangeMm;
     const normalized = frame.values["suspension.norm-suspension-travel"];
-    const range = sceneSuspensionRange(frames, config.gameId);
-    const suspension = Array.isArray(normalized) && normalized.length >= 4 &&
-      Number.isFinite(normalized[0]) && Number.isFinite(normalized[1]) &&
-      Number.isFinite(normalized[2]) && Number.isFinite(normalized[3])
-      ? normalized : normalizeSuspensionTravel(frame.values["suspension.suspension-travel-m"] as unknown[], range);
+    const suspension = isTravelQuad(normalized)
+      ? normalized
+      : normalizeSuspensionTravel(frame.values["suspension.suspension-travel-m"] as unknown[], range);
     const fl = Number(suspension[0]) || 0, fr = Number(suspension[1]) || 0;
     const rl = Number(suspension[2]) || 0, rr = Number(suspension[3]) || 0;
     const stroke = config.carModel.suspStroke ?? 0.08;

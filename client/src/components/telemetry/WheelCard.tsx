@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { WheelState } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-profile"
-import { brakeTempColor, tireState, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
+import { brakeTempColor, tireTempColor, type TireState } from "@raceiq/scene-3d/vehicle-dynamics";
 import { m } from "@/paraglide/messages";
 
 /**
@@ -15,7 +15,7 @@ export function WheelCard({
   temperatureReadings,
   carcassBands,
   wear,
-  slipAngle,
+  tireStatus,
   outerSide,
   wheelState,
   steerAngle,
@@ -35,7 +35,8 @@ export function WheelCard({
   temperatureReadings: TireTemperatureReading[];
   carcassBands: readonly [number | null, number | null, number | null];
   wear: number;
-  slipAngle: number;
+  /** Resolved with the data panel (`resolveTireStatuses`); null when the game cannot supply it. */
+  tireStatus: TireState | null;
   outerSide: "left" | "right";
   wheelState: WheelState;
   steerAngle: number;
@@ -76,8 +77,7 @@ export function WheelCard({
   // Use canonical wheel state from vehicle-dynamics
   const isLockup = showWheelState && wheelState.state === "lockup";
   const isSpin = showWheelState && wheelState.state === "spin";
-  const visualState = tireState(wheelState.state, wheelState.slipRatio, (slipAngle * Math.PI) / 180);
-  const spinColor = isLockup || isSpin ? visualState.color : null;
+  const spinColor = (isLockup || isSpin) && tireStatus ? tireStatus.color : null;
 
   // Tire dimensions in SVG units
   const tW = 34 * 1.2,
@@ -191,9 +191,9 @@ export function WheelCard({
         </g> : <text x={cx} y={healthY} textAnchor="middle" fill="var(--app-text-muted)" fontSize={8} fontFamily="var(--font-mono)">
           {healthCaption} {healthAvailable ? `${((1 - wearPct) * 100).toFixed(0)}%` : "—"}
         </text>}
-        {showWheelState ? (
-          <text x={cx} y={stateY} textAnchor="middle" fill={visualState.color} fontSize={8} fontWeight="var(--font-weight-bold)" fontFamily="var(--font-mono)">
-            {visualState.label}
+        {showWheelState && tireStatus ? (
+          <text x={cx} y={stateY} textAnchor="middle" fill={tireStatus.color} fontSize={8} fontWeight="var(--font-weight-bold)" fontFamily="var(--font-mono)">
+            {tireStatus.label}
           </text>
         ) : (
           <text x={cx} y={stateY} textAnchor="middle" fill="var(--status-unavailable)" fontSize={8} fontFamily="var(--font-mono)">

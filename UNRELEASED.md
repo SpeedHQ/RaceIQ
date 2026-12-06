@@ -7,15 +7,20 @@
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
+- In Replay and Compare’s Spectate view, tracks and cars follow recorded hills in every game except iRacing, and car bodies pitch, roll and bounce on their recorded suspension while the wheels stay on the road.
+- In Replay and Compare’s Spectate view, AC EVO suspension springs turn red at the bumpstop from the setup linked to the lap or its experiment, or the car’s default setup.
+- In Replay and Compare’s Spectate view, drag a panel tab above or below another panel to stack them in one column, and drag the divider to resize them. On desktop, RaceIQ saves the panel arrangement with your settings, so it carries over to other browsers.
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 
 ### Fixes
+- Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views, and its suspension bars now use the corrected travel range.
 - On the Session Analyse Overview, keep completed lap maps intact when selected with an unfinished session tail.
 - Save AMS2 inlaps when the game clears the lap timer at pit entry, and keep complete timed laps from being mislabeled as outlaps.
 - F1 25 uses the game’s track boundaries without fitting them to live laps; only Forza Motorsport accepts calibration from a recorded lap.
 - AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
 - ACC steering traces and steering wheel readouts show right turns as positive, matching other games.
 - Wheelspin detection in corners no longer flags the outside wheels by mistake. Lap insights are recalculated.
+- Le Mans Ultimate track maps on the Tracks page are no longer mirrored, and alternate layouts such as Bahrain Outer show their own start line and corners.
 - Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
@@ -23,11 +28,17 @@
 - AI chats on local OpenAI-compatible models such as Qwen no longer get stuck thinking without an answer or tool calls.
 - Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
 - Pages no longer crash with a "removeChild" error when the browser's built-in page translation is turned on.
+- Le Mans Ultimate sessions recognise the car when its livery is entered for a different event, so Replay no longer asks you to assign the car and track.
+- The Replay circuit overview still shows the track map for laps where the car reversed after a spin or stop.
+- Le Mans Ultimate replays no longer show the track mirrored, and wheels spin forward while the car drives forward.
+- In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
 
 ### Internal
 - Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
 - Run macOS desktop CI on an available GitHub-hosted runner and remove a telemetry catalog check that pinned descriptive wording rather than behavior.
 - AI agents answer from measured lap evidence tools (corner and sector summaries, detector findings, driver inputs at corner landmarks, segment gaps and line comparisons) instead of raw lap traces.
+- The telemetry catalog lists angular velocity in rad/s instead of m/s.
+- The Dev page's Replay Travel tab compares the previous and current replay suspension animation for any recorded lap.
 - Single-lap reports take wheel temperature peaks and aid-intervention findings from telemetry detectors.
 - Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.
 - Browser e2e CI reuses the seeded database when seed inputs are unchanged, and E2E tests no longer count seeding in test time.

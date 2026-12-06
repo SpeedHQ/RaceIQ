@@ -7,8 +7,8 @@
 - Catalog version: `0.24.1`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator@0.24.1`
-- Generator source SHA-256: `41c2c7c66bd3bc7641bcb21e026e939ffd29fa48c272f4df91e4b0af2b47cc2e`
-- Content SHA-256: `9afe2eabe4ea813a48518adc4057598d15700675638bae2425c1b5b458bc9076`
+- Generator source SHA-256: `3ed9e642fb4b31a8cf75a528c206d919a458825b454062cdf3d1ae6ee20825e0`
+- Content SHA-256: `3eb27d87270db2b778d158a4e0c06aa9f0919075319314610f17e260a87900f9`
 
 ## Coverage
 
@@ -332,9 +332,9 @@
 | `motion.acceleration-y` | Acceleration Y | number | length × time^-2 | m/s² | scalar |  |  |  |
 | `motion.acceleration-z` | Acceleration Z | number | length × time^-2 | m/s² | scalar |  |  |  |
 | `motion.altitude` | Altitude | number | length | m | scalar |  |  |  |
-| `motion.angular-velocity-x` | Angular Velocity X | number | length × time^-1 | m/s | scalar |  |  |  |
-| `motion.angular-velocity-y` | Angular Velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
-| `motion.angular-velocity-z` | Angular Velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.angular-velocity-x` | Angular Velocity X | number | angle × time^-1 | rad/s | scalar |  |  |  |
+| `motion.angular-velocity-y` | Angular Velocity Y | number | angle × time^-1 | rad/s | scalar |  |  |  |
+| `motion.angular-velocity-z` | Angular Velocity Z | number | angle × time^-1 | rad/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.x` | Competitor local velocity X | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.y` | Competitor local velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.z` | Competitor local velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |

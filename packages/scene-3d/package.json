@@ -48,6 +48,7 @@
     "@types/three": "^0.187.0",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
+    "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-fm-2023-metadata": "workspace:*",
     "@raceiq/game-f1-2025-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",

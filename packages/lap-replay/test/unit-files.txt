@@ -1,3 +1,4 @@
+packages/lap-replay/test/unit/evo-car-bumpstops.test.ts
 packages/lap-replay/test/unit/evo-car-wheels.test.ts
 packages/lap-replay/test/unit/evo-mesh-metadata.test.ts
 packages/lap-replay/test/unit/evo-scene-selection.test.ts

@@ -4,6 +4,7 @@ export { SpectateWorkspace } from "./SpectateWorkspace";
 export { InsightPanel } from "./InsightPanel";
 export { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, sampleLap, sampleMotion, vehicleSideslipDegrees } from "./spectate-replay";
 export { AnalyseSegmentList } from "./AnalyseSegmentList";
+export { chassisAttitude, replaySpringTravel, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "./replay-suspension";
 export { windowLineSpread } from "./spectate-line-spread";
 export { ReplayProvider, useReplayHost } from "./host";
 export { hasTelemetryGap } from "./telemetry-gap";

@@ -3,8 +3,10 @@ import { resolveWheelStates } from "@raceiq/analysis-core/racing/analysis/metric
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
 import { WeightShiftRadar } from "@/components/WeightShiftRadar";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
+import { resolveTireStatuses, tractionMetricFor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { tireTemperatureReadings } from "@raceiq/scene-3d/tire-temperature-profile"
-import { steeringAngleRadians } from "@raceiq/scene-3d/wireframe-utils";
+import { normalizeSuspensionTravel } from "@raceiq/scene-3d/suspension";
+import { steeringTopDownDegrees } from "@raceiq/scene-3d/wireframe-utils";
 import { useUnits } from "@/hooks/useUnits";
 import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
 import { m } from "@/paraglide/messages";
@@ -21,7 +23,9 @@ const numeric = (frame: SemanticAnalysisFrame, id: string): number | null => {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 };
 
-function SemanticTireDiagram({ frame, gameId, readable = false }: { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; readable?: boolean }) {
+type EstimatedSlipAngles = readonly [number | null, number | null, number | null, number | null];
+
+function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAngles }: { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; readable?: boolean; estimatedSlipAngles?: EstimatedSlipAngles }) {
   const units = useUnits();
   const adapter = getGame(gameId);
   const analysis = resolveAnalysisTelemetry(adapter);
@@ -30,21 +34,26 @@ function SemanticTireDiagram({ frame, gameId, readable = false }: { frame: Seman
     : undefined;
   const primarySemanticId = temperatureBinding?.semanticId ?? "tire.temperature.surface.representative";
   const primaryKind = primarySemanticId.includes("carcass") ? "carcass" as const : primarySemanticId === "tire.temperature.core" ? "core" as const : "surface" as const;
-  const angles = numericWheels(frame, "tires.tire-slip-angle");
   const carcassLeft = numericWheels(frame, "tire.temperature.carcass.left");
   const carcassMiddle = numericWheels(frame, "tire.temperature.carcass.middle");
   const carcassRight = numericWheels(frame, "tire.temperature.carcass.right");
-  const suspension = numericWheels(frame, "suspension.norm-suspension-travel");
+  // The bar uses compression-normalized travel; the millimetre label always shows the game's absolute travel.
   const suspensionM = numericWheels(frame, "suspension.suspension-travel-m");
+  const reportedSuspension = numericWheels(frame, "suspension.norm-suspension-travel");
+  // Replays can omit normalized travel; scale metres with the game's shared range, as packet normalization does.
+  const suspension = reportedSuspension.every((value) => value === null) && suspensionM.every((value) => value !== null)
+    ? normalizeSuspensionTravel(suspensionM, adapter.suspensionTravelRangeMm)
+    : reportedSuspension;
   const brakes = numericWheels(frame, "brakes.brake-temp");
   const wear = numericWheels(frame, "tires.tire-wear");
-  const states = resolveWheelStates(frame, analysis.traction);
+  const states = resolveWheelStates(frame, tractionMetricFor(analysis, estimatedSlipAngles));
+  const statuses = resolveTireStatuses(frame, analysis, estimatedSlipAngles);
   const steering = numeric(frame, "inputs.steer");
   const healthAvailable = wear.some((value) => value != null);
   const showMillimeters = analysis.suspensionTravel.source !== "unavailable" && analysis.suspensionTravel.display === "millimeters";
   const showWheelState = states.some((state) => state != null);
-  // Scene wheels turn about Y; the top-down SVG uses clockwise screen rotation.
-  const steerAngle = -(steeringAngleRadians(steering ?? adapter.steeringCenter, adapter) * 180) / Math.PI;
+  // Steer is right-positive for every game; SVG rotation is clockwise-positive.
+  const steerAngle = steeringTopDownDegrees(steering ?? adapter.steeringCenter, adapter);
   const wheel = (index: number, outerSide: "left" | "right") => {
     const resolvedState = states[index];
     const state = resolvedState ? { state: resolvedState.state, slipRatio: resolvedState.slipRatio } : { state: "idle" as const, slipRatio: 0 };
@@ -55,7 +64,7 @@ function SemanticTireDiagram({ frame, gameId, readable = false }: { frame: Seman
         temperatureReadings={tireTemperatureReadings(frame, index, outerSide, primarySemanticId, primaryKind)}
         carcassBands={[carcassLeft[index], carcassMiddle[index], carcassRight[index]]}
         wear={wear[index] ?? 0}
-        slipAngle={(angles[index] ?? 0) * (180 / Math.PI)}
+        tireStatus={statuses[index] ?? null}
         outerSide={outerSide}
         wheelState={state}
         steerAngle={index < 2 ? steerAngle : 0}
@@ -123,7 +132,7 @@ function SemanticTireDiagram({ frame, gameId, readable = false }: { frame: Seman
 /**
  * TireDiagram — Arranges canonical telemetry in a front/rear axle layout.
  */
-export function TireDiagram(props: ({ view: LiveTelemetryView; frame?: never; gameId?: never } | { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; view?: never }) & { readable?: boolean }) {
+export function TireDiagram(props: ({ view: LiveTelemetryView; frame?: never; gameId?: never } | { frame: SemanticAnalysisFrame; gameId: Parameters<typeof getGame>[0]; view?: never }) & { readable?: boolean; estimatedSlipAngles?: EstimatedSlipAngles }) {
   if (props.view) {
     const { view } = props;
     const values: SemanticAnalysisFrame["values"] = {
@@ -139,6 +148,7 @@ export function TireDiagram(props: ({ view: LiveTelemetryView; frame?: never; ga
       "tire.temperature.carcass.right": view.tires.carcassTemperatureC && Object.values(view.tires.carcassTemperatureC).map((profile) => profile.right),
       "tires.tire-wear": view.tires.wear && Object.values(view.tires.wear),
       "tires.tire-slip-angle": view.tires.slipAngleRad && Object.values(view.tires.slipAngleRad),
+      "tires.normalized-tire-slip-angle": view.tires.normalizedSlipAngle && Object.values(view.tires.normalizedSlipAngle),
       "tires.tire-slip-ratio": view.tires.slipRatio && Object.values(view.tires.slipRatio),
       "tires.wheel-rotation-speed": view.tires.rotationRadS && Object.values(view.tires.rotationRadS),
       "tires.tire-radius": view.tires.radiusM && Object.values(view.tires.radiusM),
@@ -148,5 +158,5 @@ export function TireDiagram(props: ({ view: LiveTelemetryView; frame?: never; ga
     };
     return <SemanticTireDiagram frame={{ values, states: {}, freshness: {} }} gameId={view.simulator} readable={props.readable} />;
   }
-  return <SemanticTireDiagram frame={props.frame} gameId={props.gameId} readable={props.readable} />;
+  return <SemanticTireDiagram frame={props.frame} gameId={props.gameId} readable={props.readable} estimatedSlipAngles={props.estimatedSlipAngles} />;
 }

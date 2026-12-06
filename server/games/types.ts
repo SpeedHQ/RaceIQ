@@ -41,12 +41,6 @@ export interface ServerGameRuntimePolicy {
   bestLapFromSession: boolean;
 
   trackCalibration?: TrackCalibration;
-
-  /** Millimeter travel range for derived suspension normalization fallback. */
-  normSuspensionTravelMm: {
-    min: number;
-    max: number;
-  };
 }
 
 /** Server-only extensions for game adapters — parsing, AI prompts. */

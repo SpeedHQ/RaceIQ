@@ -3067,6 +3067,7 @@
   "spectate_playback_speed": "Afspeelsnelheid",
   "spectate_resize_panel": "Panelen vergroten of verkleinen",
   "spectate_resize_between": "{left} en {right} vergroten of verkleinen",
+  "spectate_resize_column": "{panel} vergroten of verkleinen",
   "spectate_show_telemetry": "Telemetrie tonen",
   "spectate_hide_telemetry": "Telemetrie verbergen",
   "spectate_telemetry": "Telemetrie",

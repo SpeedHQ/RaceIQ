@@ -3067,6 +3067,7 @@
   "spectate_playback_speed": "Velocidade de reprodução",
   "spectate_resize_panel": "Redimensionar painéis",
   "spectate_resize_between": "Redimensionar {left} e {right}",
+  "spectate_resize_column": "Redimensionar {panel}",
   "spectate_show_telemetry": "Mostrar telemetria",
   "spectate_hide_telemetry": "Ocultar telemetria",
   "spectate_telemetry": "Telemetria",

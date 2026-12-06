@@ -1,11 +1,10 @@
-import { normalizeSuspensionTravel } from "../suspension";
+import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
+import { isTravelQuad, normalizeSuspensionTravel } from "../suspension";
 import { type SemanticAnalysisFrame, semanticNumber } from "../semantic-frame";
 
-function normalizedSuspension(frame: SemanticAnalysisFrame, range?: { min: number; max: number }): [number, number, number, number] {
+function normalizedSuspension(frame: SemanticAnalysisFrame, range: SuspensionTravelRangeMm): [number, number, number, number] {
   const normalized = frame.values["suspension.norm-suspension-travel"];
-  if (Array.isArray(normalized) && normalized.length >= 4 && normalized.slice(0, 4).every((value) => typeof value === "number" && Number.isFinite(value))) {
-    return normalized.slice(0, 4) as [number, number, number, number];
-  }
+  if (isTravelQuad(normalized)) return normalized.slice(0, 4) as [number, number, number, number];
   return normalizeSuspensionTravel(frame.values["suspension.suspension-travel-m"] as unknown[], range);
 }
 
@@ -28,7 +27,7 @@ function computeLoadDotXZ(susp: [number, number, number, number], wb: number, ft
 export function buildLoadTrail(
   telemetry: SemanticAnalysisFrame[],
   cursorIdx: number,
-  suspensionRange: { min: number; max: number } | undefined,
+  suspensionRange: SuspensionTravelRangeMm,
   wb: number,
   ft: number,
   rt: number,

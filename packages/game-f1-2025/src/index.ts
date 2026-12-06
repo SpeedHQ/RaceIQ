@@ -64,7 +64,6 @@ export const f1ServerAdapter = {
       useDistanceBasedWearCurves: false,
     },
     bestLapFromSession: true,
-    normSuspensionTravelMm: { min: 20, max: 80 },
   },
 
   processNames: ["F1_25.exe", "F1_2025.exe"],

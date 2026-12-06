@@ -33,6 +33,7 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/game-ac-evo": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",

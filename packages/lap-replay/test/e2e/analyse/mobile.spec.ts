@@ -39,7 +39,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       const [playbackBox, tabsBox] = await Promise.all([clock.boundingBox(), tabs.boundingBox()]);
       expect(tabsBox!.y).toBeGreaterThanOrEqual(playbackBox!.y + playbackBox!.height);
       expect(await tabs.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-      await expect(rail.locator("aside > section")).toHaveCount(1);
+      await expect(rail.locator("aside [data-panel-drop] > section")).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(await scene.evaluate((element) => element.clientHeight)).toBeGreaterThan(250);
       expect(await dash.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -81,7 +81,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
     await segments.click();
     await expect.poll(async () => Math.abs((await workspace.locator("#replay-segments-panel").boundingBox())!.x - (await rail.boundingBox())!.x)).toBeLessThanOrEqual(1);
     await expect(workspace.locator("#replay-data-panel")).toHaveCount(0);
-    await expect(rail.locator("aside > section")).toHaveCount(1);
+    await expect(rail.locator("aside [data-panel-drop] > section")).toHaveCount(1);
     expect(await rail.locator("aside").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await segments.click();
     await expect(workspace.locator("#replay-segments-panel")).toHaveCount(0);

@@ -3067,6 +3067,7 @@
   "spectate_playback_speed": "प्लेबैक गति",
   "spectate_resize_panel": "पैनलों का आकार बदलें",
   "spectate_resize_between": "{left} और {right} का आकार बदलें",
+  "spectate_resize_column": "{panel} का आकार बदलें",
   "spectate_show_telemetry": "टेलीमेट्री दिखाएँ",
   "spectate_hide_telemetry": "टेलीमेट्री छिपाएँ",
   "spectate_telemetry": "टेलीमेट्री",

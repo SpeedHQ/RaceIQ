@@ -26,7 +26,7 @@ export function injectDiscoveredAMS2Identity(carRows: Iterable<{ ordinal?: numbe
 const unavailable = { source: "unavailable", reason: "source-limitation" } as const;
 export const ams2Adapter: GameAdapter = {
   id: "ams2", displayName: "Automobilista 2", shortName: "AMS2", routePrefix: "ams2",
-  coordSystem: "ams2-world", nativeSectors: false, appendsDelayedFinishFrame: false,
+  coordSystem: "ams2-world", sceneFlipX: true, nativeSectors: false, appendsDelayedFinishFrame: false,
   authoritativeTrackLength: true, steeringCenter: 0, steeringRange: 127,
   carForwardOffset: yaw => [Math.sin(yaw), Math.cos(yaw)],
   followViewRotation: yaw => Math.PI - yaw,
@@ -49,6 +49,7 @@ export const ams2Adapter: GameAdapter = {
   },
   tireHealthThresholds: {green: .85, yellow: .7}, tireTempThresholds: {cold: 70, warm: 105, hot: 125},
   suspensionThresholds: {values: [25,65,85]},
+  suspensionTravelRangeMm: { min: 0, max: 200, extensionPositive: true },
   getCarName: id => cars.get(id) ?? `AMS2 car #${id}`,
   getTrackName: getAMS2DisplayTrackName,
   getSharedTrackName: getAMS2SharedTrackName,

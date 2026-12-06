@@ -331,6 +331,8 @@ type LapMetadataRow = {
   trackId: string;
   tuneId: number | null;
   tuneName: string | null;
+  experimentId: number | null;
+  experimentVersionId: number | null;
   gameId: string;
   ownership: string | null;
   carSetup: string | null;
@@ -355,6 +357,7 @@ async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined
     captureFormatVersion: sessions.captureFormatVersion,
     captureArchiveFile: sessions.captureArchiveFile,
     tuneId: laps.tuneId, tuneName: tunes.name, gameId: sessions.gameId,
+    experimentId: laps.experimentId, experimentVersionId: laps.experimentVersionId,
     ownership: sessions.ownership, carSetup: laps.carSetup,
     sectorTimes: laps.sectorTimes, catalogVersion: laps.catalogVersion, catalogHash: laps.catalogHash,
     catalogSchemaVersion: laps.catalogSchemaVersion, parserVersion: laps.parserVersion,
@@ -413,7 +416,7 @@ export async function getLapMetaById(
   const [projected] = knownProcessing
     ? [{ ...row, processing: knownProcessing }]
     : await withLapProcessingMetadata([row]);
-  return { ...buildLapResult(projected!, []), invalidReason: row.invalidReason ?? undefined, rawFile: row.rawFile ?? null, source: row.source === "motec" ? "motec" : null, rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount, captureFormatVersion: row.captureFormatVersion };
+  return { ...buildLapResult(projected!, []), invalidReason: row.invalidReason ?? undefined, rawFile: row.rawFile ?? null, source: row.source === "motec" ? "motec" : null, rawByteOffset: row.rawByteOffset, rawFrameCount: row.rawFrameCount, captureFormatVersion: row.captureFormatVersion, experimentId: row.experimentId, experimentVersionId: row.experimentVersionId };
 }
 
 export async function getLapById(

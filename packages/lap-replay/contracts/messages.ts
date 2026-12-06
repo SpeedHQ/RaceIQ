@@ -102,6 +102,7 @@ export interface ReplayMessages {
   spectate_replay_unavailable: () => string;
   spectate_resize_panel: () => string;
   spectate_resize_between: (input: { left: string; right: string }) => string;
+  spectate_resize_column: (input: { panel: string }) => string;
   spectate_retry: () => string;
   spectate_scene_error: (input: { detail: string }) => string;
   spectate_scene_loading: () => string;
