@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { SpectateSceneRuntime, consumedWearRate, estimatedRaceLineSegments, translateEstimatedRaceLineToScene, wheelHistoryDiscontinuity, wheelLabelsNeedRefresh } from "../../ui/SpectateSceneRuntime";
-import type { SpectatePose, SpectateSample, SpectateSnapshot } from "../../contracts/spectate";
+import { SpectateSceneRuntime, consumedWearRate, estimatedRaceLineSegments, replaySpringTravel, translateEstimatedRaceLineToScene, wheelHistoryDiscontinuity, wheelLabelsNeedRefresh } from "../../ui/SpectateSceneRuntime";
+import { sceneSuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
+import type { SpectateLap, SpectatePose, SpectateSample, SpectateSnapshot } from "../../contracts/spectate";
 import { Group, PerspectiveCamera, Scene, Vector3 } from "three";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { SpectateReading } from "../../contracts/spectate";
@@ -10,35 +11,48 @@ import { disposeWheelResource } from "@raceiq/scene-3d/wireframe/Wheel";
 
 initGameAdapters();
 
-test("replay suspension moves each body with its own lap range and keeps native normalization", () => {
+test("replay springs reach 1 at the linked setup's bumpstops before game-normalized travel", () => {
+  const samples = Array.from({ length: 50 }, (_, index) => ({ values: { "suspension.suspension-travel-m": [index / 1000, index / 1000, index / 1000, index / 1000] } }));
+  const lap = (suspensionStops: unknown) => ({ samples, replay: { suspensionStops } }) as unknown as SpectateLap;
+  const profile = sceneSuspensionHeaveProfile(samples, "ac-evo");
+  const values = { "suspension.suspension-travel-m": [.011, .011, .011, .011], "suspension.norm-suspension-travel": [.2, .2, .2, .2] };
+  expect(replaySpringTravel(values, lap({ bumpstopM: [.021, .021, .011, .011], source: "lap-setup" }), "ac-evo", profile)?.map(value => Number(value.toFixed(3))))
+    .toEqual([.5, .5, 1, 1]);
+  // No setup, or one whose stops leave no range on this lap, keeps the game's normalized travel.
+  expect(replaySpringTravel(values, lap(null), "ac-evo", profile)).toEqual([.2, .2, .2, .2]);
+  expect(replaySpringTravel(values, lap({ bumpstopM: [0, 0, 0, 0], source: "car-default" }), "ac-evo", profile)).toEqual([.2, .2, .2, .2]);
+});
+
+test("replay suspension bounces each body in metres around its own lap median", () => {
   const a = new Group(), b = new Group();
   const sample = (raw: number[]) => ({ values: { "suspension.suspension-travel-m": raw } });
   const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
-    pair: { gameId: "ams2", a: { samples: [sample([.10, .10, .10, .10]), sample([.20, .20, .20, .20])] },
-      b: { samples: [sample([.30, .30, .30, .30]), sample([.50, .50, .50, .50])] } },
+    pair: { gameId: "ams2", a: { samples: [sample([.10, .10, .10, .10]), sample([.20, .20, .20, .20])], replay: {} },
+      b: { samples: [sample([.30, .30, .30, .30]), sample([.50, .50, .50, .50])], replay: {} } },
     slots: [a, b].map(root => ({ body: { root }, wheels: [], springs: [], config: { gameId: "ams2", carModel: {} } })),
     groups: [new Group(), new Group()],
-    tireInfo: false,
+    tireInfo: false, wheelHeaveScratch: [0, 0, 0, 0],
   }) as SpectateSceneRuntime;
   const internals = runtime as unknown as {
     updateWheels(side: number, reading: SpectateReading, elapsed: number, speed: number, playing: boolean, now: number, generation: number): void;
   };
   const update = (side: number, values: Record<string, unknown>) =>
     internals.updateWheels(side, { values, time: 0, distance: 0, pose: null }, 0, 1, false, 0, 0);
+  // AMS2 travel is extension-positive; the lap median is -0.15 m of compression.
   update(0, sample([.10, .10, .10, .10]).values);
-  expect(a.position.y).toBeCloseTo(.04);
+  expect(a.position.y).toBeCloseTo(-.05);
   update(0, sample([.20, .20, .20, .20]).values);
-  expect(a.position.y).toBeCloseTo(-.04);
+  expect(a.position.y).toBeCloseTo(.05);
   update(1, sample([.40, .40, .40, .40]).values);
   expect(b.position.y).toBeCloseTo(0);
+  // Bounce follows travel in metres; game-normalized travel only colors the springs.
   update(0, { ...sample([.20, .20, .20, .20]).values, "suspension.norm-suspension-travel": [.1, .3, .5, .7] });
-  expect(a.position.y).toBeCloseTo(.008);
-  expect(a.rotation.x).toBeCloseTo(.02);
-  expect(a.rotation.z).toBeCloseTo(-.024);
+  expect(a.position.y).toBeCloseTo(.05);
+  // Recorded attitude tilts the car group; suspension must not tilt the body a second time.
+  expect(a.rotation.x).toBe(0);
+  expect(a.rotation.z).toBe(0);
   update(0, sample([.1, NaN, .1, .1]).values);
   expect(a.position.y).toBeCloseTo(0);
-  expect(a.rotation.x).toBeCloseTo(0);
-  expect(a.rotation.z).toBeCloseTo(0);
 });
 
 test("replay springs follow world-space wheel anchors and animate with chassis travel", () => {
@@ -52,12 +66,12 @@ test("replay springs follow world-space wheel anchors and animate with chassis t
   const springs = Array.from({ length: 4 }, () => createSuspensionSpringResource(scene));
   const raw = (value: number) => ({ "suspension.suspension-travel-m": [value, value, value, value] });
   const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
-    pair: { gameId: "ams2", a: { samples: [{ values: raw(.1) }, { values: raw(.2) }] }, b: null },
+    pair: { gameId: "ams2", a: { samples: [{ values: raw(.1) }, { values: raw(.2) }], replay: {} }, b: null },
     slots: [{ body: { root: body }, wheels: [], springs, config: {
       gameId: "ams2", carModel: { halfWheelbase: 1, halfFrontTrack: .75, halfRearTrack: .75 },
     } }],
     groups: [group], camera, canvas: { clientHeight: 800 },
-    springBodyScratch: new Vector3(), springWheelScratch: new Vector3(), tireInfo: false,
+    springBodyScratch: new Vector3(), springWheelScratch: new Vector3(), tireInfo: false, wheelHeaveScratch: [0, 0, 0, 0],
   }) as SpectateSceneRuntime;
   const internals = runtime as unknown as {
     updateWheels(side: number, reading: SpectateReading, elapsed: number, speed: number, playing: boolean, now: number, generation: number): void;
@@ -65,17 +79,17 @@ test("replay springs follow world-space wheel anchors and animate with chassis t
   const update = (values: Record<string, unknown>) =>
     internals.updateWheels(0, { values, time: 0, distance: 0, pose: { x: 10, y: 2, z: 20, yaw: 0 } }, 0, 1, false, 0, 0);
   try {
-    update(raw(.1));
+    update(raw(.2));
     expect(springs.every(spring => spring.spring.group.visible && spring.rod.group.visible)).toBe(true);
     const rod = springs[0]!.rod.workRuns[0]!;
     expect(rod[0]!.x).toBeCloseTo(9.6);
     expect(rod[0]!.z).toBeCloseTo(19);
-    expect(rod[0]!.y).toBeCloseTo(2.32);
+    expect(rod[0]!.y).toBeCloseTo(2.33);
     expect(rod[1]!.y).toBeCloseTo(1.95);
-    expect(body.position.y).toBeCloseTo(.04);
-    update(raw(.2));
-    expect(springs[0]!.rod.workRuns[0]![0]!.y).toBeCloseTo(2.24);
-    expect(body.position.y).toBeCloseTo(-.04);
+    expect(body.position.y).toBeCloseTo(.05);
+    update(raw(.1));
+    expect(springs[0]!.rod.workRuns[0]![0]!.y).toBeCloseTo(2.23);
+    expect(body.position.y).toBeCloseTo(-.05);
     update({});
     expect(springs.every(spring => !spring.spring.group.visible && !spring.rod.group.visible)).toBe(true);
     expect(body.position.y).toBeCloseTo(0);
@@ -85,6 +99,29 @@ test("replay springs follow world-space wheel anchors and animate with chassis t
   } finally {
     for (const spring of springs) disposeSuspensionSpringResource(spring);
   }
+});
+
+test("replay wheels hold the road while the body keeps its recorded height", () => {
+  const travel = (value: number) => [value, value, value, value];
+  const sample = (value: number) => ({ values: { "suspension.suspension-travel-m": travel(value), "motion.position-y": 10 } });
+  const lap = (opponent: boolean) => ({ samples: [sample(.02), sample(.04)], replay: opponent ? { opponentLapId: "x", envelopes: [] } : { envelopes: [] } });
+  const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
+    pair: { gameId: "lmu", a: lap(false), b: lap(true) },
+    motionElevations: [null, null], wheelHeaveScratch: [0, 0, 0, 0],
+  }) as SpectateSceneRuntime;
+  const internals = runtime as unknown as { carGroupElevation(reading: SpectateReading | null, side: 0 | 1): number | undefined };
+  const reading = (value: number, values: Record<string, unknown> = {}): SpectateReading => ({
+    time: 0, distance: 0, pose: { x: 0, y: 10, z: 0, yaw: 0 },
+    values: { "suspension.suspension-travel-m": travel(value), "motion.position-y": 10, ...values },
+  });
+  // 1 cm more compressed than the lap median: the chassis sank, so the wheels sit 1 cm higher.
+  expect(internals.carGroupElevation(reading(.04), 0)).toBeCloseTo(10.01);
+  expect(internals.carGroupElevation(reading(.02), 0)).toBeCloseTo(9.99);
+  // Without the lap's own recorded height there is no chassis sink to undo.
+  expect(internals.carGroupElevation(reading(.04, { "motion.position-y": undefined }), 0)).toBe(10);
+  expect(internals.carGroupElevation(reading(.04), 1)).toBe(10);
+  expect(internals.carGroupElevation(reading(.04, { "suspension.suspension-travel-m": undefined }), 0)).toBe(10);
+  expect(internals.carGroupElevation(null, 0)).toBeUndefined();
 });
 
 
@@ -319,7 +356,7 @@ test("runtime initializes without pose then applies recovered pose", async () =>
     disposed: false, initialized: false, initGeneration: 0, pendingFrames: [],
     renderer: { init: async () => {}, backend: {} },
     resources: { loadCarModelConfigs: async () => {} },
-    pair: { b: null },
+    pair: { gameId: "fm-2023", b: null },
     controller: { getSnapshot: () => ({ a: null }) },
     groups,
     loadCar: async () => {},
@@ -332,14 +369,17 @@ test("runtime initializes without pose then applies recovered pose", async () =>
   expect(runtime.initialized).toBe(true);
   expect(errors).toEqual([]);
   const internals = runtime as unknown as {
-    pose(group: Group, pose: { x: number; y: number; z: number; yaw: number } | null, side: "a" | "b"): void;
+    pose(group: Group, pose: { x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number } | null, side: "a" | "b"): void;
   };
   internals.pose(groups[0]!, null, "a");
   expect(groups[0]!.visible).toBe(false);
   expect(groups[0]!.position.toArray()).toEqual([0, 0, 0]);
-  internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, "a");
+  internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1, pitch: 0.1, roll: 0.2 }, "a");
   expect(groups[0]!.position.toArray()).toEqual([8, 2, -4]);
   expect(groups[0]!.rotation.y).toBeCloseTo(1 - Math.PI / 2);
+  // Forza pitch is nose-down positive; the scene raises the nose for positive pitch.
+  expect(groups[0]!.rotation.z).toBeCloseTo(-0.1);
+  expect(groups[0]!.rotation.x).toBeCloseTo(0.2);
 });
 test("frame requests queue before initialization and settle only after matching rendered time", async () => {
   const seeks: number[] = [];

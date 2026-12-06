@@ -484,6 +484,7 @@
         "@hono/zod-validator": "0.9.1",
         "@raceiq/analysis-core": "workspace:*",
         "@raceiq/backend-core": "workspace:*",
+        "@raceiq/game-ac-evo": "workspace:*",
         "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/shared": "workspace:*",

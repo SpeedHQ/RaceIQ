@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
-import { evoCarGlb } from "./evo-scene/car-glb";
+import { evoCarBumpstops, evoCarGlb } from "./evo-scene/car-glb";
 import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
 import { indexVenue } from "./evo-scene/world";
@@ -76,6 +76,22 @@ export const evoSceneRoutes = new Hono()
       return glb
         ? new Response(glb, { headers: { ...evoSceneHeaders, "Content-Type": "model/gltf-binary" } })
         : evoSceneError(404, "No installed EVO car for this recording");
+    } catch {
+      return evoSceneError(422, "Cannot decode installed EVO car");
+    }
+  })
+  // The installed car's default bumpstop range per corner; replay metadata asks for it here so
+  // the game archive stays open only in the scene worker.
+  .get(`${scenePrefix}/car-bumpstops`, c => {
+    const ids = c.req.queries("carId");
+    const id = ids?.[0];
+    if (ids?.length !== 1 || !id?.trim() || id.length > 512) return evoSceneError(400, "Expected one EVO car ID");
+    const model = getAcEvoCarByDisplayName(id)?.model;
+    if (!model || !/^[a-z0-9_]+$/.test(model)) return evoSceneError(404, "No installed EVO car for this recording");
+    try {
+      const source = sceneSource();
+      const bumpstopM = source && evoCarBumpstops(source.archive, model);
+      return bumpstopM ? c.json({ bumpstopM }, 200, evoSceneHeaders) : evoSceneError(404, "No installed EVO car for this recording");
     } catch {
       return evoSceneError(422, "Cannot decode installed EVO car");
     }

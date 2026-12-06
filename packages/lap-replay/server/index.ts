@@ -24,6 +24,7 @@ import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/re
 import { createLmuContextEncoder } from "@raceiq/shared/telemetry/lmu-context";
 import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
 import type { SemanticLapTelemetry } from "../contracts/replay";
+import { resolveSuspensionStops } from "./suspension-stops";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
@@ -144,6 +145,7 @@ export const replayRoutes = new Hono()
         lapId: id, requestedSemanticIds: requestedSemanticIds ?? replay!.requestedSemanticIds,
         sectorTimes: meta.sectorTimes ?? null, sectorStarts: nativeLayout?.starts ?? null,
         insights: localizeInsightSpeeds(analysis.insights, loadSettings().unit), detectorCoverage: analysis.detectorCoverage, parseError: lap.parseError ?? null,
+        suspensionStops: await resolveSuspensionStops(meta),
       };
       if (encoder) {
         return c.body(JSON.stringify(encoder.finish(metadata)), 200, { "Content-Type": SEMANTIC_REPLAY_MEDIA_TYPE });

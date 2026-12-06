@@ -7,9 +7,13 @@
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
+- In Replay and Compare’s Spectate view, cars in every game pitch and roll with the recorded body attitude, and the body bounces by the recorded suspension travel while the wheels stay on the road.
+- In Replay and Compare’s Spectate view, AC EVO suspension springs turn red at the bumpstop from the setup linked to the lap or its experiment, or the car’s default setup.
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 
 ### Fixes
+
+- Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views.
 - F1 25 uses the game’s track boundaries without fitting them to live laps; only Forza Motorsport accepts calibration from a recorded lap.
 - AC EVO front wheels steer in the recorded direction in 3D views and the Car layout panel.
 - ACC steering traces and steering wheel readouts show right turns as positive, matching other games.
@@ -25,6 +29,7 @@
 ### Internal
 
 - AI agents answer from measured lap evidence tools (corner and sector summaries, detector findings, driver inputs at corner landmarks, segment gaps and line comparisons) instead of raw lap traces.
+- The telemetry catalog lists angular velocity in rad/s instead of m/s.
 - Single-lap reports take wheel temperature peaks and aid-intervention findings from telemetry detectors.
 - Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.
 - Browser e2e CI reuses the seeded database when seed inputs are unchanged, and E2E tests no longer count seeding in test time.

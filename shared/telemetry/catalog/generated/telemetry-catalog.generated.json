@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.24.1",
-      "sourceHash": "d20b8b5a195f0c9a1d805f7516cc68555168fa1f07b26cd239969b4167ec507d"
+      "sourceHash": "5452c0fabfa434fb6b379ae5114d2a0d9df4ca7f028b290273c22e867152604e"
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
@@ -22,7 +22,7 @@
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "83aa3cffc2771d2f66ad342be397c7c54e9c4af541d40cebae514931458881bf"
+    "contentHash": "9f924b91e3ecee898bcaad54a6eb2c897449d99794cc922f0df8fbe64c4efcbc"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -24705,7 +24705,7 @@
       "label": "Angular Velocity X",
       "description": "Vehicle pitch rate around RaceIQ X axis.",
       "parentId": "motion",
-      "canonicalUnit": "m/s",
+      "canonicalUnit": "rad/s",
       "shape": "scalar",
       "packetFields": [
         "AngularVelocityX"
@@ -24713,7 +24713,7 @@
       "games": {
         "fm-2023": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "ForzaDataOut.AngularVelocityX"
           ],
@@ -24727,7 +24727,7 @@
         },
         "f1-2025": {
           "kind": "normalized",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "F1.MotionEx.angularVelocityX"
           ],
@@ -24753,7 +24753,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "ACC.Physics.localAngularVelX"
           ],
@@ -24767,7 +24767,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "AC-Evo.Physics.localAngularVelX"
           ],
@@ -24781,7 +24781,7 @@
         },
         "iracing": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "iRacing.PitchRate"
           ],
@@ -24795,7 +24795,7 @@
         },
         "lmu": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "LMU.Telemetry.localRotation.x"
           ],
@@ -24809,7 +24809,7 @@
         },
         "ams2": {
           "kind": "derived",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "AMS2.mAngularVelocity.x"
           ],
@@ -24836,7 +24836,7 @@
       },
       "valueType": "number",
       "dimensions": [
-        "length",
+        "angle",
         "time^-1"
       ],
       "cardinality": {
@@ -24849,7 +24849,7 @@
       "label": "Angular Velocity Y",
       "description": "Vehicle yaw rate around RaceIQ Y axis.",
       "parentId": "motion",
-      "canonicalUnit": "m/s",
+      "canonicalUnit": "rad/s",
       "shape": "scalar",
       "packetFields": [
         "AngularVelocityY"
@@ -24857,7 +24857,7 @@
       "games": {
         "fm-2023": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "ForzaDataOut.AngularVelocityY"
           ],
@@ -24871,7 +24871,7 @@
         },
         "f1-2025": {
           "kind": "normalized",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "F1.MotionEx.angularVelocityY"
           ],
@@ -24897,7 +24897,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "ACC.Physics.localAngularVelY"
           ],
@@ -24911,7 +24911,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "AC-Evo.Physics.localAngularVelY"
           ],
@@ -24925,7 +24925,7 @@
         },
         "iracing": {
           "kind": "derived",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "iRacing.YawRate"
           ],
@@ -24951,7 +24951,7 @@
         },
         "lmu": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "LMU.Telemetry.localRotation.y"
           ],
@@ -24965,7 +24965,7 @@
         },
         "ams2": {
           "kind": "derived",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "AMS2.mAngularVelocity.y"
           ],
@@ -24992,7 +24992,7 @@
       },
       "valueType": "number",
       "dimensions": [
-        "length",
+        "angle",
         "time^-1"
       ],
       "cardinality": {
@@ -25005,7 +25005,7 @@
       "label": "Angular Velocity Z",
       "description": "Vehicle roll rate around RaceIQ Z axis.",
       "parentId": "motion",
-      "canonicalUnit": "m/s",
+      "canonicalUnit": "rad/s",
       "shape": "scalar",
       "packetFields": [
         "AngularVelocityZ"
@@ -25013,7 +25013,7 @@
       "games": {
         "fm-2023": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "ForzaDataOut.AngularVelocityZ"
           ],
@@ -25027,7 +25027,7 @@
         },
         "f1-2025": {
           "kind": "normalized",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "F1.MotionEx.angularVelocityZ"
           ],
@@ -25053,7 +25053,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "ACC.Physics.localAngularVelZ"
           ],
@@ -25067,7 +25067,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "AC-Evo.Physics.localAngularVelZ"
           ],
@@ -25081,7 +25081,7 @@
         },
         "iracing": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "iRacing.RollRate"
           ],
@@ -25095,7 +25095,7 @@
         },
         "lmu": {
           "kind": "direct",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "LMU.Telemetry.localRotation.z"
           ],
@@ -25109,7 +25109,7 @@
         },
         "ams2": {
           "kind": "derived",
-          "nativeUnit": "m/s",
+          "nativeUnit": "rad/s",
           "sources": [
             "AMS2.mAngularVelocity.z"
           ],
@@ -25136,7 +25136,7 @@
       },
       "valueType": "number",
       "dimensions": [
-        "length",
+        "angle",
         "time^-1"
       ],
       "cardinality": {
@@ -71687,7 +71687,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityX",
         "label": "Angular Velocity X",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle pitch rate around RaceIQ X axis.",
@@ -71699,7 +71699,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityY",
         "label": "Angular Velocity Y",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle yaw rate around RaceIQ Y axis.",
@@ -71711,7 +71711,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityZ",
         "label": "Angular Velocity Z",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle roll rate around RaceIQ Z axis.",
@@ -72853,7 +72853,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityX",
         "label": "Angular Velocity X",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle pitch rate around RaceIQ X axis.",
@@ -72865,7 +72865,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityY",
         "label": "Angular Velocity Y",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle yaw rate around RaceIQ Y axis.",
@@ -72877,7 +72877,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityZ",
         "label": "Angular Velocity Z",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle roll rate around RaceIQ Z axis.",
@@ -76887,7 +76887,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityX",
         "label": "Angular Velocity X",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle pitch rate around RaceIQ X axis.",
@@ -76899,7 +76899,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityY",
         "label": "Angular Velocity Y",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle yaw rate around RaceIQ Y axis.",
@@ -76911,7 +76911,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityZ",
         "label": "Angular Velocity Z",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle roll rate around RaceIQ Z axis.",
@@ -79349,7 +79349,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityX",
         "label": "Angular Velocity X",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle pitch rate around RaceIQ X axis.",
@@ -79361,7 +79361,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityY",
         "label": "Angular Velocity Y",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle yaw rate around RaceIQ Y axis.",
@@ -79373,7 +79373,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityZ",
         "label": "Angular Velocity Z",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle roll rate around RaceIQ Z axis.",
@@ -91255,7 +91255,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityX",
         "label": "Angular Velocity X",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle pitch rate around RaceIQ X axis.",
@@ -91267,7 +91267,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityY",
         "label": "Angular Velocity Y",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle yaw rate around RaceIQ Y axis.",
@@ -91279,7 +91279,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityZ",
         "label": "Angular Velocity Z",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle roll rate around RaceIQ Z axis.",
@@ -93896,7 +93896,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityX",
         "label": "Angular Velocity X",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle pitch rate around RaceIQ X axis.",
@@ -93908,7 +93908,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityY",
         "label": "Angular Velocity Y",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle yaw rate around RaceIQ Y axis.",
@@ -93920,7 +93920,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityZ",
         "label": "Angular Velocity Z",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle roll rate around RaceIQ Z axis.",
@@ -96428,7 +96428,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityX",
         "label": "Angular Velocity X",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle pitch rate around RaceIQ X axis.",
@@ -96440,7 +96440,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityY",
         "label": "Angular Velocity Y",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle yaw rate around RaceIQ Y axis.",
@@ -96452,7 +96452,7 @@
       {
         "path": "TelemetryPacket.AngularVelocityZ",
         "label": "Angular Velocity Z",
-        "unit": "m/s",
+        "unit": "rad/s",
         "dataType": "number",
         "count": 1,
         "description": "Vehicle roll rate around RaceIQ Z axis.",

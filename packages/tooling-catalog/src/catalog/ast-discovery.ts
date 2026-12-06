@@ -391,7 +391,7 @@ function unitFor(name: string, type = ""): string {
   if (/^wheelinpuddledepth/.test(normalizedName)) return "fraction";
   if (/^normsuspensiontravel/.test(normalizedName)) return "ratio";
   if (/fuel.*laps.*remain|laps.*possible.*fuel/.test(lower)) return "count";
-  if (/wheelrotationspeed|rotation.*speed/.test(lower)) return "rad/s";
+  if (/wheelrotationspeed|rotation.*speed|angularvelocity/.test(lower)) return "rad/s";
   if (/velocity/.test(lower)) return "m/s";
   if (/force|load/.test(lower)) return "N";
   if (/speedtrap|pitspeedlimit/.test(lower)) return "km/h";
@@ -404,7 +404,7 @@ function unitFor(name: string, type = ""): string {
   if (/power|bhp/.test(lower)) return /bhp/.test(lower) ? "bhp" : "W";
   if (/torque/.test(lower)) return "N·m";
   if (/angle|yaw|pitch|roll|camber|toe|heading|direction/.test(lower)) return /setup/.test(lower) ? "°" : "rad";
-  if (/angularvelocity|rate/.test(lower)) return "rad/s";
+  if (/rate/.test(lower)) return "rad/s";
   if (/acceleration|gforce|accel[xyz]/.test(lower)) return "m/s²";
   if (/speed/.test(lower)) return "m/s";
   if (/time.*ms|timestampms|timems|ms$/.test(lower)) return "ms";
