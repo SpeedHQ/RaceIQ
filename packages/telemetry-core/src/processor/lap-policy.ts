@@ -7,6 +7,12 @@ export interface LapDetectorPolicy {
   resolveLapTime(packets: readonly TelemetryPacket[], newLapFirstPacket: TelemetryPacket): number;
   classifyPitCycle(packets: readonly TelemetryPacket[], completedLapCount: number): PitCycleReason | null;
   invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number): string | null;
+  /** Running-start rule for timer resets; defaults to the ordinal engine's `isRunningStart`. */
+  isRunningStart?(previous: TelemetryPacket, packet: TelemetryPacket): boolean;
+  /** Recorded time for a lap that ends without crossing the line, or null to drop it. */
+  resolveIncompleteLapTime?(packets: readonly TelemetryPacket[]): number | null;
+  /** Pit-cycle evidence for a lap that ends without crossing the line. */
+  classifyIncompletePitCycle?(packets: readonly TelemetryPacket[]): PitCycleReason | null;
 }
 
 export interface LapQualityResult {

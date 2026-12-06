@@ -2,6 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "./types";
 import { getAllServerGames, getRunningGame } from "./registry";
+import { PARSER_ANCHOR_INTERVAL } from "@raceiq/capture-formats/session/framing";
 
 // Per-game parser state (e.g. F1StateAccumulator), keyed by game ID
 const parserStates = new Map<string, unknown>();
@@ -16,7 +17,6 @@ function ensureStates() {
   }
 }
 
-const PARSER_ANCHOR_INTERVAL = 64;
 const MAX_ANCHOR_DELTA_BYTES = 2 * 1024 * 1024;
 const MAX_CHECKPOINT_BYTES = 1024 * 1024;
 
