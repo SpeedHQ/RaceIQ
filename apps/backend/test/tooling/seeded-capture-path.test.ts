@@ -86,6 +86,6 @@ test("normalized LMU bundle paths survive seed artifact restoration", () => {
         assert.equal(row.capture_manifest_file, expected);
         assert.equal(readFileSync(expected, "utf8"), readFileSync(manifestPath, "utf8"));
       } finally { restored.close(); }
-    } finally { rmSync(root, { recursive: true, force: true }); }
+    } finally { try { rmSync(root, { recursive: true, force: true }); } catch {} }
   `);
 });
