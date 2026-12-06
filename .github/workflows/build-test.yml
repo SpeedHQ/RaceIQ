@@ -253,6 +253,37 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
           bun packages/tooling-release/src/release/check-changelog.ts
+
+  fallow:
+    name: Fallow audit
+    timeout-minutes: 15
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && !startsWith(github.head_ref, 'release/v')
+    runs-on:
+      - mars-ubuntu-2vcpu-4gmem
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          # Exclude unused LMU recordings. Sparse checkout enables blob:none; an explicit filter overrides it.
+          sparse-checkout: |
+            /*
+            !/packages/game-lmu/test/fixtures/laps/
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Fallow audit
+        uses: fallow-rs/fallow@v3
+        with:
+          command: audit
+          comment: true
   # Playwright runners span architectures; build the compiled server on each runner
   # instead of sharing a dist artifact built for an arbitrary build-runner architecture.
   playwright-e2e:
