@@ -33,7 +33,7 @@ export async function importSeedSplits(path: string, gameId: GameId, maxLaps?: n
   }
 }
 
-export async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId) {
+async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId) {
     const written = new Set<string>();
     const sessionIds: number[] = [];
     const importedLaps: { lapId: number; isValid: boolean }[] = [];

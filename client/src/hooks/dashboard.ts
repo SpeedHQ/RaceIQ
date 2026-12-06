@@ -9,7 +9,7 @@ import { rpcJson } from "@/lib/rpc-json";
 import { useGameId } from "@/stores/game";
 import type { PeriodKey } from "@/components/home/types";
 const DASHBOARD_REFRESH_EVENT = "raceiq:dashboard-refresh";
-export const dashboardQueryKeys = {
+const dashboardQueryKeys = {
   all: ["dashboard"] as const,
   data: (gameId: GameId | null, from: string, to: string) => ["dashboard", gameId, from, to] as const,
   recap: ["dashboard-recap"] as const,

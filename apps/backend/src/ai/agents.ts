@@ -99,11 +99,8 @@ export function sessionAgentForFocus(focus: ExperimentFocus) {
 }
 
 export {
-  lapAnalystAgent,
   lapChatAgent,
   compareEngineerAgent,
   compareChatAgent,
-  setupEngineerAgent,
   driverProfilerAgent,
-  driverCoachAgent,
 };

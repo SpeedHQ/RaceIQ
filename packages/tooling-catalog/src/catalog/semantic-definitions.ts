@@ -3,7 +3,6 @@ import {
   CATEGORY_META,
   DESCRIPTION_OVERRIDES,
   TIRE_IDS,
-  semanticDefinition,
 } from "./semantic-metadata";
 import { SEMANTIC_DEFINITIONS_LIVE } from "./semantic-definitions-live";
 import { SEMANTIC_DEFINITIONS_COMPETITOR } from "./semantic-definitions-competitor";
@@ -17,7 +16,6 @@ const SEMANTIC_DEFINITIONS: Record<string, SemanticDefinition> = {
 };
 
 export {
-  semanticDefinition,
   CATEGORY_META,
   DESCRIPTION_OVERRIDES,
   TIRE_IDS,

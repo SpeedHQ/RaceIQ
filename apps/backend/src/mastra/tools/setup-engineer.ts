@@ -102,7 +102,7 @@ function tireSnapshot(pkts: TelemetryPacket[]): Record<"FL" | "FR" | "RL" | "RR"
   };
 }
 
-export function buildSetupEngineerTools() {
+function buildSetupEngineerTools() {
 
   const getSetupTool = createTool({
     id: "get-setup",

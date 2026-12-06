@@ -42,7 +42,8 @@ function useIbtImport() {
   const queryClient = useQueryClient();
   return useAnalyseImports({ queryClient });
 }
-export const sessionsPageHost: SessionsPageHost = {
+
+const sessionsPageHost: SessionsPageHost = {
   m, Button, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   SortableTableHead, AppInput, Toggle, ToggleGroup03, Dialog, DialogContent, DialogHeader, DialogTitle,
   NoteModal, FavoriteToggleButton, SessionTypeBadge, SessionCleanupDialog, RaceResultLedger,

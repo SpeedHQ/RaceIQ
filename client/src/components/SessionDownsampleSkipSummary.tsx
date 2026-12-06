@@ -3,7 +3,7 @@ import { m } from "@/paraglide/messages";
 
 type Reason = SessionDownsampleSkip["reason"];
 
-export function sessionDownsampleSkipLabel(reason: Reason) {
+function sessionDownsampleSkipLabel(reason: Reason) {
   switch (reason) {
     case "favorite":
       return m.storage_downsample_skip_favorite();

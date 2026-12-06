@@ -162,6 +162,7 @@ export interface ExperimentArmComparison {
   reason: string | null;
 }
 
+
 export function useExperimentArmComparison(sessionId: number | null | undefined, a: number | null | undefined, b: number | null | undefined, metric: "lapTimeSec" = "lapTimeSec") {
   return useQuery({
     queryKey: ["experiment-arm-comparison", sessionId ?? null, a ?? null, b ?? null, metric],
@@ -171,7 +172,6 @@ export function useExperimentArmComparison(sessionId: number | null | undefined,
     staleTime: 5_000,
   });
 }
-
 
 export function useLineSpread(sessionId: number | null | undefined) {
   return useQuery({

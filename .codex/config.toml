@@ -1,0 +1,4 @@
+[mcp_servers.fallow]
+command = "fallow-mcp"
+args = []
+env = { FALLOW_MCP_SKILLS = "off" }

@@ -60,7 +60,7 @@ export function F125SetupsWithGuide({ trackId, trackName }: { trackId: string; t
     </div>
   );
 }
-export function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
+function F125TrackSetups({ trackId }: { trackId: string; trackName?: string }) {
   const search = useSearch({ strict: false }) as { setup?: string };
   const navigate = useNavigate();
   const [selectedIdx, setSelectedIdx] = useState(0);

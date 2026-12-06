@@ -55,7 +55,6 @@ export interface DriverProfileRunOptions {
 
 const BACKGROUND_LAP_BATCH = 5;
 export const DRIVER_PROFILE_DEFAULT_OUTPUT_TOKENS = 5_000;
-export const DRIVER_PROFILE_MAX_OUTPUT_TOKENS = 32_768;
 
 export function driverProfilePoolKey(lapIds: readonly number[]): string {
   return createHash("sha1")
@@ -135,7 +134,7 @@ async function providerConfiguration(): Promise<
   if (!model) return { ok: false, reason: "Choose an available ChatGPT model in Settings → Driver Profile." };
   return { ok: true, provider, model, thinkingBudget: settings.driverProfileThinkingBudget };
 }
-export async function getDriverProfileConfiguration(): Promise<{
+async function getDriverProfileConfiguration(): Promise<{
   enabled: boolean;
   configured: boolean;
   reason?: string;
@@ -377,7 +376,3 @@ export async function getDriverProfileRunStatus(scope: DriverProfileScope, limit
   };
 }
 
-export function resetDriverProfileRunnerForTests(): void {
-  pendingLaps.clear();
-  activeRuns.clear();
-}

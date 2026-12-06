@@ -12,7 +12,7 @@ export function getSteeringLock(): number {
   return val ? parseInt(val, 10) : 900;
 }
 
-export const DEFAULT_WHEEL = "/wheels/Simple.svg";
+const DEFAULT_WHEEL = "/wheels/Simple.svg";
 
 export function getWheelStyle(): string {
   return localStorage.getItem(WHEEL_STYLE_KEY) || DEFAULT_WHEEL;

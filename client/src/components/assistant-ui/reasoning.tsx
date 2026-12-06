@@ -285,4 +285,4 @@ Reasoning.Fade = ReasoningFade;
 const ReasoningGroup = memo(ReasoningGroupImpl);
 ReasoningGroup.displayName = "ReasoningGroup";
 
-export { Reasoning, ReasoningContent, ReasoningFade, ReasoningGroup, ReasoningRoot, ReasoningText, ReasoningTrigger, reasoningVariants };
+export { ReasoningContent, ReasoningRoot, ReasoningText, ReasoningTrigger };

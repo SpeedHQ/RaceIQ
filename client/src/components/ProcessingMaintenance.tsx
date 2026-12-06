@@ -6,7 +6,7 @@ import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { RaceResultStatus } from "./RaceResultStatus";
 import { Button } from "./ui/button";
 
-export function LapDetectorStatus() {
+function LapDetectorStatus() {
   const stale = useTelemetryStore((state) => state.staleLapDetection);
   const reprocessState = useTelemetryStore((state) => state.reprocessState);
   const running = isReprocessPending(reprocessState);

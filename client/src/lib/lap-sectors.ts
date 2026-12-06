@@ -39,7 +39,7 @@ export interface SectorTimeline {
   lapDist: number;
 }
 
-export function storedLapSectorCount(lap: StoredSectorTimes): number {
+function storedLapSectorCount(lap: StoredSectorTimes): number {
   return lap.sectorTimes?.length ?? 0;
 }
 
