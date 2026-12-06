@@ -1,8 +1,6 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
 /**
- * Renders a MoTeC-reconstructed lap against the centerline its channels were
- * derived from, one SVG per track, committed under
- * `test/e2e/output/motec-reconstruction/`.
+ * Reconstructs a MoTeC lap from the centerline its channels were derived from
+ * and checks it lands back on that centerline.
  *
  * This is the check the rest of the MoTeC suite cannot make. Those tests build
  * synthetic circles and confirm the integrator runs; they cannot tell a correct
@@ -17,7 +15,6 @@ import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -36,18 +33,13 @@ import {
   signedArea,
   type Point,
 } from "@raceiq/backend-core/test-support/motec/from-centerline";
-import { writeOverlaySvg } from "@raceiq/backend-core/test-support/motec/overlay-svg";
 
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
 
-const OUTPUT_DIR = resolve(ROOT_DIR, "test/e2e/output/motec-reconstruction");
-rmSync(OUTPUT_DIR, { recursive: true, force: true });
-mkdirSync(OUTPUT_DIR, { recursive: true });
-
 /**
- * Tracks to render. A spread of shapes rather than all twenty: a long fast
+ * Tracks to check. A spread of shapes rather than all twenty: a long fast
  * circuit, a short tight one, one with heavy elevation and one with a
  * distinctive asymmetric layout — enough that a systematic error in the
  * reconstruction has somewhere to show up, without making the suite slow.
@@ -122,14 +114,6 @@ describe("MoTeC reconstruction vs real centerlines", () => {
       const refArea = signedArea(reference);
       const recArea = signedArea(normalizeToOriginHeading(reconstructed));
       const handednessMatches = Math.sign(refArea) === Math.sign(recArea);
-
-      // Full centerline for the track outline so the panel shows the whole
-      // circuit, not just the frames this lap happened to cover.
-      writeOverlaySvg(OUTPUT_DIR, `${slug}-ac-evo`, "ac-evo", raw!, aligned, {
-        meanDeviationM,
-        maxDeviationM,
-        handednessMatches,
-      });
 
       expect(handednessMatches).toBe(true);
       expect(meanDeviationM).toBeLessThan(6);

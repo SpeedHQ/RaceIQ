@@ -19,10 +19,6 @@ pre-commit:
       glob: *code_inputs
       run: bun run test:unit
 
-    - name: tooling tests
-      glob: *code_inputs
-      run: bun run test:tooling
-
     - name: lint
       run: bun run lint
 

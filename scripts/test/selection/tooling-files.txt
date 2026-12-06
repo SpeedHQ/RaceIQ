@@ -1,0 +1,3 @@
+scripts/test/selection/affected-selection.test.ts
+scripts/test/selection/affected-verification.test.ts
+scripts/test/selection/run-turbo.test.ts

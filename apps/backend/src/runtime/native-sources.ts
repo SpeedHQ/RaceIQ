@@ -2,6 +2,7 @@ import { AccSharedMemoryReader } from "@raceiq/game-acc/shared-memory";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
 import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
+import { iracingCaptureManager } from "./iracing-capture";
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import { isGameRunning } from "@raceiq/backend-core/games/registry";
@@ -30,6 +31,9 @@ export function startNativeSourceSupervisor(
   recordingGameId: string | null,
   dumpMode = false,
 ): NativeSourceSupervisor {
+  if (!IS_WINDOWS || process.env.RACEIQ_E2E === "1") {
+    return { stop: async () => {} };
+  }
 
   const pendingStops = new Set<Promise<void>>();
   const trackStop = (stop: Promise<void> | null): void => {
@@ -63,6 +67,7 @@ export function startNativeSourceSupervisor(
       () => new IRacingTelemetrySource({
         recordingEnabled: recordingGameId === "iracing",
         registerIdentity: dumpMode ? undefined : registerLiveIRacingIdentity,
+        onSnapshot: dumpMode ? undefined : (snapshot, frameTimeMs) => iracingCaptureManager.observe(snapshot, frameTimeMs),
       }),
       getIracingSource,
       setIracingSource,
@@ -101,6 +106,7 @@ export function startNativeSourceSupervisor(
       const stopped = await Promise.allSettled([
         ...pendingStops,
         ...readers.filter(reader => reader !== null).map(async reader => { await reader.stop(); }),
+        iracingCaptureManager.stop(),
       ]);
       const failures = stopped.filter(result => result.status === "rejected").map(result => result.reason);
       if (failures.length) throw new AggregateError(failures, "Native source finalization failed");

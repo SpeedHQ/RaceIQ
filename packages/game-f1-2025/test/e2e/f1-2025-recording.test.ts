@@ -3,7 +3,6 @@ import { describe, test, expect } from "bun:test";
 import type { LapSavedNotification } from "@raceiq/backend-core/lap-detection/types"
 import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
 import { assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
-import { generateRecordingVisualizations } from "@raceiq/backend-core/test-support/laps/visualizations";
 import { getRecordingFixture } from "@raceiq/backend-core/test-support/recordings/fixtures";
 import { parseSessionLapsBatchedForTest } from "@raceiq/backend-core/db/telemetry-replay-storage";
 
@@ -117,13 +116,6 @@ describe("F1-2025 recording", () => {
         if (maxJump > 10) {
           console.log(`  → Largest jump: ${maxJump.toFixed(1)} units at packet ${maxJumpIdx}`);
         }
-      }
-
-      // Regenerate SVG + GIF visualizations for this recording
-      if (wsNotifications.length > 0) {
-        const { rawPackets } = await parseDump(f1RecordingSupport, recording);
-        await generateRecordingVisualizations(recordingFile, laps, rawPackets);
-        console.log(`[Visualizations] Generated for ${laps.length} laps`);
       }
     }, 180000);
   });

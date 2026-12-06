@@ -1,4 +1,5 @@
 import { ROOT_DIR } from "../runtime/config/paths";
+import { disposeProcessResources } from "../runtime/process-disposers";
 /**
  * Test preload — wired via bunfig.toml `[test].preload`, so it runs for EVERY
  * `bun test` invocation, including bare single-file runs.
@@ -57,7 +58,7 @@ writeFileSync(resolve(process.env.DATA_DIR, "settings.json"), "{}\n");
  * This is the one place a top-level await on DB setup is safe: it is a single
  * controlled entry point, not something every importer of `db` pays for.
  */
-const { initDb } = await import("../db/index");
+const { initDb, closeDb } = await import("../db/index");
 await initDb();
 
 /**
@@ -69,28 +70,13 @@ await initDb();
  * otherwise those handles keep the process alive and the runner appears to hang
  * on whichever suite happened to finish last.
  *
- * Imports are dynamic and failure-tolerant: a run that never touched these
- * modules has nothing to tear down and must not pay to load them.
+ * Modules that own such resources register them in process-disposers when
+ * they load, so this preload never imports them. Importing them here would
+ * make their whole import graph an input of every test task.
  */
-afterAll(async () => {
-  try {
-    const { stopMaintenanceTasks } = await import("../telemetry/live-pipeline");
-    stopMaintenanceTasks();
-  } catch {
-    // pipeline never loaded — nothing to stop
-  }
-  try {
-    const { closeDashboardReadDatabase } = await import("../db/dashboard-queries");
-    closeDashboardReadDatabase();
-  } catch {
-    // Dashboard reads never initialized a connection.
-  }
-  try {
-    const { closeDb } = await import("../db/index");
-    closeDb();
-  } catch {
-    // db never loaded — nothing to close
-  }
+afterAll(() => {
+  disposeProcessResources();
+  closeDb();
     try {
       rmSync(TEST_DATA_DIR, {
         recursive: true,

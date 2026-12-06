@@ -34,7 +34,8 @@
 - In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
 
 ### Internal
-
+- Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
+- Run macOS desktop CI on an available GitHub-hosted runner and remove a telemetry catalog check that pinned descriptive wording rather than behavior.
 - AI agents answer from measured lap evidence tools (corner and sector summaries, detector findings, driver inputs at corner landmarks, segment gaps and line comparisons) instead of raw lap traces.
 - The telemetry catalog lists angular velocity in rad/s instead of m/s.
 - The Dev page's Replay Travel tab compares the previous and current replay suspension animation for any recorded lap.
@@ -52,6 +53,8 @@
 - The `tunes` browser job restores the shared seeded database instead of re-importing every demo fixture.
 - The seeded database upgrade CI check retries transient `git fetch` failures.
 - The server logs the caller and wait queue when a database write holds the write slot for more than 2 seconds.
+- Affected CI test selection no longer reruns every package's tests when live-pipeline or AI tuning code changes; only tests that import the changed code run.
+- Track segment alignment checks and generated SVG renders cover Forza Motorsport only; other games use native track coordinates.
 - Local browser test launchers restore the preseeded database like CI, the Playwright seed imports only two LMU laps, the migration dialog browser test uses API fixtures instead of building an old release, and browser tests no longer exercise the recording split migration.
 - Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
 - The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.

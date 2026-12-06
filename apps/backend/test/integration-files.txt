@@ -120,6 +120,8 @@ apps/backend/test/runtime/http-server.test.ts
 apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/http-access-compiled.test.ts
+apps/backend/test/runtime/iracing-capture.test.ts
+apps/backend/test/runtime/iracing-supervisor-capture.test.ts
 apps/backend/test/runtime/native-sources.test.ts
 apps/backend/test/runtime/release-feature-flags.test.ts
 apps/backend/test/runtime/runtime-options.test.ts
@@ -152,6 +154,7 @@ apps/backend/test/session-capture/session-downsample-rewrite.test.ts
 apps/backend/test/session-capture/session-downsample-routes.test.ts
 apps/backend/test/session-capture/session-compressor.test.ts
 apps/backend/test/session-capture/session-recorder.test.ts
+apps/backend/test/routes/iracing-incident-report.test.ts
 apps/backend/test/session-capture/bundle-consumers.test.ts
 apps/backend/test/session-capture/live-capture-boundaries.test.ts
 apps/backend/test/session-capture/live-parser-evidence.test.ts
@@ -216,8 +219,6 @@ apps/backend/test/tracks/model/track-segment-generate.test.ts
 apps/backend/test/tracks/model/track-turn-counts.test.ts
 apps/backend/test/tracks/tourist-open-route.test.ts
 apps/backend/test/tracks/track-coverage.test.ts
-apps/backend/test/tracks/visualization/acc-boundary-viz.test.ts
-apps/backend/test/tracks/visualization/iracing-track-segment-viz.test.ts
 apps/backend/test/tracks/visualization/track-segment-viz.test.ts
 apps/backend/test/lap-analysis/telemetry-replay-running-start.test.ts
 apps/backend/test/lap-analysis/corner-resolution.test.ts

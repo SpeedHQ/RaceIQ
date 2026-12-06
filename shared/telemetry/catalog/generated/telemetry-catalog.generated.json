@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.24.1",
-      "sourceHash": "95097749b232da9a4eda13a5e0b03cadf3476e80a1a95272e4c88a773fa2c7cd"
+      "sourceHash": "0165b8df73000339d6fc0cdd22982527ab80eba4e49fbeed1032c84e0019d8f6"
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
@@ -16,13 +16,13 @@
       "packages/game-f1-2025/src/f1-state.ts": "3faff77fad9bb684e58d2f23fc11a4213d85f0f275436e4c8d8afac8e8653e4d",
       "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
-      "packages/game-iracing/src/normalizer.ts": "444068a72ebbae7c9df30a028fa933821a4e66d7f097312cca9caf45d23def1f",
+      "packages/game-iracing/src/normalizer.ts": "448e57196caf22c1720ddde2f0de1e1634395a0033b7336e0dff88016ee95239",
       "packages/game-lmu/src/normalizer.ts": "2a2c0fe5aae0efa993e953bc01d24ba3502039dfe816e0178289141301695de8",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378",
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "f5fec471b8c544c3d5e5770fd1d70e33071aea2c0247dfb6cb4f5d498fe2c318"
+    "contentHash": "7ad64e3c4a2202a872c65b29b0868c97c031ec16f2a4a4f36c3cf4c0ad9af604"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -497,6 +497,7 @@
         "motion.acceleration-x",
         "motion.acceleration-y",
         "motion.acceleration-z",
+        "motion.altitude",
         "motion.angular-velocity-x",
         "motion.angular-velocity-y",
         "motion.angular-velocity-z",
@@ -510,8 +511,10 @@
         "motion.competitor.speed",
         "motion.front-axle-roll-angle",
         "motion.lat-accel-st",
+        "motion.latitude",
         "motion.local-velocity",
         "motion.long-accel-st",
+        "motion.longitude",
         "motion.pitch",
         "motion.pitch-rate-st",
         "motion.position-x",
@@ -1279,6 +1282,7 @@
       "description": "Tire temperature, pressure, wear, slip, and contact values.",
       "children": [
         "tires.actual-tyre-compound",
+        "tires.cold-pressure",
         "tires.competitor.qualifying-compound",
         "tires.competitor.qualifying-compound-locked",
         "tires.dp-lf-tire-change",
@@ -1306,6 +1310,9 @@
         "tires.right-tire-sets-used",
         "tires.slip-vibrations",
         "tires.surface-rumble",
+        "tires.temp-cl",
+        "tires.temp-cm",
+        "tires.temp-cr",
         "tires.tire-camber",
         "tires.tire-combined-slip",
         "tires.tire-compound",
@@ -2054,9 +2061,18 @@
           "limitations": []
         },
         "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "%",
+          "sources": [
+            "iRacing.dcBrakeBias"
+          ],
+          "freshness": "continuous",
+          "description": "Native iRacing SDK variable linked to shared semantic value.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": []
         },
         "lmu": {
           "kind": "unavailable",
@@ -15538,7 +15554,7 @@
           ],
           "freshness": "continuous",
           "description": "Derived from native LMU scoring data: fuelFraction.",
-          "normalization": "native byte / 255",
+          "normalization": "unsigned 8-bit native value / 255",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -15553,7 +15569,7 @@
               "LMU.ScoringSnapshot.fuel.competitor.ambiguous-fuel-fraction"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "a9aac695a3158775f5012da27738727dc13e2c0895430fcd0e60176ed4e125d7"
+            "codeHash": "282698f108b732ca97403d597b277bb97d0500ff790a6922867fb427fbfa4429"
           }
         },
         "ams2": {
@@ -24282,7 +24298,7 @@
             "iRacing.LatAccel"
           ],
           "freshness": "continuous",
-          "normalization": "-scalar(values, \"LatAccel\", 0)",
+          "normalization": "-scalar(values, \"LatAccel\", Number.NaN)",
           "description": "iracing maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -24298,7 +24314,7 @@
               "iRacing.LatAccel"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "d1d3b357e6ef6689713741ab380b4e3c74c4512db62f5341f2b2d4b165ff6a8c"
+            "codeHash": "dc138bf0dc9b5ceaa01ffbd5b415447e17d0a1bc24091efaacd716c74e5bd785"
           }
         },
         "lmu": {
@@ -24694,6 +24710,68 @@
       "dimensions": [
         "length",
         "time^-2"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "motion.altitude",
+      "label": "Altitude",
+      "description": "Recorded geographic altitude of vehicle position.",
+      "parentId": "motion",
+      "canonicalUnit": "m",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "iracing": {
+          "kind": "direct",
+          "nativeUnit": "m",
+          "sources": [
+            "iRacing.Alt"
+          ],
+          "freshness": "continuous",
+          "description": "Native iRacing disk-only variable; available when the replay source contains IBT data.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "length"
       ],
       "cardinality": {
         "kind": "scalar"
@@ -25649,7 +25727,7 @@
           ],
           "freshness": "continuous",
           "description": "Derived from native LMU scoring data: localVelocity.",
-          "normalization": "magnitude of finite local velocity components",
+          "normalization": "magnitude of local velocity vector",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -25664,7 +25742,7 @@
               "LMU.ScoringSnapshot.motion.competitor.speed"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "bcc2167e30805c6ab160e2ca0779536345d22f180cc764a52ca31eeb2e8c6ede"
+            "codeHash": "6a490272ee64f5c88dbf81da700c6da4651c5064fd144301095f5909715cd553"
           }
         },
         "ams2": {
@@ -26011,6 +26089,68 @@
       "limitations": []
     },
     {
+      "id": "motion.latitude",
+      "label": "Latitude",
+      "description": "Recorded geographic latitude of vehicle position.",
+      "parentId": "motion",
+      "canonicalUnit": "deg",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "iracing": {
+          "kind": "direct",
+          "nativeUnit": "deg",
+          "sources": [
+            "iRacing.Lat"
+          ],
+          "freshness": "continuous",
+          "description": "Native iRacing disk-only variable; available when the replay source contains IBT data.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "angle"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "motion.local-velocity",
       "label": "Local Velocity",
       "description": "Local Velocity source value reported by ac-evo in m/s.",
@@ -26150,6 +26290,68 @@
       "ordering": [
         "source-order"
       ],
+      "limitations": []
+    },
+    {
+      "id": "motion.longitude",
+      "label": "Longitude",
+      "description": "Recorded geographic longitude of vehicle position.",
+      "parentId": "motion",
+      "canonicalUnit": "deg",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "iracing": {
+          "kind": "direct",
+          "nativeUnit": "deg",
+          "sources": [
+            "iRacing.Lon"
+          ],
+          "freshness": "continuous",
+          "description": "Native iRacing disk-only variable; available when the replay source contains IBT data.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source value is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "angle"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
       "limitations": []
     },
     {
@@ -28226,7 +28428,7 @@
             "iRacing.Yaw"
           ],
           "freshness": "continuous",
-          "normalization": "-scalar(values, \"Yaw\", 0)",
+          "normalization": "-scalar(values, \"Yaw\", Number.NaN)",
           "description": "iracing maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -28242,7 +28444,7 @@
               "iRacing.Yaw"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "5ac3f0da65bd66202a5cd51582a6caf06e6050045b5c484d96c68519e9edb689"
+            "codeHash": "5b7b46bb3643f342c08df7a6dd95d166b79341804d56327c9b0b871e82e3a9ce"
           }
         },
         "lmu": {
@@ -30008,10 +30210,10 @@
     {
       "id": "race.competitor.class-position",
       "label": "Competitor class position",
-      "description": "Derived position among vehicles sharing native class label.",
+      "description": "Class running or classified position for each competitor.",
       "parentId": "race.competitor.results",
       "canonicalUnit": "count",
-      "shape": "scalar",
+      "shape": "structured",
       "games": {
         "fm-2023": {
           "kind": "unavailable",
@@ -30057,7 +30259,7 @@
           ],
           "freshness": "continuous",
           "description": "Derived from native LMU scoring data: place,vehicleClass.",
-          "normalization": "rank positive overall places among vehicles with the same class",
+          "normalization": "1 + count of positive same-class positions lower than native position",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -30072,7 +30274,7 @@
               "LMU.ScoringSnapshot.race.competitor.class-position"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "7cdb29abea446c1b6b52966561381551b5d00caaea97ad29ce2adb2bb71b1427"
+            "codeHash": "7a259cafc09b328eef52e640a8afb072a4e4d948923492ffa5e2fef8ad55f091"
           }
         },
         "ams2": {
@@ -30081,12 +30283,39 @@
           "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
         }
       },
-      "valueType": "number",
+      "valueType": "structured",
       "dimensions": [
         "dimensionless"
       ],
       "cardinality": {
-        "kind": "scalar"
+        "kind": "variable",
+        "min": 0,
+        "max": 64
+      },
+      "ordering": [
+        "competitor-index:numeric-ascending"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "competitor-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0,
+              "max": 64
+            },
+            "ordering": "numeric-ascending"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
       },
       "limitations": []
     },
@@ -30682,7 +30911,7 @@
           ],
           "freshness": "continuous",
           "description": "Derived from native LMU scoring data: totalLaps.",
-          "normalization": "completed laps + 1",
+          "normalization": "completedLaps + 1",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -30697,7 +30926,7 @@
               "LMU.ScoringSnapshot.race.competitor.current-lap-number"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "ef0abed7e28eac5a729c8444c98887a32f07033be5fd599356e5dacddb8a3684"
+            "codeHash": "b82c44926df5a1dabce982d24aac785cd2c5785a02164d78af4cf9356f1f1177"
           }
         },
         "ams2": {
@@ -32392,7 +32621,7 @@
           ],
           "freshness": "continuous",
           "description": "Derived from native LMU scoring data: lapDistance,LMU.ScoringInfo.lapDistance.",
-          "normalization": "lap distance / track length when distance is within track bounds",
+          "normalization": "lapDistance / trackLength when both are finite and lapDistance is within track length",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -32407,7 +32636,7 @@
               "LMU.ScoringSnapshot.race.competitor.lap-fraction"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "b543c4ed0d0dac7d0e059d715616e8dd07a5839eb0a030edd8e22962149bd1f4"
+            "codeHash": "1239d187a9b008f46002b2b84d60f75a2e9901464eeb6af089946c0c671f32b8"
           }
         },
         "ams2": {
@@ -62604,29 +62833,9 @@
           "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
         },
         "iracing": {
-          "kind": "direct",
-          "nativeUnit": "°C",
-          "sources": {
-            "FL": [
-              "iRacing.LFtempCL"
-            ],
-            "FR": [
-              "iRacing.RFtempCL"
-            ],
-            "RL": [
-              "iRacing.LRtempCL"
-            ],
-            "RR": [
-              "iRacing.RRtempCL"
-            ]
-          },
-          "freshness": "pit-snapshot",
-          "description": "iracing maps 4 native source channels into this value.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-iracing/src/normalizer.ts"
-          },
-          "limitations": []
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "unavailable",
@@ -62690,29 +62899,9 @@
           "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
         },
         "iracing": {
-          "kind": "direct",
-          "nativeUnit": "°C",
-          "sources": {
-            "FL": [
-              "iRacing.LFtempCM"
-            ],
-            "FR": [
-              "iRacing.RFtempCM"
-            ],
-            "RL": [
-              "iRacing.LRtempCM"
-            ],
-            "RR": [
-              "iRacing.RRtempCM"
-            ]
-          },
-          "freshness": "pit-snapshot",
-          "description": "iracing maps 4 native source channels into this value.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-iracing/src/normalizer.ts"
-          },
-          "limitations": []
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "unavailable",
@@ -62777,8 +62966,8 @@
         },
         "iracing": {
           "kind": "unavailable",
-          "reason": "parser-placeholder",
-          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "direct",
@@ -62862,29 +63051,9 @@
           "description": "ac-evo parser fills this value with a placeholder because source does not provide it."
         },
         "iracing": {
-          "kind": "direct",
-          "nativeUnit": "°C",
-          "sources": {
-            "FL": [
-              "iRacing.LFtempCR"
-            ],
-            "FR": [
-              "iRacing.RFtempCR"
-            ],
-            "RL": [
-              "iRacing.LRtempCR"
-            ],
-            "RR": [
-              "iRacing.RRtempCR"
-            ]
-          },
-          "freshness": "pit-snapshot",
-          "description": "iracing maps 4 native source channels into this value.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-iracing/src/normalizer.ts"
-          },
-          "limitations": []
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "unavailable",
@@ -63009,8 +63178,8 @@
         },
         "iracing": {
           "kind": "unavailable",
-          "reason": "parser-placeholder",
-          "description": "iRacing TireCarcassTemp averages three carcass bands and is not equivalent to a single core temperature."
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "unavailable",
@@ -63110,8 +63279,8 @@
         },
         "iracing": {
           "kind": "unavailable",
-          "reason": "parser-placeholder",
-          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "direct",
@@ -63231,8 +63400,8 @@
         },
         "iracing": {
           "kind": "unavailable",
-          "reason": "parser-placeholder",
-          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "direct",
@@ -63352,8 +63521,8 @@
         },
         "iracing": {
           "kind": "unavailable",
-          "reason": "parser-placeholder",
-          "description": "iracing parser fills this value with a placeholder because source does not provide it."
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "direct",
@@ -63528,8 +63697,8 @@
         },
         "iracing": {
           "kind": "unavailable",
-          "reason": "parser-placeholder",
-          "description": "iRacing TireTemp aliases the middle carcass band; use the named carcass bands."
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "direct",
@@ -63673,6 +63842,88 @@
       "cardinality": {
         "kind": "scalar"
       },
+      "limitations": []
+    },
+    {
+      "id": "tires.cold-pressure",
+      "label": "Cold Pressure",
+      "description": "Cold pressure  as set in the garage",
+      "parentId": "tires",
+      "canonicalUnit": "kPa",
+      "shape": "per-wheel",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "iracing": {
+          "kind": "direct",
+          "nativeUnit": "kPa",
+          "sources": {
+            "LF": [
+              "iRacing.LFcoldPressure"
+            ],
+            "RF": [
+              "iRacing.RFcoldPressure"
+            ],
+            "LR": [
+              "iRacing.LRcoldPressure"
+            ],
+            "RR": [
+              "iRacing.RRcoldPressure"
+            ]
+          },
+          "freshness": "pit-snapshot",
+          "description": "Native iRacing SDK source recorded by RaceIQ.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "mass",
+        "length^-1",
+        "time^-2"
+      ],
+      "cardinality": {
+        "kind": "fixed",
+        "count": 4
+      },
+      "ordering": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
       "limitations": []
     },
     {
@@ -65710,6 +65961,291 @@
       "limitations": []
     },
     {
+      "id": "tires.temp-cl",
+      "label": "Temp CL",
+      "description": "Left carcass temperature",
+      "parentId": "tires",
+      "canonicalUnit": "°C",
+      "shape": "per-wheel",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "iracing": {
+          "kind": "normalized",
+          "nativeUnit": "C",
+          "sources": {
+            "LF": [
+              "iRacing.LFtempCL"
+            ],
+            "RF": [
+              "iRacing.RFtempCL"
+            ],
+            "LR": [
+              "iRacing.LRtempCL"
+            ],
+            "RR": [
+              "iRacing.RRtempCL"
+            ]
+          },
+          "freshness": "pit-snapshot",
+          "normalization": "normalize unit notation C to °C",
+          "description": "Native iRacing SDK source recorded by RaceIQ.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "iracing:tires.temp-cl:normalized",
+            "version": "0.24.1",
+            "deterministic": true,
+            "declaredInputs": [
+              "iRacing.LFtempCL",
+              "iRacing.RFtempCL",
+              "iRacing.LRtempCL",
+              "iRacing.RRtempCL"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "f68e53f1c0cbf3a047b36c7447c1ced4a579722d39ec985b41703a1106709541"
+          }
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "fixed",
+        "count": 4
+      },
+      "ordering": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
+      "limitations": []
+    },
+    {
+      "id": "tires.temp-cm",
+      "label": "Temp CM",
+      "description": "Middle carcass temperature",
+      "parentId": "tires",
+      "canonicalUnit": "°C",
+      "shape": "per-wheel",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "iracing": {
+          "kind": "normalized",
+          "nativeUnit": "C",
+          "sources": {
+            "LF": [
+              "iRacing.LFtempCM"
+            ],
+            "RF": [
+              "iRacing.RFtempCM"
+            ],
+            "LR": [
+              "iRacing.LRtempCM"
+            ],
+            "RR": [
+              "iRacing.RRtempCM"
+            ]
+          },
+          "freshness": "pit-snapshot",
+          "normalization": "normalize unit notation C to °C",
+          "description": "Native iRacing SDK source recorded by RaceIQ.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "iracing:tires.temp-cm:normalized",
+            "version": "0.24.1",
+            "deterministic": true,
+            "declaredInputs": [
+              "iRacing.LFtempCM",
+              "iRacing.RFtempCM",
+              "iRacing.LRtempCM",
+              "iRacing.RRtempCM"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "b7d3ec65eaabb744dc9ef8112204b4947c05f2b4493a425cf82f0ebfbe921cc9"
+          }
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "fixed",
+        "count": 4
+      },
+      "ordering": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
+      "limitations": []
+    },
+    {
+      "id": "tires.temp-cr",
+      "label": "Temp CR",
+      "description": "Right carcass temperature",
+      "parentId": "tires",
+      "canonicalUnit": "°C",
+      "shape": "per-wheel",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "iracing": {
+          "kind": "normalized",
+          "nativeUnit": "C",
+          "sources": {
+            "LF": [
+              "iRacing.LFtempCR"
+            ],
+            "RF": [
+              "iRacing.RFtempCR"
+            ],
+            "LR": [
+              "iRacing.LRtempCR"
+            ],
+            "RR": [
+              "iRacing.RRtempCR"
+            ]
+          },
+          "freshness": "pit-snapshot",
+          "normalization": "normalize unit notation C to °C",
+          "description": "Native iRacing SDK source recorded by RaceIQ.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "iracing:tires.temp-cr:normalized",
+            "version": "0.24.1",
+            "deterministic": true,
+            "declaredInputs": [
+              "iRacing.LFtempCR",
+              "iRacing.RFtempCR",
+              "iRacing.LRtempCR",
+              "iRacing.RRtempCR"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "9bd05cdbe168edb57852921f745f7f94aa4f0b133c20dc7a021b0d7cdee55c88"
+          }
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No equivalent source variable is currently identified for this parser."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "fixed",
+        "count": 4
+      },
+      "ordering": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
+      "limitations": []
+    },
+    {
       "id": "tires.tire-camber",
       "label": "Tire Camber",
       "description": "Tire camber, FL/FR/RL/RR.",
@@ -66658,44 +67194,9 @@
           "limitations": []
         },
         "iracing": {
-          "kind": "normalized",
-          "nativeUnit": "kPa",
-          "sources": {
-            "FL": [
-              "iRacing.LFcoldPressure"
-            ],
-            "FR": [
-              "iRacing.RFcoldPressure"
-            ],
-            "RL": [
-              "iRacing.LRcoldPressure"
-            ],
-            "RR": [
-              "iRacing.RRcoldPressure"
-            ]
-          },
-          "freshness": "pit-snapshot",
-          "normalization": "kilopascals * 0.1450377377",
-          "description": "iracing maps 4 native source channels into this value.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-iracing/src/normalizer.ts"
-          },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "iracing:tires.tire-pressure:normalized",
-            "version": "0.24.1",
-            "deterministic": true,
-            "declaredInputs": [
-              "iRacing.LFcoldPressure",
-              "iRacing.RFcoldPressure",
-              "iRacing.LRcoldPressure",
-              "iRacing.RRcoldPressure"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "8bfc24e4d1839302ed62bcc855350c839d15c109b8544139d2ebb94e2d3fc966"
-          }
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection."
         },
         "lmu": {
           "kind": "normalized",
@@ -82061,6 +82562,18 @@
         "retention": "exact"
       },
       {
+        "path": "Alt",
+        "label": "Alt",
+        "unit": "m",
+        "dataType": "float",
+        "count": 1,
+        "description": "Recorded vehicle altitude; available only in native IBT telemetry.",
+        "semanticId": "motion.altitude",
+        "sourceKind": "sdk",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "Brake",
         "label": "Brake",
         "unit": "%",
@@ -82979,7 +83492,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LF tire cold pressure  as set in the garage",
-        "semanticId": "tires.tire-pressure",
+        "semanticId": "tires.cold-pressure",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83051,7 +83564,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LF tire left carcass temperature",
-        "semanticId": "tire.temperature.carcass.left",
+        "semanticId": "tires.temp-cl",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83063,7 +83576,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LF tire middle carcass temperature",
-        "semanticId": "tire.temperature.carcass.middle",
+        "semanticId": "tires.temp-cm",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83075,7 +83588,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LF tire right carcass temperature",
-        "semanticId": "tire.temperature.carcass.right",
+        "semanticId": "tires.temp-cr",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83159,7 +83672,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LR tire cold pressure  as set in the garage",
-        "semanticId": "tires.tire-pressure",
+        "semanticId": "tires.cold-pressure",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83231,7 +83744,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LR tire left carcass temperature",
-        "semanticId": "tire.temperature.carcass.left",
+        "semanticId": "tires.temp-cl",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83243,7 +83756,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LR tire middle carcass temperature",
-        "semanticId": "tire.temperature.carcass.middle",
+        "semanticId": "tires.temp-cm",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83255,7 +83768,7 @@
         "dataType": "float",
         "count": 1,
         "description": "LR tire right carcass temperature",
-        "semanticId": "tire.temperature.carcass.right",
+        "semanticId": "tires.temp-cr",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -83621,6 +84134,18 @@
         "retention": "not-recorded"
       },
       {
+        "path": "Lat",
+        "label": "Lat",
+        "unit": "deg",
+        "dataType": "double",
+        "count": 1,
+        "description": "Recorded vehicle latitude; available only in native IBT telemetry.",
+        "semanticId": "motion.latitude",
+        "sourceKind": "sdk",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "LatAccel",
         "label": "Lat Accel",
         "unit": "m/s^2",
@@ -83679,6 +84204,18 @@
         "sourceKind": "sdk",
         "recordedByRaceIQ": false,
         "retention": "not-recorded"
+      },
+      {
+        "path": "Lon",
+        "label": "Lon",
+        "unit": "deg",
+        "dataType": "double",
+        "count": 1,
+        "description": "Recorded vehicle longitude; available only in native IBT telemetry.",
+        "semanticId": "motion.longitude",
+        "sourceKind": "sdk",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
       },
       {
         "path": "LongAccel",
@@ -84371,7 +84908,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RF tire cold pressure  as set in the garage",
-        "semanticId": "tires.tire-pressure",
+        "semanticId": "tires.cold-pressure",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -84443,7 +84980,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RF tire left carcass temperature",
-        "semanticId": "tire.temperature.carcass.left",
+        "semanticId": "tires.temp-cl",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -84455,7 +84992,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RF tire middle carcass temperature",
-        "semanticId": "tire.temperature.carcass.middle",
+        "semanticId": "tires.temp-cm",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -84467,7 +85004,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RF tire right carcass temperature",
-        "semanticId": "tire.temperature.carcass.right",
+        "semanticId": "tires.temp-cr",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -84563,7 +85100,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RR tire cold pressure  as set in the garage",
-        "semanticId": "tires.tire-pressure",
+        "semanticId": "tires.cold-pressure",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -84635,7 +85172,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RR tire left carcass temperature",
-        "semanticId": "tire.temperature.carcass.left",
+        "semanticId": "tires.temp-cl",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -84647,7 +85184,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RR tire middle carcass temperature",
-        "semanticId": "tire.temperature.carcass.middle",
+        "semanticId": "tires.temp-cm",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -84659,7 +85196,7 @@
         "dataType": "float",
         "count": 1,
         "description": "RR tire right carcass temperature",
-        "semanticId": "tire.temperature.carcass.right",
+        "semanticId": "tires.temp-cr",
         "sourceKind": "sdk",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -92957,6 +93494,18 @@
         "retention": "not-recorded"
       },
       {
+        "path": "dcBrakeBias",
+        "label": "Dc Brake Bias",
+        "unit": "%",
+        "dataType": "float",
+        "count": 1,
+        "description": "In car brake bias adjustment",
+        "semanticId": "brakes.brake-bias",
+        "sourceKind": "sdk",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "dcStarter",
         "label": "Dc Starter",
         "unit": "boolean",
@@ -93539,7 +94088,7 @@
         "unit": "count",
         "dataType": "number",
         "count": 1,
-        "description": "Derived position among vehicles sharing native class label. Per-competitor scoring snapshot.",
+        "description": "Class running or classified position for each competitor. Per-competitor scoring snapshot.",
         "semanticId": "race.competitor.class-position",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -97722,7 +98271,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 861,
+    "semanticVariables": 868,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -97761,13 +98310,13 @@
         "recorded": 228
       },
       "iracing": {
-        "total": 953,
+        "total": 957,
         "packet": 116,
         "extension": 18,
-        "sdk": 324,
+        "sdk": 328,
         "yaml": 495,
         "setup": 0,
-        "recorded": 703
+        "recorded": 707
       },
       "lmu": {
         "total": 251,

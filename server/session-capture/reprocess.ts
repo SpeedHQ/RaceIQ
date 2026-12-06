@@ -5,7 +5,7 @@
 import { getServerGame } from "../games/registry";
 import { CapturingDbAdapter, currentTelemetryVersionIdentity } from "../telemetry/pipeline-ports";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { loadSessionSource, iterateSessionCaptureRecordsFromSource } from "./source-loader";
+import { iterateImportedPackets, loadSessionSource, iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
 import { getLapsForSession, updateLapRawIndex, replaceLapsForSession } from "../db/lap-reprocessing-queries";
 import { liveCaptures, sessions } from "../db/schema";
@@ -45,7 +45,8 @@ export class SessionNotFoundError extends Error {
  */
 export async function reprocessSession(sessionId: number): Promise<ReprocessResult> {
   const result = await withSessionCaptureMaintenanceLock(() => reprocessSessionUnlocked(sessionId));
-  await enqueueSessionCaptureSplit(sessionId);
+  const row = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
+  if (!row?.rawFile?.toLowerCase().endsWith(".ibt")) await enqueueSessionCaptureSplit(sessionId);
   return result;
 }
 
@@ -78,11 +79,18 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
     rawFile: session.rawFile, source: session.source, gameId,
     carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion,
   };
+  const ibt = session.rawFile.toLowerCase().endsWith(".ibt");
   const loaded = session.rawFile.endsWith(".motec.zip") ? await loadSessionSource(source) : null;
   const existingLaps = await getLapsForSession(sessionId);
   const capturingDb = new CapturingDbAdapter();
   let detectorId: string;
-  if (loaded?.kind === "packets") {
+  if (ibt) {
+    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true });
+    let index = 0;
+    for await (const packet of iterateImportedPackets(source)) await detector.feed(packet, index++);
+    await detector.flushIncompleteLap?.();
+    detectorId = detector.detectorId;
+  } else if (loaded?.kind === "packets") {
     const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true });
     for (let index = 0; index < loaded.packets.length; index++) {
       const offset = loaded.offsetEncoding === "packet-index"
@@ -121,7 +129,7 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         : packetIndexToLegacyMotecOffset(gameId, index);
       frameOrdinals.set(offset, index);
     }
-  } else {
+  } else if (!ibt) {
     let frameIndex = 0;
     for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
       if (record.kind === "frame") frameOrdinals.set(record.offset, frameIndex++);
@@ -129,7 +137,7 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   }
   const frameInterval = (offset: number | null, count: number): [number, number] | null => {
     if (offset == null || count <= 0) return null;
-    const start = frameOrdinals.get(offset);
+    const start = ibt ? offset : frameOrdinals.get(offset);
     return start == null ? null : [start, start + count];
   };
   const overlaps = (a: [number, number] | null, b: [number, number] | null) =>

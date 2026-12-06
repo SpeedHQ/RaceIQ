@@ -27,7 +27,7 @@ import { meanHeave, suspensionHeave } from "@raceiq/scene-3d/suspension";
 import { chassisAttitude, replaySpringTravel, resolveLapSuspension, SCENE_ATTITUDE_SIGNS, type LapSuspension } from "./replay-suspension";
 import { buildSpectateFocus, inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
-import { sampleMotion } from "./spectate-replay";
+import { sampleMotion, spectateSamplePosition } from "./spectate-replay";
 import { liftTrackLine, recordedTrackElevation, replayElevationAtTime, replayElevations, type TrackPoint3 } from "./spectate-elevation";
 const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "./telemetry-gap";
@@ -73,7 +73,7 @@ type TrackGeometry = {
   centerRuns: RibbonRun[];
   source: string;
 };
-type TireInfoOptions = Pick<WheelLabelConfig, "fmtTemp" | "temperatureLabels"> & {
+type TireInfoOptions = Pick<WheelLabelConfig, "fmtTemp" | "temperatureLabels" | "pitTemperatureLabel" | "carcassLabel" | "pitHealthLabel" | "coldPressureLabel" | "pressureLabel" | "brakeLabel" | "wearRateLabel" | "snapshotStaleLabel"> & {
   pressureOptimal: readonly [WheelLabelConfig["pressureOptimal"], WheelLabelConfig["pressureOptimal"]];
 };
 type WheelInfoState = {
@@ -618,9 +618,9 @@ export class SpectateSceneRuntime {
     const useRecordedElevation = isEvo || laps.some(lap => elevated(lap) && lap.samples.some(sample => Number.isFinite(sample.values["motion.position-y"])));
     const elevationAt = useRecordedElevation ? recordedTrackElevation(laps.filter(elevated), this.flipSceneX) : undefined;
     const fallback = useRecordedElevation ? this.origin.y : 0;
-    const lapElevation = (lap: ReplaySession["a"]) => replayElevations(
-      lap.samples, elevated(lap), this.origin.y, elevationAt, this.flipSceneX,
-    );
+    const lapElevation = (lap: ReplaySession["a"]) => this.pair.gameId === "iracing"
+      ? lap.samples.map(sample => spectateSamplePosition(sample)?.y ?? this.origin.y)
+      : replayElevations(lap.samples, elevated(lap), this.origin.y, elevationAt, this.flipSceneX);
     this.lapElevations = [lapElevation(this.pair.a), this.pair.b ? lapElevation(this.pair.b) : []];
     const motionElevation = (lap: ReplaySession["a"], side: 0 | 1) => {
       if (!useRecordedElevation) return null;
@@ -635,17 +635,15 @@ export class SpectateSceneRuntime {
     this.motionElevations = [motionElevation(this.pair.a, 0), this.pair.b ? motionElevation(this.pair.b, 1) : null];
     const native: TrackPoint[] = [];
     for (const sample of this.pair.a.samples) {
-      const x = sample.values["motion.position-x"],
-        z = sample.values["motion.position-z"];
-      if (typeof x === "number" && Number.isFinite(x) && typeof z === "number" && Number.isFinite(z)) native.push({ x: this.flipSceneX ? -x : x, z });
+      const pose = spectateSamplePosition(sample);
+      if (pose) native.push({ x: this.flipSceneX ? -pose.x : pose.x, z: pose.z });
     }
     let displayBoundaries = boundaries;
     if (displayBoundaries && (needsTrackFlip(this.pair.gameId) !== !!this.flipSceneX)) displayBoundaries = flipBoundaries(displayBoundaries);
     // These endpoints already return game-world metres. Fitting their centerline
     // to a driven lap moves the track toward the car and changes its scale.
-    const worldBoundaries = displayBoundaries?.coordSystem === "forza" || displayBoundaries?.coordSystem === "f1-2025" || displayBoundaries?.coordSystem === "acc" || displayBoundaries?.coordSystem === "lmu" || displayBoundaries?.coordSystem === "ams2-world";
-    let boundaryAlignment: TrackAlignment | null = worldBoundaries ? WORLD_ALIGNMENT : null;
-    if (!worldBoundaries && displayBoundaries && displayBoundaries.centerLine.length >= 5) boundaryAlignment = computeAlignment(displayBoundaries.centerLine, native);
+    const worldBoundaries = displayBoundaries?.coordSystem === "forza" || displayBoundaries?.coordSystem === "f1-2025" || displayBoundaries?.coordSystem === "acc" || displayBoundaries?.coordSystem === "lmu" || displayBoundaries?.coordSystem === "ams2-world" || displayBoundaries?.coordSystem === "iracing-replay" || displayBoundaries?.coordSystem === "iracing-map";
+    let boundaryAlignment: TrackAlignment | null = worldBoundaries ? WORLD_ALIGNMENT : displayBoundaries && displayBoundaries.centerLine.length >= 5 ? computeAlignment(displayBoundaries.centerLine, native) : null;
     const validAlignment = (source: readonly TrackPoint[], alignment: TrackAlignment | null) => {
       if (!alignment || source.length < 5 || native.length < 5) return false;
       let minX = Infinity,
@@ -670,8 +668,10 @@ export class SpectateSceneRuntime {
       return checks > 0 && error / checks <= Math.max(5, Math.max(maxX - minX, maxZ - minZ) * 0.025);
     };
     if (!worldBoundaries && !validAlignment(displayBoundaries?.centerLine ?? [], boundaryAlignment)) boundaryAlignment = null;
-    const aligned = (points: readonly (Point & { y?: number })[], alignment: TrackAlignment): TrackPoint3[] =>
-      liftTrackLine(points.map(point => ({ ...applyAlignment(point, alignment), y: point.y })), elevationAt, fallback);
+    // Fixed reference elevations only; never drape map geometry from selected-lap GPS.
+    const referenceHeights = this.pair.gameId === "iracing" ? displayBoundaries?.vertexHeightsM : null;
+    const aligned = (points: readonly (Point & { y?: number })[], alignment: TrackAlignment, heights?: readonly number[] | null): TrackPoint3[] =>
+      liftTrackLine(points.map((point, index) => ({ ...applyAlignment(point, alignment), y: heights?.[index] ?? point.y })), elevationAt, fallback);
     const edgeColor = new THREE.Color(color("--app-text"));
     const drawEdge = (points: readonly TrackPoint3[], runs: RibbonRun[], dashed = true) => {
       const run: RibbonRun[number][] = [];
@@ -727,8 +727,10 @@ export class SpectateSceneRuntime {
       }
       return positions;
     };
-    const calibrated = (points?: readonly Point[] | null) => points && boundaryAlignment ? aligned(points, boundaryAlignment) : [];
-    const standardLeft = calibrated(displayBoundaries?.leftEdge), standardRight = calibrated(displayBoundaries?.rightEdge);
+    const calibrated = (points?: readonly Point[] | null, heights?: readonly number[] | null) =>
+      points && boundaryAlignment ? aligned(points, boundaryAlignment, heights) : [];
+    const standardLeft = calibrated(displayBoundaries?.leftEdge, referenceHeights);
+    const standardRight = calibrated(displayBoundaries?.rightEdge, referenceHeights);
     const standardExtra = (displayBoundaries?.additionalSections ?? []).flatMap(section => [calibrated(section.leftEdge), calibrated(section.rightEdge)]);
     const standardRace = calibrated(displayBoundaries?.raceLine);
     const calibratedRuns: RibbonRun[] = [];
@@ -736,7 +738,7 @@ export class SpectateSceneRuntime {
     for (const edge of standardExtra) edgeCount += drawEdge(edge, calibratedRuns);
     let source = native.length > 1 ? "recorded-trace" : "unavailable";
     if (edgeCount) source = "calibrated-boundaries";
-    else if (outline && outline.length > 1) {
+    else if (this.pair.gameId !== "iracing" && outline && outline.length > 1) {
       // ACC and LMU outlines are already oriented; fitting to a partial lap can mirror them.
       const worldOutline = this.pair.gameId === "acc" || this.pair.gameId === "lmu";
       const alignment = worldOutline ? WORLD_ALIGNMENT : computeAlignment([...outline], native);
@@ -774,21 +776,19 @@ export class SpectateSceneRuntime {
     this.focusCenterPoints = [[], []];
     this.focusNativePoints = [[], []];
     this.centerLineRuns = [];
-    const standardCenter = displayBoundaries && boundaryAlignment
-      ? displayBoundaries.centerLine.map(point => applyAlignment(point, boundaryAlignment)) : [];
+    const standardCenter = calibrated(displayBoundaries?.centerLine, referenceHeights);
     const centerLine = standardCenter.length > 1 ? standardCenter : center ?? [];
     if (centerLine.length > 1) {
       const tint = new THREE.Color(color("--app-border"));
-      this.centerLineRuns = [centerLine.map(point => ({ x: point.x - this.origin.x, y: -this.origin.y, z: point.z - this.origin.z, color: tint }))];
+      this.centerLineRuns = [centerLine.map(point => ({ x: point.x - this.origin.x, y: (this.pair.gameId === "iracing" ? point.y : 0) - this.origin.y, z: point.z - this.origin.z, color: tint }))];
       const project = (lap: ReplaySession["a"], side: 0 | 1) => {
         const points = lap.samples.map((sample, i): FocusNativePoint => {
           const motion = lap.motionSamples ? sampleMotion(lap.motionSamples, sample.time, true, "opponentLapId" in lap.replay, lap.maximumGapSeconds) : null;
-          const pose = motion?.pose;
-          const x = sample.values["motion.position-x"], z = sample.values["motion.position-z"];
+          const pose = motion ? motion.pose : spectateSamplePosition(sample);
           return {
-            x: lap.motionSamples ? (pose ? (this.flipSceneX ? -pose.x : pose.x) : NaN) : typeof x === "number" ? (this.flipSceneX ? -x : x) : NaN,
+            x: pose ? (this.flipSceneX ? -pose.x : pose.x) : NaN,
             y: this.lapElevations[side][i]!,
-            z: lap.motionSamples ? pose?.z ?? NaN : typeof z === "number" ? z : NaN,
+            z: pose?.z ?? NaN,
             distance: motion?.distance ?? sample.distance,
           };
         });
@@ -839,10 +839,11 @@ export class SpectateSceneRuntime {
       return resolved;
     };
     const nativePoint = (sample: SpectateSample, y: number): FocusRenderPoint => {
+      const pose = spectateSamplePosition(sample);
       return {
-        x: (this.flipSceneX ? -(sample.values["motion.position-x"] as number) : (sample.values["motion.position-x"] as number)) - this.origin.x,
+        x: (pose ? (this.flipSceneX ? -pose.x : pose.x) : NaN) - this.origin.x,
         y: y - this.origin.y,
-        z: (sample.values["motion.position-z"] as number) - this.origin.z,
+        z: (pose?.z ?? NaN) - this.origin.z,
         color: focusColor(sample),
       };
     };
@@ -866,8 +867,8 @@ export class SpectateSceneRuntime {
       const flushLane = () => { if (lane.length > 1) projected.push(lane); lane = []; };
       for (let i = 0; i < samples.length; i++) {
         const sample = samples[i], center = this.focusCenterPoints[index]?.[i] ?? null;
-        const x = sample.values["motion.position-x"], z = sample.values["motion.position-z"];
-        const valid = typeof x === "number" && Number.isFinite(x) && typeof z === "number" && Number.isFinite(z);
+        const pose = spectateSamplePosition(sample);
+        const valid = pose !== null;
         const connected = prior && valid && prior.run === sample.run && sample.time >= prior.time && !hasTelemetryGap(prior.time, sample.time, opponent ? 0.3 : (side === "a" ? this.pair.a : this.pair.b)?.maximumGapSeconds);
         if (prior && connected) {
           if (!native.length) native.push(nativePoint(prior, elevations[i - 1]!));
@@ -1192,10 +1193,15 @@ export class SpectateSceneRuntime {
             wheelNumber(reading.values, "tire.temperature.carcass.right", index),
           ],
           fmtTemp: options.fmtTemp, temperatureLabels: options.temperatureLabels,
+          pitTemperatureLabel: options.pitTemperatureLabel, carcassLabel: options.carcassLabel,
+          pitHealthLabel: options.pitHealthLabel, coldPressureLabel: options.coldPressureLabel,
+          pressureLabel: options.pressureLabel, brakeLabel: options.brakeLabel,
+          wearRateLabel: options.wearRateLabel, snapshotStaleLabel: options.snapshotStaleLabel,
+          coldPressure: false,
           temperatureThresholds: slot.config.temperatureThresholds,
           displayBrakeTemp: brakeTemp === null ? null : options.fmtTemp(brakeTemp),
           wear: wheelNumber(reading.values, "tires.tire-wear", index), wearRate: info.wearRates[index]!,
-          brakeTemp, pressurePsi: wheelNumber(reading.values, "tires.tire-pressure", index),
+          brakeTemp: brakeTemp ?? 0, pressurePsi: wheelNumber(reading.values, "tires.tire-pressure", index),
           pressureOptimal: options.pressureOptimal[side],
           side: index % 2 === 0 ? "left" : "right", isRear: index >= 2,
         };
@@ -1344,9 +1350,8 @@ export class SpectateSceneRuntime {
     const point = this.positionScratch;
     for (const samples of [this.pair.a.samples, ...(this.pair.b ? [this.pair.b.samples] : [])])
       for (const sample of samples) {
-        const x = sample.values["motion.position-x"],
-          z = sample.values["motion.position-z"];
-        if (typeof x === "number" && Number.isFinite(x) && typeof z === "number" && Number.isFinite(z)) box.expandByPoint(point.set((this.flipSceneX ? -x : x) - this.origin.x, -this.origin.y, z - this.origin.z));
+        const pose = spectateSamplePosition(sample);
+        if (pose) box.expandByPoint(point.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, -this.origin.y, pose.z - this.origin.z));
       }
     if (box.isEmpty()) return;
     box.getCenter(this.centerScratch);

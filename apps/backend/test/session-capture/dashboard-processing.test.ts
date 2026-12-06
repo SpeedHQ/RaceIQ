@@ -18,6 +18,8 @@ import {
   publishDashboardSession,
 } from "@raceiq/backend-core/db/dashboard-summary-queries";
 
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { createRecording, drivenRows } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
 const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
 const sessionIds: number[] = [];
 const tempDirs: string[] = [];
@@ -132,4 +134,21 @@ test("capture identity depends on source content, not lossless gzip representati
   expect((await readSession(compressedSessionId)).capture_revision).toBe(
     (await readSession(rawSessionId)).capture_revision,
   );
+});
+
+test("original iRacing IBT recording publishes capture facts without BIN framing", async () => {
+  initGameAdapters();
+  const recording = createRecording("dashboard-driven.ibt", drivenRows());
+  tempDirs.push(dirname(recording.path));
+  const row = await db.insert(sessions).values({
+    gameId: "iracing", carId: "1", trackId: "1", source: "ibt",
+    ownership: "mine", createdAt: "2026-04-23T16:42:16.158Z", sessionType: "practice", rawFile: recording.path,
+  }).returning({ id: sessions.id }).get();
+  sessionIds.push(row.id);
+  await markDashboardCaptureCheckpoint(row.id, true);
+  expect(await processDashboardSession(row.id)).toBe(true);
+  const published = await readSession(row.id);
+  expect(published).toMatchObject({ capture_dirty: 0, capture_ready: 1 });
+  expect(published.capture_revision).not.toBeNull();
+  expect(Number(published.published_revision)).toBe(Number(published.source_revision));
 });

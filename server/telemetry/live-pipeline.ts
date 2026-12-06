@@ -30,6 +30,7 @@ import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../se
 
 import { DashboardCaptureObservation } from "../session-capture/dashboard-observation";
 import { markDashboardCaptureCheckpoint, publishObservedDashboardCaptureFacts } from "../session-capture/dashboard-processor";
+import { registerProcessDisposer } from "../runtime/process-disposers";
 type CaptureObservationEntry = { observation: DashboardCaptureObservation; rawFile: string | null };
 type RecordingSession = { sessionId: number; gameId: GameId; directCapture?: DirectCaptureRecording };
 type CapturedParserSource = {
@@ -1089,6 +1090,7 @@ _maintenanceInterval.unref?.();
 export function stopMaintenanceTasks(): void {
   clearInterval(_maintenanceInterval);
 }
+registerProcessDisposer(stopMaintenanceTasks);
 
 /** True while a session records or its capture files are still draining. */
 export function isSessionActive(): boolean {

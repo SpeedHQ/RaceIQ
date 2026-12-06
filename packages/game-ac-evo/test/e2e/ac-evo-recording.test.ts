@@ -24,7 +24,6 @@ import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { createAcEvoParserCache } from "../../src/parser";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
-import { generateRecordingVisualizations } from "@raceiq/backend-core/test-support/laps/visualizations";
 import { assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 
@@ -328,15 +327,5 @@ describe("AC Evo v0.6 recording", () => {
 				expect(spread).toBeLessThan(10);
 			}
 		}
-	});
-
-	test("outputs SVG visualization", () => {
-		if (!recording) return;
-		const sampled = packets.filter((_, i) => i % 10 === 0);
-		generateRecordingVisualizations(
-			recording.split(/[\\/]/).pop()!,
-			laps,
-			sampled,
-		);
 	});
 });
