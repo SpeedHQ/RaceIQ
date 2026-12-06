@@ -153,6 +153,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     this.engine = new OrdinalDetectorEngine({
       now: () => Date.now(),
       ...(this.lapPolicy.resolveLapReset ? { resolveLapReset: this.lapPolicy.resolveLapReset } : {}),
+      ...(this.lapPolicy.isRunningStart ? { isRunningStart: this.lapPolicy.isRunningStart } : {}),
+      ...(this.lapPolicy.resolveIncompleteLapTime ? { resolveIncompleteLapTime: this.lapPolicy.resolveIncompleteLapTime } : {}),
       log: (message) => console.log(message),
       createSession: async (packet) => {
         const created = await this.startNewSession(packet);
@@ -187,7 +189,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         return evidence.detected;
       },
       finalizeLap: (packet) => this.onLapComplete(packet),
-      finalizeIncompleteLap: () => this.finalizeLapIfNeeded(),
+      finalizeIncompleteLap: (_state, lapTime) => this.finalizeLapIfNeeded(lapTime),
       finalizeStaleLap: async (lapTime, isComplete, silenceMs, state) => {
         const session = this.currentSession;
         if (!session) return;
@@ -195,8 +197,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         const lapNum = state.lapNumber;
         const packetCount = state.lapBuffer.length;
         const lapPackets = state.lapBuffer;
-        const classification = classifyLapCategory(lapPackets, this.currentPitCycleReason, undefined, isComplete && state.lapIsValid);
-        this.db.insertLap(
+        const classification = classifyLapCategory(lapPackets, this.pitReasonForIncompleteLap(lapPackets), undefined, isComplete && state.lapIsValid);
+        await this.db.insertLap(
           session.sessionId,
           lapNum,
           lapTime,
@@ -238,11 +240,11 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     if (this.pendingIncompleteLapWrite) return this.pendingIncompleteLapWrite;
     if (!this.currentSession || this.currentLapNumber < 0 || !this.lapBuffer.length) return;
     const session = this.currentSession, lapNumber = this.currentLapNumber;
-    const lapTime = this.lapBuffer.at(-1)!.CurrentLap;
-    if (lapTime < 10) return;
+    const lapTime = this.engine.incompleteLapTime(this.lapBuffer);
+    if (lapTime === null) return;
     this.pendingIncompleteLapWrite = (async () => {
       const tune = await this.db.getTuneAssignment(session.gameId, session.carId, session.trackId);
-      const classification = classifyLapCategory(this.lapBuffer, this.currentPitCycleReason, undefined, false);
+      const classification = classifyLapCategory(this.lapBuffer, this.pitReasonForIncompleteLap(this.lapBuffer), undefined, false);
       this.pendingIncompleteLapId = await this.db.insertLap(session.sessionId, lapNumber, lapTime, false, this._lapByteOffset, this._lapFrameCount, null, tune?.tuneId ?? null, this.currentPitCycleReason ?? "incomplete", null, classification);
       console.log(`[Lap] Saved provisional incomplete lap ${lapNumber}`);
     })();
@@ -495,8 +497,13 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     return true;
   }
 
+  private pitReasonForIncompleteLap(packets: readonly TelemetryPacket[]): PitCycleReason | null {
+    const classify = this.lapPolicy.classifyIncompletePitCycle;
+    return classify ? mergePitCycleReason(this.currentPitCycleReason, classify(packets)) : this.currentPitCycleReason;
+  }
+
   /** Persist an incomplete lap selected by the ordinal engine's finalization policy. */
-  private async finalizeLapIfNeeded(): Promise<void> {
+  private async finalizeLapIfNeeded(lapTime: number): Promise<void> {
     if (!this.currentSession || !this.lapBuffer.length || this.currentLapNumber < 0) return;
     const tuneAssignment = await this.db.getTuneAssignment(
       this.currentSession.gameId,
@@ -504,11 +511,11 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       this.currentSession.trackId
     );
     const lapPackets = this.lapBuffer;
-    const classification = classifyLapCategory(lapPackets, this.currentPitCycleReason, undefined, false);
-    this.db.insertLap(
+    const classification = classifyLapCategory(lapPackets, this.pitReasonForIncompleteLap(lapPackets), undefined, false);
+    await this.db.insertLap(
       this.currentSession.sessionId,
       this.currentLapNumber,
-      lapPackets[lapPackets.length - 1].CurrentLap,
+      lapTime,
       false,
       this._lapByteOffset,
       this._lapFrameCount,
