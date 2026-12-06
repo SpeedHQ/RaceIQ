@@ -385,9 +385,10 @@ describe("GET /api/laps/:id1/compare/:id2/inputs-analyse/status", () => {
 
 test.each(["acc", "ac-evo", "fm-2023", "f1-2025", "iracing", "lmu", "ams2"] as const)("%s alignment preserves completed references, valid selection and partial tails", async (gameId) => {
   const sessionId = await insertSession("10", "20", gameId);
-  const completed = await insertLap(sessionId, 1, 90, false, null, 0, null, null, "track limits", null, null);
-  const tail = await insertLap(sessionId, 2, 20, false, null, 0, null, null, "incomplete", null, null);
-  const valid = await insertLap(sessionId, 3, 89, true, null, 0, null, null, null, null, null);
+  await updateSessionRawFile(sessionId, "/virtual/alignment-capture.bin", "test");
+  const completed = await insertLap(sessionId, 1, 90, false, 12, 101, null, null, "track limits", null, null);
+  const tail = await insertLap(sessionId, 2, 20, false, 1_012, 10, null, null, "incomplete", null, null);
+  const valid = await insertLap(sessionId, 3, 89, true, 2_012, 101, null, null, null, null, null);
   const telemetry = Array.from({ length: 101 }, (_, index) => packet(gameId, {
     DistanceTraveled: index * 20, CurrentLap: index * 0.9, TimestampMS: index * 900,
     PositionX: 300 * Math.cos(index / 100 * 2 * Math.PI),
@@ -423,7 +424,7 @@ test.each(["acc", "ac-evo", "fm-2023", "f1-2025", "iracing", "lmu", "ams2"] as c
     if (gameId === "ams2") {
       // PR #510's public metadata contract: retained invalid inlap/cooldown,
       // with zero indicating unavailable duration. No #510 implementation is used.
-      const unavailable = await insertLap(sessionId, 4, 0, false, null, 0, null, null, "incomplete", null, "in_lap");
+      const unavailable = await insertLap(sessionId, 4, 0, false, 3_012, 10, null, null, "incomplete", null, "in_lap");
       cacheSet(unavailable, telemetry.slice(0, 10).map(p => ({ ...p, CurrentLap: 66.82 })));
       cachedIds.push(unavailable);
       const mixed = await request([unavailable, completed]);
