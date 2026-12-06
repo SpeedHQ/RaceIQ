@@ -1,3 +1,4 @@
+import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 /**
@@ -23,13 +24,6 @@ export function normalizeTelemetryPacket(
  * spring travel. The adapter owns the appropriate millimeter range.
  */
 const DEFAULT_SUSPENSION_RANGE_MM = { min: 20, max: 80 };
-
-export interface SuspensionTravelRangeMm {
-  min: number;
-  max: number;
-  /** Native travel grows as the wheel extends; normalization flips it so 1 means compressed. */
-  extensionPositive?: true;
-}
 
 function normalizeSuspensionTravel(value: number, min: number, span: number, extensionPositive: boolean): number {
   const travel = Math.max(0, Math.min(1, (value * 1000 - min) / span));

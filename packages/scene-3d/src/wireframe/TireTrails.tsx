@@ -45,8 +45,14 @@ function pathGrade(earlierX: number, earlierY: number, earlierZ: number, laterX:
   const run = Math.hypot(laterX - earlierX, laterZ - earlierZ);
   return run > 0.01 ? (laterY - earlierY) / run : 0;
 }
+/** Grade between two recorded frames at the given heights; null when either lacks a ground position. */
+function framePathGrade(earlier: SemanticAnalysisFrame, earlierY: number, later: SemanticAnalysisFrame, laterY: number): number | null {
+  const ex = semanticNumber(earlier, "motion.position-x"), ez = semanticNumber(earlier, "motion.position-z");
+  const lx = semanticNumber(later, "motion.position-x"), lz = semanticNumber(later, "motion.position-z");
+  return ex === null || ez === null || lx === null || lz === null ? null : pathGrade(ex, earlierY, ez, lx, laterY, lz);
+}
 /** Default road height below the car frame origin where no wheel geometry places the contact. */
-const CONTACT_DROP_M = 0.42;
+export const CONTACT_DROP_M = 0.42;
 
 /** `contactDrop`: road depth below the recorded position, in metres, when there is no contact model. */
 export function updateTireTrailResource(resource: TireTrailResource, telemetry: SemanticAnalysisFrame[], cursorIdx: number, gameId: GameId, contactModel?: CarModelEnrichment, contactDrop = CONTACT_DROP_M): void {
@@ -90,7 +96,7 @@ export function updateTireTrailResource(resource: TireTrailResource, telemetry: 
         x1 = (bx - cx) * s + (bz - cz) * c + off[0]; z1 = (bx - cx) * c - (bz - cz) * s + off[1];
         const ay = semanticNumber(a, "motion.position-y") ?? cy ?? 0, by = semanticNumber(b, "motion.position-y") ?? cy ?? 0;
         // The path is the car's centre; axles sit ahead of or behind it on the same slope.
-        const rise = cy == null ? 0 : off[0] * pathGrade(ax, ay, az, bx, by, bz);
+        const rise = cy == null ? 0 : off[0] * (framePathGrade(a, ay, b, by) ?? 0);
         y0 = (cy == null ? 0 : ay - cy + blend * (by - ay)) - contactDrop + rise;
         y1 = (cy == null ? 0 : by - cy) - contactDrop + rise;
       }
@@ -143,10 +149,8 @@ export function createFullTireTrail(
     const j = connected ? previousIndex : samples[i + 1]?.run === sample.run ? i + 1 : -1;
     if (!evo && j >= 0) {
       neighbour.values = samples[j]!.values;
-      const nx = semanticNumber(neighbour, "motion.position-x"), nz = semanticNumber(neighbour, "motion.position-z");
-      const ny = elevations?.[j] ?? semanticNumber(neighbour, "motion.position-y") ?? rawY;
-      const y = elevations?.[i] ?? rawY;
-      if (nx !== null && nz !== null) grade = j < i ? pathGrade(nx, ny, nz, x, y, z) : pathGrade(x, y, z, nx, ny, nz);
+      const y = elevations?.[i] ?? rawY, ny = elevations?.[j] ?? semanticNumber(neighbour, "motion.position-y") ?? rawY;
+      grade = (j < i ? framePathGrade(neighbour, ny, frame, y) : framePathGrade(frame, y, neighbour, ny)) ?? 0;
     }
     const s = Math.sin(yaw), c = Math.cos(yaw);
     for (let wheel = 0; wheel < offsets.length; wheel++) {

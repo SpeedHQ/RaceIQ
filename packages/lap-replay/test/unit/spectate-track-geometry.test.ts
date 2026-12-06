@@ -24,7 +24,8 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
   const groups = [new THREE.Group(), new THREE.Group()];
   Object.assign(runtime, {
     camera, controls: { target, update: () => {} }, groups, markers: [new THREE.Sprite(), new THREE.Sprite()],
-    slots: [{ springs: [], wheels: [], groundLift: 0 }, { springs: [], wheels: [], groundLift: 0 }], wheelHeaveScratch: [0, 0, 0, 0],
+    slots: [{ springs: [], wheels: [], groundLift: 0, contactDrop: 0.42 }, { springs: [], wheels: [], groundLift: 0, contactDrop: 0.42 }],
+    heaveScratch: [[0, 0, 0, 0], [0, 0, 0, 0]], suspensions: [null, null],
     attitudeScratch: [0, 1].map(() => ({ roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } })),
     modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },

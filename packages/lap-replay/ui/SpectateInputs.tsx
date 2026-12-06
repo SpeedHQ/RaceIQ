@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { getTelemetryVariable } from "@raceiq/shared/telemetry/catalog/query";
 import { controlInputPercent, balanceColor, resolveTireStatuses } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useReplayHost } from "./host"
@@ -9,7 +9,8 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
-import { estimateWheelSlipAngles, resolveWheelSlipGeometry, AMS2_POLO_GEOMETRY_DISCLOSURE, type WheelSlipGeometry } from "./spectate-replay";
+import { AMS2_POLO_GEOMETRY_DISCLOSURE } from "./spectate-replay";
+import { useEstimatedSlipAngles, type EstimatedSlipAngles } from "./use-estimated-slip-angles";
 import { ERS_DEPLOY_MODES, readERSDeployMode } from "./spectate-ers-mode";
 
 const AMS2_BALANCE_METRIC = {
@@ -64,10 +65,17 @@ return (
   </div>
 ); }
 
-function TractionRail({ reading, analysis, estimated, side, compare }: { reading: SpectateReading | null; analysis: Pick<ReturnType<typeof resolveAnalysisTelemetry>, "traction" | "slipAngle">; estimated: boolean; side: "a" | "b"; compare: boolean }) {
+/** Per-wheel slip angles for replays that estimate them; the recorded channel wins where it has a value. */
+function mergedSlipAngles(reading: SpectateReading | null, estimated: EstimatedSlipAngles | undefined): EstimatedSlipAngles | undefined {
+  if (!reading || !estimated) return undefined;
+  const recorded = reading.values["tires.tire-slip-angle"];
+  const at = (index: number) => Array.isArray(recorded) && typeof recorded[index] === "number" && Number.isFinite(recorded[index]) ? recorded[index] : estimated[index]!;
+  return [at(0), at(1), at(2), at(3)];
+}
+
+function TractionRail({ reading, analysis, slipAngles, side, compare }: { reading: SpectateReading | null; analysis: Pick<ReturnType<typeof resolveAnalysisTelemetry>, "traction" | "slipAngle">; slipAngles: EstimatedSlipAngles | undefined; side: "a" | "b"; compare: boolean }) {
   const m = useMessages();
-  const recorded = estimated ? reading?.values["tires.tire-slip-angle"] : undefined;
-  const statuses = reading ? resolveTireStatuses(reading, analysis, Array.isArray(recorded) ? recorded : undefined) : [];
+  const statuses = reading ? resolveTireStatuses(reading, analysis, slipAngles) : [];
   return <div className="flex items-center gap-1.5">
     {compare && <strong style={{ color: `var(--comparison-lap-${side})` }}>{side.toUpperCase()}</strong>}
     <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
@@ -81,15 +89,7 @@ function TractionRail({ reading, analysis, estimated, side, compare }: { reading
   </div>;
 }
 
-export function SpectateInputs({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const { models, SteeringWheel } = useReplayHost(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-const [modelConfigsReady, setModelConfigsReady] = useState(false);
-useEffect(() => {
-  if (pair.gameId !== "ams2") return;
-  let active = true;
-  setModelConfigsReady(false);
-  void models.loadCarModelConfigs().then(() => { if (active) setModelConfigsReady(true); });
-  return () => { active = false; };
-}, [models, pair.gameId]);
+export function SpectateInputs({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const { SteeringWheel } = useReplayHost(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const isF1 = pair.gameId === "f1-2025";
 const units = useUnits(pair.gameId);
 const primaryColor = pair.b ? "var(--comparison-lap-a)" : "var(--app-accent)";
@@ -107,19 +107,13 @@ const nativeAids = useMemo(() => {
 }, [pair]);
 const metadataA = pair.comparison.lapA;
 const metadataB = pair.comparison.lapB ?? pair.comparison.lapA;
-const selectionA = pair.gameId === "ams2" && modelConfigsReady ? models.resolveCarModelSelection(pair.gameId, metadataA.carId) : undefined;
-const selectionB = pair.gameId === "ams2" && pair.b && modelConfigsReady ? models.resolveCarModelSelection(pair.gameId, metadataB.carId) : undefined;
-const geometryA = resolveWheelSlipGeometry(pair.gameId, metadataA.carId, selectionA?.label === "exact" && selectionA.model.hasModel ? selectionA.model : undefined);
-const geometryB = resolveWheelSlipGeometry(pair.gameId, metadataB.carId, selectionB?.label === "exact" && selectionB.model.hasModel ? selectionB.model : undefined);
-const withEstimatedAngles = (reading: SpectateReading | null, lap: ReplaySession["a"], geometry: WheelSlipGeometry | undefined) => {
-  if (!reading || !geometry || pair.gameId !== "ams2") return reading;
-  const estimated = estimateWheelSlipAngles(lap, reading.time, geometry.model);
-  const recorded = reading.values["tires.tire-slip-angle"];
-  const angles = [0, 1, 2, 3].map(index => Array.isArray(recorded) && typeof recorded[index] === "number" && Number.isFinite(recorded[index]) ? recorded[index] : estimated[index]);
-  return { ...reading, values: { ...reading.values, "tires.tire-slip-angle": angles } };
-};
-const tractionA = withEstimatedAngles(a, pair.a, geometryA);
-const tractionB = pair.b ? withEstimatedAngles(b, pair.b, geometryB) : b;
+const { slipAngles: estimatedA, geometry: geometryA } = useEstimatedSlipAngles(pair, pair.a, metadataA.carId, a?.time);
+const { slipAngles: estimatedB, geometry: geometryB } = useEstimatedSlipAngles(pair, pair.b ?? pair.a, metadataB.carId, pair.b ? b?.time : undefined);
+const slipAnglesA = mergedSlipAngles(a, estimatedA);
+const slipAnglesB = pair.b ? mergedSlipAngles(b, estimatedB) : undefined;
+const withSlipAngles = (reading: SpectateReading | null, angles: EstimatedSlipAngles | undefined) => reading && angles ? { ...reading, values: { ...reading.values, "tires.tire-slip-angle": angles } } : reading;
+const tractionA = withSlipAngles(a, slipAnglesA);
+const tractionB = withSlipAngles(b, slipAnglesB);
 const balanceMetricFor = (reading: SpectateReading | null): AnalysisTelemetryMetric => {
   if (pair.gameId !== "ams2") return analysis.balance;
   const angles = reading?.values["tires.tire-slip-angle"];
@@ -285,8 +279,8 @@ return (
       </div>
       <div role="group" aria-label={m.analyse_dynamics_traction()} className="flex items-center justify-center gap-2 text-app-caption" title={geometryA?.estimated || geometryB?.estimated ? AMS2_POLO_GEOMETRY_DISCLOSURE : undefined}>
         <span className="text-app-text-secondary">{m.analyse_dynamics_traction()}</span>
-        <TractionRail reading={tractionA} analysis={analysis} estimated={pair.gameId === "ams2"} side="a" compare={!!pair.b} />
-        {pair.b && <TractionRail reading={tractionB} analysis={analysis} estimated={pair.gameId === "ams2"} side="b" compare />}
+        <TractionRail reading={tractionA} analysis={analysis} slipAngles={slipAnglesA} side="a" compare={!!pair.b} />
+        {pair.b && <TractionRail reading={tractionB} analysis={analysis} slipAngles={slipAnglesB} side="b" compare />}
       </div>
     </div>
   </section>

@@ -1,39 +1,28 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
+import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
 import type { SemanticAnalysisFrame } from "./semantic-frame";
-
-/**
- * Convert absolute suspension travel in metres to the normalized 0–1 range
- * used by load-transfer visualizations.
- */
-export interface SuspensionTravelRangeMm {
-  min: number;
-  max: number;
-  /** Native travel grows as the wheel extends; normalization flips it so 1 always means compressed. */
-  extensionPositive?: true;
-}
-
-export const DEFAULT_SUSPENSION_TRAVEL_RANGE_MM: SuspensionTravelRangeMm = { min: 20, max: 80 };
 
 type TravelFrames = readonly Pick<SemanticAnalysisFrame, "values">[];
 
 const heaveProfiles = new WeakMap<TravelFrames, { length: number; profile: SuspensionHeaveProfile | null }>();
 
-// AMS2 mSuspensionTravel falls at the front under braking and with speed (downforce).
-export const travelCompression = (gameId: string): 1 | -1 => gameId === "ams2" ? -1 : 1;
-
-function travelQuad(values: unknown): values is readonly [number, number, number, number] {
+export function isTravelQuad(values: unknown): values is readonly [number, number, number, number] {
   return Array.isArray(values) && values.length >= 4 && Number.isFinite(values[0]) && Number.isFinite(values[1])
     && Number.isFinite(values[2]) && Number.isFinite(values[3]);
 }
 
+/** Mean of the four wheels' heave, (FL+FR+RL+RR)/4. */
+export const meanHeave = (heave: readonly number[]): number => (heave[0]! + heave[1]! + heave[2]! + heave[3]!) / 4;
+
+/** Front-minus-rear heave, (FL+FR−RL−RR)/2. */
+export const frontRearHeave = (heave: readonly number[]): number => (heave[0]! + heave[1]! - heave[2]! - heave[3]!) / 2;
+
+/** Left-minus-right heave, (FL+RL−FR−RR)/2. */
+export const leftRightHeave = (heave: readonly number[]): number => (heave[0]! + heave[2]! - heave[1]! - heave[3]!) / 2;
+
 /** Nearest-rank percentile of an ascending array. */
 const percentile = (sorted: Float64Array, fraction: number) => sorted[Math.round(fraction * (sorted.length - 1))]!;
-
-/** Travel range shared by every view of a game, so spring colour matches the data panels. */
-export function sceneSuspensionRange(gameId: GameId): SuspensionTravelRangeMm {
-  return getGame(gameId).suspensionTravelRangeMm;
-}
 
 /** Per-lap travel reference per wheel, in compression-signed metres. */
 export interface SuspensionHeaveProfile {
@@ -48,12 +37,13 @@ export interface SuspensionHeaveProfile {
 export function sceneSuspensionHeaveProfile(frames: TravelFrames, gameId: string): SuspensionHeaveProfile | null {
   const cached = heaveProfiles.get(frames);
   if (cached?.length === frames.length) return cached.profile;
-  const compression = travelCompression(gameId);
+  // Extension-positive games (AMS2) report travel that shrinks as the wheel compresses.
+  const compression: 1 | -1 = getGame(gameId as GameId).suspensionTravelRangeMm.extensionPositive ? -1 : 1;
   const wheels = [0, 1, 2, 3].map(() => new Float64Array(frames.length));
   let count = 0;
   for (const frame of frames) {
     const values = frame.values["suspension.suspension-travel-m"];
-    if (!travelQuad(values)) continue;
+    if (!isTravelQuad(values)) continue;
     for (let index = 0; index < 4; index++) wheels[index]![count] = values[index] * compression;
     count++;
   }
@@ -75,7 +65,7 @@ export function sceneSuspensionHeaveProfile(frames: TravelFrames, gameId: string
  * that extension, which leaves no range to scale into.
  */
 export function normalizeTravelToStops(values: unknown, profile: SuspensionHeaveProfile | null, bumpstopM: readonly number[]): [number, number, number, number] | null {
-  if (!profile || !travelQuad(values)) return null;
+  if (!profile || !isTravelQuad(values)) return null;
   const out: number[] = [];
   for (let index = 0; index < 4; index++) {
     const low = profile.lows[index]!, span = bumpstopM[index]! - low;
@@ -90,12 +80,12 @@ export function normalizeTravelToStops(values: unknown, profile: SuspensionHeave
  * into `out`. Returns false, leaving `out` untouched, when the reading lacks four finite wheels.
  */
 export function suspensionHeave(values: unknown, profile: SuspensionHeaveProfile | null, out: number[]): boolean {
-  if (!profile || !travelQuad(values)) return false;
+  if (!profile || !isTravelQuad(values)) return false;
   for (let index = 0; index < 4; index++) out[index] = values[index] * profile.compression - profile.medians[index]!;
   return true;
 }
 
-export function normalizeSuspensionTravel(values: readonly unknown[] | null | undefined, range: SuspensionTravelRangeMm = DEFAULT_SUSPENSION_TRAVEL_RANGE_MM): [number, number, number, number] {
+export function normalizeSuspensionTravel(values: readonly unknown[] | null | undefined, range: SuspensionTravelRangeMm): [number, number, number, number] {
   const span = range.max - range.min;
   if (span <= 0 || !values) return [0, 0, 0, 0];
   return [0, 1, 2, 3].map((index) => {

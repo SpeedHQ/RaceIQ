@@ -87,7 +87,7 @@ function SectorTrackMap({
         requestAnimationFrame(tryDraw);
         return;
       }
-      drawTrack(canvas, points, false, null, 1, { x: 0, z: 0 }, { starts: sectorStarts }, flipX, sectorColors, undefined, undefined, undefined, pitLines);
+      drawTrack(canvas, points, false, { sectorOverride: { starts: sectorStarts }, flipX, sectorColors, pitLines });
     };
     tryDraw();
     return () => {

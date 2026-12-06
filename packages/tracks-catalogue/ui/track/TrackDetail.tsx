@@ -2,7 +2,6 @@ import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label"
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTracksCatalogueHost } from "../host";
-import type { PitLine } from "../../contracts/host";
 import { CatalogTrackSetups } from "./CatalogTrackSetups";
 import { TrackDebugPanel } from "./debug/TrackDebugPanel";
 import { LapManagement } from "./detail/LapManagement";
@@ -11,7 +10,8 @@ import { TrackDebugSidebar } from "./detail/TrackDebugSidebar";
 import type { TrackLap, TrackLapSortKey } from "../../contracts/laps";
 import { useTrackSegmentEditor } from "./detail/useTrackSegmentEditor";
 import { TrackInfoPanel } from "./TrackInfoPanel";
-import type { Point, TrackInfo, TrackSectors, TrackSegment } from "../../contracts/types";
+import { parseTrackOutline } from "./outline-state";
+import type { TrackInfo, TrackSectors, TrackSegment } from "../../contracts/types";
 
 /**
  * TrackDetail — Full-size track view with segment overlay and stats sidebar.
@@ -34,10 +34,6 @@ export function TrackDetail({
   const gameId = useGameId();
   const gid = gameId ?? undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [outline, setOutline] = useState<Point[] | null>(null);
-  const [pitLines, setPitLines] = useState<PitLine[]>([]);
-  const [flipX, setFlipX] = useState(false);
-  const [flipZ, setFlipZ] = useState(false);
   const [sectors, setSectors] = useState<TrackSectors | null>(null);
   const [segSource, setSegSource] = useState<string>(""); // "user" | "extracted" | "named" | "shared" | "auto"
 
@@ -134,24 +130,7 @@ export function TrackDetail({
     staleTime: 5 * 60 * 1000,
   });
 
-  useEffect(() => {
-    if (!Array.isArray(outlineData) && outlineData?.points && Array.isArray(outlineData.points)) {
-      setOutline(outlineData.points);
-      setPitLines(Array.isArray(outlineData.pitLines) ? outlineData.pitLines : []);
-      setFlipX(outlineData.flipX ?? false);
-      setFlipZ(outlineData.flipZ ?? false);
-    } else if (Array.isArray(outlineData)) {
-      setOutline(outlineData as Point[]);
-      setPitLines([]);
-      setFlipX(false);
-      setFlipZ(false);
-    } else {
-      setOutline(null);
-      setPitLines([]);
-      setFlipX(false);
-      setFlipZ(false);
-    }
-  }, [outlineData]);
+  const { points: outline, pitLines, flipX, flipZ } = useMemo(() => parseTrackOutline(outlineData), [outlineData]);
 
   useEffect(() => {
     setSectors(sectorData ?? null);
@@ -184,7 +163,7 @@ export function TrackDetail({
     // While editing, every turn of a complex gets its own label so the row
     // being edited is identifiable on the map; otherwise the complex is
     // labelled once under its group name.
-    drawTrack(canvasRef.current, outline, true, showSectors ? null : displaySectors, zoom, pan, sectorOverride, flipX, undefined, editing, previewSegment, previewSector, pitLines, flipZ);
+    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, flipX, flipZ, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines });
   }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, flipX, flipZ, editing, hoveredSegments, hoveredSector]);
 
   useEffect(() => {

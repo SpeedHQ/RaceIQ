@@ -63,19 +63,26 @@ function touchScene(source: SceneSource, generation: SceneGeneration): void {
   if (source.scenes.size > maxScenes) source.scenes.delete(source.scenes.keys().next().value!);
 }
 
+const noInstalledCar = () => evoSceneError(404, "No installed EVO car for this recording");
+
+/** The installed car's model for a single `carId` query value, or the error response to return. */
+function requestedCarModel(ids: string[] | undefined): string | Response {
+  const id = ids?.[0];
+  if (ids?.length !== 1 || !id?.trim() || id.length > 512) return evoSceneError(400, "Expected one EVO car ID");
+  const model = getAcEvoCarByDisplayName(id)?.model;
+  return model && /^[a-z0-9_]+$/.test(model) ? model : noInstalledCar();
+}
+
 export const evoSceneRoutes = new Hono()
   .get(`${scenePrefix}/car.glb`, c => {
-    const ids = c.req.queries("carId");
-    const id = ids?.[0];
-    if (ids?.length !== 1 || !id?.trim() || id.length > 512) return evoSceneError(400, "Expected one EVO car ID");
-    const model = getAcEvoCarByDisplayName(id)?.model;
-    if (!model || !/^[a-z0-9_]+$/.test(model)) return evoSceneError(404, "No installed EVO car for this recording");
+    const car = requestedCarModel(c.req.queries("carId"));
+    if (car instanceof Response) return car;
     try {
       const source = sceneSource();
-      const glb = source && evoCarGlb(source.archive, model);
+      const glb = source && evoCarGlb(source.archive, car);
       return glb
         ? new Response(glb, { headers: { ...evoSceneHeaders, "Content-Type": "model/gltf-binary" } })
-        : evoSceneError(404, "No installed EVO car for this recording");
+        : noInstalledCar();
     } catch {
       return evoSceneError(422, "Cannot decode installed EVO car");
     }
@@ -83,15 +90,12 @@ export const evoSceneRoutes = new Hono()
   // The installed car's default bumpstop range per corner; replay metadata asks for it here so
   // the game archive stays open only in the scene worker.
   .get(`${scenePrefix}/car-bumpstops`, c => {
-    const ids = c.req.queries("carId");
-    const id = ids?.[0];
-    if (ids?.length !== 1 || !id?.trim() || id.length > 512) return evoSceneError(400, "Expected one EVO car ID");
-    const model = getAcEvoCarByDisplayName(id)?.model;
-    if (!model || !/^[a-z0-9_]+$/.test(model)) return evoSceneError(404, "No installed EVO car for this recording");
+    const car = requestedCarModel(c.req.queries("carId"));
+    if (car instanceof Response) return car;
     try {
       const source = sceneSource();
-      const bumpstopM = source && evoCarBumpstops(source.archive, model);
-      return bumpstopM ? c.json({ bumpstopM }, 200, evoSceneHeaders) : evoSceneError(404, "No installed EVO car for this recording");
+      const bumpstopM = source && evoCarBumpstops(source.archive, car);
+      return bumpstopM ? c.json({ bumpstopM }, 200, evoSceneHeaders) : noInstalledCar();
     } catch {
       return evoSceneError(422, "Cannot decode installed EVO car");
     }

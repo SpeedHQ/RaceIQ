@@ -12,7 +12,7 @@
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 
 ### Fixes
-- Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views.
+- Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views, and its suspension bars now use the corrected travel range.
 - On the Session Analyse Overview, keep completed lap maps intact when selected with an unfinished session tail.
 - Save AMS2 inlaps when the game clears the lap timer at pit entry, and keep complete timed laps from being mislabeled as outlaps.
 - F1 25 uses the game’s track boundaries without fitting them to live laps; only Forza Motorsport accepts calibration from a recorded lap.

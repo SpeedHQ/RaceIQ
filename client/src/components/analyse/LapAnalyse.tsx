@@ -141,7 +141,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
       queryClient.invalidateQueries({ queryKey: ["laps"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
       // Replay reads the linked setup's suspension stops (AC EVO).
-      queryClient.invalidateQueries({ queryKey: ["lap-semantic-telemetry", selectedLapId] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.lapSemanticTelemetry(selectedLapId) });
     },
   });
 

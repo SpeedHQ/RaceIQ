@@ -1,31 +1,16 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { useMessages, useReplayHost } from "./host"
+import { useMessages } from "./host"
 import { TireDiagram } from "./host"
 import { cursorSample, envelopeFrame } from "./spectate-data-frame";
-import { estimateWheelSlipAngles, resolveWheelSlipGeometry } from "./spectate-replay";
+import { useEstimatedSlipAngles } from "./use-estimated-slip-angles";
 import type { SpectateController, ReplaySession, SpectateReading } from "../contracts/spectate";
 
-/** Same estimate the data panel uses, so the car layout and the panel read identical tire status. */
-function useEstimatedSlipAngles(pair: ReplaySession, lap: ReplaySession["a"], carId: string | undefined, sampleTime: number | undefined) {
-  const { models } = useReplayHost();
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (pair.gameId !== "ams2") return;
-    let active = true;
-    setReady(false);
-    void models.loadCarModelConfigs().then(() => { if (active) setReady(true); });
-    return () => { active = false; };
-  }, [models, pair.gameId]);
-  const selection = pair.gameId === "ams2" && ready ? models.resolveCarModelSelection(pair.gameId, carId) : undefined;
-  const geometry = resolveWheelSlipGeometry(pair.gameId, carId, selection?.label === "exact" && selection.model.hasModel ? selection.model : undefined);
-  return sampleTime !== undefined && geometry ? estimateWheelSlipAngles(lap, sampleTime, geometry.model) : undefined;
-}
 
 function CarLayoutSide({ pair, lap, carId, source, reading }: { pair: ReplaySession; lap: ReplaySession["a"]; carId: string | undefined; source: SemanticAnalysisFrame["source"]; reading: SpectateReading | null }) {
   const m = useMessages();
   const { sampleTime, envelope } = cursorSample(lap, reading);
-  const estimatedSlipAngles = useEstimatedSlipAngles(pair, lap, carId, sampleTime);
+  const { slipAngles: estimatedSlipAngles } = useEstimatedSlipAngles(pair, lap, carId, sampleTime);
   const frame: SemanticAnalysisFrame | null = useMemo(() => envelope ? envelopeFrame(envelope, source) : null, [envelope, source]);
   return frame ? <TireDiagram frame={frame} gameId={pair.gameId} readable estimatedSlipAngles={estimatedSlipAngles} /> : <p className="p-2 text-app-detail text-app-text-muted">{m.compare_telemetry_unavailable()}</p>;
 }

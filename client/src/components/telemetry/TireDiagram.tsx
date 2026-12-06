@@ -5,7 +5,7 @@ import { WeightShiftRadar } from "@/components/WeightShiftRadar";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { resolveTireStatuses, tractionMetricFor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { tireTemperatureReadings } from "@raceiq/scene-3d/tire-temperature-profile"
-import { normalizeSuspensionTravel, travelCompression } from "@raceiq/scene-3d/suspension";
+import { normalizeSuspensionTravel } from "@raceiq/scene-3d/suspension";
 import { steeringTopDownDegrees } from "@raceiq/scene-3d/wireframe-utils";
 import { useUnits } from "@/hooks/useUnits";
 import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
@@ -37,8 +37,7 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
   const carcassLeft = numericWheels(frame, "tire.temperature.carcass.left");
   const carcassMiddle = numericWheels(frame, "tire.temperature.carcass.middle");
   const carcassRight = numericWheels(frame, "tire.temperature.carcass.right");
-  // Raw extension-positive travel reads backwards next to the normalized compression bar.
-  const extensionPositive = travelCompression(gameId) < 0;
+  // The bar uses compression-normalized travel; the millimetre label always shows the game's absolute travel.
   const suspensionM = numericWheels(frame, "suspension.suspension-travel-m");
   const reportedSuspension = numericWheels(frame, "suspension.norm-suspension-travel");
   // Replays can omit normalized travel; scale metres with the game's shared range, as packet normalization does.
@@ -51,7 +50,7 @@ function SemanticTireDiagram({ frame, gameId, readable = false, estimatedSlipAng
   const statuses = resolveTireStatuses(frame, analysis, estimatedSlipAngles);
   const steering = numeric(frame, "inputs.steer");
   const healthAvailable = wear.some((value) => value != null);
-  const showMillimeters = analysis.suspensionTravel.source !== "unavailable" && analysis.suspensionTravel.display === "millimeters" && !extensionPositive;
+  const showMillimeters = analysis.suspensionTravel.source !== "unavailable" && analysis.suspensionTravel.display === "millimeters";
   const showWheelState = states.some((state) => state != null);
   // Steer is right-positive for every game; SVG rotation is clockwise-positive.
   const steerAngle = steeringTopDownDegrees(steering ?? adapter.steeringCenter, adapter);

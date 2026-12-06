@@ -113,6 +113,12 @@ function installedBodyPaint(archive: EvoSceneArchive, root: string, model: strin
   }
 }
 
+/** The archive's non-directory entries under the installed car's content root. */
+function installedCarEntries(archive: EvoSceneArchive, model: string) {
+  const root = `content\\cars\\ks_${model}\\`;
+  return { root, entries: archive.entries.filter(entry => !entry.isDirectory && entry.path.toLowerCase().startsWith(root)) };
+}
+
 /**
  * The installed car's default bumpstop range per corner (FL, FR, RL, RR) in metres.
  * The `.car` record names the setup the game loads by default (#19, e.g. the Audi R8 GT3's
@@ -121,9 +127,8 @@ function installedBodyPaint(archive: EvoSceneArchive, root: string, model: strin
  * block is the bumpstop { #1 range, …, #3 rate }. proto3 omits a zero range.
  */
 export function evoCarBumpstops(archive: EvoSceneArchive, model: string): [number, number, number, number] | undefined {
-  const root = `content\\cars\\ks_${model}\\`;
-  const carData = archive.entries.filter(entry => !entry.isDirectory && entry.path.toLowerCase().startsWith(root)
-    && /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));
+  const { root, entries } = installedCarEntries(archive, model);
+  const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));
   if (carData.length !== 1) return;
   const car = archive.read(carData[0]!.path);
   const presetPath = fields(car, 2, 19).next().value?.[1].toString("utf8");
@@ -143,8 +148,7 @@ export function evoCarBumpstops(archive: EvoSceneArchive, model: string): [numbe
 }
 
 export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
-  const root = `content\\cars\\ks_${model}\\`;
-  const entries = archive.entries.filter(entry => !entry.isDirectory && entry.path.toLowerCase().startsWith(root));
+  const { root, entries } = installedCarEntries(archive, model);
   const body = entries.find(entry => /^meshes\\[^\\]+_exterior\.mesh$/i.test(entry.path.slice(root.length)));
   if (!body) return;
   const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));

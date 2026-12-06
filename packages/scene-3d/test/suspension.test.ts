@@ -1,16 +1,17 @@
 import { expect, test } from "bun:test";
-import { normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionHeaveProfile, sceneSuspensionRange, suspensionHeave } from "../src/suspension";
+import { normalizeSuspensionTravel, normalizeTravelToStops, frontRearHeave, isTravelQuad, leftRightHeave, meanHeave, sceneSuspensionHeaveProfile, suspensionHeave } from "../src/suspension";
 import { getGame } from "@raceiq/shared/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
 import { forzaAdapter } from "@raceiq/game-fm-2023-metadata/index";
 import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
+import { ams2Adapter } from "@raceiq/game-ams2-metadata/index";
 import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 import type { SemanticAnalysisFrame } from "../src/semantic-frame";
 
-const adapters = [accAdapter, acEvoAdapter, forzaAdapter, f1Adapter, iracingAdapter, lmuAdapter];
+const adapters = [accAdapter, acEvoAdapter, forzaAdapter, f1Adapter, iracingAdapter, lmuAdapter, ams2Adapter];
 for (const adapter of adapters) registerGame(adapter);
 
 const frame = (values: unknown[]): SemanticAnalysisFrame => ({
@@ -19,11 +20,18 @@ const frame = (values: unknown[]): SemanticAnalysisFrame => ({
 
 test("each game scales travel with its adapter range, whatever the lap contains", () => {
   const frames = [frame([-.1, 0, .1, .2])];
-  for (const adapter of adapters) {
-    expect(sceneSuspensionRange(adapter.id)).toBe(getGame(adapter.id).suspensionTravelRangeMm);
-  }
-  expect(sceneSuspensionRange("acc")).toEqual({ min: 0, max: 50 });
-  expect(normalizeSuspensionTravel(frames[0]!.values["suspension.suspension-travel-m"] as number[], sceneSuspensionRange("fm-2023"))).toEqual([0, 0, 1, 1]);
+  expect(getGame("acc").suspensionTravelRangeMm).toEqual({ min: 0, max: 50 });
+  expect(normalizeSuspensionTravel(frames[0]!.values["suspension.suspension-travel-m"] as number[], getGame("fm-2023").suspensionTravelRangeMm)).toEqual([0, 0, 1, 1]);
+});
+
+test("heave helpers combine wheels as mean, front-rear and left-right", () => {
+  const heave = [1, 2, 3, 6];
+  expect(meanHeave(heave)).toBe(3);
+  expect(frontRearHeave(heave)).toBe(-3);
+  expect(leftRightHeave(heave)).toBe(-2);
+  expect(isTravelQuad([1, 2, 3, 4])).toBe(true);
+  expect(isTravelQuad([1, 2, 3, NaN])).toBe(false);
+  expect(isTravelQuad([1, 2, 3])).toBe(false);
 });
 
 test("AMS2 extension-positive travel normalizes so 1 means compressed", () => {

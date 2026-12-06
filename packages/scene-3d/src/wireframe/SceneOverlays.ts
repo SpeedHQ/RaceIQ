@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
-import { normalizeSuspensionTravel, type SuspensionTravelRangeMm } from "../suspension";
+import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
+import { normalizeSuspensionTravel } from "../suspension";
 import { THREE_COLORS } from "../wireframe-utils";
 import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
 import { buildLoadTrail } from "./CarScene";

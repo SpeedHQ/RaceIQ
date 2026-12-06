@@ -35,6 +35,7 @@ export const f1Adapter: GameAdapter = {
     },
   },
   coordSystem: "f1-2025",
+  sceneFlipX: true,
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,

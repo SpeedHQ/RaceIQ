@@ -35,7 +35,6 @@ export const iracingServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: false,
     },
     bestLapFromSession: false,
-    normSuspensionTravelMm: iracingAdapter.suspensionTravelRangeMm,
   },
   processNames: [
     "iRacingSim64DX11.exe",

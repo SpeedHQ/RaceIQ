@@ -17,6 +17,9 @@ export const queryKeys = {
   trackSectors: (key: number | string) => ["track-sectors", key] as const,
   trackSectorBoundaries: (key: number | string) => ["track-sector-boundaries", key] as const,
   trackOutline: (key: number | string) => ["track-outline", key] as const,
+  /** Omit `gameId` to match every game's replay of the lap. */
+  lapSemanticTelemetry: (lapId: number | null, gameId?: GameId | null) =>
+    gameId === undefined ? (["lap-semantic-telemetry", lapId] as const) : (["lap-semantic-telemetry", lapId, gameId] as const),
   sessions: ["sessions"] as const,
   tracks: ["tracks"] as const,
   carName: (key: number | string) => ["car-name", key] as const,

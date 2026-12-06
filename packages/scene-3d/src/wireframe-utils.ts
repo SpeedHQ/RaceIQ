@@ -55,7 +55,10 @@ const kunosSteeringDirection = (id: GameId): 1 | -1 => id === "acc" || id === "a
 
 /** Top-down wheel yaw in clockwise-positive degrees (right-positive steer turns the wheel clockwise on screen). */
 export function steeringTopDownDegrees(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
-  return (steeringAngleRadians(input, steering) * kunosSteeringDirection(steering.id) * 180) / Math.PI;
+  const { steeringCenter, steeringRange } = steering;
+  if (!Number.isFinite(input) || !Number.isFinite(steeringCenter) || !Number.isFinite(steeringRange) || steeringRange <= 0) return 0;
+  const normalized = (input - steeringCenter) / (steeringRange / 2);
+  return (Math.max(-0.35, Math.min(0.35, normalized * 0.35)) * 180) / Math.PI;
 }
 
 /** Use measured wheel speed when supported; otherwise derive visual rolling from v = ωr. */

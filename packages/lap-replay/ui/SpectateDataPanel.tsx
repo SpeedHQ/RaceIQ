@@ -1,22 +1,14 @@
-import { estimateWheelSlipAngles, resolveWheelSlipGeometry, AMS2_POLO_GEOMETRY_DISCLOSURE } from "./spectate-replay";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { AMS2_POLO_GEOMETRY_DISCLOSURE } from "./spectate-replay";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEstimatedSlipAngles } from "./use-estimated-slip-angles";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { cursorSample, envelopeFrame } from "./spectate-data-frame";
-import { AnalyseDataContent, useReplayHost } from "./host"
+import { AnalyseDataContent } from "./host"
 import { SpectateLapTabs } from "./SpectateLapTabs";
 import { useMessages } from "./host"
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
 
-export function SpectateDataPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const { models } = useReplayHost(); const [side, setSide] = useState<"a" | "b">("a");
-const [modelConfigsReady, setModelConfigsReady] = useState(false);
-useEffect(() => {
-  let active = true;
-  setModelConfigsReady(false);
-  void models.loadCarModelConfigs().then(() => {
-    if (active) setModelConfigsReady(true);
-  });
-  return () => { active = false; };
-}, [models]);
+export function SpectateDataPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const [side, setSide] = useState<"a" | "b">("a");
 const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const lap = side === "b" && pair.b ? pair.b : pair.a;
 const reading = side === "b" && pair.b ? snapshot.b : snapshot.a;
@@ -36,12 +28,7 @@ const wearRate = useMemo(() => {
 }, [lap, lo]);
 const envelopeIndexBySequence = useMemo(() => new Map(lap.replay.envelopes.map((frame, index) => [frame.sequence, index] as const)), [lap.replay.envelopes]);
 const envelopeIndex = envelope ? envelopeIndexBySequence.get(envelope.sequence) ?? -1 : -1;
-const selection = pair.gameId === "ams2" && modelConfigsReady
-  ? models.resolveCarModelSelection(pair.gameId, metadata.carId) : undefined;
-const geometry = resolveWheelSlipGeometry(pair.gameId, metadata.carId,
-  selection?.label === "exact" && selection.model.hasModel ? selection.model : undefined);
-const estimatedSlipAngles = sampleTime !== undefined && geometry
-  ? estimateWheelSlipAngles(lap, sampleTime, geometry.model) : undefined;
+const { slipAngles: estimatedSlipAngles, geometry } = useEstimatedSlipAngles(pair, lap, metadata.carId, sampleTime);
 const angleDisclosure = geometry?.estimated ? AMS2_POLO_GEOMETRY_DISCLOSURE : undefined;
 const content = <>
   {!currentFrame && <p role="status" className="p-3 text-app-detail text-app-text-muted">{m.spectate_replay_unavailable()}</p>}

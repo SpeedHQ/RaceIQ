@@ -200,7 +200,7 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
   const sessionLaps = useSessionLaps(sessionId ?? null);
   const lapsQuery = sessionId == null ? gameLaps : sessionLaps;
   const metadataReady = lapId != null && gameId != null && canReadLapMetadata(lapsQuery.data, lapsQuery.isError, [lapId]);
-  const fullKey = ["lap-semantic-telemetry", lapId, gameId ?? null];
+  const fullKey = queryKeys.lapSemanticTelemetry(lapId, gameId ?? null);
   const cachedFull = motionOnly ? queryClient.getQueryData<SemanticLapTelemetry>(fullKey) : undefined;
   const query = useQuery({
     queryKey: motionOnly ? [...fullKey, "motion"] : fullKey,
@@ -230,7 +230,7 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
     void Promise.all([
       invalidateProcessingMetadata(queryClient),
       queryClient.invalidateQueries({
-        queryKey: ["lap-semantic-telemetry", lapId, gameId],
+        queryKey: queryKeys.lapSemanticTelemetry(lapId, gameId),
         refetchType: "none",
       }),
     ]).then(() => {

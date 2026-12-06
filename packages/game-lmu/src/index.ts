@@ -29,7 +29,6 @@ export const lmuServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: false,
-    normSuspensionTravelMm: lmuAdapter.suspensionTravelRangeMm,
   },
   processNames: ["Le Mans Ultimate.exe", "Le Mans Ultimate"],
 

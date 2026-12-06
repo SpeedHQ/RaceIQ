@@ -8,7 +8,7 @@ import type { SpectateReading, SpectateSample } from "../../contracts/spectate"
 
 initGameAdapters();
 
-type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): void; trails: [TireTrailResource | null, TireTrailResource | null]; slots: { groundLift?: number }[] };
+type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): void; trails: [TireTrailResource | null, TireTrailResource | null]; slots: { contactDrop?: number }[] };
 const sample = (time: number, x: number, run = 0): SpectateSample => ({ time, distance: x, run, values: {
   "motion.position-x": x, "motion.position-y": 0, "motion.position-z": 0, "motion.yaw": Math.PI / 2,
 } });
@@ -160,7 +160,7 @@ test("Spectate trail follows a crest through the interpolated downhill segment a
     };
     heights(0.42);
     // A catalogue car lifted onto the recorded-height track leaves its trail on that track.
-    runtime.slots[0]!.groundLift = 0.33;
+    runtime.slots[0]!.contactDrop = 0;
     heights(0);
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });

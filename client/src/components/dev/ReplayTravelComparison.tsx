@@ -6,7 +6,7 @@ import { getAllGames, getGame } from "@raceiq/shared/games/registry";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay/contracts";
 import type { SpectateLap, SpectateReading } from "@raceiq/lap-replay/contracts";
 import { chassisAttitude, prepareSpectateLap, replaySpringTravel, sampleLap, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "@raceiq/lap-replay/ui";
-import { sceneSuspensionHeaveProfile, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
+import { isTravelQuad, meanHeave, sceneSuspensionHeaveProfile, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
 import { suspensionColor } from "@raceiq/scene-3d/wireframe-utils";
 import { client } from "../../lib/rpc";
 import { rpcJson } from "../../lib/rpc-json";
@@ -17,7 +17,7 @@ import { Button } from "../ui/button";
 /** What the replay renders for one car at one instant, in car-group metres and radians. */
 interface TravelPose {
   /** Spring tint travel per wheel, 0..1 with 1 compressed. */
-  travel: number[];
+  travel: readonly number[];
   /** Body offset from the wheels' frame (+ up). */
   bodyY: number;
   /** Body tilt on its springs, relative to the road: + raises the nose / lowers the right side. */
@@ -35,10 +35,6 @@ interface TravelPose {
 const LEGACY_STROKE_M = 0.08;
 const SPRING_REST_M = 0.23;
 const WHEELS = ["FL", "FR", "RL", "RR"] as const;
-
-function travelQuad(values: unknown): values is readonly [number, number, number, number] {
-  return Array.isArray(values) && values.length >= 4 && values.slice(0, 4).every(value => typeof value === "number" && Number.isFinite(value));
-}
 
 /** Pre-change display range: raw lap extrema (ACC/iRacing fixed), no AMS2 direction flip. */
 function legacyRangeMm(lap: SpectateLap, gameId: GameId): { min: number; max: number } {
@@ -64,8 +60,8 @@ function beforePose(reading: SpectateReading, gameId: GameId, range: { min: numb
   const normalized = reading.values["suspension.norm-suspension-travel"];
   const raw = reading.values["suspension.suspension-travel-m"];
   const span = range.max - range.min;
-  const travel = travelQuad(normalized) ? normalized.slice(0, 4)
-    : travelQuad(raw) ? raw.slice(0, 4).map(value => Math.max(0, Math.min(1, (value * 1000 - range.min) / span)))
+  const travel = isTravelQuad(normalized) ? normalized.slice(0, 4)
+    : isTravelQuad(raw) ? raw.slice(0, 4).map(value => Math.max(0, Math.min(1, (value * 1000 - range.min) / span)))
       : [0.5, 0.5, 0.5, 0.5];
   const [fl, fr, rl, rr] = travel as [number, number, number, number];
   const evo = gameId === "ac-evo";
@@ -89,7 +85,7 @@ function beforePose(reading: SpectateReading, gameId: GameId, range: { min: numb
 function afterPose(reading: SpectateReading, lap: SpectateLap, gameId: GameId, profile: SuspensionHeaveProfile | null, fit: ChassisAttitudeFit | null, elevated: boolean): TravelPose {
   const heave = [0, 0, 0, 0];
   if (!suspensionHeave(reading.values["suspension.suspension-travel-m"], profile, heave)) heave.fill(0);
-  const mean = (heave[0]! + heave[1]! + heave[2]! + heave[3]!) / 4;
+  const mean = meanHeave(heave);
   const signs = SCENE_ATTITUDE_SIGNS[gameId];
   const chassis = fit ? chassisAttitude(heave, fit, { pitch: 0, roll: 0 }) : { pitch: 0, roll: 0 };
   return {

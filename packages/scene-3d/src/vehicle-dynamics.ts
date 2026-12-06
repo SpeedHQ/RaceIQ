@@ -72,7 +72,8 @@ export function tractionMetricFor(analysis: { readonly traction: AnalysisTelemet
 /**
  * Per-wheel tire status shared by every view, so the car layout and the data panel never disagree.
  * The lateral term comes from the game's own slip-angle binding: a physical angle (radians) or, for
- * games like FM, a source-normalized utilization (1 = at the limit). Null where it cannot be resolved.
+ * games like FM, a source-normalized utilization (1 = at the limit). Without one, status falls back to
+ * wheel state and slip ratio alone; it is null only where the wheel state itself cannot be resolved.
  * `slipAngles` overrides the bound channel (replays that estimate angles, e.g. AMS2) and derives
  * traction from wheel rotation, since such games publish no traction metric of their own.
  */
@@ -87,7 +88,9 @@ export function resolveTireStatuses(
   const normalized = !slipAngles && binding?.semanticId === "tires.normalized-tire-slip-angle";
   return states.map((state, index) => {
     const value = lateral[index];
-    if (!state || value == null) return null;
+    if (!state) return null;
+    // No lateral term resolved: classify from wheel state and slip ratio alone (lateral utilization 0).
+    if (value == null) return tireStateFromUtilization(state.state, state.slipRatio, 0);
     return normalized ? tireStateFromUtilization(state.state, state.slipRatio, value) : tireState(state.state, state.slipRatio, value);
   });
 }

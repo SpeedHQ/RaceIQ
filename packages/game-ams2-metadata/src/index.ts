@@ -26,7 +26,7 @@ export function injectDiscoveredAMS2Identity(carRows: Iterable<{ ordinal?: numbe
 const unavailable = { source: "unavailable", reason: "source-limitation" } as const;
 export const ams2Adapter: GameAdapter = {
   id: "ams2", displayName: "Automobilista 2", shortName: "AMS2", routePrefix: "ams2",
-  coordSystem: "ams2-world", nativeSectors: false, appendsDelayedFinishFrame: false,
+  coordSystem: "ams2-world", sceneFlipX: true, nativeSectors: false, appendsDelayedFinishFrame: false,
   authoritativeTrackLength: true, steeringCenter: 0, steeringRange: 127,
   carForwardOffset: yaw => [Math.sin(yaw), Math.cos(yaw)],
   followViewRotation: yaw => Math.PI - yaw,

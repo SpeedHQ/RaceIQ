@@ -1,5 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import { normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionRange, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
+import { getGame } from "@raceiq/shared/games/registry";
+import { frontRearHeave, isTravelQuad, leftRightHeave, normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionHeaveProfile, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
 import type { SpectateLap, SpectateReading, SpectateSample } from "../contracts/spectate";
 
 /**
@@ -22,17 +23,16 @@ export const SCENE_ATTITUDE_SIGNS: Readonly<Record<GameId, { readonly pitch: 1 |
 
 /**
  * Spring tint travel per wheel, 0..1 with 1 compressed. A known AC EVO setup puts 1 where the
- * bumpstop engages; otherwise the game's own normalized travel, else the lap's percentile range.
+ * bumpstop engages; otherwise the game's own normalized travel, else the game's shared travel range.
  */
-export function replaySpringTravel(values: SpectateReading["values"], lap: SpectateLap | null, gameId: GameId, profile: SuspensionHeaveProfile | null): number[] | null {
+export function replaySpringTravel(values: SpectateReading["values"], lap: SpectateLap | null, gameId: GameId, profile: SuspensionHeaveProfile | null): readonly number[] | null {
   const raw = values["suspension.suspension-travel-m"];
   const stops = lap && "suspensionStops" in lap.replay ? lap.replay.suspensionStops : null;
   const toStops = stops ? normalizeTravelToStops(raw, profile, stops.bumpstopM) : null;
   if (toStops) return toStops;
   const normalized = values["suspension.norm-suspension-travel"];
-  if (Array.isArray(normalized) && normalized.length >= 4 && normalized.slice(0, 4).every(value => typeof value === "number" && Number.isFinite(value))) return normalized as number[];
-  return lap && Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every(value => typeof value === "number" && Number.isFinite(value))
-    ? normalizeSuspensionTravel(raw, sceneSuspensionRange(gameId)) : null;
+  if (isTravelQuad(normalized)) return normalized;
+  return isTravelQuad(raw) ? normalizeSuspensionTravel(raw, getGame(gameId).suspensionTravelRangeMm) : null;
 }
 
 /**
@@ -44,7 +44,6 @@ export interface ChassisAttitudeFit {
   readonly roll: number;
 }
 
-const chassisFits = new WeakMap<readonly SpectateSample[], ChassisAttitudeFit | null>();
 /** Half-width of the moving mean removed before fitting; strips road grade and banking. */
 const HIGH_PASS_SECONDS = 0.5;
 const MIN_FIT_SAMPLES = 20;
@@ -73,10 +72,10 @@ function slope(x: Float64Array, y: Float64Array) {
  * chassis in the world, so they carry road grade and banking; both change slowly, so the fit uses
  * high-passed signals only. The gains absorb unknown motion ratios and each game's wheel-to-scene side
  * mapping. Pitch is held at or below zero: compressing the front can only lower the nose.
- * Null when the lap lacks enough readings with attitude and four-wheel travel.
+ * Null when the samples lack enough readings with attitude and four-wheel travel. Pure: callers cache
+ * the result per lap and recompute when the samples change.
  */
 export function sceneChassisAttitudeFit(samples: readonly SpectateSample[], gameId: GameId, profile: SuspensionHeaveProfile | null): ChassisAttitudeFit | null {
-  if (chassisFits.has(samples)) return chassisFits.get(samples)!;
   const signs = SCENE_ATTITUDE_SIGNS[gameId];
   const times = new Float64Array(samples.length), pitch = new Float64Array(samples.length), roll = new Float64Array(samples.length);
   const frontRear = new Float64Array(samples.length), leftRight = new Float64Array(samples.length);
@@ -89,19 +88,15 @@ export function sceneChassisAttitudeFit(samples: readonly SpectateSample[], game
     times[count] = sample.time;
     pitch[count] = samplePitch * signs.pitch;
     roll[count] = sampleRoll * signs.roll;
-    frontRear[count] = (heave[0]! + heave[1]! - heave[2]! - heave[3]!) / 2;
-    leftRight[count] = (heave[0]! + heave[2]! - heave[1]! - heave[3]!) / 2;
+    frontRear[count] = frontRearHeave(heave);
+    leftRight[count] = leftRightHeave(heave);
     count++;
   }
-  let fit: ChassisAttitudeFit | null = null;
-  if (count >= MIN_FIT_SAMPLES) {
-    const fitTimes = times.subarray(0, count);
-    const series = [pitch, roll, frontRear, leftRight].map(values => values.subarray(0, count));
-    for (const values of series) highPass(values, fitTimes);
-    fit = { pitch: Math.min(0, slope(series[2]!, series[0]!)), roll: slope(series[3]!, series[1]!) };
-  }
-  chassisFits.set(samples, fit);
-  return fit;
+  if (count < MIN_FIT_SAMPLES) return null;
+  const fitTimes = times.subarray(0, count);
+  const series = [pitch, roll, frontRear, leftRight].map(values => values.subarray(0, count));
+  for (const values of series) highPass(values, fitTimes);
+  return { pitch: Math.min(0, slope(series[2]!, series[0]!)), roll: slope(series[3]!, series[1]!) };
 }
 
 /**
@@ -109,7 +104,24 @@ export function sceneChassisAttitudeFit(samples: readonly SpectateSample[], game
  * (FL, FR, RL, RR, positive = compressed past the lap median).
  */
 export function chassisAttitude(heave: readonly number[], fit: ChassisAttitudeFit, out: { pitch: number; roll: number }) {
-  out.pitch = fit.pitch * (heave[0]! + heave[1]! - heave[2]! - heave[3]!) / 2;
-  out.roll = fit.roll * (heave[0]! + heave[2]! - heave[1]! - heave[3]!) / 2;
+  out.pitch = fit.pitch * frontRearHeave(heave);
+  out.roll = fit.roll * leftRightHeave(heave);
   return out;
+}
+
+/** Heave profile and chassis fit for one lap's samples, valid while those samples are unchanged. */
+export interface LapSuspension {
+  readonly samples: readonly SpectateSample[];
+  /** Sample count the profile and fit were computed from; Spectate appends detail samples after the first load. */
+  readonly count: number;
+  readonly gameId: GameId;
+  readonly profile: SuspensionHeaveProfile | null;
+  readonly fit: ChassisAttitudeFit | null;
+}
+
+/** Returns `previous` while the samples, their count and the game are unchanged; otherwise recomputes both. */
+export function resolveLapSuspension(previous: LapSuspension | null, samples: readonly SpectateSample[], gameId: GameId): LapSuspension {
+  if (previous && previous.samples === samples && previous.count === samples.length && previous.gameId === gameId) return previous;
+  const profile = sceneSuspensionHeaveProfile(samples, gameId);
+  return { samples, count: samples.length, gameId, profile, fit: sceneChassisAttitudeFit(samples, gameId, profile) };
 }
