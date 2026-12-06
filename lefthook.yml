@@ -15,6 +15,14 @@ pre-commit:
     - name: test shards
       glob: *code_inputs
       run: bun run test:shards
+    - name: unit tests
+      glob: *code_inputs
+      run: bun run test:unit
+
+    - name: tooling tests
+      glob: *code_inputs
+      run: bun run test:tooling
+
     - name: lint
       run: bun run lint
 
