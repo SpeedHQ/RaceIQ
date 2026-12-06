@@ -45,6 +45,7 @@ export const lmuServerAdapter: ServerGameAdapter = {
   },
   createParserState: lmuParser.createParserState,
 
+  lapPolicy: LMU_LAP_DETECTOR_POLICY,
   // LMU frames are already gated by IsRaceOn. Consistent shared-memory reads
   createLapDetector: (options) =>
     new LapDetector({

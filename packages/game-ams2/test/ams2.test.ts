@@ -9,6 +9,7 @@ import { normalizeAMS2Frame } from "../src/normalizer";
 import { AMS2TelemetrySource } from "../src/source";
 import { ams2ServerAdapter } from "../src/index";
 import { classifyAMS2PitCycle, resolveAMS2InvalidReason } from "../src/lap-validity";
+import { isAMS2RunningStart, resolveAMS2IncompleteLapTime } from "../src/lap-timing";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
@@ -34,8 +35,13 @@ describe("AMS2 native capture",()=>{
     const later = { ...start, CurrentLap: 60 };
     expect(classifyAMS2PitCycle([start, later], 0)).toBeNull();
     expect(classifyAMS2PitCycle([{ ...start, CurrentLap: 10 }, later], 0)).toBe("outlap");
-    expect(classifyAMS2PitCycle([{ ...start, LapNumber: 2 }, later], 0)).toBe("outlap");
-    expect(classifyAMS2PitCycle([{ ...start, ams2: { ...start.ams2!, sessionType: "practice" } }, later], 0)).toBe("outlap");
+    const laterRaceStart = { ...start, LapNumber: 2, CurrentLap: 0.2, ams2: { ...start.ams2!, lapDistanceM: 5 } };
+    const laterRaceEnd = { ...laterRaceStart, CurrentLap: 60 };
+    expect(classifyAMS2PitCycle([laterRaceStart, laterRaceEnd], 0)).toBeNull();
+    expect(classifyAMS2PitCycle([{ ...laterRaceStart, CurrentLap: 10 }, laterRaceEnd], 0)).toBe("outlap");
+    expect(classifyAMS2PitCycle([{ ...laterRaceStart, ams2: { ...laterRaceStart.ams2, inPits: true } }, laterRaceEnd], 0)).toBe("outlap");
+    expect(classifyAMS2PitCycle([{ ...start, CurrentLap: 0.2 }, later], 0)).toBe("outlap");
+    expect(classifyAMS2PitCycle([{ ...start, ams2: { ...start.ams2!, sessionType: "practice" } }, later], 0)).toBeNull();
     const pit = { ...start, ams2: { ...start.ams2!, inPits: true } };
     expect(classifyAMS2PitCycle([pit, later], 0)).toBe("outlap");
     expect(classifyAMS2PitCycle([start, pit], 0)).toBe("inlap");
@@ -181,6 +187,26 @@ describe("AMS2 native capture",()=>{
       await recorder.stop();expect([...iterateSessionFrames(readFileSync(path))]).toEqual(frames);
     } finally {await recorder.stop();rmSync(dir,{recursive:true,force:true});}
   });
+  test("keeps an inlap when AMS2 clears the timer at pit entry", async () => {
+    const db = new CapturingDbAdapter();
+    const detector = ams2ServerAdapter.createLapDetector({ db });
+    const memory = fixture();
+    memory.writeUInt32LE(4, P + 92);
+    memory.writeFloatLE(62.9, L.mLastLapTime);
+    for (let index = 0; index < 1400; index++) {
+      const elapsed = index < 100 ? index * 0.6 : -1;
+      memory.writeFloatLE(elapsed, L.mCurrentTime);
+      memory.writeFloatLE(Math.min(index * 16, 1680), P + 80);
+      memory.writeUInt32LE(index >= 102 ? 1 : 0, L.mPitMode);
+      detector.observeSourceRecord!(12 + index * 100, 112 + index * 100, index);
+      await detector.feed(packet(memory, 1800000000000 + index * 10));
+      expect(detector.drainOwnershipTransitions!().some(event => event.kind === "candidate-start")).toBe(false);
+    }
+    await detector.finalizeCurrentSession?.();
+    expect(db.laps).toHaveLength(1);
+    expect(db.laps[0]).toMatchObject({ lapNumber: 4, isValid: false, classification: "in_lap", rawFrameCount: 1400 });
+    expect(db.laps[0]?.lapTime).toBeCloseTo(59.4);
+  });
   test("records two completed laps with native lap times",async()=>{
     const db=new CapturingDbAdapter();const detector=ams2ServerAdapter.createLapDetector({db});
     for(let lap=1;lap<=3;lap++)for(let i=0;i<300;i++){
@@ -194,6 +220,24 @@ describe("AMS2 native capture",()=>{
     expect(db.laps.slice(1).every(l=>l.isValid)).toBe(true);
     await detector.finalizeCurrentSession?.();
   });
+});
+
+test("AMS2 cooldown retention uses sample span only when the finished lap timer never advances", () => {
+  const base = packet(fixture());
+  const start = { ...base, LapNumber: 6, LastLap: 66.82, CurrentLap: 66.82, ams2: { ...base.ams2!, sessionType: "race", finished: true } };
+  const end = { ...start, TimestampMS: start.TimestampMS + 11_000 };
+  expect(resolveAMS2IncompleteLapTime([start, end])).toBe(0);
+  expect(resolveAMS2IncompleteLapTime([start, { ...end, TimestampMS: start.TimestampMS + 9_000 }])).toBeNull();
+  expect(resolveAMS2IncompleteLapTime([{ ...start, CurrentLap: 55 }, end])).toBe(66.82);
+});
+
+test("AMS2 pit-entry timer clear keeps the last measured inlap time and is not a running start", () => {
+  const base = packet(fixture());
+  const driving = { ...base, LapNumber: 3, CurrentLap: 71.4 };
+  const cleared = { ...driving, CurrentLap: -1, ams2: { ...base.ams2!, inPits: true } };
+  expect(resolveAMS2IncompleteLapTime([driving, cleared])).toBe(71.4);
+  expect(isAMS2RunningStart(driving, cleared)).toBe(false);
+  expect(isAMS2RunningStart(driving, { ...driving, CurrentLap: 0.2 })).toBe(true);
 });
 
 
