@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { packet as fixturePacket } from "../support-resolver";
-import { incompleteLapElapsed, OrdinalDetectorEngine, retainIncompleteLap, type DetectorOwnershipTransition, type OrdinalEngineState } from "../../src/processor/ordinal-engine";
+import { OrdinalDetectorEngine, type DetectorOwnershipTransition, type OrdinalEngineState } from "../../src/processor/ordinal-engine";
 import { IRacingDetectorEngine } from "../../src/processor/iracing-engine";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
@@ -16,22 +16,6 @@ function telemetry(values: Partial<TelemetryPacket> = {}): TelemetryPacket {
     ...values,
   });
 }
-
-test("AMS2 cooldown retention uses sample span only when the finished lap timer never advances", () => {
-  const start = telemetry({
-    gameId: "ams2", LapNumber: 6, LastLap: 66.82, CurrentLap: 66.82,
-    ams2: { carName: "car", trackName: "track", trackLengthM: 1000, lapDistanceM: 0,
-      sessionType: "race", lapInvalidated: false, inPits: false, finished: true },
-  });
-  const end = { ...start, TimestampMS: start.TimestampMS + 11_000 };
-  expect(incompleteLapElapsed([start, end])).toBe(0);
-  expect(retainIncompleteLap([start, end])).toBe(true);
-  expect(retainIncompleteLap([start, { ...end, TimestampMS: start.TimestampMS + 9_000 }])).toBe(false);
-
-  const advancing = [{ ...start, CurrentLap: 55 }, end];
-  expect(incompleteLapElapsed(advancing)).toBe(66.82);
-  expect(retainIncompleteLap(advancing)).toBe(true);
-});
 
 function engineFixture(persistCompleted = true) {
   let now = 1_000;

@@ -4,7 +4,10 @@ Captured by the user on 2026-11-28 using the PR #510 isolated dump launcher.
 HEAD 7fffc58eb42102e307c43ec5b976a8f9320e52c0, staged tree 16359e3f94f6757221866c5c240131355c233f58.
 Original ams2-2026-11-28T17-58-34-887Z-c55a646e.bin is preserved.
 Original SHA-256 bc1e799e123aa15e9afa9b765c0cb5e96b6db610719e183f30ddfada974c1d35.
-Gzip SHA-256 7f9bd0e03f8b9afaa4e37e7764f3b3dc3c0f167b7c672e98ea932acdf99d9caa.
+Stored as a sparse split fixture in `ams2-invalid-finish-pit-timer-clear/`
+(`fixture.json`, prepared by `apps/backend/scripts/data/prepare-recording-fixture.ts`).
+`materializeRawFixture` restores the sanitized raw dump; its SHA-256 is the
+fixture's `rawSha256`.
 29,428 source frames, finalized framing verified by the strict native dump reader.
 
 Practice: two valid finishes at 53.88128662109375 and 53.681549072265625 seconds,

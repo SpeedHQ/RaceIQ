@@ -9,6 +9,7 @@ import { normalizeAMS2Frame } from "../src/normalizer";
 import { AMS2TelemetrySource } from "../src/source";
 import { ams2ServerAdapter } from "../src/index";
 import { classifyAMS2PitCycle, resolveAMS2InvalidReason } from "../src/lap-validity";
+import { isAMS2RunningStart, resolveAMS2IncompleteLapTime } from "../src/lap-timing";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
@@ -219,6 +220,24 @@ describe("AMS2 native capture",()=>{
     expect(db.laps.slice(1).every(l=>l.isValid)).toBe(true);
     await detector.finalizeCurrentSession?.();
   });
+});
+
+test("AMS2 cooldown retention uses sample span only when the finished lap timer never advances", () => {
+  const base = packet(fixture());
+  const start = { ...base, LapNumber: 6, LastLap: 66.82, CurrentLap: 66.82, ams2: { ...base.ams2!, sessionType: "race", finished: true } };
+  const end = { ...start, TimestampMS: start.TimestampMS + 11_000 };
+  expect(resolveAMS2IncompleteLapTime([start, end])).toBe(0);
+  expect(resolveAMS2IncompleteLapTime([start, { ...end, TimestampMS: start.TimestampMS + 9_000 }])).toBeNull();
+  expect(resolveAMS2IncompleteLapTime([{ ...start, CurrentLap: 55 }, end])).toBe(66.82);
+});
+
+test("AMS2 pit-entry timer clear keeps the last measured inlap time and is not a running start", () => {
+  const base = packet(fixture());
+  const driving = { ...base, LapNumber: 3, CurrentLap: 71.4 };
+  const cleared = { ...driving, CurrentLap: -1, ams2: { ...base.ams2!, inPits: true } };
+  expect(resolveAMS2IncompleteLapTime([driving, cleared])).toBe(71.4);
+  expect(isAMS2RunningStart(driving, cleared)).toBe(false);
+  expect(isAMS2RunningStart(driving, { ...driving, CurrentLap: 0.2 })).toBe(true);
 });
 
 

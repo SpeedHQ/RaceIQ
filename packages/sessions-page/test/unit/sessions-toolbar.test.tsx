@@ -20,7 +20,7 @@ const Button: SessionsPageHost["Button"] = (props) => {
 };
 
 // Load after mocking the router so the unit test needs no application router.
-const { SessionToolbar, SessionsPageProvider } = await import("@raceiq/sessions-page/ui");
+const { SessionLapTable, SessionToolbar, SessionsPageProvider } = await import("@raceiq/sessions-page/ui");
 
 const session: SessionMeta = { id: 1, trackId: "10", carId: "20", createdAt: "", processing: { state: "ready", stage: null, error: null } };
 const sessions = [session];
@@ -112,8 +112,7 @@ describe("Sessions toolbar controls", () => {
   });
 });
 
-test("AMS2 race shows unavailable cooldown timing and preserves equal measured durations", async () => {
-  const { SessionLapTable } = await import("../../ui/SessionLapTable");
+test("AMS2 race shows unavailable cooldown timing and preserves equal measured durations", () => {
   const children = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
   const tableHost = {
     ...host, Table: children, TableHeader: children, TableBody: children,

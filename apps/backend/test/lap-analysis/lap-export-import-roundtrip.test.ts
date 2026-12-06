@@ -49,6 +49,7 @@ import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
+import { materializeRawFixture } from "@raceiq/tooling-data/data/materialize-recording-fixtures";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
@@ -182,8 +183,8 @@ describe("lap export → import round-trip (real capture)", () => {
   }, 120000);
 
   test("AMS2 native invalid finish and pit timer clear preserve saved timing and replay", async () => {
-    const { rows } = await seedSession({ gameId: "ams2",
-      capture: "test/artifacts/sessions/ams2-invalid-finish-pit-timer-clear.bin.gz", minimumLaps: 4 });
+    const capture = await materializeRawFixture("test/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/fixture.json");
+    const { rows } = await seedSession({ gameId: "ams2", capture, minimumLaps: 4 });
     expect(rows.map(row => row.lapTime.toFixed(3))).toEqual(["53.881", "53.682", "54.957", "52.909"]);
     expect(rows[2]).toMatchObject({ isValid: false, invalidReason: "game-invalidated" });
     const inlap = rows[3]!;

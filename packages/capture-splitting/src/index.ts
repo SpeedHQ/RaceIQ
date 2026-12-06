@@ -9,17 +9,13 @@ import { Effect, Schema } from "effect";
 import {
   encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentBoundaryFrame, encodeSparseCaptureFormatFrame,
   encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecordsAsync,
-  PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
+  PARSER_ANCHOR_INTERVAL, PARSER_BOOTSTRAP_VERSION, type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { MAX_CAPTURE_MANIFEST_BYTES, ChunkSchema, ManifestSchema, PublishedManifestSchema, type Chunk, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
+import { MAX_CAPTURE_MANIFEST_BYTES, MAX_CANDIDATE_SUFFIX_FRAMES, TRAILING_CONTEXT_GAME_IDS, ChunkSchema, ManifestSchema, PublishedManifestSchema, type Chunk, type PublishedManifest, type GameId, type LapWindow, type Progress } from "./contract";
 import { openCaptureArchive } from "./archive";
 import { encodeStreamingFrame, matchesNativeRecord } from "./streaming";
 const STATEFUL_GAME_IDS = new Set<GameId>(["ac-evo", "ams2", "f1-2025", "iracing"]);
-// Direct capture parser anchors are spaced 64 native frames apart.
-const MAX_AMS2_PARSER_CONTEXT_FRAMES = 64;
-// DirectCaptureRecording can retain up to this many frames while a start candidate is pending.
-const MAX_AMS2_TRAILING_CONTEXT_FRAMES = 1_200;
 const MAX_AUXILIARY_MEMBER_BYTES = 64 * 1024 * 1024;
 
 
@@ -403,7 +399,8 @@ export const verifyManifest = (
         onProgress?.(verifiedRecords, verifiedFrames, value.endOffset);
         return value;
       };
-      const directAMS2 = manifest.version === 3 && manifest.sourceCoordinates === "native-wire-v1" && manifest.gameId === "ams2";
+      const verifiesTrailingContext = manifest.version === 3 && manifest.sourceCoordinates === "native-wire-v1" &&
+        TRAILING_CONTEXT_GAME_IDS.has(manifest.gameId);
       const recentSourceFrames: SessionCaptureRecord[] = [];
       let expectedOrdinal = 0;
       const seenLapIds = new Set<string>();
@@ -415,8 +412,8 @@ export const verifyManifest = (
           chunk.sourceByteEnd <= chunk.sourceByteStart) {
           throw new SplitFailure("VERIFY", `invalid chunk range: ${chunkPath}`);
         }
-        const nativePrefixOffset = directAMS2 && "sourceRecordByteOffset" in chunk ? chunk.sourceRecordByteOffset : undefined;
-        const maxTrailingFrames = nativePrefixOffset === undefined ? 1 : MAX_AMS2_TRAILING_CONTEXT_FRAMES;
+        const nativePrefixOffset = verifiesTrailingContext && "sourceRecordByteOffset" in chunk ? chunk.sourceRecordByteOffset : undefined;
+        const maxTrailingFrames = nativePrefixOffset === undefined ? 1 : MAX_CANDIDATE_SUFFIX_FRAMES;
         if (chunk.kind === "lap") {
           if (!chunk.lapId || chunk.lapNumber === undefined || seenLapIds.has(chunk.lapId) ||
               chunk.ownedFrameByteOffset === undefined || chunk.ownedFrameCount === undefined ||
@@ -493,9 +490,9 @@ export const verifyManifest = (
             if (original.kind === "frame") {
               chunkFrameCount++;
               firstFrameOffset ??= outputNext.value.offset;
-              if (directAMS2) {
+              if (verifiesTrailingContext) {
                 recentSourceFrames.push(original);
-                if (recentSourceFrames.length > MAX_AMS2_PARSER_CONTEXT_FRAMES) recentSourceFrames.shift();
+                if (recentSourceFrames.length > PARSER_ANCHOR_INTERVAL) recentSourceFrames.shift();
               }
             }
             chunkRecordCount++;

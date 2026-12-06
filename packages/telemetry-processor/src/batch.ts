@@ -5,7 +5,7 @@ import type { SectorComputationOptions } from "@raceiq/telemetry-core/processor/
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { incompleteLapElapsed, OrdinalDetectorEngine, retainIncompleteLap } from "@raceiq/telemetry-core/processor/ordinal-engine";
+import { OrdinalDetectorEngine } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
 import { IRacingDetectorEngine } from "@raceiq/telemetry-core/processor/iracing-engine";
 import { mergePitCycleReason, assessLapRecording, DEFAULT_LAP_DETECTOR_POLICY, LMU_LAP_DETECTOR_POLICY, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
@@ -123,6 +123,8 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   engine = new OrdinalDetectorEngine({
     now,
     ...(policy.resolveLapReset ? { resolveLapReset: policy.resolveLapReset } : {}),
+    ...(policy.isRunningStart ? { isRunningStart: policy.isRunningStart } : {}),
+    ...(policy.resolveIncompleteLapTime ? { resolveIncompleteLapTime: policy.resolveIncompleteLapTime } : {}),
     createSession: async p => {
       const session = sessionFromPacket(p); result.sessions.push(session);
       return {
@@ -143,15 +145,13 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
       push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification);
       return true;
     },
-    finalizeIncompleteLap: async s => {
-      if (!retainIncompleteLap(s.lapBuffer)) return;
-      const time = incompleteLapElapsed(s.lapBuffer);
-      const pitReason = gameId === "ams2" ? classifyPitCycleLap(s.lapBuffer) : null;
+    finalizeIncompleteLap: async (s, time) => {
+      const classifyIncomplete = policy.classifyIncompletePitCycle;
+      const pitReason = classifyIncomplete ? mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), classifyIncomplete(s.lapBuffer)) : null;
       const classification = pitReason ? classifyLapCategory(s.lapBuffer, pitReason, undefined, false) : null;
       push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, false, s.invalidReason ?? "incomplete at end of input", s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, false, classification);
     },
     finalizeStaleLap: async (time, complete, _silence, s) => {
-      if (complete ? time < 10 : !retainIncompleteLap(s.lapBuffer)) return;
       if (complete) engine.trimRunningStartPackets();
       const pitReason = complete ? mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), policy.classifyPitCycle(s.lapBuffer, s.completedLapCount)) : null;
       const detectedCategory = complete ? classifyLapCategory(s.lapBuffer, pitReason, undefined, true) : null;
