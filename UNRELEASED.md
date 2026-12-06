@@ -7,6 +7,7 @@
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.
+- In Replay and Compare’s Spectate view, drag a panel tab above or below another panel to stack them in one column, and drag the divider to resize them. On desktop, RaceIQ saves the panel arrangement with your settings, so it carries over to other browsers.
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 
 ### Fixes
@@ -23,6 +24,7 @@
 - AI chats on local OpenAI-compatible models such as Qwen no longer get stuck thinking without an answer or tool calls.
 - Spectate zoom stays where you scroll instead of snapping between the close-up and the circuit overview.
 - Pages no longer crash with a "removeChild" error when the browser's built-in page translation is turned on.
+- In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
 
 ### Internal
 
