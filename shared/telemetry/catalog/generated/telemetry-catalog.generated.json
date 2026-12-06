@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.24.1",
-      "sourceHash": "5452c0fabfa434fb6b379ae5114d2a0d9df4ca7f028b290273c22e867152604e"
+      "sourceHash": "95097749b232da9a4eda13a5e0b03cadf3476e80a1a95272e4c88a773fa2c7cd"
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
@@ -22,7 +22,7 @@
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "132362f06739ab69eafb688d131beb99f7a60c2e0b3f1a924cb724ad95f7579a"
+    "contentHash": "f5fec471b8c544c3d5e5770fd1d70e33071aea2c0247dfb6cb4f5d498fe2c318"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
