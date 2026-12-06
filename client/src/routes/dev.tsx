@@ -4,6 +4,7 @@ import { DevStateViewer } from "../components/DevStateViewer";
 import { ModelComparison } from "../components/dev/ModelComparison";
 import { DevTelemetryPanel } from "../components/dev/DevTelemetryPanel";
 import { ImportDumpPanel } from "../components/dev/ImportDumpPanel";
+import { ReplayTravelComparison } from "../components/dev/ReplayTravelComparison";
 import { E2EViewer } from "../components/settings/E2EViewer";
 import { Button } from "../components/ui/button";
 const DEV_TABS = [
@@ -12,9 +13,10 @@ const DEV_TABS = [
   { id: "e2e", label: "E2E Recordings" },
   { id: "import", label: "Import Dump" },
   { id: "model", label: "GT3 Model" },
+  { id: "travel", label: "Replay Travel" },
 ] as const;
 function DevPage() {
-  const [activeTab, setActiveTab] = useState<"state" | "e2e" | "import" | "telemetry" | "model">("state");
+  const [activeTab, setActiveTab] = useState<(typeof DEV_TABS)[number]["id"]>("state");
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-app-surface">
@@ -42,6 +44,7 @@ function DevPage() {
         )}
         {activeTab === "import" && <ImportDumpPanel />}
         {activeTab === "model" && <ModelComparison />}
+        {activeTab === "travel" && <ReplayTravelComparison />}
       </div>
     </div>
   );

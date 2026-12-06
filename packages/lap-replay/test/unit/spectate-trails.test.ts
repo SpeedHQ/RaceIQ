@@ -8,7 +8,7 @@ import type { SpectateReading, SpectateSample } from "../../contracts/spectate"
 
 initGameAdapters();
 
-type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): void; trails: [TireTrailResource | null, TireTrailResource | null] };
+type TrailProbe = { updateTrail(side: 0 | 1, reading: SpectateReading | null): void; trails: [TireTrailResource | null, TireTrailResource | null]; slots: { groundLift?: number }[] };
 const sample = (time: number, x: number, run = 0): SpectateSample => ({ time, distance: x, run, values: {
   "motion.position-x": x, "motion.position-y": 0, "motion.position-z": 0, "motion.yaw": Math.PI / 2,
 } });
@@ -28,12 +28,13 @@ test("full-lap tire trails retain distant wheel contacts without joining recorde
     const first = new THREE.Vector3().setFromMatrixPosition(matrix);
     expect(new THREE.Vector3().setFromMatrixScale(matrix).x).toBeCloseTo(0.025, 5);
     expect(first.x).toBeCloseTo(-2, 5);
-    expect(first.y).toBeCloseTo(0.08, 5);
+    // Front axle 1.5 m ahead of the centre on a 1:1 climb sits 1.5 m higher than the path.
+    expect(first.y).toBeCloseTo(1.58, 5);
     expect(Math.abs(first.z)).toBeCloseTo(0.8, 5);
     trail.mesh.getMatrixAt(8, matrix);
     const last = new THREE.Vector3().setFromMatrixPosition(matrix);
     expect(last.x).toBeCloseTo(-192, 5);
-    expect(last.y).toBeCloseTo(4.08, 5);
+    expect(last.y).toBeCloseTo(5.58, 5);
   } finally {
     disposeTireTrailResource(trail);
   }
@@ -140,20 +141,27 @@ test("Spectate trails use distinct F1 motion history without bridging new runs",
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });
 
-test("Spectate trail follows a crest through the interpolated downhill segment", () => {
+test("Spectate trail follows a crest through the interpolated downhill segment at the front axle", () => {
   const samples = [sample(0, 0), sample(1, 1), sample(2, 2)];
   samples[1]!.values["motion.position-y"] = 1;
   const runtime = probe(samples);
   try {
-    const { mesh } = draw(runtime, 1.5, 1.5, 0.5);
     const matrix = new THREE.Matrix4();
-    for (const [segment, start, end] of [[0, 0, 1], [1, 1, 0.5]] as const) {
-      mesh.getMatrixAt(segment, matrix);
-      for (const [z, height] of [[-0.5, start], [0.5, end]] as const) {
-        const point = new THREE.Vector3(0, 0, z).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
-        expect(point.y).toBeCloseTo(height - 0.42, 5);
+    const heights = (drop: number) => {
+      const { mesh } = draw(runtime, 1.5, 1.5, 0.5);
+      // Front-left axle is 1.5 m ahead of the centre path: higher on the climb, lower past the crest.
+      for (const [segment, start, end, rise] of [[0, 0, 1, 1.5], [1, 1, 0.5, -1.5]] as const) {
+        mesh.getMatrixAt(segment, matrix);
+        for (const [z, height] of [[-0.5, start], [0.5, end]] as const) {
+          const point = new THREE.Vector3(0, 0, z).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+          expect(point.y).toBeCloseTo(height + rise - drop, 5);
+        }
       }
-    }
+    };
+    heights(0.42);
+    // A catalogue car lifted onto the recorded-height track leaves its trail on that track.
+    runtime.slots[0]!.groundLift = 0.33;
+    heights(0);
   } finally { for (const trail of runtime.trails) if (trail) disposeTireTrailResource(trail); }
 });
 

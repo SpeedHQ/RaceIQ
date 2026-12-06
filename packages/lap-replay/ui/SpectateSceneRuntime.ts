@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ClippingGroup, WebGPURenderer } from "three/webgpu";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
-import type { ReplaySession, SpectateController, SpectateLap, SpectatePose, SpectateReading, SpectateSample, SpectateSnapshot } from "../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectatePose, SpectateReading, SpectateSample, SpectateSnapshot } from "../contracts/spectate";
 import type { TrackMapBoundaries, Point } from "../contracts/host"
 import type { ReplayModelResources } from "../contracts/host";
 import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/CarBody";
@@ -15,7 +15,6 @@ import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coo
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { SCENE_PRESENTATION } from "@raceiq/scene-3d/wireframe-utils";
 import { getGame } from "@raceiq/shared/games/registry";
-import type { GameId } from "@raceiq/shared/games/ids";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { disposeWheelResource, type WheelResource } from "@raceiq/scene-3d/wireframe/Wheel";
 import { createAnalysisWheels, updateAnalysisWheels, type AnalysisWheelConfig } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
@@ -24,7 +23,8 @@ import { createWheelLabelResource, disposeWheelLabelResource, updateWheelLabelRe
 import { createFullTireTrail, createTireTrailResource, updateTireTrailResource, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
 import { createSuspensionSpringResource, disposeSuspensionSpringResource, updateSuspensionSpringResource, type SuspensionSpringResource } from "@raceiq/scene-3d/wireframe/SuspensionSpring";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import { normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionHeaveProfile, sceneSuspensionRange, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
+import { sceneSuspensionHeaveProfile, suspensionHeave } from "@raceiq/scene-3d/suspension";
+import { chassisAttitude, replaySpringTravel, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS } from "./replay-suspension";
 import { buildSpectateFocus, inputFocusColor, type SpectateFocus } from "./spectate-focus";
 import { focusLaneWidth, focusZoomBlend, offsetFocusLane, projectFocusCenterline, sampleFocusLane, smallestAvailableModelLength, zoomIndicatorPosition, type FocusCenterPoint, type TimedFocusPoint } from "./spectate-focus-lanes";
 import { sampleMotion } from "./spectate-replay";
@@ -106,7 +106,12 @@ export function wheelHistoryDiscontinuity(previousTime: number | null, nextTime:
 export function wheelLabelsNeedRefresh(playing: boolean, now: number, lastUpdate: number, generation: number, previousGeneration: number): boolean {
   return !playing || now - lastUpdate >= 100 || generation !== previousGeneration;
 }
-type Slot = { body: CarBodyInstance | null; generation: number; wheels: WheelResource[]; springs: SuspensionSpringResource[]; drivetrain: DrivetrainResource | null; wheelInfo: WheelInfoState | null; config: AnalysisWheelConfig | null };
+/**
+ * `groundLift`: car group height above the recorded position, metres. Installed AC EVO/F1 bodies place
+ * their wheels from game geometry; catalogue models centre their wheels on the frame, so they rise by
+ * their tyre radius to sit on a track drawn at recorded height.
+ */
+type Slot = { body: CarBodyInstance | null; generation: number; wheels: WheelResource[]; springs: SuspensionSpringResource[]; drivetrain: DrivetrainResource | null; wheelInfo: WheelInfoState | null; config: AnalysisWheelConfig | null; groundLift: number };
 type TrailHead = SemanticAnalysisFrame & { values: Record<string, unknown> };
 type FocusRenderPoint = { x: number; y: number; z: number; color: THREE.ColorRepresentation };
 type FocusNativePoint = { x: number; y: number; z: number; distance: number };
@@ -130,37 +135,11 @@ const f1InstalledCarAxles = { halfWheelbase: 1.79936, halfFrontTrack: 0.804, hal
 const SCHEMATIC_LINE_WIDTH = 1.5;
 const SCHEMATIC_LANE_OFFSET = 3;
 const SCHEMATIC_TRACK_WIDTH = 3;
-/**
- * Scene projection of each game's native pitch/roll. Telemetry keeps native signs;
- * the renderer multiplies by these so positive scene pitch raises the nose (+X) and
- * positive scene roll lowers the right side (+Z). Signs come from real recordings:
- * pitch follows road grade and front/rear suspension compression; roll follows
- * high-frequency left/right compression and turn direction in scene space.
- * See docs/reference/motion-attitude.md.
- */
-export const SCENE_ATTITUDE_SIGNS: Readonly<Record<GameId, { readonly pitch: 1 | -1; readonly roll: 1 | -1 }>> = {
-  "fm-2023": { pitch: -1, roll: 1 },
-  "f1-2025": { pitch: -1, roll: 1 },
-  acc: { pitch: 1, roll: -1 },
-  "ac-evo": { pitch: 1, roll: 1 },
-  iracing: { pitch: -1, roll: -1 },
-  lmu: { pitch: 1, roll: 1 },
-  ams2: { pitch: 1, roll: -1 },
-};
-
-/**
- * Spring tint travel per wheel, 0..1 with 1 compressed. A known AC EVO setup puts 1 where the
- * bumpstop engages; otherwise the game's own normalized travel, else the lap's percentile range.
- */
-export function replaySpringTravel(values: SpectateReading["values"], lap: SpectateLap | null, gameId: GameId, profile: SuspensionHeaveProfile | null): number[] | null {
-  const raw = values["suspension.suspension-travel-m"];
-  const stops = lap && "suspensionStops" in lap.replay ? lap.replay.suspensionStops : null;
-  const toStops = stops ? normalizeTravelToStops(raw, profile, stops.bumpstopM) : null;
-  if (toStops) return toStops;
-  const normalized = values["suspension.norm-suspension-travel"];
-  if (Array.isArray(normalized) && normalized.length >= 4 && normalized.slice(0, 4).every(value => typeof value === "number" && Number.isFinite(value))) return normalized as number[];
-  return lap && Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every(value => typeof value === "number" && Number.isFinite(value))
-    ? normalizeSuspensionTravel(raw, sceneSuspensionRange(lap.samples, gameId)) : null;
+/** Scene radians: road attitude for the car group (wheels), chassis attitude for the body on its springs. */
+interface CarAttitude {
+  roadPitch: number;
+  roadRoll: number;
+  chassis: { pitch: number; roll: number };
 }
 
 export interface SpectateRendererSurface {
@@ -266,9 +245,13 @@ export class SpectateSceneRuntime {
   private springBodyScratch = new THREE.Vector3();
   private springWheelScratch = new THREE.Vector3();
   private wheelHeaveScratch = [0, 0, 0, 0];
+  private attitudeScratch: [CarAttitude, CarAttitude] = [
+    { roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } },
+    { roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } },
+  ];
   private slots: [Slot, Slot] = [
-    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null },
-    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null },
+    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null, groundLift: 0 },
+    { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null, groundLift: 0 },
   ];
   private evoSceneRoot = new THREE.Group();
   private evoScene: ActiveEvoScene | null = null;
@@ -621,18 +604,18 @@ export class SpectateSceneRuntime {
   private rebuildTrackGeometry() {
     const { outlineSource: outline, boundariesSource: boundaries } = this;
     const isEvo = this.pair.gameId === "ac-evo";
-    const useRecordedElevation = isEvo || this.pair.gameId === "f1-2025";
     const elevated = (lap: ReplaySession["a"]) => isEvo || !("opponentLapId" in lap.replay);
-    const elevationAt = useRecordedElevation
-      ? recordedTrackElevation((this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a]).filter(elevated), this.flipSceneX)
-      : undefined;
+    const laps = this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a];
+    // Any lap with recorded height lifts the track and cars onto it; iRacing records no world position.
+    const useRecordedElevation = isEvo || laps.some(lap => elevated(lap) && lap.samples.some(sample => Number.isFinite(sample.values["motion.position-y"])));
+    const elevationAt = useRecordedElevation ? recordedTrackElevation(laps.filter(elevated), this.flipSceneX) : undefined;
     const fallback = useRecordedElevation ? this.origin.y : 0;
     const lapElevation = (lap: ReplaySession["a"]) => replayElevations(
       lap.samples, elevated(lap), this.origin.y, elevationAt, this.flipSceneX,
     );
     this.lapElevations = [lapElevation(this.pair.a), this.pair.b ? lapElevation(this.pair.b) : []];
     const motionElevation = (lap: ReplaySession["a"], side: 0 | 1) => {
-      if (!useRecordedElevation || !elevated(lap)) return null;
+      if (!useRecordedElevation) return null;
       if (!lap.motionSamples) return this.lapElevations[side];
       // F1 motion samples are an ordered subset of the path's telemetry samples.
       let index = 0;
@@ -1018,6 +1001,7 @@ export class SpectateSceneRuntime {
     if (!selection.model.hasModel) throw new Error("scene.model-unavailable");
     let model = selection.model;
     let generic = selection.label === "generic";
+    let installedBody = false;
     const mode = this.carModelMode === "hidden" ? "solid" : this.carModelMode;
     let body: CarBodyInstance | undefined;
     if (this.pair.gameId === "ac-evo" && lap.carId) {
@@ -1043,6 +1027,7 @@ export class SpectateSceneRuntime {
           rearTireWidth: positive(dimensions?.rearTireWidth) ? dimensions.rearTireWidth : installed.rearTireWidth,
         };
         generic = false;
+        installedBody = true;
       } catch {
         body?.dispose();
         body = undefined;
@@ -1056,6 +1041,7 @@ export class SpectateSceneRuntime {
       try {
         body = await createCarBody(installed, mode, 0, true, { prealignedBody: true });
         model = installed;
+        installedBody = true;
         // The 2025 McLaren has team ordinal 8; other recordings use a representative body.
         generic = lap.carId !== "8";
       } catch {
@@ -1078,6 +1064,7 @@ export class SpectateSceneRuntime {
     body.refreshTheme();
     this.genericModels[i] = generic;
     slot.body = body;
+    slot.groundLift = installedBody ? 0 : ((model.frontTireRadius ?? model.tireRadius) + (model.rearTireRadius ?? model.tireRadius)) / 2;
     this.modelBoundsScratch.setFromObject(body.root).getSize(this.sizeScratch);
     const modelLength = Math.max(this.sizeScratch.x, this.sizeScratch.z);
     if (Number.isFinite(modelLength) && modelLength > 0) this.modelLengths[i] = modelLength;
@@ -1124,8 +1111,7 @@ export class SpectateSceneRuntime {
       const heave = this.wheelHeaveScratch;
       if (!suspensionHeave(raw, profile, heave)) heave.fill(0);
       // Body bounce: recorded travel in metres around the lap median, so the car rests at its usual
-      // height. Pitch and roll come from recorded attitude on the car group (pose()); tilting here
-      // would apply them twice.
+      // height. Body pitch and roll come from the road/chassis attitude split in pose().
       slot.body.root.position.y = -(heave[0]! + heave[1]! + heave[2]! + heave[3]!) / 4;
       const model = slot.config.carModel;
       const thresholds = getGame(this.pair.gameId).suspensionThresholds.values;
@@ -1232,6 +1218,7 @@ export class SpectateSceneRuntime {
       const trail = createFullTireTrail(this.scene, config.carModel, samples, {
         gameId: this.pair.gameId, origin: this.origin, flipX: this.flipSceneX, elevations,
         maximumGap: "opponentLapId" in lap.replay ? 0.3 : lap.maximumGapSeconds ?? 0.1,
+        ...(this.slots[side].groundLift ? { contactDrop: 0 } : {}),
       });
       this.fullTrails[side] = cached = { samples, elevations, trail };
     }
@@ -1301,7 +1288,8 @@ export class SpectateSceneRuntime {
     }
     if (samples[end].time < reading.time) frames.push(head);
     else if (count && worldY !== reading.pose.y) frames[count - 1]!.values = head.values;
-    updateTireTrailResource(trail, frames, frames.length - 1, this.pair.gameId, evo ? config.carModel : undefined);
+    // Lifted catalogue cars touch the road at recorded height, so their trails sit there too.
+    updateTireTrailResource(trail, frames, frames.length - 1, this.pair.gameId, evo ? config.carModel : undefined, this.slots[side].groundLift ? 0 : undefined);
     frames.length = count;
     trail.mesh.visible = trail.mesh.count > 0;
     if (trail.mesh.visible) {
@@ -1381,8 +1369,10 @@ export class SpectateSceneRuntime {
     const elevations = this.motionElevations[side];
     const lap = side === 0 ? this.pair.a : this.pair.b;
     if (!elevations || !lap) return pose.y;
+    // Opponent height comes from the recorded track, not its own telemetry (AC EVO excepted).
+    const ownHeight = this.pair.gameId === "ac-evo" || !("opponentLapId" in lap.replay);
     if (!lap.motionSamples || reading.exactFrame) {
-      const y = reading.values["motion.position-y"];
+      const y = ownHeight ? reading.values["motion.position-y"] : undefined;
       if (typeof y === "number" && Number.isFinite(y)) return y;
       if (reading.exactFrame) return replayElevationAtTime(lap.samples, this.lapElevations[side], reading.time) ?? pose.y;
     }
@@ -1402,17 +1392,42 @@ export class SpectateSceneRuntime {
     if (!suspensionHeave(reading.values["suspension.suspension-travel-m"], sceneSuspensionHeaveProfile(lap.samples, this.pair.gameId), heave)) return y;
     return y + (heave[0]! + heave[1]! + heave[2]! + heave[3]!) / 4;
   }
-  private pose(group: THREE.Group, pose: SpectatePose | null, side: "a" | "b", worldY = pose?.y) {
+  /**
+   * Recorded pitch and roll are the chassis in the world: road grade and banking plus the body moving
+   * on its springs. Wheels follow the drawn road and only the body rides the springs, so the split is
+   * chassis = suspension-fitted attitude (body) and road = recorded minus chassis (car group).
+   * The car group takes only the road the scene draws: grade where the track is lifted to recorded
+   * height, banking only on installed scenery. Schematic edges share the path's height across the
+   * track, so they carry no banking, and a car rolled by it would hang off one side.
+   */
+  private carAttitude(reading: SpectateReading | null, side: 0 | 1): CarAttitude {
+    const attitude = this.attitudeScratch[side]!;
+    attitude.chassis.pitch = attitude.chassis.roll = 0;
+    const lap = side === 0 ? this.pair.a : this.pair.b;
+    if (reading && lap) {
+      const profile = sceneSuspensionHeaveProfile(lap.samples, this.pair.gameId);
+      const fit = sceneChassisAttitudeFit(lap.samples, this.pair.gameId, profile);
+      if (fit && suspensionHeave(reading.values["suspension.suspension-travel-m"], profile, this.wheelHeaveScratch)) chassisAttitude(this.wheelHeaveScratch, fit, attitude.chassis);
+    }
+    const signs = SCENE_ATTITUDE_SIGNS[this.pair.gameId];
+    const elevated = this.motionElevations[side] !== null;
+    const banked = elevated && this.evoScene?.roadVisible === true;
+    attitude.roadPitch = elevated ? (reading?.pose?.pitch ?? 0) * signs.pitch - attitude.chassis.pitch : 0;
+    attitude.roadRoll = banked ? (reading?.pose?.roll ?? 0) * signs.roll - attitude.chassis.roll : 0;
+    return attitude;
+  }
+  private pose(group: THREE.Group, pose: SpectatePose | null, side: 0 | 1, worldY: number | undefined, attitude: CarAttitude) {
+    const name = side === 0 ? "a" : "b";
     // CarBody's canonical front is +X; Analyse's semantic yaw points [sin(yaw), cos(yaw)].
     if (pose) {
-      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, worldY! - this.origin.y, pose.z - this.origin.z);
+      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, (worldY ?? pose.y) + this.slots[side].groundLift - this.origin.y, pose.z - this.origin.z);
       const yaw = (this.flipSceneX ? -pose.yaw : pose.yaw) - Math.PI / 2;
-      const signs = SCENE_ATTITUDE_SIGNS[this.pair.gameId];
-      group.rotation.set((pose.roll ?? 0) * signs.roll, yaw, (pose.pitch ?? 0) * signs.pitch, "YZX");
+      group.rotation.set(attitude.roadRoll, yaw, attitude.roadPitch, "YZX");
+      this.slots[side].body?.root.rotation.set(attitude.chassis.roll, 0, attitude.chassis.pitch);
     }
-    this.canvas.dataset[`${side}RenderedCarWorldY`] = pose ? String(group.position.y + this.origin.y) : "";
-    this.canvas.dataset[`${side}RenderedCarPitch`] = pose ? String(group.rotation.z) : "";
-    this.canvas.dataset[`${side}RenderedCarRoll`] = pose ? String(group.rotation.x) : "";
+    this.canvas.dataset[`${name}RenderedCarWorldY`] = pose ? String(group.position.y + this.origin.y) : "";
+    this.canvas.dataset[`${name}RenderedCarPitch`] = pose ? String(group.rotation.z) : "";
+    this.canvas.dataset[`${name}RenderedCarRoll`] = pose ? String(group.rotation.x) : "";
   }
   requestFrame(index: number): Promise<void> {
     if (this.disposed) return Promise.reject(new Error("Scene runtime disposed"));
@@ -1575,8 +1590,8 @@ export class SpectateSceneRuntime {
     const firstY = this.carGroupElevation(snapshot.a, 0), secondY = this.carGroupElevation(snapshot.b, 1);
     const first = snapshot.a?.pose ?? null,
       second = snapshot.b?.pose ?? null;
-    this.pose(this.groups[0], first, "a", firstY);
-    this.pose(this.groups[1], second, "b", secondY);
+    this.pose(this.groups[0], first, 0, firstY, this.carAttitude(snapshot.a, 0));
+    this.pose(this.groups[1], second, 1, secondY, this.carAttitude(snapshot.b, 1));
     const nativeEvo = this.evoScene?.roadVisible === true;
     const schematicAvailable = this.focusLaneAvailable && !nativeEvo;
     const radius = Math.max(0.1, this.camera.position.distanceTo(this.controls.target));
@@ -1764,8 +1779,9 @@ export class SpectateSceneRuntime {
           if (this.trails[0]) this.trails[0].mesh.visible = false;
           if (this.trails[1]) this.trails[1].mesh.visible = false;
         } else {
-          this.updateTrail(0, snapshot.a, firstY);
-          this.updateTrail(1, snapshot.b, secondY);
+          // Lifted catalogue cars leave trails on the replay line's height, not the heave-lifted car group.
+          this.updateTrail(0, snapshot.a, this.slots[0].groundLift ? this.poseElevation(snapshot.a, 0) : firstY);
+          this.updateTrail(1, snapshot.b, this.slots[1].groundLift ? this.poseElevation(snapshot.b, 1) : secondY);
         }
         const renderedRuns = this.schematicLinesActive ? this.schematicLaneRuns : this.lineRuns;
         this.linePools[0].group.visible = !this.schematicLinesActive;

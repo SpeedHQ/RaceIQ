@@ -31,10 +31,11 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 const motionChannels = ["timing.current-lap", "timing.distance-traveled", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "inputs.throttle", "inputs.brake", "inputs.steer"];
 
 export function semanticReplayIds(gameId: GameId): readonly string[] {
-  const ids = analyseSemanticIds(getGame(gameId));
-  // Installed circuit geometry uses native elevation, even when Analyse only needs the XZ map.
-  if (gameId === "ac-evo") return [...new Set([...ids, "motion.position-y", "fuel.battery-charge-fraction"])];
-  return gameId === "f1-2025" && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
+  // Replay bounces the body by metric suspension travel and places the car and track on recorded height,
+  // even where Analyse only reads normalized travel and the XZ map.
+  const ids = new Set([...analyseSemanticIds(getGame(gameId)), "suspension.suspension-travel-m", "motion.position-y"]);
+  if (gameId === "ac-evo") ids.add("fuel.battery-charge-fraction");
+  return [...ids];
 }
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;

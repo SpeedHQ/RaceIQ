@@ -66,7 +66,7 @@ has the richest high-rate data (360 Hz rates and shock velocity) but no position
 Telemetry keeps each game's native pitch and roll signs (see
 [telemetry semantic rules](semantics.md)). The Lap Replay renderer projects
 them into scene space with `SCENE_ATTITUDE_SIGNS` in
-`packages/lap-replay/ui/SpectateSceneRuntime.ts`:
+`packages/lap-replay/ui/replay-suspension.ts`:
 
 - scene pitch = sign × native pitch; positive scene pitch raises the nose.
 - scene roll = sign × native roll; positive scene roll lowers the scene-right side.
@@ -83,6 +83,33 @@ them into scene space with `SCENE_ATTITUDE_SIGNS` in
 
 `SCENE_ATTITUDE_SIGNS` is keyed by every `GameId`, so a new game fails
 typecheck until it declares its signs.
+
+### Road and chassis split
+
+Recorded pitch and roll are the chassis in the world: road grade and banking
+plus the body moving on its springs. Lap Replay splits them so the wheels
+stay on the road:
+
+- **Chassis (body)** = per-lap gains × front-minus-rear and left-minus-right
+  suspension heave. The gains are a least-squares fit of high-passed (±0.5 s)
+  scene attitude against heave, so grade and banking do not enter them, and
+  they absorb unknown motion ratios and each game's wheel-to-scene side
+  mapping. Pitch gain is held at or below zero (front compression lowers the
+  nose). Laps without four-wheel travel get no body tilt.
+- **Road (car group, wheels)** = scene attitude minus chassis, limited to the
+  road the scene draws. Pitch follows recorded grade on every lap with
+  recorded height (all games except iRacing, which has no world position);
+  track edges and opponent cars sit on the height the recorded laps drove.
+  Schematic edges share the path's height across the track, so they show no
+  banking and road roll stays level; only installed AC EVO and F1 25 scenery
+  takes recorded banking. Scenes without height are flat.
+- **Ground contact.** The drawn track sits at the recorded position, which is
+  the car's frame, not the road. Catalogue car models centre their wheels on
+  that frame, so the car group rises by the model's tyre radius and its tire
+  trails sit at recorded height, keeping tyres on the drawn track. Each axle's
+  trail rises or falls by the local path grade times its distance from the
+  centre, matching the wheels on the road-pitched car. Installed AC EVO and
+  F1 25 bodies place their wheels from game geometry and are not lifted.
 
 ### How the signs were derived
 
