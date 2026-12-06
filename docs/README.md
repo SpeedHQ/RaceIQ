@@ -43,6 +43,7 @@ Documentation is organized by audience. Start with a user guide; use contributor
 
 ## Reference
 
+- [Motion and attitude coverage](reference/motion-attitude.md) — pitch, roll, yaw, suspension and chassis-load channels by game, and Lap Replay attitude sign conventions.
 - [Game feature coverage](reference/game-feature-coverage.md) — product-surface and high-level source gaps across supported games.
 - [Static lap analysis catalog](reference/static-lap-analysis-catalog.md) — detector IDs, thresholds, capability guards, persistence, and version workflow.
 - [Telemetry reference](reference/telemetry.md) — field availability, provenance, and limitations by game.

@@ -1,5 +1,5 @@
 import { segmentDisplayNames, segmentGroupLabels } from "@raceiq/shared/racing/tracks/segment-label";
-import type { Point, TrackSectors } from "@raceiq/tracks-catalogue/contracts";
+import type { DrawTrackOptions, Point } from "@raceiq/tracks-catalogue/contracts";
 import { SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
@@ -131,24 +131,8 @@ function cumulativeDistances(outline: Point[]): number[] {
  * Segment labels are offset perpendicular to the track direction so they don't overlap the line.
  * The perpendicular offset is computed from neighboring outline points' tangent vector.
  */
-export function drawTrack(
-  canvas: HTMLCanvasElement,
-  outline: Point[],
-  large: boolean,
-  sectors?: TrackSectors | null,
-  zoom: number = 1,
-  pan: { x: number; z: number } = { x: 0, z: 0 },
-  sectorOverride?: { starts: number[] },
-  flipX?: boolean,
-  sectorColors?: string[],
-  /** Debug editing: label every segment individually instead of once per group. */
-  perSegmentLabels?: boolean,
-  /** Reference preview: emphasize matching segments and suppress other labels. */
-  highlightedSegments?: readonly number[] | null,
-  /** Zero-based sector preview, using the source-defined boundaries. */
-  highlightedSector?: number | null,
-  pitLines?: readonly PitLine[] | null,
- ) {
+export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: boolean, options: DrawTrackOptions = {}) {
+  const { sectors, zoom = 1, pan = { x: 0, z: 0 }, sectorOverride, flipX, flipZ, sectorColors, perSegmentLabels, highlightedSegments, highlightedSector, pitLines } = options;
   const ctx = getSemanticCanvasContext(canvas);
   if (!ctx || outline.length < 2) return;
 
@@ -181,7 +165,7 @@ export function drawTrack(
   const offsetZ = (h - rangeZ * scale) / 2 + pan.z;
 
   function toCanvas(x: number, z: number): [number, number] {
-    return [flipX ? offsetX + (x - minX) * scale : offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
+    return [flipX ? offsetX + (x - minX) * scale : offsetX + (maxX - x) * scale, flipZ ? offsetZ + (maxZ - z) * scale : offsetZ + (z - minZ) * scale];
   }
 
   // Track outline

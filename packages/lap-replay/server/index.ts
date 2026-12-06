@@ -24,16 +24,18 @@ import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/re
 import { createLmuContextEncoder } from "@raceiq/shared/telemetry/lmu-context";
 import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
 import type { SemanticLapTelemetry } from "../contracts/replay";
+import { resolveSuspensionStops } from "./suspension-stops";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 const motionChannels = ["timing.current-lap", "timing.distance-traveled", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "inputs.throttle", "inputs.brake", "inputs.steer"];
 
 export function semanticReplayIds(gameId: GameId): readonly string[] {
-  const ids = analyseSemanticIds(getGame(gameId));
-  // Installed circuit geometry uses native elevation, even when Analyse only needs the XZ map.
-  if (gameId === "ac-evo") return [...new Set([...ids, "motion.position-y", "fuel.battery-charge-fraction"])];
-  return gameId === "f1-2025" && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
+  // Replay bounces the body by metric suspension travel and places the car and track on recorded height,
+  // even where Analyse only reads normalized travel and the XZ map.
+  const ids = new Set([...analyseSemanticIds(getGame(gameId)), "suspension.suspension-travel-m", "motion.position-y"]);
+  if (gameId === "ac-evo") ids.add("fuel.battery-charge-fraction");
+  return [...ids];
 }
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;
@@ -144,6 +146,7 @@ export const replayRoutes = new Hono()
         lapId: id, requestedSemanticIds: requestedSemanticIds ?? replay!.requestedSemanticIds,
         sectorTimes: meta.sectorTimes ?? null, sectorStarts: nativeLayout?.starts ?? null,
         insights: localizeInsightSpeeds(analysis.insights, loadSettings().unit), detectorCoverage: analysis.detectorCoverage, parseError: lap.parseError ?? null,
+        suspensionStops: await resolveSuspensionStops(meta),
       };
       if (encoder) {
         return c.body(JSON.stringify(encoder.finish(metadata)), 200, { "Content-Type": SEMANTIC_REPLAY_MEDIA_TYPE });

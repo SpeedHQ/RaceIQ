@@ -58,6 +58,12 @@ function renderTrackSvg(svg: string, layers: TrackMapLayers): string {
     circle.setAttribute("r", "1.5");
   });
 
+  // LMU exports native world X/Z with +Z down-screen; flip Z so the map reads the right way up.
+  const mirrored = parsed.createElementNS("http://www.w3.org/2000/svg", "g");
+  mirrored.setAttribute("transform", "scale(1 -1)");
+  while (root.firstChild) mirrored.appendChild(root.firstChild);
+  root.appendChild(mirrored);
+
   root.setAttribute("width", "100%");
   root.setAttribute("height", "100%");
   root.setAttribute("style", "display:block;width:100%;height:100%");
@@ -94,9 +100,8 @@ export function InlineTrackMap({ src, alt, className, layers = "centerline" }: I
     };
   }, [src, layers]);
 
-  // Exported viewports frame debug layers, not the filtered centerline.
+  // Exported viewports ignore the Z flip and the layer filter; frame the rendered geometry.
   useLayoutEffect(() => {
-    if (layers !== "centerline") return;
     const root = containerRef.current?.querySelector("svg");
     if (!root) return;
     const { x, y, width, height } = root.getBBox();

@@ -7,7 +7,7 @@ import type { AnalysisTelemetryMetric } from "@raceiq/shared/games/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { useUnits } from "../../hooks/useUnits";
 import { severityRangeColor, signedBalanceColor } from "@raceiq/scene-3d/colors";
-import { frictionUtilColor, slipRatioColor, tireState, tireTempLabel } from "@raceiq/scene-3d/vehicle-dynamics";
+import { frictionUtilColor, resolveTireStatuses, slipRatioColor, tireTempLabel } from "@raceiq/scene-3d/vehicle-dynamics";
 import { m } from "../../paraglide/messages";
 import { WheelTable } from "./WheelTable";
 import { semanticNumber, semanticWheelNumbers, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
@@ -50,6 +50,7 @@ export function AnalyseDynamicsPanel({ frame, gameId, units, estimatedSlipAngles
   };
   const states = resolveWheelStates(frame, gameId === "ams2" ? replayTractionMetric : analysis.traction);
   const slipAngles = estimatedSlipAngles ?? (slipAngleBinding && slipAngleId && frame.states[slipAngleId] !== "missing" ? resolveWheelMetric(frame, slipAngleBinding) : [null, null, null, null]);
+  const tractionStatuses = resolveTireStatuses(frame, analysis, estimatedSlipAngles);
   const rawSlipRatios = frame.values["tires.tire-slip-ratio"];
   const slipRatioState = frame.states["tires.tire-slip-ratio"];
   const slipRatioAvailable =
@@ -165,15 +166,8 @@ export function AnalyseDynamicsPanel({ frame, gameId, units, estimatedSlipAngles
       ? C(`${m.analyse_dynamics_wet()} ${((puddle[index] ?? 0) * 100).toFixed(0)}%`, "var(--surface-wet)")
       : unavailable;
   const tractionCell = (index: number) => {
-    const state = states[index];
-    const angle = slipAngles[index];
-    const ratio = state?.slipRatio ?? slipRatios[index];
-    return state && angle != null && ratio != null
-      ? (() => {
-          const result = tireState(state.state, ratio, angle);
-          return C(result.label, result.color);
-        })()
-      : unavailable;
+    const result = tractionStatuses[index];
+    return result ? C(result.label, result.color) : unavailable;
   };
   const wheelRow = (label: ReactNode, render: (index: number) => ReactNode) => ({ label, fl: render(0), fr: render(1), rl: render(2), rr: render(3) });
   const ratioLabel = gameId === "ams2" ? (

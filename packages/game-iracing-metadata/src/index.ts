@@ -66,6 +66,7 @@ export const iracingAdapter: GameAdapter = {
   // iRacing's public telemetry exposes lap distance directly. It does not
   // provide a stable world-space racing-line position in the live SDK row.
   coordSystem: "lap-distance",
+  sceneFlipX: false,
   nativeSectors: true,
   getNativeSectorLayout(packet) {
     const starts = packet.iracing?.sectorStarts;
@@ -83,6 +84,7 @@ export const iracingAdapter: GameAdapter = {
   tireHealthThresholds: { green: 0.85, yellow: 0.70 },
   tireTempThresholds: { cold: 70, warm: 100, hot: 120 },
   suspensionThresholds: { values: [25, 65, 85] },
+  suspensionTravelRangeMm: { min: 0, max: 100 },
   tirePressureOptimal: { min: 24, max: 32 },
 
   getCarName(carId: string): string {

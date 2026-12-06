@@ -54,8 +54,8 @@ describe("indexed canonical import oracle", () => {
       const indexed = game.tryParseLapIndex(frame, indexedState);
       const full = game.tryParse(frame, fullState);
       if (indexed && full) {
-        normalizeTelemetryPacket(indexed as unknown as TelemetryPacket, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
-        normalizeTelemetryPacket(full, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
+        normalizeTelemetryPacket(indexed as unknown as TelemetryPacket, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
+        normalizeTelemetryPacket(full, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
         const indexedFields = indexed as unknown as Record<string, unknown>;
         const fullFields = full as unknown as Record<string, unknown>;
         for (const key of ["gameId", "LapNumber", "CurrentLap", "LastLap", "DistanceTraveled", "PositionX", "PositionZ", "Yaw", "Fuel"]) {

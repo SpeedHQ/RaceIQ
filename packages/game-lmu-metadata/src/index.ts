@@ -195,6 +195,7 @@ export const lmuAdapter: GameAdapter = {
     },
   },
   coordSystem: "lmu-world",
+  sceneFlipX: true,
   nativeSectors: false,
   appendsDelayedFinishFrame: false,
   authoritativeTrackLength: true,
@@ -203,6 +204,7 @@ export const lmuAdapter: GameAdapter = {
   tireHealthThresholds: { green: 0.85, yellow: 0.7 },
   tireTempThresholds: { cold: 70, warm: 105, hot: 125 },
   suspensionThresholds: { values: [25, 65, 85] },
+  suspensionTravelRangeMm: { min: 0, max: 100 },
   tirePressureOptimal: { min: 24, max: 32 },
   brakeTempThresholds: {
     front: { warm: 350, hot: 850 },

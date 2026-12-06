@@ -77,6 +77,14 @@ export interface TelemetryModel {
   analysis?: Partial<AnalysisTelemetryModel>;
 }
 
+/** Millimetre travel that spans 0–1 normalized suspension travel. */
+export interface SuspensionTravelRangeMm {
+  min: number;
+  max: number;
+  /** Native travel grows as the wheel extends, so normalization flips it and 1 means compressed. */
+  extensionPositive?: true;
+}
+
 /** Configuration that every game must provide. Shared between server and client. */
 export interface GameAdapter {
   /** Unique identifier, e.g. "fm-2023", "f1-2025" */
@@ -96,6 +104,9 @@ export interface GameAdapter {
 
   /** Coordinate system used for track maps */
   coordSystem: string;
+
+  /** World X runs opposite the replay scene / overview X, so scenes mirror X for this game. */
+  sceneFlipX: boolean;
 
   /** Sector boundaries and lap fraction are supplied authoritatively by telemetry. */
   nativeSectors: boolean;
@@ -163,6 +174,13 @@ export interface GameAdapter {
     values: number[];
     millimeterMode?: "absolute" | "centered";
   };
+
+  /**
+   * Millimetre travel that spans 0–1 normalized suspension travel. Every view
+   * (packet normalization, data panels, 3D springs) scales travel with this range.
+   * `extensionPositive`: native travel grows as the wheel extends, so 1 means compressed after flipping.
+   */
+  suspensionTravelRangeMm: SuspensionTravelRangeMm;
 
   /** Optimal tire pressure range in PSI — shown green when in range, blue
    *  below, orange above. Games that need class-aware windows (e.g. ACC's

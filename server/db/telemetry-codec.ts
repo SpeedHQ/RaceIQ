@@ -1,7 +1,6 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import type { ServerGameAdapter } from "../games/types";
 import { fillNormSuspension } from "@raceiq/telemetry-core/telemetry/normalization";
 
 // Fixed column order for CSV telemetry storage
@@ -147,7 +146,7 @@ export function decompressTelemetry(blob: Buffer): TelemetryPacket[] {
     fillNormSuspension(
       p,
       p.gameId
-        ? (tryGetGame(p.gameId) as Partial<ServerGameAdapter> | undefined)?.runtime?.normSuspensionTravelMm
+        ? tryGetGame(p.gameId)?.suspensionTravelRangeMm
         : undefined,
     );
     result[i] = p;

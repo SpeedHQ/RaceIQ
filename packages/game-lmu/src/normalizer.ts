@@ -141,7 +141,8 @@ function wheel(telemetry: Buffer, index: number): NormalizedWheel {
       telemetry,
       offset + LMU_WHEEL.brakeTemperature,
     ),
-    rotationRadPerSecond: finiteDouble(
+    // rFactor 2 mRotation is negative while rolling forward; RaceIQ wheel rotation is forward-positive.
+    rotationRadPerSecond: -finiteDouble(
       telemetry,
       offset + LMU_WHEEL.rotation,
     ),

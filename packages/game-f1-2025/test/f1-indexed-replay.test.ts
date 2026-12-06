@@ -22,7 +22,7 @@ function readLegacyPackets(recording: string): TelemetryPacket[] {
   const packets = readSessionPackets(recording, f1ServerAdapter);
   const game = getServerGame("f1-2025");
   for (const packet of packets) {
-    normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
+    normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
   }
   return packets;
 }
