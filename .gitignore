@@ -102,3 +102,4 @@ test/e2e/output/
 /test/artifacts/sessions/fm-2023-with-pitting.bin.gz
 /test/artifacts/sessions/iracing-road-america-gt3.bin.gz
 /test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz
+.fallow/

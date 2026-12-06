@@ -44,3 +44,4 @@
 - Local browser test launchers restore the preseeded database like CI, the Playwright seed imports only two LMU laps, the migration dialog browser test uses API fixtures instead of building an old release, and browser tests no longer exercise the recording split migration.
 - Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
 - The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.
+- Agent setup adds fallow code-quality checks that run before commits and pushes.
