@@ -10,6 +10,7 @@ import { DEFAULT_RECORDING_FREQUENCY_HZ, type RecordingFrequencyHz } from "@race
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import type { ReplayPanelLayout } from "@raceiq/lap-replay/contracts";
 export interface DisplaySettings {
   recordingDirectory: string | null;
   recordingFrequencyHz: RecordingFrequencyHz;
@@ -69,6 +70,8 @@ export interface DisplaySettings {
   launchOnLoginSupported?: boolean;
   /** Which process owns launch on login. */
   launchOnLoginOwner?: "desktop" | "server";
+  /** Desktop Replay/Spectate right-panel layouts by workspace key. */
+  panelLayouts?: Record<string, ReplayPanelLayout>;
 }
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {

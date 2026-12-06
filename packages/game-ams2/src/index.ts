@@ -8,7 +8,7 @@ import { AMS2_LAP_DETECTOR_POLICY } from "./lap-policy";
 export const ams2ServerAdapter: ServerGameAdapter = {
   parserStateIsFrameLocal: false,
   ...ams2Adapter,
-  runtime: {pit: {seedFuelFromHistory: true, seedTireWearFromHistory: true, useDistanceBasedWearCurves: true}, bestLapFromSession: false, normSuspensionTravelMm: {min: 0, max: 100}},
+  runtime: {pit: {seedFuelFromHistory: true, seedTireWearFromHistory: true, useDistanceBasedWearCurves: true}, bestLapFromSession: false},
   processNames: ["AMS2AVX.exe", "AMS2.exe"],
   ...ams2Parser,
   isSessionEndFrame: isAMS2SessionEndFrame,

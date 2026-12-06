@@ -2968,6 +2968,7 @@
   "spectate_playback_speed": "재생 속도",
   "spectate_resize_panel": "패널 크기 조절",
   "spectate_resize_between": "{left} 및 {right} 크기 조절",
+  "spectate_resize_column": "{panel} 크기 조절",
   "spectate_show_telemetry": "텔레메트리 표시",
   "spectate_hide_telemetry": "텔레메트리 숨기기",
   "spectate_telemetry": "텔레메트리",

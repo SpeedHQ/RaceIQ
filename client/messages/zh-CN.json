@@ -2967,6 +2967,7 @@
   "spectate_playback_speed": "回放速度",
   "spectate_resize_panel": "调整面板大小",
   "spectate_resize_between": "调整{left}和{right}的大小",
+  "spectate_resize_column": "调整{panel}的大小",
   "spectate_show_telemetry": "显示遥测",
   "spectate_hide_telemetry": "隐藏遥测",
   "spectate_telemetry": "遥测",

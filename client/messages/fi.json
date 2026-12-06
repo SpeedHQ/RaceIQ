@@ -2968,6 +2968,7 @@
   "spectate_playback_speed": "Toistonopeus",
   "spectate_resize_panel": "Muuta paneelien kokoa",
   "spectate_resize_between": "Muuta paneelien {left} ja {right} kokoa",
+  "spectate_resize_column": "Muuta paneelin {panel} kokoa",
   "spectate_show_telemetry": "Näytä telemetria",
   "spectate_hide_telemetry": "Piilota telemetria",
   "spectate_telemetry": "Telemetria",

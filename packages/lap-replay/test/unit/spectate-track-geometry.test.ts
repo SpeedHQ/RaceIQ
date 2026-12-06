@@ -24,7 +24,9 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
   const groups = [new THREE.Group(), new THREE.Group()];
   Object.assign(runtime, {
     camera, controls: { target, update: () => {} }, groups, markers: [new THREE.Sprite(), new THREE.Sprite()],
-    slots: [{ springs: [], wheels: [] }, { springs: [], wheels: [] }],
+    slots: [{ springs: [], wheels: [], groundLift: 0, contactDrop: 0.42 }, { springs: [], wheels: [], groundLift: 0, contactDrop: 0.42 }],
+    heaveScratch: [[0, 0, 0, 0], [0, 0, 0, 0]], suspensions: [null, null],
+    attitudeScratch: [0, 1].map(() => ({ roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } })),
     modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
     renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
@@ -57,7 +59,7 @@ test("track overlays without a calibrated centerline clip only at close zoom", (
   expect(runtime.edgeRuns[0]!.at(-1)!.x).toBe(200);
 });
 
-for (const gameId of ["ac-evo", "f1-2025"] as const) {
+for (const gameId of ["ac-evo", "f1-2025", "acc"] as const) {
   test(`${gameId} car and camera follow the resolved replay path and preserve recorded zero`, () => {
     const runtime = geometry(gameId, [0, 4, 8, 12].map(z => ({ x: 0, z })));
     const { a } = Reflect.get(runtime, "pair") as SpectatePair;
@@ -79,7 +81,7 @@ for (const gameId of ["ac-evo", "f1-2025"] as const) {
     } finally { controller.dispose(); }
   });
 
-  test(`${gameId} opponent car, camera and path keep the game-specific altitude policy`, () => {
+  test(`${gameId} opponent car, camera and path sit at the game's opponent altitude`, () => {
     const runtime = geometry(gameId, [0, 4, 8].map(z => ({ x: 0, z })));
     const { a, b } = Reflect.get(runtime, "pair") as SpectatePair;
     const samples = b.samples.map(sample => ({
@@ -90,7 +92,8 @@ for (const gameId of ["ac-evo", "f1-2025"] as const) {
     runtime.setOutline(null);
     const controller = createSpectateController(a, b);
     try {
-      const expectedY = gameId === "ac-evo" ? 123 : 0;
+      // AC EVO opponents carry their own height; other opponents sit on the recorded lap's track (4 m).
+      const expectedY = gameId === "ac-evo" ? 123 : 4;
       const reading = controller.sample(0.05).b;
       expect(reading?.pose?.y).toBe(0);
       const target = drawGeometry(runtime, null, reading, 10);

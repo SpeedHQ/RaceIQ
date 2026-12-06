@@ -188,7 +188,7 @@ export const replayRoutes = new Hono()
     pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(game).tireWearRate.source !== "unavailable");
     for (const packet of packets) {
       wsManager.stageDevTelemetry(structuredClone(packet));
-      normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
+      normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
       const sectors = sectorTracker.feed(packet);
       const pit = pitTracker.feed(packet, sectorTracker.getTrackLength(), sectorTracker.getLapDistStart());
       const projection = projector.project({

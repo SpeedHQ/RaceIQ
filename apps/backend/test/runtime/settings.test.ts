@@ -160,6 +160,29 @@ describe("settings with unit system", () => {
     expect(PartialSettingsSchema.safeParse({hudHostname: "http://pc.ts.net"}).success).toBe(false);
   });
 
+  test("saves one panel layout per workspace and rejects malformed layouts", async () => {
+    const put = (key: string, body: unknown) => settingsRoutes.request(`/api/settings/panel-layouts/${key}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const spectate = { widths: { "spectate-telemetry-panel": 420 }, railWidth: 640, order: ["spectate-data-panel"], stacks: [["spectate-telemetry-panel", "spectate-data-panel"]], heights: { "spectate-telemetry-panel": 1.4, "spectate-data-panel": 0.6 } };
+    expect((await put("spectate-panel-width", spectate)).status).toBe(200);
+    expect((await put("replay-panel-width", { widths: {}, railWidth: null })).status).toBe(200);
+    const settings = await (await settingsRoutes.request("/api/settings")).json() as { panelLayouts: Record<string, unknown> };
+    expect(settings.panelLayouts["spectate-panel-width"]).toEqual(spectate);
+    expect(settings.panelLayouts["replay-panel-width"]).toEqual({ widths: {}, railWidth: null });
+    expect((await put("spectate-panel-width", { widths: { a: -1 }, railWidth: null })).status).toBe(400);
+    expect((await put("Bad Key", { widths: {}, railWidth: null })).status).toBe(400);
+    expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(spectate);
+  });
+
+  test("a malformed stored panel layout resets layouts without resetting other settings", () => {
+    if (!existsSync(SETTINGS_DIR)) mkdirSync(SETTINGS_DIR, { recursive: true });
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: 5300, panelLayouts: { "spectate-panel-width": { widths: "wide" } } }));
+    const settings = loadSettings();
+    expect(settings.udpPort).toBe(5300);
+    expect(settings.panelLayouts).toEqual({});
+  });
+
   test("loadSettings returns defaults when file has only udpPort (migration)", () => {
     if (!existsSync(SETTINGS_DIR)) mkdirSync(SETTINGS_DIR, { recursive: true });
     writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: 5300 }));
