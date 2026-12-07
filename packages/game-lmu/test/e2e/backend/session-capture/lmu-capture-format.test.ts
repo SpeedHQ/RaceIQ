@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
-import { stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { db } from "@raceiq/backend-core/db/index";
 import { laps, sessions } from "@raceiq/backend-core/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
@@ -33,8 +32,6 @@ const sessionIds: number[] = [];
 
 beforeAll(() => initServerGameAdapters());
 afterEach(async () => {
-  // Import starts the index runtime; its background build holds the storage reservation the next import needs.
-  await stopLmuOpponentIndexRuntime();
   for (const id of sessionIds.splice(0)) await deleteSession(id);
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });

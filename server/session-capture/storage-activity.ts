@@ -125,6 +125,12 @@ export function beginRecordingStorageImport(): () => void {
   };
 }
 
+/** Imports wait out an opponent-index build (short, automatic, retried by the scheduler); user-initiated moves still reject. */
+export async function beginRecordingStorageImportAfterIndexBuild(): Promise<() => void> {
+  while (reservedOperation?.kind === "opponent-index") await waitForStorageActivityChange();
+  return beginRecordingStorageImport();
+}
+
 export function getRecordingStorageActivity(): { imports: number; relocating: boolean } {
   return { imports, relocating };
 }
