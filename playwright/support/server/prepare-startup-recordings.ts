@@ -8,7 +8,7 @@ export default async function prepareStartupRecordings(): Promise<void> {
   execFileSync("bun", ["run", "fixtures:raw"], { cwd: resolve(__dirname, "../../.."), stdio: "inherit" });
   const servers = [
     ...(runtime.needsTunesServer ? [runtime.tunes] : []),
-    ...(runtime.needsSeededServer ? [runtime.seeded] : []),
+    ...(runtime.needsSeededServer ? runtime.seededLanes : []),
   ];
   for (const server of servers) {
     const api = await request.newContext({

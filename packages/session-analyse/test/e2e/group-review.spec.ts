@@ -220,7 +220,7 @@ test("imported iRacing overview shows incident report below detected issues inst
     await expect(page.getByRole("button", { name: "Overview", exact: true })).toBeVisible();
     const report = page.getByRole("region", { name: "Incident report", exact: true });
     await expect(report).toHaveCount(1);
-    await expect(report.getByText("Observed incident points", { exact: true })).toBeVisible();
+    await expect(report.getByText("Observed incident points", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
     await expect(page.getByText("Tires at end of lap", { exact: true })).toHaveCount(0);
     const issues = page.getByText("Detected from telemetry", { exact: true });

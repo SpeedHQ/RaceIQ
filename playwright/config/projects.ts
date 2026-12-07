@@ -7,6 +7,8 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
   const seededBaseURL = runtime.devServer
     ? `http://localhost:${runtime.seeded.clientPort}`
     : `http://127.0.0.1:${runtime.seeded.port}`;
+  // The startup gate must wait on every worker's seeded server, not only its own.
+  const seededServerURLs = runtime.seededLanes.map((lane) => runtime.devServer ? `http://localhost:${lane.clientPort}` : `http://127.0.0.1:${lane.port}`);
   const tunesBaseURL = `http://localhost:${runtime.devServer ? runtime.tunes.clientPort : runtime.tunes.port}`;
   const tunesUnseededBaseURL = `http://localhost:${runtime.devServer ? runtime.tunesUnseeded.clientPort : runtime.tunesUnseeded.port}`;
   const sequentialImportSpecs = [
@@ -53,6 +55,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       name: "seeded-setup",
       testMatch: startupSpec,
       workers: 1,
+      metadata: { serverURLs: seededServerURLs },
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
     ...(["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"] as const).map((name) => ({
@@ -60,8 +63,8 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       testDir: resolve(__dirname, "../../packages", name, "test/e2e"),
       testIgnore: name === "lap-replay" ? nativeGpuSpecs : [],
       dependencies: ["seeded-setup"],
-      fullyParallel: true,
-      workers: name === "tracks-catalogue" || name === "sessions-page" || name === "session-analyse" ? 1 : undefined,
+      // Tests in one file share server state; each file stays on one worker's seeded server.
+      fullyParallel: false,
       timeout: name === "sessions-page" ? 720_000 : name === "session-analyse" ? 200_000 : 140_000,
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     })),
@@ -78,7 +81,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       dependencies: ["seeded-setup"],
       testMatch: "seeded/**/*.spec.ts",
       testIgnore: [...sequentialImportSpecs, "seeded/routes/**/*.spec.ts"],
-      fullyParallel: true,
+      fullyParallel: false,
       timeout: 140_000,
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
@@ -103,8 +106,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
         ...sequentialImportSpecs.map((spec) => `**/playwright/tests/${spec}`),
         "**/packages/game-lmu/test/e2e/browser/**/*.spec.ts",
       ],
-      fullyParallel: true,
-      workers: 1,
+      fullyParallel: false,
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
     {

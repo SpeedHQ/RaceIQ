@@ -6,7 +6,7 @@
   },
   "scripts": {
     "lint": "node ../client/node_modules/oxlint/bin/oxlint .",
-    "test": "playwright test --workers=1",
+    "test": "playwright test",
     "ci:check-shards": "cd .. && bun run test:shards",
     "ci:check-locales": "cd .. && bun run i18n:check-keys",
     "ci:check-db-upgrade": "cd .. && bun scripts/ci/check-db-upgrade.ts",

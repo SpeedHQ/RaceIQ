@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 
 export type E2EServerMode = "dev" | "compiled";
@@ -21,6 +22,8 @@ export interface E2ERuntime {
   tunes: ServerPorts;
   tunesUnseeded: ServerPorts;
   seeded: ServerPorts;
+  /** One seeded server per worker slot; `seeded` is the current worker's lane. */
+  seededLanes: ServerPorts[];
 }
 
 export interface ServerPorts {
@@ -61,10 +64,30 @@ const serverSet = readServerSet();
 const screenshotOnly = process.env.PW_SCREENSHOT_ONLY === "1";
 const seededScreenshots = process.env.PW_SEED_SCREENSHOTS === "1";
 
-// Stateful E2E flows share one server-side telemetry/replay stream.
-const defaultTestWorkers = 1;
+// Every worker slot owns its own seeded server (see `seededLanes`), so specs never share mutable
+// server state and workers scale with the machine. CI pins PW_WORKERS=1.
+const defaultTestWorkers = process.env.CI ? 2 : Math.max(2, Math.floor(availableParallelism() / 4));
 const requestedTestWorkers = Number.parseInt(process.env.PW_WORKERS ?? String(defaultTestWorkers), 10);
 const testWorkers = Number.isFinite(requestedTestWorkers) && requestedTestWorkers > 0 ? requestedTestWorkers : defaultTestWorkers;
+
+// Lane 0 keeps the configurable seeded ports; extra lanes restore the same snapshot on their own
+// ports and DATA_DIR. Dev mode and screenshot runs keep one server.
+const seededLaneCount = serverMode === "compiled" && !screenshotOnly ? testWorkers : 1;
+const seededLanes: ServerPorts[] = Array.from({ length: seededLaneCount }, (_, lane) => lane === 0
+  ? {
+    port: process.env.PW_SEEDED_E2E_PORT ?? "3120",
+    clientPort: process.env.PW_SEEDED_E2E_CLIENT_PORT ?? "4120",
+    udpPort: process.env.PW_SEEDED_E2E_UDP_PORT ?? "15320",
+    dataDir: dataDir(process.env.PW_SEEDED_E2E_DATA_DIR, resolve(__dirname, "..", "test-results", "test-data-seeded")),
+  }
+  : {
+    port: String(3140 + lane),
+    clientPort: String(4140 + lane),
+    udpPort: String(15340 + lane),
+    dataDir: resolve(__dirname, "..", "test-results", `test-data-seeded-${lane}`),
+  });
+// Playwright re-evaluates the config inside each worker, where TEST_PARALLEL_INDEX selects its lane.
+const lane = Number.parseInt(process.env.TEST_PARALLEL_INDEX ?? "0", 10) % seededLanes.length;
 
 export const runtime: E2ERuntime = {
   serverMode,
@@ -98,10 +121,6 @@ export const runtime: E2ERuntime = {
     udpPort: process.env.PW_TUNES_UNSEEDED_UDP_PORT ?? "15321",
     dataDir: dataDir(process.env.PW_TUNES_UNSEEDED_DATA_DIR, resolve(__dirname, "..", "test-results", "test-data-tunes-unseeded")),
   },
-  seeded: {
-    port: process.env.PW_SEEDED_E2E_PORT ?? "3120",
-    clientPort: process.env.PW_SEEDED_E2E_CLIENT_PORT ?? "4120",
-    udpPort: process.env.PW_SEEDED_E2E_UDP_PORT ?? "15320",
-    dataDir: dataDir(process.env.PW_SEEDED_E2E_DATA_DIR, resolve(__dirname, "..", "test-results", "test-data-seeded")),
-  },
+  seeded: seededLanes[lane]!,
+  seededLanes,
 };

@@ -39,6 +39,7 @@
 - On Windows, removing opponent data from Le Mans Ultimate sessions no longer fails when a lap from that session is open.
 - Le Mans Ultimate laps open faster in Replay and Spectate, especially later laps of long sessions, and download far less data.
 - Recorded Le Mans Ultimate opponent data now takes a few megabytes of disk per session instead of several gigabytes, opens about ten times faster in Compare and Replay, and is available for long races with large grids; existing sessions are converted automatically in the background, starting with sessions you record, import or open, then newest first.
+- Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 
 ### Internal
 - Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
@@ -71,3 +72,4 @@
 - Marketing screenshots are captured at 1920×1080 and include Compare’s Spectate view; capturing it needs `F1_25_DIR`.
 - `db:seed --games lmu` runs about a third faster: the opponent index reads the recording once, and capture reading no longer recopies large frames.
 - `db:seed` prepares every recording fixture in parallel, overlaps LMU opponent indexing with the last fixture's processing, and only the server polls for running games. LMU opponent index v2 stores zstd-compressed 1024-frame blocks, writes repeated opponent and session data once per block, and keeps lap facts only in lap summaries.
+- Recording E2E suites run game packages in parallel, and local browser E2E runs projects on separate test servers concurrently while stateful seeded specs stay serial.

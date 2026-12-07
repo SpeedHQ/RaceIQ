@@ -8,7 +8,8 @@ test("developer recording viewer loads source packets and scrubs values", async 
   const filesResponse = await request.get("/api/dev/e2e-files");
   expect(filesResponse.ok()).toBe(true);
   const { files } = RecordingFilesSchema.parse(await filesResponse.json());
-  const recording = files.find((file) => file.name.startsWith("fm-2023-"));
+  // Other specs may leave empty fm-2023 recordings on this server; use the seeded capture.
+  const recording = files.find((file) => file.name.startsWith("fm-2023-2026-04-09T21-55-03-186Z"));
   expect(recording).toBeDefined();
 
   const packetsResponse = await request.get(`/api/dev/e2e-packets/${encodeURIComponent(recording!.name)}`);

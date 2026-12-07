@@ -38,6 +38,8 @@ export class KunosLapDetector implements ILapDetector {
   private provisionalAcEvoSessionType: string | null | undefined;
   private currentSession: SessionState | null = null;
   private lastAcEvoSourceIdentity: TelemetryPacket["acEvoIdentity"] | null = null;
+  /** Source identity last tried by backfill; registration is idempotent, so an unchanged identity cannot resolve differently. */
+  private lastBackfillIdentityKey: string | null = null;
 
   protected constructor(opts: LapDetectorOptions, detectorId: string, loggerLabel: string) {
     this.db = opts.db;
@@ -179,6 +181,12 @@ export class KunosLapDetector implements ILapDetector {
       }
     }
     if (session.carId && session.trackId) return;
+    const source = packet.acEvoIdentity;
+    if (source) {
+      const key = `${source.carName}\u0000${source.trackName}\u0000${source.trackConfiguration}\u0000${packet.carModelName ?? ""}`;
+      if (key === this.lastBackfillIdentityKey) return;
+      this.lastBackfillIdentityKey = key;
+    }
     const identity = await this.resolveSessionIdentity(packet);
     if (!identity) return;
     await this.db.updateSessionCarTrack(session.sessionId, identity.carId, identity.trackId);

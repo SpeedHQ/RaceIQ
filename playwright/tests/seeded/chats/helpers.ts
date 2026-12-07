@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { resolve } from "node:path";
+import { runtime } from "../../../config/runtime";
 import { z } from "zod";
 
 export const LapSummarySchema = z.object({
@@ -54,7 +54,7 @@ export async function openChatRow(page: Page, type: ChatRow["type"]): Promise<vo
 
 export async function saveDisposableChat(threadId: string, messages: ChatMessage[]): Promise<DisposableChatMemory> {
   const previousDataDir = process.env.DATA_DIR;
-  process.env.DATA_DIR = resolve(process.env.PW_SEEDED_E2E_DATA_DIR ?? resolve(__dirname, "../../../test-results/test-data-seeded"));
+  process.env.DATA_DIR = runtime.seeded.dataDir;
   try {
     // Dynamic import required: production Memory singleton reads DATA_DIR during module initialization.
     const persistence = await import("@raceiq/assistant/ai/chat-agent");

@@ -19,7 +19,7 @@ From the repository root, `bun run record:demo` builds the app and selects this 
 
 Marketing screenshot captures use `marketing-screenshots.config.ts`; responsive captures use `responsive-screenshots.config.ts`. Both live outside E2E projects. PR CI runs responsive captures only for base-vs-PR visual comparison.
 
-The main config uses `tests/` as `testDir`; no E2E specs belong at `tests/` root. Screenshot capture uses dedicated configs. Stateful E2E projects stay ordered on one worker.
+The main config uses `tests/` as `testDir`; no E2E specs belong at `tests/` root. Screenshot capture uses dedicated configs. Workers default to `PW_WORKERS`, otherwise a quarter of the CPU threads locally (CI pins `PW_WORKERS=1`). Compiled runs start one seeded server per worker, each restored from the same snapshot on its own ports and data directory, so seeded spec files run in parallel without sharing server state; tests inside one file stay in order on one server.
 
 The `lap-replay-webgpu` project requires a WebGPU adapter and fails rather than skips if one is unavailable. Software adapters are allowed, so a passing run does not guarantee hardware coverage. Each test attaches adapter metadata, including `isFallbackAdapter`, to its results. It selects ANGLE Metal on macOS. On Windows it uses ANGLE D3D11 and the full Chromium channel, which bundles the DXIL shader libraries missing from the headless-shell distribution. Zoom-reversal checks synchronize with rendered mid-snap frames so browser-driver latency cannot move the input beyond the transition. CPU-compatible Spectate camera and full-range zoom scenarios remain in the cross-platform `lap-replay` project.
 

@@ -7,7 +7,7 @@ const flags = {
 };
 const root = fileURLToPath(new URL("..", import.meta.url));
 const projects: Record<string, string[]> = {
-  e2e: ["--workers=1", "--project=fresh-install", "--project=tunes", "--project=tunes-unseeded", "--project=seeded-e2e", "--project=seeded-routes", "--project=seeded-imports", "--project=lap-replay-webgpu", "--project=tracks-catalogue", "--project=cars-catalogue", "--project=lap-replay", "--project=sessions-page", "--project=session-analyse"],
+  e2e: ["--project=fresh-install", "--project=tunes", "--project=tunes-unseeded", "--project=seeded-e2e", "--project=seeded-routes", "--project=seeded-imports", "--project=lap-replay-webgpu", "--project=tracks-catalogue", "--project=cars-catalogue", "--project=lap-replay", "--project=sessions-page", "--project=session-analyse"],
   fresh: ["--project=fresh-install", "--max-failures=1"],
   tunes: ["--project=tunes", "--max-failures=1"],
   seeded: ["--project=seeded-e2e", "--project=lap-replay-webgpu", "--project=cars-catalogue", "--project=lap-replay", "--project=sessions-page", "--project=session-analyse", "--max-failures=1"],

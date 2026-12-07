@@ -39,7 +39,7 @@
     "test:integration": "bun scripts/test/run-turbo.ts test:integration --affected",
     "test": "bun scripts/test/run-all.ts",
     "test:all": "bun scripts/test/run-all.ts",
-    "test:e2e:recordings": "bun scripts/test/run-turbo.ts test:e2e:recordings --affected --concurrency=1",
+    "test:e2e:recordings": "bun scripts/test/run-turbo.ts test:e2e:recordings --affected",
     "test:upgrade": "bun scripts/ci/upgrade-smoke.ts",
     "test:e2e:all": "bun run build:browser && bun run test:e2e:recordings && bun run test:e2e",
     "typecheck": "bunx turbo run typecheck --affected",

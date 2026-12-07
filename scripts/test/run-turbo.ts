@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { discoverTestOwners } from "./owners";
 import { generateTurboInputs } from "./turbo-inputs";
@@ -17,6 +17,19 @@ const env: Record<string, string | undefined> = {
   RACEIQ_TEST_ARCH: process.arch,
   RACEIQ_TEST_BUN_VERSION: Bun.version,
 };
+
+// Recording E2E owners isolate DATA_DIR/temp dirs and bind OS-assigned ports; the only fixed
+// ports (apps/backend udp-recording) stay inside one owner, which runs its files serially.
+// Each owner spawns backend processes, so bound parallelism by CPU count and CI memory.
+if (args[0] === "test:e2e:recordings" && !args.some((arg) => arg === "--concurrency" || arg.startsWith("--concurrency="))) {
+  const configured = process.env.RACEIQ_E2E_RECORDINGS_CONCURRENCY;
+  if (configured !== undefined && !/^[1-9]\d*$/.test(configured)) {
+    console.error("RACEIQ_E2E_RECORDINGS_CONCURRENCY must be a positive integer");
+    process.exit(2);
+  }
+  const fallback = process.env.CI ? 2 : Math.min(4, Math.max(1, Math.floor(availableParallelism() / 4)));
+  args.push(`--concurrency=${configured ?? fallback}`);
+}
 if (args.includes("--affected")) {
   const refs = [env.TURBO_SCM_BASE, env.TURBO_SCM_HEAD];
   const explicit = refs.some((ref) => ref !== undefined);

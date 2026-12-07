@@ -18,6 +18,9 @@ export async function materializeRawFixture(relativeIndex: string): Promise<stri
   try {
     await restoreRawRecordingFixture(indexPath, temporary);
     await rename(temporary, destination);
+  } catch (error) {
+    // A parallel owner may have materialized the same content-addressed file first.
+    if (!existsSync(destination)) throw error;
   } finally {
     await rm(temporary, { force: true });
   }
@@ -36,6 +39,9 @@ export async function prepareSessionTestFixtures(): Promise<void> {
       await link(cached, temporary);
       try {
         await rename(temporary, target);
+      } catch (error) {
+        // Parallel owners preload the same fixtures; losing the race to an identical link is fine.
+        if ((await stat(target).catch(() => null))?.ino !== (await stat(cached)).ino) throw error;
       } finally {
         await rm(temporary, { force: true });
       }
