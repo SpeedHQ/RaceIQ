@@ -32,6 +32,7 @@ export const accAdapter: GameAdapter = {
     },
   },
   coordSystem: "acc",
+  sceneFlipX: false,
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
@@ -50,6 +51,7 @@ export const accAdapter: GameAdapter = {
     compounds: { dry_compound: { min: 70, max: 100 }, wet_compound: { min: 50, max: 70 } },
   },
   suspensionThresholds: { values: [25, 65, 85] },
+  suspensionTravelRangeMm: { min: 0, max: 50 },
   // Pressure optimal is class-aware — resolved server-side via the
   // /api/acc/cars/:ordinal/pressure-optimal endpoint.
   brakeTempThresholds: {

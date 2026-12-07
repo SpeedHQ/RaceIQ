@@ -8,7 +8,7 @@ import { classificationMigrationMeta, classificationMigrationRecordings, laps, s
 import { CapturingDbAdapter } from "../telemetry/pipeline-ports";
 import { getServerGame } from "../games/registry";
 import { detectCaptureLaps } from "./capture-lap-detection";
-import { withSessionCaptureMaintenanceLock } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { wsManager } from "../runtime/websocket-manager";
 import {

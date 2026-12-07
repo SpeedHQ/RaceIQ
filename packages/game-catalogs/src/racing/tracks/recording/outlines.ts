@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledTrackName, loadBundledPointCsv, loadBundledPointCsvByName } from "../resolve-name";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
+import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { filterOutlierPoints } from "@raceiq/shared/racing/tracks/geometry/points";
 import { getBundledOutlineByOrdinal, hasBundledOutlineByOrdinal } from "../geometry/outlines";
 import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
@@ -148,7 +149,8 @@ function hasExtractedOutline(identity: number | string, gameId: string): boolean
     ? getAcEvoSharedTrackName(identity)
     : typeof identity === "number" ? getBundledTrackName(gameId, identity) : undefined;
   if (!name) return false;
-  if (gameId === "acc" || gameId === "ac-evo") return loadAccSvgBoundaryByName(name) !== null;
+  if (gameId === "ac-evo") return loadAcEvoCenterLineByName(name) !== null || loadAccSvgBoundaryByName(name) !== null;
+  if (gameId === "acc") return loadAccSvgBoundaryByName(name) !== null;
   return existsSync(resolve(bundledGameDir(gameId), `${name}-centerline.csv`));
 }
 
@@ -416,8 +418,8 @@ export function getTrackOutlineByOrdinal(ordinal: number, gameId: string, shared
 /**
  * Get the game's reference racing line for a track, if one was extracted.
  *
- * Only ACC ships this (fastlane.ai's AI line, reused by AC Evo for the shared Kunos
- * circuits); every other game returns null. It is a driving line, not track geometry —
+ * Only ACC ships one addressed by ordinal; AC Evo's extracted ideal line is resolved by
+ * string identity through getTrackRacelineById. It is a driving line, not track geometry —
  * use getTrackOutlineByOrdinal for the centreline.
  */
 export function getTrackRacelineByOrdinal(ordinal: number, gameId: string): Point[] | null {

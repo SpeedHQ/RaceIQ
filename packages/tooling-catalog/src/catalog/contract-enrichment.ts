@@ -5,18 +5,9 @@ export {
   addCrossSourceProjections,
 } from "./derived-projections";
 export {
-  canonicalize,
   contentHash,
   telemetryCatalogSourceHash,
-  ENUM_DOMAINS,
-  dimensionForUnit,
-  scalarValueTypeFor,
-  valueTypeFor,
-  structuredSchemaFor,
-  cardinalityFor,
-  rangeForUnit,
 } from "./contract-inference";
 export {
-  mappingArtifact,
   enrichCatalogContracts,
 } from "./contract-provenance";

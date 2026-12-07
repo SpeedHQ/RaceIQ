@@ -24,7 +24,8 @@ export type TrackOutlineData =
       source?: string;
       pitLines?: PitLine[];
     }
-  | { x: number; z: number }[];
+  | { x: number; z: number }[]
+  | null;
 export type TrackSectorBounds = { s1End: number; s2End: number } | null;
 
 type SectorStatus = "record" | "session-best" | "lost";
@@ -87,7 +88,7 @@ function SectorTrackMap({
         requestAnimationFrame(tryDraw);
         return;
       }
-      drawTrack(canvas, points, false, null, 1, { x: 0, z: 0 }, { starts: sectorStarts }, flipX, sectorColors, undefined, undefined, undefined, pitLines);
+      drawTrack(canvas, points, false, { sectorOverride: { starts: sectorStarts }, flipX, sectorColors, pitLines });
     };
     tryDraw();
     return () => {

@@ -41,6 +41,15 @@ test("portable seed paths accept LMU capture manifests", () => {
 });
 
 
+test("portable seed paths accept bundle manifests for every default game", () => {
+  checkPaths(`
+    for (const game of DEFAULT_GAMES) {
+      const path = "sessions/" + game + "/own/session-1/abc-1/manifest.json";
+      assert.equal(portableCapturePath(path), path);
+    }
+  `);
+});
+
 test("portable seed paths reject absolute paths, traversal, unknown games and unexpected files", () => {
   checkPaths(`
     for (const path of ["C:/sessions/ams2/own/capture.bin", "../sessions/ams2/capture.bin", "sessions/ams2/../capture.bin", "sessions/pmr/capture.bin", "sessions/ams2/capture.txt", "sessions/lmu/own/../capture-manifest.json", "sessions/lmu/own/bundle/capture-manifest.json/../../capture.bin"]) {

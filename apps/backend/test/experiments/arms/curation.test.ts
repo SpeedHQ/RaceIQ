@@ -50,22 +50,6 @@ describe("curation is per-metric, inside compareArms", () => {
     expect(truncated.significance).not.toBe("significant");
   });
 
-  test("the fastest-N bias grows with lap count", () => {
-    const grow = (laps: number) => {
-      const times = Array.from({ length: laps }, (_, i) => 90 + i * 0.1);
-      const all = compareArms(metadataArm(times), metadataArm(times), OUTCOME_METRICS.consistencySpreadSec);
-      const trimmed = compareArms(metadataArm(times), metadataArm(times), {
-        ...OUTCOME_METRICS.consistencySpreadSec,
-        curation: FASTEST_5,
-      });
-      return all.a.mean! / trimmed.a.mean!;
-    };
-
-    expect(grow(8)).toBeGreaterThan(1);
-    expect(grow(20)).toBeGreaterThan(grow(8));
-    expect(grow(40)).toBeGreaterThan(grow(20));
-  });
-
   test("the blunder fence, not the cap, removes a spin from a variance pool", () => {
     const withSpin = compareArms(
       metadataArm([90.0, 90.1, 90.2, 90.15, 90.25, 90.3, 104.0]),

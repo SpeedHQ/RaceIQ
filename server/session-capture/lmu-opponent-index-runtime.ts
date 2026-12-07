@@ -4,14 +4,14 @@ import { syncDirectory } from "@raceiq/capture-formats/session/durable-directory
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { MessagePort } from "node:worker_threads";
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Queue } from "effect";
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { OpponentIndexState, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { WorkerMessage, WorkerRequest } from "./lmu-opponent-index-worker";
 import { readDb } from "../db/index";
 import { liveCaptures, sessions, laps } from "../db/schema";
-import { withSessionCaptureMaintenanceLock } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import type { SessionCaptureSource } from "./source-loader";
 import { isSessionActive } from "./session-activity";
 import {
@@ -119,6 +119,8 @@ interface SourceCandidate {
   liveStatuses: readonly string[];
   sourceRevision: string;
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
+  /** Highest session id sharing the source; newer sessions build first. */
+  newestSessionId: number;
 }
 
 interface SourceAssessment {
@@ -160,6 +162,8 @@ interface WorkerMetrics {
 const activeWorkerRoots = new Set<string>();
 const runningCandidateRoots = new Set<string>();
 const queuedCandidates = new Map<string, SourceCandidate>();
+/** Index roots someone is waiting on: just recorded or imported, opened, or awaited by reconcile. */
+const priorityRoots = new Set<string>();
 const completionWaiters = new Map<string, { promise: Promise<JobOutcome>; resolve: (outcome: JobOutcome) => void; settled: boolean }>();
 const memoryFailures = new Map<string, DurableState>();
 const requestedSourcePaths = new Set<string>();
@@ -168,7 +172,7 @@ const invalidatedRoots = new Set<string>();
 const pendingBarriers = new Map<string, (reply: BarrierReply) => void>();
 let controller: RecordingMaintenanceController | null = null;
 let schedulerFiber: Fiber.Fiber<unknown, unknown> | null = null;
-let schedulerWake: (() => void) | null = null;
+let schedulerWakeups: Queue.Queue<void> | null = null;
 let workerActive = false;
 let runtimeStarted = false;
 let runtimeStopping = false;
@@ -314,7 +318,26 @@ function playerWindow(row: LapWindowRow): PlayerLapWindow | null {
 }
 
 function wakeScheduler(): void {
-  schedulerWake?.();
+  if (schedulerWakeups) Queue.offerUnsafe(schedulerWakeups, undefined);
+}
+
+/** Rejections keep their original error instead of becoming defects. */
+function fromPromise<A>(run: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: run, catch: (cause) => cause });
+}
+
+/** Build order: prioritized sources first, then the newest session first. */
+function nextQueuedCandidate(): SourceCandidate | null {
+  let next: SourceCandidate | null = null;
+  for (const candidate of queuedCandidates.values()) {
+    if (!next) {
+      next = candidate;
+      continue;
+    }
+    const priority = Number(priorityRoots.has(candidate.indexRoot)) - Number(priorityRoots.has(next.indexRoot));
+    if (priority > 0 || (priority === 0 && candidate.newestSessionId > next.newestSessionId)) next = candidate;
+  }
+  return next;
 }
 
 
@@ -469,6 +492,7 @@ async function assessSource(
     liveStatuses,
     sourceRevision: description.sourceRevision,
     sourceDependencies: description.sourceDependencies,
+    newestSessionId: sessionRows.reduce((newest, row) => Math.max(newest, row.id), 0),
   };
   if (matchingFailure) {
     return {
@@ -523,10 +547,12 @@ async function discoverSourceGroups(): Promise<SourceAssessment[]> {
     grouped.push(row);
     lapsBySession.set(row.sessionId, grouped);
   }
+  for (const group of pathGroups.values()) group.rows.sort((a, b) => a.id - b.id);
+  // Newest session first, so reconcile and discovery visit sources in build order.
+  const groups = [...pathGroups.values()].sort((a, b) => b.rows.at(-1)!.id - a.rows.at(-1)!.id);
   const assessments: SourceAssessment[] = [];
-  for (const group of pathGroups.values()) {
+  for (const group of groups) {
     await waitAtTestBarrier("source-discovery-complete", group.sourcePath);
-    group.rows.sort((a, b) => a.id - b.id);
     const representative = group.rows[0]!;
     const sessionLaps = group.rows.flatMap((row) => lapsBySession.get(row.id) ?? []).sort((a, b) => a.id - b.id);
     const source = sourceFromRow(representative, group.sourcePath);
@@ -573,6 +599,7 @@ function queueCandidate(candidate: SourceCandidate): Promise<JobOutcome> {
   const indexRoot = candidate.indexRoot;
   if (runningCandidateRoots.has(indexRoot)) return getOrCreateWaiter(indexRoot);
   queuedCandidates.set(indexRoot, candidate);
+  priorityRoots.add(indexRoot);
   const waiter = prepareCandidateWaiter(indexRoot);
   wakeScheduler();
   return waiter;
@@ -591,59 +618,58 @@ export async function reconcileLmuOpponentIndexes(
     return "pending";
   }
   startLmuOpponentIndexRuntime();
-  const assessments = await discoverSourceGroups();
-  const discoveredPaths = new Set(assessments.map((assessment) => assessment.sourcePath));
-  const unreferencedActiveSource = getActiveLmuOpponentSourcePaths()
-    .find((sourcePath) => !discoveredPaths.has(sourcePath));
-  if (unreferencedActiveSource) {
-    if (options.awaitPreparation) return await deferReconciliation(unreferencedActiveSource);
-    return "pending";
-  }
-  let pending = false;
-  for (const assessment of assessments) {
-    if (assessment.indexState === "waiting-finalization") {
-      pending = true;
-      if (options.awaitPreparation && recordingOrDraining()) {
-        return await deferReconciliation(assessment.sourcePath);
-      }
-      continue;
+  return await getRecordingMaintenanceController().managed.runPromise(reconcile(options));
+}
+
+function reconcile(options: { awaitPreparation?: boolean }): Effect.Effect<"ready" | "pending", unknown> {
+  return Effect.gen(function* () {
+    const discovered = yield* fromPromise(discoverSourceGroups);
+    const discoveredPaths = new Set(discovered.map((assessment) => assessment.sourcePath));
+    const unreferencedActiveSource = getActiveLmuOpponentSourcePaths()
+      .find((sourcePath) => !discoveredPaths.has(sourcePath));
+    if (unreferencedActiveSource) {
+      if (options.awaitPreparation) return yield* fromPromise(() => deferReconciliation(unreferencedActiveSource));
+      return "pending";
     }
-    if (assessment.indexState === "building") {
-      if (options.awaitPreparation && recordingOrDraining()) {
-        return await deferReconciliation(assessment.sourcePath);
+    // Discovery is newest first; a stable sort moves prioritized sources ahead in the same build order.
+    const prioritized = (assessment: SourceAssessment) => Number(priorityRoots.has(indexRootFor(assessment.sourcePath)));
+    const assessments = discovered.toSorted((a, b) => prioritized(b) - prioritized(a));
+    let pending = false;
+    for (const assessment of assessments) {
+      if (assessment.indexState === "waiting-finalization") {
+        pending = true;
+        if (options.awaitPreparation && recordingOrDraining()) return yield* fromPromise(() => deferReconciliation(assessment.sourcePath));
+        continue;
       }
-      if (!options.awaitPreparation) {
+      if (assessment.indexState === "building") {
+        if (options.awaitPreparation && recordingOrDraining()) return yield* fromPromise(() => deferReconciliation(assessment.sourcePath));
+        if (!options.awaitPreparation) {
+          pending = true;
+          continue;
+        }
+        const outcome = yield* fromPromise(() => getOrCreateWaiter(indexRootFor(assessment.sourcePath)));
+        if (outcome === "failed") return yield* Effect.fail(new Error(SAFE_PREPARATION_ERROR));
+        if (outcome === "pending") return yield* fromPromise(() => deferReconciliation(assessment.sourcePath));
+        continue;
+      }
+      if (!assessment.requiresPreparation || !assessment.candidate) continue;
+      if (assessment.indexState === "failed" && options.awaitPreparation !== true) {
         pending = true;
         continue;
       }
-      const outcome = await getOrCreateWaiter(indexRootFor(assessment.sourcePath));
-      if (outcome === "failed") throw new Error(SAFE_PREPARATION_ERROR);
-      if (outcome === "pending") {
-        return await deferReconciliation(assessment.sourcePath);
+      if (!options.awaitPreparation) {
+        queueCandidate(assessment.candidate);
+        pending = true;
+        continue;
       }
-      continue;
+      const waitForJob = queueCandidate(assessment.candidate);
+      if (recordingOrDraining()) return yield* fromPromise(() => deferReconciliation(assessment.sourcePath));
+      const outcome = yield* fromPromise(() => waitForJob);
+      if (outcome === "failed") return yield* Effect.fail(new Error(SAFE_PREPARATION_ERROR));
+      if (outcome === "pending") return yield* fromPromise(() => deferReconciliation(assessment.sourcePath));
     }
-    if (!assessment.requiresPreparation || !assessment.candidate) continue;
-    if (assessment.indexState === "failed" && options.awaitPreparation !== true) {
-      pending = true;
-      continue;
-    }
-    if (!options.awaitPreparation) {
-      queueCandidate(assessment.candidate);
-      pending = true;
-      continue;
-    }
-    const waitForJob = queueCandidate(assessment.candidate);
-    if (recordingOrDraining()) {
-      return await deferReconciliation(assessment.sourcePath);
-    }
-    const outcome = await waitForJob;
-    if (outcome === "failed") throw new Error(SAFE_PREPARATION_ERROR);
-    if (outcome === "pending") {
-      return await deferReconciliation(assessment.sourcePath);
-    }
-  }
-  return pending ? "pending" : "ready";
+    return pending ? "pending" : "ready";
+  });
 }
 
 export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<{
@@ -1069,83 +1095,94 @@ async function runCandidate(candidate: SourceCandidate): Promise<JobOutcome> {
   }
 }
 
-async function schedulerLoop(): Promise<void> {
-  let nextDiscoveryAt = 0;
-  const reportedRequestedStates = new Map<string, string>();
-  while (!runtimeStopping) {
-    if (Date.now() >= nextDiscoveryAt || requestedSourcePaths.size > 0) {
-      const requested = new Set<string>();
-      try {
-        for (const sourcePath of requestedSourcePaths) requested.add(await canonicalSourcePath(sourcePath));
-        requestedSourcePaths.clear();
-        const assessments = await discoverSourceGroups();
-        const found = new Set<string>();
-        for (const assessment of assessments) {
-          if (assessment.candidate && assessment.indexState !== "failed" && !runningCandidateRoots.has(assessment.candidate.indexRoot)) {
-            queuedCandidates.set(assessment.candidate.indexRoot, assessment.candidate);
-          }
-          if (requested.has(assessment.sourcePath)) {
-            found.add(assessment.sourcePath);
-            const previousState = reportedRequestedStates.get(assessment.sourcePath);
-            const state = `${assessment.indexState}:${assessment.retention}:${Boolean(assessment.candidate)}:${recordingOrDraining()}`;
-            if (previousState !== state) {
-              notifyTestPort({
-                type: "scheduler-request",
-                sourcePath: assessment.sourcePath,
-                indexState: assessment.indexState,
-                retention: assessment.retention,
-                candidate: Boolean(assessment.candidate),
-                recordingOrDraining: recordingOrDraining(),
-              });
-              if ((previousState === undefined || previousState.startsWith("waiting-finalization:"))
-                && ["queued", "ready", "not-required"].includes(assessment.indexState)) {
-                wsManager.broadcastNotification({ type: "lmu-opponent-catalog-updated" });
-              }
-            }
-            if (assessment.indexState === "waiting-finalization") requestedSourcePaths.add(assessment.sourcePath);
+async function discoverQueuedCandidates(reportedRequestedStates: Map<string, string>): Promise<void> {
+  const requested = new Set<string>();
+  try {
+    for (const sourcePath of requestedSourcePaths) requested.add(await canonicalSourcePath(sourcePath));
+    requestedSourcePaths.clear();
+    const assessments = await discoverSourceGroups();
+    const found = new Set<string>();
+    for (const assessment of assessments) {
+      if (assessment.candidate && assessment.indexState !== "failed") {
+        if (!runningCandidateRoots.has(assessment.candidate.indexRoot)) queuedCandidates.set(assessment.candidate.indexRoot, assessment.candidate);
+      } else if (assessment.indexState !== "waiting-finalization" && assessment.indexState !== "building") {
+        // Nothing left to build: drop priority so a later rebuild queues in normal order.
+        priorityRoots.delete(indexRootFor(assessment.sourcePath));
+      }
+      if (requested.has(assessment.sourcePath)) {
+        found.add(assessment.sourcePath);
+        const previousState = reportedRequestedStates.get(assessment.sourcePath);
+        const state = `${assessment.indexState}:${assessment.retention}:${Boolean(assessment.candidate)}:${recordingOrDraining()}`;
+        if (previousState !== state) {
+          notifyTestPort({
+            type: "scheduler-request",
+            sourcePath: assessment.sourcePath,
+            indexState: assessment.indexState,
+            retention: assessment.retention,
+            candidate: Boolean(assessment.candidate),
+            recordingOrDraining: recordingOrDraining(),
+          });
+          if ((previousState === undefined || previousState.startsWith("waiting-finalization:"))
+            && ["queued", "ready", "not-required"].includes(assessment.indexState)) {
+            wsManager.broadcastNotification({ type: "lmu-opponent-catalog-updated" });
           }
         }
-        for (const sourcePath of requested) {
-          if (found.has(sourcePath)) continue;
-          if (reportedRequestedStates.get(sourcePath) === "missing") continue;
-          reportedRequestedStates.set(sourcePath, "missing");
-          notifyTestPort({ type: "scheduler-request", sourcePath, indexState: "missing" });
-        }
-      } catch {
-        for (const sourcePath of requested) requestedSourcePaths.add(sourcePath);
+        if (assessment.indexState === "waiting-finalization") requestedSourcePaths.add(assessment.sourcePath);
       }
-      nextDiscoveryAt = Date.now() + DISCOVERY_INTERVAL_MS;
     }
-    if (runtimeStopping) break;
-    if (!workerActive && !recordingOrDraining() && queuedCandidates.size > 0) {
-      const [indexRoot, candidate] = queuedCandidates.entries().next().value as [string, SourceCandidate];
-      queuedCandidates.delete(indexRoot);
-      prepareCandidateWaiter(indexRoot);
-      runningCandidateRoots.add(indexRoot);
-      try {
-        const outcome = await runCandidate(candidate);
-        settleCandidate(indexRoot, outcome);
-        if (outcome === "ready") queuedCandidates.delete(indexRoot);
-        if (outcome === "ready" || outcome === "failed") continue;
-        if (!runtimeStopping) queuedCandidates.set(indexRoot, candidate);
-      } finally {
-        runningCandidateRoots.delete(indexRoot);
-      }
-      if (runtimeStopping) continue;
+    for (const sourcePath of requested) {
+      if (found.has(sourcePath)) continue;
+      if (reportedRequestedStates.get(sourcePath) === "missing") continue;
+      reportedRequestedStates.set(sourcePath, "missing");
+      notifyTestPort({ type: "scheduler-request", sourcePath, indexState: "missing" });
     }
-    await new Promise<void>((resolveWait) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (schedulerWake === finish) schedulerWake = null;
-        resolveWait();
-      };
-      const timer = setTimeout(finish, queuedCandidates.size > 0 || requestedSourcePaths.size > 0 ? 1_000 : DISCOVERY_INTERVAL_MS);
-      schedulerWake = finish;
-    });
+  } catch {
+    for (const sourcePath of requested) requestedSourcePaths.add(sourcePath);
   }
+}
+
+/** Runs the next candidate in build order; "settled" means it finished ready or failed. */
+async function runNextCandidate(): Promise<"settled" | "idle"> {
+  if (workerActive || recordingOrDraining()) return "idle";
+  const candidate = nextQueuedCandidate();
+  if (!candidate) return "idle";
+  const { indexRoot } = candidate;
+  queuedCandidates.delete(indexRoot);
+  prepareCandidateWaiter(indexRoot);
+  runningCandidateRoots.add(indexRoot);
+  try {
+    const outcome = await runCandidate(candidate);
+    settleCandidate(indexRoot, outcome);
+    if (outcome === "ready") queuedCandidates.delete(indexRoot);
+    if (outcome === "ready" || outcome === "failed") {
+      priorityRoots.delete(indexRoot);
+      return "settled";
+    }
+    if (!runtimeStopping) queuedCandidates.set(indexRoot, candidate);
+    return "idle";
+  } finally {
+    runningCandidateRoots.delete(indexRoot);
+  }
+}
+
+function schedulerLoop(wakeups: Queue.Queue<void>): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    let nextDiscoveryAt = 0;
+    const reportedRequestedStates = new Map<string, string>();
+    while (!runtimeStopping) {
+      if (Date.now() >= nextDiscoveryAt || requestedSourcePaths.size > 0) {
+        yield* fromPromise(() => discoverQueuedCandidates(reportedRequestedStates));
+        nextDiscoveryAt = Date.now() + DISCOVERY_INTERVAL_MS;
+      }
+      if (runtimeStopping) break;
+      // A started build owns its worker and publication; interruption waits for it to settle.
+      const ran = yield* Effect.uninterruptible(fromPromise(runNextCandidate));
+      if (runtimeStopping) break;
+      if (ran === "settled") continue;
+      const waitMs = queuedCandidates.size > 0 || requestedSourcePaths.size > 0 ? 1_000 : DISCOVERY_INTERVAL_MS;
+      yield* Effect.timeoutOption(Queue.take(wakeups), waitMs);
+    }
+  });
 }
 
 export function startLmuOpponentIndexRuntime(): void {
@@ -1154,14 +1191,25 @@ export function startLmuOpponentIndexRuntime(): void {
   const runtime = getRecordingMaintenanceController();
   controller = runtime;
   runtimeStarted = true;
-  schedulerFiber = trackMaintenanceFiber(runtime, runtime.managed.runFork(Effect.promise(() => schedulerLoop())));
+  const wakeups = runtime.managed.runSync(Queue.sliding<void>(1));
+  schedulerWakeups = wakeups;
+  schedulerFiber = trackMaintenanceFiber(runtime, runtime.managed.runFork(schedulerLoop(wakeups)));
   const fiber = schedulerFiber;
   fiber.addObserver(() => {
+    Queue.shutdownUnsafe(wakeups);
+    if (schedulerWakeups === wakeups) schedulerWakeups = null;
     if (schedulerFiber?.id === fiber.id) {
       schedulerFiber = null;
       runtimeStarted = false;
     }
   });
+}
+
+/** Moves a source ahead of background work; recordings, imports and opened laps call this. */
+export async function prioritizeLmuOpponentIndex(sourcePath: string): Promise<void> {
+  const canonical = await canonicalSourcePath(sourcePath).catch(() => resolve(sourcePath));
+  if (runtimeStopping) return;
+  priorityRoots.add(indexRootFor(canonical));
   wakeScheduler();
 }
 
@@ -1173,8 +1221,10 @@ export function enqueueLmuOpponentIndex(sourcePath: string): void {
       return;
     }
     requestedSourcePaths.add(requestedPath);
+    priorityRoots.add(indexRootFor(requestedPath));
     notifyTestPort({ type: "scheduler-enqueue", sourcePath: requestedPath });
     wsManager.broadcastNotification({ type: "lmu-opponent-catalog-updated" });
+    wakeScheduler();
   };
   void canonicalSourcePath(sourcePath).then(enqueue, () => enqueue(lexicalPath));
 }
@@ -1188,6 +1238,7 @@ export async function stopLmuOpponentIndexRuntime(): Promise<void> {
   if (!runtime || !fiber) {
     runtimeStarted = false;
     queuedCandidates.clear();
+    priorityRoots.clear();
     return;
   }
   stopPromise = (async () => {
@@ -1199,6 +1250,7 @@ export async function stopLmuOpponentIndexRuntime(): Promise<void> {
       workerActive = false;
       activeWorkerRoots.clear();
       queuedCandidates.clear();
+      priorityRoots.clear();
       requestedSourcePaths.clear();
     }
   })();

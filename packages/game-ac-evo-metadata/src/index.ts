@@ -52,6 +52,7 @@ export const acEvoAdapter: GameAdapter = {
     },
   },
   coordSystem: "ac-evo",
+  sceneFlipX: false,
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
@@ -70,6 +71,7 @@ export const acEvoAdapter: GameAdapter = {
     compounds: { dry_compound: { min: 75, max: 100 }, wet_compound: { min: 50, max: 70 } },
   },
   suspensionThresholds: { values: [25, 65, 85], millimeterMode: "centered" },
+  suspensionTravelRangeMm: { min: 0, max: 50 },
   brakeTempThresholds: {
     front: { warm: 650, hot: 700 },
     rear: { warm: 450, hot: 500 },

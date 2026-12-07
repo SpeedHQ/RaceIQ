@@ -85,10 +85,3 @@ export const mastra = new Mastra({
   }),
 });
 
-// Convenience getters for the rest of the codebase. These are typed against
-// the Mastra registry so callers get back fully-typed Agent instances.
-export const getLapAnalystAgent = () => mastra.getAgent("lap-analyst");
-export const getLapChatAgent = () => mastra.getAgent("lap-chat");
-export const getCompareEngineerAgent = () => mastra.getAgent("compare-engineer");
-export const getCompareChatAgent = () => mastra.getAgent("compare-chat");
-export const getSetupEngineerAgent = () => mastra.getAgent("setup-engineer");

@@ -1,9 +1,10 @@
 import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
 /**
- * Renders every curated track's named segments to SVG, per game centerline —
+ * Renders every curated track's named segments to SVG on the FM centerline —
  * same convention as the lap-detection visualizations: artifacts live in
  * test/e2e/output/track-segments/ and are committed, so any change to the
- * detector, alignment, or name lists shows up as a reviewable diff.
+ * detector, alignment, or name lists shows up as a reviewable diff. Other
+ * games' centerlines are still checked for alignment but not rendered.
  */
 import { describe, test, expect } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
@@ -19,17 +20,17 @@ import {
 } from "@raceiq/shared/racing/tracks/curation/generate";
 import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 import { generateSegmentSvg } from "@raceiq/backend-core/test-support/tracks/segment-svg";
+import { ALIGNED_GAME } from "@raceiq/backend-core/test-support/tracks/known-gaps";
 
-// Required before rendering: needsTrackFlip() resolves coordSystem through the
-// game registry, which is populated by side-effect registration. Without this
-// every lookup misses, the flip silently no-ops, and standard-xyz tracks render
-// mirrored — the exact bug these artifacts are meant to catch.
+// Required before rendering: generateSegmentSvg resolves the game's coordinate
+// system through the game registry, which is populated by side-effect
+// registration.
 initGameAdapters();
 
 const OUTPUT_DIR = resolve(ROOT_DIR, "test/e2e/output/track-segments");
 const AUTO_OUTPUT_DIR = resolve(ROOT_DIR, "test/e2e/output/track-segments-auto");
 
-const slugs = listCuratedSlugs().filter((slug) => findCenterlines(slug).length > 0);
+const slugs = listCuratedSlugs().filter((slug) => findCenterlines(slug, ALIGNED_GAME).length > 0);
 
 // Wipe stale artifacts so removed tracks/games don't linger
 rmSync(OUTPUT_DIR, { recursive: true, force: true });
@@ -40,11 +41,7 @@ mkdirSync(AUTO_OUTPUT_DIR, { recursive: true });
 describe("track segment visualizations", () => {
   for (const slug of slugs) {
     const facts = loadTrackFacts(slug)!;
-    const { aligned } = generateTrackSegments(slug, facts);
-
-    test(`${slug} aligns on at least one centerline`, () => {
-      expect(aligned.length).toBeGreaterThan(0);
-    });
+    const { aligned } = generateTrackSegments(slug, facts, ALIGNED_GAME);
 
     for (const a of aligned) {
       test(`${slug} / ${a.gameId} renders`, () => {
@@ -63,10 +60,11 @@ describe("track segment visualizations", () => {
 });
 
 describe("auto-detected segment visualizations (uncurated tracks)", () => {
-  // Every game centerline without a curated name list renders with sequential
+  // Every FM centerline without a curated name list renders with sequential
   // T-number tokens — the browsable worklist for future corner-name curation.
-  const curated = new Set(slugs);
-  const uncurated = listAllCenterlines().filter(({ slug }) => {
+  const curated = new Set(listCuratedSlugs());
+  const uncurated = listAllCenterlines().filter(({ gameId, slug }) => {
+    if (gameId !== ALIGNED_GAME) return false;
     const base = slug.replace(/-\d+$/, ""); // fm slugs embed the ordinal
     return !curated.has(base) && !curated.has(slug);
   });

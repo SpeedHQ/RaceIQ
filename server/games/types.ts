@@ -19,6 +19,12 @@ export interface TrackCalibration {
   };
 }
 
+
+export interface ImportedPacketWindow { offset: number; count: number }
+export interface ImportedTelemetryRow {
+  packet: TelemetryPacket;
+  nativeValues: Readonly<Record<string, unknown>>;
+}
 /** Server-only runtime behavior owned by each game implementation. */
 export interface ServerGameRuntimePolicy {
   /** Pit strategy behavior and history seeding strategy. */
@@ -35,12 +41,6 @@ export interface ServerGameRuntimePolicy {
   bestLapFromSession: boolean;
 
   trackCalibration?: TrackCalibration;
-
-  /** Millimeter travel range for derived suspension normalization fallback. */
-  normSuspensionTravelMm: {
-    min: number;
-    max: number;
-  };
 }
 
 /** Server-only extensions for game adapters — parsing, AI prompts. */
@@ -74,6 +74,9 @@ export interface ServerGameAdapter extends GameAdapter {
 
   /** Restore parser state from a game-owned checkpoint payload. */
   restoreParserCheckpoint?(state: unknown, payload: Uint8Array): unknown;
+
+  /** Decode an original imported file without converting it into a BIN capture. */
+  iterateImportedSource?(path: string, window?: ImportedPacketWindow): AsyncIterable<ImportedTelemetryRow>;
 
   /**
    * True only when parser state is stateless/frame-local and an empty checkpoint

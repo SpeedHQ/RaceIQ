@@ -297,7 +297,7 @@ async function exerciseOpponentComparison(page: Page, request: APIRequestContext
     for (const side of ["a", "b"]) {
       await expect.poll(async () => Number(await canvas.getAttribute(`data-${side}-racing-line-segments`))).toBeGreaterThan(0);
     }
-    await expect(canvas).toHaveAttribute("data-b-rendered-car-world-y", "0");
+    await expect(canvas).toHaveAttribute("data-b-rendered-car-world-y", "0.36");
     await expect(canvas).toHaveAttribute("data-b-rendered-path-world-y", "0");
     const seek = page.getByRole("slider", { name: "Replay position" });
     await seek.press("Home");
@@ -496,7 +496,7 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
     const replay = page.locator("[data-spectate-playback]");
     const replayCanvas = page.locator("[data-spectate-scene] canvas").first();
     await expect(replayCanvas).toHaveAttribute("data-side-a-state", "ready");
-    await expect(replayCanvas).toHaveAttribute("data-a-rendered-car-world-y", "0");
+    await expect(replayCanvas).toHaveAttribute("data-a-rendered-car-world-y", "0.36");
     await expect(replayCanvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
     await expect.poll(async () =>
       (await replayCanvas.getAttribute("data-a-marker-visible")) === "true" ||
@@ -607,7 +607,8 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
     const scene = page.locator("[data-spectate-scene]");
     await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
     const canvas = scene.locator("canvas").first();
-    await expect(canvas).toHaveAttribute("data-b-rendered-car-world-y", "0");
+    // A real opponent keeps its own recorded world height; only the tyre-radius lift is guaranteed.
+    await expect.poll(async () => Number(await canvas.getAttribute("data-b-rendered-car-world-y"))).toBeGreaterThanOrEqual(0.36);
     const racingLineSwitch = page.getByRole("switch", { name: /racing line/i });
     await racingLineSwitch.uncheck();
     await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("false");
@@ -696,7 +697,7 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
     const racingLine = page.getByRole("switch", { name: /racing line/i });
     await expect(racingLine).toHaveAttribute("aria-checked", "true");
     await expect.poll(async () => Number(await canvas.getAttribute("data-a-estimated-racing-line-segments"))).toBeGreaterThan(0);
-    await expect(canvas).toHaveAttribute("data-a-rendered-car-world-y", "0");
+    await expect(canvas).toHaveAttribute("data-a-rendered-car-world-y", "0.36");
     await expect(canvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
     const speedChannel = page.locator('[data-channel-id="motion.speed"]');
     const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
@@ -1109,7 +1110,7 @@ test("Recorded opponents scroll inside the session child table without a player-
   }
 });
 
-test("Opponent replay picker applies alternate lap and Sessions restores session scroll", async ({ page, request }) => {
+test("Opponent replay picker applies alternate lap and Sessions restores session scroll", async ({ page, request, baseURL }) => {
   test.setTimeout(120_000);
   const identity = `pw-picker-back-${crypto.randomUUID()}`;
   let fixture: ImportedFixture | null = null;
@@ -1119,9 +1120,9 @@ test("Opponent replay picker applies alternate lap and Sessions restores session
     const playerLapsResponse = await request.get(`/api/laps?gameId=lmu&sessionId=${fixture.sessionId}`);
     expect(playerLapsResponse.ok()).toBe(true);
     const playerLaps = await playerLapsResponse.json() as LapMeta[];
-    const alternatePlayerLap = playerLaps.find((lap) =>
-      lap.id !== fixture!.lap.id && lap.processing.state === "ready" && lap.telemetryAvailable !== false);
-    expect(alternatePlayerLap, "controlled fixture provides another replayable player lap").toBeDefined();
+    const otherPlayerLap = playerLaps.find((lap) => lap.id !== fixture!.lap.id);
+    expect(otherPlayerLap, "controlled fixture provides another player lap").toBeDefined();
+    const alternatePlayerLap = await waitForLmuLapReadyAt(request, baseURL!, otherPlayerLap!.id);
     const opponentSession = catalog.sessions.find((session) => session.driverName === "Controlled opponent 15");
     expect(opponentSession).toBeDefined();
     const sessionLaps = catalog.laps.filter((lap) => opponentSession!.lapIds.includes(lap.opponentLapId));

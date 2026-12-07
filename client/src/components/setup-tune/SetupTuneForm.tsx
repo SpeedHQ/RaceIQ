@@ -26,7 +26,7 @@ export interface CategoryOption {
 
 // The four in-game ACC setup types plus a wet flag. Matches the four session
 // categories Kunos exposes in the setup menu.
-export const ACC_CATEGORIES: CategoryOption[] = [
+const ACC_CATEGORIES: CategoryOption[] = [
   { value: "qualifying", label: m.setup_tune_category_qualifying() },
   { value: "race", label: m.setup_tune_category_race() },
   { value: "safe", label: m.setup_tune_category_safe() },
@@ -35,7 +35,7 @@ export const ACC_CATEGORIES: CategoryOption[] = [
 
 // AC EVO covers road and track driving, so the categories include a broader
 // mix than ACC's four in-game types.
-export const AC_EVO_CATEGORIES: CategoryOption[] = [
+const AC_EVO_CATEGORIES: CategoryOption[] = [
   { value: "qualifying", label: m.setup_tune_category_qualifying() },
   { value: "race", label: m.setup_tune_category_race() },
   { value: "endurance", label: m.setup_tune_category_endurance() },

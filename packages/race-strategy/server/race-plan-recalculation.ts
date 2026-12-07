@@ -1,7 +1,7 @@
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { client } from "@raceiq/backend-core/db/index";
 import { getTireThresholdOverrides } from "@raceiq/backend-core/runtime/config/settings";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import { isRecordingSession } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { RacePlanRecalculationInputSchema, RacePlanInputSchema, RacePlanSchema, type RacePlan, type RacePlanInput, estimateRaceLaps } from "@raceiq/shared/racing/live/race-plan";

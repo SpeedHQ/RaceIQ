@@ -23,7 +23,7 @@ import { reconcileSessionResult } from "../race-results/reconcile";
 import { encodeFrameLength, encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame } from "@raceiq/capture-formats/session/framing";
 import { applyFrameTime } from "../session-capture/frame-time";
 import { wsManager } from "../runtime/websocket-manager";
-import { withSessionCaptureMaintenanceLock } from "../session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import { enqueueSessionCaptureSplit } from "../db/session-queries";
 import { materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
@@ -32,6 +32,7 @@ import { getTireThresholdOverrides, loadSettings } from "../runtime/config/setti
 
 import { DashboardCaptureObservation } from "../session-capture/dashboard-observation";
 import { markDashboardCaptureCheckpoint, publishObservedDashboardCaptureFacts } from "../session-capture/dashboard-processor";
+import { registerProcessDisposer } from "../runtime/process-disposers";
 type CaptureObservationEntry = { observation: DashboardCaptureObservation; rawFile: string | null };
 type RecordingSession = { sessionId: number; gameId: GameId; directCapture?: DirectCaptureRecording };
 type CapturedParserSource = {
@@ -824,7 +825,7 @@ export class LiveTelemetryPipeline {
       this.ws.stageDevTelemetry(structuredClone(packet));
     }
 
-    normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.runtime.normSuspensionTravelMm);
+    normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
 
     const rawOrdinal = !this._recordingSession?.directCapture?.hasFailed && Buffer.isBuffer(source)
       ? this._parserSourceFrames.get(source)?.rawOrdinal
@@ -938,7 +939,7 @@ export class LiveTelemetryPipeline {
       }
       const adapter = getServerGame(packet.gameId);
       const telemetryPacket = packet as unknown as TelemetryPacket;
-      normalizeTelemetryPacket(telemetryPacket, adapter.coordSystem === "standard-xyz", adapter.runtime.normSuspensionTravelMm);
+      normalizeTelemetryPacket(telemetryPacket, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
       const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
       // Source-less import completion context is stored outside the owned window.
       // Its boundary is one native record beyond the last owned record, not that record's ordinal.
@@ -1107,7 +1108,7 @@ const _dumpProjector = new LiveTelemetryProjector();
 async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: number): Promise<void> {
   applyFrameTime(packet, frameTimeMs);
   const adapter = getServerGame(packet.gameId);
-  normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.runtime.normSuspensionTravelMm);
+  normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
   if (wsManager.wantsDevTelemetry) wsManager.stageDevTelemetry(structuredClone(packet));
   const projection = _dumpProjector.project({ packet, receivedAtMs: Date.now() });
   wsManager.broadcast(packet);
@@ -1163,6 +1164,7 @@ _maintenanceInterval.unref?.();
 export function stopMaintenanceTasks(): void {
   clearInterval(_maintenanceInterval);
 }
+registerProcessDisposer(stopMaintenanceTasks);
 
 /** True while a session records or its capture files are still draining. */
 export function isSessionActive(): boolean {

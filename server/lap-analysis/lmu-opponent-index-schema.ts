@@ -3,12 +3,24 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { LmuOpponentSessionSummary, LmuOpponentSummaryFacts } from "./lmu-opponent-summary";
 
-export const LMU_OPPONENT_INDEX_SCHEMA_VERSION = 1;
+/**
+ * Version 2 stores every block zstd-compressed, spans blocks up to 1024 frames, and stores intervals
+ * without the lap facts their summaries already hold; version 1 blocks were raw 256-frame record streams.
+ */
+export const LMU_OPPONENT_INDEX_SCHEMA_VERSION = 2;
 export const LMU_OPPONENT_INDEX_ALGORITHM_VERSION = 3;
-export const LMU_OPPONENT_INDEX_MAX_BLOCK_FRAMES = 256;
-export const LMU_OPPONENT_INDEX_MAX_BLOCK_BYTES = 16 * 1024 * 1024;
-export const LMU_OPPONENT_INDEX_MAX_METADATA_BYTES = 16 * 1024 * 1024;
-export const LMU_OPPONENT_INDEX_MAX_BLOCKS = 100_000;
+/** About 34 s of LMU frames per block; a lap typically spans four competitor blocks. */
+export const LMU_OPPONENT_INDEX_MAX_BLOCK_FRAMES = 1024;
+/** Limit on a block's decompressed record stream; a full 1024-frame context block is about 57 MB. */
+export const LMU_OPPONENT_INDEX_MAX_BLOCK_BYTES = 64 * 1024 * 1024;
+/** Limit on a block file: zstd's worst case for an incompressible maximum-size payload. */
+export const LMU_OPPONENT_INDEX_MAX_STORED_BLOCK_BYTES = LMU_OPPONENT_INDEX_MAX_BLOCK_BYTES + (LMU_OPPONENT_INDEX_MAX_BLOCK_BYTES >> 7) + 1024;
+/**
+ * Bounds the `index.json` read allocation only; the count limits below bound what a manifest holds.
+ * A 24-hour race with 60 cars produces roughly 200 MiB.
+ */
+export const LMU_OPPONENT_INDEX_MAX_METADATA_BYTES = 1024 * 1024 * 1024;
+export const LMU_OPPONENT_INDEX_MAX_BLOCKS = 1_000_000;
 export const LMU_OPPONENT_INDEX_MAX_INTERVALS = 100_000;
 export const LMU_OPPONENT_INDEX_MAX_PLAYER_LAPS = 100_000;
 export const LMU_OPPONENT_INDEX_MAX_LOCATOR_SEGMENTS = 1_000_000;
@@ -34,7 +46,10 @@ export interface LmuOpponentIndexBlockDescriptor {
   file: string;
   kind: "context" | "competitor";
   identityHash?: string;
+  /** Bytes of the zstd-compressed block file; `sha256` covers these bytes. */
   byteLength: number;
+  /** Bytes of the decompressed record stream. */
+  payloadLength: number;
   sha256: string;
   firstFrame: number;
   lastFrame: number;
@@ -129,7 +144,8 @@ const blockSchema = z.object({
   file: z.string().regex(/^blocks\/[0-9]{8}\.bin$/),
   kind: z.enum(["context", "competitor"]),
   identityHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
-  byteLength: z.number().int().positive().max(LMU_OPPONENT_INDEX_MAX_BLOCK_BYTES),
+  byteLength: z.number().int().positive().max(LMU_OPPONENT_INDEX_MAX_STORED_BLOCK_BYTES),
+  payloadLength: z.number().int().positive().max(LMU_OPPONENT_INDEX_MAX_BLOCK_BYTES),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   firstFrame: nonNegativeInteger,
   lastFrame: nonNegativeInteger,
@@ -150,10 +166,12 @@ const locatorSchema = z.object({
   blockIndex: nonNegativeInteger,
   firstFrameIndex: nonNegativeInteger,
   lastFrameIndex: nonNegativeInteger,
-  repeatedFrames: z.array(repeatSchema).max(256),
+  repeatedFrames: z.array(repeatSchema).max(LMU_OPPONENT_INDEX_MAX_BLOCK_FRAMES),
 }).strict().refine((value) => value.lastFrameIndex >= value.firstFrameIndex &&
   value.lastFrameIndex - value.firstFrameIndex < LMU_OPPONENT_INDEX_MAX_BLOCK_FRAMES);
-const intervalSchema = summaryFactsSchema.extend({
+/** Stored interval: the lap facts live once, in the summary at the same position. */
+const intervalSchema = z.object({
+  opponentLapId: summaryFactsSchema.shape.opponentLapId,
   startSequence: z.string().regex(decimal),
   endSequence: z.string().regex(decimal).nullable(),
   locators: z.array(locatorSchema).max(LMU_OPPONENT_INDEX_MAX_BLOCKS),
@@ -193,10 +211,11 @@ const manifestSchema = z.object({
     context.addIssue({ code: "custom", path: ["summaries"], message: "Summary and interval identity order mismatch" });
   }
   let locatorCount = 0;
-  for (const interval of manifest.intervals) {
+  for (const [intervalIndex, interval] of manifest.intervals.entries()) {
     const blockIndexes = new Set<number>();
-    const identityHash = createHash("sha256")
-      .update(JSON.stringify([interval.sessionKey, interval.vehicleId, interval.incarnation])).digest("hex");
+    const facts = manifest.summaries[intervalIndex];
+    const identityHash = facts && createHash("sha256")
+      .update(JSON.stringify([facts.sessionKey, facts.vehicleId, facts.incarnation])).digest("hex");
     for (const locator of interval.locators) {
       locatorCount += 1;
       const block = manifest.blocks[locator.blockIndex];
@@ -227,6 +246,20 @@ const manifestSchema = z.object({
   }
 });
 
+/** Validates a stored manifest and restores each interval's lap facts from its summary. */
 export function parseLmuOpponentIndexManifest(value: unknown): LmuOpponentIndexManifest {
-  return manifestSchema.parse(value) as LmuOpponentIndexManifest;
+  const stored = manifestSchema.parse(value);
+  return {
+    ...stored,
+    intervals: stored.intervals.map((interval, index) => ({ ...stored.summaries[index]!, ...interval })),
+  } as LmuOpponentIndexManifest;
+}
+
+/** On-disk form of a manifest: intervals keep only what their summaries do not. */
+export function storedLmuOpponentIndexManifest(manifest: LmuOpponentIndexManifest): unknown {
+  return {
+    ...manifest,
+    intervals: manifest.intervals.map(({ opponentLapId, startSequence, endSequence, locators }) =>
+      ({ opponentLapId, startSequence, endSequence, locators })),
+  };
 }

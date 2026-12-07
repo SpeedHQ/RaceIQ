@@ -17,7 +17,8 @@ import {
 } from "../db/dashboard-summary-queries";
 import { withDatabaseWrite } from "../db/write-coordination";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
-import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
+import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { hasTerminalMigrationCaptureFailure } from "./classification-migration";
 
 const USES_SESSION_CLOCK: Partial<Record<GameId, true>> = { "fm-2023": true, "f1-2025": true, iracing: true, lmu: true };
@@ -147,7 +148,7 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
   let elapsedSeconds = 0;
   let timingKnown = true;
   let hasTiming = false;
-  let layout: { starts: number[]; trackLengthM?: number } | null = null;
+  let layout = null as { starts: number[]; trackLengthM?: number } | null;
   const weather = new TrackConditionsAccumulator();
   let packetCount = 0;
   const finishSegment = () => {
@@ -158,8 +159,31 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
     if (!Number.isFinite(value) || (segmentDomain !== null && segmentDomain !== domain) || value < segmentLast) { timingKnown = false; return; }
     hasTiming = true; segmentDomain = domain; segmentLast = value; segmentMin = Math.min(segmentMin, value); segmentMax = Math.max(segmentMax, value);
   };
+  const observePacket = (packet: TelemetryPacket, frameTimeMs?: number) => {
+    packetCount++;
+    if (frameTimeMs !== undefined) addTime(frameTimeMs, "utc");
+    else if (useClock) {
+      const useUtc = source.gameId === "lmu" && Number.isFinite(packet.TimestampMS) && packet.TimestampMS >= 0;
+      const value = useUtc ? packet.TimestampMS! : packet.CurrentRaceTime;
+      if (Number.isFinite(value) && value! >= 0) addTime(value!, useUtc ? "utc" : "simulator");
+      else timingKnown = false;
+    } else timingKnown = false;
+    weather.add(packet);
+    if (!layout && game.getNativeSectorLayout) {
+      const found = game.getNativeSectorLayout(packet);
+      if (found && found.starts.length >= 2 && found.starts.length <= 16 && found.starts.every((start) => Number.isFinite(start) && start >= 0 && start < 1)) layout = { starts: [...found.starts], trackLengthM: found.trackLengthM };
+    }
+  };
   const captureHasher = createHash("sha256");
   try {
+  if (source.rawFile.toLowerCase().endsWith(".ibt")) {
+    // Original IBT recordings are packet-index sources, not BIN frame streams.
+    captureHasher.update(`ibt:${initialStat.size}`);
+    for await (const packet of iterateImportedPackets(source)) {
+      captureHasher.update(String(packet.CurrentRaceTime));
+      observePacket(packet);
+    }
+  } else {
   for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, allowLegacyFullFrames: true })) {
     captureHasher.update(record.kind);
     if (record.kind === "frame") {
@@ -187,19 +211,8 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
     if (record.kind !== "frame") continue;
     const packet = game.tryParse(record.frame, parserState);
     if (!packet) continue;
-    packetCount++;
-    if (record.frameTimeMs !== undefined) addTime(record.frameTimeMs, "utc");
-    else if (useClock) {
-      const useUtc = source.gameId === "lmu" && Number.isFinite(packet.TimestampMS) && packet.TimestampMS >= 0;
-      const value = useUtc ? packet.TimestampMS! : packet.CurrentRaceTime;
-      if (Number.isFinite(value) && value! >= 0) addTime(value!, useUtc ? "utc" : "simulator");
-      else timingKnown = false;
-    } else timingKnown = false;
-    weather.add(packet);
-    if (!layout && game.getNativeSectorLayout) {
-      const found = game.getNativeSectorLayout(packet);
-      if (found && found.starts.length >= 2 && found.starts.length <= 16 && found.starts.every((start) => Number.isFinite(start) && start >= 0 && start < 1)) layout = { starts: [...found.starts], trackLengthM: found.trackLengthM };
-    }
+    observePacket(packet, record.frameTimeMs);
+  }
   }
   } catch (error) {
     if (await hasTerminalMigrationCaptureFailure(candidate.sessionId)) return unavailableCapture(candidate);

@@ -103,11 +103,14 @@ export function liftTrackLine(points: readonly (TrackPoint & { y?: number })[], 
   return points.map(({ x, z }, i) => ({ x, y: elevations[i]!, z }));
 }
 
-/** Resolve missing elevations for replay motion and paths. */
+/**
+ * Resolve missing elevations for replay motion and paths. Laps without their own recorded height
+ * (`elevated` false, e.g. opponents) sit on the recorded track when `elevationAt` is known, else at 0.
+ */
 export function replayElevations(samples: readonly SpectateSample[], elevated: boolean, fallback = 0, elevationAt?: ElevationAt, flipX = false): number[] {
-  if (!elevated) return new Array<number>(samples.length).fill(0);
+  if (!elevated && !elevationAt) return new Array<number>(samples.length).fill(0);
   const elevations = samples.map(sample => {
-    const known = sampleY(sample);
+    const known = elevated ? sampleY(sample) : undefined;
     if (known !== undefined || !elevationAt) return known;
     const x = sample.values["motion.position-x"], z = sample.values["motion.position-z"];
     return typeof x === "number" && typeof z === "number" ? elevationAt(flipX ? -x : x, z) : undefined;

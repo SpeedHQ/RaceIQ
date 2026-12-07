@@ -67,15 +67,6 @@ export function useCarsFromEndpoint(endpoint: string | null) {
   });
 }
 
-export function useAcEvoCars(enabled = true) {
-  return useQuery({
-    queryKey: ["ac-evo-cars"],
-    queryFn: async () => rpcJson<{ id: string; name: string; class: string }[]>(await client.api["ac-evo"].cars.$get()),
-    enabled,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
 export function useTracks() {
   const gameId = useGameId();
   return useQuery({

@@ -2,9 +2,6 @@ import { describe, test, expect } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { PitTracker } from "@raceiq/race-strategy/server";
-import { forzaServerAdapter } from "@raceiq/game-fm-2023";
-import { f1ServerAdapter } from "@raceiq/game-f1-2025";
-import { accServerAdapter } from "@raceiq/game-acc";
 
 function pkt(overrides: Partial<TelemetryPacket>): TelemetryPacket {
   return {
@@ -218,21 +215,6 @@ describe("PitTracker", () => {
 });
 
 describe("PitTracker history seeding policy", () => {
-  test("Forza seeds fuel only when compound history is not comparable", () => {
-    expect(forzaServerAdapter.runtime.pit.seedFuelFromHistory).toBe(true);
-    expect(forzaServerAdapter.runtime.pit.seedTireWearFromHistory).toBe(false);
-  });
-
-  test("F1 seeds tires only when fuel history is not relevant", () => {
-    expect(f1ServerAdapter.runtime.pit.seedFuelFromHistory).toBe(false);
-    expect(f1ServerAdapter.runtime.pit.seedTireWearFromHistory).toBe(true);
-  });
-
-  test("ACC seeds both histories", () => {
-    expect(accServerAdapter.runtime.pit.seedFuelFromHistory).toBe(true);
-    expect(accServerAdapter.runtime.pit.seedTireWearFromHistory).toBe(true);
-  });
-
   test("seeded fuel data produces immediate estimate", () => {
     const tracker = new PitTracker();
     tracker._seedForTest([0.08, 0.09], []);

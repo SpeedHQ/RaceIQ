@@ -357,8 +357,6 @@ import type {
 } from "./model";
 import { buildTelemetryCatalog } from "./generate-telemetry-catalog";
 export {
-  renderCatalogMarkdown,
-  renderCompatibilityMatrix,
   verifyArtifacts,
   readBaselineCatalog,
 };

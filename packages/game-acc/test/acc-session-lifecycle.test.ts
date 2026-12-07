@@ -109,15 +109,6 @@ describe("ACC TripletPipeline — menu→race resumption (no reader reinit)", ()
     await pipeline.process(emptyTriplet(AC_STATUS.AC_LIVE));
     expect(counter.count).toBe(4);
   });
-
-  test("StatusCheckProcessor constructor requires no onDisconnect callback", () => {
-    // Guard against reintroducing the reader-teardown path. The processor
-    // must be constructible with nothing but a label — no disconnect hook.
-    const proc = new StatusCheckProcessor("TEST");
-    expect(proc).toBeInstanceOf(StatusCheckProcessor);
-    expect((proc as unknown as { onDisconnect?: unknown }).onDisconnect).toBeUndefined();
-    expect((proc as unknown as { disconnectOnOff?: unknown }).disconnectOnOff).toBeUndefined();
-  });
 });
 
 describe("ACC lap detector — session re-created on race re-entry", () => {

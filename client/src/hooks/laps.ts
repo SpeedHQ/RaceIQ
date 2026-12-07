@@ -154,7 +154,7 @@ type ProcessingReadinessError = Error & {
   code: "RECORDING_PROCESSING" | "RECORDING_PROCESSING_FAILED";
 };
 
-export function isProcessingReadinessError(error: unknown): error is ProcessingReadinessError {
+function isProcessingReadinessError(error: unknown): error is ProcessingReadinessError {
   if (!(error instanceof Error)) return false;
   const { status, code } = error as ProcessingReadinessError;
   return (status === 409 && code === "RECORDING_PROCESSING") ||
@@ -200,7 +200,7 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
   const sessionLaps = useSessionLaps(sessionId ?? null);
   const lapsQuery = sessionId == null ? gameLaps : sessionLaps;
   const metadataReady = lapId != null && gameId != null && canReadLapMetadata(lapsQuery.data, lapsQuery.isError, [lapId]);
-  const fullKey = ["lap-semantic-telemetry", lapId, gameId ?? null];
+  const fullKey = queryKeys.lapSemanticTelemetry(lapId, gameId ?? null);
   const cachedFull = motionOnly ? queryClient.getQueryData<SemanticLapTelemetry>(fullKey) : undefined;
   const query = useQuery({
     queryKey: motionOnly ? [...fullKey, "motion"] : fullKey,
@@ -230,7 +230,7 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
     void Promise.all([
       invalidateProcessingMetadata(queryClient),
       queryClient.invalidateQueries({
-        queryKey: ["lap-semantic-telemetry", lapId, gameId],
+        queryKey: queryKeys.lapSemanticTelemetry(lapId, gameId),
         refetchType: "none",
       }),
     ]).then(() => {
@@ -248,6 +248,40 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
     isLoading: blocked ? !lapsQuery.isError : query.isLoading,
   };
 }
+
+export interface IRacingTrackMapTelemetry {
+  lapId: number;
+  trackOrigin: { latitude: number; longitude: number } | null;
+  samples: Array<{
+    latitude: number | null;
+    longitude: number | null;
+    fraction: number | null;
+  }>;
+  parseError?: string | null;
+}
+
+/** Compact iRacing-only replay view for map overlays; avoids full analysis payload. */
+export function useIRacingTrackMapTelemetry(lapId: number | null) {
+  const gameId = useGameId();
+  return useQuery({
+    queryKey: ["iracing-track-map-telemetry", lapId, gameId ?? null],
+    queryFn: async () => {
+      if (lapId == null) throw new Error("Missing lap ID");
+      const res = await fetch(`/api/laps/${lapId}/semantic-telemetry?view=track-map`, { headers: { "X-Game-Id": "iracing" } });
+      const body = (await res.json().catch(() => null)) as (IRacingTrackMapTelemetry & { error?: string }) | null;
+      if (!res.ok || body?.parseError) {
+        throw new Error(body?.parseError ?? body?.error ?? res.statusText);
+      }
+      if (!body) throw new Error("Unable to replay iRacing map telemetry");
+      return body;
+    },
+    enabled: lapId != null && gameId === "iracing",
+    gcTime: 30 * 60 * 1000,
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: false,
+  });
+}
+
 
 /** Findings only; avoids loading full semantic replay in session Analyse. */
 export function useLapInsights(lapId: number | null) {

@@ -14,7 +14,8 @@ import { miscRoutes } from "../../src/routes/system/index";
 import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
-import { withSessionCaptureMaintenanceLock, cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
 initGameAdapters();
 const inserted: number[] = [];
@@ -306,7 +307,7 @@ describe("recording layout migration", () => {
     expect((await migration).status).toBe(202);
     expect(await waitForMigration()).toMatchObject({ status: "success", error: null });
   });
-  test("rejects a symlinked migration journal without reading its external target", async () => {
+  test("rejects a linked migration journal without reading its external target", async () => {
     const root = await mkdtemp(join(tmpdir(), "raceiq-layout-journal-root-"));
     const external = await mkdtemp(join(tmpdir(), "raceiq-layout-journal-external-"));
     temporary.push(root, external);

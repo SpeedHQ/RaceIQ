@@ -27,7 +27,7 @@ import { mastra } from "../mastra/index";
  * (agents, observability, logs, metrics) never collide. Keep in sync with the
  * `mastra:studio` script's `--server-api-prefix` and the index.ts dispatch.
  */
-export const STUDIO_API_PREFIX = "/studio-api";
+const STUDIO_API_PREFIX = "/studio-api";
 
 export async function mountStudioServer(app: Hono): Promise<void> {
   // HonoApp is a structural interface (use/get/post/...); the concrete chained

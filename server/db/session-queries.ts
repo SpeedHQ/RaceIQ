@@ -13,8 +13,8 @@ import { withDatabaseWrite } from "./write-coordination";
 import { db, readDb } from "./index";
 import type { Transaction } from "@libsql/client";
 import { executeTransactionStatement } from "./transaction-statements";
-import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "./schema"
-import { withSessionCaptureMaintenanceLock } from "../session-capture/cleanup";
+import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "./schema";
+import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { SessionMeta, SessionOwnership, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
@@ -449,9 +449,12 @@ export async function updateSessionRawFile(
   versionIdentity?: TelemetryVersionIdentity,
   transaction?: Transaction,
 ): Promise<void> {
+  const captureMetadata = rawFile.endsWith("manifest.json")
+    ? { captureLayoutVersion: 1, captureManifestFile: rawFile, captureArchiveFile: null }
+    : {};
   const previous = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
   const query = db.update(sessions)
-    .set({ rawFile, lapDetectorVersion, ...versionIdentity })
+    .set({ rawFile, lapDetectorVersion, ...versionIdentity, ...captureMetadata })
     .where(eq(sessions.id, sessionId));
   if (transaction) {
     await executeTransactionStatement(transaction, query);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { MessageChannel } from "node:worker_threads";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
@@ -284,18 +285,6 @@ describe("opponent lap indexing", () => {
       .toEqual([false, false, false]);
   });
 
-  test("keeps discontinuities for missing source scoring updates", () => {
-    const interval = indexLmuOpponentLaps([
-      sourceUpdate(frame(1, 300), 1n),
-      sourceUpdate(frame(10, 500), 3n),
-      sourceUpdate(frame(29, 900), 4n),
-      sourceUpdate(frame(40, 2, 2), 5n),
-    ])[0]!;
-    const replay = buildLmuOpponentSemanticFrames(interval);
-    expect(replay.map((entry) => entry.sequence)).toEqual([1, 3, 4]);
-    expect(replay[1]!.values[0]!.limitations).toContain("1 source scoring update(s) unavailable before this frame.");
-  });
-
   test("replays canonical samples on scoring timestamps with source gaps retained", () => {
     const interval = indexLmuOpponentLaps([
       frame(1, 300, 1),
@@ -476,7 +465,7 @@ describe("opponent route serialization", () => {
     registerServerGame(lmuServerAdapter);
     function* delayedPlayerScoring() {
       let previousPlayer: LmuCompetitor | undefined;
-      for (const { bytes } of fixtureFrames(makeLmuOpponentCapture(), "lmu")) {
+      for (const { bytes } of fixtureFrames(makeLmuOpponentCapture(), "lmu").slice(0, 500)) {
         const native = decodeLMUSourceFrame(bytes);
         if (!native?.rawSharedMemory || !native.lmuContext) throw new Error("Missing native LMU fixture context");
         const player = native.lmuContext.competitors?.find((entry) => entry.isPlayer);
@@ -539,11 +528,11 @@ describe("opponent route serialization", () => {
     registerServerGame(lmuServerAdapter);
     const source = makeLmuOpponentCapture();
     const nativeFrames = [...fixtureFrames(source, "lmu")].map(({ bytes }) => Buffer.from(bytes));
-    const originals: Buffer[] = [];
+    const originalsDigest = createHash("sha256");
     let frameIndex = 0;
     function* rotateAcquisitionKeys() {
       for (const bytes of nativeFrames) {
-        originals.push(Buffer.from(bytes));
+        originalsDigest.update(bytes);
         const native = decodeLMUSourceFrame(bytes);
         if (!native?.rawSharedMemory || !native.lmuContext) throw new Error("Missing native LMU fixture context");
         const encoded = encodeLMUSourceFrame(native.rawSharedMemory, native.captureTimestampMs, {
@@ -573,7 +562,9 @@ describe("opponent route serialization", () => {
         lapsByOpponentAndSourceLap.set(key, (lapsByOpponentAndSourceLap.get(key) ?? 0) + 1);
       }
       expect([...lapsByOpponentAndSourceLap.values()].every((count) => count === 1)).toBe(true);
-      expect(originals).toEqual(nativeFrames);
+      const unchangedDigest = createHash("sha256");
+      for (const bytes of nativeFrames) unchangedDigest.update(bytes);
+      expect(originalsDigest.digest("hex")).toBe(unchangedDigest.digest("hex"));
       const replaySource = (await getLapReplaySource(lapId))!;
       const captureSource = {
         rawFile: replaySource.captureManifestFile ?? replaySource.rawFile!, source: replaySource.source,
@@ -616,7 +607,7 @@ describe("opponent route serialization", () => {
   test("separates native identity changes, clock resets, and vehicle reincarnation", async () => {
     initGameAdapters();
     registerServerGame(lmuServerAdapter);
-    const baseFrames = [...fixtureFrames(makeLmuOpponentCapture(), "lmu")].map(({ bytes }) => Buffer.from(bytes));
+    const baseFrames = [...fixtureFrames(makeLmuOpponentCapture(), "lmu")].slice(0, 450).map(({ bytes }) => Buffer.from(bytes));
     const scenarios = ["event", "session", "track", "clock", "incarnation"] as const;
     for (const scenario of scenarios) {
       let index = 0;

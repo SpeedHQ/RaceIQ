@@ -4,11 +4,9 @@ import {
   type LmuOpponentIndexStagedPublication,
   type LmuOpponentIndexBuildResult,
   type LmuOpponentIndexSourceDependency,
-  type LmuOpponentPlayerLapFacts,
+  type LmuOpponentPlayerLapFactsCollector,
 } from "../lap-analysis/lmu-opponent-index";
 import { LmuOpponentAdmissionError } from "./lmu-companion";
-import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
-import { iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import type { SessionCaptureSource } from "./source-loader";
 export type WorkerRequest =
   | { type: "admission-result"; requestId: number; allowed: boolean }
@@ -92,11 +90,8 @@ function admitNextBlock(): Promise<boolean> {
   return request("admission", { blockIndex: nextBlockIndex++ });
 }
 
-async function collectPlayerLapFacts(
-  countSourceFrame: () => void,
-  countNativeDecode: () => void,
-): Promise<LmuOpponentPlayerLapFacts[] | null> {
-  const windows = input.playerLapWindows;
+/** Feeds on the index build's source scan; a separate pass would restore and decode every frame twice. */
+function createPlayerLapFactsCollector(windows: readonly PlayerLapWindow[]): LmuOpponentPlayerLapFactsCollector {
   const byFrame = new Map<number, PlayerLapWindow[]>();
   const byOffset = new Map<number, PlayerLapWindow[]>();
   const facts = new Map<number, Set<string>>();
@@ -113,11 +108,9 @@ async function collectPlayerLapFacts(
       byOffset.set(window.startByteOffset, matches);
     }
   }
-  if (windows.length === 0) return [];
   const active = new Map<number, { remaining: number; channelIds: Set<string> }>();
   const started = new Set<number>();
   let frameIndex = 0;
-  let framesSinceAdmission = 0;
   const startWindows = (matches: readonly PlayerLapWindow[]) => {
     for (const window of matches) {
       if (started.has(window.playerLapId)) continue;
@@ -125,17 +118,13 @@ async function collectPlayerLapFacts(
       active.set(window.playerLapId, { remaining: window.frameCount, channelIds: facts.get(window.playerLapId)! });
     }
   };
-  for await (const record of iterateSessionCaptureRecordsFromSource(input.source, {
-    strict: true,
-    admission: admitNextBlock,
-  })) {
-    if (record.kind !== "frame") continue;
-    countSourceFrame();
-    startWindows(byFrame.get(frameIndex) ?? []);
-    startWindows(byOffset.get(record.offset) ?? []);
-    if (active.size > 0) {
-      countNativeDecode();
-      const player = decodeLMUSourceFrame(record.frame)?.lmuContext?.competitors?.find((entry) => entry.isPlayer);
+  return {
+    observe(sourceOffset, context) {
+      startWindows(byFrame.get(frameIndex) ?? []);
+      startWindows(byOffset.get(sourceOffset) ?? []);
+      frameIndex++;
+      if (active.size === 0) return;
+      const player = context?.competitors?.find((entry) => entry.isPlayer);
       if (player) {
         for (const value of active.values()) {
           for (const [semanticId, channel] of Object.entries(player.channels)) {
@@ -148,17 +137,12 @@ async function collectPlayerLapFacts(
         value.remaining--;
         if (value.remaining === 0) active.delete(lapId);
       }
-    }
-    frameIndex++;
-    if (++framesSinceAdmission === 256) {
-      framesSinceAdmission = 0;
-      if (!await admitNextBlock()) return null;
-    }
-  }
-  return windows.map((window) => ({
-    playerLapId: window.playerLapId,
-    comparableChannelIds: [...facts.get(window.playerLapId)!].sort(),
-  }));
+    },
+    facts: () => windows.map((window) => ({
+      playerLapId: window.playerLapId,
+      comparableChannelIds: [...facts.get(window.playerLapId)!].sort(),
+    })),
+  };
 }
 
 async function run(): Promise<void> {
@@ -178,19 +162,11 @@ async function run(): Promise<void> {
     };
   };
   try {
-    const playerLapFacts = await collectPlayerLapFacts(
-      () => { sourceFramesScanned++; },
-      () => { nativeFramesDecoded++; },
-    );
-    if (playerLapFacts === null) {
-      port.postMessage({ type: "yielded", metrics: metrics() } satisfies WorkerMessage);
-      return;
-    }
     const result = await buildLmuOpponentIndex({
       source: input.source,
       sourceRevision: input.sourceRevision,
       sourceDependencies: input.sourceDependencies,
-      playerLapFacts,
+      playerLapFacts: createPlayerLapFactsCollector(input.playerLapWindows),
       indexRoot: input.indexRoot,
       admission: admitNextBlock,
       publish: (staged) => request("publish", { staged }),

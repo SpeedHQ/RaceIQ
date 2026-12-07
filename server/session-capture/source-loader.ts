@@ -1,3 +1,4 @@
+import type { ImportedPacketWindow } from "../games/types";
 import type { Stats } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -13,6 +14,7 @@ import { parseLd } from "../motec/ld";
 import { parseLdxBeacons } from "../motec/ldx";
 import { resolveMotecTarget } from "../motec/targets";
 import { countSourceFrameScanned } from "./test-instrumentation";
+import { getServerGame } from "../games/registry";
 import {
   containsSparseCaptureFrames,
   META_FRAME_MAGIC,
@@ -54,6 +56,33 @@ export interface SessionCaptureSource {
   trackId: string;
   captureFormatVersion?: number | null;
   artifact?: { archivePath: string; entryName: string; manifest: ArchiveManifest; liveSnapshot?: LiveArchiveSnapshot };
+}
+const importedNativeValues = new WeakMap<TelemetryPacket, Readonly<Record<string, unknown>>>();
+export function attachImportedNativeValues(
+  packets: readonly TelemetryPacket[],
+  values: readonly Readonly<Record<string, unknown>>[] | undefined,
+): void {
+  if (!values) return;
+  for (let index = 0; index < Math.min(packets.length, values.length); index++) {
+    importedNativeValues.set(packets[index]!, values[index]!);
+  }
+}
+export function importedNativeValuesFor(packet: TelemetryPacket): Readonly<Record<string, unknown>> | undefined {
+  return importedNativeValues.get(packet);
+}
+export function cloneSessionPacket(packet: TelemetryPacket): TelemetryPacket {
+  const clone = { ...packet };
+  const values = importedNativeValues.get(packet);
+  if (values) importedNativeValues.set(clone, values);
+  return clone;
+}
+
+interface CacheEntry {
+  size: number;
+  mtimeMs: number;
+  dev: number;
+  ino: number;
+  loaded: LoadedSessionSource;
 }
 export type LoadedSessionSource =
   | { kind: "capture"; buffer: Buffer; frameIndex: SessionCaptureFrameIndex }
@@ -221,7 +250,7 @@ async function hasSparseCaptureFormat(
 }
 async function* iterateStandaloneManifest(
   source: SessionCaptureSource,
-  options: { admission?: () => Promise<boolean> } = {},
+  options: { admission?: () => Promise<boolean>; fromOffset?: number } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   const manifestInfo = await stat(source.rawFile);
   if (manifestInfo.size > MAX_CAPTURE_MANIFEST_BYTES) throw new Error("Capture manifest exceeds size limit");
@@ -233,9 +262,15 @@ async function* iterateStandaloneManifest(
   const directory = await realpath(dirname(source.rawFile));
   let ordinal = 0;
   let sourceByteOffset = 12;
-  let companionIterator: AsyncIterator<SessionCaptureRecord> | null = null;
+  let companionSource: SessionCaptureSource | null = null;
+  // Assigned inside joinCompanion; the assertion keeps control flow from narrowing it to null for the final cleanup.
+  let companionIterator = null as AsyncIterator<SessionCaptureRecord> | null;
   let companionPending: SessionCaptureRecord | null = null;
   let companionFailed = false;
+  // After skipped chunks, the next primary seeks its content-bound pair instead of reading pairs in order.
+  let companionSeek = false;
+  // Companion records pair 1:1 with partition primaries, so the skipped source ordinal is the usual pair index.
+  let companionSkip = 0;
   const retention = manifest.gameId === "lmu"
     ? await readLmuOpponentRetention(source.rawFile, { admission: options.admission })
     : null;
@@ -248,20 +283,33 @@ async function* iterateStandaloneManifest(
         companionRelative === ".." || companionRelative.startsWith(`..${sep}`) || isAbsolute(companionRelative)) {
       throw new Error("Opponent companion path escapes capture directory");
     }
-    companionIterator = iterateSessionCaptureRecordsFromSource(
-      { ...source, rawFile: resolvedCompanionPath, artifact: undefined },
-      { strict: true, allowLegacyFullFrames: true, admission: options.admission },
-    );
+    companionSource = { ...source, rawFile: resolvedCompanionPath, artifact: undefined };
   }
   const joinCompanion = async (primary: Buffer): Promise<Buffer> => {
-    if (!companionIterator || companionFailed || !isLMUPartitionPrimary(primary)) return primary;
+    if (!companionSource || companionFailed || !isLMUPartitionPrimary(primary)) return primary;
     const primaryKey = getLMUPartitionKey(primary);
     if (!primaryKey) { companionFailed = true; return primary; }
     try {
       while (!companionPending) {
+        companionIterator ??= iterateSessionCaptureRecordsFromSource(
+          companionSource,
+          { strict: true, allowLegacyFullFrames: true, admission: options.admission, skipFrames: companionSeek ? companionSkip : 0 },
+        );
         const next = await companionIterator.next();
-        if (next.done) { companionFailed = true; return primary; }
-        if (next.value.kind === "frame") companionPending = next.value;
+        if (next.done) {
+          if (companionSeek && companionSkip > 0) {
+            // Unpaired primaries made the skip overshoot; rescan the companion from its start.
+            companionSkip = 0;
+            companionIterator = null;
+            continue;
+          }
+          companionFailed = true;
+          return primary;
+        }
+        if (next.value.kind !== "frame") continue;
+        if (companionSeek && (!isLMUPartitionCompanion(next.value.frame) || getLMUPartitionKey(next.value.frame) !== primaryKey)) continue;
+        companionSeek = false;
+        companionPending = next.value;
       }
       if (companionPending.kind !== "frame" || !isLMUPartitionCompanion(companionPending.frame) ||
           getLMUPartitionKey(companionPending.frame) !== primaryKey) {
@@ -298,6 +346,13 @@ async function* iterateStandaloneManifest(
       if (chunk.sourceByteEnd !== chunk.sourceByteStart) throw new Error(`Manifest chunk ${chunk.id} has bytes without source records`);
       ordinal = chunk.sourceEnd;
       sourceByteOffset = chunk.sourceByteEnd;
+      continue;
+    }
+    if (options.fromOffset !== undefined && chunk.sourceByteEnd <= options.fromOffset) {
+      ordinal = chunk.sourceEnd;
+      sourceByteOffset = chunk.sourceByteEnd;
+      companionSeek = true;
+      companionSkip = chunk.sourceEnd;
       continue;
     }
     let emitted = 0;
@@ -342,16 +397,22 @@ async function* iterateStandaloneManifest(
  */
 export async function* iterateSessionCaptureRecordsFromSource(
   source: SessionCaptureSource,
-  options: { strict?: boolean; allowLegacyFullFrames?: boolean; admission?: () => Promise<boolean> } = {},
+  options: {
+    strict?: boolean;
+    allowLegacyFullFrames?: boolean;
+    admission?: () => Promise<boolean>;
+    /** Standalone manifests only: chunks ending at or before this source offset are skipped unread. */
+    fromOffset?: number;
+    /** Drop this many leading frame records; their sparse deltas are decoded only to continue a chain. */
+    skipFrames?: number;
+  } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   await checkSessionCaptureAdmission(options.admission);
   if (source.rawFile.endsWith("manifest.json")) {
-    yield* iterateStandaloneManifest(source, { admission: options.admission });
+    yield* iterateStandaloneManifest(source, { admission: options.admission, fromOffset: options.fromOffset });
     return;
   }
-  if (source.rawFile.endsWith(".motec.zip")) {
-    throw new Error("Motec source archives expose canonical packets, not BIN frames");
-  }
+  if (source.rawFile.toLowerCase().endsWith(".ibt")) throw new Error("Original IBT sources are packet-index captures, not BIN frames");
 
   const file = captureFileFactory(source.rawFile);
   if (!options.allowLegacyFullFrames && source.captureFormatVersion !== 1) {
@@ -376,6 +437,33 @@ export async function* iterateSessionCaptureRecordsFromSource(
   let previous: Buffer | null = null;
   let checkpointOffset = -1;
   let checkpointIdentity: string | null = null;
+  const skipFrames = options.skipFrames ?? 0;
+  let skipped = 0;
+  // Skipped deltas since the last decoded frame, replayed only when a later frame needs the chain.
+  const deferred: { payload: Buffer; frameOffset: number }[] = [];
+  const decodeSparse = (payload: Buffer, frameOffset: number): Buffer => {
+    const lmuDelta = isLmuSparseFrame(payload);
+    const genericDelta = isGenericSparseFrame(payload);
+    const kunosDelta = !lmuDelta && !genericDelta;
+    if (!previous) throw new Error(`Invalid sparse checkpoint at ${frameOffset}`);
+    if (lmuDelta && checkpointIdentity !== compatibleLmuCheckpointIdentity(previous)) throw new Error(`Invalid LMU sparse checkpoint identity at ${frameOffset}`);
+    if (kunosDelta && (!checkpointIdentity || !checkpointIdentity.startsWith("kunos-") || Number(checkpointIdentity.slice(6)) !== kunosSourceMagic(previous))) {
+      throw new Error(`Invalid Kunos sparse checkpoint identity at ${frameOffset}`);
+    }
+    if (genericDelta && (!checkpointIdentity || genericFrameIdentity(previous) !== checkpointIdentity)) {
+      throw new Error(`Invalid generic sparse checkpoint identity at ${frameOffset}`);
+    }
+    const frame = genericDelta ? decodeGenericSparseFrame(payload, previous)
+      : lmuDelta ? decodeLmuSparseFrame(payload, previous) : decodeKunosSparseFrame(payload, previous);
+    if (lmuDelta) {
+      const lmuIdentity = compatibleLmuCheckpointIdentity(frame);
+      if (lmuIdentity === null || lmuIdentity !== checkpointIdentity) throw new Error(`Invalid LMU sparse frame at ${frameOffset}`);
+    }
+    if (kunosDelta && kunosSourceMagic(frame) !== Number(checkpointIdentity!.slice(6))) {
+      throw new Error(`Invalid Kunos sparse frame identity at ${frameOffset}`);
+    }
+    return frame;
+  };
   try {
     while (true) {
       const next = await reader.read();
@@ -410,6 +498,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
             const version = pending.readUInt32LE(12);
             if (magic === SEGMENT_BOUNDARY_MAGIC && version === SEGMENT_BOUNDARY_VERSION) {
               previous = null;
+              deferred.length = 0;
               checkpointOffset = -1;
               checkpointIdentity = null;
               yield { kind: "segment-boundary", offset, endOffset: offset + 8 + metaLength };
@@ -417,6 +506,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
             else if (magic === SEGMENT_CONTEXT_MAGIC && version === SEGMENT_CONTEXT_VERSION) yield { kind: "segment-context", offset, endOffset: offset + 8 + metaLength };
             else if (magic === SEGMENT_CONTEXT_END_MAGIC && version === SEGMENT_CONTEXT_VERSION) {
               previous = null;
+              deferred.length = 0;
               checkpointOffset = -1;
               checkpointIdentity = null;
               yield { kind: "segment-context-end", offset, endOffset: offset + 8 + metaLength };
@@ -429,6 +519,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
             const bootstrap = decodeParserBootstrapPayload(pending.subarray(8, 8 + metaLength));
             if (bootstrap) {
               previous = null;
+              deferred.length = 0;
               checkpointOffset = -1;
               checkpointIdentity = null;
               yield { ...bootstrap, offset, endOffset: offset + 8 + metaLength };
@@ -452,10 +543,8 @@ export async function* iterateSessionCaptureRecordsFromSource(
         pending = pending.subarray(prefix.prefixBytes + payloadLength);
         offset += prefix.prefixBytes + payloadLength;
         let frame: Buffer = payload;
-        const lmuDelta = isLmuSparseFrame(payload);
-        const kunosDelta = isKunosSparseFrame(payload);
         const genericDelta = isGenericSparseFrame(payload);
-        if (lmuDelta || kunosDelta || genericDelta) {
+        if (genericDelta || isLmuSparseFrame(payload) || isKunosSparseFrame(payload)) {
           const backDistance = genericDelta
             ? (payload.length >= 9 ? payload.readUInt32LE(5) : 0)
             : (payload.length >= 8 ? payload.readUInt32LE(4) : 0);
@@ -463,29 +552,26 @@ export async function* iterateSessionCaptureRecordsFromSource(
               backDistance !== frameOffset - checkpointOffset) {
             throw new Error(`Invalid sparse checkpoint at ${frameOffset}`);
           }
-          if (lmuDelta && (!previous || checkpointIdentity !== compatibleLmuCheckpointIdentity(previous))) throw new Error(`Invalid LMU sparse checkpoint identity at ${frameOffset}`);
-          if (kunosDelta && (!checkpointIdentity || !checkpointIdentity.startsWith("kunos-") || Number(checkpointIdentity.slice(6)) !== kunosSourceMagic(previous))) {
-            throw new Error(`Invalid Kunos sparse checkpoint identity at ${frameOffset}`);
+          if (skipped < skipFrames) {
+            deferred.push({ payload, frameOffset });
+            skipped++;
+            continue;
           }
-          if (genericDelta && (!checkpointIdentity || genericFrameIdentity(previous) !== checkpointIdentity)) {
-            throw new Error(`Invalid generic sparse checkpoint identity at ${frameOffset}`);
-          }
-          frame = genericDelta ? decodeGenericSparseFrame(payload, previous)
-            : lmuDelta ? decodeLmuSparseFrame(payload, previous) : decodeKunosSparseFrame(payload, previous);
-          const lmuIdentity = lmuDelta ? compatibleLmuCheckpointIdentity(frame) : null;
-          if (lmuDelta && (lmuIdentity === null || lmuIdentity !== checkpointIdentity)) {
-            throw new Error(`Invalid LMU sparse frame at ${frameOffset}`);
-          }
-          if (kunosDelta && kunosSourceMagic(frame) !== Number(checkpointIdentity!.slice(6))) {
-            throw new Error(`Invalid Kunos sparse frame identity at ${frameOffset}`);
-          }
+          for (const entry of deferred) previous = decodeSparse(entry.payload, entry.frameOffset);
+          deferred.length = 0;
+          frame = decodeSparse(payload, frameOffset);
         } else {
+          deferred.length = 0;
           const lmuIdentity = compatibleLmuCheckpointIdentity(payload);
           const magic = kunosSourceMagic(payload);
           checkpointIdentity = lmuIdentity ?? (magic ? `kunos-${magic}` : genericFrameIdentity(payload));
           checkpointOffset = checkpointIdentity ? frameOffset : -1;
         }
         previous = frame;
+        if (skipped < skipFrames) {
+          skipped++;
+          continue;
+        }
         if (prefix.frameTimeMs === undefined) yield { kind: "frame", offset: frameOffset, endOffset: offset, frame };
         else yield { kind: "frame", offset: frameOffset, endOffset: offset, frame, frameTimeMs: prefix.frameTimeMs };
       }
@@ -507,6 +593,16 @@ export async function* iterateSessionCaptureFrames(
     if (record.kind === "frame") yield record;
   }
 }
+export async function* iterateImportedPackets(source: SessionCaptureSource, window?: ImportedPacketWindow): AsyncGenerator<TelemetryPacket> {
+  if (source.gameId !== "iracing" || source.source !== "ibt") throw new Error("IBT source requires an iRacing session marked 'ibt'");
+  const game = getServerGame(source.gameId);
+  if (!game.iterateImportedSource) throw new Error("iRacing IBT source loader is unavailable");
+  for await (const { packet, nativeValues } of game.iterateImportedSource(source.rawFile, window)) {
+    importedNativeValues.set(packet, nativeValues);
+    yield packet;
+  }
+}
+
 export async function loadSessionSource(source: SessionCaptureSource): Promise<LoadedSessionSource> {
   const actualPath = source.artifact?.archivePath ?? source.rawFile;
   const liveSnapshot = source.artifact?.liveSnapshot;
@@ -514,6 +610,7 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
   const cacheKey = key(source);
   const hit = cache.get(cacheKey);
   if (hit && (!info || hit.size === info.size && hit.mtimeMs === info.mtimeMs && hit.dev === info.dev && hit.ino === info.ino)) return hit.loaded;
+  if (source.rawFile.toLowerCase().endsWith(".ibt")) throw new Error("Use the IBT packet iterator for original recordings");
   if (source.rawFile.endsWith("manifest.json")) {
     const records: Buffer[] = [encodeMetaFrame()];
     const frameRecords: SessionCaptureFrameRecord[] = [];

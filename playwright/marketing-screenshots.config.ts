@@ -12,6 +12,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   use: {
     ...devices["Desktop Chrome"],
+    viewport: { width: 1920, height: 1080 },
     baseURL: process.env.MARKETING_BASE_URL ?? `http://localhost:${runtime.devServer ? runtime.seeded.clientPort : runtime.seeded.port}`,
     ignoreHTTPSErrors: true,
     colorScheme: "dark",

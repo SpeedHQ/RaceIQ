@@ -46,8 +46,9 @@ concurrent test commands cannot erase each other's data. `bun run test` runs
 unit first, then initializes its integration database; combined command stops
 on first failure.
 
-Focused command runs one final-path file. `bun run test:ai` runs
-`test/ai/evals/ai-quality.ai-eval.ts` with its longer timeout. `bun run bench`
+Focused command runs one final-path file. `bun run test:ai` runs the
+`test/ai/evals/*.ai-eval.ts` files, including the Mastra evaluation persistence
+check, with its longer timeout; they stay out of the integration suite. `bun run bench`
 runs CI-gating Mitata parser/pipeline benchmarks, including 20,000-frame AC Evo
 raw-lap parsing and semantic resolver/canonical envelope transformation. File
 loading, decompression, and SQLite setup finish before measured work. `bun run
@@ -135,6 +136,13 @@ deterministic. `test/fixtures/` and `test/ai-fixtures/` hold those inputs;
 `test/artifacts/` holds generated reports, visualizations, logs, and captured
 recordings. Do not move, rewrite, or describe artifacts as fixtures. Do not
 commit a generated artifact when a small deterministic fixture is sufficient.
+
+Filesystem recovery fixtures must capture device/inode identity with
+`stat`/`lstat(path, { bigint: true })`, matching production journals. Number-valued
+inode fields can lose precision on Windows and incorrectly simulate a replaced file.
+
+Workspace lint scripts invoke `bun ../../client/node_modules/oxlint/bin/oxlint .`
+directly, matching existing packages and avoiding Bun's Windows `.bin` remapping.
 
 ## Placement checklist
 

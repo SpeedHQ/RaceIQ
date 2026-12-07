@@ -24,6 +24,13 @@ const PAGES = [
 for (const page of PAGES) {
   test(`screenshot: ${page.name}`, async ({ page: p }) => {
     await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
+    if (page.name === "compare") {
+      test.setTimeout(120_000);
+      await expect.poll(async () => (await p.request.get("/api/laps?gameId=f1-2025")).ok(), {
+        timeout: 60_000,
+        message: "Seeded lap list must be ready before capture",
+      }).toBe(true);
+    }
     const comparePair = page.name === "compare"
       ? findTrackCarPairWithTwoLaps(await getSeededLaps(p.request, "f1-2025"))
       : null;
@@ -69,7 +76,9 @@ for (const page of PAGES) {
       await p.getByRole("combobox", { name: "Lap A", exact: true }).waitFor({ state: "visible" });
       await expect(p.getByRole("combobox", { name: "Lap A", exact: true })).toHaveValue(lapOptionLabel(comparePair.lapA));
       await expect(p.getByRole("combobox", { name: "Lap B", exact: true })).toHaveValue(lapOptionLabel(comparePair.lapB));
-      await p.getByTestId("lap-compare-workspace").getByText("Time Delta").waitFor({ state: "visible" });
+      await p.getByTestId("lap-compare-workspace").getByText("Time delta", { exact: true }).waitFor({ state: "visible" });
+      await p.getByRole("tab", { name: "Focus View", exact: true }).click();
+      await expect(p.getByRole("tab", { name: "Focus View", exact: true })).toHaveAttribute("aria-selected", "true");
     }
 
     if ("readyText" in page && page.readyText) {
@@ -80,7 +89,7 @@ for (const page of PAGES) {
     if (page.name === "track-detail-guide") {
       await expect(p.getByText("High-altitude circuit", { exact: false })).toBeVisible();
     }
-    await p.waitForTimeout(1500);
+    await p.waitForTimeout(page.name === "compare" ? 8000 : 1500);
     if ("hover" in page && page.hover) {
       const el = p.locator(page.hover).first();
       await el.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
@@ -98,9 +107,61 @@ for (const page of PAGES) {
   });
 }
 
+const SPECTATE_SHOTS = [
+  { name: "compare-spectate" },
+] as const;
+
+for (const shot of SPECTATE_SHOTS) {
+  test(`screenshot: ${shot.name}`, async ({ page: p, baseURL }) => {
+    test.setTimeout(120_000);
+    if (!process.env.F1_25_DIR) throw new Error("compare-spectate needs F1_25_DIR (F1 25 install) for the track scene");
+    await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
+    await expect.poll(async () => (await p.request.get("/api/laps?gameId=f1-2025")).ok(), {
+      timeout: 60_000,
+      message: "Seeded lap list must be ready before capture",
+    }).toBe(true);
+    const pair = findTrackCarPairWithTwoLaps(await getSeededLaps(p.request, "f1-2025"));
+    if (!pair) throw new Error("No F1 seeded lap pair for compare screenshot");
+    const query = new URLSearchParams({
+      track: pair.trackId,
+      carA: pair.carId,
+      lapA: String(pair.lapA.id),
+      carB: pair.carId,
+      lapB: String(pair.lapB.id),
+    });
+    // Installed track scenes are served only to the 127.0.0.1 dashboard origin.
+    const origin = new URL(baseURL!);
+    origin.hostname = "127.0.0.1";
+    await p.goto(new URL(`/f125/compare?${query}&view=spectate`, origin).href, { waitUntil: "domcontentloaded" });
+    await expect(p.locator("[data-spectate-playback]")).toBeVisible({ timeout: 30_000 });
+    await p.waitForTimeout(2500);
+    // At the start both cars overlap; seek to where the laps have separated, then zoom so both are in frame.
+    const seek = p.getByRole("slider", { name: "Replay position" });
+    const bounds = (await seek.boundingBox())!;
+    await seek.click({ position: { x: bounds.width * 0.7, y: bounds.height / 2 } });
+    const scenery = p.locator("[data-replay-scenery-toggle]");
+    await scenery.click();
+    await expect(scenery).toHaveAttribute("aria-checked", "true");
+    await p.waitForTimeout(8000);
+    await expect(p.getByText("Could not load the F1 25 track scene", { exact: false })).toHaveCount(0);
+    // Tilt the chase camera down the track so the cars are seen from behind at an angle, then zoom.
+    await p.mouse.move(900, 650);
+    await p.mouse.down();
+    await p.mouse.move(740, 650 - 190, { steps: 20 });
+    await p.mouse.up();
+    await p.waitForTimeout(500);
+    for (let i = 0; i < 30; i++) {
+      await p.mouse.wheel(0, -300);
+      await p.waitForTimeout(100);
+    }
+    await p.waitForTimeout(2500);
+    await p.screenshot({ path: `${SCREENSHOT_DIR}/${shot.name}.png`, fullPage: false, timeout: 60_000 });
+  });
+}
+
 test("screenshot: car-catalogue-f125-table", async ({ page: p }) => {
   await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
-  await p.goto("/f125/cars", { waitUntil: "networkidle" });
+  await p.goto("/f125/cars", { waitUntil: "domcontentloaded" });
   await p.getByTitle("Table view").waitFor({ state: "visible" });
   await p.getByTitle("Table view").click();
   await p.waitForTimeout(1500);
@@ -112,7 +173,7 @@ test("screenshot: car-catalogue-f125-table", async ({ page: p }) => {
 
 test("screenshot: car-catalogue-forza-grid", async ({ page: p }) => {
   await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
-  await p.goto("/fm23/cars", { waitUntil: "networkidle" });
+  await p.goto("/fm23/cars", { waitUntil: "domcontentloaded" });
   await p.getByTitle("Grid view").waitFor({ state: "visible" });
   await p.getByTitle("Grid view").click();
   await p.waitForTimeout(1500);

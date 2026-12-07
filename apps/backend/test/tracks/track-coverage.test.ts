@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { curatedCoverage, renderCoverageTable, renderDetailTables } from "@raceiq/shared/racing/tracks/curation/coverage";
-import { fileHash, loadVerified, verifiedKey, verifyState } from "@raceiq/shared/racing/tracks/curation/verified";
+import { fileHash, loadVerified, verifyState } from "@raceiq/shared/racing/tracks/curation/verified";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   COVERAGE_END,
@@ -47,12 +47,6 @@ describe("track curation coverage", () => {
 
   test("committed detail tables match the repo — run `bun run tracks:coverage --write`", () => {
     expect(spliceDetail(doc, renderDetailTables())).toBe(doc);
-  });
-
-  test("AGENTS.md keeps no coverage numbers of its own", () => {
-    const agentsMd = readFileSync(resolve(ROOT_DIR, "AGENTS.md"), "utf8");
-    expect(agentsMd).not.toContain(COVERAGE_START);
-    expect(agentsMd).toContain("docs/contributing/track-curation.md");
   });
 
   test("detail rows account for every track the summary counts", () => {
@@ -126,13 +120,6 @@ describe("verification ledger", () => {
     const tampered = { ...ledger, [key]: { ...ledger[key]!, hash: "0".repeat(12) } };
     const { kind, slug, gameId } = keyParts(key);
     expect(verifyState(tampered, kind, slug, gameId)).toBe("stale");
-  });
-
-  test("a key round-trips through verifiedKey()", () => {
-    for (const key of Object.keys(ledger)) {
-      const { kind, slug, gameId } = keyParts(key);
-      expect(verifiedKey(kind, slug, gameId)).toBe(key);
-    }
   });
 
   test("--verify target parsing", () => {

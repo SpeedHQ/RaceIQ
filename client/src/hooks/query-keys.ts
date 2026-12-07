@@ -2,6 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 
 export const queryKeys = {
   laps: ["laps"] as const,
+  iracingIncidentReport: (sessionId: number | null) => ["laps", "iracing-incidents", sessionId] as const,
   settings: ["settings"] as const,
   storageSessions: ["storage", "sessions"] as const,
   recordingDirectoryStatus: ["storage", "recording-directory", "status"] as const,
@@ -17,6 +18,9 @@ export const queryKeys = {
   trackSectors: (key: number | string) => ["track-sectors", key] as const,
   trackSectorBoundaries: (key: number | string) => ["track-sector-boundaries", key] as const,
   trackOutline: (key: number | string) => ["track-outline", key] as const,
+  /** Omit `gameId` to match every game's replay of the lap. */
+  lapSemanticTelemetry: (lapId: number | null, gameId?: GameId | null) =>
+    gameId === undefined ? (["lap-semantic-telemetry", lapId] as const) : (["lap-semantic-telemetry", lapId, gameId] as const),
   sessions: ["sessions"] as const,
   tracks: ["tracks"] as const,
   carName: (key: number | string) => ["car-name", key] as const,

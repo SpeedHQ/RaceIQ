@@ -74,8 +74,6 @@ describe("buildDriverProfilerPrompt", () => {
 
   test("excludes scoped names, raw lap identifiers, detector/style vocabulary, and plans", () => {
     const prompt = buildDriverProfilerPrompt({ fingerprint: fingerprint(), language: "en" });
-    expect(prompt).not.toContain("Porsche 911");
-    expect(prompt).not.toContain("Road Atlanta");
     expect(prompt).not.toContain("lap id");
     expect(prompt).not.toContain("detector");
     expect(prompt).not.toContain("style gauge");

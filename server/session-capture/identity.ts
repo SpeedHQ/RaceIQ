@@ -4,7 +4,7 @@ import { createGunzip } from "node:zlib";
 import { gunzipBuffer, isGzip } from "@raceiq/capture-formats/session/framing";
 
 export interface RawCaptureIdentity {
-  bytes: Buffer;
+  bytes?: Buffer;
   contentHash: string;
   storageEncoding: "identity" | "gzip";
 }
@@ -36,6 +36,10 @@ export async function hashRawCapture(path: string): Promise<string | undefined> 
 export async function loadRawCaptureIdentity(path: string): Promise<RawCaptureIdentity | undefined> {
   const file = Bun.file(path);
   if (!(await file.exists())) return undefined;
+  if (path.toLowerCase().endsWith(".ibt")) {
+    const contentHash = await hashRawCapture(path);
+    return contentHash ? { contentHash, storageEncoding: "identity" } : undefined;
+  }
   const stored = Buffer.from(await file.arrayBuffer());
   const storageEncoding = isGzip(stored) ? "gzip" : "identity";
   const bytes =

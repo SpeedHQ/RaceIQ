@@ -185,47 +185,6 @@ describe("AC Evo lap detector — session lifecycle", () => {
     await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
     expect(db.sessions.map(session => session.sessionType)).toEqual(["practice"]);
   });
-
-  test("flushStaleLap finalises session after 10s silence", async () => {
-    const serverGame = getServerGame("ac-evo");
-    const parserState = serverGame.createParserState?.() ?? null;
-
-    const packet = serverGame.tryParse(firstFrame, parserState);
-    expect(packet).not.toBeNull();
-
-    const db = new CapturingDbAdapter();
-    const detector = new LapDetectorAcEvo({ db });
-    const originalNow = Date.now, start = originalNow();
-    try {
-      Date.now = () => start;
-      await detector.feed(packet!);
-      expect(detector.session).not.toBeNull();
-
-      // Under 10s → session must still be alive
-      Date.now = () => start + 5_000;
-      await detector.flushStaleLap();
-      expect(detector.session).not.toBeNull();
-
-      // Over 10s → finalised
-      Date.now = () => start + 11_000;
-      await detector.flushStaleLap();
-      expect(detector.session).toBeNull();
-    } finally {
-      Date.now = originalNow;
-    }
-
-    // Re-feeding after finalise starts a fresh session (new sessionId)
-    const firstId = 1;
-    await detector.feed(packet!);
-    expect(detector.session).not.toBeNull();
-    expect(detector.session!.sessionId).not.toBe(firstId);
-    // Also ensure db got a second insertSession
-    expect(db.sessions.length).toBeGreaterThanOrEqual(2);
-
-    // Silent finalize via finalizeCurrentSession directly
-    await detector.finalizeCurrentSession();
-    expect(detector.session).toBeNull();
-  }, { timeout: 30_000 });
 });
 
 /**

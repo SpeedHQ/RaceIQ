@@ -7,7 +7,7 @@ import { authenticatedFetch } from "../lib/rpc";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 
 
-export const DEFAULT_CAR: CarModelEnrichment = {
+const DEFAULT_CAR: CarModelEnrichment = {
   modelPath: "",
   halfWheelbase: 1.35,
   halfFrontTrack: 0.93,
@@ -75,7 +75,7 @@ export const DEMO_CAR: CarModelEnrichment & { hasModel: true } = {
 };
 
 /** Closest available LMU body for each catalog class. */
-export const LMU_CLASS_CAR_MODELS: Record<string, CarModelEnrichment & { hasModel: true }> = {
+const LMU_CLASS_CAR_MODELS: Record<string, CarModelEnrichment & { hasModel: true }> = {
   GT3: DEMO_CAR,
   GTE: DEMO_CAR,
   PACECAR: DEMO_CAR,

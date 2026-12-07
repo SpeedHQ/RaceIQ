@@ -12,28 +12,42 @@ import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/norma
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-loader";
-import { iterateSessionFrameRecords, iterateSessionFrames, readFrameStreamStart } from "@raceiq/capture-formats/session/framing";
-import { readSessionPackets } from "@raceiq/backend-core/test-support/recordings/session-frames";
+import { META_FRAME_MAGIC, iterateSessionFrameRecords, iterateSessionFrames, readFrameStreamStart } from "@raceiq/capture-formats/session/framing";
 import { getRecordingFixture } from "@raceiq/backend-core/test-support/recordings/fixtures";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 
 import { F1StateAccumulator } from "../src/f1-state";
-function readLegacyPackets(recording: string): TelemetryPacket[] {
-  const packets = readSessionPackets(recording, f1ServerAdapter);
+function readLegacyPackets(buf: Buffer): TelemetryPacket[] {
   const game = getServerGame("f1-2025");
+  const state = f1ServerAdapter.createParserState?.() ?? null;
+  const packets: TelemetryPacket[] = [];
+  let offset = 0;
+  while (offset + 4 <= buf.length) {
+    const length = buf.readUInt32LE(offset);
+    if (length === META_FRAME_MAGIC) {
+      if (offset + 8 > buf.length) break;
+      offset += 8 + buf.readUInt32LE(offset + 4);
+      continue;
+    }
+    offset += 4;
+    if (length === 0 || offset + length > buf.length) break;
+    const packet = f1ServerAdapter.tryParse(buf.subarray(offset, offset + length), state);
+    offset += length;
+    if (packet) packets.push(packet);
+  }
   for (const packet of packets) {
-    normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
+    normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
   }
   return packets;
 }
-async function makeSparseFixture(recording: string): Promise<{ path: string; cleanup(): void }> {
+async function makeSparseFixture(bytes: Buffer): Promise<{ path: string; cleanup(): void }> {
   const directory = mkdtempSync(join(tmpdir(), "raceiq-f1-sparse-test-"));
   const path = join(directory, "capture.bin");
   const recorder = new SparseSessionRecorder("f1-2025");
   try {
     recorder.start(path);
     recorder.writeMetaFrame();
-    for (const frame of iterateSessionFrames(gunzipSync(readFileSync(recording)))) recorder.writeRecord(frame);
+    for (const frame of iterateSessionFrames(bytes)) recorder.writeRecord(frame);
     await recorder.stop();
     return { path, cleanup: () => rmSync(directory, { recursive: true, force: true }) };
   } catch (error) {
@@ -59,9 +73,10 @@ describe("F1 indexed replay parity", () => {
     test(`${fixtureName} preserves every enumerable packet field`, async () => {
       const recording = getRecordingFixture(fixtureName);
       if (!recording) throw new Error(`Required recording fixture missing: ${fixtureName}`);
-      const legacyPackets = readLegacyPackets(recording);
+      const bytes = Buffer.from(gunzipSync(readFileSync(recording)));
+      const legacyPackets = readLegacyPackets(bytes);
       expect(legacyPackets.length).toBeGreaterThan(0);
-      const sparse = await makeSparseFixture(recording);
+      const sparse = await makeSparseFixture(bytes);
       const originalNow = Date.now;
       Date.now = () => 1_000_000_000;
       try {
@@ -73,15 +88,21 @@ describe("F1 indexed replay parity", () => {
           trackId: "",
         };
         const capture = await loadSessionCapture(source);
-        const records = [...iterateSessionFrameRecords(
+        const replayRecords: Array<{ frame: Buffer; offset: number }> = [];
+        let recordCount = 0;
+        let firstOffset = 0;
+        for (const record of iterateSessionFrameRecords(
           capture,
           readFrameStreamStart(capture),
           { skipMetaFrames: true },
-        )];
-        expect(records.length).toBeGreaterThan(0);
-        const replayed = await parseRawLapFrames(source, records[0].offset, records.length);
+        )) {
+          if (recordCount === 0) firstOffset = record.offset;
+          if (recordCount < 36) replayRecords.push(record);
+          recordCount++;
+        }
+        expect(recordCount).toBeGreaterThan(0);
+        const replayed = await parseRawLapFrames(source, firstOffset, recordCount);
         expect(replayed).toEqual(legacyPackets);
-        const replayRecords = records.slice(0, 36);
         expect(replayRecords.length).toBeGreaterThan(24);
         const split = 12;
         const continuous = new F1StateAccumulator();

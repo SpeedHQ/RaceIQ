@@ -5,6 +5,10 @@ import { collectBrowserErrors } from "../../../../../playwright/tests/support/br
 import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
 import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers"
 import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { resetPanelLayouts } from "../../support/panel-layouts";
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 async function animationFrames(page: Page, count: number) {
   await page.evaluate(
@@ -62,6 +66,16 @@ for (const gameId of requiredGames) {
       await expect.poll(async () => Number(await renderedCanvas.getAttribute(`data-${side}-brake-segments`))).toBeGreaterThan(0);
       await expect.poll(async () => Number(await renderedCanvas.getAttribute(`data-${side}-throttle-segments`))).toBeGreaterThan(0);
     }
+    // Input walls split pedals into their own lifted lines; switching them off restores the single input-coloured line.
+    const inputWalls = page.getByRole("switch", { name: "Pedal input walls" });
+    await expect(inputWalls).toHaveAttribute("aria-checked", "true");
+    await expect(renderedCanvas).toHaveAttribute("data-input-walls", "true");
+    for (const side of ["a", "b"]) await expect.poll(async () => Number(await renderedCanvas.getAttribute(`data-${side}-pedal-line-runs`))).toBeGreaterThan(0);
+    await inputWalls.click();
+    await expect(renderedCanvas).toHaveAttribute("data-input-walls", "false");
+    for (const side of ["a", "b"]) await expect(renderedCanvas).toHaveAttribute(`data-${side}-pedal-line-runs`, "0");
+    await inputWalls.click();
+    await expect(renderedCanvas).toHaveAttribute("data-input-walls", "true");
     for (const [index, side] of ["a", "b"].entries()) {
       const initialFrame = replays[index]!.envelopes[0]!;
       for (const [field, semanticId] of [
@@ -188,10 +202,12 @@ for (const gameId of requiredGames) {
     expect(Math.abs(playbackBox.x + playbackBox.width - panelBox.x)).toBeLessThan(2);
     expect(Math.abs(panelBox.y + panelBox.height - (playbackBox.y + playbackBox.height))).toBeLessThan(2);
     const sceneCanvas = page.locator("[data-spectate-scene] canvas").first();
-    await animationFrames(page, 30);
-    const settledRenders = await sceneCanvas.getAttribute("data-render-count");
-    await animationFrames(page, 30);
-    expect(await sceneCanvas.getAttribute("data-render-count"), "paused scene stops drawing").toBe(settledRenders);
+    // After a reload, models and textures finish loading and redraw the scene; a paused scene must still settle and stay settled.
+    await expect.poll(async () => {
+      const before = await sceneCanvas.getAttribute("data-render-count");
+      await animationFrames(page, 30);
+      return (await sceneCanvas.getAttribute("data-render-count")) === before;
+    }, { message: "paused scene stops drawing", timeout: 30_000 }).toBe(true);
     await expect(page.getByRole("tab", { name: "Spectate" })).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL(new RegExp(`lapA=${pair.lapA.id}.*lapB=${pair.lapB.id}`));
 

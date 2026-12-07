@@ -13,6 +13,8 @@ import { sessions, sessionCaptureSplitJobs, liveCaptures } from "../db/schema";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
 import { invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
 import { reserveRecordingStorageOperation } from "./storage-activity";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
+import { hasPendingLayoutMigration } from "./layout-migration-journal";
 import { clearCaptureManifestCache, clearSessionCaptureCache, loadCaptureManifest } from "./source-loader";
 const OPPONENT_INDEX_SUFFIX = ".opponent-index";
 
@@ -66,19 +68,6 @@ async function cleanupOrphanOpponentIndexes(root: string, referenced: Set<string
     removed += inventory.artifacts.length;
   }
   return removed;
-}
-
-let maintenanceQueue = Promise.resolve();
-
-export function withSessionCaptureMaintenanceLock<T>(
-  operation: () => Promise<T>,
-): Promise<T> {
-  const previous = maintenanceQueue;
-  let release!: () => void;
-  maintenanceQueue = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return previous.then(operation).finally(release);
 }
 
 export async function loadReferencedCapturePaths(excludeCleanupPendingForManifest?: string): Promise<Set<string>> {
@@ -248,8 +237,6 @@ export async function cleanupOrphanSessionFiles(
       console.log("[Cleanup] Session active — skipping orphan sweep");
       return 0;
     }
-    // Migration imports the live pipeline, which also imports this maintenance lock.
-    const { hasPendingLayoutMigration } = await import("./layout-migration");
     if (await hasPendingLayoutMigration()) {
       console.log("[Cleanup] Layout migration pending — skipping orphan sweep");
       return 0;

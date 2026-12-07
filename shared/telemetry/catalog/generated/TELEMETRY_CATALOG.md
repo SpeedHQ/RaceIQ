@@ -4,11 +4,11 @@
 
 ## Manifest
 
-- Catalog version: `0.24.1`
+- Catalog version: `0.25.0`
 - Schema version: `v7`
-- Generator: `RaceIQ telemetry-catalog generator@0.24.1`
-- Generator source SHA-256: `6fe42686afaf8e9ca783155f754bc36592310dfc7c4b67c87b86cc2c5af03d6c`
-- Content SHA-256: `07b29dbe48b754ec0027dc7592c619d6be7c8584724a45007eafd85edf4cf7bb`
+- Generator: `RaceIQ telemetry-catalog generator@0.25.0`
+- Generator source SHA-256: `8ae0521dedf443d459f0eec7f1a267d3d58b5ffede1a1b0233bea01808a9a698`
+- Content SHA-256: `598575a474df55418c2635f4bf4418053ec8a03b0617562fdd0d75921ed77c07`
 
 ## Coverage
 
@@ -18,7 +18,7 @@
 | f1-2025 | 303 | 303 | 120 | 183 | 0 | 0 | 0 |
 | acc | 206 | 173 | 125 | 48 | 0 | 0 | 33 |
 | ac-evo | 260 | 228 | 127 | 101 | 0 | 0 | 32 |
-| iracing | 953 | 703 | 116 | 18 | 324 | 495 | 0 |
+| iracing | 957 | 707 | 116 | 18 | 328 | 495 | 0 |
 | lmu | 252 | 252 | 127 | 125 | 0 | 0 | 0 |
 | ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
 
@@ -331,9 +331,10 @@
 | `motion.acceleration-x` | Acceleration X | number | length × time^-2 | m/s² | scalar |  |  |  |
 | `motion.acceleration-y` | Acceleration Y | number | length × time^-2 | m/s² | scalar |  |  |  |
 | `motion.acceleration-z` | Acceleration Z | number | length × time^-2 | m/s² | scalar |  |  |  |
-| `motion.angular-velocity-x` | Angular Velocity X | number | length × time^-1 | m/s | scalar |  |  |  |
-| `motion.angular-velocity-y` | Angular Velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
-| `motion.angular-velocity-z` | Angular Velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.altitude` | Altitude | number | length | m | scalar |  |  |  |
+| `motion.angular-velocity-x` | Angular Velocity X | number | angle × time^-1 | rad/s | scalar |  |  |  |
+| `motion.angular-velocity-y` | Angular Velocity Y | number | angle × time^-1 | rad/s | scalar |  |  |  |
+| `motion.angular-velocity-z` | Angular Velocity Z | number | angle × time^-1 | rad/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.x` | Competitor local velocity X | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.y` | Competitor local velocity Y | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.local-velocity.z` | Competitor local velocity Z | number | length × time^-1 | m/s | scalar |  |  |  |
@@ -347,8 +348,10 @@
 | `motion.driver-head-position.z` | Driver head position Z | number | length | m | scalar |  |  |  |
 | `motion.front-axle-roll-angle` | Front axle roll angle | number | angle | rad | scalar |  |  |  |
 | `motion.lat-accel-st` | Lat Accel ST | number | length × time^-2 | m/s² | variable:0-* | source-order |  |  |
+| `motion.latitude` | Latitude | number | angle | deg | scalar |  |  |  |
 | `motion.local-velocity` | Local Velocity | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.long-accel-st` | Long Accel ST | number | length × time^-2 | m/s² | variable:0-* | source-order |  |  |
+| `motion.longitude` | Longitude | number | angle | deg | scalar |  |  |  |
 | `motion.pitch` | Pitch | number | angle | rad | scalar |  |  |  |
 | `motion.pitch-rate-st` | Pitch Rate ST | number | angle × time^-1 | rad/s | variable:0-* | source-order |  |  |
 | `motion.position-x` | Position X | number | length | m | scalar |  |  |  |
@@ -388,7 +391,7 @@
 | `race.competitor.car-path` | Competitor car path | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.class-dry-tire-set-limit` | Competitor class dry-tire set limit | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.class-max-fuel-percentage` | Competitor class maximum fuel percentage | structured | dimensionless | % | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.class-position` | Competitor class position | number | dimensionless | count | scalar |  |  |  |
+| `race.competitor.class-position` | Competitor class position | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.class-power-adjust` | Competitor class power adjustment | structured | dimensionless | % | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.class-relative-speed` | Competitor class relative speed | structured | dimensionless | ratio | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.class-weight-penalty` | Competitor class weight penalty | structured | mass | kg | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -792,6 +795,7 @@
 | `tire.temperature.surface.outer` | Outer surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
 | `tire.temperature.surface.representative` | Representative surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.actual-tyre-compound` | Actual Tyre Compound | number | dimensionless | count | scalar |  |  |  |
+| `tires.cold-pressure` | Cold Pressure | number | mass × length^-1 × time^-2 | kPa | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.competitor.age` | Competitor tire age | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `tires.competitor.compound` | Competitor tire compound | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `tires.competitor.qualifying-compound` | Competitor qualifying tire compound | structured | dimensionless | id | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -821,6 +825,9 @@
 | `tires.right-tire-sets-used` | Right Tire Sets Used | number | unit:unitless | unitless | scalar |  |  |  |
 | `tires.slip-vibrations` | Slip Vibrations | number | dimensionless | ratio | scalar |  |  |  |
 | `tires.surface-rumble` | Surface rumble | number | unit:unitless | unitless | fixed:4 | FL, FR, RL, RR |  |  |
+| `tires.temp-cl` | Temp CL | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tires.temp-cm` | Temp CM | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tires.temp-cr` | Temp CR | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.tire-camber` | Tire Camber | number | angle | rad | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.tire-combined-slip` | Tire combined slip | number | dimensionless | ratio | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.tire-compound` | Tire compound | enum | unit:enum | enum | scalar |  | domain: 7, 8, 16, 17, 18, dry_compound, wet_compound |  |

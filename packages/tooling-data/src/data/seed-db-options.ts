@@ -21,7 +21,11 @@ export const FIXTURES: Record<GameId, string[]> = {
   "f1-2025": [sparse("f1-2025-2026-04-22T11-42-43-029Z")],
   acc: [sparse("acc-2026-04-23T16-42-16-158Z")],
   "ac-evo": [sparse("session-ac-evo-mid-2026-04-21T20-24-34-810Z")],
-  iracing: [sparse("iracing-road-america-gt3")],
+  iracing: [
+    sparse("iracing-road-america-gt3"),
+    "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
+    "test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt",
+  ],
   ams2: [sparse("ams2-race-pit-stop")],
   lmu: [...LMU_MULTIPLAYER_FIXTURE_PARTS],
 };

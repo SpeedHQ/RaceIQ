@@ -40,7 +40,8 @@ export function registerActiveLmuOpponentSource(path: string, kind: "live" | "im
 }
 
 export function isActiveLmuOpponentSource(path: string): boolean {
-  return activeLmuOpponentSources.has(canonicalPath(path));
+  // Index admission polls this per read chunk; skip path canonicalization when nothing is registered.
+  return activeLmuOpponentSources.size > 0 && activeLmuOpponentSources.has(canonicalPath(path));
 }
 
 export function getActiveLmuOpponentSourceKind(path: string): "live" | "import" | null {
@@ -131,6 +132,12 @@ export function beginRecordingStorageImport(): () => void {
       notifyReservationWaiters();
     }
   };
+}
+
+/** Imports wait out an opponent-index build (short, automatic, retried by the scheduler); user-initiated moves still reject. */
+export async function beginRecordingStorageImportAfterIndexBuild(): Promise<() => void> {
+  while (reservedOperation?.kind === "opponent-index") await waitForStorageActivityChange();
+  return beginRecordingStorageImport();
 }
 
 export function getRecordingStorageActivity(): { imports: number; relocating: boolean } {

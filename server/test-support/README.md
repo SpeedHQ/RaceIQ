@@ -13,8 +13,8 @@ not become a second production API.
 - `tracks/` — segment rendering and accepted track-gap ledgers
   (`segment-svg.ts`, `known-gaps.ts`).
 - `telemetry/` — telemetry catalog E2E support (`catalog-e2e.ts`).
-- `motec/` — MoTeC `.ld` parsing and overlay/centerline rendering
-  (`ld.ts`, `from-centerline.ts`, `overlay-svg.ts`).
+- `motec/` — MoTeC `.ld` parsing and centerline reconstruction
+  (`ld.ts`, `from-centerline.ts`).
 - `setup-data-dir.ts` — Bun preload that isolates test `DATA_DIR`.
 - Game-specific readers and SDK fixtures live in each game's `test/support/`.
 - Application assembly and persistence fixtures live in `apps/backend/test/support/`.

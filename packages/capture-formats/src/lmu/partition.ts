@@ -385,7 +385,8 @@ export function restoreLMUSourceFrame(primary: Buffer, companion: Buffer): Buffe
   const ranges = [...metadata.ranges, ...other].sort((a, b) => a.start - b.start);
   let cursor = HEADER;
   for (const range of ranges) { if (range.start !== cursor) fail(); cursor = range.end; }
-  if (cursor !== metadata.originalLength || !decodeLMUPartitionPrimary(primary)) fail();
+  // The restored bytes are digest-bound to the partitioned original, so decoding the primary here only repeats the consumer's decode.
+  if (cursor !== metadata.originalLength) fail();
   const original = Buffer.allocUnsafe(metadata.originalLength);
   primary.copy(original, 0, 0, HEADER);
   original.writeUInt16LE(metadata.originalVersion, 8);

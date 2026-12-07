@@ -16,7 +16,7 @@ import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { client } from "@raceiq/backend-core/db/index";
 import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
 import { isRecordingSession } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
 export class RacePlanNotFoundError extends Error {}
 export class RacePlanSourceNotFoundError extends Error {}

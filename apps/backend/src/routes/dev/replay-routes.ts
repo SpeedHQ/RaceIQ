@@ -189,7 +189,7 @@ export const replayRoutes = new Hono()
     pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(game).tireWearRate.source !== "unavailable");
     for (const packet of packets) {
       wsManager.stageDevTelemetry(structuredClone(packet));
-      normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
+      normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
       const compounds: [string, string, string, string] = [0, 1, 2, 3].map((wheel) => getPacketTireCompound(packet, wheel)) as [string, string, string, string];
       const thresholds = compounds.map((compound) => getTireThresholds(getTireThresholdOverrides(), gameId, compound)) as [TireThresholds, TireThresholds, TireThresholds, TireThresholds];
       const sectors = sectorTracker.feed(packet);

@@ -23,7 +23,7 @@ export type SpectateSceneRequest =
   | { type: "controller-ack"; id: number; playback: SpectatePlaybackUpdate; error?: string }
   | { type: "outline"; outline: Outline; boundaries: TrackMapBoundaries | null }
   | { type: "focus"; mode: SpectateFocusMode }
-  | { type: "indicator-setting"; setting: "direction-lock" | "racing-line"; enabled: boolean }
+  | { type: "indicator-setting"; setting: "direction-lock" | "racing-line" | "input-wall"; enabled: boolean }
   | { type: "tire-trail-mode"; mode: TireTrailMode }
   | { type: "car-model-mode"; mode: CarModelMode }
   | { type: "tire-info"; enabled: boolean; options: TireInfoSettings }

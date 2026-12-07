@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
-import { initServerGameAdapters, nativeTelemetryGameIds, serverGameAdapters } from "../../../src/games/init";
+import { initServerGameAdapters, serverGameAdapters } from "../../../src/games/init";
 import { getAllServerGames } from "@raceiq/backend-core/games/registry";
 
 const ids = (adapters: readonly { id: string }[]) => adapters.map((adapter) => adapter.id);
@@ -17,9 +17,5 @@ describe("game registration", () => {
     initServerGameAdapters();
 
     expect(ids(getAllServerGames())).toEqual(ids(serverGameAdapters()));
-  });
-
-  test("lists every native telemetry game", () => {
-    expect(nativeTelemetryGameIds()).toEqual(["acc", "ac-evo", "iracing", "lmu", "ams2"]);
   });
 });

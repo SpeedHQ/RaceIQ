@@ -33,25 +33,6 @@ describe("tuning-test queries", () => {
     });
   }
 
-  test("create → get round-trips a version, carrying setup + diff", async () => {
-    const sessionId = await seedSession();
-    const id = await createExperimentVersion({
-      experimentId: sessionId,
-      version: 1,
-      label: "base",
-      setupPath: "/x/Setups/car/track/base.json",
-      appliedChanges: JSON.stringify([{ component: "frontARB", from: 5, to: 4 }]),
-      engine: "rules",
-    });
-    expect(id).toBeGreaterThan(0);
-    const row = await getExperimentVersion(id);
-    expect(row?.label).toBe("base");
-    expect(row?.version).toBe(1);
-    expect(row?.status).toBe("active");
-    expect(row?.setupPath).toBe("/x/Setups/car/track/base.json");
-    expect(JSON.parse(row!.appliedChanges!)).toEqual([{ component: "frontARB", from: 5, to: 4 }]);
-  });
-
   test("engineer notes: set returns prior value, clears with null, distinct from driver comment", async () => {
     const sessionId = await seedSession();
     const id = await createExperimentVersion({

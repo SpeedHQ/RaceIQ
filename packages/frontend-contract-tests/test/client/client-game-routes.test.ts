@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import {
   gameIdForRoutePrefix,
+  liveDashboardForGame,
   routePrefixForGameId,
   setupEngineerGameIdForRoutePrefix,
   supportsGameFeature,
@@ -34,6 +35,7 @@ describe("game route helpers", () => {
     expect(routePrefixForGameId("f1-2025")).toBe("f125");
     expect(routePrefixForGameId("unknown")).toBeUndefined();
     expect(gameIdForRoutePrefix("unknown")).toBeUndefined();
+    expect(gameIdForRoutePrefix("")).toBeUndefined();
   });
 
 
@@ -139,4 +141,14 @@ test("AMS2 has measured Driver profiles without advertising unsupported setup wo
     expect(supportsGameFeature(game, "setups")).toBe(false);
     expect(supportsGameFeature(game, "experiments")).toBe(false);
   }
+});
+
+describe("live route dashboard dispatch", () => {
+  test("selects the existing dashboard for each registered game", () => {
+    expect(liveDashboardForGame("fm-2023")).toBe("forza");
+    expect(liveDashboardForGame("f1-2025")).toBe("f1");
+    expect(liveDashboardForGame("acc")).toBe("acc");
+    expect(liveDashboardForGame("ac-evo")).toBe("acc");
+    expect(liveDashboardForGame("lmu")).toBe("lmu");
+  });
 });

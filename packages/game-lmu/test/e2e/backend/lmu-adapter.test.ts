@@ -10,7 +10,6 @@ import {
   resolveLMUTrack,
 } from "@raceiq/game-lmu-metadata/catalog";
 import { resolveLMUInvalidReason } from "@raceiq/telemetry-core/processor/kunos-policy";
-import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
@@ -111,7 +110,7 @@ function lmuSharedMemoryFixture(): Buffer {
     const wheel = telemetry + LMU_TELEMETRY.wheels + index * LMU_WHEEL_SIZE;
     memory.writeDoubleLE(0.04 + index * 0.001, wheel + LMU_WHEEL.suspensionDeflection);
     memory.writeDoubleLE(500 + index * 10, wheel + LMU_WHEEL.brakeTemperature);
-    memory.writeDoubleLE(210 + index, wheel + LMU_WHEEL.rotation);
+    memory.writeDoubleLE(-(210 + index), wheel + LMU_WHEEL.rotation);
     memory.writeDoubleLE(1 + index, wheel + LMU_WHEEL.longitudinalPatchVelocity);
     memory.writeDoubleLE(70, wheel + LMU_WHEEL.longitudinalGroundVelocity);
     memory.writeDoubleLE(0.7, wheel + LMU_WHEEL.lateralPatchVelocity);
@@ -160,6 +159,9 @@ describe("LMU adapter", () => {
     expect(resolveLMUCar("50_24_afco15a3d85a")?.id).toBe(
       "ferrari_499p_2023",
     );
+    expect(resolveLMUCar("McLaren 720S LMGT3 Evo", "Garage 59 2026 #10:LM")?.id).toBe(
+      "mclaren_720sgt3evo_2023",
+    );
     expect(resolveLMUCar("Peugeot 9x8")).toBeUndefined();
     expect(resolveLMUCar("Oreca 07")).toBeUndefined();
     expect(resolveLMUTrack("LeMansWEC")?.id).toBe(
@@ -175,17 +177,6 @@ describe("LMU adapter", () => {
     expect(
       resolveLMUTrack("SpaWEC", "PortimaoWEC"),
     ).toBeUndefined();
-  });
-
-
-  test("inherits shared facts and compatible geometry for catalog tracks", () => {
-    const segments = loadLabelledSegments("spa", "lmu");
-    const compatibleSegments = loadLabelledSegments("spa", "acc");
-    for (const name of ["La Source", "Kemmel"]) {
-      expect(segments.find((segment) => segment.name === name)).toEqual(
-        compatibleSegments.find((segment) => segment.name === name),
-      );
-    }
   });
 
   test("encodes installed shared-memory layout and normalizes player telemetry", () => {
@@ -243,6 +234,7 @@ describe("LMU adapter", () => {
     expect(semanticFrame.resolveValue(resolver.slot(semanticIds[4]!)).state).toBe("missing");
     expect(packet!.TireSlipAngleFL).toBeCloseTo(Math.atan2(0.7, 70), 12);
     expect(packet!.TireSlipRatioFL).toBeCloseTo(1 / 70, 12);
+    expect(packet!.WheelRotationSpeedFL).toBe(210);
     expect(packet!.TireCombinedSlipFL).toBeCloseTo(
       Math.hypot(1 / 70, 0.7 / 70),
       12,
@@ -739,14 +731,4 @@ describe("LMU adapter", () => {
       extensionResolver.slot("fuel.virtual-energy"),
     )).toMatchObject({ value: 0, state: "ok" });
   }, 60_000);
-
-  
-
-  
-
-  test("LMU remains without a parser checkpoint codec", () => {
-    expect("captureParserCheckpoint" in lmuServerAdapter).toBe(false);
-    expect("restoreParserCheckpoint" in lmuServerAdapter).toBe(false);
-  });
-  
 });

@@ -1,7 +1,7 @@
 import { initDb, DB_PATH, client, readClient } from "@raceiq/backend-core/db/index";
 import { DashboardAuth, PasswordSchema } from "./dashboard-auth";
 
-export function readHiddenPassword(prompt: string): Promise<string> {
+function readHiddenPassword(prompt: string): Promise<string> {
   if (!process.stdin.isTTY || !process.stdin.setRawMode) throw new Error("Password recovery requires an interactive terminal (Docker: docker exec -it).");
   process.stdout.write(prompt);
   return new Promise((resolve, reject) => {

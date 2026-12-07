@@ -17,6 +17,18 @@ const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 // explicitly pick a provider in Settings before any AI feature runs.
 const AiProviderSchema = z.enum(["", "gemini", "openai", "anthropic", "deepseek", "openai-compatible", "chatgpt-subscription"]).default("");
 
+/** Desktop Replay/Spectate right-panel arrangement: column widths, tab order, and stacked panels. */
+export const PanelLayoutSchema = z.object({
+  widths: z.record(z.string(), z.number().positive()).default({}),
+  railWidth: z.number().positive().nullable().default(null),
+  railPanels: z.array(z.string()).optional(),
+  order: z.array(z.string()).optional(),
+  stacks: z.array(z.array(z.string())).optional(),
+  heights: z.record(z.string(), z.number().positive()).optional(),
+});
+export type PanelLayoutSetting = z.infer<typeof PanelLayoutSchema>;
+export const PanelLayoutKeySchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
+
 const AppSettingsSchema = z.object({
   onboardingComplete: z.boolean().default(false),
   driverName: z.string().default(""),
@@ -76,12 +88,16 @@ const AppSettingsSchema = z.object({
       message: "deadPct must be below cliffPct",
     })),
   ).default({}),
+  iracingCaptureEnabled: z.boolean().default(false),
   hiddenGames: z.array(z.string()).default([]),
   launchOnLogin: z.boolean().default(false),
   // Community-tunes CDN sync bookkeeping. Not user-facing; written by the
   // sync job (server/tunes/community-sync.ts) to skip unchanged manifests.
   communityTunesVersion: z.string().nullable().default(null),
   communityTunesSyncedAt: z.string().nullable().default(null),
+  // Keyed by workspace (`replay-panel-width`, `spectate-panel-width`). A malformed
+  // entry resets layouts instead of failing the whole settings file.
+  panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
 });
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;

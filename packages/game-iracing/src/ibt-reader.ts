@@ -211,6 +211,11 @@ export class IRacingIbtReader {
     return this.nextRecord;
   }
 
+  seekRecord(index: number): void {
+    if (!this._metadata || !Number.isSafeInteger(index) || index < 0 || index > this._metadata.recordCount) throw new RangeError("Invalid IBT record index");
+    this.nextRecord = index;
+  }
+
   get done(): boolean {
     return (
       this._metadata !== null &&

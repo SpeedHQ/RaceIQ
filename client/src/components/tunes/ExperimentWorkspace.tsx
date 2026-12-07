@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PanelSectionHeader } from "@/components/ui/panel-section-header";
 import { useAccCarName, useResolveNames } from "@/hooks/catalog-queries";
 import type { ExperimentGameId, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
-import { useExperiment, useExperimentLapMetrics, useExperimentVersions, useAddBase } from "@/hooks/experiments";
+import { useExperiment, useExperimentLapMetrics, useExperimentVersions, useAddBase, useCaptureSetup } from "@/hooks/experiments";
 import { useLaps } from "@/hooks/laps";
 import { formatLapTime } from "@/lib/format";
 import { client } from "@/lib/rpc";
@@ -17,6 +17,7 @@ import { groupExperimentLaps, mergeExperimentLaps } from "@/lib/experiment-laps"
 import { useTelemetryStore } from "@/stores/telemetry";
 import { AddBaseModal } from "./AddBaseModal";
 import { BackButton } from "./BackButton";
+import { ArmComparisonPanel } from "./experiment/ArmComparisonPanel";
 import { VersionGraph } from "./experiment/VersionGraph";
 import { FocusSwitcher } from "./FocusSwitcher";
 import { HistoryPanel } from "./HistoryPanel";
@@ -49,6 +50,7 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
   const { data: session, isLoading: loadingSession, isError: sessionError } = useExperiment(experimentId);
   const { data: tests = [], isError: versionsError, isLoading: loadingVersions } = useExperimentVersions(experimentId);
   const addBase = useAddBase();
+  const captureSetup = useCaptureSetup();
   const baseSeededForSession = useRef<number | null>(null);
   /** Setup file the session is currently on: the head test's version, falling
    *  back to the session's base setup (before any test exists). */
@@ -237,9 +239,13 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
                     <Button variant="app-outline" size="app-sm" onClick={() => setShowImportLaps(true)}>
                       {m.tunes_add_laps_from_history()}
                     </Button>
-                    {gameId !== "f1-2025" && (
+                    {gameId !== "f1-2025" ? (
                       <Button variant="app-outline" size="app-sm" onClick={() => setShowAddBase(true)}>
                         {m.tunes_add_base_title()}
+                      </Button>
+                    ) : (
+                      <Button variant="app-outline" size="app-sm" disabled={captureSetup.isPending} onClick={() => captureSetup.mutate(session.id)}>
+                        {captureSetup.isPending ? m.tunes_capturing_setup() : m.tunes_capture_setup()}
                       </Button>
                     )}
                     <Button variant="app-outline" size="app-sm" onClick={() => setShowHistory(true)}>
@@ -266,6 +272,12 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
                     } as any);
                   }}
                 />
+                {captureSetup.isError && (
+                  <div role="alert" className="mx-2 mt-2 rounded border border-status-danger/40 bg-status-danger/10 px-2 py-1 text-app-compact text-status-danger">
+                    {captureSetup.error?.message || m.tunes_capture_setup_error()}
+                  </div>
+                )}
+                {tests.length >= 2 && <ArmComparisonPanel sessionId={session.id} tests={tests} />}
                 {showAddBase && gameId !== "f1-2025" && <AddBaseModal gameId={gameId} sessionId={session.id} lockedCar={session.carName ?? undefined} onClose={() => setShowAddBase(false)} />}
                 {showImportLaps && <ImportLapsModal gameId={gameId} sessionId={session.id} tests={tests} onClose={() => setShowImportLaps(false)} />}
                 {showHistory && <HistoryPanel sessionId={session.id} onClose={() => setShowHistory(false)} />}

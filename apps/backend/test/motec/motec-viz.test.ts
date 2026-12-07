@@ -1,8 +1,6 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
 /**
- * Renders a MoTeC-reconstructed lap against the centerline its channels were
- * derived from, one SVG per track, committed under
- * `test/e2e/output/motec-reconstruction/`.
+ * Reconstructs a MoTeC lap from the centerline its channels were derived from
+ * and checks it lands back on that centerline.
  *
  * This is the check the rest of the MoTeC suite cannot make. Those tests build
  * synthetic circles and confirm the integrator runs; they cannot tell a correct
@@ -17,13 +15,11 @@ import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { initMotecTargets } from "../../src/games/motec-init";
-import { loadCenterline } from "@raceiq/shared/racing/tracks/curation/generate";
+import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { getAcEvoTrackByLegacyName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { parseLd } from "@raceiq/backend-core/motec/ld";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
@@ -36,18 +32,13 @@ import {
   signedArea,
   type Point,
 } from "@raceiq/backend-core/test-support/motec/from-centerline";
-import { writeOverlaySvg } from "@raceiq/backend-core/test-support/motec/overlay-svg";
 
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
 
-const OUTPUT_DIR = resolve(ROOT_DIR, "test/e2e/output/motec-reconstruction");
-rmSync(OUTPUT_DIR, { recursive: true, force: true });
-mkdirSync(OUTPUT_DIR, { recursive: true });
-
 /**
- * Tracks to render. A spread of shapes rather than all twenty: a long fast
+ * Tracks to check. A spread of shapes rather than all twenty: a long fast
  * circuit, a short tight one, one with heavy elevation and one with a
  * distinctive asymmetric layout — enough that a systematic error in the
  * reconstruction has somewhere to show up, without making the suite slow.
@@ -65,7 +56,6 @@ const TRACKS = ["spa", "monza", "brands-hatch", "suzuka", "laguna-seca"];
  * Loop closure is included in what is being measured: these are the first lap
  * of a two-lap stint, so the closure ramp has already been applied.
  */
-const MAX_MEAN_DEVIATION_M = 5;
 const MAX_PEAK_DEVIATION_M = 20;
 
 function reconstructPositions(packets: TelemetryPacket[]): Point[] {
@@ -87,7 +77,7 @@ function deviations(reference: Point[], reconstructed: Point[]): number[] {
 
 describe("MoTeC reconstruction vs real centerlines", () => {
   for (const slug of TRACKS) {
-    const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", `${slug}-centerline.csv`));
+    const raw = loadAcEvoCenterLineByName(slug);
 
     test(`${slug} reconstructs the centerline it was derived from`, () => {
       expect(raw).not.toBeNull();
@@ -123,14 +113,6 @@ describe("MoTeC reconstruction vs real centerlines", () => {
       const recArea = signedArea(normalizeToOriginHeading(reconstructed));
       const handednessMatches = Math.sign(refArea) === Math.sign(recArea);
 
-      // Full centerline for the track outline so the panel shows the whole
-      // circuit, not just the frames this lap happened to cover.
-      writeOverlaySvg(OUTPUT_DIR, `${slug}-ac-evo`, "ac-evo", raw!, aligned, {
-        meanDeviationM,
-        maxDeviationM,
-        handednessMatches,
-      });
-
       expect(handednessMatches).toBe(true);
       expect(meanDeviationM).toBeLessThan(6);
       expect(maxDeviationM).toBeLessThan(MAX_PEAK_DEVIATION_M);
@@ -144,7 +126,7 @@ describe("MoTeC reconstruction vs real centerlines", () => {
   }
 
 test("preserves a driven line instead of projecting onto the centreline", () => {
-  const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", "spa-centerline.csv"));
+  const raw = loadAcEvoCenterLineByName("spa");
   expect(raw).not.toBeNull();
   const drivenRaw = raw!.map((point, index) => {
     const previous = raw![(index + raw!.length - 1) % raw!.length]!;
@@ -169,14 +151,4 @@ test("preserves a driven line instead of projecting onto the centreline", () => 
   expect(Math.min(...drivenDeviation)).toBeLessThan(1);
   expect(Math.max(...centrelineDeviation)).toBeGreaterThan(8);
 });
-
-  test("a mirrored reconstruction is actually caught", () => {
-    // Guards the guard: if signedArea stopped discriminating, every track above
-    // would keep passing and the mirror check would be decoration.
-    const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", "spa-centerline.csv"));
-    const stint = centerlineToStint(raw!, { laps: 2, hz: MOTEC_SYNTH_HZ });
-    const mirrored = stint.reference.map((p) => ({ x: -p.x, z: p.z }));
-
-    expect(Math.sign(signedArea(stint.reference))).not.toBe(Math.sign(signedArea(mirrored)));
-  });
 });

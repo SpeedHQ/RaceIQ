@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetServerGame } from "../games/registry";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
-import { loadSessionSource, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
+import { iterateImportedPackets, loadSessionSource, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 
 type CachedDuration = { size: number; mtimeMs: number; elapsedSeconds: number | null };
 const durationCache = new Map<string, CachedDuration>();
@@ -47,7 +47,13 @@ export async function getRecordedElapsedSeconds(source: SessionCaptureSource): P
       segmentMax = Math.max(segmentMax, value);
     };
     try {
-      if (source.rawFile.endsWith(".motec.zip")) {
+      if (source.rawFile.toLowerCase().endsWith(".ibt")) {
+        for await (const packet of iterateImportedPackets(source)) {
+          if (!Number.isFinite(packet.CurrentRaceTime) || packet.CurrentRaceTime < 0) { known = false; break; }
+          addTime(packet.CurrentRaceTime, "simulator");
+        }
+        finishSegment();
+      } else if (source.rawFile.endsWith(".motec.zip")) {
         // ACC MoTeC converter derives CurrentRaceTime from sample index × sample interval.
         if (source.gameId !== "acc") known = false;
         else {

@@ -91,6 +91,7 @@ export class SpectateSceneWorker {
   setTireTrailMode(mode: TireTrailMode) { this.send({ type: "tire-trail-mode", mode }); }
   setTireInfo(enabled: boolean, options: TireInfoSettings) { this.send({ type: "tire-info", enabled, options }); }
   setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
+  setInputWall(enabled: boolean) { this.send({ type: "indicator-setting", setting: "input-wall", enabled }); }
   startEvoScene(trackId: string, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;
     const previous = this.scenery;

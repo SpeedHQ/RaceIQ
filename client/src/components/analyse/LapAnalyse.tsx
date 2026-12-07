@@ -50,6 +50,8 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
     setSelectedLapId,
     handleLapChange,
     outline,
+    trackProjection,
+
     segments,
     initialCursor,
     trackNames,
@@ -140,6 +142,8 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["laps"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
+      // Replay reads the linked setup's suspension stops (AC EVO).
+      queryClient.invalidateQueries({ queryKey: queryKeys.lapSemanticTelemetry(selectedLapId) });
     },
   });
 
@@ -269,6 +273,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
           lap={selectedLap}
           replay={semanticReplay}
           outline={outline}
+          trackProjection={trackProjection}
           segments={segments ?? []}
           initialFrame={initialCursor}
           onController={handleController}

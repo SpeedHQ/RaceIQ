@@ -1,17 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { constants } from "node:fs";
-import { chmod, copyFile, link, lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, stat, unlink, utimes } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { chmod, copyFile, link, lstat, mkdir, open, readdir, realpath, rmdir, stat, unlink, utimes } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { replaceFile } from "@raceiq/capture-formats/session/durable-directory";
 import { eq } from "drizzle-orm";
 import { db, readDb } from "../db/index";
 import { withDatabaseWrite } from "../db/write-coordination";
 import { laps, sessions } from "../db/schema";
-import { resolveDataDir } from "../runtime/config/data-dir";
 import { resolveRecordingDirectory } from "../runtime/config/recording-directory";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { withSessionCaptureMaintenanceLock } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
+import { canonicalFilesystemPath, expectedDestination, inside, isCapture, journalFile, readJournal, validateLegacyPath } from "./layout-migration-journal";
+import type { Journal, JournalEntry, LayoutMigrationProgress } from "./layout-migration-journal";
 import { getRecordingDirectoryMoveStatus, preflightRecordingDirectoryMove, recoverRecordingDirectoryMove, relocateRecordingDirectoryUnderReservation } from "./relocate-recordings";
 import { reserveRecordingStorageOperationWhenIdle } from "./storage-activity";
 import { isSessionActive } from "./session-activity";
@@ -19,11 +21,6 @@ import { isSessionActive } from "./session-activity";
 import { clearSessionCaptureCache } from "./source-loader";
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { invalidateClassificationMigrationSource } from "./classification-migration";
-export type LayoutMigrationProgress = { status: "idle" | "running" | "success" | "partial" | "error"; done: number; total: number; migrated: number; failed: number; error: string | null; phase?: "waiting-for-session" | "organizing" | "relocating" | null };
-type SessionReference = { sessionId: number; oldPath: string; newPath: string };
-type JournalEntry = { source: string; digest: string; destinations: string[]; published: string[]; references: SessionReference[]; cutover: boolean };
-type Journal = { version: 1; root: string; destination: string; phase: "organizing" | "relocating"; entries: JournalEntry[]; progress: LayoutMigrationProgress };
-const journalFile = join(resolveDataDir(), "recording-layout-migration.json");
 let active = false;
 let progress: LayoutMigrationProgress = { status: "idle", done: 0, total: 0, migrated: 0, failed: 0, error: null };
 let migrationGeneration = 0;
@@ -48,39 +45,10 @@ function notifyLayoutMigrationComplete(): void {
     try { listener(); } catch (error) { console.error("[LayoutMigration] Completion listener failed:", error); }
   }
 }
-const extensions = [".bin", ".bin.gz", ".motec.zip"];
-const isCapture = (name: string) => extensions.some((extension) => name.endsWith(extension));
 async function fileHash(path: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest("hex");
-}
-function expectedDestination(root: string, source: string, owner: string, game: string): string {
-  return resolve(join(root, game, owner === "others" ? "others" : "own", basename(source)));
-}
-const inside = (root: string, path: string) => { const rel = relative(root, path); return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel); };
-async function validateLegacyPath(root: string, path: string, requireCaptureName = true): Promise<boolean> {
-  const parts = relative(root, path).split(sep);
-  if (!inside(root, path) || parts.length !== 2 || (requireCaptureName && !isCapture(parts[1]))) return false;
-  const rootInfo = await lstat(root).catch(() => null);
-  const parent = await lstat(join(root, parts[0])).catch(() => null);
-  if (rootInfo?.isSymbolicLink() || (rootInfo && !rootInfo.isDirectory()) || parent?.isSymbolicLink() || (parent && !parent.isDirectory())) return false;
-  const file = await lstat(path).catch(() => null);
-  return file === null || (file.isFile() && !file.isSymbolicLink());
-}
-async function canonicalFilesystemPath(path: string): Promise<string> {
-  let current = resolve(path);
-  const suffix: string[] = [];
-  while (true) {
-    try { return resolve(await realpath(current), ...suffix); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      const parent = dirname(current);
-      if (parent === current) throw error;
-      suffix.unshift(basename(current));
-      current = parent;
-    }
-  }
 }
 async function isLegacyCandidateFile(root: string, path: string, requireCaptureName = true): Promise<boolean> {
   if (!await validateLegacyPath(root, path, requireCaptureName)) return false;
@@ -89,73 +57,13 @@ async function isLegacyCandidateFile(root: string, path: string, requireCaptureN
   return Boolean(directory?.isDirectory() && !directory.isSymbolicLink() && file?.isFile() && !file.isSymbolicLink());
 }
 
-async function readJournal(): Promise<Journal | null> {
-  const journalInfo = await lstat(journalFile).catch((error) => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; });
-  if (!journalInfo) return null;
-  if (!journalInfo.isFile() || journalInfo.isSymbolicLink()) throw new Error("Unsafe recording migration journal");
-  let value: unknown;
-  try { value = JSON.parse(await readFile(journalFile, "utf8")); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
-  if (!value || typeof value !== "object") throw new Error("Invalid recording migration journal");
-  const journal = value as Journal;
-  if (typeof journal.root === "string" && journal.destination === undefined) journal.destination = journal.root;
-  if (typeof journal.root === "string" && journal.phase === undefined) journal.phase = "organizing";
-  const knownGames = new Set<string>(getAllGames().map((game) => game.id));
-  if (journal.version !== 1 || typeof journal.root !== "string" || !isAbsolute(journal.root) || resolve(journal.root) !== journal.root ||
-      typeof journal.destination !== "string" || !isAbsolute(journal.destination) || resolve(journal.destination) !== journal.destination ||
-      !["organizing", "relocating"].includes(journal.phase) || !Array.isArray(journal.entries) || !journal.progress ||
-      !["idle", "running", "success", "partial", "error"].includes(journal.progress.status)) throw new Error("Invalid recording migration journal");
-  const currentRoot = await canonicalFilesystemPath(resolveRecordingDirectory());
-  const sourceRoot = await canonicalFilesystemPath(journal.root);
-  const destinationRoot = await canonicalFilesystemPath(journal.destination);
-  if (currentRoot !== sourceRoot && currentRoot !== destinationRoot) throw new Error("Recording migration journal belongs to a different recording root");
-  const relocated = currentRoot === destinationRoot && currentRoot !== sourceRoot;
-  const sources = new Set<string>();
-  for (const entry of journal.entries) {
-    if (!entry || typeof entry.source !== "string" || resolve(entry.source) !== entry.source || !inside(journal.root, entry.source) ||
-      (!relocated && !(await validateLegacyPath(journal.root, entry.source, false))) ||
-      !knownGames.has(relative(journal.root, entry.source).split(sep)[0]) || typeof entry.digest !== "string" || !/^[a-f0-9]{64}$/.test(entry.digest) || !Array.isArray(entry.destinations) || !Array.isArray(entry.published) || !Array.isArray(entry.references) ||
-      typeof entry.cutover !== "boolean" || entry.destinations.length === 0 || new Set(entry.destinations).size !== entry.destinations.length || sources.has(entry.source) ||
-      entry.published.some((path) => !entry.destinations.includes(path))) throw new Error("Unsafe recording migration journal");
-    sources.add(entry.source);
-    for (const destination of entry.destinations) {
-      const parts = relative(journal.root, destination).split(sep);
-      if (!isAbsolute(destination) || !inside(journal.root, destination) || resolve(destination) !== destination ||
-        !knownGames.has(parts[0]) || !["own", "others"].includes(parts[1]) || parts.length !== 3 || parts[2] !== basename(entry.source)) throw new Error("Unsafe recording migration destination");
-    }
-    for (const ref of entry.references) {
-      if (!Number.isSafeInteger(ref.sessionId) || typeof ref.oldPath !== "string" || !isAbsolute(ref.oldPath) || resolve(ref.oldPath) !== ref.oldPath ||
-          !entry.destinations.includes(ref.newPath) || await canonicalFilesystemPath(ref.oldPath) !== await canonicalFilesystemPath(entry.source)) throw new Error("Unsafe recording migration reference");
-      const oldInfo = await lstat(ref.oldPath).catch(() => null);
-      if (oldInfo?.isSymbolicLink()) throw new Error("Unsafe recording migration reference source");
-    }
-  }
-  for (const entry of journal.entries) {
-    let referenced = false;
-    for (const ref of entry.references) {
-      const row = await readDb.select({ gameId: sessions.gameId, ownership: sessions.ownership, rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, ref.sessionId)).get();
-      if (row && expectedDestination(journal.root, ref.oldPath, row.ownership, row.gameId) !== ref.newPath) throw new Error("Unsafe recording migration reference destination");
-      if (row && (row.rawFile === ref.oldPath || row.rawFile === ref.newPath || row.rawFile === expectedDestination(journal.destination, ref.oldPath, row.ownership, row.gameId))) referenced = true;
-    }
-    if (!isCapture(basename(entry.source)) && !referenced) throw new Error("Unreferenced non-recording file in migration journal");
-    if (!entry.references.length && (entry.destinations.length !== 1 || entry.destinations[0] !== expectedDestination(journal.root, entry.source, "mine", relative(journal.root, entry.source).split(sep)[0]))) throw new Error("Unsafe orphan recording destination");
-  }
-  return journal;
-}
 async function saveJournal(journal: Journal): Promise<void> {
   const temp = `${journalFile}.${process.pid}.${randomUUID()}.tmp`;
   const handle = await open(temp, "wx", 0o600);
   try { await handle.writeFile(JSON.stringify(journal)); await handle.sync(); } finally { await handle.close(); }
   // Windows readers can briefly deny replacement of the journal. Keep the old
   // journal intact and retry the atomic rename; never unlink it to force a write.
-  for (let attempt = 0; ; attempt++) {
-    try { await rename(temp, journalFile); break; }
-    catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (process.platform !== "win32" || !["EPERM", "EACCES", "EBUSY"].includes(code ?? "") || attempt >= 5) throw error;
-      await delay(10 * 2 ** attempt);
-    }
-  }
+  await replaceFile(temp, journalFile);
   try { const directory = await open(dirname(journalFile), "r"); try { await directory.sync(); } finally { await directory.close(); } } catch { /* Directory sync unavailable on some platforms. */ }
 }
 async function findLegacyFiles(root: string): Promise<string[]> {
@@ -242,10 +150,6 @@ export async function getLayoutMigrationStatus(): Promise<{ directory: string; f
     reportedProgress.phase = "relocating";
   }
   return { directory: resolveRecordingDirectory(), destinationDirectory: journal?.destination ?? null, fileCount: entries.filter((entry) => !entry.cutover).length, sessionCount, progress: reportedProgress };
-}
-export async function hasPendingLayoutMigration(): Promise<boolean> {
-  const journal = await readJournal();
-  return Boolean(journal);
 }
 export async function isLayoutMigrationReadyForStartup(): Promise<boolean> {
   const generation = migrationGeneration;

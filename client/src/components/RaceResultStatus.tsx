@@ -1,7 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import { m } from "@/paraglide/messages";
-import { authenticatedFetch } from "@/lib/rpc";
-import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
+import { reconcileStaleRaceResults } from "@/lib/race-result-reconcile";
+import { useTelemetryStore } from "../stores/telemetry";
 import { Button } from "./ui/button";
 
 export function RaceResultStatus({ compact = false }: { compact?: boolean }) {
@@ -12,15 +12,7 @@ export function RaceResultStatus({ compact = false }: { compact?: boolean }) {
 
   async function recalculate() {
     if (!stale || running) return;
-    telemetryStore.actions.setRaceResultReprocessError(null);
-    telemetryStore.actions.setRaceResultReprocessProgress({ done: 0, total: stale.sessionCount });
-    try {
-      const response = await authenticatedFetch("/api/race-results/reconcile-stale", { method: "POST" });
-      if (!response.ok) throw new Error(`Server returned ${response.status}`);
-    } catch (caught) {
-      telemetryStore.actions.setRaceResultReprocessProgress(null);
-      telemetryStore.actions.setRaceResultReprocessError(caught instanceof Error ? caught.message : m.diag_race_results_error());
-    }
+    await reconcileStaleRaceResults(stale.sessionCount);
   }
 
   if (!stale && !progress && !error) {

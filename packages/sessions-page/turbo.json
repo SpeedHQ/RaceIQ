@@ -3,6 +3,8 @@
   "extends": ["//"],
   "tasks": {
     "transit": { "inputs": ["$TURBO_DEFAULT$", "!test/**"] },
-    "e2e:impact": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/client/src/features/sessions-page-host.tsx"] }
+    "e2e:impact": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/client/src/features/sessions-page-host.tsx"] },
+    "test": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/src/games/session-identity.ts", "$TURBO_ROOT$/apps/backend/src/routes/catalogue-cars.ts"] },
+    "test:integration": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/src/games/session-identity.ts", "$TURBO_ROOT$/apps/backend/src/routes/catalogue-cars.ts"] }
   }
 }

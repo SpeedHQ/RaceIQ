@@ -958,10 +958,11 @@ test("AMS2 keeps suspension travel visible without claiming a load distribution"
 
 
 test("AMS2 suspension display balances both axes without implying wheel load", () => {
-  expect(suspensionTravelBias([.017, .017, .036, .036])?.longitudinal).toBeGreaterThan(0);
-  expect(suspensionTravelBias([.050, .050, .010, .010])?.longitudinal).toBeLessThan(0);
-  expect(suspensionTravelBias([.020, .040, .020, .040])?.lateral).toBeGreaterThan(0);
-  expect(suspensionTravelBias([.040, .020, .040, .020])?.lateral).toBeLessThan(0);
+  // The bias points at the side with less travel (the compressed side): forward/left here, rearward/right below.
+  expect(suspensionTravelBias([.017, .017, .036, .036])?.longitudinal).toBeLessThan(0);
+  expect(suspensionTravelBias([.050, .050, .010, .010])?.longitudinal).toBeGreaterThan(0);
+  expect(suspensionTravelBias([.020, .040, .020, .040])?.lateral).toBeLessThan(0);
+  expect(suspensionTravelBias([.040, .020, .040, .020])?.lateral).toBeGreaterThan(0);
   expect(suspensionTravelBias([.02, .02, .02, .02])).toEqual({ lateral: 0, longitudinal: 0 });
   expect(suspensionTravelBias([.01, undefined, .01, .01])).toBeNull();
 });

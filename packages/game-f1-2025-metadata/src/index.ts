@@ -35,6 +35,7 @@ export const f1Adapter: GameAdapter = {
     },
   },
   coordSystem: "f1-2025",
+  sceneFlipX: true,
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
@@ -59,6 +60,7 @@ export const f1Adapter: GameAdapter = {
     },
   },
   suspensionThresholds: { values: [25, 65, 85] },
+  suspensionTravelRangeMm: { min: 20, max: 80 },
 
   // Stubs — server adapter overrides with real lookups
   getCarName(carId: string): string {
