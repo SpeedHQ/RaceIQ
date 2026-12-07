@@ -84,6 +84,7 @@ export interface ReplayMessages {
   spectate_geometry_unavailable: () => string;
   spectate_grip_demand: () => string;
   spectate_inputs: () => string;
+  spectate_input_wall: () => string;
   spectate_vehicle_sideslip: () => string;
   spectate_line_similarity: () => string;
   spectate_mean_spread: (input: { spread: string }) => string;

@@ -1,5 +1,6 @@
 {
   "spectate_direction_lock": "車両Aの向きに追従",
+  "spectate_input_wall": "ペダル入力ウォール",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "ai_chatgpt_continue": "ChatGPTで続行",
   "ai_chatgpt_usage": "ChatGPTプランの使用状況",

@@ -8,6 +8,7 @@ import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/evo-venue
 import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
 import { createSpectateController } from "../../ui/spectate-replay";
+import { createInputWall, disposeInputWall } from "../../ui/input-wall";
 
 initGameAdapters();
 
@@ -63,7 +64,7 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
     renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
     edgePool: createRibbonPool(), centerLinePool: createRibbonPool(),
-    linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()],
+    linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()], inputWalls: [createInputWall(), createInputWall()],
     targetScratch: new THREE.Vector3(), positionScratch: new THREE.Vector3(), deltaScratch: new THREE.Vector3(),
     separationScratch: new THREE.Vector3(), quaternionScratch: new THREE.Quaternion(), sphericalScratch: new THREE.Spherical(),
     zoomIndicator: () => {}, ready: () => {}, error: (message: string) => { throw new Error(message); },
@@ -74,6 +75,7 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     const value = Reflect.get(runtime, key);
     for (const pool of Array.isArray(value) ? value : [value]) disposeRibbonPool(pool);
   }
+  for (const wall of Reflect.get(runtime, "inputWalls")) disposeInputWall(wall);
   return target;
 }
 

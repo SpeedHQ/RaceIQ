@@ -1,5 +1,6 @@
 {
   "spectate_direction_lock": "Segui la direzione dell’auto A",
+  "spectate_input_wall": "Muri di input dei pedali",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "ai_chatgpt_continue": "Continua con ChatGPT",
   "ai_chatgpt_usage": "Utilizzo del piano ChatGPT",
