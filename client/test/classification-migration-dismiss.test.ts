@@ -1,11 +1,18 @@
+import "./memory-local-storage";
 import { afterEach, expect, test } from "bun:test";
-import { classificationMigrationActions as actions, classificationMigrationStore as store, isClassificationMigrationDismissed } from "../src/stores/classification-migration";
+import { classificationMigrationActions as actions, classificationMigrationStore as store, isClassificationMigrationDismissed, readPersistedClassificationMigrationDismissal } from "../src/stores/classification-migration";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 
 function status(revision: number, phase: ClassificationMigrationStatus["status"] = "running"): ClassificationMigrationStatus {
   return { version: 1, revision, status: phase, total: 8, pending: 0, running: 0, completed: 7, limited: 1, failed: 0, aggregatesPending: phase === "running" };
 }
-afterEach(() => store.setState({ status: null, recordings: [], error: null, dismissedRevision: null, dismissedTerminalResult: null, retrying: [] }));
+function reload() {
+  store.setState({ status: null, recordings: [], recordingsLoaded: false, error: null, retrying: [], ...readPersistedClassificationMigrationDismissal() });
+}
+afterEach(() => {
+  store.setState({ status: null, recordings: [], recordingsLoaded: false, error: null, dismissedRevision: null, dismissedTerminalResult: null, dismissedRunVersion: null, retrying: [] });
+  localStorage.clear();
+});
 
 test("dismissed active classification stays hidden through summary refresh and completion", () => {
   actions.applyStatus(status(10));
@@ -72,4 +79,42 @@ test("stale classification responses cannot reopen a dismissed notice", () => {
   actions.applyStatus(status(19));
   expect(store.get().status?.revision).toBe(20);
   expect(store.get().dismissedRevision).toBe(20);
+});
+
+test("terminal dismissal stays hidden after a page reload", () => {
+  const recording = { recordingId: "a", sessionIds: [1], state: "limited" as const, reason: "insufficient_evidence" as const, retryable: false };
+  actions.applyStatus(status(60, "complete"));
+  actions.applyRecordings(60, [recording]);
+  actions.dismiss(60);
+  reload();
+  actions.applyStatus({ ...status(61, "complete"), aggregatesPending: false });
+  expect(isClassificationMigrationDismissed(store.get())).toBe(true);
+  actions.applyRecordings(61, [recording]);
+  expect(isClassificationMigrationDismissed(store.get())).toBe(true);
+  actions.applyRecordings(61, [{ ...recording, recordingId: "b" }]);
+  expect(isClassificationMigrationDismissed(store.get())).toBe(false);
+});
+
+test("active dismissal survives a reload through completion but not a later run", () => {
+  actions.applyStatus(status(70));
+  actions.dismiss(70);
+  reload();
+  actions.applyStatus(status(75));
+  expect(isClassificationMigrationDismissed(store.get())).toBe(true);
+  reload();
+  actions.applyStatus(status(80, "complete"));
+  expect(isClassificationMigrationDismissed(store.get())).toBe(true);
+  reload();
+  actions.applyStatus(status(81, "complete"));
+  expect(isClassificationMigrationDismissed(store.get())).toBe(true);
+  actions.applyStatus(status(85));
+  expect(isClassificationMigrationDismissed(store.get())).toBe(false);
+});
+
+test("active dismissal does not hide a newer migration version after reload", () => {
+  actions.applyStatus(status(90));
+  actions.dismiss(90);
+  reload();
+  actions.applyStatus({ ...status(95), version: 2 });
+  expect(isClassificationMigrationDismissed(store.get())).toBe(false);
 });
