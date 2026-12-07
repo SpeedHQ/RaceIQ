@@ -14,11 +14,11 @@ import { withDatabaseWrite } from "../db/write-coordination";
 import { resolveDataDir } from "../runtime/config/data-dir";
 import { loadSettings, saveSettings } from "../runtime/config/settings";
 import { resolveRecordingDirectory } from "../runtime/config/recording-directory";
-import { isSessionActive } from "../telemetry/live-pipeline";
+import { isSessionActive } from "./session-activity";
 import { reserveRecordingStorageOperation } from "./storage-activity";
-import { withSessionCaptureMaintenanceLock } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { enqueueLmuOpponentIndex, invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
-import { hasPendingLayoutMigration } from "./layout-migration";
+import { hasPendingLayoutMigration } from "./layout-migration-journal";
 
 export type RecordingDirectoryMoveStatus = { operationId: string | null; state: "idle" | "moving" | "complete" | "error"; phase: "copying" | "committing" | "removing-sources" | null; completedFiles: number; totalFiles: number; directory: string; code: string | null; error: string | null };
 type Entry = { source: string; destination: string; size: number; sha256: string; published: boolean; publication?: { dev: string; ino: string } };

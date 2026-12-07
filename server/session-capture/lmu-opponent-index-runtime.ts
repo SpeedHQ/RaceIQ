@@ -11,7 +11,7 @@ import type { OpponentIndexState, ProcessingMetadata } from "@raceiq/shared/raci
 import type { WorkerMessage, WorkerRequest } from "./lmu-opponent-index-worker";
 import { readDb } from "../db/index";
 import { liveCaptures, sessions, laps } from "../db/schema";
-import { withSessionCaptureMaintenanceLock } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import type { SessionCaptureSource } from "./source-loader";
 import { isSessionActive } from "./session-activity";
 import {

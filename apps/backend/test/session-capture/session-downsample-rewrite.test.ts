@@ -11,7 +11,7 @@ import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/r
 import { buildSessionDownsamplePlan, cleanupInterruptedSessionDownsampleFiles, executeSessionDownsampleGroup, runSessionDownsampleNow } from "@raceiq/backend-core/session-capture/session-downsample";
 import { reserveRecordingStorageOperation } from "@raceiq/backend-core/session-capture/storage-activity";
 import { disposeRecordingMaintenanceRuntime } from "@raceiq/backend-core/session-capture/maintenance-runtime";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import { setSessionFavorite } from "@raceiq/backend-core/db/session-queries";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import * as livePipeline from "@raceiq/backend-core/telemetry/live-pipeline";

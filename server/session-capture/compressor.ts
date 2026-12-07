@@ -18,13 +18,14 @@ import { isSessionActive } from "../telemetry/live-pipeline";
 import { and, eq, inArray, or, gt } from "drizzle-orm";
 import { dashboardSummaryState, sessions, sessionCaptureSplitJobs, liveCaptures } from "../db/schema";
 import { recoverPendingOpponentRemovalCleanup } from "./opponent-removal";
-import { cleanupOrphanSessionFiles, listSessionCaptureFiles, loadReferencedCapturePaths, withSessionCaptureMaintenanceLock } from "./cleanup";
+import { cleanupOrphanSessionFiles, listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { repairDirectCaptureManifests } from "./direct-capture-repair";
 import { cleanupExpiredStagedMotec } from "../motec/import-staging";
 import { loadSettings } from "../runtime/config/settings";
 import { executeSessionCleanup, SessionCleanupBusyError } from "./session-cleanup";
 import { releaseDashboardCaptureCheckpoint, republishPersistedDashboardCaptureFacts } from "./dashboard-processor";
-import { hasPendingLayoutMigration } from "./layout-migration";
+import { hasPendingLayoutMigration } from "./layout-migration-journal";
 import {
   getRecordingMaintenanceController,
   admitMaintenance,

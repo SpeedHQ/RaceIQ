@@ -14,7 +14,7 @@ import { getRunningGame } from "@raceiq/backend-core/games/registry";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { client as dbClient, DB_PATH } from "@raceiq/backend-core/db/index";
-import { collectDiagnosticChatContext } from "@raceiq/assistant/ai/chat-agent";
+import { collectDiagnosticChatContext, type DiagnosticChatSnapshot } from "@raceiq/assistant/ai/chat-agent";
 import { formatDiagnosticRecord, log, readRecentLogText } from "@raceiq/backend-core/runtime/logger";
 import { normalizeDiagnostic } from "@raceiq/assistant/ai/diagnostic-logging";
 import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
@@ -47,6 +47,189 @@ function latestAiError(logs: string): string | null {
     }
   }
   return latest;
+}
+
+function parseBrowserMemory(value: string | undefined): number | null {
+  if (!value) return null;
+  const parsed = parseFloat(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function summarizeChatThreads(snapshot: DiagnosticChatSnapshot) {
+  return snapshot.threads.map(({ thread, messages }) => {
+    const id = thread && typeof thread === "object" && "id" in thread ? String(thread.id) : "unknown";
+    const updatedAt = thread && typeof thread === "object" && "updatedAt" in thread ? String(thread.updatedAt ?? "") : "";
+    return { threadId: id, messages: messages.length, updatedAt };
+  });
+}
+
+function buildChatLines(snapshot: DiagnosticChatSnapshot, exportTime: string): string[] {
+  const lines = ["=== RaceIQ AI conversation context ==="];
+  for (const item of snapshot.threads) {
+    lines.push(formatDiagnosticRecord({
+      ...normalizeDiagnostic({
+        event: "ai-chat-thread",
+        thread: item.thread,
+        systemPrompt: item.systemPrompt,
+        systemPromptUnavailable: item.systemPromptUnavailable,
+        messageCount: item.messages.length,
+      }) as Record<string, unknown>,
+      level: "info",
+      time: exportTime,
+      service: "raceiq/export",
+      msg: "AI chat thread",
+    }).trimEnd());
+    for (const message of item.messages) {
+      lines.push(formatDiagnosticRecord({
+        ...normalizeDiagnostic({ event: "ai-chat-message", message }) as Record<string, unknown>,
+        level: "info",
+        time: exportTime,
+        service: "raceiq/export",
+        msg: "AI chat message",
+      }).trimEnd());
+    }
+  }
+  return lines;
+}
+
+async function collectDbStats() {
+  const stats = { dbSizeMB: null as number | null, sessionCount: null as number | null, lapCount: null as number | null };
+  try {
+    if (existsSync(DB_PATH)) {
+      stats.dbSizeMB = Math.round(statSync(DB_PATH).size / 1024 / 1024 * 100) / 100;
+    }
+    const sessionResult = await dbClient.execute("SELECT COUNT(*) as count FROM sessions");
+    stats.sessionCount = Number(sessionResult.rows[0]?.count) || 0;
+    const lapResult = await dbClient.execute("SELECT COUNT(*) as count FROM laps");
+    stats.lapCount = Number(lapResult.rows[0]?.count) || 0;
+  } catch {}
+  return stats;
+}
+
+interface HardwareInfo {
+  cpuUsagePercent: number | null;
+  gpuName: string | null;
+  gpuUsagePercent: number | null;
+  networkType: string | null;
+  linkSpeedMbps: number | null;
+  powerMode: string | null;
+  installDriveType: string | null;
+  dataDriveType: string | null;
+}
+
+function emptyHardware(): HardwareInfo {
+  return {
+    cpuUsagePercent: null,
+    gpuName: null,
+    gpuUsagePercent: null,
+    networkType: null,
+    linkSpeedMbps: null,
+    powerMode: null,
+    installDriveType: null,
+    dataDriveType: null,
+  };
+}
+
+/** Network type from OS interfaces; fallback when the adapter probe yields nothing. */
+function detectNetworkType(): string | null {
+  for (const [name, addrs] of Object.entries(networkInterfaces())) {
+    const active = addrs?.find((a) => !a.internal && a.family === "IPv4");
+    if (active) {
+      const lower = name.toLowerCase();
+      return lower.includes("wi-fi") || lower.includes("wifi") || lower.includes("wlan") ? "WiFi" : "Ethernet";
+    }
+  }
+  return null;
+}
+
+function driveProbe(dir: string): string {
+  return `try{$dl=([System.IO.Path]::GetPathRoot('${dir.replace(/'/g, "''")}'))[0];$p=Get-Partition -DriveLetter $dl -ErrorAction Stop;$d=Get-PhysicalDisk -DeviceNumber $p.DiskNumber -ErrorAction Stop;$d.MediaType}catch{'Unknown'}`;
+}
+
+// One PowerShell process for every probe: each spawn costs ~0.5-1s of startup.
+// Each probe is isolated in its own try/catch and returns its raw text output.
+function buildHardwareScript(): string {
+  return [
+    "$ErrorActionPreference='SilentlyContinue'",
+    "function T($b){try{$r=(& $b | Out-String).Trim()}catch{$r=''};if($null -eq $r){''}else{$r}}",
+    "$o=[ordered]@{}",
+    "$o.cpu=T{(Get-CimInstance Win32_Processor).LoadPercentage}",
+    "$o.gpu=T{Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name}",
+    "$o.nv=T{nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits}",
+    "$o.counter=''",
+    "if($o.nv -notmatch '^[+-]?\\d'){$o.counter=T{(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | Measure-Object -Property CookedValue -Sum | Select-Object -ExpandProperty Sum}}",
+    "$o.net=T{Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1 Name,LinkSpeed | Format-List}",
+    "$o.power=T{powercfg /getactivescheme}",
+    `$o.installDrive=T{${driveProbe(ROOT_DIR)}}`,
+    `$o.dataDrive=T{${driveProbe(DB_DIR)}}`,
+    "$o | ConvertTo-Json -Compress",
+  ].join(";");
+}
+
+function runHardwareScript(): Record<string, unknown> {
+  try {
+    const proc = Bun.spawnSync(["powershell", "-NoProfile", "-Command", buildHardwareScript()]);
+    return JSON.parse(proc.stdout.toString().trim()) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function parseCpuUsage(raw: string): number | null {
+  const pct = parseInt(raw, 10);
+  return Number.isNaN(pct) ? null : pct;
+}
+
+/** First discrete GPU; integrated ones are skipped. */
+function parseGpuName(raw: string): string | null {
+  if (!raw) return null;
+  const gpus = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  return gpus.find((g) => !(/integrated|radeon.*graphics$/i.test(g))) ?? gpus[0] ?? null;
+}
+
+/** nvidia-smi first, falling back to the perf counter. */
+function parseGpuUsage(nv: string, counter: string): number | null {
+  const nvPct = parseInt(nv, 10);
+  if (!Number.isNaN(nvPct)) return nvPct;
+  const cPct = Math.round(parseFloat(counter));
+  return Number.isNaN(cPct) ? null : cPct;
+}
+
+function parseNetworkType(netOut: string): string | null {
+  const match = netOut.match(/Name\s*:\s*(.+)/);
+  if (!match) return null;
+  const n = match[1].trim().toLowerCase();
+  return n.includes("wi-fi") || n.includes("wifi") || n.includes("wireless") ? "WiFi" : "Ethernet";
+}
+
+function parseLinkSpeedMbps(netOut: string): number | null {
+  const linkMatch = netOut.match(/LinkSpeed\s*:\s*(.+)/);
+  if (!linkMatch) return null;
+  const m = linkMatch[1].trim().match(/([\d.]+)\s*(Gbps|Mbps)/i);
+  if (!m) return null;
+  return m[2].toLowerCase() === "gbps" ? Math.round(parseFloat(m[1]) * 1000) : Math.round(parseFloat(m[1]));
+}
+
+/** Output format: "GUID: {guid}  (Scheme Name)". */
+function parsePowerMode(raw: string): string | null {
+  const match = raw.match(/\(([^)]+)\)\s*$/);
+  return match ? match[1].trim() : null;
+}
+
+function probeWindowsHardware(): HardwareInfo {
+  const probe = runHardwareScript();
+  const str = (key: string) => (typeof probe[key] === "string" ? (probe[key] as string) : "");
+  const netOut = str("net");
+  return {
+    cpuUsagePercent: parseCpuUsage(str("cpu")),
+    gpuName: parseGpuName(str("gpu")),
+    gpuUsagePercent: parseGpuUsage(str("nv"), str("counter")),
+    networkType: parseNetworkType(netOut),
+    linkSpeedMbps: parseLinkSpeedMbps(netOut),
+    powerMode: parsePowerMode(str("power")),
+    installDriveType: str("installDrive") || null,
+    dataDriveType: str("dataDrive") || null,
+  };
 }
 
 export const diagnosticsRoutes = new Hono()
@@ -82,167 +265,25 @@ export const diagnosticsRoutes = new Hono()
     const browserEngine = c.req.query("browserEngine") || "Unknown";
     const browserUA = c.req.query("browserUA") || "";
 
-    // Browser memory usage (if available)
-    let browserMemoryMB: number | null = null;
-    const browserMemoryStr = c.req.query("browserMemory");
-    if (browserMemoryStr) {
-      const parsed = parseFloat(browserMemoryStr);
-      if (!Number.isNaN(parsed)) browserMemoryMB = parsed;
-    }
+    const browserMemoryMB = parseBrowserMemory(c.req.query("browserMemory"));
 
     // Server process memory usage
     const memUsage = process.memoryUsage();
     const serverMemoryMB = Math.round(memUsage.heapUsed / 1024 / 1024);
     const chatSnapshot = await collectDiagnosticChatContext();
-    const chatThreads = chatSnapshot.threads.map(({ thread, messages }) => {
-      const id = thread && typeof thread === "object" && "id" in thread ? String(thread.id) : "unknown";
-      const updatedAt = thread && typeof thread === "object" && "updatedAt" in thread ? String(thread.updatedAt ?? "") : "";
-      return { threadId: id, messages: messages.length, updatedAt };
-    });
+    const chatThreads = summarizeChatThreads(chatSnapshot);
     const chatMessageCount = chatSnapshot.messageCount;
     const chatCollectionError = chatSnapshot.error;
     if (chatCollectionError) log.error({ event: "ai-chat-export-error", error: chatCollectionError }, "ai-chat-export-error");
-    const chatLines = ["=== RaceIQ AI conversation context ==="];
     const exportTime = new Date().toISOString();
-    for (const snapshot of chatSnapshot.threads) {
-      chatLines.push(formatDiagnosticRecord({
-        ...normalizeDiagnostic({
-          event: "ai-chat-thread",
-          thread: snapshot.thread,
-          systemPrompt: snapshot.systemPrompt,
-          systemPromptUnavailable: snapshot.systemPromptUnavailable,
-          messageCount: snapshot.messages.length,
-        }) as Record<string, unknown>,
-        level: "info",
-        time: exportTime,
-        service: "raceiq/export",
-        msg: "AI chat thread",
-      }).trimEnd());
-      for (const message of snapshot.messages) {
-        chatLines.push(formatDiagnosticRecord({
-          ...normalizeDiagnostic({ event: "ai-chat-message", message }) as Record<string, unknown>,
-          level: "info",
-          time: exportTime,
-          service: "raceiq/export",
-          msg: "AI chat message",
-        }).trimEnd());
-      }
-    }
+    const chatLines = buildChatLines(chatSnapshot, exportTime);
     const recentLogs = readRecentLogText();
     const chatError = latestAiError(recentLogs) ?? chatCollectionError;
     logs = `${recentLogs}${recentLogs.endsWith("\n") ? "" : "\n"}${chatLines.join("\n")}\n`;
-    // Database size and stats
-    let dbSizeMB: number | null = null;
-    let sessionCount: number | null = null;
-    let lapCount: number | null = null;
-    try {
-      if (existsSync(DB_PATH)) {
-        const stats = statSync(DB_PATH);
-        dbSizeMB = Math.round(stats.size / 1024 / 1024 * 100) / 100;
-      }
-      // Query session and lap counts
-      const sessionResult = await dbClient.execute("SELECT COUNT(*) as count FROM sessions");
-      sessionCount = Number(sessionResult.rows[0]?.count) || 0;
-      const lapResult = await dbClient.execute("SELECT COUNT(*) as count FROM laps");
-      lapCount = Number(lapResult.rows[0]?.count) || 0;
-    } catch {}
-
-
-    // Hardware & network diagnostics (Windows — all via PowerShell)
-    let cpuUsagePercent: number | null = null;
-    let gpuName: string | null = null;
-    let gpuUsagePercent: number | null = null;
-    let networkType: string | null = null;
-    let linkSpeedMbps: number | null = null;
-
-    // Detect network type from OS network interfaces as fallback
-    const nets = networkInterfaces();
-    for (const [name, addrs] of Object.entries(nets)) {
-      const active = addrs?.find((a) => !a.internal && a.family === "IPv4");
-      if (active) {
-        const lower = name.toLowerCase();
-        networkType = lower.includes("wi-fi") || lower.includes("wifi") || lower.includes("wlan")
-          ? "WiFi" : "Ethernet";
-        break;
-      }
-    }
-
-    let powerMode: string | null = null;
-    let installDriveType: string | null = null;
-    let dataDriveType: string | null = null;
-
-    if (platform() === "win32") {
-      const q = (s: string) => s.replace(/'/g, "''");
-      // One PowerShell process for every probe: each spawn costs ~0.5-1s of startup.
-      // Each probe is isolated in its own try/catch and returns its raw text output.
-      const driveProbe = (dir: string) =>
-        `try{$dl=([System.IO.Path]::GetPathRoot('${q(dir)}'))[0];$p=Get-Partition -DriveLetter $dl -ErrorAction Stop;$d=Get-PhysicalDisk -DeviceNumber $p.DiskNumber -ErrorAction Stop;$d.MediaType}catch{'Unknown'}`;
-      const script = [
-        "$ErrorActionPreference='SilentlyContinue'",
-        "function T($b){try{$r=(& $b | Out-String).Trim()}catch{$r=''};if($null -eq $r){''}else{$r}}",
-        "$o=[ordered]@{}",
-        "$o.cpu=T{(Get-CimInstance Win32_Processor).LoadPercentage}",
-        "$o.gpu=T{Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name}",
-        "$o.nv=T{nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits}",
-        "$o.counter=''",
-        "if($o.nv -notmatch '^[+-]?\\d'){$o.counter=T{(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | Measure-Object -Property CookedValue -Sum | Select-Object -ExpandProperty Sum}}",
-        "$o.net=T{Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1 Name,LinkSpeed | Format-List}",
-        "$o.power=T{powercfg /getactivescheme}",
-        `$o.installDrive=T{${driveProbe(ROOT_DIR)}}`,
-        `$o.dataDrive=T{${driveProbe(DB_DIR)}}`,
-        "$o | ConvertTo-Json -Compress",
-      ].join(";");
-
-      let probe: Record<string, unknown> = {};
-      try {
-        const proc = Bun.spawnSync(["powershell", "-NoProfile", "-Command", script]);
-        probe = JSON.parse(proc.stdout.toString().trim()) as Record<string, unknown>;
-      } catch { probe = {}; }
-      const str = (key: string) => (typeof probe[key] === "string" ? (probe[key] as string) : "");
-
-      // CPU usage
-      const cpuPct = parseInt(str("cpu"), 10);
-      if (!Number.isNaN(cpuPct)) cpuUsagePercent = cpuPct;
-
-      // GPU name (first discrete GPU, skip integrated)
-      const gpuOut = str("gpu");
-      if (gpuOut) {
-        const gpus = gpuOut.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-        gpuName = gpus.find((g) => !(/integrated|radeon.*graphics$/i.test(g))) ?? gpus[0] ?? null;
-      }
-
-      // GPU usage — nvidia-smi, falling back to perf counter
-      const nvPct = parseInt(str("nv"), 10);
-      if (!Number.isNaN(nvPct)) {
-        gpuUsagePercent = nvPct;
-      } else {
-        const cPct = Math.round(parseFloat(str("counter")));
-        if (!Number.isNaN(cPct)) gpuUsagePercent = cPct;
-      }
-
-      // Network adapter name + link speed
-      const netOut = str("net");
-      const netNameMatch = netOut.match(/Name\s*:\s*(.+)/);
-      if (netNameMatch) {
-        const n = netNameMatch[1].trim().toLowerCase();
-        networkType = n.includes("wi-fi") || n.includes("wifi") || n.includes("wireless")
-          ? "WiFi" : "Ethernet";
-      }
-      const linkMatch = netOut.match(/LinkSpeed\s*:\s*(.+)/);
-      if (linkMatch) {
-        const raw = linkMatch[1].trim();
-        const m = raw.match(/([\d.]+)\s*(Gbps|Mbps)/i);
-        if (m) linkSpeedMbps = m[2].toLowerCase() === "gbps" ? Math.round(parseFloat(m[1]) * 1000) : Math.round(parseFloat(m[1]));
-      }
-
-      // Power mode — output format: "GUID: {guid}  (Scheme Name)"
-      const schemeMatch = str("power").match(/\(([^)]+)\)\s*$/);
-      if (schemeMatch) powerMode = schemeMatch[1].trim();
-
-      // Drive types for install and data directories
-      installDriveType = str("installDrive") || null;
-      dataDriveType = str("dataDrive") || null;
-    }
+    const { dbSizeMB, sessionCount, lapCount } = await collectDbStats();
+    const hardware = platform() === "win32" ? probeWindowsHardware() : emptyHardware();
+    const { cpuUsagePercent, gpuName, gpuUsagePercent, linkSpeedMbps, powerMode, installDriveType, dataDriveType } = hardware;
+    const networkType = hardware.networkType ?? detectNetworkType();
 
     const diagnostics = {
       app: {

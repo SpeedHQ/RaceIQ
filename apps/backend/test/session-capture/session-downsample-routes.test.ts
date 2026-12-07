@@ -14,7 +14,7 @@ import type { DetectorOwnershipWindow } from "@raceiq/telemetry-core/processor/o
 import { laps, sessions } from "@raceiq/backend-core/db/schema";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import { disposeRecordingMaintenanceRuntime } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import { admitMaintenance, getRecordingMaintenanceController, releaseMaintenance } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import { beginRecordingStorageImport, reserveRecordingStorageOperation } from "@raceiq/backend-core/session-capture/storage-activity";

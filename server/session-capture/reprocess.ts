@@ -12,7 +12,7 @@ import { liveCaptures, sessions } from "../db/schema";
 import { eq } from "drizzle-orm";
 import { readDb } from "../db/index";
 import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-queries";
-import { withSessionCaptureMaintenanceLock } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { detectCaptureLaps } from "./capture-lap-detection";
 export interface ReprocessResult {
   sessionId: number;

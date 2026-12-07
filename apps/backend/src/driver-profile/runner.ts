@@ -54,7 +54,6 @@ export interface DriverProfileRunOptions {
 }
 
 const BACKGROUND_LAP_BATCH = 5;
-export const DRIVER_PROFILE_DEFAULT_OUTPUT_TOKENS = 5_000;
 
 export function driverProfilePoolKey(lapIds: readonly number[]): string {
   return createHash("sha1")
@@ -81,10 +80,10 @@ function normalizedError(err: unknown): { message: string; details: ClientAiErro
   const details = toClientAiError(err);
   return { message: details.message || "Driver profile generation failed", details };
 }
-export function logDriverProfileFailure(runId: number, model: string, error: string): void {
+function logDriverProfileFailure(runId: number, model: string, error: string): void {
   console.error(`[AI] Driver profile run ${runId} failed (model=${model}): ${error}`);
 }
-export function logDriverProfileOutput(
+function logDriverProfileOutput(
   runId: number,
   model: string,
   result: { text?: unknown; object?: unknown; reasoning?: unknown; finishReason?: unknown; usage?: unknown },

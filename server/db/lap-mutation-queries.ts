@@ -4,7 +4,7 @@ import { db } from "./index";
 import { laps, sessions } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
 import { revokeUnreferencedLmuOpponentIndexes } from "./session-queries";
-import { withSessionCaptureMaintenanceLock } from "../session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import { getActiveExperiment } from "../experiments/active";

@@ -76,7 +76,7 @@ function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" 
     import { captureConsole } from "./server/runtime/logger";
     import { bootServer } from "./apps/backend/src/runtime/boot";
     import { MessageChannel } from "node:worker_threads";
-    import { withSessionCaptureMaintenanceLock } from "./server/session-capture/cleanup";
+    import { withSessionCaptureMaintenanceLock } from "./server/session-capture/maintenance-lock";
     import { getRecordingStorageActivity } from "./server/session-capture/storage-activity";
     let pausedStage = ${JSON.stringify(pauseStage)};
     let testDependencies;
