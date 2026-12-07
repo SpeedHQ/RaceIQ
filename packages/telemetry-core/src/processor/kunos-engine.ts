@@ -377,8 +377,9 @@ export class KunosDetectorEngine {
   /**
    * Deliver a lap held for the game's reported time. ACC publishes the completed
    * lap time a few frames after its lap clock resets, so `packet` may carry it.
+   * Without a packet the lap is delivered with the time it already has.
    */
-  private async settlePendingLap(packet?: TelemetryPacket): Promise<void> {
+  async settlePendingLap(packet?: TelemetryPacket): Promise<void> {
     const pending = this.pendingLap;
     if (!pending) return;
     const reported = packet?.LastLap ?? 0;
