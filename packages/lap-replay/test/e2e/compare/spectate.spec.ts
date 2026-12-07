@@ -202,10 +202,12 @@ for (const gameId of requiredGames) {
     expect(Math.abs(playbackBox.x + playbackBox.width - panelBox.x)).toBeLessThan(2);
     expect(Math.abs(panelBox.y + panelBox.height - (playbackBox.y + playbackBox.height))).toBeLessThan(2);
     const sceneCanvas = page.locator("[data-spectate-scene] canvas").first();
-    await animationFrames(page, 30);
-    const settledRenders = await sceneCanvas.getAttribute("data-render-count");
-    await animationFrames(page, 30);
-    expect(await sceneCanvas.getAttribute("data-render-count"), "paused scene stops drawing").toBe(settledRenders);
+    // After a reload, models and textures finish loading and redraw the scene; a paused scene must still settle and stay settled.
+    await expect.poll(async () => {
+      const before = await sceneCanvas.getAttribute("data-render-count");
+      await animationFrames(page, 30);
+      return (await sceneCanvas.getAttribute("data-render-count")) === before;
+    }, { message: "paused scene stops drawing", timeout: 30_000 }).toBe(true);
     await expect(page.getByRole("tab", { name: "Spectate" })).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL(new RegExp(`lapA=${pair.lapA.id}.*lapB=${pair.lapB.id}`));
 
