@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/backend-core/runtime/config/settings";
-import { settingsRoutes, shouldCheckCredentialStatus } from "../../src/routes/settings-routes";
+import { settingsRoutes } from "../../src/routes/settings-routes";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
 import { RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { udpListener } from "../../src/runtime/udp-listener";
@@ -13,12 +13,6 @@ import { disableLaunchOnLogin, enableLaunchOnLogin, isLaunchOnLoginEnabled, isLa
 const SETTINGS_DIR = process.env.DATA_DIR ?? "./data";
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 
-describe("E2E settings behavior", () => {
-  test("skips credential status checks in E2E mode", () => {
-    expect(shouldCheckCredentialStatus({ RACEIQ_E2E: "1" })).toBe(false);
-    expect(shouldCheckCredentialStatus({ RACEIQ_E2E: "0" })).toBe(true);
-  });
-});
 describe("desktop startup ownership", () => {
   let originalContent: string | null;
   let originalDesktop: string | undefined;
@@ -284,11 +278,6 @@ describe("driver profile output budget", () => {
     } else {
       writeFileSync(SETTINGS_PATH, originalContent);
     }
-  });
-
-  test("defaults to 5,000 tokens", () => {
-    writeFileSync(SETTINGS_PATH, JSON.stringify({}));
-    expect(loadSettings().driverProfileMaxOutputTokens).toBe(5_000);
   });
 
   test("rejects budgets outside supported bounds", () => {

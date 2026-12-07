@@ -4,7 +4,6 @@ import { db } from "@raceiq/backend-core/db/index";
 import { laps, sessions, sessionCaptureSplitJobs } from "@raceiq/backend-core/db/schema";
 import { alignedTelemetryCacheGet, alignedTelemetryCacheSet, cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { lapRoutes } from "../../src/routes/laps/index";
-import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 initServerGameAdapters();
 

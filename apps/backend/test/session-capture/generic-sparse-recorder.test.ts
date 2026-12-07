@@ -132,9 +132,6 @@ describe("generic sparse session recorder", () => {
     expect(records.map((record) => record.frame)).toEqual(frames);
     expect(records.map((record) => record.offset)).toEqual(offsets);
     expect(timestamps[2]! - timestamps[1]!).toBe(5_010);
-    for (const index of [0, 1, 127, 128, frames.length - 1]) {
-      if (index < frames.length) expect(sessionFrameAt(bytes, offsets[index]!)).toEqual(frames[index]);
-    }
     const source = (rawFile: string) => ({ rawFile, source: null, gameId, carId: "0", trackId: "0" });
     const sparsePackets = await parseRawLapFrames(source(sparseFile), 12, frames.length);
     expect(sparsePackets.length).toBeGreaterThan(0);

@@ -6,7 +6,7 @@ import { ExperimentWorkspace } from "@/components/tunes/ExperimentWorkspace";
 import { ExperimentList } from "@/components/tunes/experiment/ExperimentList";
 import { TestReviewPage } from "@/components/tunes/review/TestReviewPage";
 import { SessionAnalyseHostProvider } from "@/features/session-analyse-host";
-import type { Experiment, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
+import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts"
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
@@ -287,6 +287,32 @@ function lapTelemetry(lap: (typeof allLaps)[number], lapIndex: number): Semantic
   };
 }
 
+function armComparison(
+  versions: ExperimentVersion[],
+  opts: { aMean: number; bMean: number; n: [number, number]; pValue: number },
+): ExperimentArmComparison {
+  const [a, b] = versions;
+  const deltaMean = Number((opts.bMean - opts.aMean).toFixed(3));
+  const significant = opts.pValue < 0.05;
+  return {
+    metricId: "lapTimeSec",
+    metricLabel: "Lap time",
+    unit: "s",
+    direction: "lower-better",
+    a: { label: a.label, n: opts.n[0], mean: opts.aMean, min: opts.aMean - 0.3, max: opts.aMean + 0.3 },
+    b: { label: b.label, n: opts.n[1], mean: opts.bMean, min: opts.bMean - 0.3, max: opts.bMean + 0.3 },
+    deltaMean,
+    ci: [deltaMean - 0.35, deltaMean + 0.35],
+    ciReliable: true,
+    pValue: opts.pValue,
+    effectSize: significant ? -0.9 : -0.1,
+    significance: significant ? "significant" : "not-significant",
+    underpowered: false,
+    favours: significant ? "b" : null,
+    reason: null,
+  };
+}
+
 function seededClient() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(["experiments", "acc"], [carExperiment, driverExperiment]);
@@ -312,6 +338,9 @@ function seededClient() {
   qc.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
   qc.setQueryData(["experiment-focus-history", CAR_ID], []);
   qc.setQueryData(["experiment-focus-history", DRIVER_ID], []);
+  // ArmComparisonPanel defaults to the latest two versions; seed that pair.
+  qc.setQueryData(["experiment-arm-comparison", CAR_ID, 100, 101, "lapTimeSec"], armComparison(carVersions, { aMean: 138.69, bMean: 138.27, n: [8, 9], pValue: 0.04 }));
+  qc.setQueryData(["experiment-arm-comparison", DRIVER_ID, 200, 201, "lapTimeSec"], armComparison(driverVersions, { aMean: 138.94, bMean: 138.91, n: [10, 10], pValue: 0.82 }));
   for (const sessionId of [CAR_ID, DRIVER_ID]) {
     const threadId = `tune-session-${sessionId}`;
     qc.setQueryData(["chat-generations", threadId], { generations: [], activeThreadId: threadId });

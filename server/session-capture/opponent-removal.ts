@@ -18,7 +18,8 @@ import { clearCaptureManifestCache, clearSessionCaptureCache, iterateSessionCapt
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { getRecordingMaintenanceController, admitMaintenance, releaseMaintenance, RecordingMaintenanceBusyError, trackMaintenanceFiber } from "./maintenance-runtime";
-import { loadReferencedCapturePaths, withSessionCaptureMaintenanceLock } from "./cleanup";
+import { loadReferencedCapturePaths } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { readLmuOpponentRetention } from "./lmu-companion";
 import { resolveRecordingDirectory } from "../runtime/config/recording-directory";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";

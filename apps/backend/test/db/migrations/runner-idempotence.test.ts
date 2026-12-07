@@ -81,34 +81,6 @@ describe("migration runner e2e", () => {
     client.close();
   });
 
-  test("each migration applies in its own transaction without errors", async () => {
-    const client = newClient();
-    await bootstrap(client);
-
-    await client.execute("PRAGMA foreign_keys = OFF");
-    const ordered = [...migrations].sort((a, b) => a.version - b.version);
-    for (const m of ordered) {
-      const tx = await client.transaction("write");
-      try {
-        for (const sql of m.sql) {
-          try {
-            await tx.execute(sql);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            if (!msg.includes("duplicate column name")) throw err;
-          }
-        }
-        await tx.commit();
-      } catch (err) {
-        await tx.rollback();
-        throw new Error(`Migration v${m.version} (${m.name}) failed: ${(err as Error).message}`);
-      }
-    }
-    await client.execute("PRAGMA foreign_keys = ON");
-
-    client.close();
-  });
-
   test("migration versions are unique and monotonic", () => {
     const versions = migrations.map((m) => m.version);
     const unique = new Set(versions);

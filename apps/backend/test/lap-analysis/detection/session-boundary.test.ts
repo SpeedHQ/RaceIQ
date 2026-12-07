@@ -103,4 +103,14 @@ describe("detectSessionBoundary", () => {
   });
 });
 
+describe("detectSessionBoundary — LMU string identity", () => {
+  test("LMU string car/track identity detects changes", () => {
+    const lmu: SessionSnapshot = { carId: "Ferrari 499P", trackId: "LeMansWEC" };
+    const lmuPkt = (carId: string, trackId: string) => pkt({ gameId: "lmu", carId, trackId });
+    expect(detectSessionBoundary(lmu, 1, 2000, NOW, lmuPkt("Ferrari 499P", "LeMansWEC"), NOW)).toBeNull();
+    expect(detectSessionBoundary(lmu, 1, 2000, NOW, lmuPkt("Peugeot 9x8", "LeMansWEC"), NOW)).toBe("car-changed");
+    expect(detectSessionBoundary(lmu, 1, 2000, NOW, lmuPkt("Ferrari 499P", "SpaWEC"), NOW)).toBe("track-changed");
+  });
+});
+
 

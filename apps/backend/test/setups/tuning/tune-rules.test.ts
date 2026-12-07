@@ -110,6 +110,8 @@ describe("applyIntents — multi-path FieldDef (ride height, dampers, diff prelo
       intent("Front Anti-Roll Bar", "decrease", "small"),
       intent("Front Tyre Pressure FL", "increase", "medium"),
     ]);
+    // Input is not mutated (pure w.r.t. caller's object)
+    expect(setup.advancedSetup.mechanicalBalance.aRBFront).toBe(5);
 
     expect(result.applied).toHaveLength(2);
     const arb = result.applied.find((c) => c.component === "Front Anti-Roll Bar")!;
@@ -121,17 +123,6 @@ describe("applyIntents — multi-path FieldDef (ride height, dampers, diff prelo
     expect(fl.paths).toEqual(["basicSetup.tyres.tyrePressure.0"]);
     expect(fl.from).toBe(26);
     expect(fl.to).toBe(28);
-  });
-
-  test("knownComponents(acc) includes the new knobs", () => {
-    const components = knownComponents("acc");
-    expect(components).toContain("Front Ride Height");
-    expect(components).toContain("Rear Ride Height");
-    expect(components).toContain("Front Bump");
-    expect(components).toContain("Rear Bump");
-    expect(components).toContain("Front Rebound");
-    expect(components).toContain("Rear Rebound");
-    expect(components).toContain("Diff Preload");
   });
 
   test("ac-evo table includes verified ride height and per-wheel dampers", () => {

@@ -1,7 +1,7 @@
+import "./reset-seed-data-dir";
 import Database from "libsql";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { resetTestDatabase } from "./reset-test-database";
 import { seedScreenshotData } from "./seed-screenshot-data";
 import { normalizeSeededCapturePaths } from "./seeded-database";
 import { iterateSessionCaptureRecordsFromSource, iterateImportedPackets } from "@raceiq/backend-core/session-capture/source-loader";
@@ -11,9 +11,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../apps/backend/src/games/init";
 
 const repoDir = resolve(import.meta.dir, "../../..");
-if (!process.env.DATA_DIR) throw new Error("DATA_DIR is required for seed artifact preparation");
-const dataDir = resolve(process.env.DATA_DIR);
-resetTestDatabase(dataDir);
+const dataDir = resolve(process.env.DATA_DIR!);
 mkdirSync(dataDir, { recursive: true });
 process.env.PW_SEED_SCREENSHOTS = "1";
 process.env.PW_SEED_GAMES = DEFAULT_GAMES.join(",");

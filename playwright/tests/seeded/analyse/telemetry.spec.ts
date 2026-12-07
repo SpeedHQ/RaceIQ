@@ -72,9 +72,9 @@ for (const game of SEEDED_GAME_CASES) {
     await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => page.evaluate(() => Number((window as unknown as Record<string, unknown>).__totalFrames ?? 0)), { timeout: 30_000 }).toBe(lap.telemetry.length);
     if (game.gameId === "iracing") {
-      // iRacing SDK records lap progress, not world coordinates. Metrics must remain seekable without a car pose.
-      await expect(page.getByRole("alert")).toContainText("Recorded car position unavailable");
-      await expect(page.getByRole("alert").getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+      // iRacing laps replay on the measured IBT trajectory, so a car pose is available and no pose-unavailable alert shows.
+      await expect(page.getByText("Measured IBT trajectory", { exact: false })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "Recorded car position unavailable" })).toHaveCount(0);
     }
 
     const representativeFrames = [0, Math.floor(lap.telemetry.length / 2), lap.telemetry.length - 1];

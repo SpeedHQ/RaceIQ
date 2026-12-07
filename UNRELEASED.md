@@ -24,6 +24,7 @@
 - Le Mans Ultimate track maps on the Tracks page are no longer mirrored, and alternate layouts such as Bahrain Outer show their own start line and corners.
 - Open recorded laps faster and use less memory on the session replay page. Existing recordings need no conversion.
 - Spectate loads recorded motion for both laps before detailed telemetry. Seeking and playback keep their position as detail arrives. Existing recordings need no conversion.
+- In Compare's Spectate view, circuit overview segment labels no longer draw stray lines off the map, and every segment can be clicked to seek.
 - Defer comparison charts until Focus View opens. Production builds load route components on demand.
 - Saved AI lap reports stay visible after updates, with a notice and a Regenerate button when they were made from older lap data.
 - AI chats on local OpenAI-compatible models such as Qwen no longer get stuck thinking without an answer or tool calls.
@@ -33,6 +34,7 @@
 - The Replay circuit overview still shows the track map for laps where the car reversed after a spin or stop.
 - Le Mans Ultimate replays no longer show the track mirrored, and wheels spin forward while the car drives forward.
 - In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
+- On Windows, removing opponent data from Le Mans Ultimate sessions no longer fails when a lap from that session is open.
 
 ### Internal
 - Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
@@ -60,4 +62,5 @@
 - Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
 - The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.
 - Agent setup adds fallow code-quality checks that run before commits and pushes.
+- Slow backend and LMU integration tests reuse migrated database templates, cached capture fixtures and shorter replays; pure-logic tests moved from the serial integration suite to the unit suite, and redundant or echo-only tests were removed. The Mastra evaluation persistence check runs only through `bun run test:ai` on a dev machine. Mastra observability uses the same DuckDB version as Le Mans Ultimate imports, so both load in one process. The Windows diagnostics report gathers hardware details in one PowerShell call.
 - Marketing screenshots are captured at 1920×1080 and include Compare’s Spectate view; capturing it needs `F1_25_DIR`.

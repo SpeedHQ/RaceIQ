@@ -12,7 +12,8 @@ import { client, db } from "@raceiq/backend-core/db/index";
 import { sessions } from "@raceiq/backend-core/db/schema";
 import { eq } from "drizzle-orm";
 import { runCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
-import { cleanupOrphanSessionFiles, listSessionCaptureFiles, withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
+import { cleanupOrphanSessionFiles, listSessionCaptureFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
 import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
 

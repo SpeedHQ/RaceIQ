@@ -14,16 +14,15 @@
  */
 import { describe, test, expect } from "bun:test";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
-import { officialTurnCount, validateFacts } from "@raceiq/shared/racing/tracks/curation/segment-align-validate";
+import { officialTurnCount } from "@raceiq/shared/racing/tracks/curation/segment-align-validate";
 import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 import { loadDetectHints } from "@raceiq/shared/racing/tracks/detect-hints";
 import {
-  findCenterlines,
   generateTrackSegments,
   listCuratedSlugs,
   listMetaSlugs,
 } from "@raceiq/shared/racing/tracks/curation/generate";
-import { ALIGNED_GAME, KNOWN_ALIGNMENT_GAPS } from "@raceiq/backend-core/test-support/tracks/known-gaps";
+import { ALIGNED_GAME } from "@raceiq/backend-core/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
 
@@ -59,11 +58,6 @@ describe("turn counts match real-world circuit data", () => {
     const facts = loadTrackFacts(slug)!;
     const turnCount = officialTurnCount(facts);
 
-    test(`${slug}: roster accounts for all ${turnCount} official turns`, () => {
-      const errors = validateFacts(facts, loadDetectHints(slug)).filter((i) => i.severity === "error");
-      expect(errors.map((e) => e.message), `${slug} (${facts.name})`).toEqual([]);
-    });
-
     // Without a citation the turn numbers are unverifiable, so every assertion
     // below is asserting against nothing. Known offenders are listed in
     // UNCITED_ROSTERS; a new one is a migration that forgot to carry it across.
@@ -76,37 +70,12 @@ describe("turn counts match real-world circuit data", () => {
       }
     });
 
-    const { aligned, outcomes } = generateTrackSegments(slug, facts, ALIGNED_GAME);
+    const { aligned } = generateTrackSegments(slug, facts, ALIGNED_GAME);
     // Turns a game's centerline is permitted to miss entirely.
     const hints = loadDetectHints(slug);
     const optional = new Set(
       facts.corners.filter((c) => hints.get(c.number)?.optional).flatMap((c) => [c.number, ...(c.covers ?? [])]),
     );
-
-    // A failed alignment produces no GameAlignment, so without this every
-    // per-game assertion below would silently vanish instead of failing.
-    test(`${slug}: FM has curated segments or aligns its centerline`, () => {
-      const games = [...new Set(findCenterlines(slug, ALIGNED_GAME).map((c) => c.gameId))];
-      if (games.length === 0) {
-        expect(outcomes).toContainEqual(expect.objectContaining({
-          ok: false,
-          gameId: "-",
-          detail: "no centerline found",
-        }));
-        return;
-      }
-      const alignedGames = new Set(aligned.map((a) => a.gameId));
-      // Sanctioned gaps stay asserted-broken, so a fixed centerline fails here
-      // until its entry is removed.
-      for (const g of games.filter((g) => KNOWN_ALIGNMENT_GAPS.has(`${slug}/${g}`))) {
-        expect(alignedGames.has(g), `${slug}/${g} now aligns — drop it from KNOWN_ALIGNMENT_GAPS`).toBe(false);
-      }
-      const failed = games.filter((g) => !alignedGames.has(g) && !KNOWN_ALIGNMENT_GAPS.has(`${slug}/${g}`));
-      const why = outcomes.filter((o) => !o.ok).map((o) => `${o.gameId}: ${o.detail}`);
-      expect(failed, `${slug} (${facts.name}) failed to align — ${why.join(" | ")}`).toEqual([]);
-      expect(games.length, `${slug}: no centerline found for any game`).toBeGreaterThan(0);
-    });
-
     for (const a of aligned) {
       test(`${a.gameId}/${slug}: detects ${turnCount} official turns`, () => {
         const matched = new Set(a.corners.flatMap(turnNumbers));

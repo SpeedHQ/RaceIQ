@@ -1,4 +1,5 @@
 import { createClient, type Client } from "@libsql/client/sqlite3";
+import { copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrations } from "../../db/migrations";
@@ -62,7 +63,58 @@ export async function getAppliedVersions(client: Client): Promise<number[]> {
 
 let clientSequence = 0;
 
-export function newClient(): Client {
+function nextDbPath(label: string): string {
   clientSequence += 1;
-  return createClient({ url: `file:${join(tmpdir(), `raceiq-migrations-${process.pid}-${clientSequence}.db`)}` });
+  return join(tmpdir(), `raceiq-migrations-${label}${process.pid}-${clientSequence}.db`);
+}
+
+export function newClient(): Client {
+  return createClient({ url: `file:${nextDbPath("")}` });
+}
+
+type MigrationList = typeof migrations;
+const templates = new Map<string, Map<number, Promise<string>>>();
+
+/**
+ * Bootstrapped DB migrated through `throughVersion`, copied from a per-process template so
+ * each caller skips replaying history. A new template starts from the nearest lower one.
+ * A non-default migration list needs its own `key`.
+ * Equivalent to `newClient()` + `bootstrap()` + `runMigrations(client, throughVersion[, set])`.
+ */
+export async function newMigratedClient(
+  throughVersion: number,
+  custom?: { key: string; migrationSet: MigrationList },
+): Promise<Client> {
+  const setKey = custom?.key ?? "default";
+  let byVersion = templates.get(setKey);
+  if (!byVersion) {
+    byVersion = new Map();
+    templates.set(setKey, byVersion);
+  }
+  let template = byVersion.get(throughVersion);
+  if (!template) {
+    let baseVersion = -1;
+    for (const version of byVersion.keys()) {
+      if (version < throughVersion && version > baseVersion) baseVersion = version;
+    }
+    const base = byVersion.get(baseVersion);
+    template = (async () => {
+      const path = nextDbPath("template-");
+      if (base) await copyFile(await base, path);
+      const source = createClient({ url: `file:${path}` });
+      try {
+        await bootstrap(source);
+        await runMigrations(source, throughVersion, custom?.migrationSet ?? migrations);
+      } finally {
+        source.close();
+      }
+      return path;
+    })();
+    byVersion.set(throughVersion, template);
+  }
+  const target = nextDbPath("");
+  await copyFile(await template, target);
+  const client = createClient({ url: `file:${target}` });
+  await bootstrap(client);
+  return client;
 }
