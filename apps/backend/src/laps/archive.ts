@@ -125,6 +125,11 @@ const MANIFEST_FILE_NAME = "manifest.json";
 const manifestTextEncoder = new TextEncoder();
 const manifestTextDecoder = new TextDecoder();
 
+function isValidExportedLapTiming(metadata: ManifestLap): boolean {
+  return Number.isFinite(metadata.lapTime) && metadata.lapTime >= 0 && typeof metadata.isValid === "boolean"
+    && (metadata.sectorTimes == null || (Array.isArray(metadata.sectorTimes) && metadata.sectorTimes.every(Number.isFinite)));
+}
+
 function parseManifestFile(files: Record<string, Uint8Array>): LapsZipManifest | null {
   const manifestBytes = files[MANIFEST_FILE_NAME];
   if (!manifestBytes) return null;
@@ -1096,10 +1101,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
               const matches = entry.laps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
               if (matches.length !== 1) continue;
               const metadata = matches[0]!;
-              if (!Number.isFinite(metadata.lapTime) || metadata.lapTime < 0 || typeof metadata.isValid !== "boolean"
-                || (metadata.sectorTimes != null && (!Array.isArray(metadata.sectorTimes) || !metadata.sectorTimes.every(Number.isFinite)))) {
-                throw new Error("Invalid exported lap timing or validity");
-              }
+              if (!isValidExportedLapTiming(metadata)) throw new Error("Invalid exported lap timing or validity");
               // Detector owns frame windows; archive metadata preserves saved timing/validity,
               // including finish timing reported after the selected native artifact ends.
               await tx.update(storedLaps).set({
