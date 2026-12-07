@@ -366,6 +366,7 @@ export function parseAcEvoBuffers(
     physicsPacketId: physPacketId,
     graphicsPacketId: graphicsBuf.readInt32LE(GRAPHICS_EVO.packetId.offset),
     acEvoVersion: readCString(staticBuf, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size),
+    normalizedCarPosition: normalizedCarPos,
 
     sessionType: resolveAcEvoSessionType(sessionRaw, sessionName),
     sessionName,
@@ -529,7 +530,6 @@ export function parseAcEvoBuffers(
   };
 
   // Expose AC Evo-specific extras on the acc object for downstream use
-  (acc as any).normalizedCarPosition = normalizedCarPos;
   (acc as any).trackLengthM = trackLengthM;
 
   const packet: TelemetryPacket = {

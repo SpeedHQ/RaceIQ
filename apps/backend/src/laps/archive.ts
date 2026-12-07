@@ -86,6 +86,8 @@ export interface ManifestLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
+  /** Saved sector times; absent from archives written before they were preserved. */
+  sectorTimes?: number[] | null;
 }
 
 export interface ManifestEntry {
@@ -638,7 +640,7 @@ export async function buildLapsZip(
         file: fileName, gameId: "iracing", sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -667,7 +669,7 @@ export async function buildLapsZip(
         file: fileName, gameId, sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -930,7 +932,7 @@ export async function buildLapsZip(
           frames: opponentRows!,
         },
       } : {}),
-      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
     });
   }
   if (entries.length === 0) {
@@ -1094,13 +1096,17 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
               const matches = entry.laps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
               if (matches.length !== 1) continue;
               const metadata = matches[0]!;
-              if (!Number.isFinite(metadata.lapTime) || metadata.lapTime < 0 || typeof metadata.isValid !== "boolean") {
+              if (!Number.isFinite(metadata.lapTime) || metadata.lapTime < 0 || typeof metadata.isValid !== "boolean"
+                || (metadata.sectorTimes != null && (!Array.isArray(metadata.sectorTimes) || !metadata.sectorTimes.every(Number.isFinite)))) {
                 throw new Error("Invalid exported lap timing or validity");
               }
               // Detector owns frame windows; archive metadata preserves saved timing/validity,
-              // including delayed SDK finish timing absent from the selected native artifact.
-              await tx.update(storedLaps).set({ lapTime: metadata.lapTime, isValid: metadata.isValid, ...(metadata.isValid ? { invalidReason: null } : {}) })
-                .where(eq(storedLaps.id, lap.lapId)).run();
+              // including finish timing reported after the selected native artifact ends.
+              await tx.update(storedLaps).set({
+                lapTime: metadata.lapTime, isValid: metadata.isValid,
+                ...(metadata.sectorTimes !== undefined ? { sectorTimes: metadata.sectorTimes } : {}),
+                ...(metadata.isValid ? { invalidReason: null } : {}),
+              }).where(eq(storedLaps.id, lap.lapId)).run();
               lap.lapTime = metadata.lapTime;
               lap.isValid = metadata.isValid;
             }

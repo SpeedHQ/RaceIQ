@@ -8,7 +8,8 @@ import { classifyKunosTrackLimits } from "@raceiq/telemetry-core/processor/kunos
 
 import { isAcEvoTouristLayout } from "./layout-policy";
 // v6: circuit lap boundaries use timing evidence, not distance-counter resets.
-export const LAP_DETECTOR_AC_EVO_ID = "ac_evo_lapdetector_v6";
+// v7: laps split where track position crosses the line, before the lap clock resets.
+export const LAP_DETECTOR_AC_EVO_ID = "ac_evo_lapdetector_v7";
 
 /** AC Evo policy hooks for the shared Kunos lap lifecycle. */
 export class LapDetectorAcEvo extends KunosLapDetector {

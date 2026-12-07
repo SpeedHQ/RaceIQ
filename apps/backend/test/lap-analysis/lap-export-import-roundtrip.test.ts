@@ -285,7 +285,7 @@ describe("lap export → import round-trip (real capture)", () => {
     const original = await queryLapTelemetryBySemanticId(cooldown.id, ["motion.speed"]);
     expect(original?.envelopes.length).toBeGreaterThan(100);
     const { bytes, manifest } = await buildLapsZip([cooldown.id]);
-    expect(manifest.entries[0]?.laps).toEqual([{ lapNumber: 6, lapTime: 0, isValid: false }]);
+    expect(manifest.entries[0]?.laps).toEqual([{ lapNumber: 6, lapTime: 0, isValid: false, sectorTimes: null }]);
     const imported = await importLapsZip(bytes);
     createdSessions.push(...imported.laps.map(lap => lap.sessionId));
     expect(imported.errors).toEqual([]);

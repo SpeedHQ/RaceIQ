@@ -43,6 +43,23 @@ export async function detectCaptureLaps(
   // Owned frame ordinals by byte offset since the last emitted lap start; later laps never start earlier.
   const ownedOrdinals = new Map<number, number>();
   const ownedCloseLaps = new Set<CapturedLap>();
+  let checkedLaps = 0;
+  // A lap can be emitted after its closing frame (Kunos waits for the reported lap time).
+  const recordClosedLaps = () => {
+    for (const lap of db.laps.slice(checkedLaps)) {
+      const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
+      if (startOrdinal === undefined) continue;
+      const closeOrdinal = startOrdinal + lap.rawFrameCount;
+      for (const owned of ownedOrdinals.values()) {
+        if (owned === closeOrdinal) { ownedCloseLaps.add(lap); break; }
+      }
+      for (const [offset, owned] of ownedOrdinals) {
+        if (owned >= startOrdinal) break;
+        ownedOrdinals.delete(offset);
+      }
+    }
+    checkedLaps = db.laps.length;
+  };
   for await (const record of iterateSessionCaptureRecordsFromSource(source, {
     strict: true,
     ...(options.allowLegacyFullFrames ? { allowLegacyFullFrames: true } : {}),
@@ -56,6 +73,7 @@ export async function detectCaptureLaps(
       segmentHasFrames = false;
       inContext = false;
       lastOwnedPacket = null;
+      recordClosedLaps();
       ownedOrdinals.clear();
       continue;
     }
@@ -92,21 +110,13 @@ export async function detectCaptureLaps(
         segmentHasFrames = true;
         lastOwnedPacket = packet;
         ownedOrdinals.set(record.offset, ordinal);
-        const lapCount = db.laps.length;
         await detector.feed(packet, record.offset, ordinal);
-        for (const lap of db.laps.slice(lapCount)) {
-          const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
-          if (startOrdinal === undefined) continue;
-          if (startOrdinal + lap.rawFrameCount === ordinal) ownedCloseLaps.add(lap);
-          for (const [offset, owned] of ownedOrdinals) {
-            if (owned >= startOrdinal) break;
-            ownedOrdinals.delete(offset);
-          }
-        }
+        recordClosedLaps();
       }
     }
     if (options.onFrameBatch && sourceOrdinal % batchSize === 0 && !(await options.onFrameBatch())) return null;
   }
   await detector.flushIncompleteLap?.();
+  recordClosedLaps();
   return { detectorId: detector.detectorId, ownedCloseLaps };
 }

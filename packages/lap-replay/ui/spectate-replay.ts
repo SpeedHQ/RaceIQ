@@ -2,6 +2,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import { steeringAngleRadians } from "@raceiq/scene-3d/wireframe-utils";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
+import { findCarriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import type { SemanticLapTelemetry, SemanticReplayFrame } from "../contracts/replay";
 import type { OpponentSemanticLapTelemetry } from "../contracts/opponents";
 import { hasTelemetryGap, recordedTelemetryGapSeconds } from "./telemetry-gap";
@@ -145,10 +146,15 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   };
   const firstObserved = replay.envelopes.find((frame) => Number.isFinite(frame.observedAt.milliseconds))?.observedAt;
   const useObservedInterval = isOpponentReplay(replay) && comparison === undefined && !options?.preserveLapDistance;
+  // A lap split at the line can open with frames still on the previous lap's clock.
+  const carried = findCarriedLapFrames(replay.envelopes, frame => readNumber(frame, "timing.current-lap"), frame => readNumber(frame, "timing.last-lap"));
+  const lapClock = replay.envelopes.map((frame, index) => {
+    const native = readNumber(frame, "timing.current-lap");
+    return native !== null && carried && index < carried.count ? native - carried.lineClock : native;
+  });
   let clockAdvances = false,
     previousNative: number | null = null;
-  for (const frame of replay.envelopes) {
-    const native = readNumber(frame, "timing.current-lap");
+  for (const native of lapClock) {
     if (native !== null && previousNative !== null && native > previousNative + 0.001) {
       clockAdvances = true;
       break;
@@ -156,8 +162,8 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
     if (native !== null) previousNative = native;
   }
   let nativeOrigin: number | null = null;
-  for (const frame of clockAdvances && !useObservedInterval ? replay.envelopes : []) {
-    const native = readNumber(frame, "timing.current-lap");
+  for (const [index, frame] of (clockAdvances && !useObservedInterval ? replay.envelopes : []).entries()) {
+    const native = lapClock[index]!;
     if (native === null || native < 0) continue;
     const observedElapsed = firstObserved && frame.observedAt.domain === firstObserved.domain ? (frame.observedAt.milliseconds - firstObserved.milliseconds) / 1000 : 0;
     nativeOrigin = native - Math.max(0, observedElapsed);
@@ -170,11 +176,11 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   const samples: SpectateSample[] = [];
   const entries: [string, unknown][] = [];
   let previousSequence: number | null = null;
-  for (const frame of replay.envelopes) {
+  for (const [frameIndex, frame] of replay.envelopes.entries()) {
     const sourceGap = frame.simulator === "lmu" && previousSequence !== null && frame.sequence > previousSequence + 1;
     if (sourceGap || (frame.simulator === "lmu" && previousSequence !== null && frame.sequence <= previousSequence)) run++;
     previousSequence = frame.sequence;
-    const native = readNumber(frame, "timing.current-lap");
+    const native = lapClock[frameIndex]!;
     const observed = firstObserved && frame.observedAt.domain === firstObserved.domain ? (frame.observedAt.milliseconds - firstObserved.milliseconds) / 1000 : null;
     let time = useObservedInterval ? observed : native !== null && native >= 0 && nativeOrigin !== null ? native - nativeOrigin : observed;
     // AC EVO can briefly report an older lap-clock reading within the same lap.

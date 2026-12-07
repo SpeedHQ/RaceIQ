@@ -35,12 +35,13 @@ import { resolveSuspensionStops } from "./suspension-stops";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
-const motionChannels = ["timing.current-lap", "timing.distance-traveled", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "inputs.throttle", "inputs.brake", "inputs.steer"];
+// `timing.last-lap` times frames a lap carries from before the game reset its lap clock.
+const motionChannels = ["timing.current-lap", "timing.last-lap", "timing.distance-traveled", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "inputs.throttle", "inputs.brake", "inputs.steer"];
 
 export function semanticReplayIds(gameId: GameId): readonly string[] {
   // Replay bounces the body by metric suspension travel and places the car and track on recorded height,
   // even where Analyse only reads normalized travel and the XZ map.
-  const ids = new Set([...analyseSemanticIds(getGame(gameId)), "suspension.suspension-travel-m", "motion.position-y"]);
+  const ids = new Set([...analyseSemanticIds(getGame(gameId)), "suspension.suspension-travel-m", "motion.position-y", "timing.last-lap"]);
   if (gameId === "ac-evo") ids.add("fuel.battery-charge-fraction");
   return [...ids];
 }

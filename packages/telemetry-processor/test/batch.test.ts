@@ -162,9 +162,9 @@ describe("processTelemetryBatch", () => {
     expect(result.laps.map(({ lapNumber, lapTime, complete, invalidReason, byteOffset, frameCount }) => ({
       lapNumber, lapTime, complete, invalidReason, byteOffset, frameCount,
     }))).toEqual([
-      { lapNumber: 1, lapTime: 92.421, complete: true, invalidReason: "track limits", byteOffset: 17_100, frameCount: 6_865 },
-      { lapNumber: 2, lapTime: 101.358, complete: true, invalidReason: "track limits", byteOffset: 703_500, frameCount: 6_435 },
-      { lapNumber: 3, lapTime: 109.441, complete: false, invalidReason: "incomplete at end of input", byteOffset: 1_346_900, frameCount: 6_938 },
+      { lapNumber: 1, lapTime: 92.421, complete: true, invalidReason: "track limits", byteOffset: 17_100, frameCount: 6_864 },
+      { lapNumber: 2, lapTime: 101.358, complete: true, invalidReason: "track limits", byteOffset: 703_400, frameCount: 6_434 },
+      { lapNumber: 3, lapTime: 109.441, complete: false, invalidReason: "incomplete at end of input", byteOffset: 1_346_700, frameCount: 6_940 },
     ]);
     expect(result.laps[0]).toMatchObject({ classification: "out_lap", valid: false, invalidReason: "track limits" });
   });
