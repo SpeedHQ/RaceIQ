@@ -26,6 +26,7 @@ import { loadDetectHints } from "../detect-hints";
 import { gameAssetsDir, SHARED_DIR } from "../../../platform/runtime/data-paths";
 import type { GameId } from "../../../games/ids";
 import { loadAccSvgBoundaryByName } from "../geometry/acc-svg";
+import { AC_EVO_TRACK_DIR, loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
 
 export const TRACK_META_DIR = resolve(SHARED_DIR, "tracks", "meta");
 const NO_CENTERLINE_DIR = null;
@@ -33,7 +34,7 @@ const GAME_DIRS: Record<GameId, string | typeof NO_CENTERLINE_DIR> = {
   "f1-2025": resolve(SHARED_DIR, "tracks", "f1-2025"),
   acc: resolve(gameAssetsDir("acc"), "tracks"),
   "fm-2023": resolve(SHARED_DIR, "tracks", "fm-2023"),
-  "ac-evo": resolve(SHARED_DIR, "tracks", "ac-evo"),
+  "ac-evo": AC_EVO_TRACK_DIR,
   iracing: NO_CENTERLINE_DIR,
   lmu: NO_CENTERLINE_DIR,
   ams2: NO_CENTERLINE_DIR,
@@ -65,7 +66,8 @@ export function listCuratedSlugs(): string[] {
 
 export function loadCenterline(filePath: string): { x: number; z: number }[] | null {
   if (filePath.endsWith(".track.svg")) {
-    return loadAccSvgBoundaryByName(basename(filePath, ".track.svg"))?.centerLine ?? null;
+    const slug = basename(filePath, ".track.svg");
+    return resolve(filePath, "..") === AC_EVO_TRACK_DIR ? loadAcEvoCenterLineByName(slug) : loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
   }
   try {
     const lines = readFileSync(filePath, "utf-8").split("\n").filter(Boolean);
@@ -79,7 +81,7 @@ export function loadCenterline(filePath: string): { x: number; z: number }[] | n
   }
 }
 
-/** Find geometry sources per game: ACC SVGs, CSV centerlines elsewhere. */
+/** Find geometry sources per game: ACC and AC Evo track SVGs, CSV centerlines elsewhere. */
 export function findCenterlines(slug: string, gameFilter?: string): { gameId: GameId; file: string }[] {
   const found: { gameId: GameId; file: string }[] = [];
   for (const [gameId, dir] of Object.entries(GAME_DIRS) as [GameId, string | null][]) {
@@ -92,7 +94,7 @@ export function findCenterlines(slug: string, gameFilter?: string): { gameId: Ga
         if (re.test(f)) found.push({ gameId, file: resolve(dir, f) });
       }
     } else {
-      const f = resolve(dir, gameId === "acc" ? `${slug}.track.svg` : `${slug}-centerline.csv`);
+      const f = resolve(dir, gameId === "acc" || gameId === "ac-evo" ? `${slug}.track.svg` : `${slug}-centerline.csv`);
       if (existsSync(f)) found.push({ gameId, file: f });
     }
   }
@@ -371,7 +373,7 @@ export function listAllCenterlines(): { gameId: GameId; slug: string; file: stri
     if (dir === NO_CENTERLINE_DIR) continue;
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)) {
-      const suffix = gameId === "acc" ? ".track.svg" : "-centerline.csv";
+      const suffix = gameId === "acc" || gameId === "ac-evo" ? ".track.svg" : "-centerline.csv";
       if (!f.endsWith(suffix)) continue;
       found.push({ gameId, slug: f.slice(0, -suffix.length), file: resolve(dir, f) });
     }

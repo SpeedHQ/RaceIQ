@@ -9,6 +9,7 @@ import type { TrackSectors } from "../sectors";
 import type { Point } from "../geometry/types";
 import { readDataFile } from "./files";
 import { loadAccSvgBoundaryByName } from "../geometry/acc-svg";
+import { loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
 
 /** Game-agnostic track facts (turn names, numbers, groups). */
 const trackFactsDir = resolve(SHARED_DIR, "tracks", "meta");
@@ -85,6 +86,7 @@ export function loadTrackGeometryCenterline(slug: string, gameId: string): Point
   const source = geometrySourceCache.get(`${gameId}:${slug}`);
   if (!source) return null;
   if (source === "acc") return loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
+  if (source === "ac-evo") return loadAcEvoCenterLineByName(slug);
   const content = readDataFile(resolve(SHARED_DIR, "tracks", source, `${slug}-centerline.csv`));
   if (!content) return null;
   const points = content.trim().split("\n").slice(1).map((line) => {

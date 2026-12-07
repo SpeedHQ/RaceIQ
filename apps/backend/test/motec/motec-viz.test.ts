@@ -15,12 +15,11 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { initMotecTargets } from "../../src/games/motec-init";
-import { loadCenterline } from "@raceiq/shared/racing/tracks/curation/generate";
+import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { getAcEvoTrackByLegacyName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { parseLd } from "@raceiq/backend-core/motec/ld";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
@@ -78,7 +77,7 @@ function deviations(reference: Point[], reconstructed: Point[]): number[] {
 
 describe("MoTeC reconstruction vs real centerlines", () => {
   for (const slug of TRACKS) {
-    const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", `${slug}-centerline.csv`));
+    const raw = loadAcEvoCenterLineByName(slug);
 
     test(`${slug} reconstructs the centerline it was derived from`, () => {
       expect(raw).not.toBeNull();
@@ -127,7 +126,7 @@ describe("MoTeC reconstruction vs real centerlines", () => {
   }
 
 test("preserves a driven line instead of projecting onto the centreline", () => {
-  const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", "spa-centerline.csv"));
+  const raw = loadAcEvoCenterLineByName("spa");
   expect(raw).not.toBeNull();
   const drivenRaw = raw!.map((point, index) => {
     const previous = raw![(index + raw!.length - 1) % raw!.length]!;

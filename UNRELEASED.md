@@ -34,6 +34,7 @@
 - The Replay circuit overview still shows the track map for laps where the car reversed after a spin or stop.
 - Le Mans Ultimate replays no longer show the track mirrored, and wheels spin forward while the car drives forward.
 - In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
+- Assetto Corsa Evo track boundary lines are now correct.
 - On Windows, removing opponent data from Le Mans Ultimate sessions no longer fails when a lap from that session is open.
 
 ### Internal

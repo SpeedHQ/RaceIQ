@@ -1,4 +1,5 @@
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
+import { loadAcEvoCenterLineByName, loadAcEvoRaceLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { tryGetGame } from "@raceiq/shared/games/registry";
@@ -100,15 +101,12 @@ export function loadBundledPointCsvByName(
     bundledPointCache.set(key, result);
     return result;
   }
-  let content = readDataFile(resolve(bundledTrackDir(gameId), `${name}-${suffix}.csv`));
-  if (!content && gameId === "ac-evo") {
-    if (suffix === "centerline") {
-      const result = loadAccSvgBoundaryByName(name)?.centerLine ?? null;
-      bundledPointCache.set(key, result);
-      return result;
-    }
-    content = readDataFile(resolve(bundledTrackDir("acc"), `${name}-raceline.csv`));
+  const native = acEvoNativeLine(name, gameId, suffix);
+  if (native !== undefined) {
+    bundledPointCache.set(key, native);
+    return native;
   }
+  const content = readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`));
   if (!content) {
     bundledPointCache.set(key, null);
     return null;
@@ -120,6 +118,17 @@ export function loadBundledPointCsvByName(
   const result = points.length > 10 ? points : null;
   bundledPointCache.set(key, result);
   return result;
+}
+
+/**
+ * AC Evo lines come from the game's extracted track SVG. A track the installed game does not ship
+ * reuses ACC's geometry for the same Kunos circuit: its SVG centreline, or (returning undefined)
+ * its raceline CSV.
+ */
+function acEvoNativeLine(name: string, gameId: string, suffix: "centerline" | "raceline"): TrackPoint[] | null | undefined {
+  if (gameId !== "ac-evo") return undefined;
+  if (suffix === "raceline") return loadAcEvoRaceLineByName(name) ?? undefined;
+  return loadAcEvoCenterLineByName(name) ?? loadAccSvgBoundaryByName(name)?.centerLine ?? null;
 }
 
 export function loadBundledPointCsv(
@@ -143,15 +152,12 @@ export function loadBundledPointCsv(
     bundledPointCache.set(key, result);
     return result;
   }
-  let content = readDataFile(resolve(bundledTrackDir(gameId), `${name}-${suffix}.csv`));
-  if (!content && gameId === "ac-evo") {
-    if (suffix === "centerline") {
-      const result = loadAccSvgBoundaryByName(name)?.centerLine ?? null;
-      bundledPointCache.set(key, result);
-      return result;
-    }
-    content = readDataFile(resolve(bundledTrackDir("acc"), `${name}-raceline.csv`));
+  const native = acEvoNativeLine(name, gameId, suffix);
+  if (native !== undefined) {
+    bundledPointCache.set(key, native);
+    return native;
   }
+  const content = readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`));
   if (!content) {
     bundledPointCache.set(key, null);
     return null;
