@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import Database from "libsql";
 import { createClient } from "@libsql/client/sqlite3";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -90,7 +90,27 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
   return { code, output: `${stdout}\n${stderr}` };
 }
 
+const fixtureTemplates = new Map<string, Promise<string>>();
+let fixtureTemplateDir: string | undefined;
+
+// Identical fixtures are built once in a child process, then copied per test.
 async function createFixture(databasePath: string, profileName: string, throughVersion = Number.POSITIVE_INFINITY): Promise<void> {
+  const key = `${throughVersion}\0${profileName}`;
+  let template = fixtureTemplates.get(key);
+  if (!template) {
+    fixtureTemplateDir ??= mkdtempSync(join(tmpdir(), "raceiq-database-path-templates-"));
+    const templatePath = join(fixtureTemplateDir, `${fixtureTemplates.size}.db`);
+    template = buildFixture(templatePath, profileName, throughVersion).then(() => templatePath);
+    fixtureTemplates.set(key, template);
+  }
+  copyFileSync(await template, databasePath);
+}
+
+afterAll(() => {
+  if (fixtureTemplateDir) rmSync(fixtureTemplateDir, { recursive: true, force: true });
+});
+
+async function buildFixture(databasePath: string, profileName: string, throughVersion: number): Promise<void> {
   // Separate process guarantees native libSQL handles are gone before rename tests.
   const source = `
     import { createClient } from "@libsql/client/sqlite3";

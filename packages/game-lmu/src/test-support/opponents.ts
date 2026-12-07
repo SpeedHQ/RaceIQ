@@ -14,8 +14,33 @@ import {
   LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET,
 } from "@raceiq/capture-formats/lmu/layout";
 
-/** Controlled scoring geometry, not evidence of online LMU channel population. */
-export function makeLmuOpponentCapture(options: {
+let gridFirstFrame: Buffer | undefined;
+const captureCache = new Map<string, Buffer>();
+
+function readGridFirstFrame(): Buffer {
+  if (gridFirstFrame) return gridFirstFrame;
+  const fixture = gunzipSync(readFileSync(resolve(__dirname, "../../test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")));
+  for (const record of iterateSessionCaptureRecords(fixture, 0, { strict: true })) {
+    if (record.kind === "frame") {
+      gridFirstFrame = Buffer.from(record.frame);
+      return gridFirstFrame;
+    }
+  }
+  throw new Error("LMU opponent grid fixture has no frame");
+}
+
+/** Controlled scoring geometry, not evidence of online LMU channel population. Output is memoized per options; callers receive a private copy. */
+export function makeLmuOpponentCapture(options: Parameters<typeof buildLmuOpponentCapture>[0] = {}): Buffer {
+  const key = JSON.stringify(options);
+  let cached = captureCache.get(key);
+  if (!cached) {
+    cached = buildLmuOpponentCapture(options);
+    captureCache.set(key, cached);
+  }
+  return Buffer.from(cached);
+}
+
+function buildLmuOpponentCapture(options: {
   identity?: string;
   frequencyHz?: 20 | 100;
   opponentScoringHz?: 5;
@@ -29,10 +54,8 @@ export function makeLmuOpponentCapture(options: {
   const identity = options.identity ?? "default";
   const hasOpponents = options.opponents ?? true;
   const opponentCount = hasOpponents ? (options.opponentCount ?? 1) + (options.timingOnlyOpponent ? 1 : 0) : 0;
-  const fixture = gunzipSync(readFileSync(resolve(__dirname, "../../test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")));
-  const firstFrame = [...iterateSessionCaptureRecords(fixture, 0, { strict: true })].find((record) => record.kind === "frame");
-  assert(firstFrame?.kind === "frame");
-  const original = decodeLMUSourceFrame(firstFrame.frame)!;
+  const firstFrame = readGridFirstFrame();
+  const original = decodeLMUSourceFrame(firstFrame)!;
   assert(original.playerScoring);
   const memory = Buffer.alloc(LMU_SHARED_MEMORY_SIZE);
   memory.writeInt32LE(original.gameVersion, LMU_GAME_VERSION_OFFSET);

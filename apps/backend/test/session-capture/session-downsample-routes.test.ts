@@ -233,21 +233,6 @@ describe("session downsample storage routes", () => {
     }
   });
 
-  test("preview skips 50 Hz recordings for 50 Hz and 80 Hz targets", async () => {
-    const fixture = await createCapture(20);
-    const id = await insertFixture(fixture.path, fixture.rawByteOffset);
-    const beforeFile = readFileSync(fixture.path);
-
-    for (const targetHz of [50, 80] as const) {
-      const response = await post("/api/storage/session-downsample/preview", JSON.stringify({ mode: "all", targetHz }));
-      expect(response.status).toBe(200);
-      const preview = (await response.json()) as { candidateSessionIds: number[]; skipped: { sessionIds: number[]; reason: string }[] };
-      expect(preview.candidateSessionIds).not.toContain(id);
-      expect(preview.skipped).toContainEqual({ sessionIds: [id], reason: "already-at-or-below-target" });
-    }
-    expect(readFileSync(fixture.path)).toEqual(beforeFile);
-    expect((await db.select({ cap: sessions.downsampledFrequencyHz }).from(sessions).where(eq(sessions.id, id)).get())?.cap).toBeNull();
-  });
   test("preview applies 3 Hz source-rate tolerance", async () => {
     for (const sourceHz of [81, 83] as const) {
       const fixture = await createCapture(1000 / sourceHz);

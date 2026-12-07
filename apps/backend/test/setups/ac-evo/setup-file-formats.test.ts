@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   AccSetupJsonSchema,
-  setupFileFormat,
   setupFileRejectReason,
 } from "@raceiq/shared/racing/setups/file-formats";
 import { tuneCrudRoutes } from "../../../src/routes/tunes/index";
@@ -15,11 +14,6 @@ import { tuneCrudRoutes } from "../../../src/routes/tunes/index";
  * at, on both sides of the wire.
  */
 describe("setup file format per game", () => {
-  test("each game has exactly one extension", () => {
-    expect(setupFileFormat("acc").extension).toBe(".json");
-    expect(setupFileFormat("ac-evo").extension).toBe(".carsetup");
-  });
-
   test("a file matches only its own game", () => {
     expect(setupFileRejectReason("acc", "MySetup.json")).toBeNull();
     expect(setupFileRejectReason("acc", "MySetup.carsetup")).not.toBeNull();

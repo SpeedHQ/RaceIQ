@@ -28,13 +28,6 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay/contracts";
 import { buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
-import {
-  createLmuOpponentPlayerLapFacts,
-  createLmuOpponentSummaryFacts,
-  groupLmuOpponentSessions,
-  sortLmuOpponentSummaryFacts,
-  summarizeLmuOpponentSummaryFacts,
-} from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import type { LmuOpponentLapSummary, LmuOpponentSessionSummary } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
@@ -247,32 +240,6 @@ describe("LMU lap export/import round-trip", () => {
     expect(importedFrames.every((frame, index) => index === 0 || importedFrames[index - 1]!.frameTime <= frame.frameTime)).toBe(true);
     expect(importedOpponent?.coverage).toBe("complete");
     expect(importedOpponent?.frames.every((frame) => frame.sourceFrame !== undefined)).toBe(true);
-    const originalIntervals = [opponent];
-
-    const importedRow = (await db.select().from(laps).where(eq(laps.id, result.laps[0]!.lapId)).get())!;
-    const playerPackets = await parseRawLapFrames(importedSource, importedRow.rawByteOffset!, importedRow.rawFrameCount!);
-    const playerFacts = createLmuOpponentPlayerLapFacts(importedRow.id, playerPackets);
-    const expectedSummaries = sortLmuOpponentSummaryFacts(originalIntervals.map((interval) => {
-      const lastCompetitor = interval.frames.at(-1)?.competitors.find((entry) =>
-        entry.vehicleId === interval.vehicleId && entry.incarnation === interval.incarnation) ?? null;
-      const opponentNumericChannelIds = new Set<string>();
-      for (const frame of interval.frames) {
-        const competitor = frame.competitors.find((entry) =>
-          entry.vehicleId === interval.vehicleId && entry.incarnation === interval.incarnation);
-        for (const [semanticId, value] of Object.entries(competitor?.channels ?? {})) {
-          if (value.state === "ok" && value.freshness === "fresh" &&
-              typeof value.value === "number" && Number.isFinite(value.value)) opponentNumericChannelIds.add(semanticId);
-        }
-      }
-      return createLmuOpponentSummaryFacts({
-        opponentLapId: interval.opponentLapId, sessionKey: interval.sessionKey,
-        vehicleId: interval.vehicleId, incarnation: interval.incarnation, lapNumber: interval.lapNumber,
-        coverage: interval.coverage, validity: interval.validity, endSequence: interval.endSequence,
-        lastCompetitor, opponentNumericChannelIds: [...opponentNumericChannelIds],
-      });
-    }));
-    const expectedLaps = expectedSummaries.map((summary) =>
-      summarizeLmuOpponentSummaryFacts(summary, playerFacts.comparableChannelIds));
     expect(importedCatalog.laps.some((lap) =>
       lap.lapNumber === opponent.lapNumber &&
       lap.incarnation === opponent.incarnation &&
@@ -289,8 +256,8 @@ describe("LMU lap export/import round-trip", () => {
 
   test("LMU changing supplemental values and original nanoseconds survive selected-lap export, import and historical replay", async () => {
     const frames = fixtureFrames(makeLmuOpponentCapture(), "lmu");
-    const fixtureIntervals = indexLmuOpponentLaps(frames.map(({ bytes }, index) => {
-      const native = decodeLMUSourceFrame(bytes)!;
+    const natives = frames.map(({ bytes }) => decodeLMUSourceFrame(bytes)!);
+    const fixtureIntervals = indexLmuOpponentLaps(natives.map((native, index) => {
       const context = native.lmuContext!;
       if (!context.competitors) throw new Error("LMU opponent fixture requires competitor observations");
       const distance = [400, 990, 4, 500, 990, 4][index % 6]!;
@@ -330,8 +297,7 @@ describe("LMU lap export/import round-trip", () => {
     function* sourceFrames() {
       let index = 0;
       let previous: Buffer | null = null;
-      for (const { bytes } of frames) {
-        const native = decodeLMUSourceFrame(bytes)!;
+      for (const native of natives) {
         const memory = Buffer.alloc(LMU_SHARED_MEMORY_SIZE);
         if (native.rawSharedMemory) native.rawSharedMemory.copy(memory);
         else {

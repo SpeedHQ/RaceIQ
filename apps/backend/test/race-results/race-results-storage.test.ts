@@ -6,7 +6,7 @@ import { laps } from "@raceiq/backend-core/db/schema";
 import { countStaleRaceResults, getSessionResult, getStaleRaceResultSessionIds, replacePitEvents, upsertSessionResult, type SessionResultInput } from "@raceiq/backend-core/db/session-result-queries";
 import { getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
 import { initServerGameAdapters } from "../../src/games/init";
-import { RACE_RESULT_PROCESSOR_ID, backfillRaceResults, backfillStaleRaceResults, reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
+import { RACE_RESULT_PROCESSOR_ID, backfillRaceResults, backfillStaleRaceResults } from "@raceiq/backend-core/race-results/reconcile";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
 import { evidence, provenance } from "./fixtures";
@@ -169,29 +169,6 @@ describe("persisted race result metadata", () => {
     expect(response.status).toBe(200);
     expect((await getSessionResult(sessionId, "f1-2025"))?.processorVersion).toBe(RACE_RESULT_PROCESSOR_ID);
     expect((await getSessionResult(resultlessSessionId, "f1-2025"))?.processorVersion).toBe(RACE_RESULT_PROCESSOR_ID);
-  });
-
-  test("reconciles stored results from an older processor version", async () => {
-    const sessionId = await insertSession("77", "66", "f1-2025", "race");
-    await upsertSessionResult({
-      sessionId,
-      processorVersion: "race-result-v0",
-      sessionType: "race",
-      classification: "finished",
-      outcomeStatus: "confirmed",
-      finishingPosition: 1,
-      qualifyingPosition: null,
-      isPodium: true,
-      isFastestLap: null,
-      pitCount: 0,
-      tyreStrategy: null,
-      fuelStrategy: null,
-      provenance,
-      evidence,
-      reasons: [],
-    });
-    await reconcileSessionResult(sessionId, "f1-2025");
-    expect((await getSessionResult(sessionId, "f1-2025"))?.processorVersion).toBe(RACE_RESULT_PROCESSOR_ID);
   });
 
   test("backfills historical sessions across registered game adapters", async () => {

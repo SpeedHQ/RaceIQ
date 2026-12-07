@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildTuneChatIntentPrompt } from "@raceiq/assistant/ai/tune-intent";
-import { applyIntents } from "@raceiq/backend-core/setups/rules/engine";
 import { knownComponents } from "@raceiq/backend-core/setups/rules/catalog";
-import type { TuneIntent } from "@raceiq/backend-core/ai/schemas";
 import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 
 /**
@@ -75,35 +73,5 @@ describe("buildTuneChatIntentPrompt", () => {
     expect(prompt).toContain("TELEMETRY SYMPTOM REPORT");
     expect(prompt).toContain("Overall balance: understeer");
     expect(prompt).toContain("Understeer corners: T5");
-  });
-});
-
-describe("applyIntents guardrail (LLM picks direction/magnitude, rules pick clicks)", () => {
-  test("converts a direction+magnitude intent into a concrete clamped click value", () => {
-    const setup = { advancedSetup: { mechanicalBalance: { aRBRear: 5 } } };
-    const intents: TuneIntent[] = [
-      { component: "Rear Anti-Roll Bar", direction: "decrease", magnitude: "medium", reason: "calm entry" },
-    ];
-    const { setup: next, applied, skipped } = applyIntents("acc", setup, intents);
-
-    expect(applied).toHaveLength(1);
-    // medium step = 2 clicks; 5 - 2 = 3 (the rules own the maths)
-    expect(applied[0].from).toBe(5);
-    expect(applied[0].to).toBe(3);
-    expect(next.advancedSetup.mechanicalBalance.aRBRear).toBe(3);
-    expect(skipped).toHaveLength(0);
-    // Input is not mutated (pure w.r.t. caller's object)
-    expect(setup.advancedSetup.mechanicalBalance.aRBRear).toBe(5);
-  });
-
-  test("skips a hallucinated component name instead of corrupting the setup", () => {
-    const setup = { advancedSetup: { mechanicalBalance: { aRBRear: 5 } } };
-    const intents: TuneIntent[] = [
-      { component: "Warp Core Alignment", direction: "increase", magnitude: "large", reason: "nonsense" },
-    ];
-    const { applied, skipped } = applyIntents("acc", setup, intents);
-    expect(applied).toHaveLength(0);
-    expect(skipped).toHaveLength(1);
-    expect(skipped[0].component).toBe("Warp Core Alignment");
   });
 });

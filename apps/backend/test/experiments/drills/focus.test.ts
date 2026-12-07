@@ -7,11 +7,7 @@ import {
   setSessionHead,
 } from "@raceiq/backend-core/db/experiment-queries";
 import { createExperimentVersion, getExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
-import {
-  focusForVersionKind,
-  headlineMetricForVersionKind,
-  versionKindForFocus,
-} from "@raceiq/shared/racing/experiments/focus";
+import { focusForVersionKind, headlineMetricForVersionKind } from "@raceiq/shared/racing/experiments/focus";
 
 /**
  * Focus is a MODE the driver switches mid-session ("the balance is fixed, now
@@ -29,13 +25,9 @@ import {
  */
 
 describe("focus ↔ arm kind mapping", () => {
-  test("driver focus produces drills, car focus produces setup arms", () => {
-    expect(versionKindForFocus("car")).toBe("setup");
-    expect(versionKindForFocus("driver")).toBe("drill");
-    // Round-trips, so a recorded arm can always be read back as the focus it
-    // was created under.
-    expect(focusForVersionKind(versionKindForFocus("driver"))).toBe("driver");
-    expect(focusForVersionKind(versionKindForFocus("car"))).toBe("car");
+  test("a recorded arm kind reads back as the focus it was created under", () => {
+    expect(focusForVersionKind("setup")).toBe("car");
+    expect(focusForVersionKind("drill")).toBe("driver");
   });
 
   test("each arm kind is judged on its own metric", () => {

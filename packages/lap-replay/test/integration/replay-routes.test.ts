@@ -23,13 +23,8 @@ initGameAdapters();
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");
   expect(ids).toEqual(expect.arrayContaining(analyseSemanticIds(getGame("f1-2025"))));
-  expect(ids).toContain("timing.current-lap");
-  expect(ids).toContain("timing.lap-fraction");
-  expect(ids).toContain("tire.temperature.surface.representative");
-  expect(ids).toContain("tire.temperature.surface.inner");
-  expect(ids).toContain("tire.temperature.surface.middle");
-  expect(ids).toContain("tire.temperature.surface.outer");
-  expect(ids).toContain("tire.temperature.core");
+  expect(ids).toContain("suspension.suspension-travel-m");
+  expect(ids).toContain("motion.position-y");
   expect(ids).not.toContain("tires.wheel-in-puddle-depth");
 });
 

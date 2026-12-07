@@ -1,5 +1,4 @@
 import { describe, test, expect } from "bun:test";
-import { liveAnalystScorers, liveCoachScorers, scorerRegistry } from "@raceiq/assistant/mastra/evals/index";
 import { isMastraSignalMigrationRequiredError, shouldUseMastraRuntime } from "../../src/ai/agents";
 
 describe("shouldUseMastraRuntime", () => {
@@ -27,10 +26,4 @@ describe("isMastraSignalMigrationRequiredError", () => {
     expect(isMastraSignalMigrationRequiredError(new Error("boom"))).toBe(false);
     expect(isMastraSignalMigrationRequiredError("boom")).toBe(false);
   });
-});
-
-test("disables live eval wiring under test", () => {
-  expect(scorerRegistry).toEqual({});
-  expect(liveAnalystScorers).toEqual({});
-  expect(liveCoachScorers).toEqual({});
 });

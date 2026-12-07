@@ -51,6 +51,23 @@ async function addSession(
   return inserted.id;
 }
 
+/** Bulk setup for tests that need many sessions; same rows as repeated addSession/addLap with defaults. */
+async function addSessionsWithLaps(
+  specs: Array<{
+    gameId: GameId; createdAt: string;
+    laps: Array<{ lapNumber: number; lapTime: number; isValid: boolean; createdAt: string }>;
+  }>,
+): Promise<number[]> {
+  const inserted = await db.insert(sessions).values(specs.map((spec) => ({
+    gameId: spec.gameId, carId: "7", trackId: "8", ownership: "mine" as SessionOwnership, createdAt: spec.createdAt,
+  }))).returning({ id: sessions.id }).all();
+  const ids = inserted.map((row) => row.id);
+  ownedSessionIds.push(...ids);
+  await db.insert(laps).values(specs.flatMap((spec, index) =>
+    spec.laps.map((lap) => ({ sessionId: ids[index]!, ...lap })))).run();
+  return ids;
+}
+
 async function addLap(
   sessionId: number, lapNumber: number, lapTime: number, isValid = true,
   createdAt = "2026-06-01T12:00:00.000Z",
@@ -469,13 +486,14 @@ test("getDashboard includes over 128 clean published boundary sessions without l
     gameId: "acc" as GameId,
   };
   try {
-    for (let index = 0; index < 150; index++) {
-      const id = await addSession("acc" as GameId, "2026-10-09T00:30:00.000Z");
-      ids.push(id);
-      await addLap(id, 1, 90, true, "2026-10-09T00:31:00.000Z");
-      await addLap(id, 2, 92, true, "2026-10-09T00:32:00.000Z");
-      await addLap(id, 3, 94, true, "2026-10-09T00:46:00.000Z");
-    }
+    ids.push(...await addSessionsWithLaps(Array.from({ length: 150 }, () => ({
+      gameId: "acc" as GameId, createdAt: "2026-10-09T00:30:00.000Z",
+      laps: [
+        { lapNumber: 1, lapTime: 90, isValid: true, createdAt: "2026-10-09T00:31:00.000Z" },
+        { lapNumber: 2, lapTime: 92, isValid: true, createdAt: "2026-10-09T00:32:00.000Z" },
+        { lapNumber: 3, lapTime: 94, isValid: true, createdAt: "2026-10-09T00:46:00.000Z" },
+      ],
+    }))));
     for (const [index, id] of ids.entries()) {
       const candidate = await prepareDashboardPublicationCandidate(id);
       if (!candidate || !(await publishDashboardSession(candidate, {
@@ -521,10 +539,11 @@ test("getDashboard serves published metadata while capture backfill remains pend
     gameId: "acc" as GameId,
   };
   try {
-    for (let index = 0; index < 150; index++) {
-      const id = await addSession("acc" as GameId, "2026-10-09T00:30:00.000Z");
-      ids.push(id);
-      await addLap(id, 1, 90 + index, true, "2026-10-09T00:31:00.000Z");
+    ids.push(...await addSessionsWithLaps(Array.from({ length: 150 }, (_, index) => ({
+      gameId: "acc" as GameId, createdAt: "2026-10-09T00:30:00.000Z",
+      laps: [{ lapNumber: 1, lapTime: 90 + index, isValid: true, createdAt: "2026-10-09T00:31:00.000Z" }],
+    }))));
+    for (const id of ids) {
       const candidate = await prepareDashboardPublicationCandidate(id);
       if (!candidate || !(await publishDashboardSession(candidate, {
         sourceRevision: candidate.sourceRevision,
@@ -783,16 +802,22 @@ test("getDashboard matches the independent reducer for bounded source fallback",
 });
 
 test("source oracle includes target-game laps beyond cap; dashboard reports oversized fallback pending", async () => {
-  for (let index = 0; index < 205; index++) {
-    const createdAt = `2026-02-${String(index % 27 + 1).padStart(2, "0")}T12:00:00.000Z`;
-    const sessionId = await addSession("acc" as GameId, createdAt);
-    await addLap(sessionId, 1, 90 + (index % 10), index % 4 !== 0, createdAt);
-  }
-  for (let index = 0; index < 200; index++) {
-    const createdAt = "2026-02-28T12:00:00.000Z";
-    const sessionId = await addSession("iracing" as GameId, createdAt);
-    await addLap(sessionId, 1, 100 + index, true, createdAt);
-  }
+  await addSessionsWithLaps([
+    ...Array.from({ length: 205 }, (_, index) => {
+      const createdAt = `2026-02-${String(index % 27 + 1).padStart(2, "0")}T12:00:00.000Z`;
+      return {
+        gameId: "acc" as GameId, createdAt,
+        laps: [{ lapNumber: 1, lapTime: 90 + (index % 10), isValid: index % 4 !== 0, createdAt }],
+      };
+    }),
+    ...Array.from({ length: 200 }, (_, index) => {
+      const createdAt = "2026-02-28T12:00:00.000Z";
+      return {
+        gameId: "iracing" as GameId, createdAt,
+        laps: [{ lapNumber: 1, lapTime: 100 + index, isValid: true, createdAt }],
+      };
+    }),
+  ]);
 
   const from = "2026-02-01T00:00:00.000Z";
   const to = "2026-03-01T00:00:00.000Z";

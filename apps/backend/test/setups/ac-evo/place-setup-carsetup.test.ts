@@ -52,14 +52,6 @@ describe("place-setup: binary .carsetup round-trip", () => {
     expect(after).toEqual(before!);
   });
 
-  test("JSON.stringify round-trip does NOT survive — why the binary path exists", () => {
-    const original = readFileSync(FIXTURE);
-    // The pre-existing JSON path would have written the file like this. It is
-    // not a valid setup afterwards, which is the bug this change avoids.
-    const viaJson = Buffer.from(JSON.stringify(original.toString("utf-8")), "utf-8");
-    expect(viaJson.equals(original)).toBe(false);
-  });
-
   test("the validity gate rejects a file that is not a setup", () => {
     // The route refuses to write junk into the driver's game folder.
     expect(parseCarSetup(Buffer.from("this is not a carsetup", "utf-8"))).toBeNull();

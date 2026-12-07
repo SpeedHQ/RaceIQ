@@ -32,6 +32,7 @@
 - The Replay circuit overview still shows the track map for laps where the car reversed after a spin or stop.
 - Le Mans Ultimate replays no longer show the track mirrored, and wheels spin forward while the car drives forward.
 - In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
+- On Windows, removing opponent data from Le Mans Ultimate sessions no longer fails when a lap from that session is open.
 
 ### Internal
 - Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
@@ -59,3 +60,4 @@
 - Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
 - The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.
 - Agent setup adds fallow code-quality checks that run before commits and pushes.
+- Slow backend and LMU integration tests reuse migrated database templates, cached capture fixtures and shorter replays; pure-logic tests moved from the serial integration suite to the unit suite, and redundant or echo-only tests were removed. The Mastra evaluation persistence check runs only through `bun run test:ai` on a dev machine. Mastra observability uses the same DuckDB version as Le Mans Ultimate imports, so both load in one process. The Windows diagnostics report gathers hardware details in one PowerShell call.

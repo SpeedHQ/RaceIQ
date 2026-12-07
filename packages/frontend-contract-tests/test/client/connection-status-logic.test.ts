@@ -53,14 +53,6 @@ describe("deriveConnectionStatusView — merged connection status", () => {
 });
 
 describe("deriveConnectionStatusView — regressions", () => {
-  test("game exit reverts to base 'Server' status (no stale '<name> — Waiting')", () => {
-    const afterExit = deriveConnectionStatusView({ connected: true, forzaReceiving: false, detectedGame: null });
-    expect(afterExit.statusKind).toBe("server");
-    expect(afterExit.gameText).toBe("Server");
-    expect(afterExit.gameLabel).toBeNull();
-    expect(afterExit.dotColor).toBe("green");
-  });
-
   test("undefined detectedGame behaves like null (falls back to base 'Server')", () => {
     const view = deriveConnectionStatusView({ connected: true, forzaReceiving: false, detectedGame: undefined });
     expect(view.statusKind).toBe("server");

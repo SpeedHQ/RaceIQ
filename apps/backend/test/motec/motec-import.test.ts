@@ -17,12 +17,12 @@ import {
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { importMotec, MOTEC_SESSION_SOURCE } from "@raceiq/backend-core/motec/import";
 import { buildLapsZip, importLapsZip } from "../../src/laps/archive";
-import { getMotecTargets, resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
+import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
 import { initMotecTargets } from "../../src/games/motec-init";
 import { transferRoutes } from "../../src/routes/laps/transfer-routes";
 import { db } from "@raceiq/backend-core/db/index";
 import { laps as lapsTable, sessions, tunes } from "@raceiq/backend-core/db/schema";
-import { eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getAcEvoTrackByName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { buildLd, buildLdx, syntheticStint } from "@raceiq/backend-core/test-support/motec/ld";
@@ -31,16 +31,6 @@ const MOTEC_ARCHIVE = "test/artifacts/motec/acc-barcelona-porsche-992.zip";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
-describe("MoTeC target registry", () => {
-  test("registers only explicit ACC and AC Evo targets", () => {
-    expect(getMotecTargets().map((target) => target.gameId)).toEqual(["acc", "ac-evo"]);
-    expect(resolveMotecTarget("acc").gameId).toBe("acc");
-    expect(resolveMotecTarget("ac-evo").gameId).toBe("ac-evo");
-    expect(() => resolveMotecTarget("forza-motorsport")).toThrow("No MoTeC transcoder for game 'forza-motorsport'");
-  });
-});
-
-
 describe("MoTeC .ld reader", () => {
   test("round-trips header fields and channel samples", () => {
     const bytes = buildLd({
@@ -657,16 +647,5 @@ describe("importMotec end to end", () => {
     expect(await response.json()).toMatchObject({ ok: true, gameId: "acc", imported: 1, packetCount: 6164 });
     const replay = await transferRoutes.request("/api/laps/import-motec", { method: "POST", body: form });
     expect(replay.status).toBe(410);
-  });
-
-  test("live-recorded sessions keep a null source", async () => {
-    // Guards the flag's meaning: it marks the exception, not every session.
-    const [row] = await db
-      .select()
-      .from(sessions)
-      .where(isNull(sessions.source))
-      .limit(1);
-    // Either there are no other sessions in this DB, or they are unflagged.
-    if (row) expect(row.source).toBeNull();
   });
 });

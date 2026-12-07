@@ -167,39 +167,61 @@ export const diagnosticsRoutes = new Hono()
       }
     }
 
+    let powerMode: string | null = null;
+    let installDriveType: string | null = null;
+    let dataDriveType: string | null = null;
+
     if (platform() === "win32") {
-      const ps = (cmd: string) => {
-        try {
-          const proc = Bun.spawnSync(["powershell", "-NoProfile", "-Command", cmd]);
-          return proc.stdout.toString().trim();
-        } catch { return ""; }
-      };
+      const q = (s: string) => s.replace(/'/g, "''");
+      // One PowerShell process for every probe: each spawn costs ~0.5-1s of startup.
+      // Each probe is isolated in its own try/catch and returns its raw text output.
+      const driveProbe = (dir: string) =>
+        `try{$dl=([System.IO.Path]::GetPathRoot('${q(dir)}'))[0];$p=Get-Partition -DriveLetter $dl -ErrorAction Stop;$d=Get-PhysicalDisk -DeviceNumber $p.DiskNumber -ErrorAction Stop;$d.MediaType}catch{'Unknown'}`;
+      const script = [
+        "$ErrorActionPreference='SilentlyContinue'",
+        "function T($b){try{$r=(& $b | Out-String).Trim()}catch{$r=''};if($null -eq $r){''}else{$r}}",
+        "$o=[ordered]@{}",
+        "$o.cpu=T{(Get-CimInstance Win32_Processor).LoadPercentage}",
+        "$o.gpu=T{Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name}",
+        "$o.nv=T{nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits}",
+        "$o.counter=''",
+        "if($o.nv -notmatch '^[+-]?\\d'){$o.counter=T{(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | Measure-Object -Property CookedValue -Sum | Select-Object -ExpandProperty Sum}}",
+        "$o.net=T{Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1 Name,LinkSpeed | Format-List}",
+        "$o.power=T{powercfg /getactivescheme}",
+        `$o.installDrive=T{${driveProbe(ROOT_DIR)}}`,
+        `$o.dataDrive=T{${driveProbe(DB_DIR)}}`,
+        "$o | ConvertTo-Json -Compress",
+      ].join(";");
+
+      let probe: Record<string, unknown> = {};
+      try {
+        const proc = Bun.spawnSync(["powershell", "-NoProfile", "-Command", script]);
+        probe = JSON.parse(proc.stdout.toString().trim()) as Record<string, unknown>;
+      } catch { probe = {}; }
+      const str = (key: string) => (typeof probe[key] === "string" ? (probe[key] as string) : "");
 
       // CPU usage
-      const cpuOut = ps("(Get-CimInstance Win32_Processor).LoadPercentage");
-      const cpuPct = parseInt(cpuOut, 10);
+      const cpuPct = parseInt(str("cpu"), 10);
       if (!Number.isNaN(cpuPct)) cpuUsagePercent = cpuPct;
 
       // GPU name (first discrete GPU, skip integrated)
-      const gpuOut = ps("Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name");
+      const gpuOut = str("gpu");
       if (gpuOut) {
         const gpus = gpuOut.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         gpuName = gpus.find((g) => !(/integrated|radeon.*graphics$/i.test(g))) ?? gpus[0] ?? null;
       }
 
-      // GPU usage — try nvidia-smi, fall back to perf counter
-      const nvOut = ps("nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits");
-      const nvPct = parseInt(nvOut, 10);
+      // GPU usage — nvidia-smi, falling back to perf counter
+      const nvPct = parseInt(str("nv"), 10);
       if (!Number.isNaN(nvPct)) {
         gpuUsagePercent = nvPct;
       } else {
-        const counterOut = ps("(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples | Measure-Object -Property CookedValue -Sum | Select-Object -ExpandProperty Sum");
-        const cPct = Math.round(parseFloat(counterOut));
+        const cPct = Math.round(parseFloat(str("counter")));
         if (!Number.isNaN(cPct)) gpuUsagePercent = cPct;
       }
 
       // Network adapter name + link speed
-      const netOut = ps("Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1 Name,LinkSpeed | Format-List");
+      const netOut = str("net");
       const netNameMatch = netOut.match(/Name\s*:\s*(.+)/);
       if (netNameMatch) {
         const n = netNameMatch[1].trim().toLowerCase();
@@ -212,39 +234,14 @@ export const diagnosticsRoutes = new Hono()
         const m = raw.match(/([\d.]+)\s*(Gbps|Mbps)/i);
         if (m) linkSpeedMbps = m[2].toLowerCase() === "gbps" ? Math.round(parseFloat(m[1]) * 1000) : Math.round(parseFloat(m[1]));
       }
-    }
 
-    // Power mode
-    let powerMode: string | null = null;
-    if (platform() === "win32") {
-      const ps = (cmd: string) => {
-        try {
-          const proc = Bun.spawnSync(["powershell", "-NoProfile", "-Command", cmd]);
-          return proc.stdout.toString().trim();
-        } catch { return ""; }
-      };
+      // Power mode — output format: "GUID: {guid}  (Scheme Name)"
+      const schemeMatch = str("power").match(/\(([^)]+)\)\s*$/);
+      if (schemeMatch) powerMode = schemeMatch[1].trim();
 
-      const powerOut = ps("powercfg /getactivescheme");
-      // Output format: "GUID: {guid}  (Scheme Name)"
-      const schemeMatch = powerOut.match(/\(([^)]+)\)\s*$/);
-      if (schemeMatch) {
-        powerMode = schemeMatch[1].trim();
-      }
-    }
-
-    // Drive types for install and data directories
-    let installDriveType: string | null = null;
-    let dataDriveType: string | null = null;
-    if (platform() === "win32") {
-      const driveType = (dir: string) => {
-        try {
-          const proc = Bun.spawnSync(["powershell", "-NoProfile", "-Command",
-            `try{$dl=([System.IO.Path]::GetPathRoot('${dir.replace(/'/g, "''")}'))[0];$p=Get-Partition -DriveLetter $dl -ErrorAction Stop;$d=Get-PhysicalDisk -DeviceNumber $p.DiskNumber -ErrorAction Stop;$d.MediaType}catch{'Unknown'}`]);
-          return proc.stdout.toString().trim() || null;
-        } catch { return null; }
-      };
-      installDriveType = driveType(ROOT_DIR);
-      dataDriveType = driveType(DB_DIR);
+      // Drive types for install and data directories
+      installDriveType = str("installDrive") || null;
+      dataDriveType = str("dataDrive") || null;
     }
 
     const diagnostics = {

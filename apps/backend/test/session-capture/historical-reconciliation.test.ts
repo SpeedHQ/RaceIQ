@@ -9,16 +9,12 @@ import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess
 import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
 import { hasKnownClassificationOutcome } from "@raceiq/backend-core/session-capture/classification-migration-worker";
 import { replaceLapsForSession } from "@raceiq/backend-core/db/lap-reprocessing-queries";
-import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   decompressIfGzipSync,
-  iterateSessionCaptureRecords,
-  SESSION_SEGMENT_BOUNDARY,
-  SESSION_SEGMENT_CONTEXT,
-  SESSION_SEGMENT_CONTEXT_END,
 } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
+import { copyAcEvoTouristCapture, seedCaptureFrames } from "../support/seed-capture";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 
@@ -62,21 +58,7 @@ async function captureCopy(gameId: GameId, fixture: string) {
   directories.push(dirname(converted.path));
   return converted.path;
 }
-function* seedCaptureFrames(bytes: Buffer) {
-  for (const record of iterateSessionCaptureRecords(bytes)) {
-    if (record.kind === "frame") {
-      yield record.frameTimeMs === undefined
-        ? record.frame
-        : { frame: record.frame, frameTimeMs: record.frameTimeMs };
-    } else if (record.kind === "segment-boundary") {
-      yield SESSION_SEGMENT_BOUNDARY;
-    } else if (record.kind === "segment-context") {
-      yield SESSION_SEGMENT_CONTEXT;
-    } else if (record.kind === "segment-context-end") {
-      yield SESSION_SEGMENT_CONTEXT_END;
-    }
-  }
-}
+
 
 describe("historical session reconciliation", () => {
   test("repairs filled Evo IDs and non-Evo laps, preserves user fields, and resumes without replaying successes", async () => {
@@ -172,25 +154,18 @@ describe("historical session reconciliation", () => {
   });
 
   test("recomputes historical Tourist attempts with native layout and source finish times", async () => {
-    const recording = await combineRecordingParts([
-      "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
-      "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
-    ]);
-    try {
-      const bytes = decompressIfGzipSync(Buffer.from(readFileSync(recording.path)));
-      const converted = await convertSeedFramesToSparse("ac-evo", seedCaptureFrames(bytes));
-      directories.push(dirname(converted.path));
-      const session = await createSession("ac-evo", converted.path, 1);
-      await db.insert(laps).values({ sessionId: session.id, lapNumber: 40, lapTime: 448.243, isValid: true }).run();
-      await db.insert(laps).values({ sessionId: session.id, lapNumber: 41, lapTime: 1184.841, isValid: true }).run();
-      await reconcileHistoricalSessions();
-      expect(await db.select().from(sessions).where(eq(sessions.id, session.id)).get()).toMatchObject({ trackId: '["Nurburgring","Touristenfahrten"]' });
-      const repaired = await db.select().from(laps).where(eq(laps.sessionId, session.id)).all();
-      expect(repaired.filter((lap) => lap.isValid && lap.invalidReason === null).map((lap) => lap.lapTime).sort((a, b) => a - b)).toEqual([398.781, 401.277]);
-      expect(repaired.some((lap) => lap.lapTime === 448.243 || lap.lapTime === 1184.841)).toBe(false);
-    } finally {
-      recording.cleanup();
-    }
+    const directory = mkdtempSync(join(tmpdir(), "raceiq-tourist-reconcile-"));
+    directories.push(directory);
+    const path = join(directory, "capture.bin");
+    await copyAcEvoTouristCapture(path);
+    const session = await createSession("ac-evo", path, 1);
+    await db.insert(laps).values({ sessionId: session.id, lapNumber: 40, lapTime: 448.243, isValid: true }).run();
+    await db.insert(laps).values({ sessionId: session.id, lapNumber: 41, lapTime: 1184.841, isValid: true }).run();
+    await reconcileHistoricalSessions();
+    expect(await db.select().from(sessions).where(eq(sessions.id, session.id)).get()).toMatchObject({ trackId: '["Nurburgring","Touristenfahrten"]' });
+    const repaired = await db.select().from(laps).where(eq(laps.sessionId, session.id)).all();
+    expect(repaired.filter((lap) => lap.isValid && lap.invalidReason === null).map((lap) => lap.lapTime).sort((a, b) => a - b)).toEqual([398.781, 401.277]);
+    expect(repaired.some((lap) => lap.lapTime === 448.243 || lap.lapTime === 1184.841)).toBe(false);
   }, { timeout: 180_000 });
   test("keeps historical laps pending when a sparse capture yields no detected laps", async () => {
     const converted = await convertSeedFramesToSparse("ac-evo", [Buffer.alloc(4)]);
