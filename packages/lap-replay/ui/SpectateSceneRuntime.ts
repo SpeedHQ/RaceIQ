@@ -486,6 +486,7 @@ export class SpectateSceneRuntime {
     this.updateLightColors();
     this.repaintMarkers();
     for (const slot of this.slots) slot.body?.refreshTheme();
+    this.evoScene?.stream?.refreshTheme();
     this.tireInfoGeneration++;
     this.rebuildTrackGeometry();
   }

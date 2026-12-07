@@ -75,13 +75,12 @@ test.each([{ game: "ac-evo", track: "track/layout", api: evo }, { game: "f1-2025
   },
 );
 
-test("warms actual meshes and referenced materials before telemetry, then reuses completed and in-flight packets", async () => {
+test("warms actual meshes before telemetry, then reuses completed and in-flight packets", async () => {
   const venuePath = `${evo}/venue?trackId=track`;
   const resourceBase = `${evo}/resources/token`;
   const basePath = `${resourceBase}/cell/base`;
   const mesh = (id: number) => `${resourceBase}/mesh/${id}`;
-  const material = `${resourceBase}/material/7`;
-  const materialStarted = Promise.withResolvers<void>();
+  const lastMeshStarted = Promise.withResolvers<void>();
   const heldMesh = Promise.withResolvers<Response>();
   const staleMesh = Promise.withResolvers<Response>();
   const telemetry = Promise.withResolvers<void>();
@@ -104,12 +103,9 @@ test("warms actual meshes and referenced materials before telemetry, then reuses
     if (path === mesh(2)) return new Response(null, { status: 503 });
     if (path === mesh(3)) {
       staleSignal = init!.signal!;
+      lastMeshStarted.resolve();
       staleSignal.addEventListener("abort", () => staleMesh.reject(staleSignal!.reason), { once: true });
       return staleMesh.promise;
-    }
-    if (path === material) {
-      materialStarted.resolve();
-      return new Response(Uint8Array.of(7));
     }
     throw new Error(`Unexpected prefetch ${path}`);
   };
@@ -126,15 +122,14 @@ test("warms actual meshes and referenced materials before telemetry, then reuses
     for (const [path, pending] of assets) void pending.then(data => cache.accept(path, data));
     return { cache, abort: warm.abort };
   });
-  await materialStarted.promise;
-  expect(warmRequests).toEqual([venuePath, basePath, mesh(0), mesh(1), mesh(2), mesh(3), material]);
+  await lastMeshStarted.promise;
+  expect(warmRequests).toEqual([venuePath, basePath, mesh(0), mesh(1), mesh(2), mesh(3)]);
   telemetry.resolve();
   const { cache, abort } = await renderer;
   release();
 
   const inFlight = cache.request(mesh(1));
   expect(new Uint8Array(await (await cache.request(mesh(0))).arrayBuffer())).toEqual(firstMesh);
-  expect(new Uint8Array(await (await cache.request(material)).arrayBuffer())).toEqual(Uint8Array.of(7));
   expect(fallbackRequests).toEqual([]);
   heldMesh.resolve(new Response(Uint8Array.of(1)));
   expect(new Uint8Array(await (await inFlight).arrayBuffer())).toEqual(Uint8Array.of(1));

@@ -19,27 +19,10 @@ const idealLinePath = /^(?:content\/)?layouts\/([^/]+)\.ideal_line\.aisplinedata
 const presetPath = /^dynamic_track\/([^/]+)\.dynamictrackpresetcompressed$/;
 const layoutPrefix = /^layout[ _-]+/i;
 
-const sharedTreeRoot = "content/tracks/common_assets/meshes/vegetation/big/trees/";
-// These visual meshes are referenced by installed Brands Hatch scene objects.
-const sharedTreeMeshes = new Set([
-  `${sharedTreeRoot}beech_7/lod0.mesh`,
-  `${sharedTreeRoot}plane_london_custom_3/lod0.mesh`,
-  `${sharedTreeRoot}birch_custom_4b/lod0.mesh`,
-  `${sharedTreeRoot}billboards/bb_1/bb_1_lod0.mesh`,
-  `${sharedTreeRoot}billboards/bb_2/bb_2_lod0.mesh`,
-  `${sharedTreeRoot}billboards/bb_3/bb_3_lod0.mesh`,
-  `${sharedTreeRoot}billboards/plane_london_cf/cf1.mesh`,
-  `${sharedTreeRoot}billboards/plane_london_cf/cf2/cf2.mesh`,
-]);
-
-export function isSharedTreeMesh(path: string): boolean {
-  return sharedTreeMeshes.has(path);
-}
-
-// Shared objects must still be referenced by the selected venue scene.
+// Shared objects must still be referenced by the selected venue scene. Vegetation is never selected.
 export function isSharedSceneryMesh(path: string): boolean {
-  return path.endsWith(".mesh") && (isSharedTreeMesh(path) ||
-    /^content\/tracks\/common_assets\/meshes\/props\/(?:big_screen|pit_in_out|pitlane_gazebo|refuellers|belt_barrier|plastic_panel_box|furnishing\/lcd_tv|internals_generic\/tables|mechanic_props\/(?:air_tanks|fire_extinguisher|tools\/toolbox))\//.test(path));
+  return path.endsWith(".mesh") &&
+    /^content\/tracks\/common_assets\/meshes\/props\/(?:big_screen|pit_in_out|pitlane_gazebo|refuellers|belt_barrier|plastic_panel_box|furnishing\/lcd_tv|internals_generic\/tables|mechanic_props\/(?:air_tanks|fire_extinguisher|tools\/toolbox))\//.test(path);
 }
 const venueAliases: Readonly<Record<string, string>> = {
   bathurst: "mountpanorama",

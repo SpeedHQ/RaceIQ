@@ -1,7 +1,7 @@
 import { endianness } from "node:os";
-import { meshBounds, treeMeshBounds, type MeshBounds } from "./mesh";
+import { meshBounds, type MeshBounds } from "./mesh";
 import { drivingCorridor } from "./driving";
-import { isSharedSceneryMesh, isSharedTreeMesh, type TrackScene } from "./layouts";
+import { isSharedSceneryMesh, type TrackScene } from "./layouts";
 import { compose, identity, matrix, transform, type Matrix } from "./scene-transform";
 import { archiveScenePath, block, fields } from "./scene-wire";
 
@@ -93,10 +93,6 @@ const brandsNamedParts = /^(?:plane012\.mesh|polymsh_detached5\.mesh|semaph_det_
 type Selection = { bounds: MeshBounds; road: boolean; roadbed: boolean; structure: boolean };
 
 function selectMesh(read: (path: string) => Buffer, path: string, curated: boolean): Selection | undefined {
-  if (isSharedTreeMesh(path)) {
-    const bounds = treeMeshBounds(read(path));
-    return bounds && { bounds, road: false, roadbed: false, structure: false };
-  }
   const name = path.slice(path.lastIndexOf("/") + 1);
   const roadName = roadSurface.test(name);
   let road = !curated && roadName && !roadDetail.test(name);

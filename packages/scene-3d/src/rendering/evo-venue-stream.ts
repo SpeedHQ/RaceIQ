@@ -1,30 +1,17 @@
 /// <reference lib="es2024.promise" />
 
 import * as THREE from "three";
+import { THREE_COLORS } from "../wireframe-utils";
+import { venueEdges } from "./venue-edges";
 import type { MeshGeometry, MeshGeometryReply, MeshGeometryRequest } from "./venue-geometry.worker";
 
 type Span = [offset: number, length: number];
-type ImageMap = {
-  width: number; height: number; slot?: string; channel?: number;
-  repeat?: [number, number]; colorSpace?: "linear"; bytes: Span;
-};
-type MaterialHeader = {
-  shader?: string;
-  tint?: [number, number, number, number];
-  alphaTest?: number;
-  transparent?: boolean;
-  doubleSide?: boolean;
-  color?: ImageMap;
-  opacity?: ImageMap;
-};
 type MeshHeader = {
   positions: Span;
-  normals?: Span | null;
-  uvs?: Span;
-  uvChannels?: (Span | null)[];
   indices: Span;
-  indexBytes?: MeshGeometryRequest["indexBytes"];
-  groups: { material: number; start: number; count: number }[];
+  indexBytes?: 2 | 4;
+  /** `kerb` marks kerb and rumble-strip surfaces, drawn in the kerb colour. */
+  groups: { start: number; count: number; kerb?: boolean }[];
 };
 type Bounds = [minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number];
 type VenuePoint = { x: number; y: number; z: number };
@@ -47,12 +34,12 @@ export type Venue = {
 };
 
 type Lease<T> = { value: Promise<T>; release: () => void };
-type MaterialAsset = { material: THREE.MeshLambertMaterial; dispose: () => void };
 type Asset = {
   geometry: THREE.BufferGeometry | null;
-  material: THREE.MeshLambertMaterial | THREE.MeshLambertMaterial[];
+  /** Feature-edge line segments, split so kerbs keep their own colour. */
+  lines: THREE.BufferGeometry | null;
+  kerbLines: THREE.BufferGeometry | null;
   triangles: number;
-  releaseMaterials: () => void;
 };
 type Tile = {
   root: THREE.Group;
@@ -282,61 +269,6 @@ function meshGeometryWorker() {
   };
 }
 
-function makeMap(data: ArrayBuffer, offset: number, image: ImageMap, kind: "albedo" | "opaque-albedo" | "opacity") {
-  let texels = new Uint8Array(data, offset + image.bytes[0], image.bytes[1]);
-  const opacity = kind === "opacity";
-  if (texels.length !== image.width * image.height * (opacity ? 1 : 4)) {
-    throw new Error(`Invalid venue ${kind} texture size`);
-  }
-  if (opacity) {
-    // Stock alpha maps read red in the node renderer and green in the GLSL shader.
-    const mask = new Uint8Array(texels.length * 2);
-    for (let i = 0; i < texels.length; i++) mask[2 * i] = mask[2 * i + 1] = texels[i]!;
-    texels = mask;
-  } else if (kind === "opaque-albedo") {
-    // Authored opacity replaces albedo alpha rather than multiplying it.
-    for (let i = 3; i < texels.length; i += 4) texels[i] = 255;
-  }
-  const map = new THREE.DataTexture(texels, image.width, image.height, opacity ? THREE.RGFormat : THREE.RGBAFormat);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.channel = image.channel ?? 0;
-  if (image.repeat) map.repeat.set(...image.repeat);
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.colorSpace = !opacity && image.colorSpace !== "linear" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  map.needsUpdate = true;
-  return map;
-}
-
-function readMaterial(data: ArrayBuffer, header: MaterialHeader, offset: number) {
-  const alphaTest = header.alphaTest ?? 0;
-  const transparent = header.transparent === true;
-  const mask = transparent || alphaTest > 0 ? header.opacity : undefined;
-  const legacyColor = header.color?.slot?.startsWith("tx") &&
-    (header.shader?.startsWith("dynamictrack") || header.shader?.startsWith("default"));
-  const tint = header.tint ?? [1, 1, 1, 1] as const;
-  const material = new THREE.MeshLambertMaterial({
-    alphaTest, transparent, depthWrite: !transparent,
-    opacity: transparent ? tint[3] : 1,
-    side: header.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
-  });
-  if (!legacyColor) material.color.setRGB(tint[0], tint[1], tint[2]);
-  const dispose = () => {
-    material.map?.dispose();
-    material.alphaMap?.dispose();
-    material.dispose();
-  };
-  try {
-    if (header.color) material.map = makeMap(data, offset, header.color, mask ? "opaque-albedo" : "albedo");
-    if (mask) material.alphaMap = makeMap(data, offset, mask, "opacity");
-    return { material, dispose };
-  } catch (error) {
-    dispose();
-    throw error;
-  }
-}
-
 type VenueProgress = {
   state: "error" | "loading" | "ready";
   roadVisible: boolean;
@@ -350,6 +282,7 @@ type VenueProgress = {
 
 export interface VenueStream {
   update(worldX: number, worldZ: number, overview?: boolean, camera?: THREE.Camera): void;
+  refreshTheme(): void;
   dispose(): void;
 }
 
@@ -443,16 +376,30 @@ export function streamVenue(
     if (!disposed) invalidate();
   }
 
-  const acquireMaterial = resourcePool<MaterialAsset>(async (id, signal, base) => {
-    const path = `${resourceBase}/material/${id}`;
-    const data = await payload.load(path, signal, base);
-    if (!data) throw new Error(`${path}: empty response`);
-    const turn = yieldForInput();
-    if (turn) await turn;
-    signal.throwIfAborted();
-    const { header, offset } = unpack<MaterialHeader>(data);
-    return readMaterial(data, header, offset);
-  }, resource => resource.dispose());
+  // Game assets match the black wireframe scene, so venue materials are never fetched.
+  // Surfaces fill flat black and hide what is behind them; only creases and open boundaries are lined,
+  // so flat grass and road stay solid black. Authored face culling is unknown, so fills are double-sided.
+  const fillMaterial = new THREE.MeshBasicMaterial({
+    color: THREE_COLORS.appBg,
+    side: THREE.DoubleSide,
+    // Push fills back so their own edges still pass the depth test.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  const fillMaterials = [fillMaterial];
+  const edgeMaterial = new THREE.LineBasicMaterial({
+    color: THREE_COLORS.wireframeStructure,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+  });
+  const kerbEdgeMaterial = new THREE.LineBasicMaterial({
+    color: THREE_COLORS.surfaceContact,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
 
   const acquireMesh = resourcePool<Asset>(async (id, signal, base) => {
     const path = `${resourceBase}/mesh/${id}`;
@@ -462,89 +409,104 @@ export function streamVenue(
     const { header, offset } = unpack<MeshHeader>(data);
     const { indexBytes } = header;
     if (indexBytes !== undefined && indexBytes !== 2 && indexBytes !== 4) throw new Error(`${path}: invalid index width`);
-    const bindings = new Map<number, { lease: Lease<MaterialAsset>; index: number }>();
-    const releaseMaterials = () => {
-      for (const { lease } of bindings.values()) lease.release();
-      bindings.clear();
-    };
-    signal.addEventListener("abort", releaseMaterials, { once: true });
-    let geometry: THREE.BufferGeometry | null = null;
+    if (!header.groups.length) return { geometry: null, lines: null, kerbLines: null, triangles: 0 };
+    const geometry = new THREE.BufferGeometry();
+    const ranges: { start: number; count: number; kerb: boolean }[] = [];
     let triangles = 0;
+    for (const group of header.groups) {
+      const { start, count } = group;
+      const kerb = group.kerb === true;
+      const previous = ranges.at(-1);
+      if (previous && previous.kerb === kerb && previous.start + previous.count === start) previous.count += count;
+      else ranges.push({ start, count, kerb });
+      triangles += count / 3;
+    }
+    // Gaps between ranges stay undrawn.
+    for (const { start, count } of ranges) geometry.addGroup(start, count, 0);
+    const lineGeometries: THREE.BufferGeometry[] = [];
     try {
-      for (const { material, start, count } of header.groups) {
-        let binding = bindings.get(material);
-        if (!binding) {
-          binding = { lease: acquireMaterial(material, base), index: bindings.size };
-          bindings.set(material, binding);
-        }
-        geometry ??= new THREE.BufferGeometry();
-        const previous = geometry.groups.at(-1);
-        if (previous && previous.materialIndex === binding.index && previous.start + previous.count === start) {
-          previous.count += count;
-        } else {
-          geometry.addGroup(start, count, binding.index);
-        }
-        triangles += count / 3;
+      const surface = indexBytes === undefined ? null : await meshWorker.prepare({
+        data, offset, positions: header.positions, indices: header.indices, indexBytes, ranges,
+      }, signal, base);
+      const turn = yieldForInput();
+      if (turn) await turn;
+      signal.throwIfAborted();
+      const geometryStart = metrics ? performance.now() : 0;
+      const payload = surface?.data ?? data;
+      const [positionStart, positionCount] = header.positions;
+      const positions = new Float32Array(payload, offset + positionStart, positionCount);
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const [indexStart, indexCount] = header.indices;
+      const indices = indexBytes === 2 ? new Uint16Array(payload, offset + indexStart, indexCount)
+        : new Uint32Array(payload, offset + indexStart, indexCount);
+      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+      if (surface) {
+        const [x, y, z, radius] = surface.sphere;
+        geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), radius);
+      } else {
+        geometry.computeBoundingSphere();
       }
-      const [materials, surface] = await Promise.all([
-        Promise.all(Array.from(bindings.values(), async ({ lease }) => (await waitForLease(lease, signal)).material)),
-        geometry && indexBytes !== undefined
-          ? meshWorker.prepare({ data, offset, positions: header.positions, indices: header.indices, indexBytes }, signal, base)
-          : null,
-      ]);
-      if (geometry) {
-        const turn = yieldForInput();
-        if (turn) await turn;
-        signal.throwIfAborted();
-        const geometryStart = metrics ? performance.now() : 0;
-        const payload = surface?.data ?? data;
-        const floats = ([start, count]: Span, stride: number) => new THREE.BufferAttribute(new Float32Array(payload, offset + start, count), stride);
-        geometry.setAttribute("position", floats(header.positions, 3));
-        if (header.uvs) geometry.setAttribute("uv", floats(header.uvs, 2));
-        header.uvChannels?.forEach((span, i) => {
-          if (span) geometry!.setAttribute(`uv${i + 1}`, floats(span, 2));
-        });
-        const [indexStart, indexCount] = header.indices;
-        const indices = indexBytes === 2 ? new Uint16Array(payload, offset + indexStart, indexCount)
-          : new Uint32Array(payload, offset + indexStart, indexCount);
-        geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-        if (surface) {
-          geometry.setAttribute("normal", new THREE.BufferAttribute(surface.normals, 3));
-          const [x, y, z, radius] = surface.sphere;
-          geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), radius);
-        } else {
-          if (header.normals) geometry.setAttribute("normal", floats(header.normals, 3));
-          else geometry.computeVertexNormals();
-          geometry.computeBoundingSphere();
-        }
-        if (metrics) metrics.geometryMs += performance.now() - geometryStart;
-        if (geometry.groups.length === 1) {
-          const { start, count } = geometry.groups[0]!;
-          geometry.setDrawRange(start, count);
-          geometry.clearGroups();
-          return { geometry, material: materials[0]!, triangles, releaseMaterials };
-        }
-      }
-      return { geometry, material: materials, triangles, releaseMaterials };
+      if (ranges.length === 1) geometry.setDrawRange(ranges[0]!.start, ranges[0]!.count);
+      const edges = surface ?? venueEdges(positions, indices, ranges);
+      const [lines, kerbLines] = [edges.lines, edges.kerbLines].map(points => {
+        if (!points.length) return null;
+        const line = new THREE.BufferGeometry();
+        line.setAttribute("position", new THREE.BufferAttribute(points, 3));
+        line.computeBoundingSphere();
+        lineGeometries.push(line);
+        return line;
+      }) as [THREE.BufferGeometry | null, THREE.BufferGeometry | null];
+      if (metrics) metrics.geometryMs += performance.now() - geometryStart;
+      return { geometry, lines, kerbLines, triangles };
     } catch (error) {
-      geometry?.dispose();
-      releaseMaterials();
+      geometry.dispose();
+      for (const line of lineGeometries) line.dispose();
       throw error;
-    } finally {
-      signal.removeEventListener("abort", releaseMaterials);
     }
   }, asset => {
     asset.geometry?.dispose();
-    asset.releaseMaterials();
+    asset.lines?.dispose();
+    asset.kerbLines?.dispose();
   });
 
+  async function placeLines(lines: THREE.BufferGeometry, material: THREE.LineBasicMaterial, matrices: Float32Array, signal: AbortSignal) {
+    const count = matrices.length / 16;
+    if (count === 1) {
+      const segments = new THREE.LineSegments(lines, material);
+      segments.matrixAutoUpdate = false;
+      segments.matrix.fromArray(matrices);
+      return segments;
+    }
+    // Lines cannot be instanced, so repeated placements bake their transforms into one owned geometry.
+    const source = lines.getAttribute("position").array as Float32Array;
+    const baked = new Float32Array(source.length * count);
+    const transform = new THREE.Matrix4();
+    const point = new THREE.Vector3();
+    for (let i = 0, o = 0; i < count; i++) {
+      if ((i & 63) === 0) {
+        const turn = yieldForInput();
+        if (turn) await turn;
+        signal.throwIfAborted();
+      }
+      transform.fromArray(matrices, i * 16);
+      for (let p = 0; p < source.length; p += 3, o += 3) point.fromArray(source, p).applyMatrix4(transform).toArray(baked, o);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(baked, 3));
+    geometry.computeBoundingSphere();
+    const segments = new THREE.LineSegments(geometry, material);
+    segments.matrixAutoUpdate = false;
+    segments.userData.ownsGeometry = true;
+    return segments;
+  }
+
   async function place(tile: Tile, asset: Asset, matrices: Float32Array, signal: AbortSignal) {
-    const { geometry, material } = asset;
+    const { geometry } = asset;
     if (!geometry) return;
     const count = matrices.length / 16;
     const transform = new THREE.Matrix4();
     const addMesh = () => {
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh(geometry, fillMaterials);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(transform);
       tile.root.add(mesh);
@@ -578,7 +540,7 @@ export function streamVenue(
         transform.fromArray(matrices, i * 16);
         addMesh();
       } else if (positives > 1) {
-        const mesh = new THREE.InstancedMesh(geometry, material, positives);
+        const mesh = new THREE.InstancedMesh(geometry, fillMaterials, positives);
         try {
           if (!reflected) mesh.instanceMatrix.array.set(matrices);
           else {
@@ -602,13 +564,18 @@ export function streamVenue(
         tile.root.add(mesh);
       }
     }
+    if (asset.lines) tile.root.add(await placeLines(asset.lines, edgeMaterial, matrices, signal));
+    if (asset.kerbLines) tile.root.add(await placeLines(asset.kerbLines, kerbEdgeMaterial, matrices, signal));
     tile.placements += count;
     tile.triangles += count * asset.triangles;
   }
 
   function clearPlacement(root: THREE.Group) {
     root.removeFromParent();
-    for (const child of root.children) if (child instanceof THREE.InstancedMesh) child.dispose();
+    for (const child of root.children) {
+      if (child instanceof THREE.InstancedMesh) child.dispose();
+      else if (child instanceof THREE.LineSegments && child.userData.ownsGeometry) child.geometry.dispose();
+    }
     root.clear();
   }
 
@@ -834,6 +801,12 @@ export function streamVenue(
 
   return {
     update,
+    refreshTheme() {
+      fillMaterial.color.copy(THREE_COLORS.appBg);
+      edgeMaterial.color.copy(THREE_COLORS.wireframeStructure);
+      kerbEdgeMaterial.color.copy(THREE_COLORS.surfaceContact);
+      draw();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -843,6 +816,9 @@ export function streamVenue(
       pendingDetails.length = 0;
       drivingDetails.clear();
       camera = undefined;
+      fillMaterial.dispose();
+      edgeMaterial.dispose();
+      kerbEdgeMaterial.dispose();
     },
   };
 }

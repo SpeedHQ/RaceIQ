@@ -414,6 +414,8 @@ function nearbyInstances(model: Buffer, instances: Instance[], corridor: F1Track
   });
 }
 
+export const treeModel = /speedtrees?|(?:^|[/_.])trees?(?:[_.]|$)/i;
+
 export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<string>, meshes: F1SceneMesh[], corridor: F1TrackCorridor): Promise<number> {
   const models = new Map<string, Instance[]>();
   let omitted = 0;
@@ -424,6 +426,8 @@ export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<st
   const cells = new Map<string, Placement[]>();
   const bindings = new Map<string, Map<string, string> | undefined>();
   for (const [name, instances] of models) {
+    // Trees and distant tree cards are left out of the replay scene.
+    if (treeModel.test(name)) continue;
     const model = await read(name, "GfxModelRes");
     const nearby = model ? nearbyInstances(model, instances, corridor) : instances;
     if (!nearby.length) continue;
