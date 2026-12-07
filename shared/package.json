@@ -97,6 +97,7 @@
     "./racing/tracks/storage/cache": "./racing/tracks/storage/cache.ts",
     "./racing/tracks/storage/files": "./racing/tracks/storage/files.ts",
     "./racing/tracks/storage/meta": "./racing/tracks/storage/meta.ts",
+    "./racing/tracks/geometry/ac-evo-svg": "./racing/tracks/geometry/ac-evo-svg.ts",
     "./racing/tracks/geometry/acc-svg": "./racing/tracks/geometry/acc-svg.ts",
     "./racing/tracks/geometry/points": "./racing/tracks/geometry/points.ts",
     "./racing/tracks/geometry/iracing-reference": "./racing/tracks/geometry/iracing-reference.ts",

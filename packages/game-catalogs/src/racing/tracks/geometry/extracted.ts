@@ -4,7 +4,7 @@ import { readDataFile, userGameDir } from "@raceiq/shared/racing/tracks/storage/
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { getTrackNameByOrdinal, hasBundledBoundaryByOrdinal, loadBoundaryByName } from "./outlines";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
-import { loadAcEvoWorldBoundaryByName } from "./ac-evo-svg";
+import { loadAcEvoSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { getAMS2TrackBoundaries } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { getRecordedOutlineById } from "../recording/outlines";
@@ -112,7 +112,7 @@ export function getTrackBoundariesById(trackId: string, gameId: string): TrackBo
   const name = tourist ? "nordschleife" : getAcEvoSharedTrackName(trackId);
   if (!name) return null;
   // Native track limits are already in AC Evo world coordinates; never fit them to recorded laps.
-  const native = loadAcEvoWorldBoundaryByName(name);
+  const native = loadAcEvoSvgBoundaryByName(name);
   let boundary: TrackBoundary | null = native;
   const content = native ? null : readDataFile(resolve(bundledGameDir(gameId), `${name}-boundaries.json`));
   if (content) {
