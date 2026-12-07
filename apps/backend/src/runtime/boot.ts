@@ -9,6 +9,7 @@ import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
+import { startGameProcessMonitor } from "@raceiq/backend-core/games/registry";
 import { initDb, DB_PATH, client, readClient } from "@raceiq/backend-core/db/index";
 import { listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
 import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
@@ -62,6 +63,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const upgradingAccess = !isFirstRun();
   initGameAdapters();
   initServerGameAdapters();
+  startGameProcessMonitor();
   initMotecTargets();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
   void getChatGptPricing("boot");
