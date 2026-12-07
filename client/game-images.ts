@@ -5,6 +5,7 @@ import type { Plugin, ResolvedConfig } from "vite";
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, "..");
 const assetRoots = [
   { match: "car-images/f1/", urlRoot: "car-images/f1", source: "packages/game-f1-2025/assets/public/car-images/f1", filePrefix: "" },
+  { match: "car-images/ac-evo-", urlRoot: "car-images", source: "packages/game-ac-evo/assets/public/car-images", filePrefix: "ac-evo-" },
   { match: "car-images/acc-", urlRoot: "car-images", source: "packages/game-acc/assets/public/car-images", filePrefix: "acc-" },
   { match: "car-images/", urlRoot: "car-images", source: "packages/game-fm-2023/assets/public/car-images", filePrefix: "" },
   { match: "iracing-car-images/", urlRoot: "iracing-car-images", source: "packages/game-iracing/assets/public/iracing-car-images", filePrefix: "" },

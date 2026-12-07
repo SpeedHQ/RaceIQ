@@ -47,6 +47,7 @@
 - The telemetry catalog lists angular velocity in rad/s instead of m/s.
 - The Dev page's Replay Travel tab compares the previous and current replay suspension animation for any recorded lap.
 - Single-lap reports take wheel temperature peaks and aid-intervention findings from telemetry detectors.
+- Added extracted Assetto Corsa EVO car images, served as `/car-images/ac-evo-<model>.png` and converted to WebP by the existing build step, with a lookup that maps older catalog car names to them.
 - Skip macOS desktop CI for pull requests that do not change the native host or its packaging inputs.
 - Browser e2e CI reuses the seeded database when seed inputs are unchanged, and E2E tests no longer count seeding in test time.
 - Fix Playwright E2E tests for opponent cold-load startup, LMU opponent heights, and paused Spectate rendering.
