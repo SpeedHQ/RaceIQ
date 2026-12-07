@@ -295,6 +295,16 @@ test("replay and compare sample recorded pitch and roll independently without br
     expect(controller.getSnapshot().b?.pose?.roll).toBe(-0.1);
   } finally { controller.dispose(); }
 });
+test("coalesced ticks keep every pedal reading in arrival order", () => {
+  const replay = recordedLap(0.15, time => time * 20).replay;
+  replay.envelopes.forEach((frame, index) => frame.values.push({ semanticId: "inputs.accel", value: [255, 194, 125, 0][index]! }));
+  // Frames 1 and 2 share one source clock tick; frame 2 adds a newer pedal reading only.
+  replay.envelopes[2]!.observedAt = { ...replay.envelopes[1]!.observedAt };
+  const prepared = prepareSpectateLap(replay);
+  expect(prepared.samples.map(sample => sample.values["inputs.accel"])).toEqual([255, 125, 0]);
+  expect(prepared.samples[1]!.inputTicks?.map(values => values["inputs.accel"])).toEqual([194, 125]);
+  expect(prepared.samples[0]!.inputTicks).toBeUndefined();
+});
 
 test("opponent render pose omits native height while source values remain intact", () => {
   const playerReplay = recordedLap(0.1, (time) => time * 20).replay;

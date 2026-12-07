@@ -1,5 +1,6 @@
 {
   "spectate_direction_lock": "跟随赛车 A 的方向",
+  "spectate_input_wall": "踏板输入墙",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "ai_chatgpt_continue": "使用 ChatGPT 继续",
   "ai_chatgpt_usage": "ChatGPT 套餐用量",

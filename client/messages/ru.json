@@ -1,5 +1,6 @@
 {
   "spectate_direction_lock": "Следовать направлению машины A",
+  "spectate_input_wall": "Стены ввода педалей",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "ai_chatgpt_continue": "Продолжить с ChatGPT",
   "ai_chatgpt_usage": "Использование тарифа ChatGPT",

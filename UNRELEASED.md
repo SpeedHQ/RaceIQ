@@ -12,6 +12,7 @@
 - In Replay and Compare’s Spectate view, drag a panel tab above or below another panel to stack them in one column, and drag the divider to resize them. On desktop, RaceIQ saves the panel arrangement with your settings, so it carries over to other browsers.
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 - In Compare’s Spectate view, each car is tinted with its lap’s colour so you can tell car A from car B.
+- In Replay and Compare’s Spectate view, input walls draw throttle and brake as separate lines beside a grey driving line, rising with every recorded pedal reading; switch them off from the Inputs focus menu to return to the single input-coloured line. The view lock now keeps the camera wherever you orbit it around the car.
 
 ### Fixes
 - Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views, and its suspension bars now use the corrected travel range.

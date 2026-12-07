@@ -13,6 +13,11 @@ export interface SpectateSample {
   /** Visualization geometry only; never replaces canonical telemetry values. */
   scenePose?: (SpectatePose & { source: "native" | "measured" | "lap-fraction" }) | null;
   frame?: SemanticReplayFrame;
+  /**
+   * Every recorded reading coalesced into this instant, in arrival order, when the source published several
+   * frames (e.g. AC EVO physics ticks) before its clock and pose advanced. `values` is the last of them.
+   */
+  inputTicks?: readonly Readonly<Record<string, unknown>>[];
 }
 export interface SpectateLap {
   /** Maximum interval interpolated within a continuous recorded run. */

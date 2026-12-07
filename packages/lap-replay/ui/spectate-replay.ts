@@ -208,8 +208,10 @@ if (hasSourceAwareGap(previousTime, time, isOpponentReplay(replay), maximumGapSe
     if (x !== null && z !== null) distance = projectDistance(time, index, x, z) ?? distance;
     if (Number.isFinite(distance)) maxDistance = Math.max(maxDistance, distance);
     const sample = { time, distance, run, values, frame };
-    // Coalesced ticks replace the same instant, without creating a zero interval.
-    if (samples.at(-1)?.time === time) samples[samples.length - 1] = sample;
+    // Coalesced ticks replace the same instant, without creating a zero interval. Their readings stay in arrival
+    // order on `inputTicks`; they were published after this instant's clock tick and before the next one.
+    const previous = samples.at(-1);
+    if (previous?.time === time) samples[samples.length - 1] = { ...sample, inputTicks: [...(previous.inputTicks ?? [previous.values]), values] };
     else samples.push(sample);
     previousTime = time;
   }

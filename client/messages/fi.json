@@ -1,5 +1,6 @@
 {
   "spectate_direction_lock": "Seuraa auton A ajosuuntaa",
+  "spectate_input_wall": "Poljinsyötteen seinät",
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "ai_chatgpt_continue": "Jatka ChatGPT:llä",
   "ai_chatgpt_usage": "ChatGPT-tilauksen käyttö",
