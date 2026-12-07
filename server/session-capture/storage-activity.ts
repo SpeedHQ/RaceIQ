@@ -40,7 +40,8 @@ export function registerActiveLmuOpponentSource(path: string, kind: "live" | "im
 }
 
 export function isActiveLmuOpponentSource(path: string): boolean {
-  return activeLmuOpponentSources.has(canonicalPath(path));
+  // Index admission polls this per read chunk; skip path canonicalization when nothing is registered.
+  return activeLmuOpponentSources.size > 0 && activeLmuOpponentSources.has(canonicalPath(path));
 }
 
 export function getActiveLmuOpponentSourceKind(path: string): "live" | "import" | null {

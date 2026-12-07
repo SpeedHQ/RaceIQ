@@ -96,11 +96,18 @@ export interface BuildLmuOpponentIndexOptions {
   source: SessionCaptureSource;
   sourceRevision: string;
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
-  playerLapFacts: readonly LmuOpponentPlayerLapFacts[];
+  /** Precomputed facts, or a collector fed by the index scan so the source is read once. */
+  playerLapFacts: readonly LmuOpponentPlayerLapFacts[] | LmuOpponentPlayerLapFactsCollector;
   /** Lifecycle-owned `<sourcePath>.opponent-index/` root. */
   indexRoot: string;
   admission: LmuOpponentIndexAdmission;
   publish: LmuOpponentIndexPublish;
+}
+
+export interface LmuOpponentPlayerLapFactsCollector {
+  /** Called once per source frame record, in source order. */
+  observe(sourceOffset: number, context: LmuLiveContext | undefined): void;
+  facts(): readonly LmuOpponentPlayerLapFacts[];
 }
 
 export interface LmuOpponentIndexBuildStats {
@@ -600,11 +607,17 @@ export async function buildLmuOpponentIndex(options: BuildLmuOpponentIndexOption
       descriptors: completedBlocks,
     });
     let frameIndex = 0;
+    let sourceOffset = 0;
+    const factsCollector = "observe" in options.playerLapFacts ? options.playerLapFacts : null;
     for await (const frame of iterateLmuOpponentCaptureFrames(options.source, {
       retainSourceFrames: false,
-      onSourceFrame: () => { stats.sourceFramesScanned++; },
+      onSourceFrame: (offset) => {
+        stats.sourceFramesScanned++;
+        sourceOffset = offset;
+      },
       admission: options.admission,
     })) {
+      factsCollector?.observe(sourceOffset, frame.lmuContext);
       if (!Number.isSafeInteger(frameIndex)) throw new LmuOpponentIndexError("INDEX_INCOMPATIBLE", "Opponent source has too many observations");
       const index = frameIndex++;
       stats.observations++;
@@ -678,7 +691,8 @@ export async function buildLmuOpponentIndex(options: BuildLmuOpponentIndexOption
     const allLapSummaries = summaries.map((summary) => summarizeLmuOpponentSummaryFacts(summary, []));
     const sessions = groupLmuOpponentSessions(allLapSummaries);
     const playerLapFacts: LmuOpponentPlayerLapFacts[] = [];
-    for (const [factsIndex, facts] of options.playerLapFacts.entries()) {
+    const sourceFacts = "observe" in options.playerLapFacts ? options.playerLapFacts.facts() : options.playerLapFacts;
+    for (const [factsIndex, facts] of sourceFacts.entries()) {
       if (factsIndex > 0 && factsIndex % 256 === 0) await checkAdmission();
       playerLapFacts.push({
         playerLapId: facts.playerLapId,
