@@ -219,6 +219,8 @@ export class SpectateSceneRuntime {
   private projectedLaneSources: [FocusLaneSource[][], FocusLaneSource[][]] = [[], []];
   private schematicLaneRuns: [(FocusRenderPoint & TimedFocusPoint)[][], (FocusRenderPoint & TimedFocusPoint)[][]] = [[], []];
   private focusLaneAvailable = false;
+  /** Edges carry the game's own heights, so the drawn road includes banking. */
+  private nativeEdgeHeights = false;
   private schematicLinesActive = false;
   private focus: SpectateFocus | null = null;
   updateTelemetry(pair: ReplaySession) {
@@ -731,6 +733,8 @@ export class SpectateSceneRuntime {
       points && boundaryAlignment ? aligned(points, boundaryAlignment, heights) : [];
     const standardLeft = calibrated(displayBoundaries?.leftEdge, referenceHeights);
     const standardRight = calibrated(displayBoundaries?.rightEdge, referenceHeights);
+    const firstEdge = displayBoundaries?.leftEdge[0];
+    this.nativeEdgeHeights = firstEdge !== undefined && "y" in firstEdge && Number.isFinite(firstEdge.y);
     const standardExtra = (displayBoundaries?.additionalSections ?? []).flatMap(section => [calibrated(section.leftEdge), calibrated(section.rightEdge)]);
     const standardRace = calibrated(displayBoundaries?.raceLine);
     const calibratedRuns: RibbonRun[] = [];
@@ -1420,8 +1424,9 @@ export class SpectateSceneRuntime {
    * on its springs. Wheels follow the drawn road and only the body rides the springs, so the split is
    * chassis = suspension-fitted attitude (body) and road = recorded minus chassis (car group).
    * The car group takes only the road the scene draws: grade where the track is lifted to recorded
-   * height, banking only on installed scenery. Schematic edges share the path's height across the
-   * track, so they carry no banking, and a car rolled by it would hang off one side.
+   * height, banking on installed scenery or on edges with the game's own heights. Schematic edges
+   * lifted from the recorded path share its height across the track, so they carry no banking,
+   * and a car rolled by it would hang off one side.
    */
   private carAttitude(reading: SpectateReading | null, side: 0 | 1, heave: readonly number[] | null): CarAttitude {
     const attitude = this.attitudeScratch[side]!;
@@ -1430,7 +1435,7 @@ export class SpectateSceneRuntime {
     if (fit && heave) chassisAttitude(heave, fit, attitude.chassis);
     const signs = SCENE_ATTITUDE_SIGNS[this.pair.gameId];
     const elevated = this.motionElevations[side] !== null;
-    const banked = elevated && this.evoScene?.roadVisible === true;
+    const banked = elevated && (this.evoScene?.roadVisible === true || this.nativeEdgeHeights);
     attitude.roadPitch = elevated ? (reading?.pose?.pitch ?? 0) * signs.pitch - attitude.chassis.pitch : 0;
     attitude.roadRoll = banked ? (reading?.pose?.roll ?? 0) * signs.roll - attitude.chassis.roll : 0;
     return attitude;
