@@ -31,6 +31,8 @@ export function canonicalModelYawAlignment(modelPath: string): number {
 export interface CarBodyInstance {
   root: THREE.Group;
   refreshTheme(): void;
+  /** Colour the body with a caller-supplied theme colour instead of the default grey; null restores it. */
+  setTint(tint: (() => THREE.Color) | null): void;
   select(mesh: THREE.Mesh): void;
   dispose(): void;
 }
@@ -116,6 +118,10 @@ export async function createCarBody(
     root.add(scaled);
   }
 
+  let tint: (() => THREE.Color) | null = null;
+  function refreshTheme(): void {
+    replacement?.color.copy(tint?.() ?? (solid === "solid" ? THREE_COLORS.appTextDim : THREE_COLORS.wireframeStructure));
+  }
   let selected: string | null = null;
   let highlighted: THREE.Mesh[] = [];
   let originalMaterials: THREE.Material[] = [];
@@ -131,8 +137,10 @@ export async function createCarBody(
   }
   return {
     root,
-    refreshTheme() {
-      replacement?.color.copy(solid === "solid" ? THREE_COLORS.appTextDim : THREE_COLORS.wireframeStructure);
+    refreshTheme,
+    setTint(next) {
+      tint = next;
+      refreshTheme();
     },
     select(mesh) {
       if (!mesh.isMesh) return;
