@@ -451,7 +451,9 @@ async function parseRawLapFramesFromSource(
   let targetCount = 0;
   let trailingPacket: TelemetryPacket | null = null;
   let windowComplete = false;
-  for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: source.artifact !== undefined })) {
+  // Stateless parsers discard every frame before the window, so manifest chunks wholly before it need not be read.
+  const fromOffset = state === null && !serverGame.restoreParserCheckpoint ? rawByteOffset : undefined;
+  for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: source.artifact !== undefined, fromOffset })) {
     // Drain the selected member to EOF so CRC/size validation completes before returning.
     if (windowComplete) continue;
     if (record.kind === "segment-boundary") {

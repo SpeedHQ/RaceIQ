@@ -47,7 +47,7 @@ export async function readLmuOpponentCaptureFrames(
 
 export async function* iterateLmuOpponentCaptureFrames(
   source: SessionCaptureSource,
-  options: { retainSourceFrames?: boolean; onSourceFrame?: () => void; admission?: () => Promise<boolean> } = {},
+  options: { retainSourceFrames?: boolean; onSourceFrame?: (offset: number) => void; admission?: () => Promise<boolean> } = {},
 ): AsyncGenerator<LmuOpponentFrame | LmuOpponentCaptureFrame> {
   if (source.gameId !== "lmu") return;
   const tracker = new LmuOpponentIdentityTracker();
@@ -72,7 +72,7 @@ export async function* iterateLmuOpponentCaptureFrames(
       admissionFrames = 0;
       if (options.admission && !(await options.admission())) throw new LmuOpponentAdmissionError();
     }
-    options.onSourceFrame?.();
+    options.onSourceFrame?.(record.offset);
     const decoded = decoder.decode(record.frame);
     if (!decoded) throw new LmuOpponentSourceError("Session contains an unreadable LMU source frame");
     const context = decoded.lmuContext;

@@ -1,5 +1,5 @@
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
-import { beginRecordingStorageImport, registerActiveLmuOpponentSource } from "./storage-activity";
+import { beginRecordingStorageImportAfterIndexBuild, registerActiveLmuOpponentSource } from "./storage-activity";
 import { existsSync, unlinkSync } from "node:fs";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -294,7 +294,7 @@ async function importTelemetrySource<T>(
   let releaseImportOpponentSource: (() => void) | null = null;
   let releaseStorageImport: (() => void) | null = null;
   try {
-  releaseStorageImport = beginRecordingStorageImport();
+  releaseStorageImport = await beginRecordingStorageImportAfterIndexBuild();
   const db = new ImportCaptureAdapter({
     notifyDriverProfile: options.notifyDriverProfile,
     ownership: options.ownership,

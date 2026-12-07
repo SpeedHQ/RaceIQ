@@ -143,7 +143,8 @@ export function encodeLmuResolvedValue<T>(value: ResolvedValue<T>): LmuResolvedV
   const { sourceObservation, ...rest } = provenance;
   return { ...value, provenance: { ...rest, observedAt: encodeTimestamp(provenance.observedAt), ...(sourceObservation ? { sourceObservation: { timestamp: encodeTimestamp(sourceObservation.timestamp), updateSequence: sourceObservation.updateSequence.toString() } } : {}) } };
 }
-function encodeCompetitor(value: LmuCompetitor): LmuCompetitorWire {
+/** Wire form of one competitor without validation; only for competitors from a validated decoded context. */
+export function encodeLmuCompetitor(value: LmuCompetitor): LmuCompetitorWire {
   const channels: Record<string, LmuResolvedValueWire> = {};
   for (const [id, channel] of Object.entries(value.channels)) channels[id] = encodeLmuResolvedValue(channel);
   return { ...value, channels };
@@ -189,7 +190,7 @@ function encodeObservation(entry: LmuSupplementalObservation): LmuObservationWir
 export function encodeLmuContext(value: LmuLiveContext): LmuLiveContextWire {
   const supplemental = value.supplemental.map(encodeObservation);
   const { competitors, ...context } = value;
-  const wire: LmuLiveContextWire = { ...context, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental, ...(competitors ? { competitors: competitors.map(encodeCompetitor) } : {}) };
+  const wire: LmuLiveContextWire = { ...context, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental, ...(competitors ? { competitors: competitors.map(encodeLmuCompetitor) } : {}) };
   if (!isLmuLiveContextWire(wire)) throw new TypeError("Invalid LMU live context");
   return wire;
 }
@@ -233,7 +234,7 @@ export function createLmuContextEncoder(): (context: LmuLiveContext) => LmuLiveC
       supplementalCache.set(value.supplemental, supplemental);
     }
     const { competitors, ...context } = value;
-    const wire: LmuLiveContextWire = { ...context, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental, ...(competitors ? { competitors: competitors.map(encodeCompetitor) } : {}) };
+    const wire: LmuLiveContextWire = { ...context, key: { ...value.key, frameTime: encodeTimestamp(value.key.frameTime) }, supplemental, ...(competitors ? { competitors: competitors.map(encodeLmuCompetitor) } : {}) };
     // Array contents are immutable and already validated; validate every changing boundary field.
     if (!isLmuLiveContextWire({ ...wire, supplemental: [] }) ||
         (supplemental.length > 0 && (supplemental[0]!.sessionKey !== wire.key.sessionKey ||
@@ -241,6 +242,58 @@ export function createLmuContextEncoder(): (context: LmuLiveContext) => LmuLiveC
       throw new TypeError("Invalid LMU live context");
     }
     return wire;
+  };
+}
+
+/**
+ * Same bytes as `JSON.stringify` of the wire from `createLmuContextEncoder`; the supplemental array a
+ * decoded context shares across frames is serialized once instead of every frame. `omitSupplemental`
+ * writes `[]` for a supplemental array the caller stores elsewhere.
+ */
+export function createLmuContextJsonEncoder(): (context: LmuLiveContext, options?: { omitSupplemental?: boolean }) => string {
+  const encode = createLmuContextEncoder();
+  const supplementalJson = new WeakMap<readonly LmuObservationWire[], string>();
+  return (value, options = {}) => {
+    const wire = encode(value);
+    let supplemental = options.omitSupplemental ? "[]" : supplementalJson.get(wire.supplemental);
+    if (supplemental === undefined) {
+      supplemental = JSON.stringify(wire.supplemental);
+      if (Object.isFrozen(wire.supplemental)) supplementalJson.set(wire.supplemental, supplemental);
+    }
+    let json = "";
+    for (const [key, field] of Object.entries(wire)) {
+      const encoded = key === "supplemental" ? supplemental : JSON.stringify(field);
+      if (encoded !== undefined) json += `${json ? "," : ""}${JSON.stringify(key)}:${encoded}`;
+    }
+    return `{${json}}`;
+  };
+}
+
+interface DecodedSupplemental {
+  sessionKey: unknown;
+  playerVehicleId: unknown;
+  supplemental: readonly LmuSupplementalObservation[];
+}
+
+/**
+ * Same result as `decodeLmuContext`, but contexts that carry the same supplemental wire array object
+ * validate and decode it once per session key and player vehicle, then share one frozen decoded array.
+ */
+export function createLmuContextDecoder(): (value: unknown) => LmuLiveContext | null {
+  const decodedSupplementals = new WeakMap<object, DecodedSupplemental>();
+  return (value) => {
+    if (!record(value) || !Array.isArray(value.supplemental) || !record(value.key)) return decodeLmuContext(value);
+    const cached = decodedSupplementals.get(value.supplemental);
+    if (cached && cached.sessionKey === value.key.sessionKey && cached.playerVehicleId === value.playerVehicleId) {
+      const rest = { ...value, supplemental: [] };
+      return isLmuLiveContextWire(rest) ? { ...decodeValidatedContext(rest, false, false), supplemental: cached.supplemental } : null;
+    }
+    if (!isLmuLiveContextWire(value)) return null;
+    const decoded = decodeValidatedContext(value, false, false);
+    const supplemental = freezeOwned(decoded.supplemental);
+    immutableSupplemental.add(supplemental);
+    decodedSupplementals.set(value.supplemental, { sessionKey: value.key.sessionKey, playerVehicleId: value.playerVehicleId, supplemental });
+    return { ...decoded, supplemental };
   };
 }
 

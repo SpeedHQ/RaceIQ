@@ -38,7 +38,7 @@ export function getAllServerGames(): readonly ServerGameAdapter[] {
 
 /**
  * Cached set of running process names (lowercase, no extension).
- * Refreshed asynchronously every 5s via a background timer so
+ * Refreshed asynchronously by a background timer so
  * callers never block the event loop waiting on `tasklist`.
  */
 let _processNames: Set<string> = new Set();
@@ -62,12 +62,19 @@ function refreshProcessCache(): void {
   );
 }
 
-// Seed immediately, then refresh every second to sync with status broadcast.
-// `.unref()` so this module can be imported by `bun test` without keeping the
-// test runner's event loop alive after the suite completes.
-refreshProcessCache();
-const _processCacheInterval = setInterval(refreshProcessCache, 1000);
-_processCacheInterval.unref?.();
+let _processCacheInterval: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Seed the cache immediately, then refresh every second to sync with status broadcast.
+ * Only the server needs running-game detection; scripts and workers that import adapters
+ * must not spawn `tasklist` every second. `.unref()` keeps `bun test` from hanging.
+ */
+export function startGameProcessMonitor(): void {
+  if (_processCacheInterval) return;
+  refreshProcessCache();
+  _processCacheInterval = setInterval(refreshProcessCache, 1000);
+  _processCacheInterval.unref?.();
+}
 
 /** Check if a specific game's process is running. */
 export function isGameRunning(gameId: string): boolean {

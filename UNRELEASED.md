@@ -37,6 +37,8 @@
 - In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
 - Assetto Corsa Evo track boundary lines are now correct.
 - On Windows, removing opponent data from Le Mans Ultimate sessions no longer fails when a lap from that session is open.
+- Le Mans Ultimate laps open faster in Replay and Spectate, especially later laps of long sessions, and download far less data.
+- Recorded Le Mans Ultimate opponent data now takes a few megabytes of disk per session instead of several gigabytes, opens about ten times faster in Compare and Replay, and is available for long races with large grids; existing sessions are converted automatically in the background, starting with sessions you record, import or open, then newest first.
 
 ### Internal
 - Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
@@ -66,3 +68,5 @@
 - Agent setup adds fallow code-quality checks that run before commits and pushes.
 - Slow backend and LMU integration tests reuse migrated database templates, cached capture fixtures and shorter replays; pure-logic tests moved from the serial integration suite to the unit suite, and redundant or echo-only tests were removed. The Mastra evaluation persistence check runs only through `bun run test:ai` on a dev machine. Mastra observability uses the same DuckDB version as Le Mans Ultimate imports, so both load in one process. The Windows diagnostics report gathers hardware details in one PowerShell call.
 - Marketing screenshots are captured at 1920×1080 and include Compare’s Spectate view; capturing it needs `F1_25_DIR`.
+- `db:seed --games lmu` runs about a third faster: the opponent index reads the recording once, and capture reading no longer recopies large frames.
+- `db:seed` prepares every recording fixture in parallel, overlaps LMU opponent indexing with the last fixture's processing, and only the server polls for running games. LMU opponent index v2 stores zstd-compressed 1024-frame blocks, writes repeated opponent and session data once per block, and keeps lap facts only in lap summaries.

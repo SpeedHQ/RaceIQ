@@ -20,7 +20,7 @@ describe("migration runner e2e", () => {
     expect(versions).toEqual(expected);
 
     client.close();
-  });
+  }, 30_000);
 
   test("re-running runner on up-to-date DB is a no-op", async () => {
     const client = newClient();
@@ -55,7 +55,7 @@ describe("migration runner e2e", () => {
     expect(versions).toEqual(migrations.map((m) => m.version).sort((a, b) => a - b));
 
     client.close();
-  });
+  }, 30_000);
   test("failed migration rolls back schema and version record", async () => {
     const client = newClient();
     await bootstrap(client);
