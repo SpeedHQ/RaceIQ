@@ -15,6 +15,7 @@
 - In Replay and Compare’s Spectate view, input walls draw throttle and brake as separate lines beside a grey driving line, rising with every recorded pedal reading; switch them off from the Inputs focus menu to return to the single input-coloured line. The view lock now keeps the camera wherever you orbit it around the car.
 
 ### Fixes
+- The "Race results need recalculation" prompt no longer gets stuck at "0 of N sessions" and now closes once recalculation finishes.
 - Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views, and its suspension bars now use the corrected travel range.
 - On the Session Analyse Overview, keep completed lap maps intact when selected with an unfinished session tail.
 - Save AMS2 inlaps when the game clears the lap timer at pit entry, and keep complete timed laps from being mislabeled as outlaps.
