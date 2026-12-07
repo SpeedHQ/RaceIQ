@@ -90,27 +90,44 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
   return { code, output: `${stdout}\n${stderr}` };
 }
 
-const fixtureTemplates = new Map<string, Promise<string>>();
+const fixtureTemplates = new Map<number, Promise<string>>();
 let fixtureTemplateDir: string | undefined;
 
-// Identical fixtures are built once in a child process, then copied per test.
+// Each migration version is built once, then copied per test and given its profile.
 async function createFixture(databasePath: string, profileName: string, throughVersion = Number.POSITIVE_INFINITY): Promise<void> {
-  const key = `${throughVersion}\0${profileName}`;
-  let template = fixtureTemplates.get(key);
+  let template = fixtureTemplates.get(throughVersion);
   if (!template) {
     fixtureTemplateDir ??= mkdtempSync(join(tmpdir(), "raceiq-database-path-templates-"));
     const templatePath = join(fixtureTemplateDir, `${fixtureTemplates.size}.db`);
-    template = buildFixture(templatePath, profileName, throughVersion).then(() => templatePath);
-    fixtureTemplates.set(key, template);
+    template = buildFixture(templatePath, throughVersion).then(() => templatePath);
+    fixtureTemplates.set(throughVersion, template);
   }
   copyFileSync(await template, databasePath);
+  await runFixtureScript(databasePath, `
+    await client.execute({ sql: "UPDATE profiles SET name = ?", args: [${JSON.stringify(profileName)}] });
+  `);
 }
 
 afterAll(() => {
   if (fixtureTemplateDir) rmSync(fixtureTemplateDir, { recursive: true, force: true });
 });
 
-async function buildFixture(databasePath: string, profileName: string, throughVersion: number): Promise<void> {
+async function buildFixture(databasePath: string, throughVersion: number): Promise<void> {
+  await runFixtureScript(databasePath, `
+    await bootstrap(client);
+    await runMigrations(client, ${throughVersion});
+    await client.execute("INSERT INTO profiles (name) VALUES ('fixture profile')");
+    const columns = await client.execute("PRAGMA table_info(sessions)");
+    const hasStringIdentities = !columns.rows.some((column) => column.name === "car_ordinal");
+    await client.execute({
+      sql: hasStringIdentities
+        ? "INSERT INTO sessions (id, car_id, track_id, game_id, raw_file) VALUES (1, '10', '20', 'iracing', 'seed.bin.gz')"
+        : "INSERT INTO sessions (id, car_ordinal, track_ordinal, game_id, raw_file) VALUES (1, 10, 20, 'iracing', 'seed.bin.gz')",
+    });
+  `);
+}
+
+async function runFixtureScript(databasePath: string, body: string): Promise<void> {
   // Separate process guarantees native libSQL handles are gone before rename tests.
   const source = `
     import { createClient } from "@libsql/client/sqlite3";
@@ -118,19 +135,7 @@ async function buildFixture(databasePath: string, profileName: string, throughVe
 
     const client = createClient({ url: ${JSON.stringify(`file:${databasePath}`)} });
     try {
-      await bootstrap(client);
-      await runMigrations(client, ${throughVersion});
-      await client.execute({
-        sql: "INSERT INTO profiles (name) VALUES (?)",
-        args: [${JSON.stringify(profileName)}],
-      });
-      const columns = await client.execute("PRAGMA table_info(sessions)");
-      const hasStringIdentities = !columns.rows.some((column) => column.name === "car_ordinal");
-      await client.execute({
-        sql: hasStringIdentities
-          ? "INSERT INTO sessions (id, car_id, track_id, game_id, raw_file) VALUES (1, '10', '20', 'iracing', 'seed.bin.gz')"
-          : "INSERT INTO sessions (id, car_ordinal, track_ordinal, game_id, raw_file) VALUES (1, 10, 20, 'iracing', 'seed.bin.gz')",
-      });
+      ${body}
     } finally {
       client.close();
     }

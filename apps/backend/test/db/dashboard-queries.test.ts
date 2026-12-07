@@ -31,13 +31,15 @@ const request: DashboardRequest = {
   to: "2027-01-01T00:00:00.000Z",
 };
 
+// Several tests create hundreds of sessions; per-session deletion and tombstone
+// publication can exceed the default hook budget on a loaded CI runner.
 afterEach(async () => {
   for (const id of ownedSessionIds.splice(0)) {
     await deleteSession(id);
     const tombstone = await prepareDashboardPublicationCandidate(id);
     if (tombstone) await publishDashboardSession(tombstone);
   }
-});
+}, 120_000);
 
 async function addSession(
   gameId: GameId, createdAt: string, ownership: SessionOwnership = "mine",
