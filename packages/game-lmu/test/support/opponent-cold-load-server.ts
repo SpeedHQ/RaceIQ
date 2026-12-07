@@ -432,6 +432,7 @@ export async function startOpponentColdLoadServer(
       NODE_ENV: "production",
       RACEIQ_TEST_MODE: "0",
       RACEIQ_E2E: "1",
+      PW_SKIP_STARTUP_SPLIT_MIGRATION: "1",
       RACEIQ_DISABLE_TRAY: "1",
       SERVER_HOST: "127.0.0.1",
       SERVER_PASSWORD: "",
