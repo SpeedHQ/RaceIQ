@@ -6,3 +6,4 @@ packages/game-lmu/test/e2e/backend/integration/opponent-index-lifecycle.test.ts
 packages/game-lmu/test/e2e/backend/integration/opponent-index-recording-priority.test.ts
 packages/game-lmu/test/e2e/backend/integration/opponent-index-ownership.test.ts
 packages/game-lmu/test/e2e/backend/integration/opponent-index-seeding.test.ts
+packages/game-lmu/test/e2e/backend/integration/opponent-index-build-order.test.ts
