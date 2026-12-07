@@ -40,6 +40,7 @@
 - On Windows, removing opponent data from Le Mans Ultimate sessions no longer fails when a lap from that session is open.
 - Le Mans Ultimate laps open faster in Replay and Spectate, especially later laps of long sessions, and download far less data.
 - Recorded Le Mans Ultimate opponent data now takes a few megabytes of disk per session instead of several gigabytes, opens about ten times faster in Compare and Replay, and is available for long races with large grids; existing sessions are converted automatically in the background, starting with sessions you record, import or open, then newest first.
+- A dismissed historical lap classification notice stays closed after reloading the page.
 
 ### Internal
 - Run the slow affected-selection tests as their own cached task and stop running tooling tests in the pre-commit hook.
