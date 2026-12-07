@@ -11,6 +11,7 @@
 - In Replay and Compare’s Spectate view, AC EVO suspension springs turn red at the bumpstop from the setup linked to the lap or its experiment, or the car’s default setup.
 - In Replay and Compare’s Spectate view, drag a panel tab above or below another panel to stack them in one column, and drag the divider to resize them. On desktop, RaceIQ saves the panel arrangement with your settings, so it carries over to other browsers.
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
+- In Compare’s Spectate view, each car is tinted with its lap’s colour so you can tell car A from car B.
 
 ### Fixes
 - Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views, and its suspension bars now use the corrected travel range.
@@ -61,4 +62,8 @@
 - Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
 - The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.
 - Agent setup adds fallow code-quality checks that run before commits and pushes.
+<<<<<<< HEAD
 - Slow backend and LMU integration tests reuse migrated database templates, cached capture fixtures and shorter replays; pure-logic tests moved from the serial integration suite to the unit suite, and redundant or echo-only tests were removed. The Mastra evaluation persistence check runs only through `bun run test:ai` on a dev machine. Mastra observability uses the same DuckDB version as Le Mans Ultimate imports, so both load in one process. The Windows diagnostics report gathers hardware details in one PowerShell call.
+=======
+- Marketing screenshots are captured at 1920×1080 and include Compare’s Spectate view; capturing it needs `F1_25_DIR`.
+>>>>>>> origin/main
