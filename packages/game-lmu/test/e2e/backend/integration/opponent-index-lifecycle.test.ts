@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const E5_CHILD = String.raw`
@@ -439,8 +439,9 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       indexState: "ready", publicationPath: originalPublicationPath, catalog: { body: { indexState: "ready" } },
     });
 
+    // An index published before the compressed-block format: same content, schema version 1.
     const incompatible = JSON.parse(readFileSync(originalPublicationPath, "utf8")) as Record<string, unknown>;
-    incompatible.algorithmVersion = 1;
+    incompatible.schemaVersion = 1;
     writeFileSync(originalPublicationPath, JSON.stringify(incompatible));
     child = startChild(dataDir, "inspect-identity", staging.lapId);
     const obsoletePublication = parseLine<{
@@ -488,6 +489,10 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(repairedVersion.firstPublicationPath).not.toBe(originalPublicationPath);
     expect((JSON.parse(readFileSync(repairedVersion.firstPublicationPath!, "utf8")) as { algorithmVersion: number }).algorithmVersion).toBe(3);
     expect(repairedVersion.firstMetrics.sourceFramesScanned).toBeGreaterThan(0);
+    // Upgrading deletes the obsolete publication; only the rebuilt one remains.
+    expect(existsSync(dirname(originalPublicationPath))).toBe(false);
+    expect(readdirSync(indexRoot).filter((entry) => entry.startsWith("publication-")))
+      .toEqual([basename(dirname(repairedVersion.firstPublicationPath!))]);
 
     rmSync(indexRoot, { recursive: true, force: true });
     writeFileSync(indexRoot, "unwritable opponent index root");
