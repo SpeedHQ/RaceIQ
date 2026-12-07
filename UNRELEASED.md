@@ -62,8 +62,5 @@
 - Historical lap classification re-detects laps with the same replay as session reprocessing, so recordings from the current version keep matching after a classification update.
 - The iRacing and AMS2 feature flags are removed; both games are always enabled. F1 25 experiments keep their flag.
 - Agent setup adds fallow code-quality checks that run before commits and pushes.
-<<<<<<< HEAD
 - Slow backend and LMU integration tests reuse migrated database templates, cached capture fixtures and shorter replays; pure-logic tests moved from the serial integration suite to the unit suite, and redundant or echo-only tests were removed. The Mastra evaluation persistence check runs only through `bun run test:ai` on a dev machine. Mastra observability uses the same DuckDB version as Le Mans Ultimate imports, so both load in one process. The Windows diagnostics report gathers hardware details in one PowerShell call.
-=======
 - Marketing screenshots are captured at 1920×1080 and include Compare’s Spectate view; capturing it needs `F1_25_DIR`.
->>>>>>> origin/main
