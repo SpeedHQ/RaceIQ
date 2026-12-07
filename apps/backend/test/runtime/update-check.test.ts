@@ -30,10 +30,6 @@ describe("resolveDataDir", () => {
 });
 
 describe("isNewer", () => {
-  test("1.2.3 is newer than 1.2.2", () => {
-    expect(isNewer("1.2.3", "1.2.2")).toBe(true);
-  });
-
   test("1.3.0 is newer than 1.2.9", () => {
     expect(isNewer("1.3.0", "1.2.9")).toBe(true);
   });

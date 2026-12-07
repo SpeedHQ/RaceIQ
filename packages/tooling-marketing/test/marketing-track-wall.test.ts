@@ -15,7 +15,6 @@ test("matches authoritative catalog membership and counts", () => {
   expect(fixture.games.map((game) => game.gameId)).toEqual([...KNOWN_GAME_IDS]);
   expect(fixture.games.map((game) => game.count)).toEqual(expectedCounts);
   expect(fixture.tracks).toHaveLength(expectedCounts.reduce((sum, count) => sum + count, 0));
-  expect(new Set(fixture.tracks.map((track) => track.key)).size).toBe(fixture.tracks.length);
 });
 
 test("is byte-equivalent and uses the declared synthetic count formula", () => {

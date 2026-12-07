@@ -14,7 +14,8 @@ import { miscRoutes } from "../../src/routes/system/index";
 import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
-import { withSessionCaptureMaintenanceLock, cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
 initGameAdapters();
 const inserted: number[] = [];

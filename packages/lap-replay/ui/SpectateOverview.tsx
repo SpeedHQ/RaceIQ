@@ -215,7 +215,7 @@ const geometry = useMemo(() => {
         }
       }
     }
-    return { number, segment, label, badge, delta, anchor, position: marker, seekable: seekPosition !== null, sectionPaths: segmentPaths(runs, segment.startFrac, segment.endFrac, maximum, projectString) };
+    return { number, segment, label, badge, delta, anchor: projectedAnchor, position: marker, seekable: seekPosition !== null, sectionPaths: segmentPaths(runs, segment.startFrac, segment.endFrac, maximum, projectString) };
   });
   return { project, paths: runs.filter((run) => run.length > 1).map((run) => run.map(projectString).join(" ")), markers };
 }, [maximum, rows, runs]);

@@ -1074,7 +1074,8 @@ export class SpectateSceneRuntime {
       body.dispose();
       return this.loadCar(i);
     }
-    body.refreshTheme();
+    if (this.pair.b) body.setTint(() => new THREE.Color(color(i ? "--comparison-lap-b" : "--comparison-lap-a")));
+    else body.refreshTheme();
     this.genericModels[i] = generic;
     slot.body = body;
     slot.groundLift = installedBody ? 0 : ((model.frontTireRadius ?? model.tireRadius) + (model.rearTireRadius ?? model.tireRadius)) / 2;

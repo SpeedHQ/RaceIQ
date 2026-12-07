@@ -39,7 +39,7 @@
         "$TURBO_ROOT$/server/runtime/config/data-dir.ts"
       ]
     },
-    "test:integration": {
+    "test:unit": {
       "dependsOn": [
         "transit"
       ]

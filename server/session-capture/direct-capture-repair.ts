@@ -12,7 +12,7 @@ import { laps, sessions } from "../db/schema";
 import { withDatabaseWrite } from "../db/write-coordination";
 import { isSessionActive } from "../telemetry/live-pipeline";
 import { clearCaptureManifestCache, clearSessionCaptureCache, iterateSessionCaptureRecordsFromSource } from "./source-loader";
-import { withSessionCaptureMaintenanceLock } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { persistCaptureManifest } from "./manifest-persistence";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 

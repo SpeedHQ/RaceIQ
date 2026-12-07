@@ -17,7 +17,7 @@ import {
   getRecordingStorageActivity,
 } from "@raceiq/backend-core/session-capture/storage-activity";
 import { registerActiveSessionQuery } from "@raceiq/backend-core/session-capture/session-activity";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
 // Shutdown admission is process-wide and irreversible. Each case owns its runtime and database.
 function test(name: string, scenario: () => Promise<void>) {

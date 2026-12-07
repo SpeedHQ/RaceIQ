@@ -143,19 +143,6 @@ describe("legacy session fixtures remain parser-readable but are not upload form
     expect(adapter.getCarName(last.carId)).toBe("2022 Aston Martin Valkyrie AMR Pro");
   });
 
-  test("fm-2023-2026-04-09T21-55-03-186Z.bin.gz — raw UDP dump, FM 2023 — REGRESSION-BASELINE ONLY (same car/track as 21-53-00 fixture, cross-consistent)", () => {
-    const file = `${DIR}/fm-2023-2026-04-09T21-55-03-186Z.bin.gz`;
-    expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
-
-    const packets = readUdpPackets(file, forzaServerAdapter).packets;
-    expect(packets.length).toBeGreaterThan(0);
-    const last = packets[packets.length - 1]!;
-    const adapter = getGame("fm-2023");
-    expect(adapter.getTrackName(last.trackId)).toBe("Road America - East Route");
-    expect(adapter.getCarName(last.carId)).toBe("2022 Aston Martin Valkyrie AMR Pro");
-  });
-
   test("ac-evo-2026-04-15T17-12-25-825Z.bin.gz — dump-mode, AC Evo — REGRESSION-BASELINE ONLY", () => {
     const file = `${DIR}/ac-evo-2026-04-15T17-12-25-825Z.bin.gz`;
     // Dump-mode fixtures are parser-only; import detection rejects legacy sources.

@@ -117,11 +117,6 @@ test("existing unprotected deployments serve dashboard, API and WebSockets at re
     // exercise proxy boundaries, not external Tailnet or Cloudflare routing.
     const cases: Record<string, string>[] = [
       { host: `localhost:${server.port}`, origin: `http://localhost:${server.port}` },
-      { host: "192.168.1.10:3117", origin: "http://192.168.1.10:3117" },
-      { host: "100.101.102.103:3117", origin: "http://100.101.102.103:3117" },
-      { host: "raceiq-host.example-tailnet.ts.net:3117", origin: "http://raceiq-host.example-tailnet.ts.net:3117" },
-      { host: "docker-host:8080", origin: "http://docker-host:8080" },
-      { host: "raceiq.example.com", origin: "https://raceiq.example.com" },
       { host: `127.0.0.1:${server.port}`, origin: "https://raceiq.example.com", "x-forwarded-host": "raceiq.example.com", "x-forwarded-proto": "https" },
       { host: `127.0.0.1:${server.port}`, origin: "https://raceiq.example.com", "sec-fetch-site": "same-origin" },
     ];

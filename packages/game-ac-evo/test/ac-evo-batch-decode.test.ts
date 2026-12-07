@@ -100,32 +100,6 @@ async function makeSparseFixture(): Promise<{ path: string; cleanup(): void }> {
   }
 }
 
-describe("parseSessionLapsBatched — parity with per-lap parseRawLapFrames", () => {
-  test("batch decode of a stint matches lap-by-lap decode exactly", async () => {
-    const originalNow = Date.now;
-    Date.now = () => 1_000_000_000;
-    const sparse = await makeSparseFixture();
-    try {
-      const laps = await detectLaps(sparse.path);
-      expect(laps.length).toBeGreaterThanOrEqual(3);
-      const sample = laps.slice(0, 6);
-      const metas = sample.map((lap, index) => ({ id: index + 1, ...lap }));
-      const source = { rawFile: sparse.path, source: null, gameId: "ac-evo" as const, carId: "", trackId: "" };
-      const batch = await parseSessionLapsBatchedForTest(source, metas);
-
-      for (const meta of metas) {
-        const streamed = await parseRawLapFrames(source, meta.rawByteOffset, meta.rawFrameCount);
-        const batched = batch.get(meta.id);
-        expect(batched).toBeDefined();
-        expect(batched).toEqual(streamed);
-      }
-    } finally {
-      Date.now = originalNow;
-      sparse.cleanup();
-    }
-  }, { timeout: 90_000 });
-});
-
 test("batch decode streams capture without materializing full file", async () => {
   const originalNow = Date.now;
   Date.now = () => 1_000_000_000;
@@ -142,7 +116,8 @@ test("batch decode streams capture without materializing full file", async () =>
     };
   });
   try {
-    const laps = (await detectLaps(sparse.path)).slice(0, 2);
+    const laps = (await detectLaps(sparse.path)).slice(0, 6);
+    expect(laps.length).toBeGreaterThanOrEqual(3);
     const source = { rawFile: sparse.path, source: null, gameId: "ac-evo" as const, carId: "", trackId: "" };
     const metas = laps.map((lap, index) => ({ id: index + 1, ...lap }));
     const batch = await parseSessionLapsBatchedForTest(source, metas);

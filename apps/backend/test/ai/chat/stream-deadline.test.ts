@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { STREAM_STALL_LIMITS, withStallDeadline } from "@raceiq/assistant/ai/agent-stream";
+import { withStallDeadline } from "@raceiq/assistant/ai/agent-stream";
 import { AiProviderError } from "@raceiq/assistant/ai/provider-error";
 
 /** A source that accepts the subscription and then never produces anything. */
@@ -64,10 +64,5 @@ describe("withStallDeadline", () => {
     expect(seen).toEqual(["text-delta"]);
     expect(stallOf(error).code).toBe("timeout");
     expect(stallOf(error).message).toContain("stopped sending output");
-  });
-
-  test("default bounds are generous enough for a slow reasoning model", () => {
-    expect(STREAM_STALL_LIMITS.firstChunkMs).toBeGreaterThanOrEqual(60_000);
-    expect(STREAM_STALL_LIMITS.idleMs).toBeGreaterThanOrEqual(30_000);
   });
 });

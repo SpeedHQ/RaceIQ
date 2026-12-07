@@ -14,8 +14,9 @@ import { clearSessionCaptureCache, iterateSessionCaptureRecordsFromSource } from
 import { commitSessionDownsample, commitSessionDownsampleCap } from "../db/lap-reprocessing-queries";
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import { isSessionActive } from "../telemetry/live-pipeline";
-import { hasPendingLayoutMigration } from "./layout-migration";
-import { listSessionCaptureFiles, loadReferencedCapturePaths, withSessionCaptureMaintenanceLock } from "./cleanup";
+import { hasPendingLayoutMigration } from "./layout-migration-journal";
+import { listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
+import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { downsampleSourceFiles, prepareDownsampleCaptureBundles, type DownsampleCaptureBundle } from "./downsample-bundles";
 import { loadSettings } from "../runtime/config/settings";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";

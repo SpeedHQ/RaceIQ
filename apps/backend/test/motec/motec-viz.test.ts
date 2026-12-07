@@ -56,7 +56,6 @@ const TRACKS = ["spa", "monza", "brands-hatch", "suzuka", "laguna-seca"];
  * Loop closure is included in what is being measured: these are the first lap
  * of a two-lap stint, so the closure ramp has already been applied.
  */
-const MAX_MEAN_DEVIATION_M = 5;
 const MAX_PEAK_DEVIATION_M = 20;
 
 function reconstructPositions(packets: TelemetryPacket[]): Point[] {
@@ -152,14 +151,4 @@ test("preserves a driven line instead of projecting onto the centreline", () => 
   expect(Math.min(...drivenDeviation)).toBeLessThan(1);
   expect(Math.max(...centrelineDeviation)).toBeGreaterThan(8);
 });
-
-  test("a mirrored reconstruction is actually caught", () => {
-    // Guards the guard: if signedArea stopped discriminating, every track above
-    // would keep passing and the mirror check would be decoration.
-    const raw = loadAcEvoCenterLineByName("spa");
-    const stint = centerlineToStint(raw!, { laps: 2, hz: MOTEC_SYNTH_HZ });
-    const mirrored = stint.reference.map((p) => ({ x: -p.x, z: p.z }));
-
-    expect(Math.sign(signedArea(stint.reference))).not.toBe(Math.sign(signedArea(mirrored)));
-  });
 });

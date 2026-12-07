@@ -12,7 +12,7 @@ import { eq, desc, and, or, sql, inArray, notInArray, isNull, lt, asc, gt, notEx
 import { withDatabaseWrite } from "./write-coordination";
 import { db, readDb } from "./index";
 import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "./schema";
-import { withSessionCaptureMaintenanceLock } from "../session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { SessionMeta, SessionOwnership, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";

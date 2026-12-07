@@ -46,11 +46,6 @@
       "dependsOn": [
         "transit"
       ]
-    },
-    "test:integration": {
-      "dependsOn": [
-        "transit"
-      ]
     }
   }
 }

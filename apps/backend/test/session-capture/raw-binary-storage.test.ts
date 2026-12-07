@@ -2,19 +2,14 @@
  * Raw binary storage, byte offsets, and non-destructive session reprocessing.
  */
 import { describe, test, expect, afterEach, beforeEach } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { insertTune } from "@raceiq/backend-core/db/tune-queries";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionRecorder } from "@raceiq/capture-formats/session/recorder";
 import {
   META_FRAME_MAGIC,
-  decompressIfGzipSync,
   encodeMetaFrame,
-  iterateSessionCaptureRecords,
-  SESSION_SEGMENT_BOUNDARY,
-  SESSION_SEGMENT_CONTEXT,
-  SESSION_SEGMENT_CONTEXT_END,
 } from "@raceiq/capture-formats/session/framing";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { db } from "@raceiq/backend-core/db/index";
@@ -27,25 +22,10 @@ import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
 import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
 import { executeSessionCleanup } from "@raceiq/backend-core/session-capture/session-cleanup";
-import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
-import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
+import { copyAcEvoTouristCapture } from "../support/seed-capture";
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 
-function* seedCaptureFrames(bytes: Buffer) {
-  for (const record of iterateSessionCaptureRecords(bytes)) {
-    if (record.kind === "frame") {
-      yield record.frameTimeMs === undefined
-        ? record.frame
-        : { frame: record.frame, frameTimeMs: record.frameTimeMs };
-    } else if (record.kind === "segment-boundary") {
-      yield SESSION_SEGMENT_BOUNDARY;
-    } else if (record.kind === "segment-context") {
-      yield SESSION_SEGMENT_CONTEXT;
-    } else if (record.kind === "segment-context-end") {
-      yield SESSION_SEGMENT_CONTEXT_END;
-    }
-  }
-}
+
 initGameAdapters();
 initServerGameAdapters();
 
@@ -261,21 +241,7 @@ describe("reprocessSession", () => {
 
   test("AC EVO Tourist repair is repeatable and preserves session metadata", async () => {
     const binPath = join(tmpDir, "ac-evo-tourist.bin");
-    const recording = await combineRecordingParts([
-      "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
-      "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
-    ]);
-    try {
-      const bytes = decompressIfGzipSync(Buffer.from(readFileSync(recording.path)));
-      const converted = await convertSeedFramesToSparse("ac-evo", seedCaptureFrames(bytes));
-      try {
-        copyFileSync(converted.path, binPath);
-      } finally {
-        converted.cleanup();
-      }
-    } finally {
-      recording.cleanup();
-    }
+    await copyAcEvoTouristCapture(binPath);
     const row = await db.insert(sessions).values({
       gameId: "ac-evo",
       carId: "test-car",
@@ -358,31 +324,8 @@ describe("countStaleSessions", () => {
     return id;
   }
 
-  test("counts only available supported raw sessions with stale detector versions", async () => {
-    const beforeCount = await countStaleSessions(detectorId, ["fm-2023"]);
-    const staleOldPath = join(tmpDir, "stale-old.bin");
-    const staleNullPath = join(tmpDir, "stale-null.bin");
-    const currentPath = join(tmpDir, "current.bin");
-    const unsupportedPath = join(tmpDir, "unsupported.bin");
-    writeFileSync(staleOldPath, Buffer.alloc(16));
-    writeFileSync(staleNullPath, Buffer.alloc(16));
-    writeFileSync(currentPath, Buffer.alloc(16));
-    writeFileSync(unsupportedPath, Buffer.alloc(16));
-
-    await insertSession(staleOldPath, "lapdetector_v0");
-    await insertSession(staleNullPath, null);
-    await insertSession(join(tmpDir, "missing.bin"), "lapdetector_v0");
-    await insertSession(currentPath, detectorId);
-    await insertSession(unsupportedPath, "lapdetector_v0", "lmu");
-    await insertSession(unsupportedPath, "lapdetector_v0", "fm-2023", null);
-    await insertSession(unsupportedPath, "lapdetector_v0", "fm-2023", null, "motec");
-    await insertSession(null, null);
-
-    const afterCount = await countStaleSessions(detectorId, ["fm-2023"]);
-    expect(afterCount - beforeCount).toBe(3);
-  });
-
   test("getStaleSessions returns only raw sessions with stale detector versions", async () => {
+    const baselineCount = await countStaleSessions(detectorId, ["fm-2023"]);
     const baselineIds = await getStaleSessions(detectorId, ["fm-2023"]);
     const baselineSet = new Set(baselineIds);
     const staleOldPath = join(tmpDir, "stale-old.bin");
@@ -407,6 +350,7 @@ describe("countStaleSessions", () => {
     const insertedIdsOnly = allIds.filter((id) => !baselineSet.has(id));
 
     expect(insertedIdsOnly).toHaveLength(3);
+    expect(await countStaleSessions(detectorId, ["fm-2023"])).toBe(baselineCount + 3);
     expect(insertedIdsOnly).toContain(staleRawOldVersion);
     expect(insertedIdsOnly).toContain(staleRawNullVersion);
     expect(insertedIdsOnly).toContain(motecCapture);
