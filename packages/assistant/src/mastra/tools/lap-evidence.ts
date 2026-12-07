@@ -1,4 +1,5 @@
 import { driverInputs } from "../../ai/driver-inputs";
+import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { projectRacingLinePacket } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-advanced";
@@ -122,7 +123,7 @@ const windowTool = createTool({
     if (input.referenceLapId === undefined) return target;
     const ref = await load(ctx?.requestContext, input.referenceLapId);
     if (!lap.trackId || lap.trackId !== ref.trackId || lap.gameId !== ref.gameId) throw new Error("Paired laps must share game and track.");
-    if (input.metres && ![lap, ref].every(l => l.telemetry[0].CurrentLap >= 0 && l.telemetry[0].CurrentLap <= 0.1)) throw new Error("Recording-relative metres cannot align partial laps. Use measured track fractions.");
+    if (input.metres && ![lap, ref].every(l => { const start = lapClockSeconds(l.telemetry)[0]; return start >= 0 && start <= 0.1; })) throw new Error("Recording-relative metres cannot align partial laps. Use measured track fractions.");
     return { ...target, reference: readWindow(ref, input) };
   },
 });

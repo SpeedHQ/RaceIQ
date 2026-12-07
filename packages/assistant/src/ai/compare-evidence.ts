@@ -1,4 +1,5 @@
 import { createTool } from "@mastra/core/tools";
+import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { z } from "zod";
 import { compareLaps, prepareComparisonAlignmentIndex } from "@raceiq/backend-core/lap-analysis/comparison";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -40,18 +41,19 @@ export function coastAfterBrakeCorners(lap: Pick<Lap, "gameId" | "telemetry">, s
   }
   return hits;
 }
-export function cornerPassage(packets: TelemetryPacket[], segment: PromptSegment) {
+export function cornerPassage(packets: TelemetryPacket[], segment: PromptSegment, lapClock: ArrayLike<number>) {
   if (packets.length < 2) return null;
   const start = packets[0].DistanceTraveled, span = packets[packets.length - 1].DistanceTraveled - start;
   if (!(span > 0)) return null;
   function sampleAt(frac: number, field: "CurrentLap" | "Speed") {
+    const value = (index: number) => field === "CurrentLap" ? lapClock[index]! : packets[index].Speed;
     const d = start + frac * span;
     let lo = 0, hi = packets.length - 1;
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (packets[mid].DistanceTraveled < d) lo = mid + 1; else hi = mid; }
-    const a = packets[Math.max(0, lo - 1)], b = packets[lo];
-    if (b.DistanceTraveled === d) return b[field];
-    if (!(a.DistanceTraveled <= d && d < b.DistanceTraveled && a.CurrentLap <= b.CurrentLap)) return NaN;
-    return a[field] + (b[field] - a[field]) * (d - a.DistanceTraveled) / (b.DistanceTraveled - a.DistanceTraveled);
+    const ai = Math.max(0, lo - 1), a = packets[ai], b = packets[lo];
+    if (b.DistanceTraveled === d) return value(lo);
+    if (!(a.DistanceTraveled <= d && d < b.DistanceTraveled && lapClock[ai]! <= lapClock[lo]!)) return NaN;
+    return value(ai) + (value(lo) - value(ai)) * (d - a.DistanceTraveled) / (b.DistanceTraveled - a.DistanceTraveled);
   }
   const seconds = round(sampleAt(segment.endFrac, "CurrentLap") - sampleAt(segment.startFrac, "CurrentLap"), 3);
   if (!(seconds > 0 && Number.isFinite(seconds))) return null;
@@ -70,6 +72,7 @@ export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imper
   const targetA = coaching?.target === "A" || a.lapTime > b.lapTime;
   const coastCorners = coaching ? coaching.coastCorners : coastAfterBrakeCorners(targetA ? a : b, segments);
   let previousCornerEnd = 0;
+  let clockA: Float64Array | undefined, clockB: Float64Array | undefined;
   const start = distances[0], span = distances[distances.length - 1] - start;
   const scales = [steerScaleFor(a.gameId), steerScaleFor(b.gameId)] as const;
   const rows = roster.flatMap((segment, index) => {
@@ -81,7 +84,7 @@ export function compareEvidence(a: Lap, b: Lap, segments: PromptSegment[], imper
     const ta = lapA.elapsedTime[hi - 1] - lapA.elapsedTime[lo], tb = lapB.elapsedTime[hi - 1] - lapB.elapsedTime[lo];
     const speedScale = imperial ? 1 / 1.609344 : 1;
     const coast = coastCorners?.has(segment.startFrac);
-    const [cornerA, cornerB] = coast && !(ta > 0 && tb > 0) ? [cornerPassage(a.telemetry, segment)?.seconds ?? 0, cornerPassage(b.telemetry, segment)?.seconds ?? 0] : [ta, tb];
+    const [cornerA, cornerB] = coast && !(ta > 0 && tb > 0) ? [cornerPassage(a.telemetry, segment, clockA ??= lapClockSeconds(a.telemetry))?.seconds ?? 0, cornerPassage(b.telemetry, segment, clockB ??= lapClockSeconds(b.telemetry))?.seconds ?? 0] : [ta, tb];
     const quickerCorner = cornerA > 0 && cornerB > 0 && (targetA ? cornerA > cornerB : cornerB > cornerA);
     let cue: CornerCue | null = null, cues: Record<CornerCue["kind"], CornerCue | null> | undefined;
     if (segment.type === "corner" && (coaching || a.lapTime !== b.lapTime)) {

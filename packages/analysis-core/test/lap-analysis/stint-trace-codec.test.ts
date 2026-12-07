@@ -157,3 +157,26 @@ describe("encodeLapTrace / decodeLapTrace", () => {
     expect(decoded.brakeTempTrace).toBeNull();
   });
 });
+
+describe("downsampleLap with carried previous-lap clock frames", () => {
+  test("times a lap opening on the previous lap's clock from the line crossing", () => {
+    const clocks = [92.446, 0.052, 0.3, 0.6, 0.9, 1.2, 1.5];
+    const lap = clocks.map((clock, i) => ({
+      DistanceTraveled: i * 10,
+      CurrentLap: clock,
+      LastLap: i === 0 ? 0 : 92.421,
+      TimestampMS: 5_000_000 + i * 16,
+      Accel: 0,
+      Brake: 0,
+      Steer: 0,
+      Speed: 30,
+    })) as unknown as TelemetryPacket[];
+
+    const trace = downsampleLap(1, 2, true, lap, null) as LapTrace;
+
+    expect(trace.timeS[0]).toBe(0);
+    expect(trace.timeS[1]).toBeCloseTo(0.052 - 0.025, 5);
+    expect(trace.timeS[6]).toBeCloseTo(1.5 - 0.025, 5);
+    for (let i = 1; i < trace.timeS.length; i++) expect(trace.timeS[i]).toBeGreaterThan(trace.timeS[i - 1]!);
+  });
+});

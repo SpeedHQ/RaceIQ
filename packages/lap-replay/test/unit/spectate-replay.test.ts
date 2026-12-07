@@ -1232,3 +1232,26 @@ test("iRacing interpolates short capture stalls but preserves long gaps and othe
   expect(sampleLap(prepareSpectateLap(recording("iracing", 0.3)), 0.15, false)).toBeNull();
   expect(sampleLap(prepareSpectateLap(recording("fm-2023", 0.15)), 0.075, false)).toBeNull();
 });
+
+test("AC EVO laps opening past the line replay from the carried frame onto the new lap clock", () => {
+  // Brands Hatch GP capture: the first frame crossed the line but still reads the
+  // previous lap's clock; the reset frame reports that lap as 92.421 s.
+  const frames: Array<[clock: number, lastLap: number, x: number]> = [[92.446, 101.358, -133.22], [0.052, 92.421, -131.64], [0.307, 92.421, -116.67]];
+  const replay: SemanticLapTelemetry = {
+    lapId: 1, requestedSemanticIds: [],
+    envelopes: frames.map(([clock, lastLap, x], index) => ({
+      sequence: index, simulator: "ac-evo",
+      observedAt: { domain: "wall-clock", milliseconds: 0 }, receivedAt: { domain: "wall-clock", milliseconds: 0 },
+      values: [
+        { semanticId: "timing.current-lap", value: clock },
+        { semanticId: "timing.last-lap", value: lastLap },
+        { semanticId: "motion.position-x", value: x },
+        { semanticId: "motion.position-z", value: -392 },
+        { semanticId: "motion.yaw", value: -0.4 },
+      ],
+    })),
+  };
+  const lap = prepareSpectateLap(replay);
+  expect(lap.samples.map(sample => sample.time)).toEqual([0, 0.027, 0.282].map(time => expect.closeTo(time, 6)));
+  expect(lap.samples[0]!.values["motion.position-x"]).toBe(-133.22);
+});

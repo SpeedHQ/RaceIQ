@@ -126,6 +126,7 @@
     "./runtime/websocket-manager": "./runtime/websocket-manager.ts",
     "./session-capture/cleanup": "./session-capture/cleanup.ts",
     "./session-capture/maintenance-lock": "./session-capture/maintenance-lock.ts",
+    "./session-capture/capture-lap-detection": "./session-capture/capture-lap-detection.ts",
     "./session-capture/classification-migration": "./session-capture/classification-migration.ts",
     "./session-capture/classification-migration-worker": "./session-capture/classification-migration-worker.ts",
     "./session-capture/combine-recording-parts": "./session-capture/combine-recording-parts.ts",

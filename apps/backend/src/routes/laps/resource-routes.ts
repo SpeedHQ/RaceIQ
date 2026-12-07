@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
+import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { isTrustedLocalRequest } from "../../runtime/http-access";
 
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
@@ -181,9 +182,10 @@ export const resourceRoutes = new Hono()
         const sectors = resolveTrack(gameId, lap.trackId).sectors;
         if (sectors?.s1End && sectors?.s2End && lapDist > 0) {
           // Determine the best time source: CurrentLap if it progresses, else TimestampMS
-          const lapProgression = packets[packets.length - 1].CurrentLap - packets[0].CurrentLap;
+          const lapClock = lapClockSeconds(packets);
+          const lapProgression = lapClock[lapClock.length - 1] - lapClock[0];
           const useTimestamp = lapProgression < 1; // CurrentLap unreliable (e.g. ACC with invalid iCurrentTime)
-          const getTime = (i: number) => (useTimestamp ? (packets[i].TimestampMS - packets[0].TimestampMS) / 1000 : packets[i].CurrentLap - packets[0].CurrentLap);
+          const getTime = (i: number) => (useTimestamp ? (packets[i].TimestampMS - packets[0].TimestampMS) / 1000 : lapClock[i] - lapClock[0]);
 
           let s1Time = 0,
             s2Time = 0,
@@ -201,7 +203,7 @@ export const resourceRoutes = new Hono()
             }
           }
           const totalLapTime =
-            lap.lapTime || (useTimestamp ? (packets[packets.length - 1].TimestampMS - packets[0].TimestampMS) / 1000 : packets[packets.length - 1].CurrentLap - packets[0].CurrentLap);
+            lap.lapTime || (useTimestamp ? (packets[packets.length - 1].TimestampMS - packets[0].TimestampMS) / 1000 : lapClock[lapClock.length - 1] - lapClock[0]);
           let s3Time = totalLapTime - s1Time - s2Time;
           if (s3Time < 0) s3Time = 0;
           sectorTimes = {

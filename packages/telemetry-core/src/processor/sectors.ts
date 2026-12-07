@@ -1,4 +1,5 @@
 import { DEFAULT_SECTORS, getTrackSectorsByName } from "@raceiq/shared/racing/tracks/sectors";
+import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { TRACK_NAME_BY_ORDINAL } from "./generated-sector-ordinal-map";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -13,22 +14,23 @@ export interface NativeSectorTimeline {
 
 type IRacingSectorTimeline = NativeSectorTimeline;
 
-function computeDistanceSectorTimes(packets: TelemetryPacket[], lapTime: number, s1End: number, s2End: number): number[] | null {
+function computeDistanceSectorTimes(packets: TelemetryPacket[], clock: Float64Array, lapTime: number, s1End: number, s2End: number): number[] | null {
   const startDist = packets[0].DistanceTraveled;
   const lapDist = packets[packets.length - 1].DistanceTraveled - startDist;
   if (lapDist < 100) return null;
   let sector = 0;
-  let sectorStart = packets[0].CurrentLap;
+  let sectorStart = clock[0];
   let s1 = 0;
   let s2 = 0;
-  for (const packet of packets) {
+  for (let index = 0; index < packets.length; index++) {
+    const packet = packets[index];
     const fraction = (packet.DistanceTraveled - startDist) / lapDist;
     const expected = fraction < s1End ? 0 : fraction < s2End ? 1 : 2;
     if (expected <= sector) continue;
-    const elapsed = packet.CurrentLap - sectorStart;
+    const elapsed = clock[index] - sectorStart;
     if (sector === 0) s1 = elapsed;
     else if (sector === 1) s2 = elapsed;
-    sectorStart = packet.CurrentLap;
+    sectorStart = clock[index];
     sector = expected;
   }
   const s3 = lapTime - s1 - s2;
@@ -63,7 +65,7 @@ function computeAMS2Sectors(packets: TelemetryPacket[], lapTime: number, s1End: 
       packet.DistanceTraveled >= 0 && packet.DistanceTraveled <= AMS2_START_LINE_WINDOW_M);
     if (startIndex > 0) packets = packets.slice(startIndex);
   }
-  return computeDistanceSectorTimes(packets, lapTime, s1End, s2End);
+  return computeDistanceSectorTimes(packets, lapClockSeconds(packets), lapTime, s1End, s2End);
 }
 
 export function computeNativeSectorTimeline(
@@ -76,11 +78,12 @@ export function computeNativeSectorTimeline(
   if (!starts || starts.length < 2 || !Number.isFinite(starts[0]) || starts[0] < 0 || starts[0] >= 1e-6 || starts.some((value, index) => !Number.isFinite(value) || value < 0 || value >= 1 || (index > 0 && value <= starts[index - 1]))) return null;
   const boundaryIndices = starts.slice(1).map((boundary) => layouts.findIndex((layout) => (layout?.lapFraction ?? -1) >= boundary));
   if (boundaryIndices.some((index) => index <= 0)) return null;
-  const startTime = packets[0].CurrentLap;
+  const clock = lapClockSeconds(packets);
+  const startTime = clock[0];
   const times: number[] = [];
   let previousBoundaryTime = 0;
   for (const boundaryIndex of boundaryIndices) {
-    const boundaryTime = packets[boundaryIndex].CurrentLap - startTime;
+    const boundaryTime = clock[boundaryIndex] - startTime;
     times.push(boundaryTime - previousBoundaryTime);
     previousBoundaryTime = boundaryTime;
   }
@@ -151,26 +154,27 @@ export function computeLapSectors(trackId: string, gameId: GameId, packets: Tele
     return [s1, s2, s3];
   }
   const accLiveSectors = options.accLiveSectors;
+  const clock = lapClockSeconds(packets);
   if (s1 === 0 && s2 === 0 && gameId === "acc" && accLiveSectors && accLiveSectors.s1 > 0 && accLiveSectors.s2 > 0) { s1 = accLiveSectors.s1; s2 = accLiveSectors.s2; }
   if (s1 === 0 && s2 === 0 && gameId === "acc") {
     let prevIdx = packets[0].acc?.currentSectorIndex ?? -1;
-    let sectorStart = packets[0].CurrentLap;
-    for (const p of packets) {
-      const idx = p.acc?.currentSectorIndex ?? prevIdx;
+    let sectorStart = clock[0];
+    for (let index = 0; index < packets.length; index++) {
+      const idx = packets[index].acc?.currentSectorIndex ?? prevIdx;
       if (idx !== prevIdx) {
-        const elapsed = p.CurrentLap - sectorStart;
+        const elapsed = clock[index] - sectorStart;
         if (prevIdx === 0) s1 = elapsed;
         else if (prevIdx === 1) s2 = elapsed;
-        sectorStart = p.CurrentLap;
+        sectorStart = clock[index];
         prevIdx = idx;
       }
     }
   }
   if (s1 === 0 || s2 === 0) {
-    if (packets[0].CurrentLap > 10) return null;
-    return computeDistanceSectorTimes(packets, lapTime, s1End, s2End);
+    if (clock[0] > 10) return null;
+    return computeDistanceSectorTimes(packets, clock, lapTime, s1End, s2End);
   }
   const s3 = lapTime - s1 - s2;
   if (s3 > 0) return [s1, s2, s3];
-  return computeDistanceSectorTimes(packets, lapTime, s1End, s2End);
+  return computeDistanceSectorTimes(packets, clock, lapTime, s1End, s2End);
 }

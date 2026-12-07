@@ -98,7 +98,7 @@ test.each([["full", true], ["indexed", true], ["full", false], ["indexed", false
     graphics.writeInt32LE(2, GRAPHICS.status.offset);
     graphics.writeInt32LE(1 + Math.floor(second / 41), GRAPHICS.completedLaps.offset);
     graphics.writeInt32LE((second % 41) * 1000, GRAPHICS.iCurrentTime.offset);
-    graphics.writeInt32LE(second >= 41 ? 40_000 : 0, GRAPHICS.iLastTime.offset);
+    graphics.writeInt32LE(second >= 82 ? 40_500 : second >= 41 ? 40_000 : 0, GRAPHICS.iLastTime.offset);
     graphics.writeInt32LE(!reset && second === 41 ? 2 : 0, GRAPHICS.flag.offset);
     graphics.writeFloatLE(second * 100, GRAPHICS.distanceTraveled.offset);
     graphics.writeFloatLE(reset && second >= 39 ? 500 : 100, GRAPHICS.carCoordinatesBase.offset);
@@ -182,7 +182,7 @@ describe("LapDetectorAc — reset detection", () => {
       await d.feed(packet({ CurrentLap: t, DistanceTraveled: t * 50, TimestampMS: t * 1000 }));
     }
     // Reset: CurrentLap drops, DistanceTraveled keeps climbing
-    await d.feed(packet({ CurrentLap: 0.3, DistanceTraveled: 90 * 50 + 30, TimestampMS: 91 * 1000 }));
+    await d.feed(packet({ CurrentLap: 0.3, LastLap: 90, DistanceTraveled: 90 * 50 + 30, TimestampMS: 91 * 1000 }));
 
     expect(saved.length).toBe(1);
     expect(saved[0].lapNumber).toBe(1);
@@ -287,7 +287,7 @@ describe("LapDetectorAc — reset detection", () => {
     for (let t = 0; t <= 90; t += 1) {
       await d.feed(packet({ CurrentLap: t, DistanceTraveled: 1000 + t * 50, TimestampMS: t * 1000 }));
     }
-    await d.feed(packet({ CurrentLap: 0.3, DistanceTraveled: 1000 + 90 * 50 + 30, TimestampMS: 91 * 1000 }));
+    await d.feed(packet({ CurrentLap: 0.3, LastLap: 90, DistanceTraveled: 1000 + 90 * 50 + 30, TimestampMS: 91 * 1000 }));
 
     expect(completeEvents.length).toBe(1);
     expect(completeEvents[0].packetCount).toBeGreaterThan(0);
@@ -344,6 +344,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.3,
+        LastLap: 90,
         DistanceTraveled: 90 * 50 + 30,
         TimestampMS: 91 * 1000,
         acc: { pitStatus: "out" } as any,
@@ -364,6 +365,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.2,
+        LastLap: 85,
         DistanceTraveled: 999999,
         TimestampMS: 999999,
         acc: { pitStatus: "out" } as any,
@@ -435,7 +437,7 @@ describe("LapDetectorAc — reset detection", () => {
       await d.feed(packet({ CurrentLap: t, DistanceTraveled: t * 50, TimestampMS: (100 + t) * 1000 }));
     }
     // Complete that lap
-    await d.feed(packet({ CurrentLap: 0.2, DistanceTraveled: 80 * 50 + 30, TimestampMS: 200000 }));
+    await d.feed(packet({ CurrentLap: 0.2, LastLap: 80, DistanceTraveled: 80 * 50 + 30, TimestampMS: 200000 }));
 
     expect(saved.length).toBe(1);
     expect(saved[0].lapNumber).toBe(1);
@@ -457,7 +459,7 @@ describe("LapDetectorAc — reset detection", () => {
       await d.feed(packet({ CurrentLap: t * 2, DistanceTraveled: t * 1, TimestampMS: t * 100 }));
     }
     // Reset
-    await d.feed(packet({ CurrentLap: 0.1, DistanceTraveled: 52, TimestampMS: 51000 }));
+    await d.feed(packet({ CurrentLap: 0.1, LastLap: 100, DistanceTraveled: 52, TimestampMS: 51000 }));
 
     expect(saved.length).toBe(1);
     expect(saved[0].isValid).toBe(false);
@@ -503,6 +505,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.2,
+        LastLap: 90,
         DistanceTraveled: 91 * 50,
         TimestampMS: 91 * 1000,
         acc: { pitStatus: "out" } as any,
@@ -543,6 +546,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.2,
+        LastLap: 90,
         DistanceTraveled: 91 * 50,
         TimestampMS: 91 * 1000,
         acc: { pitStatus: "pit_lane" } as any,
@@ -572,6 +576,7 @@ describe("ACC recorded validity precedence", () => {
     if (options.flush) await detector.flushIncompleteLap();
     else await detector.feed(packet({
       CurrentLap: 0.2,
+      LastLap: 90,
       DistanceTraveled: 91 * (options.short ? 1 : 50),
       TimestampMS: 91000,
       acc: { pitStatus: "out", isValidLap: options.resetValidity ?? null } as TelemetryPacket["acc"],
@@ -624,6 +629,7 @@ describe("ACC recorded validity precedence", () => {
       await detector.feed(packet({
         LapNumber: lap + 1,
         CurrentLap: 0.2,
+        LastLap: duration,
         DistanceTraveled: lap * 5000 + (duration + 1) * 50,
         TimestampMS: lap * 100000 + (duration + 1) * 1000,
         acc: { pitStatus: "out", isValidLap: true } as TelemetryPacket["acc"],

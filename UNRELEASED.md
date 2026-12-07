@@ -36,6 +36,9 @@
 - Le Mans Ultimate replays no longer show the track mirrored, and wheels spin forward while the car drives forward.
 - In Replay and Compare’s Spectate view, resize the rightmost desktop panel from its right edge when several panels are open.
 - Assetto Corsa Evo track boundary lines are now correct.
+- Assetto Corsa Evo laps now start and end where the car crosses the start/finish line, instead of a few metres past it, in Replay and lap analysis.
+- Assetto Corsa Competizione lap times now match the time the game reports, instead of up to a few hundredths of a second short.
+- Laps imported from a RaceIQ export keep the sector times they were saved with.
 - On Windows, removing opponent data from Le Mans Ultimate sessions no longer fails when a lap from that session is open.
 - Le Mans Ultimate laps open faster in Replay and Spectate, especially later laps of long sessions, and download far less data.
 - Recorded Le Mans Ultimate opponent data now takes a few megabytes of disk per session instead of several gigabytes, opens about ten times faster in Compare and Replay, and is available for long races with large grids; existing sessions are converted automatically in the background, starting with sessions you record, import or open, then newest first.

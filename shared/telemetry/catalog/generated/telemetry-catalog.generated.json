@@ -6,11 +6,11 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.24.1",
-      "sourceHash": "0165b8df73000339d6fc0cdd22982527ab80eba4e49fbeed1032c84e0019d8f6"
+      "sourceHash": "277b969ba440860706503149f334d666f9c3be330f44e4ec363189f5f1299684"
     },
     "sourceHashes": {
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
-      "packages/game-ac-evo/src/parser.ts": "04d4f125fe2677d59b66a91f889a3b6a396cd9d653be9197bad0b39407298e42",
+      "packages/game-ac-evo/src/parser.ts": "76c14a7e2319e02fc5f32f1892dbd8abd0014215c693e3452bcfcb900fbca57b",
       "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
       "packages/game-ams2/src/normalizer.ts": "216d2d25c44bc2a055ddc0b7c89733e269a3b83807afb0b09b43e69945cd608b",
       "packages/game-f1-2025/src/f1-state.ts": "3faff77fad9bb684e58d2f23fc11a4213d85f0f275436e4c8d8afac8e8653e4d",
@@ -22,7 +22,7 @@
       "server/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f"
     },
-    "contentHash": "7ad64e3c4a2202a872c65b29b0868c97c031ec16f2a4a4f36c3cf4c0ad9af604"
+    "contentHash": "67f44b779c8c009df7222752068169238dd9be83db174c3c5cc52e27ec08d095"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -81744,6 +81744,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.normalizedCarPosition",
+        "label": "Normalized Car Position",
+        "unit": "ratio",
+        "dataType": "number",
+        "count": 1,
+        "description": "Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line.",
+        "semanticId": "timing.lap-fraction",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.numberOfSessions",
         "label": "Number Of Sessions",
         "unit": "count",
@@ -98301,13 +98313,13 @@
         "recorded": 173
       },
       "ac-evo": {
-        "total": 260,
+        "total": 261,
         "packet": 127,
-        "extension": 101,
+        "extension": 102,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 228
+        "recorded": 229
       },
       "iracing": {
         "total": 957,

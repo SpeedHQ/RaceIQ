@@ -127,6 +127,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.acEvo.lapLengthKm": "timing.track-length",
   "acc.acEvo.predictedLapTimeMs": "timing.predicted-lap-time",
   "acc.acEvo.idealLapTime": "timing.ideal-lap-time",
+  "acc.acEvo.normalizedCarPosition": "timing.lap-fraction",
   "acc.acEvo.windSpeed": "weather.wind-speed",
   "acc.acEvo.windDirection": "weather.wind-direction",
   "iracing.trackLengthM": "timing.track-length",

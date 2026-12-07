@@ -70,6 +70,8 @@ export interface ILapDetector {
   flushStaleLap?(): Promise<void>;
   /** Flush any in-progress lap at end-of-stream as an invalid incomplete lap. */
   flushIncompleteLap?(): Promise<void>;
+  /** Deliver a completed lap still waiting for its reported time, without ending the in-progress lap. */
+  settlePendingLap?(): Promise<void>;
   /** Persist a replaceable incomplete-lap snapshot while telemetry is paused. */
   snapshotIncompleteLap?(): Promise<void>;
   /** Finalize current session immediately (e.g., when game disconnects). */

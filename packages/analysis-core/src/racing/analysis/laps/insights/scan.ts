@@ -1,4 +1,5 @@
 import { getGame } from '@raceiq/shared/games/registry';
+import { lapClockSeconds } from '../../../laps/lap-clock';
 import type { GameId } from '@raceiq/shared/games/ids';
 import type { TelemetryPacket } from '@raceiq/shared/telemetry/types';
 import { createWheelCalibration, type AllWheelStates } from '../physics/vehicle';
@@ -38,11 +39,15 @@ export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], g
   // FM, F1 and iRacing TimestampMS already contains simulator time. Kunos
   // timestamps are acquisition time; LMU's source clock is CurrentRaceTime.
   // Leave source packets untouched for replay and align every detector window.
-  const clock = gameId === "lmu" ? "CurrentRaceTime" : "CurrentLap";
   const useClock = gameId === "acc" || gameId === "ac-evo" || gameId === "lmu";
-  const telemetry = useClock && sourceTelemetry.some((packet) => packet[clock] !== undefined && packet.TimestampMS !== packet[clock] * 1000)
-    ? sourceTelemetry.map((packet) => ({ ...packet, TimestampMS: packet[clock] === undefined ? packet.TimestampMS
-      : Number.isFinite(packet[clock]) && packet[clock] >= 0 ? packet[clock] * 1000 : NaN }))
+  // Kunos laps can open with frames still on the previous lap's clock; the lap clock keeps them continuous.
+  const lapClock = useClock && gameId !== "lmu" ? lapClockSeconds(sourceTelemetry) : null;
+  const clockAt = (packet: TelemetryPacket, index: number) => lapClock ? (packet.CurrentLap === undefined ? undefined : lapClock[index]) : packet.CurrentRaceTime;
+  const telemetry = useClock && sourceTelemetry.some((packet, index) => { const time = clockAt(packet, index); return time !== undefined && packet.TimestampMS !== time * 1000; })
+    ? sourceTelemetry.map((packet, index) => {
+      const time = clockAt(packet, index);
+      return { ...packet, TimestampMS: time === undefined ? packet.TimestampMS : Number.isFinite(time) && time >= 0 ? time * 1000 : NaN };
+    })
     : sourceTelemetry;
   const game = getGame(gameId);
   const tireTemperatureUnit = game.telemetry.tireTemperature.packetUnit;

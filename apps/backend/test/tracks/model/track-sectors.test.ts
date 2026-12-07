@@ -154,3 +154,16 @@ test("AMS2 prefers native sectors and falls back from the grid distance reset", 
   expect(fallback).toHaveLength(3);
   for (const sector of fallback ?? []) expect(Math.abs(sector - 22)).toBeLessThan(0.5);
 });
+
+test("sector times of a lap opening on the previous lap's clock match the same lap without it", () => {
+  const lap = makeLapPackets(5891, 85, "ac-evo");
+  const carried = [{ ...lap[0], CurrentLap: 92.446 }, ...lap.map(packet => ({ ...packet, LastLap: 92.421 }))];
+
+  const expected = computeLapSectors("test", "ac-evo", lap, 85);
+  const actual = computeLapSectors("test", "ac-evo", carried, 85);
+
+  expect(expected).not.toBeNull();
+  expect(actual).not.toBeNull();
+  actual!.forEach((time, index) => expect(Math.abs(time - expected![index]!)).toBeLessThan(0.05));
+  expect(actual!.reduce((sum, time) => sum + time, 0)).toBeCloseTo(85, 5);
+});

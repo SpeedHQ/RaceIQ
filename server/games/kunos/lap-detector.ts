@@ -100,6 +100,7 @@ export class KunosLapDetector implements ILapDetector {
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
   }
   async flushIncompleteLap(): Promise<void> { await this.engine.flushIncompleteLap(); }
+  async settlePendingLap(): Promise<void> { await this.engine.settlePendingLap(); }
   async flushStaleLap(): Promise<void> {
     if (await this.engine.flushStaleLap()) {
       const sid = this.currentSession?.sessionId;
