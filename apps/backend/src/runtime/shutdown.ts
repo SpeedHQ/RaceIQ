@@ -66,4 +66,16 @@ export function installShutdown({
   process.on("message", (message: unknown) => {
     if (message && typeof message === "object" && "type" in message && message.type === "shutdown") onSignal("SIGINT");
   });
+  // The Windows desktop shell has no SIGTERM and no IPC channel; it writes a line to stdin (or closes it).
+  if (process.env.RACEIQ_SHUTDOWN_STDIN === "1") {
+    let pending = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (chunk: string) => {
+      pending += chunk;
+      const lines = pending.split("\n");
+      pending = lines.pop()!;
+      if (lines.some((line) => line.trim() === "shutdown")) onSignal("SIGINT");
+    });
+    process.stdin.on("end", () => onSignal("SIGINT"));
+  }
 }

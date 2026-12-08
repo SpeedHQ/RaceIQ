@@ -557,6 +557,15 @@ test.each([true, false])("recording splitting completes with UDP conflict %s", a
     await listening.promise;
     const port = conflict ? occupied.address().port : 0;
     await command([process.execPath, "run", "db:seed", "--games=fm-2023"], ROOT, environment(dataDir));
+    // Seeds publish per-lap splits already; return the recordings to the unsplit legacy state this migration consumes.
+    const seeded = new Database(join(dataDir, "app.db"));
+    try {
+      const manifests = seeded.prepare("SELECT capture_manifest_file AS file FROM sessions").all() as Array<{ file: string }>;
+      for (const { file } of manifests) rmSync(dirname(file), { recursive: true, force: true });
+      seeded.exec("UPDATE sessions SET capture_layout_version=NULL, capture_manifest_file=NULL; DELETE FROM session_capture_split_jobs;");
+    } finally {
+      seeded.close();
+    }
     backend = startBranch(dataDir, null, port);
     if (!conflict) await backend.waitFor("[UDP] Listening on");
     const initial = await backend.request("/api/storage/split-migration");
