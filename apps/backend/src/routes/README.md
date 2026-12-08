@@ -8,15 +8,15 @@
 
 ## Structure
 
-- Top-level route files expose cross-cutting resources such as settings, drivers, sessions, chats, cars, tunes, and cache status.
+- Top-level route files expose cross-cutting resources such as drivers, sessions, chats, cars, tune chat, and cache status.
 - `laps/` handles lap resources, transfer, analysis, chat, and comparison.
 - `tracks/` handles track catalog, geometry, outlines, segments, sectors, corners, and leaderboards.
-- `tunes/` handles tune CRUD, setup-file workflows, and automatic setup resources; `experiments/` handles tuning-session lifecycle and comparisons.
+- Feature packages own their routers and are mounted here: `@raceiq/setups/server` (tune CRUD, setup files, tune catalog, experiments), `@raceiq/settings/server` (settings), plus the catalogue, sessions, analyse and replay features.
 - `games/` exposes game-specific setup and source endpoints.
 - `system/` exposes diagnostics, storage, networking, updates, extraction, and telemetry history.
 - `dev/` exposes recording and import tools and is mounted only when `IS_DEV` is true.
 
-Subdirectories with an `index.ts` use it as their composition point. Shared helpers stay beside the routes that use them (`support.ts`, `tune-shared.ts`, or `recording-support.ts`).
+Subdirectories with an `index.ts` use it as their composition point. Shared helpers stay beside the routes that use them (`support.ts` or `recording-support.ts`).
 
 ## Boundaries and invariants
 

@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { m } from "@/paraglide/messages";
-import { SetupTuneForm } from "../../../components/setup-tune/SetupTuneForm";
-import { useAcEvoCars } from "../../../components/setup-tune/use-game-cars";
+import { SetupTuneForm, useAcEvoCars } from "@raceiq/setups/ui";
 import { useUpdateTune } from "../../../hooks/tunes";
 import { client } from "../../../lib/rpc";
 

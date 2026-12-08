@@ -1,4 +1,4 @@
-import { AnalysisResultCard, AnalysisSummaryRow } from "@/components/ai/analysis-summary";
+import { AnalysisResultCard, AnalysisSummaryRow } from "@raceiq/assistant-ui/ui";
 import { m } from "@/paraglide/messages";
 import { useAiRunAction, useInputsAnalysis } from "./compare-ai-hooks";
 import type { InputsAnalysis } from "./compare-ai-types";

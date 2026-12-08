@@ -4,7 +4,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { m } from "@/paraglide/messages";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {

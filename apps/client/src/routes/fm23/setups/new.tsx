@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { m } from "@/paraglide/messages";
-import { TuneForm } from "@/components/tune/form/TuneForm";
+import { TuneForm } from "@raceiq/setups/ui";
 import { useCreateTune } from "@/hooks/tunes";
 
 function NewTunePage() {

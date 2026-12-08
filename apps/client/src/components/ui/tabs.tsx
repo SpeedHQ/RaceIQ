@@ -1,6 +1,6 @@
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 
 type TabsValueProps = {
   value?: string | null;

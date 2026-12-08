@@ -2,7 +2,7 @@ import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement"
 import type { SceneRuntime, SceneSource } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import { type CSSProperties, type RefObject } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { AnalysisHighlight } from "@/components/ai/analysis-types";
+import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
 import type { PitLine } from "@/lib/canvas/draw-track";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { Point, SectorBoundaries, TrackMapBoundaries, TrackMapHandle, TrackMapLabel, TrackOverlayKey, TrackOverlays, TrackZoomBehavior } from "./track-map/types";

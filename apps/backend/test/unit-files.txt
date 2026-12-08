@@ -98,7 +98,6 @@ apps/backend/test/race-results/race-results-derive.test.ts
 apps/backend/test/race-results/race-results-source.test.ts
 apps/backend/test/routes/dashboard-routes.test.ts
 apps/backend/test/routes/diagnostics-routes.test.ts
-apps/backend/test/routes/place-setup-sanitise.test.ts
 apps/backend/test/routes/recording-support.test.ts
 apps/backend/test/runtime/chatgpt-subscription-ingress.test.ts
 apps/backend/test/runtime/database-write-coordination.test.ts
@@ -130,7 +129,6 @@ apps/backend/test/setups/tuning/tune-recommend.test.ts
 apps/backend/test/setups/tuning/tune-rules-f1.test.ts
 apps/backend/test/setups/tuning/tune-rules.test.ts
 apps/backend/test/setups/tuning/tune-symptoms.test.ts
-apps/backend/test/sync/laptimes-lazy.test.ts
 apps/backend/test/telemetry/analysis-metric-values.test.ts
 apps/backend/test/telemetry/analysis-telemetry.test.ts
 apps/backend/test/telemetry/catalog/artifacts.test.ts

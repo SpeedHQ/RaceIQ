@@ -6,73 +6,9 @@ import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LiveTelemetryView } from "../lib/live-telemetry-view";
 import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
-import { DEFAULT_RECORDING_FREQUENCY_HZ, type RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { DEFAULT_RECORDING_FREQUENCY_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
-import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
-import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
-import type { ReplayPanelLayout } from "@raceiq/lap-replay/contracts";
-export interface DisplaySettings {
-  recordingDirectory: string | null;
-  recordingFrequencyHz: RecordingFrequencyHz;
-  recordLmuOpponents: boolean;
-  unit: "metric" | "imperial";
-  temperatureUnit: "C" | "F";
-  aiProvider: AiProvider;
-  aiModel: string;
-  aiThinkingBudget: number | null;
-  aiReasoningLevel: OpenAiReasoningLevel;
-  chatProvider: AiProvider;
-  chatModel: string;
-  chatThinkingBudget: number | null;
-  chatReasoningLevel: OpenAiReasoningLevel;
-  chatSubscriptionReasoningLevel: OpenAiReasoningLevel | null;
-  autoTuneProvider: AiProvider;
-  autoTuneModel: string;
-  localEndpoint: string;
-  wsRefreshRate: string;
-  /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */
-  renderFpsCap: number;
-  /** Max in-memory parsed-lap cache, in megabytes. */
-  cacheMaxMB: number;
-  /** Opt-in background removal of old raw session captures. */
-  sessionCleanupEnabled: boolean;
-  sessionCleanupAgeDays: 30 | 90 | 180 | 365;
-  sessionDownsampleEnabled: boolean;
-  sessionDownsampleAgeDays: 30 | 90 | 180 | 365;
-  sessionDownsampleFrequencyHz: RecordingFrequencyHz;
-  /** Server-injected canonical active recording directory. */
-  resolvedRecordingDirectory?: string;
-  udpPort?: number;
-  hudHostname?: string;
-  /** Server-injected: whether a Gemini API key is stored */
-  geminiApiKeySet?: boolean;
-  /** Server-injected: whether a DeepSeek API key is stored */
-  deepseekApiKeySet?: boolean;
-  /** Server-injected: whether an OpenAI API key is stored */
-  openaiApiKeySet?: boolean;
-  /** Server-injected: whether an OpenAI-compatible API key is stored */
-  openaiCompatibleApiKeySet?: boolean;
-  /** Server-injected: whether an Anthropic API key is stored */
-  anthropicApiKeySet?: boolean;
-  /** Driver display name */
-  driverName?: string;
-  /** Whether the user has completed onboarding */
-  onboardingComplete?: boolean;
-  /** Game IDs excluded from nav and home page */
-  hiddenGames?: string[];
-  /** Whether to launch RaceIQ automatically on Windows login */
-  launchOnLogin?: boolean;
-  /** UI + AI output language (ISO code, e.g. "en", "de"). */
-  language?: string;
-  /** True when running as compiled exe, false in dev (bun run dev) */
-  isCompiled?: boolean;
-  /** Whether the backend can manage launch on login on this host. */
-  launchOnLoginSupported?: boolean;
-  /** Which process owns launch on login. */
-  launchOnLoginOwner?: "desktop" | "server";
-  /** Desktop Replay/Spectate right-panel layouts by workspace key. */
-  panelLayouts?: Record<string, ReplayPanelLayout>;
-}
+import type { DisplaySettings, VersionInfo } from "@raceiq/settings/contracts";
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   recordingDirectory: null,
@@ -102,26 +38,6 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   sessionDownsampleFrequencyHz: 50,
   language: "en",
 };
-
-export interface ReleaseInfo {
-  version: string;
-  notes: string;
-  date: string;
-}
-
-export interface VersionInfo {
-  current: string;
-  latest: string | null;
-  updateAvailable: boolean;
-  updatesDisabled: boolean;
-  externalUpdateUrl: string | null;
-  newReleases: ReleaseInfo[];
-  fullReleaseNotes: string | null;
-  currentReleaseNotes: string | null;
-  currentReleaseDate: string | null;
-  lastChecked: string | null;
-  checked: boolean;
-}
 
 export interface ServerStatus {
   udpPps: number;

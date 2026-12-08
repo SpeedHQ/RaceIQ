@@ -82,7 +82,7 @@ const CornerSnapShape = z.object({
   brakeTempC: z.number(),
 });
 
-// Same per-corner tyre read the review UI shows (apps/client/src/components/tunes/
+// Same per-corner tyre read the review UI shows (packages/setups/ui/tunes/
 // TuneReviewDashboard.tsx::tireSnapshot) — reimplemented here since that file
 // is client-only. Wear is the LAST frame's value (cumulative), everything
 // else is a lap-average.

@@ -5,7 +5,7 @@ import { ModelComparison } from "../components/dev/ModelComparison";
 import { DevTelemetryPanel } from "../components/dev/DevTelemetryPanel";
 import { ImportDumpPanel } from "../components/dev/ImportDumpPanel";
 import { ReplayTravelComparison } from "../components/dev/ReplayTravelComparison";
-import { E2EViewer } from "../components/settings/E2EViewer";
+import { E2EViewer } from "@raceiq/settings/ui";
 import { Button } from "../components/ui/button";
 const DEV_TABS = [
   { id: "state", label: "State" },

@@ -8,16 +8,14 @@ export const independentProjects = [
 ] as const;
 
 /** Packages whose E2E specs live in `packages/<name>/test/e2e` and run as their own project. */
-export const featureProjects = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"] as const;
+export const featureProjects = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups"] as const;
 
 /** Spec directories under `apps/e2e/tests/seeded` that run in each area project. */
 export const seededAreaDirectories = {
   "seeded-analyse": ["analyse"],
   "seeded-compare": ["compare"],
   "seeded-live": ["live", "raw", "dash", "dev-tools"],
-  "seeded-settings": ["settings"],
-  "seeded-setups": ["setups"],
-  "seeded-experiments": ["experiments", "chats"],
+  "seeded-experiments": ["chats"],
   "seeded-home": ["landing", "driver"],
 } as const;
 
@@ -52,4 +50,4 @@ export const selectableProjects = [
 export const knownProjects = [...selectableProjects, "tunes-setup", "seeded-setup", "record-demo"] as const;
 
 /** Projects run by `test:e2e:seeded`: area projects and feature packages, not routes/imports. */
-export const seededKindProjects = [...seededAreaProjects, webgpuProject, "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"] as const;
+export const seededKindProjects = [...seededAreaProjects, webgpuProject, "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups"] as const;

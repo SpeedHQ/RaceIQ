@@ -10,7 +10,7 @@ import { sessions, laps } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { tuneRoutes } from "../../src/routes/tune-routes";
+import { tuneChatRoutes } from "../../src/routes/tune-chat-routes";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -58,13 +58,13 @@ describe("GET /api/laps/:id/issues", () => {
     sessionIds.push(sid);
     const lapId = await insertLap(sid, 1);
 
-    const res = await tuneRoutes.request(`/api/laps/${lapId}/issues`);
+    const res = await tuneChatRoutes.request(`/api/laps/${lapId}/issues`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual([]);
   });
 
   test("unknown lap id returns 404", async () => {
-    const res = await tuneRoutes.request("/api/laps/999999999/issues");
+    const res = await tuneChatRoutes.request("/api/laps/999999999/issues");
     expect(res.status).toBe(404);
   });
 });

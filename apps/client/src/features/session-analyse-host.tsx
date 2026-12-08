@@ -9,11 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { LapAnalyse } from "@/components/analyse/LapAnalyse";
 import { TireGrid } from "@/components/telemetry/TireGrid";
-import { SectorDetailView } from "@/components/tunes/SectorDetailView";
-import { SectorMap } from "@/components/tunes/SectorMap";
-import { bandColor, buildSectorRanges, CORNERS, CornerBars, METRICS, metricDisplayValue, sectorIndexForTelemetryIndex, tuneMetricValue, tuneMetricsFor } from "@/components/tunes/SectorRangeBreakdown";
-import { TrackFocusView } from "@/components/tunes/track-focus/TrackFocusView";
-import { IssuePill } from "@/components/tunes/review/ReviewIssues";
+import { CORNERS, CornerBars, IssuePill, METRICS, SectorDetailView, SectorMap, TrackFocusView, bandColor, buildSectorRanges, metricDisplayValue, sectorIndexForTelemetryIndex, tuneMetricValue, tuneMetricsFor } from "@raceiq/setups/ui";
 import { IRacingIncidentReport } from "@/components/iracing/IRacingIncidentReport";
 import { useSessions } from "@/hooks/session-queries";
 import { useSessionLaps } from "@/hooks/laps";

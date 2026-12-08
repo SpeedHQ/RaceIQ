@@ -32,7 +32,7 @@ Experiment domain contracts for experiment mode, focus transitions, and persiste
   - `packages/db/*`, `packages/backend-core/db/*`
   - `packages/experiments/*`
   - `packages/backend-core/ai/*`
-- Client experiment UI imports the same contracts for labels and metrics under `apps/client/src/components/tunes/*`.
+- Client experiment UI imports the same contracts for labels and metrics under `packages/setups/ui/tunes/*` (`@raceiq/setups`).
 
 ## Add/extend safely
 - Keep new focus/kind values aligned across `focus.ts`, DB schemas, and UI labels.

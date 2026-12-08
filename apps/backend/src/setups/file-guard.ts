@@ -9,7 +9,7 @@ import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 
-export type AccGameId = "acc" | "ac-evo";
+import type { AccGameId, GuardedSetup } from "@raceiq/setups/server";
 
 /** Whether a resolved path is inside a resolved setup root. */
 export function isPathWithinSetupsFolder(
@@ -67,17 +67,6 @@ export async function getSetupsBaseDir(
     return null;
   }
 }
-
-export type GuardedSetup =
-  | {
-      ok: true;
-      baseDir: string;
-      realPath: string;
-      setup: any;
-      /** True when source is binary `.carsetup`; `setup` contains decoded knob values. */
-      readOnly?: true;
-    }
-  | { ok: false; status: 400 | 404 | 409 | 500; error: string };
 
 /**
  * Resolve + guard a setup file path against the game's Setups base dir, then

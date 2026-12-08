@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ImportSetupFile } from "../../../components/setup-tune/ImportSetupFile";
-import { useAccCars } from "../../../components/setup-tune/use-game-cars";
+import { ImportSetupFile, useAccCars } from "@raceiq/setups/ui";
 
 function ImportAccSetupPage() {
   const { data: cars = [] } = useAccCars();

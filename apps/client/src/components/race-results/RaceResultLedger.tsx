@@ -4,7 +4,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { isPracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useSessionResult } from "@/hooks/session-queries";
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { m } from "@/paraglide/messages";
 
 type RaceResultTimelineNode =

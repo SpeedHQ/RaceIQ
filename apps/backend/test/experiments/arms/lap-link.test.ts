@@ -7,7 +7,14 @@ import { insertLap, setLapMetrics } from "@raceiq/backend-core/db/lap-mutation-q
 import { insertSession } from "@raceiq/backend-core/db/session-queries";
 import { createExperiment } from "@raceiq/db/experiment-queries";
 import { getActiveExperiment, setActiveExperiment } from "@raceiq/db/active-experiment"
-import { experimentLapAnalysisRoutes } from "../../../src/routes/experiments/lap-routes";
+import { createSetupsRoutes } from "@raceiq/setups/server";
+import { getSetupsBaseDir, resolveGuardedSetupFile } from "../../../src/setups/file-guard";
+import { captureF1SetupFromLaps } from "../../../src/experiments/setup-lineage";
+import { loadArmComparison } from "../../../src/experiments/comparison/load";
+import { selectCleanLaps } from "../../../src/experiments/lap-evidence/selection";
+import { resolveLapCorners } from "../../../src/tracks/corner-resolution";
+
+const setupsRoutes = createSetupsRoutes({ getSetupsBaseDir, resolveGuardedSetupFile, captureF1SetupFromLaps, loadArmComparison, selectCleanLaps, resolveLapCorners });
 
 /**
  * Explicit lap ↔ experiment link (migration v25). Tests the DB layer +
@@ -81,7 +88,7 @@ describe("lap ↔ experiment explicit link", () => {
     const lapId = await insertLap(sessionId, 1, 90, true, null, 0, null, null, null, null, null);
     await setLapMetrics(lapId, 2.7, 20);
 
-    const response = await experimentLapAnalysisRoutes.request(`/api/experiments/${experimentId}/lap-metrics`);
+    const response = await setupsRoutes.request(`/api/experiments/${experimentId}/lap-metrics`);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([{ lapId, fuelPerLap: 2.7, tyreWear: 20 }]);

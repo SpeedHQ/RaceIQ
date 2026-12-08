@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ImportSetupFile } from "../../../components/setup-tune/ImportSetupFile";
-import { useAcEvoCars } from "../../../components/setup-tune/use-game-cars";
+import { ImportSetupFile, useAcEvoCars } from "@raceiq/setups/ui";
 
 function ImportAcEvoSetupPage() {
   const { data: cars = [] } = useAcEvoCars();

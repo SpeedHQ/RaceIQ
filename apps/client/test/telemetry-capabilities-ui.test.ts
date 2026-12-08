@@ -30,7 +30,7 @@ import { PitEstimate } from "../src/components/telemetry/PitEstimate";
 import { SurfaceConditions } from "../src/components/telemetry/SurfaceConditions";
 import { TelemetryCharts } from "../src/components/telemetry/TelemetryCharts";
 import { TireDiagram } from "../src/components/telemetry/TireDiagram";
-import { LiveTrackConditions } from "../src/components/tunes/LiveTestDashboard";
+import { LiveTrackConditions } from "@raceiq/setups/ui";
 import type { LiveTelemetryView } from "../src/lib/live-telemetry-view";
 import { fakeAccPacket, fakeAccSemanticFixture, fakeF1Packet, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit } from "../src/stories/fakeData";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";

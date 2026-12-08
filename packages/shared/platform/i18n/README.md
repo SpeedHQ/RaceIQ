@@ -21,7 +21,7 @@ Locale registry and language metadata shared across UI and AI prompt paths.
 ## Dependency direction
 - `LOCALES` flows to:
   - `packages/shared/integrations/ai/language.ts` for `aiLanguageInstruction`
-  - `apps/client/src/components/onboarding/OnboardingModal.tsx`, `apps/client/src/components/settings/Settings.tsx`
+  - `packages/settings/ui/onboarding/OnboardingModal.tsx`, `packages/settings/ui/settings/Settings.tsx`
   - `packages/runtime-config/settings.ts` validation via `LOCALE_CODES`
   - translation files under `apps/client/messages/` (external to this folder)
 

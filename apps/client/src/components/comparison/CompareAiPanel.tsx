@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { m } from "../../paraglide/messages";
 import { authenticatedFetch } from "@/lib/rpc";
 import { uiStore } from "../../stores/ui";
-import { ChatPanel } from "../ai-chat/ChatPanel";
+import { ChatPanel } from "@raceiq/assistant-ui/ui";
 import { Button } from "../ui/button";
 import { PanelSectionHeader } from "../ui/panel-section-header";
 import { useComparisonAiSettings } from "./compare-ai-hooks";

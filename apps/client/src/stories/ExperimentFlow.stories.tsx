@@ -2,9 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, userEvent, within } from "storybook/test";
-import { ExperimentWorkspace } from "@/components/tunes/ExperimentWorkspace";
-import { ExperimentList } from "@/components/tunes/experiment/ExperimentList";
-import { TestReviewPage } from "@/components/tunes/review/TestReviewPage";
+import { ExperimentList, ExperimentWorkspace, TestReviewPage } from "@raceiq/setups/ui";
 import { SessionAnalyseHostProvider } from "@/features/session-analyse-host";
 import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
 import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts"

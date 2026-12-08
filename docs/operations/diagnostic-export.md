@@ -234,4 +234,4 @@ bun test apps/backend/test/routes/diagnostics-routes.test.ts apps/backend/test/r
 | Chat context collection | `packages/assistant/src/ai/chat-agent.ts` |
 | Client queue and forwarding | `apps/client/src/lib/report-error.ts` |
 | Global browser error handlers | `apps/client/src/lib/crash-diagnostics.ts` |
-| Download UI and browser metadata | `apps/client/src/components/settings/DiagnosticsSection.tsx` |
+| Download UI and browser metadata | `packages/settings/ui/settings/DiagnosticsSection.tsx` |

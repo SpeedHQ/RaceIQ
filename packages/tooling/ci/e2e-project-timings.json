@@ -6,9 +6,7 @@
     "seeded-analyse": 114,
     "seeded-compare": 129,
     "seeded-live": 136,
-    "seeded-settings": 25,
-    "seeded-setups": 18,
-    "seeded-experiments": 25,
+    "seeded-experiments": 10,
     "seeded-home": 38,
     "seeded-routes": 52,
     "seeded-imports": 295,
@@ -16,6 +14,8 @@
     "cars-catalogue": 15,
     "lap-replay": 338,
     "sessions-page": 152,
-    "session-analyse": 64
+    "session-analyse": 64,
+    "settings": 25,
+    "setups": 43
   }
 }

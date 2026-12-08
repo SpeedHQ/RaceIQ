@@ -2,8 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { TrackFocusViewInner } from "../components/tunes/track-focus/TrackFocusView";
-import { downsampleLap, stintStats } from "../lib/stint-traces";
+import { TrackFocusViewInner } from "@raceiq/setups/ui";
+import { downsampleLap } from "@raceiq/analysis-core/racing/laps/trace/build";
+import { stintStats } from "@raceiq/analysis-core/racing/laps/stint-stats";
 
 function makePacket(i: number, n: number, lapTime: number, wobble: number): TelemetryPacket {
   const f = i / (n - 1);

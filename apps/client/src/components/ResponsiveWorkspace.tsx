@@ -1,5 +1,5 @@
 import type { HTMLAttributes } from "react";
-import { cn } from "../lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 
 /**
  * Shared responsive boundary for dense RaceIQ workspaces.

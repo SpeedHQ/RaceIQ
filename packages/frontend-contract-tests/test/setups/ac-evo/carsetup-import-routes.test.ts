@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { errorFromResponse } from "client/src/lib/rpc-error";
-import { tuneCrudRoutes } from "@raceiq/backend/routes/tunes/index";
+import { createSetupsRoutes } from "@raceiq/setups/server";
+import { getSetupsBaseDir, resolveGuardedSetupFile } from "@raceiq/backend/setups/file-guard";
+
+function unused(): never { throw new Error("service not used by tune routes"); }
+const tuneCrudRoutes = createSetupsRoutes({ getSetupsBaseDir, resolveGuardedSetupFile, captureF1SetupFromLaps: unused, loadArmComparison: unused, selectCleanLaps: unused, resolveLapCorners: unused });
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { deleteTune, getTuneById } from "@raceiq/db/tune-queries";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";

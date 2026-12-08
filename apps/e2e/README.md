@@ -11,13 +11,13 @@ This suite owns route-level browser tests and screenshot evidence. It is separat
 | `seeded-analyse` | `seeded/analyse/**` | Seeded app |
 | `seeded-compare` | `seeded/compare/**` | Seeded app |
 | `seeded-live` | `seeded/{live,raw,dash,dev-tools}/**` | Seeded app |
-| `seeded-settings` | `seeded/settings/**` | Seeded app |
-| `seeded-setups` | `seeded/setups/**` | Seeded app |
-| `seeded-experiments` | `seeded/{experiments,chats}/**` | Seeded app |
+| `seeded-experiments` | `seeded/chats/**` | Seeded app |
 | `seeded-home` | `seeded/{landing,driver}/**` | Seeded app |
 | `seeded-routes` | `seeded/routes/**` | Seeded app |
 | `seeded-imports` | The sequential `seeded/` specs (`analyse/core-flow`, `dev-tools/server-import`, `settings/storage`) and `packages/game-lmu/test/e2e/browser/**` | Seeded app |
 | `lap-replay` | `packages/lap-replay/test/e2e/**/*.spec.ts`, excluding native GPU specs | Seeded app |
+| `settings` | `packages/settings/test/e2e/**/*.spec.ts` | Seeded app |
+| `setups` | `packages/setups/test/e2e/**/*.spec.ts` | Seeded app |
 | `lap-replay-webgpu` | Package-owned native Spectate camera and transition specs | Seeded app with a WebGPU adapter (hardware or software) |
 | `record-demo` | `recording/demo.spec.ts` | Seeded replay with GPU launch flags |
 

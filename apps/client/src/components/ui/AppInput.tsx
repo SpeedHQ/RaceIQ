@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 
 interface AppInputProps extends React.ComponentProps<"input"> {
   className?: string;

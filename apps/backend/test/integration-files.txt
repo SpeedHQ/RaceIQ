@@ -42,14 +42,12 @@ apps/backend/test/routes/layout-migration.test.ts
 apps/backend/test/routes/recording-directory.test.ts
 apps/backend/test/routes/session-identity-repair.test.ts
 apps/backend/test/routes/storage-routes.test.ts
-apps/backend/test/routes/tune-deletion-guard.test.ts
 apps/backend/test/runtime/chatgpt-mac-accounts.test.ts
 apps/backend/test/runtime/http-server.test.ts
 apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/iracing-supervisor-capture.test.ts
 apps/backend/test/runtime/release-feature-flags.test.ts
-apps/backend/test/runtime/settings.test.ts
 apps/backend/test/runtime/stale-session-jobs.test.ts
 apps/backend/test/runtime/update-check.test.ts
 apps/backend/test/session-capture/automatic-cleanup.test.ts

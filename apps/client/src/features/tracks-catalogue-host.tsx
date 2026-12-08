@@ -12,7 +12,7 @@ import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { SearchMultiSelect } from "@/components/ui/SearchMultiSelect";
-import { SetupSettingsPanel } from "@/components/setup-tune/SetupSettingsPanel";
+import { SetupSettingsPanel } from "@raceiq/setups/ui";
 import { AccTrackGuide, AccTrackSetups } from "@/components/acc/AccTrackSetups";
 import { F125TrackGuide } from "@/components/f1/f125/TrackGuide";
 import { F125SetupsWithGuide } from "@/components/f1/f125/TrackSetups";

@@ -3,7 +3,7 @@ import { routePrefixForGameId } from "../../lib/game-routes";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { F1CarSetup } from "@raceiq/shared/telemetry/f1-2025";
-import type { AiPanelHandle } from "@/components/ai/AiPanel";
+import type { AiPanelHandle } from "@raceiq/assistant-ui/ui";
 import { useCookieState } from "../../hooks/useCookieState";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
 import { client } from "../../lib/rpc";

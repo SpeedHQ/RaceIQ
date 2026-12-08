@@ -12,6 +12,9 @@
 @import "@raceiq/lap-replay/tailwind.css";
 @import "@raceiq/sessions-page/tailwind.css";
 @import "@raceiq/session-analyse/tailwind.css";
+@import "@raceiq/setups/tailwind.css";
+@import "@raceiq/assistant-ui/tailwind.css";
+@import "@raceiq/settings/tailwind.css";
 
 @keyframes drawLine {
   to {

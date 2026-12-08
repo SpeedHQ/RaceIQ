@@ -1,8 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { detectPlatform, PLATFORM_LABEL, PlatformIcon } from "@/components/acc/acc-links";
-import { SetupBrowser } from "@/components/tune/browser/SetupBrowser";
-import type { SourceTab, TuneRow } from "@/components/tune/browser/types";
+import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
 import { useUiStore } from "@/stores/ui";

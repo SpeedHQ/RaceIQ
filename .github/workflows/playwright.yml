@@ -17,7 +17,7 @@ on:
         description: "Playwright project flags passed to the gate"
         required: false
         type: string
-        default: "--project=fresh-install --project=tunes --project=tunes-unseeded --project=seeded-analyse --project=seeded-compare --project=seeded-live --project=seeded-settings --project=seeded-setups --project=seeded-experiments --project=seeded-home --project=seeded-routes --project=seeded-imports"
+        default: "--project=fresh-install --project=tunes --project=tunes-unseeded --project=seeded-analyse --project=seeded-compare --project=seeded-live --project=seeded-setups --project=seeded-experiments --project=seeded-home --project=seeded-routes --project=seeded-imports"
       shard:
         description: "Optional Playwright shard in N/M format"
         required: false

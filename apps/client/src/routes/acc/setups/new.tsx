@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { m } from "@/paraglide/messages";
-import { SetupTuneForm } from "../../../components/setup-tune/SetupTuneForm";
-import { useAccCars } from "../../../components/setup-tune/use-game-cars";
+import { SetupTuneForm, useAccCars } from "@raceiq/setups/ui";
 import { useCreateTune } from "../../../hooks/tunes";
 
 function NewAccTunePage() {

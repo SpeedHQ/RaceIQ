@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PitLine } from "@/lib/canvas/draw-track";
 import type { RefObject } from "react";
-import type { AnalysisHighlight } from "@/components/ai/analysis-types";
+import type { AnalysisHighlight } from "@raceiq/assistant-ui/ui";
 import { m } from "../../paraglide/messages";
 import { ChevronDownIcon } from "lucide-react";
 import { Compass } from "../Compass";

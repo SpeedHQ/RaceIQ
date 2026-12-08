@@ -81,11 +81,15 @@ export function checkFeatureBoundaries(root: string, feature: string): string[] 
   if (manifest.exports?.["."] !== undefined || Object.keys(manifest.exports ?? {}).some((key) => key.includes("*"))) {
     errors.push(`${feature}: mixed root/wildcard exports are forbidden`);
   }
+  // UI-only features have neither a ./server export nor a server/ directory; a half-declared server is still an error.
+  const hasServer = manifest.exports?.["./server"] !== undefined || existsSync(resolve(featureRoot, "server"));
   for (const entry of ["ui", "server", "contracts"] as const) {
+    if (entry === "server" && !hasServer) continue;
     if (typeof manifest.exports?.[`./${entry}`] !== "string") errors.push(`${feature}: missing explicit ./${entry} export`);
   }
   const display = (file: string) => relative(rootPath, file).split(sep).join("/");
   for (const area of ["ui", "contracts", "server"] as const) {
+    if (area === "server" && !hasServer) continue;
     const areaRoot = resolve(featureRoot, area);
     if (!existsSync(areaRoot)) {
       errors.push(`${feature}: missing ${area}/ directory`);

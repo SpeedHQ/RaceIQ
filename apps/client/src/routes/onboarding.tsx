@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
+import { OnboardingModal } from "@raceiq/settings/ui";
 import { dashboardReturnPath } from "@/lib/dashboard-auth";
 
 export const Route = createFileRoute("/onboarding")({

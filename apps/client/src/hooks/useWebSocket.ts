@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { queryClient } from "../lib/queryClient";
 import { client } from "../lib/rpc";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
-import type { VersionInfo } from "../stores/telemetry";
+import type { VersionInfo } from "@raceiq/settings/contracts";
 import { telemetryStore } from "../stores/telemetry";
 import { devTelemetryStore } from "../stores/dev-telemetry";
 import { queryKeys } from "./query-keys";

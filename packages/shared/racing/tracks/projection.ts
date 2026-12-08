@@ -2,7 +2,7 @@
  * Single source of truth for projecting track-space points into SVG space.
  *
  * Before this existed there were two independent implementations with opposite
- * conventions: the UI (`apps/client/src/components/tunes/track-map-geometry.ts`)
+ * conventions: the UI (`packages/setups/ui/tunes/track-map-geometry.ts`)
  * projected `(maxX - x, z - minZ)` while the e2e segment renderer
  * (`test/support/tracks/segment-svg.ts`) projected `(x - minX, maxZ - z)`. Those are
  * exact negations of each other, so the same track came out rotated 180°

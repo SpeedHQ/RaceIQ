@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 
 function Label({ className, htmlFor, children, ...props }: React.ComponentProps<"label">) {
   const classes = cn(

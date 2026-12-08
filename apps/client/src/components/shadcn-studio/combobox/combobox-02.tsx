@@ -13,7 +13,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import { ChevronDownIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { m } from "@/paraglide/messages";
 
 export interface Combobox02Option {

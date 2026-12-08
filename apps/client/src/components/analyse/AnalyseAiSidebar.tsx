@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
-import { AiPanel, type AiPanelHandle } from "@/components/ai/AiPanel";
+import { AiPanel, type AiPanelHandle } from "@raceiq/assistant-ui/ui";
 import { AiPanelMenu } from "./AiPanelMenu";
 
 interface AnalyseAiSidebarProps {

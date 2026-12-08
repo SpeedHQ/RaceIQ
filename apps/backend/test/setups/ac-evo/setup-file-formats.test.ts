@@ -3,7 +3,14 @@ import {
   AccSetupJsonSchema,
   setupFileRejectReason,
 } from "@raceiq/shared/racing/setups/file-formats";
-import { tuneCrudRoutes } from "../../../src/routes/tunes/index";
+import { createSetupsRoutes } from "@raceiq/setups/server";
+import { getSetupsBaseDir, resolveGuardedSetupFile } from "../../../src/setups/file-guard";
+import { captureF1SetupFromLaps } from "../../../src/experiments/setup-lineage";
+import { loadArmComparison } from "../../../src/experiments/comparison/load";
+import { selectCleanLaps } from "../../../src/experiments/lap-evidence/selection";
+import { resolveLapCorners } from "../../../src/tracks/corner-resolution";
+
+const setupsRoutes = createSetupsRoutes({ getSetupsBaseDir, resolveGuardedSetupFile, captureF1SetupFromLaps, loadArmComparison, selectCleanLaps, resolveLapCorners });
 
 /**
  * Experiments accept exactly one setup format per game: ACC saves nested JSON,
@@ -71,7 +78,7 @@ describe("AccSetupJsonSchema", () => {
 
 describe("POST /api/tunes/place-setup — one format per game", () => {
   async function place(body: unknown) {
-    return await tuneCrudRoutes.request("/api/tunes/place-setup", {
+    return await setupsRoutes.request("/api/tunes/place-setup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

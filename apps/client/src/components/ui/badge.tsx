@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 
 const badgeVariants = cva("inline-flex max-w-full items-center justify-center rounded-full border font-medium leading-tight break-words", {
   variants: {

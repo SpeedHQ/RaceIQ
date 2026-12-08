@@ -24,7 +24,7 @@ Shared tuning model and tuning-issue contracts for setup workflows and AI advice
 - Depends only on primitive scalar fields; no framework dependencies.
 - Downstream:
   - Server query/mutation layers (`packages/db/*`, `packages/backend-core/db/*`, setup services)
-  - Client components (`apps/client/src/components/tunes/*`, including `tunes/track-focus/*`)
+  - Client components (`packages/setups/ui/tunes/*`, including `tunes/track-focus/*`)
 
 ## Add/extend safely
 - Preserve old issue JSON shapes when adding `TuneIssue` fields.

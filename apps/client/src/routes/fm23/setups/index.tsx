@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fm23TuneBrowser } from "../../../components/tune/fm23/Fm23TuneBrowser";
+import { Fm23TuneBrowser } from "@raceiq/setups/ui";
 
 export const Route = createFileRoute("/fm23/setups/")({
   component: () => (

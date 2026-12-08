@@ -179,8 +179,6 @@
     "browser:seeded-analyse:impact": {},
     "browser:seeded-compare:impact": {},
     "browser:seeded-live:impact": {},
-    "browser:seeded-settings:impact": {},
-    "browser:seeded-setups:impact": {},
     "browser:seeded-experiments:impact": {},
     "browser:seeded-home:impact": {},
     "browser:seeded-routes:impact": {},

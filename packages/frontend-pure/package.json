@@ -9,12 +9,17 @@
     "./iracing-car-sort": "./src/iracing-car-sort.ts",
     "./pi-class": "./src/pi-class.ts",
     "./utc-date": "./src/utc-date.ts",
-    "./route-search": "./src/route-search.ts"
+    "./route-search": "./src/route-search.ts",
+    "./class-names": "./src/class-names.ts"
   },
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts unit --package @raceiq/frontend-pure",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/frontend-pure"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.7.1"
   }
 }

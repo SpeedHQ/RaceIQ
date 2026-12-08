@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@raceiq/frontend-pure/class-names";
 import { m } from "@/paraglide/messages";
 
 /** Absolute overlay preserves the underlying widget and fades its unavailable data. */

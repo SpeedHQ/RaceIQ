@@ -14,7 +14,7 @@
   "rtl": false,
   "aliases": {
     "components": "@/components",
-    "utils": "@/lib/utils",
+    "utils": "@raceiq/frontend-pure/class-names",
     "ui": "@/components/ui",
     "lib": "@/lib",
     "hooks": "@/hooks"

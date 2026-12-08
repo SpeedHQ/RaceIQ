@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"].map((owner) => `@raceiq/${owner}#e2e:impact`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups"].map((owner) => `@raceiq/${owner}#e2e:impact`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -229,8 +229,8 @@ describe("affected verification selector", () => {
         "apps/client/index.html",
         "apps/client/src/main.tsx",
         "apps/client/src/components/home/HomePageView.tsx",
-        "apps/client/src/components/tunes/ExperimentWorkspace.tsx",
-        "apps/client/src/components/tunes/experiment/ExperimentList.tsx",
+        "packages/setups/ui/tunes/ExperimentWorkspace.tsx",
+        "packages/setups/ui/tunes/experiment/ExperimentList.tsx",
         "apps/client/src/components/ui/table.tsx",
         "apps/client/src/routes/index.tsx",
         "apps/client/src/routes/fm23/index.tsx",
@@ -257,7 +257,7 @@ describe("affected verification selector", () => {
         "apps/backend/test/session-capture/direct-recorder.test.ts",
         "packages/game-lmu/test/e2e/browser/settings/lmu-recording-policy.spec.ts",
         "apps/e2e/tests/seeded/settings/storage.spec.ts",
-        "apps/e2e/tests/seeded/setups/catalogue.spec.ts",
+        "apps/e2e/tests/seeded/live/channels.spec.ts",
         "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
         "apps/client/src/components/driver/DriverProfileView.tsx",
         "apps/client/src/components/live-track/LiveTrackMap.tsx",
@@ -333,10 +333,10 @@ describe("affected verification selector", () => {
     });
 
     scenario("an area spec edit selects only that area and one shard", () => {
-      const area = select("apps/e2e/tests/seeded/setups/catalogue.spec.ts");
+      const area = select("apps/e2e/tests/seeded/live/channels.spec.ts");
       assertAffected(area);
-      expect([...projects(area)]).toEqual(["seeded-setups"]);
-      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-setups"], shard: "", workers: 1 }]);
+      expect([...projects(area)]).toEqual(["seeded-live"]);
+      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-live"], shard: "", workers: 1 }]);
       expect(area.build).toBe(true);
       expect(area.expected.build).toBe(true);
     });
@@ -351,7 +351,7 @@ describe("affected verification selector", () => {
     scenario("area-owned client and backend sources select their area, not peers", () => {
       const driver = projects(select("apps/client/src/components/driver/DriverProfileView.tsx"));
       expect(driver.has("seeded-home")).toBe(true);
-      for (const peer of ["seeded-analyse", "seeded-live", "seeded-setups", "seeded-experiments", "tunes", "fresh-install", "tracks-catalogue", "lap-replay"]) {
+      for (const peer of ["seeded-analyse", "seeded-live", "seeded-experiments", "tunes", "fresh-install", "tracks-catalogue", "lap-replay"]) {
         expect(driver.has(peer), peer).toBe(false);
       }
       const live = projects(select("apps/client/src/components/live-track/LiveTrackMap.tsx"));
@@ -392,7 +392,7 @@ describe("affected verification selector", () => {
       git("update-ref", "refs/heads/main", base);
       git("symbolic-ref", "HEAD", "refs/heads/main");
       const modified = resolve(fixture, "apps/client/src/components/driver/DriverProfileView.tsx");
-      const created = resolve(fixture, "apps/e2e/tests/seeded/setups/zz-local.spec.ts");
+      const created = resolve(fixture, "apps/e2e/tests/seeded/live/zz-local.spec.ts");
       const original = readFileSync(modified);
       const local = () => JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "local", "--base", base]));
       const hashes = (selection: { projects: { project: string; hash: string }[] }) => Object.fromEntries(selection.projects.map((entry) => [entry.project, entry.hash]));
@@ -403,13 +403,13 @@ describe("affected verification selector", () => {
         expect(first.mode).toBe("local");
         const names = first.projects.map((entry: { project: string }) => entry.project);
         expect(names).toContain("seeded-home");
-        expect(names).toContain("seeded-setups");
+        expect(names).toContain("seeded-live");
         expect(names).not.toContain("seeded-analyse");
         expect(hashes(local())).toEqual(hashes(first));
         writeFileSync(modified, Buffer.concat([original, Buffer.from("\n\n")]));
         const second = hashes(local());
         expect(second["seeded-home"]).not.toBe(hashes(first)["seeded-home"]);
-        expect(second["seeded-setups"]).toBe(hashes(first)["seeded-setups"]);
+        expect(second["seeded-live"]).toBe(hashes(first)["seeded-live"]);
       } finally {
         writeFileSync(modified, original);
         rmSync(created, { force: true });

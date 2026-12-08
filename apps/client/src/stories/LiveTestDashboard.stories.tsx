@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { LiveTestDashboard } from "../components/tunes/LiveTestDashboard";
+import { LiveTestDashboard } from "@raceiq/setups/ui";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
 import { fakeAccPacket, fakeSectors, fakeSessionLaps, makeSemanticFixture } from "./fakeData";
 import { fakeSectorTimes, generateFakeLapTelemetry } from "./setupEngineerFakeLap";

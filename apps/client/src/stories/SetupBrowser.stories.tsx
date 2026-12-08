@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { SetupBrowser } from "../components/tune/browser/SetupBrowser";
-import type { SourceTab, TuneRow } from "../components/tune/browser/types";
+import { SetupBrowser, type SourceTab, type TuneRow } from "@raceiq/setups/ui";
 
 // Fixed, deterministic rows — a mix of community and user tunes across two
 // cars and two tracks, with and without lap times, so the snapshot covers

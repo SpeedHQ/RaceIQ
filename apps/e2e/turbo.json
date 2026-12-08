@@ -72,9 +72,6 @@
         "!$TURBO_ROOT$/apps/backend/src/routes/driver-routes.ts",
         "!$TURBO_ROOT$/apps/backend/src/routes/dev/**",
         "!$TURBO_ROOT$/apps/backend/src/setups/**",
-        "!$TURBO_ROOT$/apps/backend/src/routes/tunes/**",
-        "!$TURBO_ROOT$/apps/backend/src/routes/{tune-routes,tune-catalog-routes,tune-chat-routes}.ts",
-        "!$TURBO_ROOT$/apps/backend/src/routes/experiments/**",
         "!$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts",
         "$TURBO_ROOT$/packages/backend-core/**",
         "$TURBO_ROOT$/packages/shared/**"
@@ -105,6 +102,7 @@
         "!$TURBO_ROOT$/apps/client/src/components/{TelemetryChart,TimeDelta,PointerLoadingIndicator,Compass,SectorTimes}.tsx",
         "!$TURBO_ROOT$/apps/client/src/components/race-results/**",
         "!$TURBO_ROOT$/apps/client/src/features/sessions-page-host.tsx",
+        "!$TURBO_ROOT$/apps/client/src/features/setups-host.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/index.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
@@ -128,7 +126,9 @@
         "!$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
         "!$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx",
         "$TURBO_ROOT$/apps/client/messages/**",
-        "$TURBO_ROOT$/packages/sessions-page/{ui,contracts}/**"
+        "$TURBO_ROOT$/packages/assistant-ui/{ui,contracts}/**",
+        "$TURBO_ROOT$/packages/sessions-page/{ui,contracts}/**",
+        "$TURBO_ROOT$/packages/settings/{ui,contracts}/**"
       ]
     },
     "browser:area-replay:impact": {
@@ -167,16 +167,15 @@
         "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}/**",
         "$TURBO_ROOT$/apps/client/src/components/{acc,f1,tune}/**",
+        "$TURBO_ROOT$/apps/client/src/features/setups-host.tsx",
         "$TURBO_ROOT$/apps/backend/src/setups/**",
-        "$TURBO_ROOT$/apps/backend/src/routes/tunes/**",
-        "$TURBO_ROOT$/apps/backend/src/routes/{tune-routes,tune-catalog-routes,tune-chat-routes}.ts"
+        "$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts"
       ]
     },
     "browser:area-experiments:impact": {
       "inputs": [
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/{experiments*,chats}.tsx",
         "$TURBO_ROOT$/apps/client/src/components/{ChatsPage,Compass,SectorTimes}.tsx",
-        "$TURBO_ROOT$/apps/backend/src/routes/experiments/**",
         "$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts",
         "$TURBO_ROOT$/apps/backend/src/setups/**"
       ]
@@ -274,30 +273,6 @@
         "!tests/seeded/dev-tools/server-import.spec.ts"
       ]
     },
-    "browser:seeded-settings:impact": {
-      "dependsOn": [
-        "browser:seed:impact",
-        "browser:ui-shared:impact",
-        "browser:area-home:impact",
-        "browser:area-cars:impact",
-        "@raceiq/lap-replay#transit",
-        "@raceiq/cars-catalogue#transit"
-      ],
-      "inputs": [
-        "tests/seeded/settings/**",
-        "!tests/seeded/settings/storage.spec.ts"
-      ]
-    },
-    "browser:seeded-setups:impact": {
-      "dependsOn": [
-        "browser:seed:impact",
-        "browser:ui-shared:impact",
-        "browser:area-setups:impact"
-      ],
-      "inputs": [
-        "tests/seeded/setups/**"
-      ]
-    },
     "browser:seeded-experiments:impact": {
       "dependsOn": [
         "browser:seed:impact",
@@ -308,7 +283,6 @@
         "@raceiq/sessions-page#transit"
       ],
       "inputs": [
-        "tests/seeded/experiments/**",
         "tests/seeded/chats/**"
       ]
     },
