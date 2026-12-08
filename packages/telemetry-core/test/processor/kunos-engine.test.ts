@@ -72,6 +72,22 @@ describe("Kunos line crossing", () => {
     expect(next!.packets.slice(0, 3).map(frame => frame.CurrentLap)).toEqual([92.446, 0.052, 0.307]);
   });
 
+  test("a capture ending between the crossing and the clock reset interpolates the lap time at the line", async () => {
+    const { detector, laps } = engine();
+    const frames: Array<[clock: number, position: number]> = [];
+    for (let clock = 0; clock < 92; clock += 1) frames.push([clock, clock / 92.421]);
+    frames.push([92.420, 0.9999], [92.446, 0.0003]);
+    for (const [ordinal, [clock, position]] of frames.entries()) {
+      await detector.feed(packet("ac-evo", { LapNumber: 1, CurrentLap: clock, LastLap: 0, acc: { acEvo: { normalizedCarPosition: position } } as never }), ordinal * 100, ordinal);
+    }
+    await detector.finalize();
+    const [completed] = laps;
+    expect(completed!.silent).toBe(false);
+    expect(completed!.lapTime).toBeCloseTo(92.420 + 0.026 * 0.0001 / 0.0004, 3);
+    expect(completed!.lapTime).toBeGreaterThan(92.420);
+    expect(completed!.lapTime).toBeLessThan(92.446);
+  });
+
   test("a crossing the lap clock does not confirm stays with the completed lap", async () => {
     const [completed, next] = await crossLine(92.5);
     expect(completed!.frameCount).toBe(94);

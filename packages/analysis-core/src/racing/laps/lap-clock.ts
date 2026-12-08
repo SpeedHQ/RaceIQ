@@ -1,7 +1,7 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 /** Most frames a lap can carry from before the game reset its lap clock. */
-const MAX_CARRIED_FRAMES = 8;
+export const MAX_CARRIED_FRAMES = 8;
 
 export interface CarriedLapFrames {
   /** Leading frames still timed on the previous lap's clock. */

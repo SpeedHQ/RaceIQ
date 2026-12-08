@@ -127,7 +127,7 @@ const manifestTextDecoder = new TextDecoder();
 
 function isValidExportedLapTiming(metadata: ManifestLap): boolean {
   return Number.isFinite(metadata.lapTime) && metadata.lapTime >= 0 && typeof metadata.isValid === "boolean"
-    && (metadata.sectorTimes == null || (Array.isArray(metadata.sectorTimes) && metadata.sectorTimes.every(Number.isFinite)));
+    && (metadata.sectorTimes == null || (Array.isArray(metadata.sectorTimes) && metadata.sectorTimes.every((s) => Number.isFinite(s) && s >= 0)));
 }
 
 function parseManifestFile(files: Record<string, Uint8Array>): LapsZipManifest | null {
@@ -1106,7 +1106,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
               // including finish timing reported after the selected native artifact ends.
               await tx.update(storedLaps).set({
                 lapTime: metadata.lapTime, isValid: metadata.isValid,
-                ...(metadata.sectorTimes !== undefined ? { sectorTimes: metadata.sectorTimes } : {}),
+                ...(metadata.sectorTimes != null ? { sectorTimes: metadata.sectorTimes } : {}),
                 ...(metadata.isValid ? { invalidReason: null } : {}),
               }).where(eq(storedLaps.id, lap.lapId)).run();
               lap.lapTime = metadata.lapTime;

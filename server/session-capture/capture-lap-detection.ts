@@ -46,6 +46,7 @@ export async function detectCaptureLaps(
   let checkedLaps = 0;
   // A lap can be emitted after its closing frame (Kunos waits for the reported lap time).
   const recordClosedLaps = () => {
+    if (db.laps.length === checkedLaps) return;
     for (const lap of db.laps.slice(checkedLaps)) {
       const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
       if (startOrdinal === undefined) continue;

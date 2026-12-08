@@ -1,12 +1,10 @@
 import type { DetectorOwnershipState, DetectorOwnershipTransition, DetectorOwnershipWindow } from "./ordinal-engine";
 import { getKunosLapResetEvidence, isKunosCompletedLapReset, isKunosPreLapTimerReset, kunosCrossesLine, kunosFirstPacketIsMidLap, kunosJustPastLine } from "./kunos-policy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
+import { carriedLapFrames, MAX_CARRIED_FRAMES } from "@raceiq/analysis-core/racing/laps/lap-clock";
 
 /** Longest new-lap clock reading to wait for the game to report the completed lap's time. */
 const REPORTED_LAP_TIME_WAIT_SECONDS = 5;
-/** Most frames the game can publish past the line before resetting its lap clock. */
-const MAX_CARRIED_FRAMES = 8;
 
 /** Where the car crossed the line in the lap buffer, before the game reset its lap clock. */
 interface LineCrossing { index: number; offset: number | null; ordinal: number | null }
@@ -16,6 +14,17 @@ function peakLapClock(packets: readonly TelemetryPacket[]): number {
   let peak = 0;
   for (let index = carriedLapFrames(packets)?.count ?? 0; index < packets.length; index++) peak = Math.max(peak, packets[index]!.CurrentLap);
   return peak;
+}
+
+/** Lap clock at the line, interpolated between the last frame before it and the first frame past it; null when those frames cannot bracket it. */
+function lineCrossingLapClock(before: TelemetryPacket | undefined, after: TelemetryPacket | undefined): number | null {
+  if (!before || !after) return null;
+  const p0 = before.acc?.acEvo?.normalizedCarPosition, p1 = after.acc?.acEvo?.normalizedCarPosition;
+  if (typeof p0 !== "number" || typeof p1 !== "number" || !Number.isFinite(p0) || !Number.isFinite(p1)) return null;
+  const c0 = before.CurrentLap, c1 = after.CurrentLap;
+  const toLine = 1 - p0, span = toLine + p1;
+  if (!(c1 > c0) || toLine < 0 || p1 < 0 || !(span > 0)) return null;
+  return c0 + (c1 - c0) * toLine / span;
 }
 
 export interface KunosLapCapture {
@@ -426,7 +435,7 @@ export class KunosDetectorEngine {
     const packets = carried ? this.lapBuffer.slice(0, -carried) : this.lapBuffer;
     const nextLap = carried ? this.lapBuffer.slice(-carried) : [];
     if (trigger) packets.push(trigger);
-    const lapTime = hasReportedTime ? reported : carried ? peakLapClock(packets) : this.peakCurrentLap;
+    const lapTime = hasReportedTime ? reported : carried ? (endAtCrossing ? lineCrossingLapClock(packets[packets.length - 1], nextLap[0]) : null) ?? peakLapClock(packets) : this.peakCurrentLap;
     const byteOffset = this.lapByteOffset;
     const closing = trigger !== undefined || invalidReason === "car reset";
     const excludesCurrent = closing && this.currentFeedHasRawOffset && this.currentFeedRawOrdinal !== null;
@@ -441,6 +450,7 @@ export class KunosDetectorEngine {
     this.openNextLap(nextLap, lapNumber, carried, carriedFrom, endAtCrossing);
     if (trigger && this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
     const capture: KunosLapCapture = { processorSessionKey: this.sessionKey!, packets, trigger, lapNumber, lapTime, byteOffset, frameCount, silent, invalidReason };
+    await this.settlePendingLap();
     if (trigger && !hasReportedTime) this.pendingLap = { capture, staleLastLap: reported };
     else await this.options.emitLap(capture);
   }
