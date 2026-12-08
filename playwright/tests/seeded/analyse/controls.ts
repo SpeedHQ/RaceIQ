@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { setAnalyseFrame } from "../../support/seeded/analyse";
+import { setAnalyseFrame } from "@raceiq/e2e-support/support/seeded/analyse";
 
 type SemanticFrame = { values: Record<string, unknown> };
 export async function assertLapSelectors(page: Page, expectedLapNumber?: number): Promise<void> {

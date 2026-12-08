@@ -5,7 +5,7 @@ import {
   getAppliedVersions,
   newClient,
   runMigrations,
-} from "@raceiq/backend-core/test-support/db/migrations";
+} from "@raceiq/test-support/db/migrations";
 
 describe("migration runner e2e", () => {
   test("fresh DB advances to latest in one pass", async () => {

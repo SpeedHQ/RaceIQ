@@ -143,9 +143,9 @@ async function liveFixtureTrial(gameId: GameId, frames: Frame[], root: string, r
   process.env.DATA_DIR = dataDir;
   process.env.RACEIQ_TEST_MODE = "1";
   process.env.RACEIQ_FEATURE_F1_EXPERIMENTS = "true";
-  const [{ initDb, db }, schema, queries, ports, pipelineModule, dispatch, initGames, lapReader, drizzle, splitRunner, sourceLoader, replayStorage] = await Promise.all([
+  const [{ initDb, db }, schema, queries, ports, sdkPorts, pipelineModule, dispatch, initGames, lapReader, drizzle, splitRunner, sourceLoader, replayStorage] = await Promise.all([
     import("@raceiq/backend-core/db/index"), import("@raceiq/backend-core/db/schema"),
-    import("@raceiq/backend-core/db/live-capture-queries"), import("@raceiq/backend-core/telemetry/pipeline-ports"),
+    import("@raceiq/backend-core/db/live-capture-queries"), import("@raceiq/backend-core/telemetry/pipeline-ports"), import("@raceiq/game-sdk/telemetry/pipeline-ports"),
     import("@raceiq/backend-core/telemetry/live-pipeline"), import("@raceiq/backend-core/games/packet-dispatch"),
     import("../../src/games/init"), import("@raceiq/backend-core/db/lap-read-queries"), import("drizzle-orm"),
     import("../../src/session-capture/split-runner"), import("@raceiq/backend-core/session-capture/source-loader"),
@@ -200,7 +200,7 @@ async function liveFixtureTrial(gameId: GameId, frames: Frame[], root: string, r
   const boundAt = new Map<number, bigint>();
   const adapter = new ports.RealDbAdapter({ notifyDriverProfile: false });
   const unbind = adapter.subscribeLapBindings((binding) => boundAt.set(binding.lapId, process.hrtime.bigint()));
-  const ws = new class extends ports.NullWsAdapter {
+  const ws = new class extends sdkPorts.NullWsAdapter {
     override broadcastNotification(event: Record<string, unknown>): void {
       if (event.type === "recording-failed") workerFailure = new Error(String(event.error));
       if (event.type !== "lap-capture-ready" || typeof event.lapId !== "number") return;

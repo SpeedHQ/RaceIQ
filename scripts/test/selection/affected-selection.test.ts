@@ -2,8 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { runNestedTurbo } from "../fixtures/nested-turbo";
-import { generateTurboInputs } from "../turbo-inputs";
+import { runNestedTurbo } from "@raceiq/tooling/test/fixtures/nested-turbo";
+import { generateTurboInputs } from "@raceiq/tooling/test/turbo-inputs";
 
 const project = resolve(import.meta.dir, "../../..");
 

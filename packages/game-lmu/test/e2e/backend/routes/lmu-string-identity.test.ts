@@ -10,7 +10,7 @@ import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "@raceiq/backend/test-support/session-identity";
 import { trackRoutes } from "@raceiq/tracks-catalogue/server"
 import { settingsRoutes } from "@raceiq/backend/test-support/settings-routes";
-import tracksJson from "@raceiq/game-lmu-metadata/tracks.json";
+import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "json" };
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);

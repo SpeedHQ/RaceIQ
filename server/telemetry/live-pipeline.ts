@@ -1,3 +1,4 @@
+import { logger } from "../runtime/logger";
 import { getLapProcessingByIds } from "../db/lap-read-queries";
 import { registerActiveSessionQuery } from "../session-capture/session-activity";
 export type PacketSourceReference = Buffer | { rawOffset: number };
@@ -5,9 +6,10 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
-import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter, RealDbAdapter, SparseSessionRecorderAdapter } from "./pipeline-ports";
+import { RealDbAdapter, SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import type { ILapDetector, LapDetectorCallbacks } from "../lap-detection/types";
+import type { ILapDetector, LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
@@ -15,9 +17,9 @@ import { PitTracker } from "../live-strategy/pit-tracker";
 import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import type { TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
-import { LAP_DETECTOR_ID } from "../lap-detection/detector";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { detectLiveIssues } from "../ai/tune-issues";
 import { reconcileSessionResult } from "../race-results/reconcile";
 import { encodeFrameLength, encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame } from "@raceiq/capture-formats/session/framing";
@@ -599,6 +601,7 @@ export class LiveTelemetryPipeline {
       const serverAdapter = getServerGame(gameId);
       this._lapDetector = serverAdapter.createLapDetector({
         db: this.db,
+        logger,
         bypassPacketRateFilter: this._bypassPacketRateFilter,
         callbacks: this._buildCallbacks(),
       });

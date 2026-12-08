@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { generateTurboInputs } from "../turbo-inputs";
 
-test.each(["flat", "nested"] as const)("%s owner suites load database preload and isolate writable paths from inherited data", (layout) => {
+test.each(["flat", "nested"] as const)("%s owner suites load declared preloads and isolate writable paths from inherited data", (layout) => {
   const root = mkdtempSync(resolve(tmpdir(), "raceiq-owner-runner-"));
   try {
     const inherited = resolve(root, "inherited");
@@ -20,18 +20,18 @@ test.each(["flat", "nested"] as const)("%s owner suites load database preload an
       workspaces: layout === "nested" ? ["packages/*", "packages/owner/test"] : ["packages/*"],
     }));
     mkdirSync(resolve(root, "node_modules"), { recursive: true });
-    symlinkSync(resolve(import.meta.dir, "../../../node_modules/libsql"), resolve(root, "node_modules/libsql"), "junction");
+    symlinkSync(resolve(import.meta.dir, "../../node_modules/libsql"), resolve(root, "node_modules/libsql"), "junction");
     mkdirSync(resolve(root, "packages/owner/test"), { recursive: true });
+    const testPreloads = { nonUnit: [layout === "nested" ? "./setup-db.ts" : "./test/setup-db.ts"] };
     writeFileSync(resolve(root, "packages/owner/package.json"), JSON.stringify(layout === "nested"
       ? { name: "@fixture/sdk", raceiq: { testOwner: false } }
-      : { name: "@fixture/owner" }));
+      : { name: "@fixture/owner", raceiq: { testPreloads } }));
     if (layout === "nested") {
       writeFileSync(resolve(root, "packages/owner/test/package.json"), JSON.stringify({
-        name: "@fixture/owner", raceiq: { testRoot: "." },
+        name: "@fixture/owner", raceiq: { testRoot: ".", testPreloads },
       }));
     }
-    mkdirSync(resolve(root, "server/test-support"), { recursive: true });
-    writeFileSync(resolve(root, "server/test-support/setup-data-dir.ts"), `
+    writeFileSync(resolve(root, "packages/owner/test/setup-db.ts"), `
       import Database from "libsql";
       const db = new Database(process.env.DATA_DIR + "/app.db");
       db.prepare("CREATE TABLE laps (id INTEGER PRIMARY KEY, time REAL)").run();

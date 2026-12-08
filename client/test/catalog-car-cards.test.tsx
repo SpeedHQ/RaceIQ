@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CatalogCarCard, filterCatalogCars, type IRacingCatalogCar } from "../../packages/cars-catalogue/ui/iracing/IRacingCars";
+import { CatalogCarCard, filterCatalogCars, type IRacingCatalogCar } from "@raceiq/cars-catalogue/test-support/iracing-cars";
 import { m } from "../src/paraglide/messages";
-import ams2Catalog from "../../packages/game-ams2-metadata/src/cars.json";
+import ams2Catalog from "@raceiq/game-ams2-metadata/cars.json" with { type: "json" };
 
 const car: IRacingCatalogCar = {
   id: "325487790", name: "Volkswagen Polo", shortName: "Polo", path: "", category: "TSICup",

@@ -10,7 +10,7 @@ import {
   type SessionCaptureSource,
 } from "@raceiq/backend-core/session-capture/source-loader";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
+import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
 

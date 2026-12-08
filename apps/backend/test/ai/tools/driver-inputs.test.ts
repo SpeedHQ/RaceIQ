@@ -15,7 +15,7 @@ import { initServerGameAdapters } from "../../../src/games/init";
 import { sampleFrame } from "@raceiq/game-iracing/test-support/games/iracing-sdk";
 import { z } from "zod";
 import { convertAccMotecToPackets } from "@raceiq/game-acc/motec";
-import type { LdLog } from "@raceiq/backend-core/motec/ld";
+import type { LdLog } from "@raceiq/game-sdk/motec/ld";
 import { driverInputs } from "@raceiq/assistant/ai/driver-inputs";
 
 const trace = z.object({ lapId: z.number(), samples: z.array(z.object({ fraction: z.number(), inputs: z.object({ steering: z.number().nullable(), throttlePct: z.number().nullable(), brakePct: z.number().nullable() }) })) });

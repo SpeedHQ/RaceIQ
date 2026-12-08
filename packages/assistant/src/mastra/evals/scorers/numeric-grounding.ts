@@ -1,5 +1,5 @@
 import { createScorer } from "@mastra/core/evals";
-import { parseAnalystOutput } from "@raceiq/backend-core/ai/schemas";
+import { parseAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
 
 const NUMERIC_UNIT_RE =
 	/\d+(\.\d+)?\s*(lb\/in|N\/mm|psi|bar|in\b|cm\b|mm|m\b|km\/h|mph|rpm|%|°|degrees?|g\b)/i;

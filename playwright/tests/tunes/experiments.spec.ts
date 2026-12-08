@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { completeOnboarding } from "../support/tunes";
+import { completeOnboarding } from "@raceiq/e2e-support/support/tunes";
 
 test.describe("Setup Engineer experiments", () => {
   test("shows setup-seeded v1 immediately after session creation", async ({ page }) => {

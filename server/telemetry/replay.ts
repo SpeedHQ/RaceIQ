@@ -6,7 +6,7 @@ import type { CompiledTelemetryResolver, ResolvedValue, SemanticSlot, SourceObse
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getLapById } from "../db/lap-read-queries";
 import { getLapReplaySource, type LapReplaySource } from "../db/telemetry-replay-storage";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { createIRacingSourceDecoderState, decodeIRacingSourceFrame, type IRacingSourceDecoderState, type IRacingValue } from "@raceiq/capture-formats/iracing/source-frame";
 import { PARSER_BOOTSTRAP_VERSION, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { parseIRacingTrackGeography } from "@raceiq/capture-formats/iracing/session-info";

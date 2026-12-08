@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 test("storage renders true-empty and recovers from controlled API error", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);

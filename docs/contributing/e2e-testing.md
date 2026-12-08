@@ -34,7 +34,7 @@ Audit route families, not only home pages:
 
 ### Seeded game matrix
 
-`playwright/tests/support/seeded/cases.ts` is canonical. Every entry uses real seeded rows, not hand-written response mocks:
+`packages/e2e-support/src/support/seeded/cases.ts` is canonical. Every entry uses real seeded rows, not hand-written response mocks:
 
 | Game | game id | track ordinal | track | Purpose |
 | --- | --- | ---: | --- | --- |
@@ -206,7 +206,7 @@ Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or
 | `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
 | `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
 
-Residual set that still selects everything: runtime inputs, shared UI inputs, `playwright/tests/support/**`, and any new client or backend file that no area claims. When ownership is unclear, keep the file in the shared set. Area-owned globs are listed in `playwright/turbo.json`; a tooling test fails if an area glob matches no file.
+Residual set that still selects everything: runtime inputs, shared UI inputs, `packages/e2e-support/**`, and any new client or backend file that no area claims. When ownership is unclear, keep the file in the shared set. Area-owned globs are listed in `playwright/turbo.json`; a tooling test fails if an area glob matches no file.
 
 CI sizes the seeded shard fan-out from `scripts/ci/e2e-project-timings.json` (summed seconds per project, target seconds per shard, at most 7 shards). Refresh the table when a project's runtime changes materially; planning fails when a seeded project is missing from it or the table lists an unknown project.
 

@@ -28,12 +28,12 @@
  */
 
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { LdLog } from "./ld";
+import type { LdLog } from "@raceiq/game-sdk/motec/ld";
 import type {
   MotecCarTrack,
   MotecCarTrackOverride,
   MotecConversionResult,
-} from "./types";
+} from "@raceiq/game-sdk/motec/types";
 
 type MotecConverter = (
   log: LdLog,

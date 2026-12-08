@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { acEvoServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 /**
  * Tests for AC Evo session recorded mid-session.
  *
@@ -13,8 +13,8 @@ import { registerServerGame } from "@raceiq/backend-core/games/registry";
 import { describe, test, expect, afterAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcEvo } from "../src/lap-detector"
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing"
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"

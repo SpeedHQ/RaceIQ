@@ -8,6 +8,7 @@
 import { execSync, spawnSync } from "node:child_process";
 import { readFileSync, rmSync, mkdirSync, cpSync } from "node:fs";
 import { copyDuckDBRuntime } from "./copy-duckdb-runtime";
+import { copyLibsqlAddon } from "./copy-libsql-addon";
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const version = process.argv[2] ?? pkg.version;
@@ -59,12 +60,7 @@ runArgs(
 );
 
 // 6. Copy native libsql addon (can't be embedded in compiled binary — oven-sh/bun#18909)
-const addonSrc = "node_modules/@libsql/win32-x64-msvc/index.node";
-const addonDst = "dist/node_modules/@libsql/win32-x64-msvc";
-mkdirSync(addonDst, { recursive: true });
-cpSync(addonSrc, `${addonDst}/index.node`);
-cpSync("node_modules/@libsql/win32-x64-msvc/package.json", `${addonDst}/package.json`);
-console.log("→ Copied libsql native addon");
+copyLibsqlAddon();
 
 // DuckDB's platform addon cannot be embedded in a compiled Bun binary.
 copyDuckDBRuntime();

@@ -13,7 +13,7 @@ import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-ca
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
 import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
 import type { DetectorOwnershipTransition, DetectorOwnershipWindow } from "@raceiq/telemetry-core/processor/ordinal-engine";

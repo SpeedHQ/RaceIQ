@@ -1,0 +1,28 @@
+import type { GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
+import { getDiscoveredCarName, registerDiscoveredCar } from "../db/discovered-cars";
+import { getDiscoveredTrackName, registerDiscoveredTrack } from "../db/discovered-tracks";
+import { logger } from "../runtime/logger";
+import { wsManager } from "../runtime/websocket-manager";
+import { lapDetector, processPacket } from "../telemetry/live-pipeline";
+import { parsePacket, resetParserState, trackFrameLocalParserInput } from "./packet-dispatch";
+
+/** Production ports game sources use to reach the packet registry, live pipeline, and discovered-identity store. */
+export const backendGameHostPorts = {
+  ingest: {
+    parsePacket,
+    processPacket,
+    resetParserState,
+    trackFrameLocalParserInput,
+    async finalizeActiveSession(gameId) {
+      if (lapDetector.session?.gameId === gameId) await lapDetector.finalizeCurrentSession();
+    },
+  },
+  identities: {
+    registerCar: registerDiscoveredCar,
+    registerTrack: registerDiscoveredTrack,
+    getCarName: getDiscoveredCarName,
+    getTrackName: getDiscoveredTrackName,
+  },
+  logger,
+  lmuContext: wsManager,
+} satisfies GameHostPorts & { lmuContext: Pick<typeof wsManager, "invalidateLmuTelemetry" | "publishLmuContext"> };

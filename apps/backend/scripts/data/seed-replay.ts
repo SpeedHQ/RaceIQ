@@ -7,7 +7,8 @@ import { getAMS2DiscoveredCarName, getAMS2DiscoveredTrackName } from "@raceiq/ga
 import { createFrameReplay, type importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { currentTelemetryVersionIdentity, NullDbAdapter, NullWsAdapter, SparseSessionRecorderAdapter, type DbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { currentTelemetryVersionIdentity, NullDbAdapter, NullWsAdapter, type DbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 
 export interface ReplaySession extends TelemetryVersionIdentity {
   id: number; gameId: GameId; carId: string; trackId: string; sessionType: string | null; ownership: SessionOwnership;

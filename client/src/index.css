@@ -7,11 +7,11 @@
 @import "./styles/branding.css";
 @import "./components/SessionRecap.css";
 @plugin "@tailwindcss/typography";
-@source "../../packages/tracks-catalogue/ui";
-@source "../../packages/cars-catalogue/ui";
-@source "../../packages/lap-replay/ui";
-@source "../../packages/sessions-page/ui";
-@source "../../packages/session-analyse/ui";
+@import "@raceiq/tracks-catalogue/tailwind.css";
+@import "@raceiq/cars-catalogue/tailwind.css";
+@import "@raceiq/lap-replay/tailwind.css";
+@import "@raceiq/sessions-page/tailwind.css";
+@import "@raceiq/session-analyse/tailwind.css";
 
 @keyframes drawLine {
   to {

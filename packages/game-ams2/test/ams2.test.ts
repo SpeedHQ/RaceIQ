@@ -7,7 +7,7 @@ import { AMS2TelemetrySource } from "../src/source";
 import { ams2ServerAdapter } from "../src/index";
 import { classifyAMS2PitCycle, resolveAMS2InvalidReason } from "../src/lap-validity";
 import { isAMS2RunningStart, resolveAMS2IncompleteLapTime } from "../src/lap-timing";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import { registerGame } from "@raceiq/shared/games/registry";
@@ -234,6 +234,7 @@ test("does not dispatch retained car readings from AMS2 menus and resumes on tra
   const source = new AMS2TelemetrySource({
     reader: { start() {}, async stop() {}, readLatest: () => memory },
     registerIdentity: async () => {},
+    onSessionEnd: async () => {},
     dispatchRawFrame: async raw => { frames.push(raw); },
   });
   try {

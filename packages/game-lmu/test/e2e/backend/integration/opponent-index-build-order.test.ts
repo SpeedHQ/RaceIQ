@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { MessageChannel } from "node:worker_threads";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import {
   getLmuOpponentIndexStatus,

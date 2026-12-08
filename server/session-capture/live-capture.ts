@@ -7,7 +7,7 @@ import { META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DetectorOwnershipTransition, DetectorOwnershipWindow } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { materializeParserInitializationPlan, type ParserReplayLocator } from "../games/packet-dispatch";
-import type { PersistedLapBinding } from "../telemetry/pipeline-ports";
+import type { PersistedLapBinding } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { beginLiveCapture, bindLiveCaptureSourceIdentity, commitLiveCaptureMember, persistLiveCaptureProgress, setLiveCaptureStatus, type LiveCaptureIdentity, type LiveCaptureWindow } from "../db/live-capture-queries";
 import { registerActiveLiveCapture } from "./live-recovery";
 import { sealLiveCaptureMetadata } from "./live-seal";

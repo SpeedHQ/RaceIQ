@@ -18,9 +18,9 @@ if (!launches.length) throw new Error("PW_SERVERS must list at least one server"
 
 let shuttingDown = false;
 const children: ChildProcess[] = launches.map((launch) => {
-  const child = spawn("bun", [resolve(__dirname, "..", "..", launch.script)], {
+  const child = spawn("bun", [resolve(import.meta.dirname, "..", "..", launch.script)], {
     stdio: "inherit",
-    cwd: resolve(__dirname, "..", ".."),
+    cwd: resolve(import.meta.dirname, "..", ".."),
     env: { ...process.env, ...launch.env },
   });
   child.on("exit", (code, signal) => {

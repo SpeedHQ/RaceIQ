@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 test.describe.configure({ mode: "serial" });
 test("Assetto Corsa EVO raw exposes parsed, fields, verify, hex, and data tabs", async ({ page }) => {

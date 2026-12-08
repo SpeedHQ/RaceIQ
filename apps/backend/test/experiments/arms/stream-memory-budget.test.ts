@@ -5,7 +5,7 @@ import {
   streamArmSamples,
 } from "@raceiq/backend-core/experiments/comparison/stream";
 import { OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { buildStreamingArm, CORNERS, FRAMES_PER_LAP, REPEATABLE, SCATTERED, trackingLoader } from "@raceiq/backend-core/test-support/experiments/arms";
+import { buildStreamingArm, CORNERS, FRAMES_PER_LAP, REPEATABLE, SCATTERED, trackingLoader } from "@raceiq/test-support/experiments/arms";
 import type { PairwiseFramesOutcomeMetric } from "@raceiq/backend-core/experiments/comparison/metrics";
 
 

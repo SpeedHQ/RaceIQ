@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db, readDb } from "./index"
 import { withDatabaseWrite } from "./write-coordination";
 import { experimentFocusEvents, experiments } from "./schema";
-import { tryGetServerGame } from "../games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 
 interface CreateExperimentData {

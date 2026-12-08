@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import type { DashboardInterface, DashboardNetwork } from "../../../../apps/backend/src/runtime/dashboard-auth";
+import type { DashboardInterface, DashboardNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 test.describe.configure({ mode: "serial" });
 

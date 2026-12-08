@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { tryGetServerGame } from "../games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import { iterateImportedPackets, loadSessionSource, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 

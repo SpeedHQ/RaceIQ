@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { gunzipSync, gzipSync } from "node:zlib";
-import { GRAPHICS_EVO } from "../../../../capture-formats/src/ac-evo/structs";
-import { ACEVO_PACKED_MAGIC, unpackTriplet } from "../../../../capture-formats/src/kunos/pack-triplet";
-import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "../../../../capture-formats/src/session/framing";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
-import { cleanDisposable, importDisposableLap, lapsFor, type DisposableImport } from "../../../../../playwright/tests/support/session-fixtures";
+import { GRAPHICS_EVO } from "@raceiq/capture-formats/ac-evo/structs";
+import { ACEVO_PACKED_MAGIC, unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
+import { cleanDisposable, importDisposableLap, lapsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
 
 for (const gameId of ["fm-2023", "f1-2025"] as const) {
   const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === gameId);

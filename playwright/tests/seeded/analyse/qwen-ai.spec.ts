@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { AnalystOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { AnalystOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 
-import { getSeededLapTarget } from "../../support/seeded/laps";
+import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 import { getAlternateSeededLap, openAnalyseLap } from "./fixtures";
 
 const runQwenE2E = process.env.LM_STUDIO_E2E === "1" && !process.env.CI;

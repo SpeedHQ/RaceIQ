@@ -1,6 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
+  "tags": ["feature"],
   "tasks": {
     "transit": {
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/**"]

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
-import { collectBrowserErrors } from "raceiq-e2e/test-support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 type ImportedSession = { sessionId: number; lapId: number };
 

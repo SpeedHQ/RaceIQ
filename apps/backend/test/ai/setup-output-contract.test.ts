@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
-import { getSetupCapabilities } from "@raceiq/backend-core/setups/rules/catalog";
-import { sanitizeAnalystOutput, validateSetupRecommendations } from "@raceiq/backend-core/ai/schemas";
+import { getSetupCapabilities } from "@raceiq/game-sdk/setups/rules/catalog";
+import { sanitizeAnalystOutput, validateSetupRecommendations } from "@raceiq/game-sdk/ai/schemas";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import type { GameAdapter } from "@raceiq/shared/games/types";
 

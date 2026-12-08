@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
-import { compareQuery, getDistinctPair } from "./interaction-helpers";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 
 const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "f1-2025")!;
 

@@ -151,6 +151,7 @@ apps/backend/test/tracks/guides/prose-cross-checks.test.ts
 apps/backend/test/tracks/iracing-sector-layout.test.ts
 apps/backend/test/tracks/lap-fit.test.ts
 apps/backend/test/tracks/model/ac-evo-native-geometry.test.ts
+apps/backend/test/tracks/model/detect-corner-regions-degenerate.test.ts
 apps/backend/test/tracks/model/track-model-join.test.ts
 apps/backend/test/tracks/model/track-roster.test.ts
 apps/backend/test/tracks/model/track-sectors.test.ts

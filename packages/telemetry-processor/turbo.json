@@ -3,6 +3,7 @@
   "extends": [
     "//"
   ],
+  "tags": ["backend"],
   "tasks": {
     "test": {
       "inputs": [

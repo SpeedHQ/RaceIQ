@@ -3,7 +3,7 @@ import { sessions, laps, tunes, tuneAssignments, experiments, experimentVersions
 import { eq, inArray } from "drizzle-orm";
 import { chatThreadId, compareChatThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
 import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { SEED_MARKER } from "./seed-db-options";
+import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 
 export function markOnboardingComplete(): void {
   saveSettings({ ...loadSettings(), onboardingComplete: true });

@@ -3,7 +3,7 @@ import {
   type AlignmentPair, type Transform, MIN_CALIBRATION_POINTS, MIN_POINT_SEPARATION_SQ, STATIC_ALIGNMENT_OFFSET_STEPS,
   applyTransform, collectSpatiallyDistinct, fitPairs, hasUsableOutline, interpolateAtFrac, normalizedArcLengths,
   procrustes, sampleByArc, squaredDistance,
-} from "@raceiq/backend-core/tracks/calibration";
+} from "@raceiq/game-sdk/tracks/calibration";
 
 interface CalibrationSample {
   point: Point;

@@ -1,8 +1,8 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../../../playwright/tests/support/seeded/cases";
-import { getSeededLapTarget } from "../../../../playwright/tests/support/seeded/laps";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 
 const REVIEW_GAMES = SEEDED_GAME_CASES.filter((game) => game.gameId === "acc" || game.gameId === "ac-evo");
 

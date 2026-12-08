@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { ChatHistorySchema, openChatRow, seededChats } from "./helpers";
 
 test("saved Analyse and Compare chats open their AI workspaces without a provider", async ({ page, request }) => {

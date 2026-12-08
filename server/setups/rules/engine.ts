@@ -1,7 +1,7 @@
 /** Deterministic setup mutation and live knob inspection. */
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { TuneIntent, TuneMagnitude } from "../../ai/schemas";
-import { getRuleTable, type FieldDef } from "./catalog";
+import type { TuneIntent, TuneMagnitude } from "@raceiq/game-sdk/ai/schemas";
+import { getRuleTable, type FieldDef } from "@raceiq/game-sdk/setups/rules/catalog";
 
 function isPathContainer(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === "object";

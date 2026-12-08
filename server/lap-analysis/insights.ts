@@ -3,7 +3,7 @@ import { RACING_LINE_SEMANTIC_ID, type LapAnalysisContext, type RacingLineRefere
 import { getBundledTrackName, loadBundledPointCsvByName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
-import { tryGetServerGame } from "../games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";

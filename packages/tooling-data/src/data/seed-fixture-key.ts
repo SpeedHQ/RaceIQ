@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { collectSourceGraph, directoryFiles, hashFiles } from "./source-graph";
-import { FIXTURES } from "./seed-db-options";
+import { FIXTURES } from "@raceiq/test-support/data/seed-db-options";
 
 // Cache key for the seeded database. The seed is a pure function of the code the seeder can execute,
 // the data that code reads, the recordings it imports and the locked dependencies, so the key hashes

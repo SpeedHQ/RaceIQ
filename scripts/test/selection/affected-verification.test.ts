@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { selectableProjects } from "../../ci/e2e-project-inventory";
+import { selectableProjects } from "@raceiq/tooling/ci/e2e-project-inventory";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -268,7 +268,7 @@ describe("affected verification selector", () => {
         "bun.lock",
         "scripts/ci/affected-verification.ts",
         "playwright/config/projects.ts",
-        "playwright/config/runtime.ts",
+        "packages/e2e-support/src/config/runtime.ts",
         "packages/tracks-catalogue/ui/track/TrackCard.tsx",
         "packages/tracks-catalogue/test/e2e/tracks.spec.ts",
         "packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",

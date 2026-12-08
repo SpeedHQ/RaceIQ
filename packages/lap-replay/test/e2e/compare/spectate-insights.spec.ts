@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
-import { collectBrowserErrors } from "../../../../../playwright/tests/support/browser-errors"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 type Replay = {
   insights: LapInsight[];

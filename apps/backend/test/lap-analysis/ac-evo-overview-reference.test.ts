@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { registerGame } from "@raceiq/shared/games/registry";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";

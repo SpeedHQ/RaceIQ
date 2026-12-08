@@ -2,10 +2,10 @@ import { bench, group, do_not_optimize } from "mitata";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullDbAdapter, NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { readUdpDump } from "@raceiq/backend-core/test-support/recordings/udp";
+import { NullDbAdapter, NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { parseAccBuffers } from "@raceiq/game-acc/parser";
 import { readWString } from "@raceiq/game-acc/utils";
 import { STATIC } from "@raceiq/capture-formats/acc/structs";

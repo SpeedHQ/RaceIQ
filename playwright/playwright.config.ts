@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { createProjects } from "./config/projects";
-import { runtime } from "./config/runtime";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { createWebServers } from "./config/web-servers";
 // Stall guard: CI shards run on 2 vCPU with one worker and tracing, so they get a larger budget (30 min job limit).
 const globalTimeout = Number(process.env.PW_GLOBAL_TIMEOUT_MS ?? (process.env.CI ? 25 * 60_000 : 15 * 60_000));

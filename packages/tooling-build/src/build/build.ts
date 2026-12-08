@@ -1,6 +1,7 @@
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { copyLibsqlAddon, libsqlTarget } from "./copy-libsql-addon";
 import { buildInputKey, missingOutputs, readStamp, writeStamp } from "./build-stamp";
 
 const root = process.cwd();
@@ -18,70 +19,6 @@ async function run(cmd: string[], opts: { cwd?: string; env?: Record<string, str
     throw new Error(`Command failed (${code}): ${cmd.join(" ")}`);
   }
 }
-
-/**
- * Name of the `@libsql/<target>` package holding the native addon for the
- * host. Mirrors the target selection in `node_modules/libsql/index.js`.
- */
-function libsqlTarget(): string {
-  const { platform, arch } = process;
-  if (platform === "win32") {
-    return arch === "arm64" ? "win32-arm64-msvc" : "win32-x64-msvc";
-  }
-  if (platform === "darwin") {
-    return arch === "arm64" ? "darwin-arm64" : "darwin-x64";
-  }
-  if (platform === "linux") {
-    // libsql treats Bun's musl report as glibc when glibc is actually present.
-    const report = process.report?.getReport() as
-      | { header?: { glibcVersionRuntime?: string } }
-      | undefined;
-    const libc = report?.header?.glibcVersionRuntime ? "gnu" : "musl";
-    if (arch === "arm64") return `linux-arm64-${libc}`;
-    if (arch === "arm") return `linux-arm-${libc === "gnu" ? "gnueabihf" : "musleabihf"}`;
-    return `linux-x64-${libc}`;
-  }
-  throw new Error(`Unsupported platform for libsql native addon: ${platform}/${arch}`);
-}
-
-/**
- * Copy the libsql native addon next to the binary — native `.node` modules
- * can't be embedded in a Bun single-file executable (oven-sh/bun#18909), so
- * the compiled binary resolves `@libsql/<target>` from `node_modules` beside
- * itself at runtime (hence the binary is launched with cwd = dist/).
- *
- * Resolved via `Bun.resolveSync` rather than a hardcoded
- * `node_modules/@libsql/...` path so this also works with Bun's isolated
- * node_modules layout, where the package only exists under `node_modules/.bun`.
- */
-function copyLibsqlAddon() {
-  const target = libsqlTarget();
-  // Resolve from the `libsql` package first: the platform packages are its
-  // optional deps, so under an isolated layout they only sit next to it.
-  const from: string[] = [root];
-  try {
-    from.unshift(dirname(Bun.resolveSync("libsql/package.json", root)));
-  } catch {}
-  let pkgDir: string | undefined;
-  for (const dir of from) {
-    try {
-      pkgDir = dirname(Bun.resolveSync(`@libsql/${target}/package.json`, dir));
-      break;
-    } catch {}
-  }
-  if (!pkgDir) {
-    throw new Error(
-      `Could not resolve @libsql/${target} — install it before building ` +
-        `(the compiled binary needs the native addon copied into dist/node_modules).`,
-    );
-  }
-  const destDir = join(distDir, "node_modules", "@libsql", target);
-  mkdirSync(destDir, { recursive: true });
-  cpSync(join(pkgDir, "index.node"), join(destDir, "index.node"));
-  cpSync(join(pkgDir, "package.json"), join(destDir, "package.json"));
-  console.log(`→ Copied libsql native addon (@libsql/${target})`);
-}
-
 
 async function main() {
   releaseFeatureFlags({
@@ -154,7 +91,7 @@ async function main() {
     await run(["codesign", "--verify", binary]);
   }
 
-  copyLibsqlAddon();
+  copyLibsqlAddon(distDir);
   await run(["bun", "packages/tooling-build/src/build/copy-duckdb-runtime.ts"]);
   if (key) writeStamp(distDir, key);
 }

@@ -13,7 +13,7 @@ import { RaceSourceAccumulator } from "./source";
 import type { PitEvent } from "./types";
 import type { RaceResultRawInputIdentity } from "@raceiq/shared/racing/results/types";
 import { hashRawCapture, rawCaptureObjectId } from "../session-capture/identity";
-import { getAllServerGames } from "../games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 
 export const RACE_RESULT_PROCESSOR_ID = "race-result-v5";
 

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { resetTestDatabase } from "./reset-test-database";
-import { seedE2ESetupData, seedScreenshotData } from "./seed-screenshot-data";
+import { seedE2ESetupData, seedScreenshotData } from "@raceiq/e2e-support/server/seed-screenshot-data";
 
 // Cross-platform launcher for Playwright projects that target the compiled
 // raceiq binary.
@@ -19,7 +19,7 @@ import { seedE2ESetupData, seedScreenshotData } from "./seed-screenshot-data";
 //    through so Playwright sees the server logs in its webServer output.
 // 3. Forwards SIGTERM/SIGINT so Playwright can clean the server up between runs.
 
-const repoDir = resolve(__dirname, "..", "..", "..");
+const repoDir = resolve(import.meta.dirname, "..", "..", "..");
 const dir = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : resolve(repoDir, "playwright", "test-data");
 const udpPort = Number(process.env.UDP_PORT ?? 15318);
 const binaryName = process.platform === "win32" ? "raceiq.exe" : "raceiq";

@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 import { openAiReasoningEffort, type OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
-import { AnalystModelOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { AnalystModelOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 import { buildGoogleThinkingProviderOptions } from "./google-provider-options";
 import type { BoundMastraModel } from "../mastra/model";
 

@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { migrations } from "@raceiq/backend-core/db/migrations";
-import { DashboardAuth } from "../../src/runtime/dashboard-auth";
+import { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
 const REPO_ROOT = process.cwd();
 const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "server/db/index.ts")).href;
-const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "server/test-support/db/migrations.ts")).href;
+// Fixture subprocesses run from the repo root, which does not depend on @libsql/client; hand them the resolved module.
+const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
+const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/test-support/src/db/migrations.ts")).href;
 const tempDirs: string[] = [];
 
 function makeDataDir(): string {
@@ -41,7 +43,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
   // Child import must occur after isolated env setup; application and auth share its client.
   const source = `
     import * as database from ${JSON.stringify(DATABASE_MODULE_URL)};
-    import { DashboardAuth } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "apps/backend/src/runtime/dashboard-auth.ts")).href)};
+    import { DashboardAuth } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "server/runtime/dashboard-auth.ts")).href)};
     ${
       importRecording
         ? `
@@ -130,7 +132,7 @@ async function buildFixture(databasePath: string, throughVersion: number): Promi
 async function runFixtureScript(databasePath: string, body: string): Promise<void> {
   // Separate process guarantees native libSQL handles are gone before rename tests.
   const source = `
-    import { createClient } from "@libsql/client/sqlite3";
+    import { createClient } from ${JSON.stringify(LIBSQL_CLIENT_MODULE_URL)};
     import { bootstrap, runMigrations } from ${JSON.stringify(MIGRATIONS_MODULE_URL)};
 
     const client = createClient({ url: ${JSON.stringify(`file:${databasePath}`)} });

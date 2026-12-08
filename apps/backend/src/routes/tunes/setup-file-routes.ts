@@ -14,7 +14,7 @@ import { carSetupToKnobValues, carSlugFromPresetId, formatCarSetup, readCarSetup
 import { annotateAcEvoSections } from "@raceiq/shared/racing/setups/ac-evo-content";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { getSetupsBaseDir, resolveGuardedSetupFile } from "../../setups/file-guard";
-import { getAcEvoCarRanges } from "@raceiq/backend-core/setups/rules/catalog";
+import { getAcEvoCarRanges } from "@raceiq/game-sdk/setups/rules/catalog";
 import { parseTuneRow, sanitisePathSegment } from "../tune-shared";
 
 interface SetupFileListing { carModel: string; trackName: string; fileName: string; absolutePath: string; }

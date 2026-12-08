@@ -9,7 +9,7 @@ export default defineConfig({
   testMatch: [
     "packages/game-lmu/test/e2e/browser/compare/lmu-opponent-cold-load.spec.ts",
     "packages/game-lmu/test/e2e/browser/compare/lmu-opponents.spec.ts",
-    "packages/sessions-page/test/e2e/navigation.spec.ts",
+    "packages/game-lmu/test/e2e/browser/compare/sessions-opponent-cold-load.spec.ts",
   ],
   tsconfig,
   grep: /\[(?:E2|E7|E9)\]/,

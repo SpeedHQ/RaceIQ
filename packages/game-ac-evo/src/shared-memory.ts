@@ -8,20 +8,19 @@
  *   - Live capture accepts AC_LIVE/AC_PAUSE; dumps retain raw buffers with optional live display
  */
 
-import { parsePacket, resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
-import { processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { BufferedKunosMemoryReader } from "@raceiq/backend-core/games/kunos/buffered-memory-reader";
-import type { IRealtimeKunosMemoryReader } from "@raceiq/backend-core/games/kunos/memory-reader";
+import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
+import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
+import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { TripletAssembler } from "@raceiq/backend-core/games/kunos/triplet-assembler";
+import { TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
 import {
   createKunosTripletPipeline,
   TripletPipeline,
   type TripletProcessor,
-} from "@raceiq/backend-core/games/kunos/triplet-pipeline";
-import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+} from "@raceiq/game-kunos/triplet-pipeline";
+import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 import { acEvoRecorder } from "./recorder";
-import { KunosRecorder } from "@raceiq/backend-core/games/kunos/recorder";
+import { KunosRecorder } from "@raceiq/game-kunos/recorder";
 import { ACEVO_STATUS, GRAPHICS_EVO, PHYSICS, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 
 /** Gates live capture while AC Evo is outside a live or paused session. */
@@ -49,11 +48,18 @@ export class AcEvoStatusCheckProcessor implements TripletProcessor {
 }
 
 class AcEvoParsingProcessor implements TripletProcessor {
+  private readonly ports: GameHostPorts | undefined;
+
+  constructor(ports: GameHostPorts | undefined) {
+    this.ports = ports;
+  }
+
   async process(triplet: { physics: Buffer; graphics: Buffer; staticData: Buffer; frameTimeMs?: number }): Promise<undefined> {
     try {
       const sourceFrame = packTriplet(ACEVO_PACKED_MAGIC, 0, 0, triplet.physics, triplet.graphics, triplet.staticData);
-      const packet = parsePacket(sourceFrame, triplet.frameTimeMs ?? Date.now());
-      if (packet) await processPacket(packet, sourceFrame, triplet.frameTimeMs);
+      const ingest = requireHostPort(this.ports, "ingest", "AcEvoParsingProcessor");
+      const packet = ingest.parsePacket(sourceFrame, triplet.frameTimeMs ?? Date.now());
+      if (packet) await ingest.processPacket(packet, sourceFrame, triplet.frameTimeMs);
     } catch (err) {
       console.error("[AC Evo ParsingProcessor] Error:", err instanceof Error ? err.message : err);
       throw err;
@@ -69,6 +75,8 @@ export interface AcEvoSharedMemoryReaderOptions {
   recordingDir?: string;
   parser?: TripletProcessor;
   enableMetrics?: boolean;
+  /** Host-owned ingest and diagnostics; required unless `parser` is supplied. */
+  ports?: GameHostPorts;
 }
 
 export class AcEvoSharedMemoryReader {
@@ -81,6 +89,7 @@ export class AcEvoSharedMemoryReader {
   private readonly _recorder: KunosRecorder;
   private readonly _recordingDir: string | undefined;
   private readonly _parser: TripletProcessor;
+  private readonly _ports: GameHostPorts | undefined;
   /** True while we hold a timer-resolution reference, so stop() releases exactly one. */
   private _holdsTimerResolution = false;
 
@@ -103,11 +112,12 @@ export class AcEvoSharedMemoryReader {
     });
     const enableMetrics = config.enableMetrics ??
       (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
-    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo");
+    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo", config.ports?.logger);
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? acEvoRecorder;
     this._recordingDir = config.recordingDir;
-    this._parser = config.parser ?? new AcEvoParsingProcessor();
+    this._parser = config.parser ?? new AcEvoParsingProcessor(config.ports);
+    this._ports = config.ports;
 
     if (this._recordingEnabled) {
       const recordPath = this._recorder.start(this._recordingDir, "ac-evo");
@@ -161,7 +171,7 @@ export class AcEvoSharedMemoryReader {
     if (this._connected) return;
 
     console.log("[AC Evo] AC Evo process detected, starting buffered reader...");
-    resetParserState("ac-evo");
+    this._ports?.ingest.resetParserState("ac-evo");
 
     // Raise the process timer resolution BEFORE any capture interval is armed.
     // On Windows the default 15.625ms tick rounds up every setInterval below it,

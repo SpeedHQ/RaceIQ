@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { ExperimentSchema, SEEDED_CHAT_STREAM } from "./helpers";
 import { z } from "zod";
 

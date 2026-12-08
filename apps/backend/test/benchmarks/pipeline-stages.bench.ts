@@ -128,16 +128,16 @@ try {
     registry,
     framing,
     udp,
-    ports,
+    sdkPorts,
     pipelineModule,
     iracing,
   ] = await Promise.all([
     import("@raceiq/game-catalogs/games/init"),
     import("../../src/games/init"),
-    import("@raceiq/backend-core/games/registry"),
+    import("@raceiq/game-sdk/games/registry"),
     import("@raceiq/capture-formats/session/framing"),
-    import("@raceiq/backend-core/test-support/recordings/udp"),
-    import("@raceiq/backend-core/telemetry/pipeline-ports"),
+    import("@raceiq/test-support/recordings/udp"),
+    import("@raceiq/game-sdk/telemetry/pipeline-ports"),
     import("@raceiq/backend-core/telemetry/live-pipeline"),
     import("@raceiq/capture-formats/iracing/dump-decoder"),
   ]);
@@ -321,13 +321,13 @@ try {
       const makeChunks = (inputs: TelemetryPacket[][]): PipelineChunk[] => inputs.map((items) => ({
         items,
         pipeline: new pipelineModule.LiveTelemetryPipeline(
-          new ports.NullDbAdapter(),
-          new ports.NullWsAdapter(),
+          new sdkPorts.NullDbAdapter(),
+          new sdkPorts.NullWsAdapter(),
           {
             bypassPacketRateFilter: true,
             skipHistorySeeding: true,
             skipDevState: true,
-            recorder: new ports.NullSessionRecorderAdapter(),
+            recorder: new sdkPorts.NullSessionRecorderAdapter(),
           },
         ),
       }));

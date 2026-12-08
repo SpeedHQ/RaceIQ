@@ -19,8 +19,8 @@ import {
   loadCenterline,
 } from "@raceiq/shared/racing/tracks/curation/generate";
 import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
-import { generateSegmentSvg } from "@raceiq/backend-core/test-support/tracks/segment-svg";
-import { ALIGNED_GAME } from "@raceiq/backend-core/test-support/tracks/known-gaps";
+import { generateSegmentSvg } from "@raceiq/test-support/tracks/segment-svg";
+import { ALIGNED_GAME } from "@raceiq/test-support/tracks/known-gaps";
 
 // Required before rendering: generateSegmentSvg resolves the game's coordinate
 // system through the game registry, which is populated by side-effect

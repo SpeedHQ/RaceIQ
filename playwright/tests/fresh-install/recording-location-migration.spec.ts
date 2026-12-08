@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { runtime } from "../../config/runtime";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
 
 test.describe.configure({ retries: 0 });
 test("an empty recording folder does not show a migration dialog", async ({ page, request }) => {

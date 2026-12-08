@@ -22,7 +22,7 @@ import {
   SCATTERED,
   trackingLoader,
   type LapSpec,
-} from "@raceiq/backend-core/test-support/experiments/arms";
+} from "@raceiq/test-support/experiments/arms";
 
 const FRAME_METRICS: PairwiseFramesOutcomeMetric[] = [
   OUTCOME_METRICS.inputVarianceBrake,

@@ -15,7 +15,7 @@ import { attachMeasuredFindings, buildLapEvidence, hasGroundedReferences, isCurr
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { getGame } from "@raceiq/shared/games/registry";
-import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
+import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
 import { formatClientAiErrorMessage, toClientAiError } from "@raceiq/assistant/ai/provider-error";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { runAiStructured } from "@raceiq/assistant/ai/model-provider";

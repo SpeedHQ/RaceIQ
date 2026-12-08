@@ -5,10 +5,10 @@ import {
   PHYSICS as AC_EVO_PHYSICS,
   STATIC_EVO,
 } from "@raceiq/capture-formats/ac-evo/structs";
-import { OrderedTripletDispatcher, TripletAssembler } from "../../../games/kunos/triplet-assembler";
-import type { Triplet } from "../../../games/kunos/triplet-pipeline";
-import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "../../../runtime/config/recording-frequency";
-import type { IRealtimeKunosMemoryReader } from "../../../games/kunos/memory-reader";
+import { OrderedTripletDispatcher, TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
+import type { Triplet } from "@raceiq/game-kunos/triplet-pipeline";
+import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
+import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;

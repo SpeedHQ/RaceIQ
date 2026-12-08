@@ -16,6 +16,8 @@ function launch(directory: string, httpPort = 0) {
       SERVER_ALLOWED_ORIGINS: "", RACEIQ_E2E: "1", RACEIQ_DEV_UDP_PORT: "",
     },
     stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    // Windows has no POSIX signals: kill() terminates without running handlers.
+    ipc() {},
   });
   let output = "";
   let resolveReady!: (ready: Ready) => void;
@@ -39,7 +41,9 @@ function launch(directory: string, httpPort = 0) {
 
 async function stop(child: ReturnType<typeof launch>["child"]) {
   if (child.exitCode !== null) return child.exitCode;
-  child.kill("SIGTERM");
+  // Windows signals terminate the child without running its shutdown handler; use the IPC channel.
+  if (process.platform === "win32") child.send({ type: "shutdown" });
+  else child.kill("SIGTERM");
   const fallback = setTimeout(() => child.kill("SIGKILL"), 8000);
   try { return await child.exited; } finally { clearTimeout(fallback); }
 }

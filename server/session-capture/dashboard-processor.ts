@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { TrackConditionsAccumulator, type TrackConditions } from "../ai/track-conditions";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import { client, readClient } from "../db/index";
 import {

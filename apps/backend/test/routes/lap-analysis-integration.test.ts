@@ -21,7 +21,7 @@ import {
 import { isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
 import { SessionRecorder } from "@raceiq/capture-formats/session/recorder";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
-import { getRecordingFixture } from "@raceiq/backend-core/test-support/recordings/fixtures";
+import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
 
 const sparseFixtureCleanups: Array<() => void> = [];
 

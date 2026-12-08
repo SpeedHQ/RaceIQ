@@ -15,10 +15,10 @@ import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { processPacket, flushSessionRecorderBuffer, lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { getRunningGame } from "@raceiq/backend-core/games/registry";
+import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { encodeFrameLength } from "@raceiq/capture-formats/session/framing";
 
 

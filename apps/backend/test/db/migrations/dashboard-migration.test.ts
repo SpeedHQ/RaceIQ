@@ -5,7 +5,7 @@ import {
   newClient,
   newMigratedClient,
   runMigrations,
-} from "@raceiq/backend-core/test-support/db/migrations";
+} from "@raceiq/test-support/db/migrations";
 import type { Client } from "@libsql/client/sqlite3";
 
 const requiredTables = [

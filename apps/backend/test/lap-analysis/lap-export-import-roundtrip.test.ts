@@ -39,7 +39,7 @@ import { setCaptureFileFactoryForTest, type SessionCaptureSource } from "@raceiq
 import { encodeLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
-import { buildLd, buildLdx, syntheticStint } from "@raceiq/backend-core/test-support/motec/ld";
+import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld";
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initMotecTargets } from "../../src/games/motec-init";
@@ -52,7 +52,7 @@ import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
-import { materializeRawFixture } from "@raceiq/tooling-data/data/materialize-recording-fixtures";
+import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();

@@ -1,11 +1,11 @@
 import { request } from "@playwright/test";
-import { runtime } from "../../config/runtime";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
 export default async function prepareStartupRecordings(): Promise<void> {
   if (runtime.screenshotOnly) return;
-  execFileSync("bun", ["run", "fixtures:raw"], { cwd: resolve(__dirname, "../../.."), stdio: "inherit" });
+  execFileSync("bun", ["run", "fixtures:raw"], { cwd: resolve(import.meta.dirname, "../../.."), stdio: "inherit" });
   const servers = [
     ...(runtime.needsTunesServer ? [runtime.tunes] : []),
     ...(runtime.needsSeededServer ? runtime.seededLanes : []),

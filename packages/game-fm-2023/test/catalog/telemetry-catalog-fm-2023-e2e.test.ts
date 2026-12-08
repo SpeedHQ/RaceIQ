@@ -4,7 +4,7 @@ import { fmRecordingSupport } from "../support/recordings";
 import { describe, expect, test } from "bun:test";
 import { getGame } from "@raceiq/shared/games/registry";
 import { requiredSemanticIds } from "@raceiq/shared/games/metric-contracts";
-import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/backend-core/test-support/telemetry/catalog-e2e";
+import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/test-support/telemetry/catalog-e2e";
 function isFiniteNumberOrWheelArray(value: unknown): boolean {
   return isFiniteNumber(value) || (Array.isArray(value) && value.length === 4 && value.every(isFiniteNumber));
 }

@@ -1,7 +1,4 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { parseCsvLine } from "../../../core/csv";
-import { gameCatalogDir } from "../../../platform/runtime/data-paths";
 
 export interface KunosTrack {
   id: number;
@@ -11,9 +8,9 @@ export interface KunosTrack {
   setupFolder: string;
 }
 
-export function loadKunosTrackCatalog(gameId: "acc" | "ac-evo"): Map<number, KunosTrack> {
+/** Parses a Kunos `tracks.csv`; each owning metadata package reads its own file. */
+export function parseKunosTrackCatalog(raw: string): Map<number, KunosTrack> {
   const tracks = new Map<number, KunosTrack>();
-  const raw = readFileSync(resolve(gameCatalogDir(gameId), "tracks.csv"), "utf-8");
   for (const line of raw.split(/\r?\n/).slice(1)) {
     if (!line.trim()) continue;
     const fields = parseCsvLine(line);

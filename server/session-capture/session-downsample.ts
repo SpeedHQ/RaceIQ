@@ -6,7 +6,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionDownsamplePreview, SessionDownsampleRequest, SessionDownsampleSkip, SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample";
 import type { DownsampleLapIndex, DownsampleRecordingInput, DownsampleRecordingInspection } from "@raceiq/capture-downsampling";
 import { DownsampleRecordingError, inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording } from "@raceiq/capture-downsampling";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { readDb } from "../db/index";
 import { laps, sessions } from "../db/schema";
 import { isOwnedSessionRawFile } from "../db/session-queries";

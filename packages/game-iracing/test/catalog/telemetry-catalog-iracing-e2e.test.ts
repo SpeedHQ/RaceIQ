@@ -5,7 +5,7 @@ import { afterAll, describe, test } from "bun:test";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { getGame } from "@raceiq/shared/games/registry";
 import { requiredSemanticIds } from "@raceiq/shared/games/metric-contracts";
-import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/backend-core/test-support/telemetry/catalog-e2e";
+import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/test-support/telemetry/catalog-e2e";
 registerGame(iracingServerAdapter);
 
 const RECORDING = "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";

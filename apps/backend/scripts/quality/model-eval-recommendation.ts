@@ -3,7 +3,7 @@ import { compareExperiments } from "@mastra/core/datasets";
 import { SCORER_THRESHOLDS, type ScoreResult } from "@raceiq/assistant/mastra/evals/index";
 import type { ModelEvalGroundTruth } from "./model-eval-datasets";
 import { InputsCompareSchema } from "@raceiq/assistant/ai/inputs-compare-prompt";
-import { AnalystOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { AnalystOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 
 export interface ScorerSummary { id: string; mean: number; standardDeviation: number; passed: number; total: number; }
 export interface ModelEvalFailure { modelId: string; caseId: string; repeat: number; stage: string; message: string; }

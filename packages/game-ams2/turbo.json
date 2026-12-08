@@ -3,6 +3,7 @@
   "extends": [
     "//"
   ],
+  "tags": ["game"],
   "tasks": {
     "test": {
       "inputs": [

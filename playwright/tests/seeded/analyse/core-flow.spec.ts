@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { getSeededLapTarget } from "../../support/seeded/laps";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 import { assertLapSelectors, exercise3dGuide, exerciseAiSetup, exerciseDynamicsTooltip, exerciseInsightsAndMap, exercisePlaybackControls } from "./controls";
 import { gameRows, getAlternateSeededLap, openAnalyseLap } from "./fixtures";
 

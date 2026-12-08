@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 type Envelope = { values: { semanticId: string; value: unknown }[] };
 function lastRetainedPositionFrame(envelopes: Envelope[]) {
   const lastByClock = new Map<number, number>();

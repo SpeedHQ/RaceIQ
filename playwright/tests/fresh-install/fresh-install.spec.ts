@@ -2,8 +2,8 @@ import { createClient } from "@libsql/client";
 import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
-import { runtime } from "../../config/runtime";
-import { collectBrowserErrors } from "../support/browser-errors";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 const SETTINGS_PATH = resolve(runtime.freshInstall.dataDir, "settings.json");
 

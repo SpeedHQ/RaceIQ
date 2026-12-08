@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { getSeededLapTarget } from "../../support/seeded/laps";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 import { findNoTelemetryLap } from "./fixtures";
 
 test("Analyse exposes loading and parse-error states", async ({ page, request }) => {

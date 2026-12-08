@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "../seeded/compare/helpers";
-import { getSeededLapTarget } from "../support/seeded/laps";
+import { findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
+import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import { writeFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-const SCREENSHOT_DIR = resolve(__dirname, "..", "..", "..", "assets", "screenshots");
+const SCREENSHOT_DIR = resolve(import.meta.dirname, "..", "..", "..", "assets", "screenshots");
 
 const PAGES = [
   { name: "home", path: "/" },
@@ -184,7 +184,7 @@ test("screenshot: car-catalogue-forza-grid", async ({ page: p }) => {
 });
 
 test("generate screenshots README", async () => {
-  const dir = resolve(__dirname, SCREENSHOT_DIR);
+  const dir = resolve(import.meta.dirname, SCREENSHOT_DIR);
   const images = readdirSync(dir)
     .filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f))
     .sort();

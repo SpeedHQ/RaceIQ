@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 /**
  * ACC session lifecycle tests.
  *
@@ -13,11 +13,11 @@ import { registerServerGame } from "@raceiq/backend-core/games/registry";
  * while the game process stayed alive. Mirror of the AC Evo fix.
  */
 import { describe, test, expect, afterAll } from "bun:test";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcc } from "../src/lap-detector"
-import { TripletPipeline } from "@raceiq/backend-core/games/kunos/triplet-pipeline";
+import { TripletPipeline } from "@raceiq/game-kunos/triplet-pipeline";
 import { ParsingProcessor, StatusCheckProcessor } from "../src/processors";
-import type { TripletProcessor } from "@raceiq/backend-core/games/kunos/triplet-pipeline";
+import type { TripletProcessor } from "@raceiq/game-kunos/triplet-pipeline";
 import { GRAPHICS, AC_STATUS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";

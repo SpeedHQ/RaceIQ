@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors"
-import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "../../../../playwright/tests/support/session-fixtures";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
 
 // `bytes` is a number array for tiny payloads or a base64 string for large files (far cheaper to serialize into the page).
 async function dropFiles(target: Locator, files: { name: string; bytes: number[] | string }[]) {
@@ -129,7 +129,7 @@ test("session importer handles dropped files, sidecars and busy states through p
 
 test("session importer previews and confirms a dropped original IBT with selected ownership", async ({ page, request }, testInfo) => {
   test.setTimeout(80_000);
-  const original = resolve(__dirname, "../../../../test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
+  const original = resolve(import.meta.dirname, "../../../../test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
   let importedIds: number[] = [];
   try {
     await page.goto("/iracing/sessions?tab=mine", { waitUntil: "domcontentloaded" });
@@ -220,7 +220,7 @@ test("session lap context action rechecks disposable imported lap", async ({ pag
 const MOTEC_FIXTURES = ["test/fixtures/motec.ld", "test/fixtures/motec.ldx", "test-data-seeded/motec/example.ld"] as const;
 const motecLd = MOTEC_FIXTURES.find((path) => path.endsWith(".ld") && existsSync(path));
 const motecLdx = MOTEC_FIXTURES.find((path) => path.endsWith(".ldx") && existsSync(path));
-const motecZip = resolve(__dirname, "../../../../test/artifacts/motec/acc-barcelona-porsche-992.zip");
+const motecZip = resolve(import.meta.dirname, "../../../../test/artifacts/motec/acc-barcelona-porsche-992.zip");
 
 test("session importer sends a dropped MoTeC ZIP directly to configuration", async ({ page }) => {
   test.skip(!existsSync(motecZip), "No repository MoTeC ZIP fixture available");

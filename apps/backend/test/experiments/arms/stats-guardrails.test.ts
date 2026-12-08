@@ -10,7 +10,7 @@ import {
   welchTTest,
 } from "@raceiq/backend-core/experiments/comparison/compare";
 import { OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { metadataArm, normals } from "@raceiq/backend-core/test-support/experiments/arms";
+import { metadataArm, normals } from "@raceiq/test-support/experiments/arms";
 
 
 // ── stats primitives ────────────────────────────────────────────────────────

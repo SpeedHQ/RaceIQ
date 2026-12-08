@@ -26,7 +26,7 @@
     "./test-support/telemetry/resolver": "./test/support-resolver.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/telemetry-core",
     "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/telemetry-core",

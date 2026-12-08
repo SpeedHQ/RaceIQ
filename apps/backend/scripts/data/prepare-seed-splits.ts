@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { readRecordingFixtureIndex, recordingFixtureFrames } from "@raceiq/tooling-data/data/recording-fixture";
+import { readRecordingFixtureIndex, recordingFixtureFrames } from "@raceiq/test-support/data/recording-fixture";
 import { registerSeedIRacingFrames } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { isLMUPartitionPrimary } from "@raceiq/capture-formats/lmu/partition";

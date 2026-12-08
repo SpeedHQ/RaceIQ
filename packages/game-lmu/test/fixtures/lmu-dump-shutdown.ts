@@ -10,6 +10,7 @@ process.env.RACEIQ_TEST_MODE = "0";
 process.env.RACEIQ_E2E = "1";
 process.chdir(directory);
 const { LMUTelemetrySource } = await import("@raceiq/game-lmu/source");
+const { backendGameHostPorts } = await import("@raceiq/backend-core/games/host-ports");
 const { setLmuSource } = await import("@raceiq/backend/test-support/live-readers");
 const { bootServer } = await import("@raceiq/backend/test-support/boot");
 const { LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE } = await import("@raceiq/capture-formats/lmu/layout");
@@ -26,6 +27,7 @@ memory.writeInt32LE(42, LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE.id);
 memory.writeUInt8(1, LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE.isPlayer);
 let index = 0;
 const source = new LMUTelemetrySource({
+  ports: backendGameHostPorts,
   reader: {
     start() {}, async stop() {},
     readLatest() {

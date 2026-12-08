@@ -7,7 +7,7 @@ import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framin
 import { readDb } from "../db/index";
 import { laps, sessions } from "../db/schema";
 import { getSessionCaptureSourceRevision } from "../db/session-queries";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, type SessionCaptureSource } from "./source-loader";
 
 export type DownsampleCaptureBundle = {

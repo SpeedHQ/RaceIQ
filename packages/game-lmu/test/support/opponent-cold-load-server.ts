@@ -7,10 +7,10 @@ import { performance } from "node:perf_hooks";
 import { promisify } from "node:util";
 import Database from "libsql";
 import { killAndWait } from "@raceiq/backend/test-support/process";
-import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/tooling-data/data/seed-db-options";
-import { parseLmuOpponentIndexManifest } from "../../../../server/lap-analysis/lmu-opponent-index-schema";
-import { summarizeLmuOpponentSummaryFacts } from "../../../../server/lap-analysis/lmu-opponent-summary";
-import type { LmuOpponentIndexManifest } from "../../../../server/lap-analysis/lmu-opponent-index-schema";
+import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/seed-db-options";
+import { parseLmuOpponentIndexManifest } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index-schema";
+import { summarizeLmuOpponentSummaryFacts } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
+import type { LmuOpponentIndexManifest } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index-schema";
 import type { LmuOpponentIndexInstrumentation } from "@raceiq/backend-core/session-capture/test-instrumentation";
 import type { WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
@@ -851,7 +851,7 @@ async function runColdLoadChild(): Promise<void> {
   port2.start();
 
   const { wsManager } = await import("@raceiq/backend-core/runtime/websocket-manager");
-  const httpAccessModule = await import("../../../../apps/backend/src/runtime/http-access");
+  const httpAccessModule = await import("@raceiq/backend/test-support/http-access");
   const pathToMime = (path: string): string => {
     if (path.endsWith(".js")) return "text/javascript; charset=utf-8";
     if (path.endsWith(".css")) return "text/css; charset=utf-8";
@@ -918,10 +918,10 @@ async function runColdLoadChild(): Promise<void> {
   delete process.env.SERVER_ALLOWED_ORIGINS;
 
   try {
-    const { bootServer } = await import("../../../../apps/backend/src/runtime/boot");
+    const { bootServer } = await import("@raceiq/backend/test-support/boot");
     apiServer = await bootServer({ httpPort: 0, udpPort: 0, recordingGameId: null });
     // Load these only in the isolated child, after its DATA_DIR is configured.
-    const { udpListener } = await import("../../../../apps/backend/src/runtime/udp-listener");
+    const { udpListener } = await import("@raceiq/backend/test-support/udp-listener");
     const { loadSettings, saveSettings } = await import("@raceiq/backend-core/runtime/config/settings");
     if (udpListener.port < 1024) throw new Error("cold-load UDP listener did not bind an ephemeral port");
     saveSettings({ ...loadSettings(), udpPort: udpListener.port });
@@ -1194,7 +1194,7 @@ async function runColdLoadSeedChild(): Promise<void> {
   process.argv = [process.argv[0]!, seedEntry, "--games=lmu", `--fixtures=${fixturePaths.join(",")}`];
   emitChild({ event: "ready" });
   try {
-    await import("../../../../apps/backend/scripts/data/seed-db");
+    await import("@raceiq/backend/test-support/seed-db");
     emitChild({ event: "seed-complete" });
   } finally {
     for (const { release } of heldBarriers.values()) release(false);

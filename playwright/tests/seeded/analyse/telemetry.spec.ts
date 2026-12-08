@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { SEEDED_GAME_CASES, type SeededGame } from "../../support/seeded/cases";
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { getSeededLapTarget } from "../../support/seeded/laps";
-import { metricRowText, setAnalyseFrame } from "../../support/seeded/analyse";
+import { SEEDED_GAME_CASES, type SeededGame } from "@raceiq/e2e-support/support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { metricRowText, setAnalyseFrame } from "@raceiq/e2e-support/support/seeded/analyse";
 
 const COMMON_DYNAMIC_FIELDS = [
   { label: "Speed", sourceField: "Speed", minimumRange: 1 },

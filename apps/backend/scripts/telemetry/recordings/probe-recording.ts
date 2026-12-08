@@ -13,8 +13,8 @@ import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
  */
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import type { RecordingGameSupport } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import type { RecordingGameSupport } from "@raceiq/test-support/recordings/parse-dump";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";

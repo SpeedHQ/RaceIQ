@@ -14,7 +14,7 @@ let channel;
 let intentionalPause = false;
 try {
   const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
-  const { registerServerGame } = await import("@raceiq/backend-core/games/registry");
+  const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
   const { lmuServerAdapter } = await import("@raceiq/game-lmu");
   initGameAdapters();
   registerServerGame(lmuServerAdapter);

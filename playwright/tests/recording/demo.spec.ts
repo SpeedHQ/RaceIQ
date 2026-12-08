@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { getSeededLapMeta } from "../support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 

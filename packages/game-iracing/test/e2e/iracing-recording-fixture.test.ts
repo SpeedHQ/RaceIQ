@@ -7,8 +7,8 @@ import {
   test,
 } from "bun:test";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
-import type { DumpResult } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { DumpResult } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 
 const FIXTURE =
   "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";

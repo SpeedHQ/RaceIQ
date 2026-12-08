@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { readUdpDump } from "@raceiq/backend-core/test-support/recordings/udp";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 
 const ROOT = resolve(import.meta.dir, "../../../../");
 const CHILD = resolve(import.meta.dir, "dashboard-contention-child.ts");

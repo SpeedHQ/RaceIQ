@@ -1,7 +1,8 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { ServerGameAdapter } from "./types";
-import { getAllServerGames, getRunningGame } from "./registry";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import { getRunningGame } from "@raceiq/backend-core/games/running-game";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { PARSER_ANCHOR_INTERVAL } from "@raceiq/capture-formats/session/framing";
 
 // Per-game parser state (e.g. F1StateAccumulator), keyed by game ID

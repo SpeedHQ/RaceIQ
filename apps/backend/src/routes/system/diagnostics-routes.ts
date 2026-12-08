@@ -10,7 +10,7 @@ import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { IS_COMPILED, ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
 import { udpListener } from "../../runtime/udp-listener";
-import { getRunningGame } from "@raceiq/backend-core/games/registry";
+import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
 import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { client as dbClient, DB_PATH } from "@raceiq/backend-core/db/index";

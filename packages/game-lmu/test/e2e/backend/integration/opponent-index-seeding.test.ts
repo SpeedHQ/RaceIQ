@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { decompressIfGzipSync, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
-import { SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
+import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { startOpponentColdLoadSeedProcess } from "../../../support/opponent-cold-load-server";
 
 const REPO_ROOT = process.cwd();

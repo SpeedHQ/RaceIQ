@@ -1,7 +1,10 @@
 import type { PlaywrightTestConfig } from "@playwright/test";
 import { resolve } from "node:path";
-import { featureProjects, seededAreaDirectories, seededAreaProjects, sequentialImportSpecs, webgpuProject } from "../../scripts/ci/e2e-project-inventory";
-import type { E2ERuntime } from "./runtime";
+import { featureProjects, seededAreaDirectories, seededAreaProjects, sequentialImportSpecs, webgpuProject } from "@raceiq/tooling/ci/e2e-project-inventory";
+import type { E2ERuntime } from "@raceiq/e2e-support/config/runtime";
+
+// Playwright discovers feature-package specs by directory; those packages are not dependencies of this workspace.
+const repoRoot = resolve(import.meta.dirname, "..", "..");
 
 export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestConfig["projects"]> {
   const freshBaseURL = `http://localhost:${runtime.devServer ? runtime.freshInstall.clientPort : runtime.freshInstall.port}`;
@@ -61,7 +64,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     },
     {
       name: "seeded-imports",
-      testDir: resolve(__dirname, "../.."),
+      testDir: repoRoot,
       dependencies: ["seeded-setup"],
       testMatch: [
         ...sequentialImportSpecs.map((spec) => `**/playwright/tests/${spec}`),
@@ -72,7 +75,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     },
     {
       name: "lap-replay-webgpu",
-      testDir: resolve(__dirname, "../../packages/lap-replay/test/e2e"),
+      testDir: resolve(repoRoot, "packages/lap-replay/test/e2e"),
       dependencies: ["seeded-setup"],
       testMatch: nativeGpuSpecs,
       workers: 1,
@@ -85,7 +88,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     },
     ...featureProjects.map((name) => ({
       name,
-      testDir: resolve(__dirname, "../../packages", name, "test/e2e"),
+      testDir: resolve(repoRoot, "packages", name, "test/e2e"),
       testIgnore: name === "lap-replay" ? nativeGpuSpecs : [],
       dependencies: ["seeded-setup"],
       // Each worker owns its seeded server; order-dependent files opt into `describe.configure({ mode: "serial" })`.

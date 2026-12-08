@@ -10,7 +10,7 @@ import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, parseRawLapFramesFromBuffer, parseSessionLapsBatchedForTest } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { laps, sessions } from "@raceiq/backend-core/db/schema";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 
 describe("FM running-start lap replay", () => {

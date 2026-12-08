@@ -13,7 +13,7 @@ import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { resolveRecordingGameDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
 import { processDashboardSession } from "@raceiq/backend-core/session-capture/dashboard-processor";
-import { SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
+import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import type { PreparedSeedFixture } from "./prepare-seed-splits";
 
 // Preparation workers are isolated processes with their own scratch DATA_DIR, so they run concurrently.

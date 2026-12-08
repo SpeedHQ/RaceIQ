@@ -6,7 +6,7 @@ import { getAnalysis } from "@raceiq/backend-core/db/analysis-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTuneById } from "@raceiq/backend-core/db/tune-queries";
 import { getGame } from "@raceiq/shared/games/registry";
-import { sanitizeAnalystOutput, parseAnalystOutput, type SetupValidationContext } from "@raceiq/backend-core/ai/schemas";
+import { sanitizeAnalystOutput, parseAnalystOutput, type SetupValidationContext } from "@raceiq/game-sdk/ai/schemas";
 import { linkedTuneSetupForLap, setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import { isCurrentLapReport } from "@raceiq/assistant/ai/lap-evidence";
 import type { AiUsage } from "@raceiq/assistant/ai/ai-types";

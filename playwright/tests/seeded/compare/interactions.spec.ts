@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { completeOnboarding } from "../../support/tunes";
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { completeOnboarding } from "@raceiq/e2e-support/support/tunes";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import { assertSynchronizedCursors } from "./charts";
-import { compareQuery, getDistinctPair } from "./interaction-helpers";
-import { alignedRequestMatches, ALIGNED_TELEMETRY_ENDPOINT, fetchAlignedSet, lapOptionLabel } from "./helpers";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
+import { alignedRequestMatches, ALIGNED_TELEMETRY_ENDPOINT, fetchAlignedSet, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} Compare renders distinct seeded traces and synchronized controls`, async ({ page, request }) => {

@@ -1,12 +1,12 @@
 import { resolve } from "node:path";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
 import { getAccCarName } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccTrackName, getAccSharedTrackName, getAccTrackByName, getAccTrackBySetupFolder } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 import { LapDetectorAcc } from "./lap-detector"
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
-import { buildKunosAiContext } from "@raceiq/backend-core/games/kunos/ai-context";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
+import { buildKunosAiContext } from "@raceiq/game-kunos/ai-context";
 
 import { accParser } from "./game-parser";
 const ACC_SYSTEM_PROMPT = `You are an expert GT racing engineer and data analyst specializing in Assetto Corsa Competizione.

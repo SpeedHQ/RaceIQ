@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RECORDING_FREQUENCIES_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
-import { NativeCaptureRateLimiter } from "../../../games/shared/native-capture-rate-limiter";
+import { NativeCaptureRateLimiter } from "@raceiq/game-sdk/games/shared/native-capture-rate-limiter";
 
 describe("NativeCaptureRateLimiter", () => {
   for (const frequencyHz of RECORDING_FREQUENCIES_HZ) {

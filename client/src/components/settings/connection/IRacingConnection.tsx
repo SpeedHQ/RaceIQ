@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
-import type { IRacingCaptureStatus } from "../../../../../apps/backend/src/runtime/iracing-capture";
+import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
 
 
 const queryKey = ["iracing-capture-status"];

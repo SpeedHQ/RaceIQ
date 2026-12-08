@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { getGame } from "@raceiq/shared/games/registry";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing"
@@ -25,8 +25,8 @@ import { getAccTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalog
 import { getAccCarName } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo"
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo"
-import { readUdpPackets } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import { readSessionPackets } from "@raceiq/backend-core/test-support/recordings/session-frames";
+import { readUdpPackets } from "@raceiq/test-support/recordings/parse-dump";
+import { readSessionPackets } from "@raceiq/test-support/recordings/session-frames";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 
 initGameAdapters();

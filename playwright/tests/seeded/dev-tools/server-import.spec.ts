@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { z } from "zod";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { ImportResultSchema, SessionListSchema } from "./helpers";
 
 test("developer disconnect control closes only isolated browser clients", async ({ page, request }) => {
@@ -25,7 +25,7 @@ test("developer dump import runs production pipeline and cleans imported state",
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/dev", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Import Dump" }).click();
-  const fixturePath = resolve(__dirname, "../../../../test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz");
+  const fixturePath = resolve(import.meta.dirname, "../../../../test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz");
   await page.locator('input[type="file"]').setInputFiles(fixturePath);
   // Fixture pipeline takes ~12–14 seconds on seeded CI; default Playwright
   // response wait (10s) expired before server finished processing all frames.

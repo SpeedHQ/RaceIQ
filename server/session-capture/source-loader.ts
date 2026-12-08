@@ -1,4 +1,4 @@
-import type { ImportedPacketWindow } from "../games/types";
+import type { ImportedPacketWindow } from "@raceiq/game-sdk/games/types";
 import type { Stats } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -10,11 +10,11 @@ import { resolve, dirname, basename, relative, isAbsolute, sep } from "node:path
 import { MAX_CAPTURE_MANIFEST_BYTES, ManifestSchema, PublishedManifestSchema, type ArchiveChunk, type ArchiveManifest, type Chunk, type LiveArchiveSnapshot, type PublishedManifest } from "@raceiq/capture-splitting";
 import { openCaptureArchive, openLiveCaptureMember } from "@raceiq/capture-splitting";
 import { Schema } from "effect";
-import { parseLd } from "../motec/ld";
+import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "../motec/ldx";
 import { resolveMotecTarget } from "../motec/targets";
 import { countSourceFrameScanned } from "./test-instrumentation";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   containsSparseCaptureFrames,
   META_FRAME_MAGIC,

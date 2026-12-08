@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
 import { z } from "zod";
 
-import { metricRowText } from "../../support/seeded/analyse";
+import { metricRowText } from "@raceiq/e2e-support/support/seeded/analyse";
 import { LIVE_CHANNELS_BY_GAME, type LiveChannel } from "./fixtures";
 import type { ReplayResult } from "./types";
 

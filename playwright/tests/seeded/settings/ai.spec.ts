@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 test("OpenAI-compatible can be selected for every AI feature without a stored key", async ({ page }) => {
   await page.route("**/api/settings", async (route) => {

@@ -2,13 +2,13 @@ import "./reset-seed-data-dir";
 import Database from "libsql";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { seedScreenshotData } from "./seed-screenshot-data";
-import { normalizeSeededCapturePaths } from "./seeded-database";
+import { seedScreenshotData } from "@raceiq/e2e-support/server/seed-screenshot-data";
+import { normalizeSeededCapturePaths } from "@raceiq/e2e-support/server/seeded-database";
 import { iterateSessionCaptureRecordsFromSource, iterateImportedPackets } from "@raceiq/backend-core/session-capture/source-loader";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
+import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { initServerGameAdapters } from "../../../apps/backend/src/games/init";
+import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
 
 const repoDir = resolve(import.meta.dir, "../../..");
 const dataDir = resolve(process.env.DATA_DIR!);

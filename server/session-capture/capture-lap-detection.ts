@@ -1,7 +1,8 @@
+import { logger } from "../runtime/logger";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { ServerGameAdapter } from "../games/types";
-import type { CapturedLap, CapturingDbAdapter } from "../telemetry/pipeline-ports";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import type { CapturedLap, CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { isDelayedFinishContext } from "../db/telemetry-replay-storage";
 import { applyFrameTime } from "./frame-time";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
@@ -34,7 +35,7 @@ export async function detectCaptureLaps(
   options: CaptureLapDetectionOptions = {},
 ): Promise<CaptureLapDetection | null> {
   const batchSize = options.batchSize ?? 256;
-  let detector = game.createLapDetector({ db, bypassPacketRateFilter: true });
+  let detector = game.createLapDetector({ db, bypassPacketRateFilter: true, logger });
   let parserState: unknown = game.createParserState?.() ?? null;
   let inContext = false;
   let segmentHasFrames = false;
@@ -50,7 +51,7 @@ export async function detectCaptureLaps(
     if (record.kind === "segment-boundary") {
       // Imports start a fresh detector per segment while retaining the same
       // session. A boundary discards the previous detector's partial lap.
-      detector = game.createLapDetector({ db, bypassPacketRateFilter: true });
+      detector = game.createLapDetector({ db, bypassPacketRateFilter: true, logger });
       detector.expectCompleteLapStart?.();
       parserState = game.createParserState?.() ?? null;
       segmentHasFrames = false;

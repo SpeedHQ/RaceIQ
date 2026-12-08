@@ -38,9 +38,15 @@ switch (operation) {
     mkdirSync("reports", { recursive: true });
     break;
   case "bench-run": {
-    const preload = "packages/tooling-data/src/data/preload-recording-fixtures.ts";
+    const preload = "packages/test-support/src/data/preload-recording-fixtures.ts";
     run(["bun", "run", preload], "pr");
-    if (existsSync(join("base", preload))) run(["bun", "run", preload], "base");
+    // The base revision may predate the move into packages/test-support.
+    for (const candidate of [preload, "packages/tooling-data/src/data/preload-recording-fixtures.ts"]) {
+      if (existsSync(join("base", candidate))) {
+        run(["bun", "run", candidate], "base");
+        break;
+      }
+    }
     run(["bun", "run", "scripts/quality/run-bench-ci.ts", "--base=../base", "--current=.", "--reports=../reports"], "pr");
     break;
   }
@@ -115,10 +121,7 @@ switch (operation) {
     cpSync("client/dist", "dist/public", { recursive: true });
     break;
   case "copy-addon": {
-    mkdirSync("dist/node_modules/@libsql/win32-x64-msvc", { recursive: true });
-    for (const file of ["index.node", "package.json"]) {
-      cpSync(`node_modules/@libsql/win32-x64-msvc/${file}`, `dist/node_modules/@libsql/win32-x64-msvc/${file}`);
-    }
+    run(["bun", "packages/tooling-build/src/build/copy-libsql-addon.ts"]);
     run(["bun", "packages/tooling-build/src/build/copy-duckdb-runtime.ts"]);
     break;
   }

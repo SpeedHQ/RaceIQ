@@ -1,10 +1,10 @@
-import type { LapCompleteEvent } from "@raceiq/backend-core/lap-detection/detector";
+import type { LapCompleteEvent } from "@raceiq/game-sdk/lap-detection/detector";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { forzaServerAdapter } from "@raceiq/game-fm-2023";
 

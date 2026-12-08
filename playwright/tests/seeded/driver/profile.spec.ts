@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 
 const DriverProfileSchema = z.object({
   gameName: z.string(),

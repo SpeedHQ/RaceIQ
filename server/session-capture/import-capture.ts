@@ -1,6 +1,6 @@
 import { hasAMS2DumpMagic, readAMS2DumpFramesFromBuffer } from "@raceiq/capture-formats/ams2/dump";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
-import { getAllServerGames } from "../games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   containsSparseCaptureFrames,
   decompressIfGzipSync,

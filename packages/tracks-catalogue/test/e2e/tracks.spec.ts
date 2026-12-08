@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { runtime } from "../../../../playwright/config/runtime";
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../../../playwright/tests/support/seeded/cases";
-import { cleanDisposable, importDisposableLap } from "../../../../playwright/tests/support/session-fixtures";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
 type TrackCapability = {
   guides: readonly string[];

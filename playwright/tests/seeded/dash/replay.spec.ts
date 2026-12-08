@@ -1,7 +1,7 @@
 import { expect, test, type APIResponse } from "@playwright/test";
 import { z } from "zod";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 const FM_RECORDING = "fm-2023-2026-04-09T21-55-03-186Z";
 const ReplayResponseSchema = z.object({

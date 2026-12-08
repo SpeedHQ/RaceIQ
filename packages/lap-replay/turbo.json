@@ -1,6 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
+  "tags": ["feature"],
   "tasks": {
     "transit": { "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!test/**"] },
     "e2e:impact": { "dependsOn": ["transit", "raceiq-e2e#browser:seed:impact", "raceiq-e2e#browser:ui-shared:impact", "raceiq-e2e#browser:area-replay:impact"], "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/client/src/features/lap-replay-host.tsx", "$TURBO_ROOT$/client/src/features/lap-replay-scene.worker.ts", "!test/e2e/compare/spectate-native-camera.spec.ts", "!test/e2e/compare/spectate-transition.spec.ts"] }

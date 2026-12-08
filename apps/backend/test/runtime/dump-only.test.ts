@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { client, readClient, db } from "@raceiq/backend-core/db/index";
 import { laps, sessions } from "@raceiq/backend-core/db/schema";
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
@@ -19,8 +20,8 @@ import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { AC_STATUS, GRAPHICS, PHYSICS } from "@raceiq/capture-formats/acc/structs";
 import { ACEVO_STATUS, GRAPHICS_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
-import { KunosRecorder } from "@raceiq/backend-core/games/kunos/recorder";
-import { ReplayedKunosMemoryReader } from "@raceiq/backend-core/test-support/recordings/replayed-kunos-memory-reader";
+import { KunosRecorder } from "@raceiq/game-kunos/recorder";
+import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
 import { IRacingRecorder } from "@raceiq/game-iracing/recorder";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
@@ -42,7 +43,7 @@ test("dump mode writes one continuous native BIN and publishes live WebSocket te
   memory.writeInt32LE(1, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.session); // Practice.
   memory.writeInt32LE(42, LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE.id);
   memory.writeUInt8(1, LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE.isPlayer);
-  const source = new LMUTelemetrySource({ reader: { start() {}, async stop() {}, readLatest: () => memory }, recordingEnabled: true, recordingDir: directory, rest: false, pollIntervalMs: 60_000 });
+  const source = new LMUTelemetrySource({ ports: backendGameHostPorts, reader: { start() {}, async stop() {}, readLatest: () => memory }, recordingEnabled: true, recordingDir: directory, rest: false, pollIntervalMs: 60_000 });
   const server = startHttpServer({ app, port: 0, staticDir: null, devPublicDir: null, access: await createHttpAccess({ NODE_ENV: "production" }) });
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
   const opened = Promise.withResolvers<void>();
@@ -137,7 +138,7 @@ for (const game of ["acc", "ac-evo"] as const) {
     const directory = await mkdtemp(join(tmpdir(), `raceiq-${game}-dump-live-`));
     const memoryReader = new ReplayedKunosMemoryReader(input);
     const recorder = new KunosRecorder();
-    const options = { recordingEnabled: true, memoryReader, recorder, recordingDir: directory, enableMetrics: false };
+    const options = { ports: backendGameHostPorts, recordingEnabled: true, memoryReader, recorder, recordingDir: directory, enableMetrics: false };
     const source = game === "acc" ? new AccSharedMemoryReader(options) : new AcEvoSharedMemoryReader(options);
     const expectedRpm = input.at(-1)!.physics.readInt32LE(PHYSICS.rpms.offset);
     const server = startHttpServer({ app, port: 0, staticDir: null, devPublicDir: null, access: await createHttpAccess({ NODE_ENV: "production" }) });
@@ -189,7 +190,7 @@ test("iRacing dump publishes live telemetry and retains SDK source values withou
     sessionInfo: "WeekendInfo:\n  TrackID: 126\n  TrackLength: 4 km\n  TrackDisplayName: Test Raceway\n  SessionID: 1\n  SubSessionID: 2\nDriverInfo:\n  DriverCarIdx: 0\n  DriverCarIdleRPM: 2000\n  DriverCarRedLine: 8000\n  DriverCarEngCylinderCount: 6\n  Drivers:\n  - CarIdx: 0\n    CarID: 42\n    CarScreenName: Test GT3\n    CarClassID: 3\n    CarClassShortName: GT3\n",
   };
   const recorder = new IRacingRecorder();
-  const source = new IRacingTelemetrySource({ reader: { start() {}, async stop() {}, readLatest: () => snapshot }, recorder, recordingEnabled: true, recordingDir: directory, pollIntervalMs: 60_000 });
+  const source = new IRacingTelemetrySource({ ports: backendGameHostPorts, reader: { start() {}, async stop() {}, readLatest: () => snapshot }, recorder, recordingEnabled: true, recordingDir: directory, pollIntervalMs: 60_000 });
   const server = startHttpServer({ app, port: 0, staticDir: null, devPublicDir: null, access: await createHttpAccess({ NODE_ENV: "production" }) });
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
   const opened = Promise.withResolvers<void>();

@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
 
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 test("global landing cards, period filters, and recent sessions navigate", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);

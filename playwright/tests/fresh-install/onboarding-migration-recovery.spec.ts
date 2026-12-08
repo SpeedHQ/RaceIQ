@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { runtime } from "../../config/runtime";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
 
 const SETTINGS_PATH = resolve(runtime.freshInstall.dataDir, "settings.json");
 const destination = resolve(runtime.freshInstall.dataDir, "sessions");

@@ -5,7 +5,8 @@ import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSy
 import { resolve } from "node:path";
 import { homedir } from "node:os";
 import { SHARED_DIR } from "@raceiq/backend-core/runtime/config/paths";
-import { accRecorder } from "@raceiq/backend-core/games/kunos/recorder";
+import { accRecorder } from "@raceiq/game-kunos/recorder";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { replayRecording } from "@raceiq/game-acc/replay";
 import { getAccReader } from "../../runtime/live-readers";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
@@ -393,7 +394,7 @@ export const accRoutes = new Hono()
         accReplayHandle = null;
       }
       try {
-        const handle = await replayRecording(body.path, {
+        const handle = await replayRecording(body.path, backendGameHostPorts.ingest, {
           speed: body.speed,
           loop: body.loop,
         });

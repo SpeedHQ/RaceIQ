@@ -5,7 +5,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { migrations } from "@raceiq/backend-core/db/migrations";
-import { DashboardAuth, setDashboardAuth, validateNetwork } from "../../src/runtime/dashboard-auth";
+import { DashboardAuth, setDashboardAuth, validateNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { createHttpAccess } from "../../src/runtime/http-access";
 import { Hono } from "hono";
 import { authRoutes } from "../../src/routes/auth-routes";

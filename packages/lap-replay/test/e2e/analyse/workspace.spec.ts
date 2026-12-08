@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps"
-import { collectBrowserErrors } from "../../../../../playwright/tests/support/browser-errors"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps"
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../../contracts";
 import { resetPanelLayouts } from "../../support/panel-layouts";
 

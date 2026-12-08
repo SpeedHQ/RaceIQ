@@ -20,6 +20,7 @@
     "./integrations/ai/openai-reasoning": "./integrations/ai/openai-reasoning.ts",
     "./integrations/ai/prompt-snippets": "./integrations/ai/prompt-snippets.ts",
     "./integrations/ai/providers": "./integrations/ai/providers.ts",
+    "./integrations/iracing-capture": "./integrations/iracing-capture.ts",
     "./integrations/motec": "./integrations/motec.ts",
     "./platform/http/route-schemas": "./platform/http/route-schemas.ts",
     "./platform/i18n/locales": "./platform/i18n/locales.ts",
@@ -106,6 +107,7 @@
     "./racing/tracks/catalogs/kunos": "./racing/tracks/catalogs/kunos.ts",
     "./racing/tuning/issues": "./racing/tuning/issues.ts",
     "./racing/tuning/types": "./racing/tuning/types.ts",
+    "./data/tracks/fm-2023/*.csv": "./data/tracks/fm-2023/*.csv",
     "./data/tunes/f1-25/f1laps/*/setups.json": "./data/tunes/f1-25/f1laps/*/setups.json",
     "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts"
   },
@@ -113,7 +115,7 @@
     "zod": "^4.6.7"
   },
   "scripts": {
-    "lint": "node ../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "test:unit": "bun ../scripts/test/run-suite.ts unit --package @raceiq/shared",
     "typecheck": "bun check --project tsconfig.json"
   }

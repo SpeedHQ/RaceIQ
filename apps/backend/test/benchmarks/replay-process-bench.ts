@@ -7,7 +7,7 @@ import { resolveTelemetryReplay } from "@raceiq/backend-core/telemetry/replay";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
 import { runMitataBenchmarks } from "./mitata-harness";

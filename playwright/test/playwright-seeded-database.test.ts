@@ -9,10 +9,10 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { iterateSessionCaptureRecordsFromSource, resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
-import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
-import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "../../packages/capture-formats/src/session/framing";
-import { partitionLMUSourceFrame } from "../../packages/capture-formats/src/lmu/partition";
-import { normalizeSeededCapturePaths, portableCapturePath, restoreSeededDatabase } from "../support/server/seeded-database";
+import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
+import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
+import { normalizeSeededCapturePaths, portableCapturePath, restoreSeededDatabase } from "@raceiq/e2e-support/server/seeded-database";
 
 const directories: string[] = [];
 afterEach(async () => {

@@ -1,12 +1,13 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { getDiscoveredCarName, listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
+import { getDiscoveredCarName, listDiscoveredCars, registerDiscoveredCar } from "@raceiq/backend-core/db/discovered-cars";
 import {
   getDiscoveredTrackName,
   listDiscoveredTracks,
+  registerDiscoveredTrack,
 } from "@raceiq/backend-core/db/discovered-tracks";
 import { db } from "@raceiq/backend-core/db/index";
 import { discoveredCars, discoveredTracks } from "@raceiq/backend-core/db/schema";
@@ -36,6 +37,7 @@ import {
   iracingAdapter,
 } from "@raceiq/game-iracing-metadata/index";
 
+const identities = { registerCar: registerDiscoveredCar, registerTrack: registerDiscoveredTrack, getCarName: getDiscoveredCarName, getTrackName: getDiscoveredTrackName };
 registerGame(iracingServerAdapter);
 registerServerGame(iracingServerAdapter);
 import { sampleFrame, sampleFrameV3 } from "./support/games/iracing-sdk";
@@ -66,14 +68,14 @@ describe("iRacing raw source frame parser integration", () => {
     const trackOrdinal = 900_099;
 
     try {
-      await registerLiveIRacingIdentity({
+      await registerLiveIRacingIdentity(identities, {
         ...sampleFrame().session,
         carId: carOrdinal,
         carName: "Persisted GT3",
         trackId: trackOrdinal,
         trackName: "Persisted Raceway",
       });
-      await registerLiveIRacingIdentity({
+      await registerLiveIRacingIdentity(identities, {
         ...sampleFrame().session,
         carId: carOrdinal,
         carName: "Later Rename",

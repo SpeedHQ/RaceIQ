@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { runtime } from "../../../config/runtime";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { z } from "zod";
 
 export const LapSummarySchema = z.object({

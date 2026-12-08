@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { runtime } from "../../../config/runtime";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
 
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { assertDisconnectReconnect } from "./connection";
 import { RECORDING_BY_GAME } from "./fixtures";
 import { assertRecordingChangesLiveChannels, assertRecordingChangesRawValue } from "./replay";

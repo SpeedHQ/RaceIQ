@@ -94,7 +94,7 @@
     "./mastra/workflows/setup-engineer-turn": "./src/mastra/workflows/setup-engineer-turn.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/assistant",
     "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/assistant"
@@ -116,6 +116,8 @@
     "@raceiq/shared": "workspace:*",
     "ai": "7.0.181",
     "zod": "^4.6.7",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.3",
+    "@raceiq/game-sdk": "workspace:*",
+    "@mastra/evals": "^1.10.12"
   }
 }

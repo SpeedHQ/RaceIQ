@@ -3,9 +3,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { resetTestDatabase } from "./reset-test-database";
-import { seedE2ESetupData, seedScreenshotData } from "./seed-screenshot-data";
+import { seedE2ESetupData, seedScreenshotData } from "@raceiq/e2e-support/server/seed-screenshot-data";
 
-const repoDir = process.env.RACEIQ_APP_ROOT ? resolve(process.env.RACEIQ_APP_ROOT) : resolve(__dirname, "..", "..", "..");
+const repoDir = process.env.RACEIQ_APP_ROOT ? resolve(process.env.RACEIQ_APP_ROOT) : resolve(import.meta.dirname, "..", "..", "..");
 const dir = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : resolve(repoDir, "playwright", "test-data");
 const serverPort = process.env.SERVER_PORT ?? "3118";
 const clientPort = process.env.CLIENT_PORT ?? "4118";

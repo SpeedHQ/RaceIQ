@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
+    "./test-support/iracing-cars": "./ui/iracing/IRacingCars.tsx",
     "./server": "./server/index.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../../scripts/test/check-feature-boundaries.ts cars-catalogue",
     "e2e:impact": "bun ../../scripts/test/check-feature-boundaries.ts cars-catalogue",
@@ -34,6 +36,7 @@
     "@raceiq/frontend-pure": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/e2e-support": "workspace:*",
     "@types/react": "^19.3.2",
     "@playwright/test": "1.65.1"
   }

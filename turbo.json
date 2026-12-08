@@ -26,6 +26,29 @@
           ]
         }
       },
+      "game-sdk": {
+        "dependencies": {
+          "deny": [
+            "game",
+            "game-family",
+            "app",
+            "client",
+            "backend",
+            "tooling"
+          ]
+        }
+      },
+      "game-family": {
+        "dependencies": {
+          "deny": [
+            "game",
+            "app",
+            "client",
+            "backend",
+            "tooling"
+          ]
+        }
+      },
       "metadata": {
         "dependencies": {
           "deny": [
@@ -36,7 +59,8 @@
             "tooling",
             "client",
             "backend",
-            "algorithm"
+            "algorithm",
+            "algorithm-base"
           ]
         }
       },
@@ -61,7 +85,8 @@
             "app",
             "tooling",
             "client",
-            "algorithm"
+            "algorithm",
+            "algorithm-base"
           ]
         }
       },
@@ -75,6 +100,48 @@
             "tooling",
             "client",
             "algorithm"
+          ]
+        }
+      },
+      "test-support": {
+        "dependencies": {
+          "deny": [
+            "game",
+            "app",
+            "tooling",
+            "client"
+          ]
+        }
+      },
+      "algorithm-base": {
+        "dependencies": {
+          "deny": [
+            "composition",
+            "backend",
+            "game",
+            "app",
+            "tooling",
+            "client",
+            "algorithm"
+          ]
+        }
+      },
+      "feature": {
+        "dependencies": {
+          "deny": [
+            "app",
+            "client-app",
+            "tooling"
+          ]
+        }
+      },
+      "e2e-support": {
+        "dependencies": {
+          "deny": [
+            "game",
+            "app",
+            "tooling",
+            "client"
           ]
         }
       }
@@ -138,9 +205,6 @@
         "transit"
       ],
       "inputs": [
-        "$TURBO_ROOT$/packages/game-fm-2023-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-f1-2025-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-iracing-metadata/src/tracks.csv",
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/test/run-suite.ts",
         "$TURBO_ROOT$/scripts/test/check-shards.ts",
@@ -150,22 +214,17 @@
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.unit.toml",
-        "$TURBO_ROOT$/bunfig.integration.toml",
-        "$TURBO_ROOT$/server/runtime/process-disposers.ts",
-        "$TURBO_ROOT$/server/db/write-coordination.ts",
-        "$TURBO_ROOT$/server/db/worker-sql.ts",
-        "$TURBO_ROOT$/server/runtime/config/dashboard-access-state.ts",
-        "$TURBO_ROOT$/server/db/migration-plan.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
-        "$TURBO_ROOT$/server/runtime/config/paths.ts",
-        "$TURBO_ROOT$/server/db/index.ts",
-        "$TURBO_ROOT$/server/db/migrations.ts",
-        "$TURBO_ROOT$/server/db/schema.ts",
-        "$TURBO_ROOT$/server/runtime/config/data-dir.ts"
+        "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_*",
+        "RACEIQ_FEATURE_F1_EXPERIMENTS",
+        "RACEIQ_LIVE_STRESS_OUTPUT",
+        "RACEIQ_LIVE_STRESS_RECORDS",
+        "RACEIQ_LOG_LEVEL",
+        "RACEIQ_TEST_ARCH",
+        "RACEIQ_TEST_BUN_VERSION",
+        "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS"
       ],
       "outputs": [],
@@ -188,7 +247,13 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_*",
+        "RACEIQ_FEATURE_F1_EXPERIMENTS",
+        "RACEIQ_LIVE_STRESS_OUTPUT",
+        "RACEIQ_LIVE_STRESS_RECORDS",
+        "RACEIQ_LOG_LEVEL",
+        "RACEIQ_TEST_ARCH",
+        "RACEIQ_TEST_BUN_VERSION",
+        "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS"
       ],
       "outputs": [],
@@ -199,9 +264,6 @@
         "transit"
       ],
       "inputs": [
-        "$TURBO_ROOT$/packages/game-fm-2023-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-f1-2025-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-iracing-metadata/src/tracks.csv",
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/test/run-suite.ts",
         "$TURBO_ROOT$/scripts/test/check-shards.ts",
@@ -210,22 +272,17 @@
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
-        "$TURBO_ROOT$/bunfig.integration.toml",
-        "$TURBO_ROOT$/server/runtime/process-disposers.ts",
-        "$TURBO_ROOT$/server/db/write-coordination.ts",
-        "$TURBO_ROOT$/server/db/worker-sql.ts",
-        "$TURBO_ROOT$/server/runtime/config/dashboard-access-state.ts",
-        "$TURBO_ROOT$/server/db/migration-plan.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
-        "$TURBO_ROOT$/server/runtime/config/paths.ts",
-        "$TURBO_ROOT$/server/db/index.ts",
-        "$TURBO_ROOT$/server/db/migrations.ts",
-        "$TURBO_ROOT$/server/db/schema.ts",
-        "$TURBO_ROOT$/server/runtime/config/data-dir.ts"
+        "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_*",
+        "RACEIQ_FEATURE_F1_EXPERIMENTS",
+        "RACEIQ_LIVE_STRESS_OUTPUT",
+        "RACEIQ_LIVE_STRESS_RECORDS",
+        "RACEIQ_LOG_LEVEL",
+        "RACEIQ_TEST_ARCH",
+        "RACEIQ_TEST_BUN_VERSION",
+        "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS"
       ],
       "outputs": [],
@@ -236,9 +293,6 @@
         "transit"
       ],
       "inputs": [
-        "$TURBO_ROOT$/packages/game-fm-2023-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-f1-2025-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-iracing-metadata/src/tracks.csv",
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/test/run-suite.ts",
         "$TURBO_ROOT$/scripts/test/check-shards.ts",
@@ -247,22 +301,17 @@
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
-        "$TURBO_ROOT$/bunfig.integration.toml",
-        "$TURBO_ROOT$/server/runtime/process-disposers.ts",
-        "$TURBO_ROOT$/server/db/write-coordination.ts",
-        "$TURBO_ROOT$/server/db/worker-sql.ts",
-        "$TURBO_ROOT$/server/runtime/config/dashboard-access-state.ts",
-        "$TURBO_ROOT$/server/db/migration-plan.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
-        "$TURBO_ROOT$/server/runtime/config/paths.ts",
-        "$TURBO_ROOT$/server/db/index.ts",
-        "$TURBO_ROOT$/server/db/migrations.ts",
-        "$TURBO_ROOT$/server/db/schema.ts",
-        "$TURBO_ROOT$/server/runtime/config/data-dir.ts"
+        "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_*",
+        "RACEIQ_FEATURE_F1_EXPERIMENTS",
+        "RACEIQ_LIVE_STRESS_OUTPUT",
+        "RACEIQ_LIVE_STRESS_RECORDS",
+        "RACEIQ_LOG_LEVEL",
+        "RACEIQ_TEST_ARCH",
+        "RACEIQ_TEST_BUN_VERSION",
+        "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS"
       ],
       "outputs": [],
@@ -273,9 +322,6 @@
         "transit"
       ],
       "inputs": [
-        "$TURBO_ROOT$/packages/game-fm-2023-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-f1-2025-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-iracing-metadata/src/tracks.csv",
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/test/run-suite.ts",
         "$TURBO_ROOT$/scripts/test/check-shards.ts",
@@ -284,29 +330,24 @@
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
-        "$TURBO_ROOT$/bunfig.integration.toml",
-        "$TURBO_ROOT$/server/runtime/process-disposers.ts",
-        "$TURBO_ROOT$/server/db/write-coordination.ts",
-        "$TURBO_ROOT$/server/db/worker-sql.ts",
-        "$TURBO_ROOT$/server/runtime/config/dashboard-access-state.ts",
-        "$TURBO_ROOT$/server/db/migration-plan.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
-        "$TURBO_ROOT$/server/runtime/config/paths.ts",
-        "$TURBO_ROOT$/server/db/index.ts",
-        "$TURBO_ROOT$/server/db/migrations.ts",
-        "$TURBO_ROOT$/server/db/schema.ts",
-        "$TURBO_ROOT$/server/runtime/config/data-dir.ts"
+        "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_*",
+        "RACEIQ_FEATURE_F1_EXPERIMENTS",
+        "RACEIQ_LIVE_STRESS_OUTPUT",
+        "RACEIQ_LIVE_STRESS_RECORDS",
+        "RACEIQ_LOG_LEVEL",
+        "RACEIQ_TEST_ARCH",
+        "RACEIQ_TEST_BUN_VERSION",
+        "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS"
       ],
       "outputs": [],
       "cache": false
     },
     "lint": {
-      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/scripts/quality/sqlite-lint-plugin.js"],
       "outputs": [],
       "cache": true
     },

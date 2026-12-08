@@ -12,7 +12,7 @@ initServerGameAdapters();
 import { and, eq } from "drizzle-orm";
 import { db, initDb } from "@raceiq/backend-core/db/index";
 import { sessions } from "@raceiq/backend-core/db/schema";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerAcEvoCar } from "@raceiq/backend-core/db/discovered-cars";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { gunzipIfNeeded } from "@raceiq/tooling-data/lib/compression";

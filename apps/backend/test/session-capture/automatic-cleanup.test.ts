@@ -14,7 +14,7 @@ import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/r
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import * as livePipeline from "@raceiq/backend-core/telemetry/live-pipeline";
 
 initGameAdapters();

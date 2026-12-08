@@ -1,5 +1,5 @@
 import { devices, defineConfig } from "@playwright/test";
-import { runtime } from "./config/runtime";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { createWebServers } from "./config/web-servers";
 
 export default defineConfig({

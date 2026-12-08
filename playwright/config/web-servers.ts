@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { E2ERuntime, ServerPorts } from "./runtime";
-import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
+import type { E2ERuntime, ServerPorts } from "@raceiq/e2e-support/config/runtime";
+import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
 
 type ServerLaunch = {
   script: string;
@@ -37,7 +37,7 @@ function serverLaunch(runtime: E2ERuntime, ports: ServerPorts, seeded: boolean, 
     if (runtime.appRoot) env.RACEIQ_APP_ROOT = runtime.appRoot;
   }
   if (seeded) {
-    if (runtime.screenshotOnly) env.COMMUNITY_TUNES_URL = pathToFileURL(resolve(__dirname, "../fixtures/community-tunes")).href;
+    if (runtime.screenshotOnly) env.COMMUNITY_TUNES_URL = pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href;
     env.PW_SKIP_STARTUP_SPLIT_MIGRATION = "1";
     env.PW_SEED_SCREENSHOTS = "1";
     env.PW_SEED_GAMES = DEFAULT_GAMES.join(",");

@@ -1,5 +1,5 @@
 import { client } from "@/lib/rpc";
-import { resolveChatVisionCapability } from "../../../../shared/integrations/ai/chat-vision";
+import { resolveChatVisionCapability } from "@raceiq/shared/integrations/ai/chat-vision";
 import { createResumableSessionStorage } from "@assistant-ui/react-ai-sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UIMessage } from "ai";

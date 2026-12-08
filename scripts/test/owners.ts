@@ -4,11 +4,22 @@ import { relative, resolve, sep } from "node:path";
 export const SUITES = ["unit", "tooling", "integration", "e2e"] as const;
 export type Suite = (typeof SUITES)[number];
 
+export interface TestPreloads {
+  /** Preloaded for every suite, including unit. */
+  all: string[];
+  /** Preloaded for tooling, integration and e2e suites only. */
+  nonUnit: string[];
+}
+
 export interface TestOwner {
   name: string;
   root: string;
   testRoot?: string;
   disabled?: boolean;
+  /** Module specifiers from `raceiq.testPreloads` in the owner's package.json. */
+  preloads: TestPreloads;
+  /** Package names declared in the owner's dependencies/devDependencies. */
+  declaredDependencies: string[];
 }
 
 export function ownerTestRoot(owner: TestOwner): string {
@@ -30,7 +41,9 @@ export function discoverTestOwners(root: string, options: { includeDisabled?: bo
       const ownerRoot = manifestPath.slice(0, -"/package.json".length);
       const manifest = JSON.parse(readFileSync(resolve(root, manifestPath), "utf8")) as {
         name?: string;
-        raceiq?: { testOwner?: boolean; testRoot?: string };
+        raceiq?: { testOwner?: boolean; testRoot?: string; testPreloads?: Partial<TestPreloads> };
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
       };
       const disabled = manifest.raceiq?.testOwner === false;
       if (!manifest.name || manifest.name === "client" || (disabled && !options.includeDisabled)) continue;
@@ -40,7 +53,14 @@ export function discoverTestOwners(root: string, options: { includeDisabled?: bo
       if (testRoot !== normalizedRoot && !testRoot.startsWith(`${normalizedRoot}/`)) {
         throw new Error(`${manifestPath}: raceiq.testRoot must stay inside ${normalizedRoot}`);
       }
-      owners.push({ name: manifest.name, root: normalizedRoot, testRoot, ...(disabled ? { disabled: true } : {}) });
+      owners.push({
+        name: manifest.name,
+        root: normalizedRoot,
+        testRoot,
+        ...(disabled ? { disabled: true } : {}),
+        preloads: { all: manifest.raceiq?.testPreloads?.all ?? [], nonUnit: manifest.raceiq?.testPreloads?.nonUnit ?? [] },
+        declaredDependencies: [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})],
+      });
     }
   }
   const unique = new Map<string, TestOwner>();

@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { getTelemetryVariable, isTelemetryVariableId } from "@raceiq/shared/telemetry/catalog/query";
-import { collectBrowserErrors } from "../../../../../playwright/tests/support/browser-errors"
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { resetPanelLayouts } from "../../support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));

@@ -18,7 +18,7 @@ import { z } from "zod";
 
 import { CHAT_TURN_MESSAGES_KEY, hasExplicitChangeConfirmation } from "@raceiq/assistant/ai/chat-message-context";
 
-import type { TuneDirection, TuneMagnitude } from "@raceiq/backend-core/ai/schemas";
+import type { TuneDirection, TuneMagnitude } from "@raceiq/game-sdk/ai/schemas";
 import { applyIntents, describeKnobs } from "@raceiq/backend-core/setups/rules/engine";
 import {
   createExperimentVersionAndSetHead,

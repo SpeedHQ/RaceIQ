@@ -2,8 +2,9 @@
  * Session reprocessing: replay raw .bin frames through the current lap detector
  * to update lap boundaries after a lap detection algorithm change.
  */
-import { getServerGame } from "../games/registry";
-import { CapturingDbAdapter, currentTelemetryVersionIdentity } from "../telemetry/pipeline-ports";
+import { logger } from "../runtime/logger";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter, currentTelemetryVersionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { iterateImportedPackets, loadSessionSource, iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
@@ -85,13 +86,13 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   const capturingDb = new CapturingDbAdapter();
   let detectorId: string;
   if (ibt) {
-    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true });
+    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, logger });
     let index = 0;
     for await (const packet of iterateImportedPackets(source)) await detector.feed(packet, index++);
     await detector.flushIncompleteLap?.();
     detectorId = detector.detectorId;
   } else if (loaded?.kind === "packets") {
-    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true });
+    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, logger });
     for (let index = 0; index < loaded.packets.length; index++) {
       const offset = loaded.offsetEncoding === "packet-index"
         ? index

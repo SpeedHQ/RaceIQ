@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { writeFile } from "node:fs/promises";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 for (const gameId of ["fm-2023", "f1-2025"] as const) {
   test(`${gameId} zooms smoothly between stable zoom states and keeps badges independent`, async ({ page, request }, testInfo) => {

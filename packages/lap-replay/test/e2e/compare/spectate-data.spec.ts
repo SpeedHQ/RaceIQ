@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 const gapThresholdS = 0.5;
 
 test("ACC Spectate preserves recorded gaps and recovers beyond them", async ({ page, request }) => {

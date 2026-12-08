@@ -13,7 +13,7 @@ import {
   type MetadataOutcomeMetric,
   OUTCOME_METRICS,
 } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { metadataArm } from "@raceiq/backend-core/test-support/experiments/arms";
+import { metadataArm } from "@raceiq/test-support/experiments/arms";
 
 /**
  * Regression guards for the review findings on PR #137.

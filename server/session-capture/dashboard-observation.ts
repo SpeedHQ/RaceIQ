@@ -4,7 +4,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import { TrackConditionsAccumulator } from "../ai/track-conditions";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ObservedDashboardCaptureFacts } from "./dashboard-processor";
 import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 

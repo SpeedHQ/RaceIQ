@@ -1,6 +1,6 @@
 import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { describe, test, expect, afterAll } from "bun:test";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { LapDetectorAcc } from "@raceiq/game-acc/lap-detector"
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"

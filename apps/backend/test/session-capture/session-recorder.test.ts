@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { SessionRecorder } from "@raceiq/capture-formats/session/recorder";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { readUdpDump } from "@raceiq/backend-core/test-support/recordings/udp";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 
 initGameAdapters();
 initServerGameAdapters();

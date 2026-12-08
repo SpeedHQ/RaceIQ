@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import { seededChats } from "./helpers";
 
 test("Chats route covers every seeded game and true empty state", async ({ page, request }) => {

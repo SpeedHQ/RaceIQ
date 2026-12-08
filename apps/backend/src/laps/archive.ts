@@ -78,7 +78,7 @@ import {
 } from "@raceiq/capture-formats/iracing/source-frame";
 import { parseF1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { commitStagedIbt, stageIbtUpload } from "../imports/iracing-ibt";
 export const LAPS_ZIP_VERSION = 4;
 

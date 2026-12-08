@@ -111,7 +111,7 @@ Keep oversized original and assembled gzip files local; never stage them. Parts 
 
 Use the new game's recording support to replay fixtures through production parsing and lap detection. Reassemble split recordings first and retain the game ID in the filename. Check game, packet count, car, track, and saved laps against capture notes; verify reprocessing through the same integration.
 
-Fixture tests can use `parseDump` from `@raceiq/backend-core/test-support/recordings/parse-dump` with the new game's `RecordingGameSupport`; implement its reader for the new dump format and gzip inputs.
+Fixture tests can use `parseDump` from `@raceiq/test-support/recordings/parse-dump` with the new game's `RecordingGameSupport`; implement its reader for the new dump format and gzip inputs.
 
 ### Correctness and completion
 

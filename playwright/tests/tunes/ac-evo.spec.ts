@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { collectBrowserErrors } from "../support/browser-errors";
-import { completeOnboarding, resetTunes, waitForTunesList } from "../support/tunes";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { completeOnboarding, resetTunes, waitForTunesList } from "@raceiq/e2e-support/support/tunes";
 
 // AC Evo uses flat decoded settings and its own road/track categories.
 test.describe("AC EVO tunes", () => {

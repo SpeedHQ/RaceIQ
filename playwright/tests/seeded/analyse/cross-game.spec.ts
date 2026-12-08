@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
-import { getSeededLapMeta, getSeededLapTarget } from "../../support/seeded/laps";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { getSeededLapMeta, getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 import { exerciseCrossGameControls } from "./controls";
 import { openAnalyseLap } from "./fixtures";
 

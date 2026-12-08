@@ -6,10 +6,11 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
+import { logger } from "@raceiq/backend-core/runtime/logger";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 
 initGameAdapters();
@@ -24,7 +25,7 @@ if (buf.readUInt32LE(0) === META_FRAME_MAGIC) {
 const serverGame = getServerGame("ac-evo");
 const parserState = serverGame.createParserState?.() ?? null;
 const db = new CapturingDbAdapter();
-const detector = new LapDetectorAcEvo({ db });
+const detector = new LapDetectorAcEvo({ db, logger });
 
 let firstPacket: any = null;
 let maxLap = 0;

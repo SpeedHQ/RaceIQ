@@ -52,7 +52,7 @@ Default LMU seed uses the complete Oct 22 multiplayer capture. It is one lossles
 ## Replay a dump
 
 Use the game's recording support with `parseDump` from
-`@raceiq/backend-core/test-support/recordings/parse-dump` to replay a fixture
+`@raceiq/test-support/recordings/parse-dump` to replay a fixture
 through production parsing and lap detection. Check the game, packet count,
 car, track, and saved laps against capture notes. Reassemble split recordings
 before passing the file to the reader.
@@ -65,7 +65,7 @@ Recorders use different binary formats:
 - AMS2: `AMS2DMP1` raw mapped-source frames, including menus and session transitions.
 - LMU: `LMURecorder` LMUQDMP format.
 
-Use the corresponding reader or `server/test-support/recordings/parse-dump.ts` helper
+Use the corresponding reader or `packages/test-support/src/recordings/parse-dump.ts` helper
 rather than decoding recordings ad hoc.
 
 ### LMU player observations
@@ -325,7 +325,7 @@ For LMU, use matching game support and retain the game identifier in the
 assembled filename:
 
 ```ts
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
 
 const result = await parseDump(
@@ -339,7 +339,7 @@ For new-game implementation, human capture steps, and fixture requirements, foll
 
 For example, preserve the game's support module in parser tests:
 ```ts
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { fmRecordingSupport } from "../support/recordings";
 
 const result = await parseDump(

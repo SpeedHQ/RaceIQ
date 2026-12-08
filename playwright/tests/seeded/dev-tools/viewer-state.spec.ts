@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { RecordingFilesSchema, RecordingPacketsSchema } from "./helpers";
 
 test("developer recording viewer loads source packets and scrubs values", async ({ page, request }) => {

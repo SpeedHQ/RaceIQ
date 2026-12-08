@@ -1,5 +1,5 @@
 import { gameImagesPlugin } from "./game-images.ts";
-import { developmentDashboardHosts, startDashboardListeners } from "../scripts/dev/dashboard-listeners.ts";
+import { developmentDashboardHosts, startDashboardListeners } from "@raceiq/tooling/dev/dashboard-listeners";
 import { spawn } from "node:child_process";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import path from "node:path";

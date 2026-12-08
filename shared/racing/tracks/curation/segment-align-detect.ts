@@ -97,6 +97,7 @@ function detectPass(outline: Pt[], K_IN: number, K_OUT: number): { corners: Pass
     dists.push(dists[i - 1] + Math.sqrt(dx * dx + dz * dz));
   }
   const totalDist = dists[n - 1];
+  if (!Number.isFinite(totalDist) || totalDist <= 0) return { corners: [], totalDist: 0 };
   const meanSpacing = totalDist / n;
 
   const CURV_WINDOW_M = 12;
@@ -117,6 +118,9 @@ function detectPass(outline: Pt[], K_IN: number, K_OUT: number): { corners: Pass
   const TRIM_FRAC = 0.5;
 
   const winIdx = Math.max(2, Math.round(CURV_WINDOW_M / meanSpacing));
+  // Degenerate outline (window wider than the loop, e.g. a tiny/collapsed
+  // centerline): indices would wrap out of range. No detectable corners.
+  if (2 * winIdx >= n) return { corners: [], totalDist: 0 };
   const kappa: number[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const a = (i - winIdx + n) % n;

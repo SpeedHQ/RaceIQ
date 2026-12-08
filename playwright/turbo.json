@@ -3,6 +3,7 @@
   "extends": [
     "//"
   ],
+  "tags": ["e2e"],
   "tasks": {
     "test": {
       "dependsOn": [
@@ -50,7 +51,7 @@
         "support/server/**",
         "playwright.config.ts",
         "tsconfig.json",
-        "tests/support/**",
+        "$TURBO_ROOT$/packages/e2e-support/**",
         "$TURBO_ROOT$/scripts/playwright-ci.ts",
         "$TURBO_ROOT$/scripts/run-browser-verification.ts",
         "$TURBO_ROOT$/scripts/build-browser.ts",
@@ -76,7 +77,6 @@
         "!$TURBO_ROOT$/apps/backend/src/routes/experiments/**",
         "!$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts",
         "$TURBO_ROOT$/server/**",
-        "!$TURBO_ROOT$/server/test-support/**",
         "$TURBO_ROOT$/shared/**"
       ]
     },
@@ -200,7 +200,7 @@
       ],
       "inputs": [
         "tests/fresh-install/**",
-        "$TURBO_ROOT$/packages/tooling-data/src/data/seed-db-options.ts"
+        "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
       ]
     },
     "browser:tunes:impact": {
@@ -223,7 +223,7 @@
         "tests/tunes/ac-evo.spec.ts",
         "tests/tunes/acc.spec.ts",
         "tests/tunes/support/**",
-        "$TURBO_ROOT$/packages/tooling-data/src/data/seed-db-options.ts"
+        "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
       ]
     },
     "browser:seeded-analyse:impact": {
@@ -254,7 +254,8 @@
         "@raceiq/cars-catalogue#transit"
       ],
       "inputs": [
-        "tests/seeded/compare/**"
+        "tests/seeded/compare/**",
+        "$TURBO_ROOT$/packages/e2e-support/src/compare/**"
       ]
     },
     "browser:seeded-live:impact": {
@@ -431,7 +432,6 @@
       ],
       "inputs": [
         "$TURBO_ROOT$/server/**",
-        "!$TURBO_ROOT$/server/test-support/**",
         "$TURBO_ROOT$/shared/**",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.base.json"

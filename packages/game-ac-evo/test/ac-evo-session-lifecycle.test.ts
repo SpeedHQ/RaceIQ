@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { acEvoServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 /**
  * AC Evo session lifecycle tests.
  *
@@ -16,8 +16,8 @@ import { registerServerGame } from "@raceiq/backend-core/games/registry";
 import { describe, test, expect, afterAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcEvo } from "../src/lap-detector"
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -30,7 +30,7 @@ import { AcEvoStatusCheckProcessor } from "../src/shared-memory";
 import { ACEVO_STATUS, GRAPHICS_EVO, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { parseAcEvoLapIndex } from "../src/lap-index";
-import { TripletPipeline } from "@raceiq/backend-core/games/kunos/triplet-pipeline";
+import { TripletPipeline } from "@raceiq/game-kunos/triplet-pipeline";
 
 registerGame(acEvoServerAdapter);
 registerServerGame(acEvoServerAdapter);

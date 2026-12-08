@@ -12,7 +12,8 @@ import { DirectSessionRecorderAdapter } from "@raceiq/backend-core/session-captu
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest } from "@raceiq/backend-core/session-capture/source-loader";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullWsAdapter, RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { isLMUPartitionCompanion } from "@raceiq/capture-formats/lmu/partition";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";

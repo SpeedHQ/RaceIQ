@@ -26,9 +26,9 @@
 import { MOTEC_SESSION_SOURCE } from "@raceiq/shared/integrations/motec";
 import { importSessionPackets, ImportSourceRecorder, type ImportedLap } from "../session-capture/import-pipeline";
 import { updateLapTune } from "../db/tune-queries";
-import { parseLd } from "./ld";
+import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "./ldx";
-import type { MotecCarTrack } from "./types";
+import type { MotecCarTrack } from "@raceiq/game-sdk/motec/types";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { beginRecordingStorageImport } from "../session-capture/storage-activity";
@@ -42,7 +42,7 @@ import { groupsById } from "@raceiq/shared/telemetry/catalog/query";
 import { resolveMotecTarget } from "./targets";
 import { persistMotecSourceArchive } from "./source-archive";
 import { resolveTelemetryReplay } from "../telemetry/replay";
-import { getServerGame } from "../games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 
 export { MOTEC_SESSION_SOURCE };
 export { resolveMotecTarget };

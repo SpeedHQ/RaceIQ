@@ -6,7 +6,7 @@ import { zipSync } from "fflate";
 import { MOTEC_ZIP_LIMITS, unzipBounded } from "../archive/bounded-unzip";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
-import { timestampForFilename } from "../session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 
 const LD_ENTRY = "session.ld";
 const LDX_ENTRY = "session.ldx";

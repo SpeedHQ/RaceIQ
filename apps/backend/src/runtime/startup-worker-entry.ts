@@ -10,7 +10,7 @@ import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboa
 import { initMotecTargets } from "../games/motec-init";
 import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
 import { ALL_DETECTOR_IDS } from "./startup-jobs";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
 import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
 import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";

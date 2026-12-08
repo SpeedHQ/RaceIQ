@@ -4,8 +4,8 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
-import { runtime } from "../../../config/runtime";
-import { getSeededLapTarget, type SeededLapTarget } from "../../support/seeded/laps";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
+import { getSeededLapTarget, type SeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 
 test.describe.configure({ mode: "serial" });
 

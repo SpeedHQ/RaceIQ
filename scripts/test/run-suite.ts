@@ -47,6 +47,22 @@ if (requested === "all" && packageName) {
 }
 if (runPairs.length === 0) throw new Error("No test suites selected");
 
+/**
+ * Resolve a `raceiq.testPreloads` entry. Entries are either `./` paths inside the
+ * owner package or specifiers of a package the owner declares as a dependency,
+ * so every preload is part of the owner's dependency graph.
+ */
+function resolvePreload(owner: (typeof owners)[number], specifier: string): string {
+  const ownerDir = resolve(root, owner.root);
+  if (specifier.startsWith("./")) return resolve(ownerDir, specifier);
+  const segments = specifier.split("/");
+  const packageName = specifier.startsWith("@") ? segments.slice(0, 2).join("/") : segments[0]!;
+  if (!owner.declaredDependencies.includes(packageName)) {
+    throw new Error(`${owner.name}: raceiq.testPreloads entry ${specifier} requires ${packageName} in dependencies or devDependencies`);
+  }
+  return Bun.resolveSync(specifier, ownerDir);
+}
+
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
   const unit = suite === "unit";
   const isolatedDir = await mkdtemp(resolve(tmpdir(), `raceiq-${owner.name.replace(/[^a-zA-Z0-9-]/g, "-")}-${suite}-`));
@@ -54,13 +70,7 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
     const files = readSuiteFiles(root, owner, suite);
     const configPath = resolve(isolatedDir, "bunfig.toml");
     const tomlPath = isolatedDir.replaceAll("\\", "/");
-    const preloads = unit ? [] : [resolve(root, "server/test-support/setup-data-dir.ts")];
-    if (owner.name.startsWith("@raceiq/game-") || ["@raceiq/backend", "@raceiq/telemetry-processor"].includes(owner.name)) {
-      preloads.push(resolve(root, "packages/tooling-data/src/data/preload-recording-fixtures.ts"));
-    }
-    if (!unit && ["@raceiq/backend", "@raceiq/frontend-contract-tests", "@raceiq/game-lmu-tests"].includes(owner.name)) {
-      preloads.push(resolve(root, "apps/backend/test/support/setup-app.ts"));
-    }
+    const preloads = [...owner.preloads.all, ...(unit ? [] : owner.preloads.nonUnit)].map((specifier) => resolvePreload(owner, specifier));
     const preloadToml = preloads.length
       ? `preload = [${preloads.map((path) => `"${path.replaceAll("\\", "/")}"`).join(", ")}]\n`
       : "";

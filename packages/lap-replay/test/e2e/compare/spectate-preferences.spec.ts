@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
-import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers";
-import { cleanDisposable, importDisposableLap } from "../../../../../playwright/tests/support/session-fixtures";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
+import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers";
+import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
 test("Spectate panel headers stay aligned and remember opened panels", async ({ page, request }) => {
   test.setTimeout(60_000);

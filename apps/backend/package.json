@@ -20,11 +20,15 @@
     "./test-support/process": "./test/e2e/support/process.ts",
     "./test-support/race-results": "./test/race-results/fixtures.ts",
     "./test-support/live-readers": "./src/runtime/live-readers.ts",
-    "./test-support/boot": "./src/runtime/boot.ts"
+    "./test-support/boot": "./src/runtime/boot.ts",
+    "./test-support/http-access": "./src/runtime/http-access.ts",
+    "./test-support/seed-db": "./scripts/data/seed-db.ts",
+    "./test-support/udp-listener": "./src/runtime/udp-listener.ts",
+    "./test-support/setup-app": "./test/support/setup-app.ts"
   },
   "scripts": {
     "bench:replay": "cd ../.. && bun apps/backend/scripts/quality/process-bench.ts --suite=replay",
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --build tsconfig.json",
     "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/backend",
     "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/backend",
@@ -33,16 +37,9 @@
     "test:tooling": "bun ../../scripts/test/run-suite.ts tooling --package @raceiq/backend"
   },
   "dependencies": {
-    "@ai-sdk/google": "4.0.126",
-    "@ai-sdk/openai": "^4.0.123",
-    "@ai-sdk/provider-utils": "^5.0.83",
-    "@duckdb/node-api": "2.0.1-r.1",
     "@hono/zod-validator": "0.9.1",
-    "@mastra/ai-sdk": "^1.12.1",
     "@mastra/core": "^1.86.0",
-    "@mastra/evals": "^1.10.12",
     "@mastra/libsql": "^1.32.0",
-    "@mastra/memory": "^1.41.3",
     "ai": "7.0.181",
     "drizzle-orm": "^0.45.4",
     "effect": "4.1.5",
@@ -88,6 +85,23 @@
     "@raceiq/tracks-catalogue": "workspace:*",
     "@raceiq/cars-catalogue": "workspace:*",
     "@raceiq/game-ams2": "workspace:*",
-    "@raceiq/game-ams2-metadata": "workspace:*"
+    "@raceiq/game-ams2-metadata": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/game-kunos": "workspace:*",
+    "@libsql/client": "^0.18.0"
+  },
+  "devDependencies": {
+    "@raceiq/test-support": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "all": [
+        "@raceiq/test-support/data/preload-recording-fixtures"
+      ],
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload",
+        "./test/support/setup-app.ts"
+      ]
+    }
   }
 }

@@ -6,7 +6,7 @@ import { nativeDatabaseTest } from "../support/native-database-test";
 import { IRacingCaptureManager } from "../../src/runtime/iracing-capture";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
 import * as shell from "@raceiq/backend-core/runtime/platform/shell";
-import * as registry from "@raceiq/backend-core/games/registry";
+import * as registry from "@raceiq/backend-core/games/running-game";
 import type { NativeSourceSupervisor } from "../../src/runtime/native-sources";
 import { getIracingSource } from "../../src/runtime/live-readers";
 

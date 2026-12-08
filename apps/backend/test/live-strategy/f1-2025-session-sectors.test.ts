@@ -15,12 +15,8 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
-import {
-  CapturingDbAdapter,
-  CapturingWsAdapter,
-  NullSessionRecorderAdapter,
-} from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";

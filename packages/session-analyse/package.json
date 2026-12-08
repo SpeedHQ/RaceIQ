@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
     "./server": "./server/index.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../../scripts/test/check-feature-boundaries.ts session-analyse",
     "e2e:impact": "bun ../../scripts/test/check-feature-boundaries.ts session-analyse",
@@ -18,7 +19,6 @@
   },
   "dependencies": {
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "@base-ui/react": "^1.9.0",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
@@ -34,10 +34,16 @@
     "@raceiq/scene-3d": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/e2e-support": "workspace:*",
     "@types/react": "^19.3.2",
-    "@types/react-dom": "^19.3.0",
     "@playwright/test": "1.65.1",
-    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
   }
 }

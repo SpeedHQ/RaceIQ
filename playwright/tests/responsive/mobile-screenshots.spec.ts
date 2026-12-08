@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
-import { mockLiveScreenshotTelemetry } from "../support/responsive/live-screenshot";
-import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS } from "../support/responsive/cases";
-import { getSeededLapTarget } from "../support/seeded/laps";
+import { mockLiveScreenshotTelemetry } from "@raceiq/e2e-support/support/responsive/live-screenshot";
+import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS } from "@raceiq/e2e-support/support/responsive/cases";
+import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 // Responsive screenshot tests.
 //
 // Runs against seeded webServer with isolated DATA_DIR. Screenshot workflows

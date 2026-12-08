@@ -15,7 +15,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
-import { AnalystOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { AnalystOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 import { compareLapHeader } from "@raceiq/assistant/ai/compare-engineer";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";

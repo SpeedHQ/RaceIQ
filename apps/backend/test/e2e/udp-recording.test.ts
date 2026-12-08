@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { ReplayedUdpDataSource } from "@raceiq/backend-core/test-support/recordings/replayed-udp-data-source";
+import { ReplayedUdpDataSource } from "@raceiq/test-support/recordings/replayed-udp-data-source";
 import Database from "libsql";
 import { isLiveTelemetrySchemaMessageV1, isLiveTelemetryFrameMessageV1, type LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 

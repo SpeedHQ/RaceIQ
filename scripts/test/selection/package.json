@@ -8,5 +8,8 @@
   "scripts": {
     "test": "bun ../run-suite.ts all --package @raceiq/tooling-selection-tests",
     "test:tooling": "bun ../run-suite.ts tooling --package @raceiq/tooling-selection-tests"
+  },
+  "devDependencies": {
+    "@raceiq/tooling": "workspace:*"
   }
 }

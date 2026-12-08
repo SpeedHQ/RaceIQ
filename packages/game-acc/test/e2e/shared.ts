@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 
 export function assertBrandHatchSectorBounds(lap: CapturedLap): void {
   if (!lap.sectors) return;

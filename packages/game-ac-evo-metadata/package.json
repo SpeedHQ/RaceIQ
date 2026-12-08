@@ -11,9 +11,11 @@
     "./parser-data": "./src/parser-data.generated.ts",
     "./parser-data-resolver": "./src/parser-data-resolver.ts"
   },
-  "dependencies": { "@raceiq/shared": "workspace:*" },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*"
+  },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/game-ac-evo-metadata",
     "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/game-ac-evo-metadata",
     "typecheck": "bun check --project tsconfig.json",

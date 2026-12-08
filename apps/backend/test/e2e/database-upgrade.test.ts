@@ -4,15 +4,17 @@ import { createHash } from "node:crypto";
 import dgram from "node:dgram";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { CLASSIFICATION_MIGRATION_VERSION } from "@raceiq/backend-core/session-capture/classification-migration";
-import { LAP_DETECTOR_ID } from "@raceiq/backend-core/lap-detection/detector";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { chmodSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { decompressIfGzipSync, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "@raceiq/capture-formats/session/framing";
 import { seedReleaseDatabase } from "./support/release-database";
 const ROOT = resolve(import.meta.dir, "../../../..");
+const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
 import { migrations } from "@raceiq/backend-core/db/migrations";
 const COMPLETE = "[SessionRepair] Historical session reconciliation complete:";
 const DEFERRED = "[StartupWorker] Deferred until recording layout migration completes";
@@ -701,9 +703,9 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
     let database: InstanceType<typeof Database> | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { createClient } from "@libsql/client/sqlite3";
+        import { createClient } from ${JSON.stringify(LIBSQL_CLIENT_MODULE_URL)};
         import { join } from "node:path";
-        import { bootstrap, runMigrations } from "./server/test-support/db/migrations";
+        import { bootstrap, runMigrations } from "./packages/test-support/src/db/migrations";
         const client = createClient({ url: "file:" + join(process.env.DATA_DIR, "app.db") });
         try {
           await bootstrap(client);

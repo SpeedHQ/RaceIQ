@@ -8,7 +8,7 @@ import type { ComparisonResult } from "@raceiq/backend-core/lap-analysis/compari
 import type { LapMetrics } from "@raceiq/backend-core/lap-analysis/metrics";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { UnitSystem, TemperatureUnit } from "@raceiq/backend-core/lap-analysis/report";
-import { parseDump, type CapturedLapWithPackets } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump, type CapturedLapWithPackets } from "@raceiq/test-support/recordings/parse-dump";
 import { resolveLapSegments, lapCornersFromSegments } from "../../src/tracks/corner-resolution";
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 import { buildInputsComparePrompt, type PromptSegment } from "@raceiq/assistant/ai/inputs-compare-prompt";

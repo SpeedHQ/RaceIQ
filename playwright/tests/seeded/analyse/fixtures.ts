@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { SeededLapTarget } from "../../support/seeded/laps";
+import type { SeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 
 export async function gameRows<T>(request: APIRequestContext, resource: "laps" | "sessions", gameId = "fm-2023"): Promise<T[]> {
   const response = await request.get(`/api/${resource}?gameId=${gameId}`);

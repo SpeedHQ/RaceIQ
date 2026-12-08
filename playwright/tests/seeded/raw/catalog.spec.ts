@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { runtime } from "../../../config/runtime";
-import { SEEDED_GAME_CASES, type SeededGame } from "../../support/seeded/cases";
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
+import { SEEDED_GAME_CASES, type SeededGame } from "@raceiq/e2e-support/support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryGameLink } from "@raceiq/shared/telemetry/catalog/contracts";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";

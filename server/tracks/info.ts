@@ -9,7 +9,7 @@ import {
   loadTrackGeometry,
 } from "@raceiq/shared/racing/tracks/storage/meta";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
-import { tryGetServerGame } from "../games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 
 interface Point {
   x: number;

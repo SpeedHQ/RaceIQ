@@ -62,13 +62,29 @@ type Row = { name: string; serverSet: string; projects: string[]; shard: string;
 type Scope = "all" | "pr" | "non-pr";
 function validateProjects(cwd = root) {
   readTimings(cwd);
-  const available: unknown = JSON.parse(command([
-    process.execPath,
-    "-e",
-    `import { createProjects } from "./playwright/config/projects";
-import { runtime } from "./playwright/config/runtime";
+  // Revisions before the e2e-support extraction keep the runtime next to the project definitions.
+  const runtimeModule = existsSync(join(cwd, "packages/e2e-support/src/config/runtime.ts"))
+    ? "./packages/e2e-support/src/config/runtime"
+    : "./playwright/config/runtime";
+  // Archived and copied trees have no workspace links; map the packages the project definitions import to the files they hold.
+  const overrides = mkdtempSync(join(tmpdir(), "raceiq-verification-paths-"));
+  const tsconfig = join(overrides, "tsconfig.json");
+  writeFileSync(tsconfig, JSON.stringify({
+    compilerOptions: { baseUrl: cwd, paths: { "@raceiq/tooling/*": ["./scripts/*"], "@raceiq/e2e-support/*": ["./packages/e2e-support/src/*"] } },
+  }));
+  let available: unknown;
+  try {
+    available = JSON.parse(command([
+      process.execPath,
+      "--tsconfig-override", tsconfig,
+      "-e",
+      `import { createProjects } from "./playwright/config/projects";
+import { runtime } from "${runtimeModule}";
 console.log(JSON.stringify(createProjects(runtime).map((project) => project.name)));`,
-  ], cwd));
+    ], cwd));
+  } finally {
+    rmSync(overrides, { recursive: true, force: true });
+  }
   if (!Array.isArray(available) || !available.every((name): name is string => typeof name === "string") ||
       available.length !== known.length || new Set(available).size !== known.length || known.some((name) => !available.includes(name))) {
     throw new Error("Playwright project inventory does not match selector");
@@ -220,7 +236,7 @@ function baseInventory(base: string, head: string, paths: string[]) {
     const changed = new Set(paths);
     const needed = checkoutPaths.filter((path) => changed.has(path) ||
       /(?:^|\/)(?:package\.json|turbo\.json|\.gitignore|\.gitattributes)$/.test(path) ||
-      path === "bun.lock" || path === "playwright/config/projects.ts" || path === "playwright/config/runtime.ts" ||
+      path === "bun.lock" || path === "playwright/config/projects.ts" || path === "playwright/config/runtime.ts" || path === "packages/e2e-support/src/config/runtime.ts" ||
       path === "scripts/ci/e2e-project-inventory.ts" || path === timingsPath);
     writeFileSync(join(cwd, ".git", "objects", "info", "alternates"), `${objects}\n`);
     const archive = join(temp, "tree.tar");

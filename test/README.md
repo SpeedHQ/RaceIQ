@@ -141,8 +141,8 @@ Filesystem recovery fixtures must capture device/inode identity with
 `stat`/`lstat(path, { bigint: true })`, matching production journals. Number-valued
 inode fields can lose precision on Windows and incorrectly simulate a replaced file.
 
-Workspace lint scripts invoke `bun ../../client/node_modules/oxlint/bin/oxlint .`
-directly, matching existing packages and avoiding Bun's Windows `.bin` remapping.
+Workspace lint scripts run `oxlint .`; `oxlint` is a root devDependency, so every
+workspace resolves the same binary and picks up the root `.oxlintrc.json`.
 
 ## Placement checklist
 

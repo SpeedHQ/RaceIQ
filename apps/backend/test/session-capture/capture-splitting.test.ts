@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { ams2ServerAdapter } from "@raceiq/game-ams2";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { Effect } from "effect";
 import { openCaptureArchive } from "@raceiq/capture-splitting";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
@@ -16,7 +16,7 @@ import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/captur
 import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { runSplitWorker, splitCapturePromise, verifyManifest } from "@raceiq/capture-splitting";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { prepareLapWindowsForSplit } from "../../src/session-capture/split-windows";
 import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
 

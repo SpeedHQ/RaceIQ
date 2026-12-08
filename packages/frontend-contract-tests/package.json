@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/frontend-contract-tests",
     "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/frontend-contract-tests",
@@ -27,5 +27,13 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/scene-3d": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/backend/test-support/setup-app"
+      ]
+    }
   }
 }

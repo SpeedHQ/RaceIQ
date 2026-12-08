@@ -32,12 +32,14 @@
     "./racing/laps/consistency-types": "./src/racing/laps/consistency-types.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/analysis-core",
     "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/analysis-core"
   },
-  "dependencies": { "@raceiq/shared": "workspace:*" },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*"
+  },
   "devDependencies": {
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",

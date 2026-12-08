@@ -12,9 +12,10 @@ import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import { parsePacket, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
 import { DirectSessionRecorderAdapter } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullWsAdapter, RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { getRecordingFixture } from "@raceiq/backend-core/test-support/recordings/fixtures";
-import { readUdpDump } from "@raceiq/backend-core/test-support/recordings/udp";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { initServerGameAdapters } from "../../src/games/init";
 
 interface RewindScan {

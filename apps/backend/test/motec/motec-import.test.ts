@@ -5,7 +5,7 @@ import { unzipSync, zipSync } from "fflate";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { initServerGameAdapters } from "../../src/games/init";
-import { parseLd, findChannel } from "@raceiq/backend-core/motec/ld";
+import { parseLd, findChannel } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "@raceiq/backend-core/motec/ldx";
 import {
   MOTEC_SYNTH_HZ,
@@ -13,7 +13,7 @@ import {
   deadReckonPath,
   reconstructYawHeading,
   alignPathToTrack,
-} from "@raceiq/backend-core/motec/kunos-synthesis";
+} from "@raceiq/game-kunos/motec-synthesis";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { importMotec, MOTEC_SESSION_SOURCE } from "@raceiq/backend-core/motec/import";
 import { buildLapsZip, importLapsZip } from "../../src/laps/archive";
@@ -25,7 +25,7 @@ import { laps as lapsTable, sessions, tunes } from "@raceiq/backend-core/db/sche
 import { eq } from "drizzle-orm";
 import { getAcEvoTrackByName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { buildLd, buildLdx, syntheticStint } from "@raceiq/backend-core/test-support/motec/ld";
+import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld";
 const MOTEC_ARCHIVE = "test/artifacts/motec/acc-barcelona-porsche-992.zip";
 
 initGameAdapters();

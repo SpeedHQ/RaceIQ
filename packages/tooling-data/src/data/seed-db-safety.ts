@@ -1,5 +1,5 @@
 import { client } from "@raceiq/backend-core/db/index";
-import { SEED_MARKER } from "./seed-db-options";
+import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 
 export async function countRows(table: string): Promise<number> {
   const result = await client.execute(`SELECT COUNT(*) AS count FROM ${table}`);

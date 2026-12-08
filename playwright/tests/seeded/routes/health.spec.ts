@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { SEEDED_GAME_CASES, SEEDED_GLOBAL_ROUTE_CASES, SEEDED_ROUTE_CASES, type SeededFeature } from "../../support/seeded/cases";
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { assertNoHorizontalOverflow } from "../../support/responsive/assertions";
+import { SEEDED_GAME_CASES, SEEDED_GLOBAL_ROUTE_CASES, SEEDED_ROUTE_CASES, type SeededFeature } from "@raceiq/e2e-support/support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { assertNoHorizontalOverflow } from "@raceiq/e2e-support/support/responsive/assertions";
 
 const ROUTE_ERROR_TEXT = [/desktop required/i, /\bnot found\b/i, /\broute error\b/i];
 

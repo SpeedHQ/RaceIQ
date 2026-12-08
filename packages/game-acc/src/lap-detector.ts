@@ -1,5 +1,5 @@
-import type { LapDetectorOptions } from "@raceiq/backend-core/lap-detection/types";
-import { KunosLapDetector } from "@raceiq/backend-core/games/kunos/lap-detector";
+import type { LapDetectorOptions } from "@raceiq/game-sdk/lap-detection/types";
+import { KunosLapDetector } from "@raceiq/game-kunos/lap-detector";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 // v6: distinguish teleport-to-pits resets from driven pit entries.

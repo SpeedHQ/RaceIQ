@@ -1,4 +1,4 @@
-import { parseDump as parseDumpV2 } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump as parseDumpV2 } from "@raceiq/test-support/recordings/parse-dump";
 import { assessLapRecording } from "@raceiq/telemetry-core/processor/lap-policy";
 import { fmRecordingSupport } from "@raceiq/game-fm-2023/test-support/recordings";
 

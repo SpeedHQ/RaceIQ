@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 test("Driver profile presents deterministic API error state", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);

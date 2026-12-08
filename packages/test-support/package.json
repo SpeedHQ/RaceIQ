@@ -1,0 +1,43 @@
+{
+  "name": "@raceiq/test-support",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/game-kunos": "workspace:*"
+  },
+  "exports": {
+    "./data/materialize-recording-fixtures": "./src/data/materialize-recording-fixtures.ts",
+    "./data/preload-recording-fixtures": "./src/data/preload-recording-fixtures.ts",
+    "./data/recording-fixture": "./src/data/recording-fixture.ts",
+    "./data/seed-db-options": "./src/data/seed-db-options.ts",
+    "./db/migrations": "./src/db/migrations.ts",
+    "./experiments/arms": "./src/experiments/arms.ts",
+    "./lap-analysis/recap": "./src/lap-analysis/recap.ts",
+    "./laps/assertions": "./src/laps/assertions.ts",
+    "./laps/svg": "./src/laps/svg.ts",
+    "./laps/visualizations": "./src/laps/visualizations.ts",
+    "./motec/from-centerline": "./src/motec/from-centerline.ts",
+    "./motec/ld": "./src/motec/ld.ts",
+    "./recordings/fixtures": "./src/recordings/fixtures.ts",
+    "./recordings/parse-dump": "./src/recordings/parse-dump.ts",
+    "./recordings/replayed-kunos-memory-reader": "./src/recordings/replayed-kunos-memory-reader.ts",
+    "./recordings/replayed-udp-data-source": "./src/recordings/replayed-udp-data-source.ts",
+    "./recordings/session-frames": "./src/recordings/session-frames.ts",
+    "./recordings/udp": "./src/recordings/udp.ts",
+    "./telemetry/catalog-e2e": "./src/telemetry/catalog-e2e.ts",
+    "./tracks/known-gaps": "./src/tracks/known-gaps.ts",
+    "./tracks/segment-svg": "./src/tracks/segment-svg.ts",
+    "./tracks/track-guides": "./src/tracks/track-guides.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
+}

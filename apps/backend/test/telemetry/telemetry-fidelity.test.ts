@@ -24,7 +24,7 @@ import { describe, expect, test } from "bun:test";
 import { detectCorners } from "@raceiq/backend-core/lap-analysis/corners";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
-import { readSessionPackets } from "@raceiq/backend-core/test-support/recordings/session-frames";
+import { readSessionPackets } from "@raceiq/test-support/recordings/session-frames";
 
 const FIXTURE = "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 

@@ -9,7 +9,7 @@ import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import "../support/setup-app";
-import { parseLd, findChannel } from "@raceiq/backend-core/motec/ld";
+import { parseLd, findChannel } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "@raceiq/backend-core/motec/ldx";
 import { db } from "@raceiq/backend-core/db/index";
 import { sessions } from "@raceiq/backend-core/db/schema";
@@ -17,7 +17,7 @@ import { eq } from "drizzle-orm";
 import { importMotec } from "@raceiq/backend-core/motec/import";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
-import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/backend-core/motec/kunos-synthesis";
+import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
 import { getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 
 const FIXTURE = "test/artifacts/motec/acc-barcelona-porsche-992.zip";

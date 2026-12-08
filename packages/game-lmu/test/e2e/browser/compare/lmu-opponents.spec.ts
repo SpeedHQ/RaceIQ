@@ -5,12 +5,12 @@ import { realpath, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixturePath } from "../../../support/fixtures";
-import deMessages from "client/test-support/messages/de";
+import deMessages from "client/test-support/messages/de" with { type: "json" };
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
 import { startOpponentColdLoadServer, type OpponentColdLoadServer } from "../../../support/opponent-cold-load-server";
 import { removeProcessDirectory } from "@raceiq/backend/test-support/process";
-import { collectBrowserErrors } from "raceiq-e2e/test-support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 interface ImportedLap { lapId: number; sessionId: number }
 interface ImportedCapture { laps?: ImportedLap[] }

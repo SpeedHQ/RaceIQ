@@ -1,5 +1,4 @@
 import { and, asc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
@@ -12,29 +11,10 @@ import { resolveLapSegments, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
 import {
   computeLapMetrics,
   scanRecordedLap,
-  deriveFuelPerLap,
-  deriveTyreWear,
   LAP_METRICS_ALGO_VERSION,
   type LapMetrics,
   type SegmentStat,
 } from "./metrics";
-
-/** Minimal DB surface persistLapMetrics needs (DbAdapter satisfies it). */
-interface LapMetricsWriter {
-  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void>;
-}
-
-/** Derive fuel + tyre metrics from in-memory frames and persist them on the lap row. */
-export async function persistLapMetrics(
-  writer: LapMetricsWriter,
-  lapId: number,
-  packets: TelemetryPacket[],
-): Promise<void> {
-  const fuelPerLap = deriveFuelPerLap(packets) ?? null;
-  const tyreWear = deriveTyreWear(packets) ?? null;
-  if (fuelPerLap == null && tyreWear == null) return;
-  await writer.setLapMetrics(lapId, fuelPerLap, tyreWear);
-}
 
 interface MetricsRow {
   lapId: number;

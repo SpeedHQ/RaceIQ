@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "../../support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
-import { fetchAlignedSet, findTrackCarPairWithTwoLaps, getFirstSeededLap, getSeededLaps, lapOptionLabel } from "./helpers";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { fetchAlignedSet, findTrackCarPairWithTwoLaps, getFirstSeededLap, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} compare supports seeded pair when available`, async ({ page, request }) => {

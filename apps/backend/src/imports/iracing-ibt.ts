@@ -10,6 +10,7 @@ import {
 } from "@raceiq/game-iracing/ibt-preview";
 import { iterateIbtSource } from "@raceiq/game-iracing/ibt-source";
 import { registerImportedIRacingIdentity } from "@raceiq/game-iracing/identity";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { importSessionPackets, ImportSourceRecorder, type ImportSessionResult } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { resolveRecordingGameDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
@@ -208,7 +209,7 @@ export async function commitStagedIbt(
   let temporaryPath: string | null = null;
   let temporaryOwned = false;
   try {
-    await registerImportedIRacingIdentity({
+    await registerImportedIRacingIdentity(backendGameHostPorts.identities, {
       ...manifest.preview,
       carId: manifest.preview.carId === "" ? -1 : Number(manifest.preview.carId),
       trackId: manifest.preview.trackId === "" ? -1 : Number(manifest.preview.trackId),

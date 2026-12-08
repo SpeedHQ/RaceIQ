@@ -4,7 +4,7 @@ import { z } from "zod";
 import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
 import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
-import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "../runtime/dashboard-auth";
+import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { httpAccess } from "../runtime/http-access";
 import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
 

@@ -33,7 +33,6 @@
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/*.json",
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
         "test/support/setup-app.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
         "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts"
       ]
     },
@@ -71,7 +70,6 @@
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/*.json",
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
         "test/support/setup-app.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
         "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts"
       ]
     },
@@ -128,7 +126,6 @@
         "$TURBO_ROOT$/test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
         "$TURBO_ROOT$/test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/**",
         "test/support/setup-app.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
         "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts"
       ]
     }

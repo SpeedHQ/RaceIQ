@@ -1,6 +1,6 @@
 import { readAcEvoPackets } from "../support/recordings";
 import { registerGame } from "@raceiq/shared/games/registry";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { acEvoServerAdapter } from "../../src/index";
 import { acEvoRecordingSupport } from "../support/recordings";
 /**
@@ -17,14 +17,14 @@ import { acEvoRecordingSupport } from "../support/recordings";
 import { describe, test, expect, beforeAll } from "bun:test";
 import { existsSync } from "node:fs";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports"
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { createAcEvoParserCache } from "../../src/parser";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
-import { assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
+import { assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 
 type CapturedLapWithPackets = CapturedLap & { packets: TelemetryPacket[] };

@@ -5,7 +5,7 @@ import { sessions, sessionResults } from "@raceiq/backend-core/db/schema";
 import { insertSession, countStaleSessions } from "@raceiq/backend-core/db/session-queries";
 import { upsertSessionResult, type SessionResultInput } from "@raceiq/backend-core/db/session-result-queries";
 import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/reconcile";
-import { LAP_DETECTOR_ID } from "@raceiq/backend-core/lap-detection/detector";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { LAP_DETECTOR_IRACING_ID } from "@raceiq/game-iracing/lap-detector";

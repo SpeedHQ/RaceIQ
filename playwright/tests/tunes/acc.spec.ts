@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { collectBrowserErrors } from "../support/browser-errors";
-import { completeOnboarding, resetTunes } from "../support/tunes";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { completeOnboarding, resetTunes } from "@raceiq/e2e-support/support/tunes";
 
 // ACC structured editor preserves its nested setup JSON through catalog CRUD.
 test.describe("ACC tunes", () => {

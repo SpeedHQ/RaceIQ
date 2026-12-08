@@ -16,9 +16,9 @@ import { laps, sessions } from "../db/schema";
 import { withDatabaseWrite } from "../db/write-coordination";
 import { and, eq } from "drizzle-orm";
 import { resolveRecordingGameDirectory } from "../runtime/config/recording-directory";
-import type { PersistedLapBinding } from "../telemetry/pipeline-ports";
-import { SparseSessionRecorderAdapter } from "../telemetry/pipeline-ports";
-import { timestampForFilename } from "./filename";
+import type { PersistedLapBinding } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { loadSettings } from "../runtime/config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
 

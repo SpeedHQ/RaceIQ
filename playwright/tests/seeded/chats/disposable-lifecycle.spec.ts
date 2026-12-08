@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
-import { collectBrowserErrors } from "../../support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { ChatHistorySchema, ExperimentSchema, LapSchema, cleanupDisposableChat, openChatRow, saveDisposableChat, seededChats } from "./helpers";
 
 test("disposable Analyse and tune threads delete through production persistence", async ({ page, request }) => {

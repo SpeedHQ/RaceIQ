@@ -22,7 +22,7 @@ import {
   listCuratedSlugs,
   listMetaSlugs,
 } from "@raceiq/shared/racing/tracks/curation/generate";
-import { ALIGNED_GAME } from "@raceiq/backend-core/test-support/tracks/known-gaps";
+import { ALIGNED_GAME } from "@raceiq/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
 
