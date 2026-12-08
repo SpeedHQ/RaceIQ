@@ -71,28 +71,33 @@ title centred. The app menu's Navigate submenu offers the same actions as ⌘[, 
 
 ## Updates
 
-Updates use the dashboard's existing update dialog. The backend's GitHub release
-check shows the update badge in the app bar, and its Install button calls
-`POST /api/update/apply`. In desktop mode the backend does not install anything
-itself: it asks the host over JSON lines on stdout/stdin.
+The host's Tauri updater owns update checks: it reads `latest.json` from the
+latest published GitHub release 10 seconds after the backend is ready and every
+four hours, and reports each result to the backend, which shows the update badge
+in the app bar. In desktop mode the backend never polls GitHub. The badge opens
+the desktop update dialog (`DesktopUpdateDialog`), separate from the server's
+update dialog: it shows the `latest.json` notes, then download, install and
+restart steps. Its Install button calls `POST /api/update/apply`, and Settings'
+"Check now" calls `POST /api/update/check`. The backend installs and checks
+nothing itself: it asks the host over JSON lines on stdout/stdin.
 
 | Direction | Message |
 | --- | --- |
+| host → backend | `{"type":"raceiq-update-status","version":"X","notes":"…","date":"…"}`, `{"type":"raceiq-update-status","version":null}` or `{"type":"raceiq-update-status","error":"…"}` after every check |
+| backend → host | `{"type":"raceiq-update-check"}` from the dashboard's "Check now" |
 | backend → host | `{"type":"raceiq-update-install","protocolVersion":1,"version":"X"}` |
 | host → backend | `{"type":"raceiq-update-progress","stage":"downloading","percent":N}`, then `"installing"`, or `{"stage":"error","message":"…"}` |
-| host → backend | `{"type":"raceiq-update-check"}` from the tray's "Check for updates…" |
-| backend → host | `{"type":"raceiq-update-status","updateAvailable":bool,"error"?:"…"}` |
 
-The host's Tauri updater reads `latest.json` from the latest published GitHub
-release, refuses a version other than the one the dashboard offered, downloads
-and verifies it against `plugins.updater.pubkey` in `tauri.conf.json`, and
-reports progress, which the backend relays as `update-progress` WebSocket
-notifications. Apply returns once the host starts installing, or returns the
-host's error to the dialog. The host then stops the backend the same way quitting
-does, replaces the app and relaunches it. A tray check reloads the current page
-with `?update` when an update exists, which opens the dashboard dialog, and
-otherwise shows a native message. An app still running from Gatekeeper's
-translocated copy is asked to move to Applications first.
+On install the host checks `latest.json` again, refuses a version other than the
+one the dashboard offered, downloads and verifies it against
+`plugins.updater.pubkey` in `tauri.conf.json`, and reports progress, which the
+backend relays as `update-progress` WebSocket notifications. Apply returns once
+the host starts installing, or returns the host's error to the dialog. The host
+then stops the backend the same way quitting does, replaces the app and
+relaunches it. The tray's "Check for updates…" runs the same host check, then
+reloads the current page with `?update` when an update exists, which opens the
+dashboard dialog, and otherwise shows a native message. An app still running
+from Gatekeeper's translocated copy is asked to move to Applications first.
 
 `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` make
 `desktop:build` emit the signed `RaceIQ.app.tar.gz` update archive; without them

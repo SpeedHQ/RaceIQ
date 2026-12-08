@@ -7,7 +7,7 @@ import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
 import { IS_WINDOWS } from "../platform/shell";
 import { ROOT_DIR } from "../config/paths";
-import { createDesktopUpdateChannel } from "./desktop-channel";
+import { createDesktopUpdateChannel, type DesktopUpdateStatus } from "./desktop-channel";
 export { isNewer };
 
 const VERSION = APP_VERSION;
@@ -61,6 +61,10 @@ interface UpdateState {
   currentReleaseDate: string | null;
   lastChecked: string | null;
   checked: boolean;
+  /** The native desktop host installs updates; the dashboard shows its own update dialog. */
+  desktop: boolean;
+  /** `latest.json` notes for the version the desktop host can install. */
+  desktopRelease: { notes: string | null; date: string | null } | null;
 }
 
 const EXTERNAL_UPDATE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";
@@ -83,6 +87,8 @@ let state: UpdateState = {
   currentReleaseDate: null,
   lastChecked: null,
   checked: false,
+  desktop: DESKTOP_HOST,
+  desktopRelease: null,
 };
 
 // Tag associated with the release-note data held in `state`.
@@ -190,6 +196,11 @@ export async function checkForUpdate(): Promise<UpdateState> {
     return state;
   }
 
+  if (desktopChannel) {
+    await desktopChannel.requestCheck();
+    return state;
+  }
+
   try {
     const res = await fetch(
       `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
@@ -218,7 +229,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = releaseData;
 
     const lastChecked = new Date().toISOString();
-    state = { current: VERSION, latest, updateAvailable, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { ...state, current: VERSION, latest, updateAvailable, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
 
     if (updateAvailable) {
       notifyUpdateAvailable(latest);
@@ -229,10 +240,32 @@ export async function checkForUpdate(): Promise<UpdateState> {
   return state;
 }
 
+/** Applies a desktop host updater check. The badge only offers what the host's `latest.json` can install. */
+function applyDesktopStatus(status: DesktopUpdateStatus): void {
+  if (DEV_FORCE_UPDATE) return;
+  if ("error" in status) {
+    state = { ...state, checked: true };
+    return;
+  }
+  const { version, notes = null, date = null } = status;
+  state = {
+    ...state,
+    latest: version ?? VERSION,
+    updateAvailable: version !== null,
+    desktopRelease: version === null ? null : { notes, date },
+    lastChecked: new Date().toISOString(),
+    checked: true,
+  };
+  if (version !== null) notifyUpdateAvailable(version);
+}
+
 export function startUpdateCheckSchedule(): void {
   if (DEV_FORCE_UPDATE) {
     // Dev mode: check immediately so release notes are available on first load
     checkForUpdate();
+  } else if (desktopChannel) {
+    // The desktop host checks on its own schedule and reports each result.
+    return;
   } else {
     // Delay startup check by 10s to not compete with server init. `.unref()`
     // so `bun test` can exit — misc-routes.ts calls this at module load, and
@@ -245,16 +278,9 @@ export function startUpdateCheckSchedule(): void {
   i.unref?.();
 }
 
-/** Listens for update requests from the native desktop host on stdin; `onHostClosed` fires when the host closes stdin. */
+/** Listens for update messages from the native desktop host on stdin; `onHostClosed` fires when the host closes stdin. */
 export function startDesktopUpdateChannel(onHostClosed: () => void): void {
-  desktopChannel?.listen(process.stdin, async () => {
-    const previousCheck = state.lastChecked;
-    const result = await checkForUpdate();
-    // checkForUpdate keeps the previous state when GitHub is unreachable; only a new timestamp means it checked.
-    return result.lastChecked === previousCheck
-      ? { updateAvailable: result.updateAvailable, error: "RaceIQ could not reach GitHub to check for updates." }
-      : { updateAvailable: result.updateAvailable };
-  }, onHostClosed);
+  desktopChannel?.listen(process.stdin, applyDesktopStatus, onHostClosed);
 }
 
 /** Downloads the Inno Setup installer and runs it silently. Inno handles process kill, file swap, registry update, and relaunch. */

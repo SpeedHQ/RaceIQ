@@ -201,6 +201,7 @@ fn main() {
                                 backend::report_failure(&handle, &error.to_string());
                             }
                         }
+                        updater::start_background_checks(&handle);
                         backend::monitor(&handle);
                     }
                     Err(error) => backend::report_failure(&handle, &error),

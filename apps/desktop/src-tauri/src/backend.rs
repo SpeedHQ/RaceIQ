@@ -73,11 +73,8 @@ enum BackendMessage {
         protocol_version: u32,
         version: String,
     },
-    #[serde(rename = "raceiq-update-status", rename_all = "camelCase")]
-    UpdateStatus {
-        update_available: bool,
-        error: Option<String>,
-    },
+    #[serde(rename = "raceiq-update-check")]
+    UpdateCheck,
 }
 
 fn legacy_data_directory(app: &AppHandle) -> Result<PathBuf, String> {
@@ -172,10 +169,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                     protocol_version,
                     version,
                 }) => crate::updater::install_requested(&handle, protocol_version, version),
-                Ok(BackendMessage::UpdateStatus {
-                    update_available,
-                    error,
-                }) => crate::updater::check_finished(&handle, update_available, error),
+                Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&handle),
                 Err(_) => {}
             }
             eprintln!("{line}");

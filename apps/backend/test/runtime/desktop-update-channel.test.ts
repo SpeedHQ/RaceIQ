@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { PassThrough } from "node:stream";
-import { createDesktopUpdateChannel, type DesktopUpdateProgress } from "@raceiq/backend-core/runtime/update/desktop-channel";
+import { createDesktopUpdateChannel, type DesktopUpdateProgress, type DesktopUpdateStatus } from "@raceiq/backend-core/runtime/update/desktop-channel";
 
-function connect(check = async () => ({ updateAvailable: false })) {
+function connect(onStatus: (status: DesktopUpdateStatus) => void = () => {}) {
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const sent: unknown[] = [];
@@ -15,7 +15,7 @@ function connect(check = async () => ({ updateAvailable: false })) {
   });
   const progress: DesktopUpdateProgress[] = [];
   const channel = createDesktopUpdateChannel(toHost, (message) => progress.push(message));
-  channel.listen(fromHost, check);
+  channel.listen(fromHost, onStatus);
   const host = (message: object) => fromHost.write(`${JSON.stringify(message)}\n`);
   const settled = () => new Promise((resolve) => setImmediate(resolve));
   return { channel, sent, progress, host, raw: (line: string) => fromHost.write(`${line}\n`), settled };
@@ -63,36 +63,52 @@ describe("desktop update channel", () => {
     await first;
   });
 
-  test("answers a tray check with the update status, including check failures", async () => {
-    const results = [{ updateAvailable: true }, { updateAvailable: false, error: "RaceIQ could not reach GitHub to check for updates." }];
-    const { sent, host, settled } = connect(async () => results.shift()!);
-    host({ type: "raceiq-update-check" });
-    host({ type: "raceiq-update-check" });
+  test("applies background host checks, with their latest.json notes, without a request", async () => {
+    const applied: DesktopUpdateStatus[] = [];
+    const { sent, host, settled } = connect((status) => { applied.push(status); });
+    host({ type: "raceiq-update-status", version: "0.26.0", notes: "Faster laps", date: "2026-12-01T00:00:00Z" });
+    host({ type: "raceiq-update-status", error: "RaceIQ could not check for updates." });
     await settled();
+    expect(applied).toEqual([{ version: "0.26.0", notes: "Faster laps", date: "2026-12-01T00:00:00Z" }, { error: "RaceIQ could not check for updates." }]);
+    expect(sent).toEqual([]);
+  });
+
+  test("asks the host once for concurrent checks and resolves them after the result is applied", async () => {
+    let applied: DesktopUpdateStatus | null = null;
+    const { channel, sent, host, settled } = connect((status) => { applied = status; });
+    const checks = Promise.all([channel.requestCheck(), channel.requestCheck()]).then((results) => {
+      expect(applied).toEqual({ version: null });
+      return results;
+    });
     await settled();
-    expect(sent).toEqual([
-      { type: "raceiq-update-status", updateAvailable: true },
-      { type: "raceiq-update-status", updateAvailable: false, error: "RaceIQ could not reach GitHub to check for updates." },
-    ]);
+    expect(sent).toEqual([{ type: "raceiq-update-check" }]);
+    host({ type: "raceiq-update-status", version: null });
+    expect(await checks).toEqual([{ version: null }, { version: null }]);
+
+    const next = channel.requestCheck();
+    await settled();
+    expect(sent).toHaveLength(2);
+    host({ type: "raceiq-update-status", version: "0.26.0" });
+    expect(await next).toEqual({ version: "0.26.0" });
   });
 
   test("ignores host lines that are not protocol messages and keeps listening", async () => {
-    const { sent, progress, host, raw, settled } = connect();
+    const applied: DesktopUpdateStatus[] = [];
+    const { progress, host, raw, settled } = connect((status) => { applied.push(status); });
     raw("not json");
     raw(JSON.stringify({ type: "something-else" }));
-    host({ type: "raceiq-update-check" });
-    await settled();
+    host({ type: "raceiq-update-status", version: null });
     await settled();
     expect(progress).toEqual([]);
-    expect(sent).toEqual([{ type: "raceiq-update-status", updateAvailable: false }]);
+    expect(applied).toEqual([{ version: null }]);
   });
 
   test("calls onClose when the host closes stdin", async () => {
     const channel = createDesktopUpdateChannel(new PassThrough(), () => {});
     const fromHost = new PassThrough();
     let closed = 0;
-    channel.listen(fromHost, async () => ({ updateAvailable: false }), () => { closed += 1; });
-    fromHost.write(`${JSON.stringify({ type: "raceiq-update-check" })}\n`);
+    channel.listen(fromHost, () => {}, () => { closed += 1; });
+    fromHost.write(`${JSON.stringify({ type: "raceiq-update-status", version: null })}\n`);
     await new Promise((resolve) => setImmediate(resolve));
     expect(closed).toBe(0);
     fromHost.end();
