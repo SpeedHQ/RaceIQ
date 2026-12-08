@@ -4,11 +4,10 @@ import { z } from "zod";
 import type { LmuOpponentSessionSummary, LmuOpponentSummaryFacts } from "./lmu-opponent-summary";
 
 /**
- * Version 3 keys source dependencies on capture-relative path plus content hash instead of absolute path
- * and inode. Version 2 stores every block zstd-compressed, spans blocks up to 1024 frames, and stores
- * intervals without the lap facts their summaries already hold; version 1 blocks were raw 256-frame record streams.
+ * Version 2 stores every block zstd-compressed, spans blocks up to 1024 frames, and stores intervals
+ * without the lap facts their summaries already hold; version 1 blocks were raw 256-frame record streams.
  */
-export const LMU_OPPONENT_INDEX_SCHEMA_VERSION = 3;
+export const LMU_OPPONENT_INDEX_SCHEMA_VERSION = 2;
 export const LMU_OPPONENT_INDEX_ALGORITHM_VERSION = 3;
 /** About 34 s of LMU frames per block; a lap typically spans four competitor blocks. */
 export const LMU_OPPONENT_INDEX_MAX_BLOCK_FRAMES = 1024;
@@ -27,20 +26,12 @@ export const LMU_OPPONENT_INDEX_MAX_PLAYER_LAPS = 100_000;
 export const LMU_OPPONENT_INDEX_MAX_LOCATOR_SEGMENTS = 1_000_000;
 export const LMU_OPPONENT_INDEX_MAX_CHANNELS = 256;
 
-/**
- * Identity is `role`, `path`, `size`, and `sha256`; `path` is relative to the capture directory so a
- * relocated or copied capture keeps its index. `sha256` is the file's content hash for a manifest or a
- * standalone source, the manifest's recorded digest for an opponent companion, and the manifest's own hash
- * for chunks and archives, whose lengths the manifest records; capture bulk is never rehashed. `dev`/`ino`/`mtimeMs`/`ctimeMs` are a local stat hint
- * that lets a later read reuse `sha256` without rehashing; they never take part in identity.
- */
 export interface LmuOpponentIndexSourceDependency {
   role: string;
   path: string;
-  size: number;
-  sha256: string;
   dev: string;
   ino: string;
+  size: number;
   mtimeMs: number;
   ctimeMs: number;
 }
@@ -145,8 +136,7 @@ const summaryFactsSchema = z.object({
 }).strict();
 const dependencySchema = z.object({
   role: z.string().min(1).max(64), path: z.string().min(1).max(4096),
-  size: nonNegativeInteger, sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  dev: z.string().max(128), ino: z.string().max(128),
+  dev: z.string().max(128), ino: z.string().max(128), size: nonNegativeInteger,
   mtimeMs: z.number().finite(), ctimeMs: z.number().finite(),
 }).strict();
 const blockSchema = z.object({

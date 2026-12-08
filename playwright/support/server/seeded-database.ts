@@ -1,5 +1,5 @@
 import Database from "libsql";
-import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
 
 import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
@@ -61,35 +61,6 @@ function resolveSeedCapture(seedDirectory: string, rawFile: string): SeedAsset {
   return { input, portable };
 }
 
-/**
- * A producer-built LMU opponent index is keyed on capture-relative paths and content hashes, so
- * copying its published directory with the capture lets the restored server skip the rebuild.
- * Missing, unfinished, or old-format (absolute `publicationPath`) state is left out; the server rebuilds.
- */
-function addOpponentIndexAssets(root: string, sourcePath: string, assets: Map<string, SeedAsset>): void {
-  const indexRoot = `${sourcePath}.opponent-index`;
-  const statePath = resolve(indexRoot, "state.json");
-  if (!existsSync(statePath)) return;
-  const state = JSON.parse(readFileSync(statePath, "utf8")) as { indexState?: unknown; publicationPath?: unknown };
-  if (state.indexState !== "ready" || typeof state.publicationPath !== "string" ||
-      isAbsolute(state.publicationPath) || win32.isAbsolute(state.publicationPath)) return;
-  const publicationDirectory = resolveContained(indexRoot, dirname(state.publicationPath));
-  const addFile = (input: string): void => {
-    const portable = relative(root, input).replaceAll("\\", "/");
-    assets.set(portable, { input, portable });
-  };
-  const addDirectory = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const input = resolve(directory, entry.name);
-      if (entry.isDirectory()) addDirectory(input);
-      else if (entry.isFile()) addFile(input);
-      else throw new Error(`Unsupported seeded opponent index entry: ${input}`);
-    }
-  };
-  addFile(statePath);
-  addDirectory(publicationDirectory);
-}
-
 function collectSeedAssets(seedDirectory: string, captures: CaptureRow[], liveCaptures: LiveCaptureRow[]): Map<string, SeedAsset> {
   const root = resolve(seedDirectory);
   const assets = new Map<string, SeedAsset>();
@@ -97,7 +68,6 @@ function collectSeedAssets(seedDirectory: string, captures: CaptureRow[], liveCa
   const addReference = (path: string, mutable = false): void => {
     const asset = resolveSeedCapture(root, path);
     assets.set(asset.portable, { ...asset, mutable: mutable || assets.get(asset.portable)?.mutable });
-    addOpponentIndexAssets(root, asset.input, assets);
     if (asset.input.endsWith(".json")) manifests.add(asset.input);
   };
   for (const capture of captures) {

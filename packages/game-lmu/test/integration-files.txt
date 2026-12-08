@@ -2,7 +2,6 @@ packages/game-lmu/test/e2e/backend/db/lmu-session-identity.test.ts
 packages/game-lmu/test/e2e/backend/integration/opponent-routes.test.ts
 packages/game-lmu/test/e2e/backend/integration/replay-routes.test.ts
 packages/game-lmu/test/e2e/backend/lap-analysis/lmu-export-import-roundtrip.test.ts
-packages/game-lmu/test/e2e/backend/lap-analysis/lmu-opponent-index-portability.test.ts
 packages/game-lmu/test/e2e/backend/race-results/lmu-race-results-storage.test.ts
 packages/game-lmu/test/e2e/backend/routes/lmu-string-identity.test.ts
 packages/game-lmu/test/e2e/backend/session-capture/direct-recording-ingress.test.ts

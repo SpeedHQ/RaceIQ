@@ -40,9 +40,6 @@ function serverLaunch(runtime: E2ERuntime, ports: ServerPorts, seeded: boolean, 
     if (runtime.screenshotOnly) env.COMMUNITY_TUNES_URL = pathToFileURL(resolve(__dirname, "../fixtures/community-tunes")).href;
     env.PW_SKIP_STARTUP_SPLIT_MIGRATION = "1";
     env.PW_SEED_SCREENSHOTS = "1";
-    // Every seeded server, tunes included, restores the one shared snapshot (PW_SEEDED_DATABASE), so
-    // games are fixed by it; narrowing would need a second snapshot. The snapshot carries its LMU
-    // opponent indexes, so no server rebuilds one after boot.
     env.PW_SEED_GAMES = DEFAULT_GAMES.join(",");
     if (seedSetups) env.PW_SEED_SETUP_DATA = "1";
   }

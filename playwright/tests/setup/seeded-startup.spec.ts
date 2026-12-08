@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-// A restored seed ships the producer's LMU opponent index (keyed on capture-relative paths and content
-// hashes), so servers normally report every lap ready at once. This gate stays as a safety net: if an
-// index is ever missing or invalid, wait for the rebuild here, which holds the recording-storage
-// reservation that blocks imports, so seeded specs never race it.
+// A restored seed cannot reuse the producer's LMU opponent index: its state pins source paths and
+// inodes, so each server rebuilds it after boot while holding the recording-storage reservation that
+// blocks imports. Wait for that build here so seeded specs never race it.
 test("finish startup LMU opponent indexing before seeded specs", async ({ request, baseURL }, testInfo) => {
   test.setTimeout(5 * 60_000);
-  // Seeded runs start one server per worker; each reuses or rebuilds its own index.
+  // Seeded runs start one server per worker; each rebuilds its own index.
   const servers = (testInfo.project.metadata.serverURLs as string[] | undefined) ?? [baseURL!];
   await Promise.all(servers.map((server) => expect.poll(async () => {
     const response = await request.get(`${server}/api/laps?gameId=lmu`);

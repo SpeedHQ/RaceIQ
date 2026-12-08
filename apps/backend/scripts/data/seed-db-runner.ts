@@ -32,7 +32,6 @@ import { combineRecordingParts } from "@raceiq/backend-core/session-capture/comb
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
-import { seedPlaywrightLmuImports } from "./seed-playwright-lmu-imports";
 import { prepareSeedSplits, type SeedSplitPreparation } from "./import-seed-splits";
 
 async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
@@ -163,15 +162,8 @@ async function main(): Promise<void> {
     }));
   try {
     for (const { game, fixture, path } of recordingFixtures.sort((a, b) => b.bytes - a.bytes)) {
-      // Playwright specs share the LMU captures imported below; two seeded laps keep the startup opponent index build short.
+      // Playwright specs import their own LMU captures; two seeded laps keep the startup opponent index build short.
       preparations.set(`${game}\0${fixture}`, prepareSeedSplits(path, game, options.playwright && game === "lmu" ? 2 : undefined));
-    }
-    if (options.playwright && !options.fixtures && options.games.includes("lmu")) {
-      // Imported while the workers above prepare; before any demo session is published so they stay the newest rows.
-      const started = performance.now();
-      const { sessions: seededSessions } = await seedPlaywrightLmuImports();
-      importDurationMs += performance.now() - started;
-      console.log(`[DB Seed] lmu: ${seededSessions} Playwright sessions imported through the production import path.`);
     }
     const lastPrepared = plan.flatMap(({ game, fixtures }) => fixtures.map((fixture) => `${game}\0${fixture}`))
       .findLast((key) => preparations.has(key));
