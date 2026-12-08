@@ -6,7 +6,7 @@ import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { getGame } from "@raceiq/shared/games/registry";
 import { useClearPitEstimateHistory, usePitEstimatePage, useStrategyStints } from "./stint-strategy";
 import { useRaceStrategyHost } from "./host";
-import { formatSessionClock, useStrategyFormat } from "./strategy-format";
+import { compoundLabel, formatSessionClock, setupText, useStrategyFormat } from "./strategy-format";
 import { useCatalogLabels } from "./catalog-labels";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import type { RaceStrategyMessages } from "../contracts";
@@ -53,10 +53,6 @@ function fuelSuggestionText(suggestion: PitEstimateRecord["fuelChangeSuggestion"
   return suggestion === "not-indicated" ? m.strategy_fuel_not_indicated() : m.strategy_fuel_unavailable();
 }
 
-function setupText(setupKey: string | null, m: RaceStrategyMessages) {
-  return setupKey == null || setupKey === "unknown-setup-key" ? m.strategy_setup_uncertain() : m.strategy_setup_recorded();
-}
-
 function temperatureText(value: number | null, m: RaceStrategyMessages) {
   return value == null ? m.strategy_unknown() : m.strategy_temperature_c({ value });
 }
@@ -78,7 +74,7 @@ function EstimateEntry({ item, supportsRefueling, m }: { item: PitEstimateRecord
   return <article data-estimate-id={item.id} className="min-w-0 break-words border-l-2 border-app-border pl-2 text-xs"><details className="space-y-1">
     <summary className="cursor-pointer"><time dateTime={item.observedAt}>{new Date(item.observedAt).toLocaleString()}</time> · {pitLapText(item, hidden, m)}</summary>
     <p>{m.analyse_game_label()}: {getGame(item.gameId).displayName} · {m.analyse_car_label()}: {carLabel(item.carId)} · {m.analyse_track_label()}: {trackLabel(item.trackId)} · {m.cars_pi()}: {item.pi ?? "—"}</p>
-    <p>{m.label_tires()}: {item.compounds.map((compound, index) => `${wheelLabels[index]} ${compound ?? "—"}`).join(" · ")} · {m.strategy_evidence_link({ session: item.sessionId, stint: item.stintId })}</p>
+    <p>{m.label_tires()}: {item.compounds.map((compound, index) => `${wheelLabels[index]} ${compound == null ? "—" : compoundLabel(compound, m)}`).join(" · ")} · {m.strategy_evidence_link({ session: item.sessionId, stint: item.stintId })}</p>
     <p>{pitLapText(item, hidden, m)} · {pitTimeText(item, hidden, m)}</p>
     <p>{limiterText(item, hidden, m)} · {tyreSuggestionText(item.tyreChangeSuggestion, m)}{supportsRefueling && <> · {fuelSuggestionText(item.fuelChangeSuggestion, m)}</>}</p>
     <p>{m.strategy_historical_evidence()} · {m.strategy_last_observed({ time: lastObserved ? new Date(lastObserved).toLocaleString() : unknown })}</p>

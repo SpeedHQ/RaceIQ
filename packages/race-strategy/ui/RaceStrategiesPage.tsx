@@ -14,7 +14,7 @@ import { useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSum
 import { RaceStrategyPlanner, useStableOptions } from "./RaceStrategyPlanner";
 import { useCatalogLabels } from "./catalog-labels";
 import { aggregateRacePlanEvidence } from "@raceiq/shared/racing/live/race-plan-evidence";
-import { formatLapSeconds, useStrategyFormat } from "./strategy-format";
+import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
 import type { RaceStrategyMessages } from "../contracts";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 
@@ -122,7 +122,7 @@ function GenerationEvidence({ gameId, source, safetyMarginFraction }: { gameId: 
     <p>{m.strategy_completed_laps({ count: source.sources.reduce((total, item) => total + item.completedLaps, 0) })}</p>
     <p>{m.strategy_fuel_rate()} · {strategyRateText(source.fuel)} · {m.strategy_eligible_laps({ count: source.fuel.eligibleLaps })}</p>
     <p>{m.race_plan_planning_rate()} · {plannedText}</p>
-    {source.tires.map((rate, index) => <p key={index}>{["FL", "FR", "RL", "RR"][index]} · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {source.compounds[index] ?? m.strategy_unavailable()}</p>)}
+    {source.tires.map((rate, index) => <p key={index}>{["FL", "FR", "RL", "RR"][index]} · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {compoundLabel(source.compounds[index] ?? null, m)}</p>)}
     {gameId === "lmu" && <p>{m.race_plan_energy_rate({ value: energy == null ? m.strategy_unavailable() : (energy * 100).toFixed(2) })}</p>}
     <ul aria-label={m.race_plan_sources_label()}>{source.sources.map((item) => <li key={`${item.sessionId}:${item.id}`}><Link className="underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(item.sessionId) }} hash={`stint-${encodeURIComponent(item.id)}`}>{new Date(item.endedAt ?? item.startedAt).toLocaleDateString()} <span className="text-app-text-muted">· {m.review_session()} {item.sessionId}</span> · {m.strategy_eligible_laps({ count: item.fuel.eligibleLaps })}</Link></li>)}</ul>
   </div>;

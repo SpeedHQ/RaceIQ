@@ -49,6 +49,12 @@ function sourceReferences(source: PlanSource): Pick<RacePlanStintInput, "sourceS
     ...("sources" in source ? { sourceStints: source.sources.map(({ sessionId, id }) => ({ sessionId, stintId: id })) } : {}) };
 }
 
+/** Drivers set fuel in 0.1 L or 0.1 % steps; rounding up keeps the planned reserve. */
+function loadableFuel(value: number, unit: PlanSource["fuelUnit"], capacity: number): number {
+  const stepsPerUnit = unit === "L" ? 10 : 1000;
+  return Math.min(capacity, Math.ceil(value * stepsPerUnit - 1e-9) / stepsPerUnit);
+}
+
 function splitStints(source: PlanSource, fuelRate: number, totalLaps: number, stintLaps: number, capacity: number, reserve: number): RacePlanStintInput[] {
   const supportsRefueling = supportsRaceRefueling(source.gameId);
   const stints: RacePlanStintInput[] = [];
@@ -59,7 +65,7 @@ function splitStints(source: PlanSource, fuelRate: number, totalLaps: number, st
   let cumulativeFuel = 0;
   for (let index = 0; index < count; index++) {
     const endLap = start + shortest + (index < longer ? 1 : 0);
-    stints.push({ endLap, startFuel: supportsRefueling ? Math.min(capacity, (endLap - start) * fuelRate + reserve) : capacity - cumulativeFuel,
+    stints.push({ endLap, startFuel: supportsRefueling ? loadableFuel((endLap - start) * fuelRate + reserve, source.fuelUnit, capacity) : capacity - cumulativeFuel,
       compounds: [...source.compounds], ...sourceReferences(source) });
     cumulativeFuel += (endLap - start) * fuelRate;
     start = endLap;

@@ -1,6 +1,7 @@
 import { classifyRacePlanWeather } from "@raceiq/shared/racing/live/race-plan-evidence";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useMemo } from "react";
+import type { RaceStrategyMessages } from "../contracts/messages";
 import { useRaceStrategyHost } from "./host";
 
 const pad = (value: number, width: number) => String(value).padStart(width, "0");
@@ -30,6 +31,30 @@ export function parseLapTime(text: string): number | null {
 export function formatSessionClock(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   return `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60, 2)}:${pad(total % 60, 2)}`;
+}
+
+const compoundMessages: Partial<Record<string, Extract<keyof RaceStrategyMessages, `strategy_compound_${string}`>>> = {
+  default: "strategy_compound_default",
+  soft: "strategy_compound_soft",
+  medium: "strategy_compound_medium",
+  hard: "strategy_compound_hard",
+  inter: "strategy_compound_inter",
+  intermediate: "strategy_compound_inter",
+  wet: "strategy_compound_wet",
+  wet_compound: "strategy_compound_wet",
+  dry: "strategy_compound_dry",
+  dry_compound: "strategy_compound_dry",
+};
+
+/** Localized compound name; unrecognized native names are game-facing text and shown as reported. */
+export function compoundLabel(compound: string | null, m: RaceStrategyMessages): string {
+  if (compound == null || compound.trim() === "") return m.strategy_unknown();
+  const key = compoundMessages[compound.trim().toLowerCase()];
+  return key ? m[key]() : compound;
+}
+
+export function setupText(setupKey: string | null, m: RaceStrategyMessages): string {
+  return setupKey == null || setupKey === "unknown-setup-key" ? m.strategy_setup_uncertain() : m.strategy_setup_recorded();
 }
 
 export function useStrategyFormat() {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { getTireCompoundOptions, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
+import { compoundLabel } from "@raceiq/race-strategy/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,7 +41,7 @@ function CompoundPicker({ gameId, compound, compoundOptions, locked, onCompound 
   return <div>
     <Label htmlFor={`tire-compound-${gameId}`} className="text-app-text-secondary">{m.threshold_compound_label()}</Label>
     <select id={`tire-compound-${gameId}`} aria-label={m.threshold_compound_label()} value={compound} disabled={locked} onChange={(event) => onCompound(event.target.value)} className="mt-1.5 h-9 w-full rounded-md border border-app-border-input bg-app-surface px-3 text-sm text-app-text">
-      {compoundOptions.map((option) => <option key={option} value={option}>{option === "default" ? m.threshold_default_compound() : option}</option>)}
+      {compoundOptions.map((option) => <option key={option} value={option}>{option === "default" ? m.threshold_default_compound() : compoundLabel(option, m)}</option>)}
     </select>
     <div className="mt-2 flex gap-2">
       <Input aria-label={m.threshold_custom_compound_label()} placeholder={m.threshold_custom_compound_placeholder()} value={customCompound} disabled={locked} onChange={(event) => setCustomCompound(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addCustomCompound(); } }} />

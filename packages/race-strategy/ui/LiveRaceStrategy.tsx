@@ -7,13 +7,14 @@ import { useRaceStrategyHost } from "./host";
 import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { isRacePlanApplicable, projectRacePlan, racePlanProgress, type StintForecast, type TireForecast } from "./race-plan-projection";
+import { compoundLabel } from "./strategy-format";
 
 type PlanStint = RacePlan["stints"][number];
 
 const WHEELS = ["FL", "FR", "RL", "RR"] as const;
 
 function compoundsText(compounds: PlanStint["compounds"], m: RaceStrategyMessages): string {
-  return compounds.map((compound, wheel) => `${WHEELS[wheel]} ${compound ?? m.strategy_unknown()}`).join(" · ");
+  return compounds.map((compound, wheel) => `${WHEELS[wheel]} ${compoundLabel(compound, m)}`).join(" · ");
 }
 
 function planFuelText(plan: RacePlan, value: number | null, m: RaceStrategyMessages): string {
@@ -67,7 +68,7 @@ function TireLifeRow({ tire, wheel, compound, m }: { tire: TireForecast; wheel: 
   const unavailable = tire.zeroWear || tire.cliffLaps == null || tire.deadLaps == null;
   return <tr data-testid="race-strategy-tire-life" className="border-b border-app-border/50 last:border-0">
     <th scope="row" className="py-1 text-left">{WHEELS[wheel]}</th>
-    <td className="py-1">{compound ?? m.strategy_unknown()}</td>
+    <td className="py-1">{compoundLabel(compound, m)}</td>
     {unavailable ? <td colSpan={2} className="py-1 text-right text-app-text-muted">{tire.zeroWear ? m.race_plan_tire_no_wear() : m.strategy_unavailable()}</td> : <>
       <td className="py-1 text-right">{tire.cliffLaps!.toFixed(1)}<span className="block text-app-text-dim">{tire.cliffPct}%</span></td>
       <td className="py-1 text-right">{tire.deadLaps!.toFixed(1)}<span className="block text-app-text-dim">{tire.deadPct}%</span></td>

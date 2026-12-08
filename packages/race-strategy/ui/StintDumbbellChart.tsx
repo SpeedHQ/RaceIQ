@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useRaceStrategyHost } from "./host";
-import { useStrategyFormat } from "./strategy-format";
+import { compoundLabel, setupText, useStrategyFormat } from "./strategy-format";
 import type { RaceStrategyMessages } from "../contracts";
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
@@ -9,6 +9,7 @@ export type ThermalPopulation = "hot" | "cold";
 export type StintMetric = "fuel" | number;
 type Point = { lap: StrategyLapMetric; value: number; unit: string; compound: string | null; stint: StintSummary };
 type Group = { key: string; label: string; context: string; points: Point[] };
+export type StintContextLabels = { game: string; car(id: string): string; track(id: string): string };
 
 function percentile(values: number[], fraction: number): number | null {
   if (!values.length) return null;
@@ -35,27 +36,27 @@ function unitText(unit: string, m: RaceStrategyMessages) {
   return unit === "L/lap" ? m.strategy_rate_litres({ value: "" }).trim() : m.strategy_rate_points({ value: "" }).trim();
 }
 
-function groupContext(stint: StintSummary, lap: StrategyLapMetric, metric: StintMetric, compound: string | null, label: string, m: RaceStrategyMessages) {
+function groupContext(stint: StintSummary, lap: StrategyLapMetric, metric: StintMetric, compound: string | null, names: StintContextLabels, m: RaceStrategyMessages) {
   const semantic = metric === "fuel" ? stint.compatibility.fuelSemanticVersion : stint.compatibility.tireSemanticVersions[metric];
   const unknown = m.strategy_unknown();
   const forza = stint.gameId === "fm-2023";
   return [
-    `${m.analyse_game_label()}: ${stint.gameId}`, `${m.analyse_track_label()}: ${stint.trackId}`, `${m.analyse_car_label()}: ${stint.carId}`,
+    `${m.analyse_game_label()}: ${names.game}`, `${m.analyse_track_label()}: ${names.track(stint.trackId)}`, `${m.analyse_car_label()}: ${names.car(stint.carId)}`,
     m.strategy_driver({ driver: lap.driverKey === "local-player" ? m.strategy_local_player() : lap.driverKey }),
-    `${m.strategy_setup()}: ${stint.compatibility.setupKey ?? unknown}`,
+    `${m.strategy_setup()}: ${setupText(stint.compatibility.setupKey, m)}`,
     ...(forza ? [`${m.cars_pi()}: ${stint.pi ?? unknown}`] : []),
-    `${label} · ${semantic ?? unknown}`,
-    ...(metric === "fuel" ? [] : [`${wheels[metric]} ${compound ?? unknown}`]),
+    ...(semantic == null ? [`${metric === "fuel" ? m.strategy_fuel_semantics() : m.strategy_tire_semantics()}: ${unknown}`] : []),
+    ...(metric === "fuel" ? [] : [`${wheels[metric]} ${compoundLabel(compound, m)}`]),
     ...(semantic == null || forza && stint.pi == null ? [m.strategy_stint({ ordinal: stint.ordinal })] : []),
   ].join(" · ");
 }
 
-function newGroup(key: string, stint: StintSummary, lap: StrategyLapMetric, metric: StintMetric, compound: string | null, unit: string, label: string, m: RaceStrategyMessages): Group {
-  const compoundLabel = metric === "fuel" ? "" : ` · ${compound ?? m.strategy_unknown()}`;
-  return { key, label: `${label}${compoundLabel} · ${unitText(unit, m)}`, context: groupContext(stint, lap, metric, compound, label, m), points: [] };
+function newGroup(key: string, stint: StintSummary, lap: StrategyLapMetric, metric: StintMetric, compound: string | null, unit: string, label: string, names: StintContextLabels, m: RaceStrategyMessages): Group {
+  const compoundText = metric === "fuel" ? "" : ` · ${compoundLabel(compound, m)}`;
+  return { key, label: `${label}${compoundText} · ${unitText(unit, m)}`, context: groupContext(stint, lap, metric, compound, names, m), points: [] };
 }
 
-function groupPoints(stints: StintSummary[], laps: StrategyLapMetric[], metric: StintMetric, population: ThermalPopulation, selectedCompound: string, label: string, m: RaceStrategyMessages): Group[] {
+function groupPoints(stints: StintSummary[], laps: StrategyLapMetric[], metric: StintMetric, population: ThermalPopulation, selectedCompound: string, label: string, names: StintContextLabels, m: RaceStrategyMessages): Group[] {
   const byContext = new Map<string, Group>();
   const stintById = new Map(stints.map((stint) => [stint.id, stint]));
   for (const lap of laps) {
@@ -65,14 +66,14 @@ function groupPoints(stints: StintSummary[], laps: StrategyLapMetric[], metric: 
     const compound = metric === "fuel" ? null : lap.tires[metric]!.compound;
     if (!matchesCompound(metric, compound, selectedCompound)) continue;
     const key = metricContext(stint, metric, measurement.unit);
-    const group = byContext.get(key) ?? newGroup(key, stint, lap, metric, compound, measurement.unit, label, m);
+    const group = byContext.get(key) ?? newGroup(key, stint, lap, metric, compound, measurement.unit, label, names, m);
     byContext.set(key, group);
     if (measurement.value != null && Number.isFinite(measurement.value)) group.points.push({ lap, value: measurement.value, unit: measurement.unit, compound, stint });
   }
   return [...byContext.values()];
 }
 
-export function StintDumbbellChart({ stints, laps, metric, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap }: {
+export function StintDumbbellChart({ stints, laps, metric, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap, names }: {
   stints: StintSummary[];
   laps: StrategyLapMetric[];
   metric: StintMetric;
@@ -82,10 +83,11 @@ export function StintDumbbellChart({ stints, laps, metric, population, selectedC
   showP95: boolean;
   focusedLapId: number | null;
   onFocusLap: (id: number | null) => void;
+  names: StintContextLabels;
 }) {
   const { m } = useRaceStrategyHost();
   const label = metric === "fuel" ? m.strategy_fuel_rate() : wheels[metric]!;
-  const groups = useMemo(() => groupPoints(stints, laps, metric, population, selectedCompound, label, m), [stints, laps, metric, population, selectedCompound, m, label]);
+  const groups = useMemo(() => groupPoints(stints, laps, metric, population, selectedCompound, label, names, m), [stints, laps, metric, population, selectedCompound, m, label, names]);
 
   return <section role="group" aria-label={label} className="min-w-0 space-y-3">
     <h3 className="text-sm font-semibold text-app-text">{label}</h3>
@@ -128,7 +130,8 @@ function ScatterPoint({ point, metric, metricLabel, scale, focused, rateBase, on
   const lapText = m.strategy_lap_number({ lap: point.lap.lapNumber });
   const focus = () => onFocusLap(point.lap.lapId);
   const cx = scale.x(point.lap.lapNumber), cy = scale.y(point.value);
-  return <g><circle data-lap-id={point.lap.lapId} data-lap-number={point.lap.lapNumber} data-value={point.value} tabIndex={0} role="button" aria-pressed={focused} aria-label={`${lapText} · ${metricLabel} ${valueText}${point.compound ? ` · ${point.compound}` : ""}`} cx={cx} cy={cy} r="12" fill="transparent" stroke="transparent" onClick={focus} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); focus(); } }} onFocus={focus} onPointerEnter={focus}><title>{`${lapText} · ${valueText} · ${point.compound ?? strategyReasonText(value.unavailableReason)}`}</title></circle><circle cx={cx} cy={cy} r={focused ? 7 : 4.5} pointerEvents="none" fill={focused ? "var(--app-accent)" : "var(--app-text-muted)"} stroke={focused ? "var(--app-text)" : "var(--app-accent)"} strokeWidth={focused ? 2 : 1}/></g>;
+  const compoundText = point.compound ? compoundLabel(point.compound, m) : null;
+  return <g><circle data-lap-id={point.lap.lapId} data-lap-number={point.lap.lapNumber} data-value={point.value} tabIndex={0} role="button" aria-pressed={focused} aria-label={`${lapText} · ${metricLabel} ${valueText}${compoundText ? ` · ${compoundText}` : ""}`} cx={cx} cy={cy} r="12" fill="transparent" stroke="transparent" onClick={focus} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); focus(); } }} onFocus={focus} onPointerEnter={focus}><title>{`${lapText} · ${valueText} · ${compoundText ?? strategyReasonText(value.unavailableReason)}`}</title></circle><circle cx={cx} cy={cy} r={focused ? 7 : 4.5} pointerEvents="none" fill={focused ? "var(--app-accent)" : "var(--app-text-muted)"} stroke={focused ? "var(--app-text)" : "var(--app-accent)"} strokeWidth={focused ? 2 : 1}/></g>;
 }
 
 function percentileText(show: boolean, label: string, value: number | null, rate: (value: number) => string, m: RaceStrategyMessages) {

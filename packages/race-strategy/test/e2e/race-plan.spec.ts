@@ -150,7 +150,8 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     await expect(generator).toContainText("Fuel / lap");
     await expect(generator).toContainText(/FL.*%\/lap/);
     await expect(generator).not.toContainText("tankFraction/lap");
-    await expect(generator).toContainText(compound);
+    expect(compound).toBe("default");
+    await expect(generator).toContainText("· Default");
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await generator.screenshot({ path: testInfo.outputPath("latest-combo-generator-mobile.png") });
@@ -522,8 +523,10 @@ test("G1-G2/L1 generates measured stops and manages persisted strategies", async
       const stint = saved.stints[index]!;
       const previousEnd = saved.stints[index - 1]?.endLap ?? 0;
       const plannedBurn = baseline.fuel.value! * 1.03;
-      expect(stint.startFuel!).toBeCloseTo(Math.min(capacity, (stint.endLap - previousEnd) * plannedBurn + reserve), 6);
-      expect(stint.startFuel! - (stint.endLap - previousEnd) * plannedBurn).toBeCloseTo(reserve, 6);
+      const requiredFuel = (stint.endLap - previousEnd) * plannedBurn + reserve;
+      expect(stint.startFuel!).toBeCloseTo(Math.min(capacity, Math.ceil(requiredFuel * 1000 - 1e-9) / 1000), 6);
+      expect(stint.startFuel! - (stint.endLap - previousEnd) * plannedBurn).toBeGreaterThanOrEqual(reserve - 1e-9);
+      expect(stint.startFuel! - (stint.endLap - previousEnd) * plannedBurn).toBeLessThan(reserve + 0.001);
       expect(stint.evidence).toBeNull();
       expect(stint.baseline?.sources.map((item) => item.sessionId)).toEqual(expect.arrayContaining([source.id, secondSource.id]));
       expect(stint.baseline?.fuel.value).toBeCloseTo(baseline.fuel.value!, 8);

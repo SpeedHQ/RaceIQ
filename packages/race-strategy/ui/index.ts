@@ -10,3 +10,4 @@ export { PitWindow } from "./PitWindow";
 export { racePlanKeys, useRacePlans, useActiveRacePlans, useSaveRacePlan, useDeleteRacePlan, useSetActiveRacePlan } from "./race-plans";
 export { strategyKeys, useStrategyStints, usePitEstimatePage, useStrategyBaseline, useClearPitEstimateHistory, useStrategyHistoryRevision, noteStrategyHistoryRevision, isStrategyHistoryCurrent } from "./stint-strategy";
 export { isRacePlanApplicable, racePlanProgress, projectRacePlanStint } from "./race-plan-projection";
+export { compoundLabel } from "./strategy-format";

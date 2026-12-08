@@ -3,12 +3,13 @@ import { getGame } from "@raceiq/shared/games/registry";
 import type { ReactNode, RefObject } from "react";
 import { useRaceStrategyHost } from "./host";
 import type { RaceStrategyMessages } from "../contracts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useStrategyLapMetrics, useStrategyStints } from "./stint-strategy";
-import { formatLapSeconds, useStrategyFormat } from "./strategy-format";
-import { StintDumbbellChart, type StintMetric, type ThermalPopulation } from "./StintDumbbellChart";
+import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
+import { StintDumbbellChart, type StintContextLabels, type StintMetric, type ThermalPopulation } from "./StintDumbbellChart";
+import { useCatalogLabels } from "./catalog-labels";
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
 type Statistics = { p50: number | null; p95: number | null };
@@ -188,7 +189,7 @@ function ChartControls({ showP50, showP95, compounds, selectedCompound, onP50, o
       <select aria-label={m.strategy_compounds()} value={selectedCompound} onChange={(event) => onCompound(event.target.value)} className="min-h-10 rounded border border-app-border bg-app-surface px-2 text-app-text">
         <option value="all">{m.strategy_filter_all()}</option>
         {compounds.includes(null) && <option value="unknown">{m.strategy_unknown()}</option>}
-        {compounds.filter((compound): compound is string => compound != null).sort().map((compound) => <option key={compound} value={compound}>{compound}</option>)}
+        {compounds.filter((compound): compound is string => compound != null).sort().map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}
       </select>
     </label>}
   </div>;
@@ -221,7 +222,13 @@ function FocusedLapReadout({ lap, m }: { lap: StrategyLapMetric; m: RaceStrategy
 function StintCharts({ stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap }: {
   stints: StintSummary[]; laps: StrategyLapMetric[]; population: ThermalPopulation; selectedCompound: string; showP50: boolean; showP95: boolean; focusedLapId: number | null; onFocusLap(id: number | null): void;
 }) {
-  const shared = { stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap };
+  const gameId = stints[0]!.gameId;
+  const catalog = useCatalogLabels(gameId);
+  // Label functions are rebuilt each render; key the memo on the query data they read.
+  const names = useMemo<StintContextLabels>(() => ({ game: getGame(gameId).displayName, car: catalog.carLabel, track: catalog.trackLabel }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gameId, catalog.sessions.data, catalog.trackCatalog.data, catalog.carCatalog.data]);
+  const shared = { stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap, names };
   return <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-flow-dense xl:grid-cols-2 xl:grid-rows-2">
     <div className="min-w-0 xl:row-span-2"><StintDumbbellChart {...shared} metric="fuel" /></div>
     <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:col-start-2 xl:row-span-2">
@@ -243,7 +250,7 @@ function StintMetricRows({ stint, m }: { stint: StintSummary; m: RaceStrategyMes
     </section>
     <section className="grid min-w-0 grid-cols-2 gap-3">
       {stint.tires.map((rate, index) => <div key={wheels[index]} className="min-w-0" title={rateReason(rate, stint, m, rateValue)}>
-        <h4 className="text-xs font-semibold text-app-text-muted">{wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()} · {m.strategy_sample_laps({ count: rate.eligibleLaps })}</h4>
+        <h4 className="text-xs font-semibold text-app-text-muted">{wheels[index]} · {compoundLabel(stint.compounds[index] ?? null, m)} · {m.strategy_sample_laps({ count: rate.eligibleLaps })}</h4>
         <p className="mt-1 break-words font-mono text-sm text-app-text">{statsText(rate, stint.rateStatistics?.tires[index], m, rateValue)}</p>
       </div>)}
     </section>
@@ -254,9 +261,9 @@ function StintAudit({ stint, showCold, m }: { stint: StintSummary; showCold: boo
   const { strategyReasonText: reasonText, strategyRateText: rateValue, strategyFuelUsedText } = useStrategyFormat();
   return <div className="min-w-0 space-y-2 pt-3 break-words">
     {showCold && <><p>{m.strategy_cold_fuel()}: {statsText(stint.fuel, stint.coldRateStatistics, m, rateValue)} · {m.strategy_sample_laps({ count: stint.coldLaps ?? 0 })}</p>
-      {stint.tires.map((rate, index) => <p key={wheels[index]}>{m.strategy_cold_wear()} · {wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()}: {statsText(rate, stint.coldTireRateStatistics?.[index], m, rateValue)}</p>)}</>}
+      {stint.tires.map((rate, index) => <p key={wheels[index]}>{m.strategy_cold_wear()} · {wheels[index]} · {compoundLabel(stint.compounds[index] ?? null, m)}: {statsText(rate, stint.coldTireRateStatistics?.[index], m, rateValue)}</p>)}</>}
     <p>{m.strategy_fuel_rate()}: {rateReason(stint.fuel, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: stint.fuel.eligibleLaps })}</p>
-    {stint.tires.map((rate, index) => <p key={wheels[index]}>{wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()} · {rateReason(rate, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })}</p>)}
+    {stint.tires.map((rate, index) => <p key={wheels[index]}>{wheels[index]} · {compoundLabel(stint.compounds[index] ?? null, m)} · {rateReason(rate, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })}</p>)}
     <p>{m.strategy_fuel_coverage()}: {stint.measuredFuelUsed == null ? "—" : strategyFuelUsedText(stint.measuredFuelUsed, stint.fuelUnit)} · {coverageText(stint.fuelCoverage, m)}</p>
     <p>{m.strategy_average_lap()}: {stint.averageLapSeconds == null ? "—" : formatLapSeconds(stint.averageLapSeconds)}</p>
     <p>{driverText(stint.driverKey, m)}</p>

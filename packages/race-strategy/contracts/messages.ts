@@ -285,6 +285,13 @@ export interface RaceStrategyMessages {
   race_adherence_lap: (inputs: { lap: string | number }) => string;
   strategy_unavailable: () => string;
   strategy_unknown: () => string;
+  strategy_compound_soft: () => string;
+  strategy_compound_medium: () => string;
+  strategy_compound_hard: () => string;
+  strategy_compound_inter: () => string;
+  strategy_compound_wet: () => string;
+  strategy_compound_dry: () => string;
+  strategy_compound_default: () => string;
   strategy_wheel_rate: (inputs: { wheel: string | number }) => string;
   strategy_wheel_rates: () => string;
   race_plan_weather: () => string;

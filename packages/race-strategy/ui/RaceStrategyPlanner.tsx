@@ -14,7 +14,7 @@ import { strategyKeys } from "./stint-strategy";
 import { useRaceStrategyHost } from "./host";
 import { projectRacePlan, type StintForecast, type TireForecast } from "./race-plan-projection";
 import { useCatalogLabels } from "./catalog-labels";
-import { formatLapSeconds, parseLapTime, useStrategyFormat } from "./strategy-format";
+import { compoundLabel, formatLapSeconds, parseLapTime, useStrategyFormat } from "./strategy-format";
 import { aggregateRacePlanEvidence } from "@raceiq/shared/racing/live/race-plan-evidence";
 import type { RaceStrategyMessages } from "../contracts";
 
@@ -557,7 +557,7 @@ function CompoundSelects({ ctx, index, stint }: { ctx: StintEditorContext; index
   const setCompounds = (compounds: RacePlanStintInput["compounds"]) => ctx.setStint(index, { compounds, sourceStints: undefined });
   const setCompound = (wheelIndex: number, value: string) => setCompounds(stint.compounds.map((current, slot) => slot === wheelIndex ? value || null : current) as RacePlanStintInput["compounds"]);
   return <div className="space-y-2">
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{wheels.map((wheel, wheelIndex) => <label key={wheel} className="min-w-0 text-app-detail">{wheel} {m.label_tires()}<Select aria-label={`${wheel} ${m.label_tires()}`} className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={locked} value={stint.compounds[wheelIndex] ?? ""} onChange={(event) => { setCompound(wheelIndex, event.target.value); }}><option value="">{m.strategy_unknown()}</option>{compoundOptions.map((compound) => <option key={compound} value={compound}>{compound}</option>)}</Select></label>)}</div>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{wheels.map((wheel, wheelIndex) => <label key={wheel} className="min-w-0 text-app-detail">{wheel} {m.label_tires()}<Select aria-label={`${wheel} ${m.label_tires()}`} className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={locked} value={stint.compounds[wheelIndex] ?? ""} onChange={(event) => { setCompound(wheelIndex, event.target.value); }}><option value="">{m.strategy_unknown()}</option>{compoundOptions.map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}</Select></label>)}</div>
     <div className="flex flex-wrap gap-2">
       <Button variant="app-outline" size="app-sm" type="button" disabled={locked} onClick={() => { const first = stint.compounds[0]; setCompounds([first, first, first, first]); }}>{m.race_plan_apply_fl_all()}</Button>
       {previous && <Button variant="app-outline" size="app-sm" type="button" disabled={locked} onClick={() => setCompounds([...previous.compounds])}>{m.race_plan_copy_previous_stint()}</Button>}
@@ -590,7 +590,7 @@ function StintForecastView({ ctx, stint, forecast }: { ctx: StintEditorContext; 
     <p className="break-words text-app-detail tabular-nums">{m.race_plan_duration({ laps: forecast.laps })}<FuelForecast draft={ctx.draft} forecast={forecast} m={m} /></p>
     <div className="min-w-0 space-y-1 text-app-detail text-app-text-muted tabular-nums"><p>{forecast.tiresFresh ? m.race_plan_fresh_tires() : m.race_plan_tires_carried()}</p>{forecast.tires.map((tire, wheelIndex) => <div key={wheels[wheelIndex]}>
       <p>{wheels[wheelIndex]} · {tire.health == null ? m.race_plan_projection_unavailable() : `${tire.health.toFixed(1)}%`} · {m.pit_cliff()} {tire.cliffPct}% · {m.pit_dead()} {tire.deadPct}%{tireWarningText(tire, m)}</p>
-      <p data-testid="race-plan-tire-life">{stint.compounds[wheelIndex] ?? m.strategy_unknown()} · {tireLifeText(tire, m)}</p>
+      <p data-testid="race-plan-tire-life">{compoundLabel(stint.compounds[wheelIndex] ?? null, m)} · {tireLifeText(tire, m)}</p>
     </div>)}</div>
   </div>;
 }

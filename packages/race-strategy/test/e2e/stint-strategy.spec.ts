@@ -545,7 +545,7 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
     await expect(plots.nth(1).locator('[data-lap-id][data-value="0"]')).toHaveCount(1);
     const filter = dashboard.getByLabel("Compounds", { exact: true });
     await expect(filter).toBeVisible();
-    await expect(filter.locator("option")).toHaveText(["All", "Unknown", "hard"]);
+    await expect(filter.locator("option")).toHaveText(["All", "Unknown", "Hard"]);
     const fuelCount = await plots.first().locator("[data-lap-id]").count();
     await filter.selectOption("hard");
     await expect(plots).toHaveCount(5);
