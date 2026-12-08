@@ -75,11 +75,11 @@ async function command(args: string[], cwd = ROOT, env = process.env) {
 
 function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" | "race-results" | "dashboard" | null = null, udpPort = 0): StartupBackend {
   const proc = Bun.spawn([process.execPath, "--eval", `
-    import { captureConsole } from "./server/runtime/logger";
+    import { captureConsole } from "./packages/backend-core/runtime/logger";
     import { bootServer } from "./apps/backend/src/runtime/boot";
     import { MessageChannel } from "node:worker_threads";
-    import { withSessionCaptureMaintenanceLock } from "./server/session-capture/maintenance-lock";
-    import { getRecordingStorageActivity } from "./server/session-capture/storage-activity";
+    import { withSessionCaptureMaintenanceLock } from "./packages/backend-core/session-capture/maintenance-lock";
+    import { getRecordingStorageActivity } from "./packages/backend-core/session-capture/storage-activity";
     let pausedStage = ${JSON.stringify(pauseStage)};
     let testDependencies;
     let port1;
@@ -456,7 +456,7 @@ test("current ambiguous and nonrace results remain terminal across real backend 
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, closeDb } from "./server/db/index";
+      import { initDb, closeDb } from "./packages/backend-core/db/index";
       await initDb();
       closeDb();
     `], ROOT, environment(dataDir));
@@ -501,7 +501,7 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
     let backend: StartupBackend | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./server/db/index";
+        import { initDb, client } from "./packages/backend-core/db/index";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -658,7 +658,7 @@ for (const failure of ["lmu", "lmu-numeric", "race"] as const) {
     let database: InstanceType<typeof Database> | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./server/db/index";
+        import { initDb, client } from "./packages/backend-core/db/index";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -755,7 +755,7 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       database.close();
       database = undefined;
       const initializeArgs = [process.execPath, "--eval", `
-        import { initDb, client } from "./server/db";
+        import { initDb, client } from "./packages/backend-core/db";
         try { await initDb(); } finally { client.close(); }
       `];
       if (history === "conflicting-v81") {

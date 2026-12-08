@@ -1,0 +1,486 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tags": ["e2e"],
+  "tasks": {
+    "test": {
+      "dependsOn": [
+        "@raceiq/tooling-build#build"
+      ],
+      "env": [
+        "NODE_ENV",
+        "RACEIQ_*",
+        "BUN_TEST_WORKERS",
+        "E2E_SERVER_MODE",
+        "PW_*"
+      ]
+    },
+    "browser:runtime:impact": {
+      "dependsOn": [
+        "@raceiq/analysis-core#transit",
+        "@raceiq/assistant#transit",
+        "@raceiq/backend-core#transit",
+        "@raceiq/capture-downsampling#transit",
+        "@raceiq/capture-formats#transit",
+        "@raceiq/capture-splitting#transit",
+        "@raceiq/frontend-pure#transit",
+        "@raceiq/game-ac-evo#transit",
+        "@raceiq/game-ac-evo-metadata#transit",
+        "@raceiq/game-acc#transit",
+        "@raceiq/game-acc-metadata#transit",
+        "@raceiq/game-ams2#transit",
+        "@raceiq/game-ams2-metadata#transit",
+        "@raceiq/game-catalogs#transit",
+        "@raceiq/game-f1-2025#transit",
+        "@raceiq/game-f1-2025-metadata#transit",
+        "@raceiq/game-fm-2023#transit",
+        "@raceiq/game-fm-2023-metadata#transit",
+        "@raceiq/game-iracing#transit",
+        "@raceiq/game-iracing-metadata#transit",
+        "@raceiq/game-lmu#transit",
+        "@raceiq/game-lmu-metadata#transit",
+        "@raceiq/scene-3d#transit",
+        "@raceiq/shared#transit",
+        "@raceiq/telemetry-core#transit",
+        "@raceiq/tooling-data#transit"
+      ],
+      "inputs": [
+        "config/**",
+        "support/server/**",
+        "playwright.config.ts",
+        "tsconfig.json",
+        "$TURBO_ROOT$/packages/e2e-support/**",
+        "$TURBO_ROOT$/packages/tooling/playwright-ci.ts",
+        "$TURBO_ROOT$/packages/tooling/run-browser-verification.ts",
+        "$TURBO_ROOT$/packages/tooling/build-browser.ts",
+        "$TURBO_ROOT$/packages/tooling/test/seeded-database.ts",
+        "$TURBO_ROOT$/packages/tooling-build/**",
+        "$TURBO_ROOT$/tsconfig.base.json",
+        "$TURBO_ROOT$/apps/client/index.html",
+        "$TURBO_ROOT$/apps/client/package.json",
+        "$TURBO_ROOT$/apps/client/vite.config.ts",
+        "$TURBO_ROOT$/apps/client/public/**",
+        "$TURBO_ROOT$/apps/client/src/main.tsx",
+        "$TURBO_ROOT$/apps/client/src/index.css",
+        "$TURBO_ROOT$/apps/client/src/routeTree.gen.ts",
+        "$TURBO_ROOT$/apps/client/src/styles/**",
+        "$TURBO_ROOT$/apps/client/src/routes/{__root,$gameid,ac-evo,acc,ams2,f125,fm23,iracing,lmu,live,login,onboarding}.tsx",
+        "$TURBO_ROOT$/apps/backend/package.json",
+        "$TURBO_ROOT$/apps/backend/src/**",
+        "!$TURBO_ROOT$/apps/backend/src/routes/driver-routes.ts",
+        "!$TURBO_ROOT$/apps/backend/src/routes/dev/**",
+        "!$TURBO_ROOT$/apps/backend/src/setups/**",
+        "!$TURBO_ROOT$/apps/backend/src/routes/tunes/**",
+        "!$TURBO_ROOT$/apps/backend/src/routes/{tune-routes,tune-catalog-routes,tune-chat-routes}.ts",
+        "!$TURBO_ROOT$/apps/backend/src/routes/experiments/**",
+        "!$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts",
+        "$TURBO_ROOT$/packages/backend-core/**",
+        "$TURBO_ROOT$/packages/shared/**"
+      ]
+    },
+    "browser:seed:impact": {
+      "dependsOn": [
+        "browser:runtime:impact"
+      ],
+      "inputs": [
+        "tests/setup/**",
+        "$TURBO_ROOT$/packages/tooling-data/src/data/**",
+        "$TURBO_ROOT$/apps/backend/scripts/data/**",
+        "$TURBO_ROOT$/test/artifacts/**"
+      ]
+    },
+    "browser:ui-shared:impact": {
+      "dependsOn": [
+        "browser:runtime:impact"
+      ],
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/**",
+        "!$TURBO_ROOT$/apps/client/src/paraglide/**",
+        "!$TURBO_ROOT$/apps/client/src/stories/**",
+        "!$TURBO_ROOT$/apps/client/src/**/*.md",
+        "!$TURBO_ROOT$/apps/client/src/routes/$gameid/{compare,sessions,sessions.index,sessions.analyse}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/$gameid/sessions/**",
+        "!$TURBO_ROOT$/apps/client/src/components/{TelemetryChart,TimeDelta,PointerLoadingIndicator,Compass,SectorTimes}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/components/race-results/**",
+        "!$TURBO_ROOT$/apps/client/src/features/sessions-page-host.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/index.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
+        "!$TURBO_ROOT$/apps/client/src/components/{home,forza,driver}/**",
+        "!$TURBO_ROOT$/apps/client/src/components/ActivityHeatmap.tsx",
+        "!$TURBO_ROOT$/apps/client/src/components/SessionRecap.{tsx,css}",
+        "!$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,portable.index,portable.combo-1,portable.combo-2}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/$gameid/raw.tsx",
+        "!$TURBO_ROOT$/apps/client/src/components/{acc,dashes,dev,f1,live-track,lmu,streaming}/**",
+        "!$TURBO_ROOT$/apps/client/src/components/{DevStateViewer,ForzaLiveDashboard,LapTimeChart,LiveDashboardPage,NoDataView,RaceInfo,RawTelemetry,RecordedLaps,SectorTimes}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/stories/fakeData.ts",
+        "!$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}/**",
+        "!$TURBO_ROOT$/apps/client/src/components/{acc,f1,tune}/**",
+        "!$TURBO_ROOT$/apps/client/src/routes/$gameid/{experiments*,chats}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/components/{ChatsPage,Compass,SectorTimes}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/$gameid/tracks*.tsx",
+        "!$TURBO_ROOT$/apps/client/src/features/tracks-catalogue-host.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/$gameid/cars.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
+        "!$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx",
+        "$TURBO_ROOT$/apps/client/messages/**",
+        "$TURBO_ROOT$/packages/sessions-page/{ui,contracts}/**"
+      ]
+    },
+    "browser:area-replay:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/{compare,sessions,sessions.index,sessions.analyse}.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/sessions/**",
+        "$TURBO_ROOT$/apps/client/src/components/{TelemetryChart,TimeDelta,PointerLoadingIndicator,Compass,SectorTimes}.tsx",
+        "$TURBO_ROOT$/apps/client/src/components/race-results/**",
+        "$TURBO_ROOT$/apps/client/src/features/sessions-page-host.tsx"
+      ]
+    },
+    "browser:area-home:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/routes/index.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/{fm23,f125,acc,ac-evo,ams2,iracing,lmu}/index.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/driver.tsx",
+        "$TURBO_ROOT$/apps/client/src/components/{home,forza,driver}/**",
+        "$TURBO_ROOT$/apps/client/src/components/ActivityHeatmap.tsx",
+        "$TURBO_ROOT$/apps/client/src/components/SessionRecap.{tsx,css}",
+        "$TURBO_ROOT$/apps/backend/src/routes/driver-routes.ts"
+      ]
+    },
+    "browser:area-live:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,portable.index,portable.combo-1,portable.combo-2}.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/raw.tsx",
+        "$TURBO_ROOT$/apps/client/src/components/{acc,dashes,dev,f1,live-track,lmu,streaming}/**",
+        "$TURBO_ROOT$/apps/client/src/components/{DevStateViewer,ForzaLiveDashboard,LapTimeChart,LiveDashboardPage,NoDataView,RaceInfo,RawTelemetry,RecordedLaps,SectorTimes}.tsx",
+        "$TURBO_ROOT$/apps/client/src/stories/fakeData.ts",
+        "$TURBO_ROOT$/apps/backend/src/routes/dev/**"
+      ]
+    },
+    "browser:area-setups:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/{acc,ac-evo,ams2,fm23,f125}/{setups,tunes}/**",
+        "$TURBO_ROOT$/apps/client/src/components/{acc,f1,tune}/**",
+        "$TURBO_ROOT$/apps/backend/src/setups/**",
+        "$TURBO_ROOT$/apps/backend/src/routes/tunes/**",
+        "$TURBO_ROOT$/apps/backend/src/routes/{tune-routes,tune-catalog-routes,tune-chat-routes}.ts"
+      ]
+    },
+    "browser:area-experiments:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/{experiments*,chats}.tsx",
+        "$TURBO_ROOT$/apps/client/src/components/{ChatsPage,Compass,SectorTimes}.tsx",
+        "$TURBO_ROOT$/apps/backend/src/routes/experiments/**",
+        "$TURBO_ROOT$/apps/backend/src/routes/tune-chat-routes.ts",
+        "$TURBO_ROOT$/apps/backend/src/setups/**"
+      ]
+    },
+    "browser:area-tracks:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/tracks*.tsx",
+        "$TURBO_ROOT$/apps/client/src/features/tracks-catalogue-host.tsx"
+      ]
+    },
+    "browser:area-cars:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/cars.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
+        "$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx"
+      ]
+    },
+    "browser:fresh:impact": {
+      "dependsOn": [
+        "browser:ui-shared:impact"
+      ],
+      "inputs": [
+        "tests/fresh-install/**",
+        "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
+      ]
+    },
+    "browser:tunes:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-setups:impact",
+        "browser:area-experiments:impact"
+      ],
+      "inputs": [
+        "tests/tunes/**"
+      ]
+    },
+    "browser:tunes-unseeded:impact": {
+      "dependsOn": [
+        "browser:ui-shared:impact",
+        "browser:area-setups:impact"
+      ],
+      "inputs": [
+        "tests/tunes/ac-evo.spec.ts",
+        "tests/tunes/acc.spec.ts",
+        "tests/tunes/support/**",
+        "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
+      ]
+    },
+    "browser:seeded-analyse:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-replay:impact",
+        "browser:area-experiments:impact",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/session-analyse#transit",
+        "@raceiq/sessions-page#transit"
+      ],
+      "inputs": [
+        "tests/seeded/analyse/**",
+        "!tests/seeded/analyse/core-flow.spec.ts"
+      ]
+    },
+    "browser:seeded-compare:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-replay:impact",
+        "browser:area-home:impact",
+        "browser:area-cars:impact",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/session-analyse#transit",
+        "@raceiq/sessions-page#transit",
+        "@raceiq/cars-catalogue#transit"
+      ],
+      "inputs": [
+        "tests/seeded/compare/**",
+        "$TURBO_ROOT$/packages/e2e-support/src/compare/**"
+      ]
+    },
+    "browser:seeded-live:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-live:impact",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/sessions-page#transit"
+      ],
+      "inputs": [
+        "tests/seeded/live/**",
+        "tests/seeded/raw/**",
+        "tests/seeded/dash/**",
+        "tests/seeded/dev-tools/**",
+        "!tests/seeded/dev-tools/server-import.spec.ts"
+      ]
+    },
+    "browser:seeded-settings:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-home:impact",
+        "browser:area-cars:impact",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/cars-catalogue#transit"
+      ],
+      "inputs": [
+        "tests/seeded/settings/**",
+        "!tests/seeded/settings/storage.spec.ts"
+      ]
+    },
+    "browser:seeded-setups:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-setups:impact"
+      ],
+      "inputs": [
+        "tests/seeded/setups/**"
+      ]
+    },
+    "browser:seeded-experiments:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-experiments:impact",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/session-analyse#transit",
+        "@raceiq/sessions-page#transit"
+      ],
+      "inputs": [
+        "tests/seeded/experiments/**",
+        "tests/seeded/chats/**"
+      ]
+    },
+    "browser:seeded-home:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-home:impact",
+        "browser:area-replay:impact",
+        "browser:area-cars:impact",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/session-analyse#transit",
+        "@raceiq/sessions-page#transit",
+        "@raceiq/cars-catalogue#transit"
+      ],
+      "inputs": [
+        "tests/seeded/landing/**",
+        "tests/seeded/driver/**"
+      ]
+    },
+    "browser:seeded-routes:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-replay:impact",
+        "browser:area-home:impact",
+        "browser:area-live:impact",
+        "browser:area-setups:impact",
+        "browser:area-experiments:impact",
+        "browser:area-tracks:impact",
+        "browser:area-cars:impact",
+        "@raceiq/tracks-catalogue#transit",
+        "@raceiq/cars-catalogue#transit",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/sessions-page#transit",
+        "@raceiq/session-analyse#transit"
+      ],
+      "inputs": [
+        "tests/seeded/routes/**"
+      ]
+    },
+    "browser:seeded-imports:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-replay:impact",
+        "browser:area-home:impact",
+        "browser:area-live:impact",
+        "browser:area-tracks:impact",
+        "browser:area-cars:impact",
+        "@raceiq/game-lmu#transit",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/session-analyse#transit",
+        "@raceiq/tooling-data#transit"
+      ],
+      "inputs": [
+        "tests/seeded/analyse/{core-flow.spec,controls,fixtures}.ts",
+        "tests/seeded/dev-tools/{server-import.spec,helpers}.ts",
+        "tests/seeded/settings/storage.spec.ts",
+        "$TURBO_ROOT$/packages/game-lmu/test/e2e/browser/**",
+        "$TURBO_ROOT$/packages/game-lmu/test/support/**",
+        "$TURBO_ROOT$/packages/game-lmu/test/fixtures/sessions/**",
+        "$TURBO_ROOT$/packages/sessions-page/{contracts,server,ui}/**"
+      ]
+    },
+    "browser:webgpu:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-replay:impact",
+        "@raceiq/lap-replay#transit"
+      ],
+      "inputs": [
+        "$TURBO_ROOT$/packages/lap-replay/test/e2e/compare/spectate-native-camera.spec.ts",
+        "$TURBO_ROOT$/packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",
+        "$TURBO_ROOT$/packages/lap-replay/test/e2e/support/**"
+      ]
+    },
+    "visual:responsive:impact": {
+      "dependsOn": [
+        "browser:seed:impact",
+        "browser:ui-shared:impact",
+        "browser:area-replay:impact",
+        "browser:area-home:impact",
+        "browser:area-live:impact",
+        "browser:area-setups:impact",
+        "browser:area-experiments:impact",
+        "browser:area-tracks:impact",
+        "browser:area-cars:impact",
+        "@raceiq/tracks-catalogue#transit",
+        "@raceiq/cars-catalogue#transit",
+        "@raceiq/lap-replay#transit",
+        "@raceiq/sessions-page#transit",
+        "@raceiq/session-analyse#transit"
+      ],
+      "inputs": [
+        "responsive-screenshots.config.ts",
+        "tests/responsive/**",
+        "$TURBO_ROOT$/packages/tooling/ci/workflow-ops.ts",
+        "$TURBO_ROOT$/packages/tooling/run-browser-verification.ts"
+      ]
+    },
+    "visual:storybook:impact": {
+      "dependsOn": [
+        "client#transit",
+        "@raceiq/tooling-ui#transit"
+      ],
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/.storybook/**",
+        "$TURBO_ROOT$/apps/client/src/stories/**",
+        "$TURBO_ROOT$/apps/client/playwright.config.ts",
+        "$TURBO_ROOT$/apps/client/tsconfig.stories.json",
+        "$TURBO_ROOT$/packages/tooling-ui/src/ui/**"
+      ]
+    },
+    "verify:build:impact": {
+      "dependsOn": [
+        "client#transit",
+        "@raceiq/backend#transit",
+        "@raceiq/tooling-build#transit"
+      ],
+      "inputs": [
+        "$TURBO_ROOT$/packages/backend-core/**",
+        "$TURBO_ROOT$/packages/shared/**",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/tsconfig.base.json"
+      ]
+    },
+    "verify:desktop:impact": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/desktop/**",
+        "$TURBO_ROOT$/packages/tooling/desktop/**",
+        "$TURBO_ROOT$/packages/tooling/build-browser.ts",
+        "$TURBO_ROOT$/.github/workflows/build-test.yml",
+        "$TURBO_ROOT$/bun.lock"
+      ]
+    },
+    "ci:check-shards": {
+      "inputs": [
+        "$TURBO_ROOT$/**/*.test.ts",
+        "$TURBO_ROOT$/**/*.test.tsx",
+        "$TURBO_ROOT$/**/test/*-files.txt",
+        "$TURBO_ROOT$/**/package.json",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts"
+      ]
+    },
+    "ci:check-locales": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/client/messages/*.json",
+        "$TURBO_ROOT$/apps/client/project.inlang/settings.json",
+        "$TURBO_ROOT$/packages/tooling/i18n/check-message-keys.ts"
+      ]
+    },
+    "ci:check-db-upgrade": {
+      "inputs": [
+        "$TURBO_ROOT$/packages/tooling/ci/check-db-upgrade.ts",
+        "$TURBO_ROOT$/apps/backend/test/db/**",
+        "$TURBO_ROOT$/apps/backend/src/db/**",
+        "$TURBO_ROOT$/packages/backend-core/db/migrations.ts",
+        "$TURBO_ROOT$/packages/tooling-data/src/data/**"
+      ]
+    },
+    "ci:check-telemetry": {
+      "dependsOn": [
+        "@raceiq/tooling-catalog#transit"
+      ],
+      "inputs": [
+        "$TURBO_ROOT$/packages/tooling/ci/check-telemetry-catalog.ts",
+        "$TURBO_ROOT$/packages/shared/telemetry/**",
+        "$TURBO_ROOT$/packages/shared/telemetry-catalog.generated.json"
+      ]
+    }
+  }
+}

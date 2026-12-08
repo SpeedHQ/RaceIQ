@@ -34,8 +34,8 @@
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/analysis-core",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/analysis-core"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/analysis-core",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/analysis-core"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*"

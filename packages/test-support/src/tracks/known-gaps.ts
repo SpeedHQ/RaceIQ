@@ -42,7 +42,7 @@ export const KNOWN_ALIGNMENT_GAPS = new Set<string>(["watkins-glen/fm-2023"]);
  * cannot place itself on it. Forza's committed geometry came from Forza's own
  * legacy segmentation and is correct; only regeneration can't reproduce it.
  *
- * TODO(follow-up PR): reconcile shared/data/tracks/meta/nordschleife.json to the
+ * TODO(follow-up PR): reconcile packages/shared/data/tracks/meta/nordschleife.json to the
  * 69-corner segmentation and delete this.
  */
 export const KNOWN_FUZZY_ALIGNMENTS = new Set(["nordschleife/fm-2023"]);

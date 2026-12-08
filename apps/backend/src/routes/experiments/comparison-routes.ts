@@ -24,7 +24,7 @@ export const experimentComparisonRoutes = new Hono()
   //
   // Lap curation is the metric's policy, not the session's: lap time gets the
   // fastest-N pool, the variance metrics get every eligible lap (see
-  // server/experiments/comparison/metrics.ts).
+  // packages/backend-core/experiments/comparison/metrics.ts).
   .get("/api/experiments/:id/arm-comparison",
     zValidator("param", IdParamSchema),
     zValidator("query", ArmComparisonQuerySchema),

@@ -28,17 +28,17 @@ runners, pre-commit checks, and CI run this guard before tests can be skipped.
 The Turbo wrapper derives suite-specific inputs from these ownership manifests.
 Keep manifests and shared test dependencies accurate: they determine affected
 selection and cache invalidation as well as execution. Use
-`bun scripts/test/run-turbo.ts test:unit test:tooling test:integration --affected`
+`bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected`
 for an affected run; omit `--affected` for full selection. Range defaults and
-fallback behavior are documented in [`scripts/README.md`](../scripts/README.md).
+fallback behavior are documented in [`packages/tooling/README.md`](../packages/tooling/README.md).
 
-`bun run test:unit` runs `scripts/test/unit-files.txt`. It has no DB preload and
+`bun run test:unit` runs `packages/tooling/test/unit-files.txt`. It has no DB preload and
 Bun may run workers in parallel. `bun run test:tooling` runs deterministic
-toolchain checks from `scripts/test/tooling-files.txt` without DB preload.
-`bun run test:integration` runs only `scripts/test/integration-files.txt`; by
+toolchain checks from `packages/tooling/test/tooling-files.txt` without DB preload.
+`bun run test:integration` runs only `packages/tooling/test/integration-files.txt`; by
 default it initializes shared state in its own temporary data directory,
 uses the DB preload, and limits Bun worker concurrency to 2.
-`bun run test:e2e:recordings` runs only `scripts/test/e2e-files.txt` with
+`bun run test:e2e:recordings` runs only `packages/tooling/test/e2e-files.txt` with
 an independently isolated database and serial execution for recording-backed
 flows. Callers may provide their own isolated `DATA_DIR` override. Bare
 `bun test` commands allocate a separate temporary database per process, so
@@ -60,7 +60,7 @@ tolerance. Benchmarks are explicit scripts, not ordinary tests.
 ## Unit, integration, and E2E classification
 
 Classify a test as **unit** only when it exercises deterministic logic and has
-no direct or indirect `server/db` dependency, preload side effects, network or
+no direct or indirect `packages/backend-core/db` dependency, preload side effects, network or
 live-game access, persistent settings, server singleton, pipeline maintenance
 task, or shared output directory.
 
@@ -73,8 +73,8 @@ until the dependency boundary is refactored.
 Classify a test as **E2E** when it validates a complete recording-backed flow
 across ingestion, parsing, persistence, or generated output. Every ordinary
 `test/**/*.test.ts` and `test/**/*.test.tsx` file must appear exactly once across
-`scripts/test/unit-files.txt`, `scripts/test/integration-files.txt`, and
-`scripts/test/e2e-files.txt`; duplicate paths are forbidden. Keep explicit AI
+`packages/tooling/test/unit-files.txt`, `packages/tooling/test/integration-files.txt`, and
+`packages/tooling/test/e2e-files.txt`; duplicate paths are forbidden. Keep explicit AI
 evals and benchmarks outside all manifests.
 
 ## Top-level map

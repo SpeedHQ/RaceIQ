@@ -139,7 +139,7 @@ describe("carSlugFromPresetId", () => {
   /**
    * A car missing from the roster must STILL yield its folder name.
    *
-   * shared/racing/cars/ac-evo is a static CSV catalog that has to be re-extracted after a
+   * packages/shared/racing/cars/ac-evo is a static CSV catalog that has to be re-extracted after a
    * game update, so it lags the game by design. Gating the folder on a roster
    * hit — which is what this route did first — left the driver retyping a name
    * the file already states correctly, for exactly the newest cars.

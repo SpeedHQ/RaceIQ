@@ -240,7 +240,7 @@ export const experimentLapAnalysisRoutes = new Hono()
   // lap's raw telemetry frames; returns a compact per-lap summary, not frame
   // dumps. Legacy laps with no stored telemetry omit their metric (never 0).
   // Tyre wear is the worst-tyre % worn at lap end, derived from the game's per-
-  // tyre wear channel (see server/lap-analysis/metrics.ts); omitted when absent.
+  // tyre wear channel (see packages/backend-core/lap-analysis/metrics.ts); omitted when absent.
   .get("/api/experiments/:id/lap-metrics",
     zValidator("param", IdParamSchema),
     async (c) => {

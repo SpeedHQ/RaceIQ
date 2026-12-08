@@ -37,7 +37,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bun scripts/ci/affected-verification.ts --mode affected --scope pr --base "$BASE" --head "$HEAD"
+        run: bun packages/tooling/ci/affected-verification.ts --mode affected --scope pr --base "$BASE" --head "$HEAD"
 
   bench:
     needs: plan

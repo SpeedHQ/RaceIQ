@@ -77,7 +77,7 @@ function exportTargets(value: unknown): string[] {
   return [];
 }
 
-// Run outputs live inside package directories (playwright/test-results, seeded data dirs, caches),
+// Run outputs live inside package directories (apps/e2e/test-results, seeded data dirs, caches),
 // so directory listings keep only files git would track; outside a repository nothing is filtered.
 const unignoredByRoot = new Map<string, Set<string> | null>();
 function unignoredFiles(root: string): Set<string> | null {

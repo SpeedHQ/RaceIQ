@@ -13,7 +13,7 @@ import {
 import type { EvaluableLap } from "@raceiq/analysis-core/racing/laps/review-selection";
 
 /** The policy no metric uses any more, kept explicit so its effects stay
- *  measurable. See `lapTimeSec`'s comment in server/experiments/comparison/metrics.ts. */
+ *  measurable. See `lapTimeSec`'s comment in packages/backend-core/experiments/comparison/metrics.ts. */
 const FASTEST_5: CurationSpec = { mode: "fastest-n", n: 5, outlierRule: "none" };
 
 function lap(overrides: Partial<EvaluableLap> & { id: number }): EvaluableLap {

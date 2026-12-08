@@ -30,11 +30,11 @@
     "bench:replay": "cd ../.. && bun apps/backend/scripts/quality/process-bench.ts --suite=replay",
     "lint": "oxlint .",
     "typecheck": "bun check --build tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/backend",
-    "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/backend",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/backend",
-    "test:e2e:recordings": "bun ../../scripts/test/run-suite.ts e2e --package @raceiq/backend",
-    "test:tooling": "bun ../../scripts/test/run-suite.ts tooling --package @raceiq/backend"
+    "test": "bun ../../packages/tooling/test/run-suite.ts all --package @raceiq/backend",
+    "test:integration": "bun ../../packages/tooling/test/run-suite.ts integration --package @raceiq/backend",
+    "test:unit": "bun ../../packages/tooling/test/run-suite.ts unit --package @raceiq/backend",
+    "test:e2e:recordings": "bun ../../packages/tooling/test/run-suite.ts e2e --package @raceiq/backend",
+    "test:tooling": "bun ../../packages/tooling/test/run-suite.ts tooling --package @raceiq/backend"
   },
   "dependencies": {
     "@hono/zod-validator": "0.9.1",

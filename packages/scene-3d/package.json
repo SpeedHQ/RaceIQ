@@ -36,8 +36,8 @@
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/scene-3d",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/scene-3d"
+    "test": "bun ../tooling/test/run-suite.ts unit --package @raceiq/scene-3d",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/scene-3d"
   },
   "dependencies": {
     "@raceiq/analysis-core": "workspace:*",

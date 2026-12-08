@@ -1,0 +1,21 @@
+{
+  "source": "apps/e2e/e2e-speedup-report.md, 'Time per project' (summed seconds, last full run); seeded area projects split from the per-test rows",
+  "targetSecondsPerShard": 210,
+  "maxShards": 7,
+  "seconds": {
+    "seeded-analyse": 114,
+    "seeded-compare": 129,
+    "seeded-live": 136,
+    "seeded-settings": 25,
+    "seeded-setups": 18,
+    "seeded-experiments": 25,
+    "seeded-home": 38,
+    "seeded-routes": 52,
+    "seeded-imports": 295,
+    "tracks-catalogue": 19,
+    "cars-catalogue": 15,
+    "lap-replay": 338,
+    "sessions-page": 152,
+    "session-analyse": 64
+  }
+}

@@ -27,7 +27,7 @@ Audit route families, not only home pages:
 
 - Global: `/`, `/portable`, `/portable/combo-1`, `/portable/combo-2`, `/dev`.
 - Shared game routes: `/:gameid`, `/:gameid/analyse`, `/:gameid/cars`, `/:gameid/chats`, `/:gameid/compare`, `/:gameid/sessions`, `/:gameid/tracks`, `/:gameid/tracks/:trackOrdinal/info`, and each track detail tab.
-- Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `client/src/lib/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
+- Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `apps/client/src/lib/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
 - Live surfaces: `/live` for Driver dashboards and `/live/pit` for Forza Motorsport/iRacing Pit Crew; detected telemetry selects dashboard game.
 - Explicit raw/setup surfaces: `/fm23/raw`, `/fm23/setups` (catalog/new/edit/import and car ordinal); `/f125/raw`, `/f125/setups`, `/f125/tunes`; `/acc/raw`, `/acc/setups` (new/edit/import); `/ac-evo/raw`, `/ac-evo/setups` (new/edit/import); `/iracing/raw`.
 - Route reachability checks must include navigation into and back out of each family. A page that renders shell only is not functional coverage.
@@ -44,11 +44,11 @@ Audit route families, not only home pages:
 | Assetto Corsa Evo | `ac-evo` | 2 | Brands Hatch | shared routes, AC Evo setup/raw paths |
 | iRacing | `iracing` | 18 | Road America | shared routes, iRacing live/raw paths |
 
-For each case, functional tests should open game home, sessions, tracks, track detail, cars, analyse, compare, chats, raw telemetry, and applicable Driver, Experiments, Setups, and Live routes. Mark a route unsupported only when `client/src/lib/game-routes.ts` or a dedicated route contract says so. Distinguish unavailable fixture data from unsupported product behavior.
+For each case, functional tests should open game home, sessions, tracks, track detail, cars, analyse, compare, chats, raw telemetry, and applicable Driver, Experiments, Setups, and Live routes. Mark a route unsupported only when `apps/client/src/lib/game-routes.ts` or a dedicated route contract says so. Distinguish unavailable fixture data from unsupported product behavior.
 
 ### Functional coverage inventory
 
-`playwright/tests/seeded/routes/health.spec.ts` proves listed game routes render against real seeded state, fit workspace, and avoid route errors. Route health is not interaction coverage. Current browser contract and remaining behavior:
+`apps/e2e/tests/seeded/routes/health.spec.ts` proves listed game routes render against real seeded state, fit workspace, and avoid route errors. Route health is not interaction coverage. Current browser contract and remaining behavior:
 
 | Surface | Games | Automated now | Fixture or external limit |
 | --- | --- | --- | --- |
@@ -144,13 +144,13 @@ refs with common history and a head matching the checkout. Untrusted ranges
 or incomplete ownership select full coverage with a diagnostic. An invalid
 Playwright inventory fails planning. Main-branch ordinary suites remain full;
 lint and typecheck still use the push range when available. See
-[`scripts/README.md`](../../scripts/README.md) for local ordinary suite selection.
+[`packages/tooling/README.md`](../../packages/tooling/README.md) for local ordinary suite selection.
 
 Inspect browser and visual selection without building or seeding:
 
 ```sh
-bun scripts/ci/affected-verification.ts --mode full
-bun scripts/ci/affected-verification.ts --mode affected --base <base-ref> --head <head-ref>
+bun packages/tooling/ci/affected-verification.ts --mode full
+bun packages/tooling/ci/affected-verification.ts --mode affected --base <base-ref> --head <head-ref>
 ```
 
 The selector writes one JSON object to stdout and diagnostics to stderr. The
@@ -175,7 +175,7 @@ zero tests.
 
 The reusable `.github/workflows/playwright.yml` accepts project flags, server
 mode, server set, runner, optional per-platform prebuilt `dist` artifact (`dist-artifact-prefix` plus `dist-platforms`; rows on an uncovered OS/arch build locally), and result artifact name.
-Both PR and release lanes upload `playwright/test-results/` and
+Both PR and release lanes upload `apps/e2e/test-results/` and
 `playwright/screenshots/` with `if: always()`.
 
 Diagnose only seeded behavior with:
@@ -190,7 +190,7 @@ Build first, leave `E2E_SERVER_MODE` unset or set it to `compiled`, and select
 `RACEIQ_E2E=1` is set only for seeded harness server so fixture import/replay
 routes stay unavailable in normal production.
 
-Seeded runtime data defaults under ignored `playwright/test-results/test-data-seeded`;
+Seeded runtime data defaults under ignored `apps/e2e/test-results/test-data-seeded`;
 launchers wipe it before each run. Never point seeded E2E at tracked fixtures or
 user data. Tests use committed recordings plus production parser/import paths
 and must restore any note/import/delete mutation in `finally`.
@@ -202,13 +202,13 @@ Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or
 | Impact task | Inputs | Selects |
 | --- | --- | --- |
 | `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `server/`, `shared/`, and the shared workspace packages | every project |
-| `browser:ui-shared:impact` | `client/src/**` not owned by an area (`components/ui`, `lib`, `hooks`, `stores`, shared components, replay/session hosts), `client/messages`, `sessions-page` UI/contracts | every UI project |
+| `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (`components/ui`, `lib`, `hooks`, `stores`, shared components, replay/session hosts), `apps/client/messages`, `sessions-page` UI/contracts | every UI project |
 | `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
 | `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
 
-Residual set that still selects everything: runtime inputs, shared UI inputs, `packages/e2e-support/**`, and any new client or backend file that no area claims. When ownership is unclear, keep the file in the shared set. Area-owned globs are listed in `playwright/turbo.json`; a tooling test fails if an area glob matches no file.
+Residual set that still selects everything: runtime inputs, shared UI inputs, `packages/e2e-support/**`, and any new client or backend file that no area claims. When ownership is unclear, keep the file in the shared set. Area-owned globs are listed in `apps/e2e/turbo.json`; a tooling test fails if an area glob matches no file.
 
-CI sizes the seeded shard fan-out from `scripts/ci/e2e-project-timings.json` (summed seconds per project, target seconds per shard, at most 7 shards). Refresh the table when a project's runtime changes materially; planning fails when a seeded project is missing from it or the table lists an unknown project.
+CI sizes the seeded shard fan-out from `packages/tooling/ci/e2e-project-timings.json` (summed seconds per project, target seconds per shard, at most 7 shards). Refresh the table when a project's runtime changes materially; planning fails when a seeded project is missing from it or the table lists an unknown project.
 
 For local runs, `bun run test:e2e --affected` compares the working tree (tracked edits and untracked files) with the merge base of the default branch, runs the selected projects, and stores a pass receipt per project keyed by its impact task hash under `.turbo/e2e-receipts/`. A later `--affected` run skips projects whose hash already has a receipt; `--force` ignores receipts and plain `bun run test:e2e` runs everything. Receipts are never used in CI.
 
@@ -279,7 +279,7 @@ Owners run in parallel. Default concurrency is `min(4, cpus / 4)` locally and `2
 For one simulator, use its owner task without cache reuse:
 
 ```sh
-bun scripts/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-acc --force
+bun packages/tooling/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-acc --force
 ```
 
 Failures must report game, recording, selected lap segment, semantic or packet field, observed range, and required range.

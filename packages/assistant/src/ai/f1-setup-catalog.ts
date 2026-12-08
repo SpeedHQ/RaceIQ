@@ -2,7 +2,7 @@
  * F1 25 setup catalog lookup + comparison.
  *
  * Picks the top-N fastest community setups for a given track (from
- * `shared/data/tunes/f1-25/f1laps/<track>/`) and optionally diffs them against
+ * `packages/shared/data/tunes/f1-25/f1laps/<track>/`) and optionally diffs them against
  * a current lap's setup.
  *
  * Data is bundled via JSON imports (not `readFileSync`) so the module works
@@ -63,7 +63,7 @@ interface TrackCatalogMeta {
 
 /**
  * `trackId` → catalog metadata. Keys correspond to F1 25 track IDs
- * (native ID represented as string; see `shared/games/f1-2025/tracks.csv`).
+ * (native ID represented as string; see `packages/shared/games/f1-2025/tracks.csv`).
  * Tracks without community data are omitted; tool returns `available: false` for those.
  *
  * Bundled at import time instead of via `getF1TrackInfo()` so this module

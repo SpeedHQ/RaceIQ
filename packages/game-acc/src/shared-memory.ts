@@ -112,7 +112,7 @@ export class AccSharedMemoryReader {
     this._running = true;
     console.log("[ACC] Starting shared memory reader...");
 
-    // Process detection is handled by the central supervisor in server/runtime/native-sources.ts.
+    // Process detection is handled by the central supervisor in packages/backend-core/runtime/native-sources.ts.
     // This reader is only instantiated once the ACC process is already running,
     // so connect immediately instead of polling for the process ourselves.
     this._onAccDetected();

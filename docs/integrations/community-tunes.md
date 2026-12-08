@@ -15,7 +15,7 @@ Publisher conversion and validation happen before deployment. RaceIQ does not sc
 
 ## Consumer behavior
 
-`server/tunes/community-sync.ts` performs synchronization:
+`packages/backend-core/tunes/community-sync.ts` performs synchronization:
 
 1. Fetch the manifest.
 2. Compare its version with stored sync state.
@@ -37,6 +37,6 @@ The local cache does not expire. Network, manifest, payload, or validation failu
 
 Publisher maintainers own source collection, conversion, validation, and deployment. RaceIQ owns manifest consumption, persistence, refresh behavior, and catalog presentation. Changes to payload shape or identity rules require coordinated updates on both sides.
 
-See `server/tunes/community-sync.ts`, `server/db/community-tune-queries.ts`, and
+See `packages/backend-core/tunes/community-sync.ts`, `packages/backend-core/db/community-tune-queries.ts`, and
 `apps/backend/test/setups/tuning/community-tunes-sync.test.ts` for current implementation
 details.

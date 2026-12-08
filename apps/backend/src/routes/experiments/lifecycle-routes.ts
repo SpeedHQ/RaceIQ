@@ -122,7 +122,7 @@ export const experimentLifecycleRoutes = new Hono()
 
   // POST /api/experiments/:id/activate — mark this session as the active
   // tuning session. Every lap recorded from now on is stamped with its id at
-  // insert (server/experiments/active.ts + db/lap-mutation-queries.ts::insertLap), so membership is
+  // insert (packages/backend-core/experiments/active.ts + db/lap-mutation-queries.ts::insertLap), so membership is
   // an explicit link independent of race sessionId — the session gathers laps
   // across every stint until deactivated.
   .post("/api/experiments/:id/activate",

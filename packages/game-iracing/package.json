@@ -33,10 +33,10 @@
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/game-iracing",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/game-iracing",
-    "test:e2e:recordings": "bun ../../scripts/test/run-suite.ts e2e --package @raceiq/game-iracing",
-    "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/game-iracing"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-iracing",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-iracing",
+    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-iracing",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-iracing"
   },
   "devDependencies": {
     "@raceiq/test-support": "workspace:*",

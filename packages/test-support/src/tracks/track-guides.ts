@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { listTrackGuideSlugs, loadTrackGuide } from "@raceiq/shared/racing/tracks/guide/data";
 
-export const META_DIR = resolve(ROOT_DIR, "shared/data/tracks/meta");
+export const META_DIR = resolve(ROOT_DIR, "packages/shared/data/tracks/meta");
 export type Corner = { number: number; covers?: number[]; name: string; direction?: string; group?: string };
 export type Facts = { corners?: Corner[] };
 export const numsOf = (c: Corner) => turnNumbers({ number: c.number, covers: c.covers });

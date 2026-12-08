@@ -28,9 +28,9 @@ startSessionCompressor()
 
 | Operation | Schedule | Source |
 | --- | --- | --- |
-| Empty-session deletion | Startup | `server/db/session-queries.ts` |
-| Background compression | Startup and every 5 minutes | `server/session-capture/compressor.ts` |
-| Orphan cleanup | Startup and every 5 minutes | `server/session-capture/cleanup.ts` |
+| Empty-session deletion | Startup | `packages/backend-core/db/session-queries.ts` |
+| Background compression | Startup and every 5 minutes | `packages/backend-core/session-capture/compressor.ts` |
+| Orphan cleanup | Startup and every 5 minutes | `packages/backend-core/session-capture/cleanup.ts` |
 | User compression | Settings **Compress now** | `POST /api/storage/compress` |
 
 ## Published per-lap files

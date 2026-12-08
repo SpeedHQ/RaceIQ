@@ -21,7 +21,7 @@ interface YtMeta {
   cachedAt: string;
 }
 
-// ── ACC Setups — shared/data/tunes/acc/{source}/{track}/{car}.json ──
+// ── ACC Setups — packages/shared/data/tunes/acc/{source}/{track}/{car}.json ──
 
 interface AccSetup {
   name: string;

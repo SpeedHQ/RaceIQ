@@ -1,5 +1,5 @@
 [test]
 root = "."
-preload = ["./server/runtime/test-preload.ts"]
+preload = ["./packages/backend-core/runtime/test-preload.ts"]
 timeout = 40000
 maxConcurrency = 2

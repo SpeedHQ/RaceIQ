@@ -17,9 +17,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/run-suite.ts",
-        "$TURBO_ROOT$/scripts/test/check-shards.ts",
-        "$TURBO_ROOT$/scripts/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",

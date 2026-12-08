@@ -25,7 +25,7 @@ async function main() {
     RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
   });
   // Skip the clean + compile when dist/ was produced from exactly these inputs. RACEIQ_FORCE_BUILD=1 bypasses.
-  const key = existsSync(join(root, "client", "dist", "index.html")) ? buildInputKey(root) : undefined;
+  const key = existsSync(join(root, "apps", "client", "dist", "index.html")) ? buildInputKey(root) : undefined;
   if (key && process.env.RACEIQ_FORCE_BUILD !== "1" && readStamp(distDir) === key) {
     const missing = missingOutputs(distDir, [
       process.platform === "win32" ? "raceiq.exe" : "raceiq",
@@ -77,10 +77,10 @@ async function main() {
     );
   }
 
-  compileArgs.push("apps/backend/src/bootstrap.ts", "server/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts",
+  compileArgs.push("apps/backend/src/bootstrap.ts", "packages/backend-core/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts",
     "packages/capture-splitting/src/worker.ts", "packages/capture-formats/src/session/source-writer-worker.ts",
     "packages/lap-replay/server/scene-worker.ts",
-    "apps/backend/src/session-capture/live-worker-entry.ts", "server/session-capture/lmu-opponent-index-worker.ts", "--outfile", join(distDir, "raceiq"));
+    "apps/backend/src/session-capture/live-worker-entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", join(distDir, "raceiq"));
 
   await run(compileArgs, { env: { NODE_ENV: "production" } });
   // Bun's compiled Mach-O can retain an invalid linker signature after bundling.

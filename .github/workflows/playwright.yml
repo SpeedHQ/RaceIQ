@@ -99,7 +99,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.seed-database-artifact }}
-          path: playwright/test-data-seed-artifact
+          path: apps/e2e/test-data-seed-artifact
 
       - name: Resolve prebuilt dist artifact
         id: dist
@@ -125,7 +125,7 @@ jobs:
         run: chmod +x dist/raceiq
 
       - name: Install workspace dependencies
-        run: bun scripts/ci/workflow-ops.ts install-retry
+        run: bun packages/tooling/ci/workflow-ops.ts install-retry
       - name: Download upstream Paraglide
         if: inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == '' && inputs.paraglide-artifact != ''
         uses: actions/download-artifact@v8
@@ -159,21 +159,21 @@ jobs:
           path: ${{ runner.temp }}/ms-playwright
           key: playwright-browsers-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-cache.outputs.version }}
       - name: Install Chromium
-        working-directory: playwright
-        run: bun run ../scripts/playwright-ci.ts install chromium
+        working-directory: apps/e2e
+        run: bun run ../../packages/tooling/playwright-ci.ts install chromium
 
       - name: Check Playwright project discovery
-        working-directory: playwright
+        working-directory: apps/e2e
         env:
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
           PW_SERVER_SET: ${{ inputs.server-set }}
           PW_WORKERS: ${{ inputs.workers }}
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
-        run: bun run ../scripts/playwright-ci.ts test --list ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
+        run: bun run ../../packages/tooling/playwright-ci.ts test --list ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
 
       - name: Run Playwright gate
-        working-directory: playwright
+        working-directory: apps/e2e
         env:
           # Collect replay allocations sooner inside memory-limited CI runners.
           BUN_OPTIONS: "--smol"
@@ -183,8 +183,8 @@ jobs:
           PW_WORKERS: ${{ inputs.workers }}
           RACEIQ_DISABLE_TRAY: "1"
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
-          PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'playwright/test-data-seed-artifact/app.db' || '' }}
-        run: bun run ../scripts/playwright-ci.ts test ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
+          PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'apps/e2e/test-data-seed-artifact/app.db' || '' }}
+        run: bun run ../../packages/tooling/playwright-ci.ts test ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
 
       - name: Upload Playwright artifacts
         if: always()
@@ -192,8 +192,8 @@ jobs:
         with:
           name: ${{ inputs.artifact-name }}
           path: |
-            playwright/test-results/
-            playwright/screenshots/
+            apps/e2e/test-results/
+            apps/e2e/screenshots/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -203,8 +203,8 @@ jobs:
         with:
           name: ${{ inputs.diagnostic-artifact-name }}
           path: |
-            playwright/test-data*/raceiq*.log
-            playwright/test-data*/crash.log
+            apps/e2e/test-data*/raceiq*.log
+            apps/e2e/test-data*/crash.log
             dist/crash.log
             crash.log
           retention-days: 7
@@ -214,12 +214,12 @@ jobs:
         if: inputs.verification-receipt != ''
         env:
           ROW: ${{ inputs.verification-receipt }}
-        run: bun -e 'await Bun.write(`playwright/${process.env.ROW}.txt`, process.env.ROW)'
+        run: bun -e 'await Bun.write(`apps/e2e/${process.env.ROW}.txt`, process.env.ROW)'
       - name: Upload successful browser row receipt
         if: inputs.verification-receipt != ''
         uses: actions/upload-artifact@v7
         with:
           name: verification-browser-${{ inputs.verification-receipt }}
-          path: playwright/${{ inputs.verification-receipt }}.txt
+          path: apps/e2e/${{ inputs.verification-receipt }}.txt
           if-no-files-found: error
           retention-days: 1

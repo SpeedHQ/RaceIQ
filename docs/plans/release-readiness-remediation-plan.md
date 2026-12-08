@@ -43,7 +43,7 @@ Repair the observed candidate-SHA failures without weakening behavioral assertio
 
 ## Constraints and risks
 - Verification run previously modified `test/e2e/output` SVGs. Those generated outputs were saved to `%TEMP%/raceiq-verify-2BUIe9/generated-test-output` and restored. Avoid repeating writes in the user worktree; run in disposable SHA worktree.
-- Existing `playwright/test-results` and user `data/` are protected; use isolated checkout/data directories.
+- Existing `apps/e2e/test-results` and user `data/` are protected; use isolated checkout/data directories.
 - Disabled owner `@raceiq/game-lmu` remains excluded by repository runner policy; its enabled `@raceiq/game-lmu-tests` failures still count.
 - Available runtime accepted by user: Bun 1.4.4 and Node 24.20.0.
 

@@ -152,30 +152,30 @@ only and does not change `settings.json`; production builds ignore the flag.
 ### Three-layer monorepo: `server/`, `client/`, `shared/`
 
 **Server (Bun + Hono)**
-- `server/index.ts` — Thin executable entry; `server/runtime/boot.ts` owns ordered startup
-- `server/runtime/udp-listener.ts` — UDP socket listening for game telemetry packets
-- `server/games/` — Game-owned parsers/adapters plus generic packet dispatch — see [Adding a New Game](#adding-a-new-game)
+- `server/index.ts` — Thin executable entry; `packages/backend-core/runtime/boot.ts` owns ordered startup
+- `packages/backend-core/runtime/udp-listener.ts` — UDP socket listening for game telemetry packets
+- `packages/backend-core/games/` — Game-owned parsers/adapters plus generic packet dispatch — see [Adding a New Game](#adding-a-new-game)
 - `server/routes/index.ts` — Hono app composition; bounded route groups live in `server/routes/`
-- `server/runtime/websocket-manager.ts` — WebSocket manager, 30Hz throttled broadcast to all connected clients
-- `server/telemetry/live-pipeline.ts` — Telemetry processing pipeline (normalize → suspension fill → lap detect → sector track → pit track → track calibration → broadcast)
-- `server/lap-detection/detector.ts` — Detects lap boundaries from telemetry stream (per-game factory via adapter)
-- `server/live-strategy/` — Live sector timing and pit/fuel/tire estimates
-- `server/lap-analysis/corners.ts` — Game-aware racing-corner identification
-- `server/ai/` — AI analysis system (see [AI Analysis System](#ai-analysis-system))
-- `server/db/schema.ts` — Drizzle ORM schema (profiles, sessions, laps, corners, lapAnalyses, compareAnalyses, trackOutlines)
-- `server/db/*-queries.ts` — Responsibility-scoped database query modules
-- `server/db/migrations.ts` — Hand-rolled migration list (SQL array, version-tracked)
-- `server/db/index.ts` — Runs migrations on startup via custom runner
-- `server/runtime/platform/tray.ts` — System tray integration (Windows)
-- `server/runtime/update/check.ts` — Auto-update checker
+- `packages/backend-core/runtime/websocket-manager.ts` — WebSocket manager, 30Hz throttled broadcast to all connected clients
+- `packages/backend-core/telemetry/live-pipeline.ts` — Telemetry processing pipeline (normalize → suspension fill → lap detect → sector track → pit track → track calibration → broadcast)
+- `packages/backend-core/lap-detection/detector.ts` — Detects lap boundaries from telemetry stream (per-game factory via adapter)
+- `packages/backend-core/live-strategy/` — Live sector timing and pit/fuel/tire estimates
+- `packages/backend-core/lap-analysis/corners.ts` — Game-aware racing-corner identification
+- `packages/backend-core/ai/` — AI analysis system (see [AI Analysis System](#ai-analysis-system))
+- `packages/backend-core/db/schema.ts` — Drizzle ORM schema (profiles, sessions, laps, corners, lapAnalyses, compareAnalyses, trackOutlines)
+- `packages/backend-core/db/*-queries.ts` — Responsibility-scoped database query modules
+- `packages/backend-core/db/migrations.ts` — Hand-rolled migration list (SQL array, version-tracked)
+- `packages/backend-core/db/index.ts` — Runs migrations on startup via custom runner
+- `packages/backend-core/runtime/platform/tray.ts` — System tray integration (Windows)
+- `packages/backend-core/runtime/update/check.ts` — Auto-update checker
 
 ### Database migration approach
 
-Drizzle is used **only as a query builder and type-safe schema reference** — NOT for runtime migrations. Schema changes are managed via a hand-rolled migration system in `server/db/migrations.ts`. The app compiles to a self-contained Windows binary (`raceiq.exe`); Drizzle's `migrate()` reads SQL files from disk at runtime, which would break single-binary distribution. The custom system embeds all migration SQL directly in the compiled binary.
+Drizzle is used **only as a query builder and type-safe schema reference** — NOT for runtime migrations. Schema changes are managed via a hand-rolled migration system in `packages/backend-core/db/migrations.ts`. The app compiles to a self-contained Windows binary (`raceiq.exe`); Drizzle's `migrate()` reads SQL files from disk at runtime, which would break single-binary distribution. The custom system embeds all migration SQL directly in the compiled binary.
 
 **To add a schema change:**
-1. Edit `server/db/schema.ts` (keeps Drizzle types in sync)
-2. Add a new entry at the bottom of `server/db/migrations.ts` with the next version number and the raw SQL
+1. Edit `packages/backend-core/db/schema.ts` (keeps Drizzle types in sync)
+2. Add a new entry at the bottom of `packages/backend-core/db/migrations.ts` with the next version number and the raw SQL
 3. Do NOT use `bun run db:push` to apply schema changes — it is for dev introspection only and must never drop `schema_migrations` (protected via `tablesFilter` in `drizzle.config.ts`)
 4. NEVER edit historical migrations already released. Append a new migration with the next version; editing old migrations breaks production databases.
 
@@ -189,7 +189,7 @@ The pipeline uses `DbAdapter` and `WsAdapter` interfaces for testability:
 
 The AI system uses Mastra agents backed by configured Gemini, OpenAI, or local-compatible providers with streaming and prompt caching.
 
-**Agents** (`server/ai/agents.ts`):
+**Agents** (`packages/backend-core/ai/agents.ts`):
 - Lap Analyst — single-lap breakdown with corner-by-corner analysis
 - Compare Engineer — head-to-head lap comparison (inputs-focused)
 - Chat Agent — interactive Q&A about laps and comparisons
@@ -204,9 +204,9 @@ and neither can do the other's job because the tool is simply not on it.
 There is deliberately no agent-to-agent consult: handover is the driver
 flipping focus. See [Experiment focus](#experiment-focus).
 
-**Prompt files** (`server/ai/`): `analyst-prompt.ts`, `chat-prompt.ts`, `compare-engineer.ts`, `compare-chat-prompt.ts`, `inputs-compare-prompt.ts`, `corner-data.ts`, `format-tune.ts`
+**Prompt files** (`packages/backend-core/ai/`): `analyst-prompt.ts`, `chat-prompt.ts`, `compare-engineer.ts`, `compare-chat-prompt.ts`, `inputs-compare-prompt.ts`, `corner-data.ts`, `format-tune.ts`
 
-**Mastra directory** (`mastra/`): Agent definitions + the `mastra` instance (LibSQL default store + DuckDB observability). In dev it is mounted **in-process** onto the RaceIQ Hono app under `/studio-api` (see `server/runtime/dev-studio.ts`), so the server is the sole DuckDB writer and `bun run mastra:studio` reads its real traces over HTTP — no second `mastra dev` process, no DuckDB file lock. Excluded from the prod binary via `NODE_ENV` gating.
+**Mastra directory** (`mastra/`): Agent definitions + the `mastra` instance (LibSQL default store + DuckDB observability). In dev it is mounted **in-process** onto the RaceIQ Hono app under `/studio-api` (see `packages/backend-core/runtime/dev-studio.ts`), so the server is the sole DuckDB writer and `bun run mastra:studio` reads its real traces over HTTP — no second `mastra dev` process, no DuckDB file lock. Excluded from the prod binary via `NODE_ENV` gating.
 
 ### Experiment focus
 
@@ -240,12 +240,12 @@ ran v39 before the `car`/`driver` rename.
 **Caching**: Analysis results cached in DB (`lapAnalyses` for single laps, `compareAnalyses` for lap pairs with a `kind` discriminator).
 
 **Client (React 19 + Vite + TanStack Router)**
-- `client/src/main.tsx` — App entry point
-- `client/src/routes/__root.tsx` — Root layout with TanStack Router
-- `client/src/routeTree.gen.ts` — Auto-generated route tree (do not edit manually)
-- `client/src/stores/telemetry.ts` — Zustand store for WebSocket connection state, current packet, packets/sec, live history arrays
-- `client/src/stores/game.ts` — Zustand store for active game context (gameId → route mapping)
-- `client/src/stores/ui.ts` — Zustand store for UI state (settings modal, onboarding)
+- `apps/client/src/main.tsx` — App entry point
+- `apps/client/src/routes/__root.tsx` — Root layout with TanStack Router
+- `apps/client/src/routeTree.gen.ts` — Auto-generated route tree (do not edit manually)
+- `apps/client/src/stores/telemetry.ts` — Zustand store for WebSocket connection state, current packet, packets/sec, live history arrays
+- `apps/client/src/stores/game.ts` — Zustand store for active game context (gameId → route mapping)
+- `apps/client/src/stores/ui.ts` — Zustand store for UI state (settings modal, onboarding)
 - Key components:
   - `LiveTelemetry.tsx` — Real-time telemetry dashboard
   - `LapAnalyse.tsx` — Lap analysis with corner data
@@ -259,32 +259,32 @@ ran v39 before the `car`/`driver` rename.
 
 **Shared (`shared/`)**
 - `shared/types.ts` — Telemetry packet types, enums, shared interfaces
-- `shared/games/` — Game adapter registry and per-game adapters — see [Adding a New Game](#adding-a-new-game)
+- `packages/shared/games/` — Game adapter registry and per-game adapters — see [Adding a New Game](#adding-a-new-game)
 - `shared/car-data.ts` — Car model ID-to-name mapping (dispatches via game adapter)
 - `shared/tracks/` — Track metadata, geometry, guides, and verification data
 - `shared/tunes/` — Vehicle setup data (JSON)
 
 ### Data Flow
 
-1. Game sends UDP packets → `server/runtime/udp-listener.ts` receives and buffers
-2. `server/games/packet-dispatch.ts` auto-detects game via `canHandle()`, then its game-owned parser decodes binary → typed telemetry object
-3. `server/lap-detection/detector.ts` tracks lap boundaries, saves completed laps to SQLite
-4. `server/runtime/websocket-manager.ts` broadcasts live packet to all WebSocket clients
+1. Game sends UDP packets → `packages/backend-core/runtime/udp-listener.ts` receives and buffers
+2. `packages/backend-core/games/packet-dispatch.ts` auto-detects game via `canHandle()`, then its game-owned parser decodes binary → typed telemetry object
+3. `packages/backend-core/lap-detection/detector.ts` tracks lap boundaries, saves completed laps to SQLite
+4. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live packet to all WebSocket clients
 5. Client `telemetry.ts` Zustand store receives via WebSocket → React components re-render
 6. Historical data fetched via REST API (`/api/laps`, `/api/sessions`, etc.)
 
 ### Key Conventions
 
-- Path aliases: `@shared/*` → `./shared/*` (server/test), `@/*` → `./src/*` (client only)
+- Path aliases: `@shared/*` → `./packages/shared/*` (packages/backend-core/test), `@/*` → `./src/*` (client only)
 - Client proxies `/api` and `/ws` requests to `localhost:3117` via Vite dev server config
 - **API calls use Hono RPC**: import `client` from `@/lib/rpc.ts` (typed against `AppType` from `server/routes/index.ts`) — do not use raw `fetch` for API routes
 - **gameId travels via `X-Game-Id` header** — not query params or effect-populated stores
 - **Telemetry semantics preserve native channels one-to-one.** Never alias, average, merge, or relabel game output into a different physical concept; use `unavailable` when source lacks a semantic. Consumer projections stay explicit. Follow [telemetry semantic rules](docs/reference/semantics.md).
 - Database file: `<DATA_DIR>/app.db` (SQLite)
 - Settings persisted to: `data/settings.json`
-- UI components use shadcn (in `client/src/components/ui/`) with Tailwind CSS v4
-- Prioritise reusing existing components in `client/src/components/`, including shared controls in `client/src/components/ui/`, before creating new components or custom markup.
-- **Translations:** all user-facing client copy must use Paraglide messages from `client/messages/`; add or update every supported locale before using new text.
+- UI components use shadcn (in `apps/client/src/components/ui/`) with Tailwind CSS v4
+- Prioritise reusing existing components in `apps/client/src/components/`, including shared controls in `apps/client/src/components/ui/`, before creating new components or custom markup.
+- **Translations:** all user-facing client copy must use Paraglide messages from `apps/client/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
 - 3D visualizations use React Three Fiber (Three.js wrapper for React)
 - **Never fall back to "fm-2023"** when gameId is missing — make gameId required
@@ -323,11 +323,11 @@ ran v39 before the `car`/`driver` rename.
 
 The steering wheel displayed during live telemetry is file-driven. To add a custom wheel:
 
-1. Place an image in `client/public/wheels/`
+1. Place an image in `apps/client/public/wheels/`
 2. Supported formats: `.svg`, `.webp`, `.png`, `.jpg`
 3. The filename (minus extension) becomes the display name
 
-Example: `client/public/wheels/Logitech G Pro.png` → shows as "Logitech G Pro"
+Example: `apps/client/public/wheels/Logitech G Pro.png` → shows as "Logitech G Pro"
 
 The wheel picker in Settings and Setup Wizard automatically discovers all images in that directory.
 
@@ -350,29 +350,29 @@ The wheel picker in Settings and Setup Wizard automatically discovers all images
 
 The app uses a registry-based adapter pattern to support multiple racing games. Each game provides a `GameAdapter` (shared) and `ServerGameAdapter` (server-only) that encapsulate all game-specific behavior.
 
-**Shared adapter** (`shared/games/types.ts` — `GameAdapter`):
+**Shared adapter** (`packages/shared/games/types.ts` — `GameAdapter`):
 - Identity: `id`, `displayName`, `shortName`, `routePrefix`
 - Car/track resolution: `getCarName()`, `getTrackName()`, `getSharedTrackName()`
 - Steering config: `steeringCenter`, `steeringRange` (used by corner detection)
 - Coordinate system: `coordSystem` (used by track maps)
 - Optional metadata: `carClassNames`, `drivetrainNames`
 
-**Server adapter** (`server/games/types.ts` — `ServerGameAdapter`):
+**Server adapter** (`packages/backend-core/games/types.ts` — `ServerGameAdapter`):
 - Packet detection: `canHandle(buf)` — quick check if a UDP buffer belongs to this game
 - Parsing: `tryParse(buf, state)` — parse buffer into `TelemetryPacket`
 - Parser state: `createParserState()` — e.g. F1's multi-packet accumulator (null if stateless)
 - AI analysis: `aiSystemPrompt`, `buildAiContext(packets)`
 
 **Registries:**
-- `shared/games/registry.ts` — `registerGame()`, `getGame()`, `tryGetGame()`, `getAllGames()`
-- `server/games/registry.ts` — `registerServerGame()`, `getServerGame()`, `getAllServerGames()`
+- `packages/shared/games/registry.ts` — `registerGame()`, `getGame()`, `tryGetGame()`, `getAllGames()`
+- `packages/backend-core/games/registry.ts` — `registerServerGame()`, `getServerGame()`, `getAllServerGames()`
 
 **Current adapters:**
-- `shared/games/fm-2023/` + `server/games/fm-2023/` — Forza Motorsport 2023
-- `shared/games/f1-2025/` + `server/games/f1-2025/` — F1 25
-- `shared/games/acc/` + `server/games/acc/` — Assetto Corsa Competizione
-- `shared/games/ac-evo/` + `server/games/ac-evo/` — Assetto Corsa Evo
-- `shared/games/iracing/` + `server/games/iracing/` — iRacing
+- `packages/shared/games/fm-2023/` + `packages/backend-core/games/fm-2023/` — Forza Motorsport 2023
+- `packages/shared/games/f1-2025/` + `packages/backend-core/games/f1-2025/` — F1 25
+- `packages/shared/games/acc/` + `packages/backend-core/games/acc/` — Assetto Corsa Competizione
+- `packages/shared/games/ac-evo/` + `packages/backend-core/games/ac-evo/` — Assetto Corsa Evo
+- `packages/shared/games/iracing/` + `packages/backend-core/games/iracing/` — iRacing
 
 Follow the registry and boundary model in [architecture overview](docs/architecture/overview.md). Implement shared and server adapters, register both, then add game-specific parsing, routes, data, and focused tests. Never introduce an implicit fallback game.
 
@@ -456,7 +456,7 @@ Never put internal mechanics in customer-facing release notes. Run `bun test pac
 Lap Analyst and Compare Engineer outputs are gated by deterministic scorers under `mastra/evals/scorers/`. The eval harness runs real fixture laps through an eval-only agent (pinned to `google/gemini-3-flash`), scores the output, and fails the build if any score drops below its threshold in `mastra/evals/index.ts::SCORER_THRESHOLDS`.
 
 **Scorers (all deterministic, no LLM judge):**
-- `output-shape` — analyst output parses against `AnalystOutputSchema` (`server/ai/schemas.ts`). Threshold 1.0.
+- `output-shape` — analyst output parses against `AnalystOutputSchema` (`packages/backend-core/ai/schemas.ts`). Threshold 1.0.
 - `corner-coverage` — fraction of the fixture's expected slowest corners mentioned. Threshold 0.7.
 - `numeric-grounding` — fraction of `tuning[]` entries citing a concrete number-with-unit. Threshold 0.8.
 - `unit-consistency` — metric fixtures must not leak imperial units, and vice versa. Threshold 1.0.
@@ -464,7 +464,7 @@ Lap Analyst and Compare Engineer outputs are gated by deterministic scorers unde
 - `chat-freeform-shape` — chat output is non-empty, cites real corners, no hallucinated corner names. Threshold 0.8.
 - `drill-quality` — a Driver Coach drill is LOCATED (0.3), ACTIONABLE (0.3), SINGULAR (0.3), and CONCRETE (0.1). Threshold 0.75.
 
-**Schema source of truth:** every game adapter prompt (FM, F1, ACC, AC Evo) renders its JSON output shape via `renderAnalystSchemaForPrompt()` from `server/ai/schemas.ts`, so the scorer and the model's instructions stay in lockstep. Per-game prompts still own their own category guidelines and domain rules, but the shape is centralised.
+**Schema source of truth:** every game adapter prompt (FM, F1, ACC, AC Evo) renders its JSON output shape via `renderAnalystSchemaForPrompt()` from `packages/backend-core/ai/schemas.ts`, so the scorer and the model's instructions stay in lockstep. Per-game prompts still own their own category guidelines and domain rules, but the shape is centralised.
 
 **Running evals:**
 ```

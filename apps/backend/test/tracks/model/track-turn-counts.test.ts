@@ -1,6 +1,6 @@
 /**
  * Turn-count accuracy against real-world data: the corner roster in each
- * shared/data/tracks/meta/<slug>.json is the official turn count from the
+ * packages/shared/data/tracks/meta/<slug>.json is the official turn count from the
  * circuit's own map / FIA track guide (see the `source` field). FM must place
  * every official turn 1..officialTurnCount, using curated geometry overrides
  * where present and centerline alignment otherwise. Other games use native
@@ -9,7 +9,7 @@
  * This is deliberately NOT a snapshot of what the detector currently finds — a
  * detector regression that drops Blanchimont must fail, not be re-baselined.
  * The only turns allowed to go unmatched are ones marked `optional` in
- * shared/data/tracks/detect-hints.json (shallow kinks some games' centerlines don't
+ * packages/shared/data/tracks/detect-hints.json (shallow kinks some games' centerlines don't
  * model at all) — a detector allowance, not a fact about the circuit.
  */
 import { describe, test, expect } from "bun:test";

@@ -92,7 +92,7 @@ async function resolveCornersFor(
 /**
  * Load both arms' lap pools and compare them on one outcome metric.
  *
- * Curation is the metric's own policy (`server/experiments/comparison/metrics.ts`), applied
+ * Curation is the metric's own policy (`packages/backend-core/experiments/comparison/metrics.ts`), applied
  * to the RAW pool — this loader never pre-trims by lap time.
  */
 export async function loadArmComparison(

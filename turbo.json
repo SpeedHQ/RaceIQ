@@ -144,6 +144,21 @@
             "client"
           ]
         }
+      },
+      "backend": {
+        "dependencies": {
+          "deny": ["client", "client-app", "feature", "app", "tooling", "e2e", "test"]
+        }
+      },
+      "client-app": {
+        "dependencies": {
+          "deny": ["e2e", "test"]
+        }
+      },
+      "tooling": {
+        "dependencies": {
+          "deny": ["client-app", "e2e", "test"]
+        }
       }
     }
   },
@@ -206,9 +221,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/run-suite.ts",
-        "$TURBO_ROOT$/scripts/test/check-shards.ts",
-        "$TURBO_ROOT$/scripts/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
@@ -236,9 +251,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/run-suite.ts",
-        "$TURBO_ROOT$/scripts/test/check-shards.ts",
-        "$TURBO_ROOT$/scripts/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
@@ -265,9 +280,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/run-suite.ts",
-        "$TURBO_ROOT$/scripts/test/check-shards.ts",
-        "$TURBO_ROOT$/scripts/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
@@ -294,9 +309,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/run-suite.ts",
-        "$TURBO_ROOT$/scripts/test/check-shards.ts",
-        "$TURBO_ROOT$/scripts/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
@@ -323,9 +338,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/run-suite.ts",
-        "$TURBO_ROOT$/scripts/test/check-shards.ts",
-        "$TURBO_ROOT$/scripts/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
@@ -347,7 +362,7 @@
       "cache": false
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/scripts/quality/sqlite-lint-plugin.js"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js"],
       "outputs": [],
       "cache": true
     },
@@ -371,13 +386,13 @@
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/check-feature-boundaries.ts"
+        "$TURBO_ROOT$/packages/tooling/test/check-feature-boundaries.ts"
       ],
       "cache": false,
       "outputs": []
     },
     "test:boundaries": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test/check-feature-boundaries.ts"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/tooling/test/check-feature-boundaries.ts"],
       "outputs": []
     },
     "client#build": {
@@ -423,10 +438,10 @@
         "messages/**",
         "project.inlang/settings.json",
         "package.json",
-        "../bun.lock",
-        "$TURBO_ROOT$/scripts/dev/paraglide-build.ts",
-        "$TURBO_ROOT$/scripts/dev/paraglide-cache.ts",
-        "$TURBO_ROOT$/scripts/dev/paraglide-declarations.ts"
+        "$TURBO_ROOT$/bun.lock",
+        "$TURBO_ROOT$/packages/tooling/dev/paraglide-build.ts",
+        "$TURBO_ROOT$/packages/tooling/dev/paraglide-cache.ts",
+        "$TURBO_ROOT$/packages/tooling/dev/paraglide-declarations.ts"
       ],
       "outputs": [
         "src/paraglide/**",

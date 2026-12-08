@@ -227,7 +227,7 @@ async function initializeColdLoadAccess(dataDir: string, env: NodeJS.ProcessEnv)
   }
   if (accessMode !== undefined && accessMode !== "pending") return 0;
   const startedAt = performance.now();
-  await execFileAsync("bun", ["run", "playwright/support/server/initialize-access.ts"], {
+  await execFileAsync("bun", ["run", "apps/e2e/support/server/initialize-access.ts"], {
     cwd: REPO_ROOT,
     env: { ...env, SERVER_PASSWORD: "", PW_ACCESS_MODE: "disabled" },
     encoding: "utf8",

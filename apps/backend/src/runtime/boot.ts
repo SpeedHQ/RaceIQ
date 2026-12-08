@@ -71,7 +71,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   void getChatGptPricing("boot");
 
   const assetDir = IS_COMPILED ? PUBLIC_DIR
-    : directChatGptPilot && chatGptAccounts ? resolve(ROOT_DIR, "client", "dist") : null;
+    : directChatGptPilot && chatGptAccounts ? resolve(ROOT_DIR, "apps", "client", "dist") : null;
   const staticDir = assetDir && existsSync(resolve(assetDir, "index.html")) ? assetDir : null;
   if (staticDir) {
     console.log(`[Server] Serving static assets from ${staticDir}`);

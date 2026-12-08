@@ -9,7 +9,7 @@ import { migrations } from "@raceiq/backend-core/db/migrations";
 import { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
 const REPO_ROOT = process.cwd();
-const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "server/db/index.ts")).href;
+const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/backend-core/db/index.ts")).href;
 // Fixture subprocesses run from the repo root, which does not depend on @libsql/client; hand them the resolved module.
 const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
 const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/test-support/src/db/migrations.ts")).href;
@@ -43,7 +43,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
   // Child import must occur after isolated env setup; application and auth share its client.
   const source = `
     import * as database from ${JSON.stringify(DATABASE_MODULE_URL)};
-    import { DashboardAuth } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "server/runtime/dashboard-auth.ts")).href)};
+    import { DashboardAuth } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/backend-core/runtime/dashboard-auth.ts")).href)};
     ${
       importRecording
         ? `
@@ -53,7 +53,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
     import { SparseSessionRecorder } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/capture-formats/src/session/sparse-recorder.ts")).href)};
     import { initGameAdapters } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/game-catalogs/src/games/init.ts")).href)};
     import { initServerGameAdapters } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "apps/backend/src/games/init.ts")).href)};
-    import { importSessionBin } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "server/session-capture/import-capture.ts")).href)};
+    import { importSessionBin } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/backend-core/session-capture/import-capture.ts")).href)};
     `
         : ""
     }

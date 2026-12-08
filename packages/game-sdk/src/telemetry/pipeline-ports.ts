@@ -105,7 +105,7 @@ export interface DbAdapter {
   updateSessionCarTrack(sessionId: number, carId: string, trackId: string): Promise<void>;
   correctProvisionalAcEvoSessionType?(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void>;
   getTuneAssignment(gameId: GameId, carId: string, trackId: string): Promise<{ carId: string; trackId: string; tuneId: number; tuneName: string } | null>;
-  /** Auto-exclude fastest-5 curation (server/experiments/auto-exclude.ts). */
+  /** Auto-exclude fastest-5 curation (packages/backend-core/experiments/auto-exclude.ts). */
   getLapsForExclusionScope(experimentId: number, tuneId: number): Promise<ExclusionScopeLap[]>;
   setLapAutoExclusion(lapId: number, excluded: boolean): Promise<void>;
   getLapExperimentScope(lapId: number): Promise<{ experimentId: number | null; tuneId: number | null }>;

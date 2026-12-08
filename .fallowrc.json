@@ -7,11 +7,6 @@
   ],
   "workspaces": {
     "patterns": [
-      "client",
-      "playwright",
-      "shared",
-      "server",
-      "scripts",
       "apps/*",
       "packages/*",
       "packages/game-lmu/test"

@@ -1,7 +1,7 @@
 /**
  * LiveTelemetryPipeline.processPacket only computes/broadcasts live
  * transient issues when liveIssuesEnabled is on — off costs nothing extra
- * and omits _liveIssues from the WS payload entirely (see server/runtime/websocket-manager.ts's
+ * and omits _liveIssues from the WS payload entirely (see packages/backend-core/runtime/websocket-manager.ts's
  * `!== undefined` check), on always includes an array (possibly empty).
  */
 import { describe, test, expect, afterAll } from "bun:test";

@@ -44,7 +44,7 @@ mkdirSync("dist", { recursive: true });
 run("cd client && bun run build", "Building client");
 
 // 3. Copy client assets to dist/public
-cpSync("client/dist", "dist/public", { recursive: true });
+cpSync("apps/client/dist", "dist/public", { recursive: true });
 console.log("→ Copied client assets to dist/public");
 
 // 4. Copy shared data

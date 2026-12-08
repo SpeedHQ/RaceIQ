@@ -287,7 +287,7 @@ Run focused contract coverage:
 
 ```sh
 bun test apps/backend/test/tooling/process-bench.test.ts --timeout 60000
-bun test scripts/test/tests/bench-compare.test.ts --timeout 60000
+bun test packages/tooling/test/tests/bench-compare.test.ts --timeout 60000
 ```
 
 Run a small process smoke test:

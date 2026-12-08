@@ -11,15 +11,15 @@ const root = resolve(import.meta.dir, "../../../..");
 // The seeder entry plus everything it spawns or loads by path: seed-db.ts is spawned when no snapshot is
 // provided, and the workers are started by the capture pipeline through URLs the import scan cannot follow.
 const SEED_ENTRIES = [
-  "playwright/support/server/prepare-seeded-database.ts",
+  "apps/e2e/support/server/prepare-seeded-database.ts",
   "apps/backend/scripts/data/seed-db.ts",
   "apps/backend/scripts/data/prepare-seed-splits.ts",
-  "server/experiments/lap-issues-worker.ts",
+  "packages/backend-core/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
-  "server/session-capture/lmu-opponent-index-worker.ts",
+  "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
 ];
 
 export function seedInputKey(repoRoot = root): string {

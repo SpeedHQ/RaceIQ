@@ -79,13 +79,7 @@
         "@raceiq/test-support": "workspace:*",
       },
     },
-    "apps/desktop": {
-      "name": "@raceiq/desktop",
-      "devDependencies": {
-        "@tauri-apps/cli": "^2.12.6",
-      },
-    },
-    "client": {
+    "apps/client": {
       "name": "client",
       "dependencies": {
         "@ai-sdk/react": "4.0.186",
@@ -108,8 +102,6 @@
         "@raceiq/session-analyse": "workspace:*",
         "@raceiq/sessions-page": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
-        "@raceiq/tooling-data": "workspace:*",
-        "@raceiq/tooling-ui": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
         "@tailwindcss/typography": "^0.5.20",
         "@tailwindcss/vite": "^4.3.5",
@@ -148,6 +140,8 @@
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/tooling": "workspace:*",
+        "@raceiq/tooling-data": "workspace:*",
+        "@raceiq/tooling-ui": "workspace:*",
         "@storybook/react": "10.6.9",
         "@storybook/react-vite": "10.6.9",
         "@tanstack/devtools-event-client": "0.5.1",
@@ -164,6 +158,37 @@
         "storybook": "10.6.9",
         "typescript": "7.0.2",
         "vite": "8.3.8",
+      },
+    },
+    "apps/desktop": {
+      "name": "@raceiq/desktop",
+      "devDependencies": {
+        "@tauri-apps/cli": "^2.12.6",
+      },
+    },
+    "apps/e2e": {
+      "name": "raceiq-e2e",
+      "dependencies": {
+        "@libsql/client": "^0.18.0",
+        "@raceiq/analysis-core": "workspace:*",
+        "@raceiq/tooling-data": "workspace:*",
+        "libsql": "^0.5.29",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@playwright/test": "1.65.1",
+        "@raceiq/assistant": "workspace:*",
+        "@raceiq/backend": "workspace:*",
+        "@raceiq/backend-core": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
+        "@raceiq/e2e-support": "workspace:*",
+        "@raceiq/game-catalogs": "workspace:*",
+        "@raceiq/game-lmu": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/lap-replay": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "@raceiq/test-support": "workspace:*",
+        "@raceiq/tooling": "workspace:*",
       },
     },
     "packages/analysis-core": {
@@ -199,6 +224,33 @@
         "ai": "7.0.181",
         "fflate": "^0.8.3",
         "zod": "^4.6.7",
+      },
+    },
+    "packages/backend-core": {
+      "name": "@raceiq/backend-core",
+      "dependencies": {
+        "@libsql/client": "^0.18.0",
+        "@raceiq/analysis-core": "workspace:*",
+        "@raceiq/capture-downsampling": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
+        "@raceiq/capture-splitting": "workspace:*",
+        "@raceiq/game-ac-evo-metadata": "workspace:*",
+        "@raceiq/game-ams2-metadata": "workspace:*",
+        "@raceiq/game-catalogs": "workspace:*",
+        "@raceiq/game-lmu-metadata": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
+        "drizzle-orm": "^0.45.4",
+        "effect": "4.1.5",
+        "fflate": "^0.8.3",
+        "hono": "4.13.22",
+        "libsql": "^0.5.29",
+        "pino": "^10.4.0",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@raceiq/game-kunos": "workspace:*",
       },
     },
     "packages/capture-downsampling": {
@@ -603,6 +655,12 @@
         "@types/react-dom": "^19.3.0",
       },
     },
+    "packages/shared": {
+      "name": "@raceiq/shared",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+    },
     "packages/telemetry-core": {
       "name": "@raceiq/telemetry-core",
       "dependencies": {
@@ -640,6 +698,18 @@
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
+      },
+    },
+    "packages/tooling": {
+      "name": "@raceiq/tooling",
+      "dependencies": {
+        "@babel/parser": "^8.1.3",
+        "@playwright/test": "1.65.1",
+        "@raceiq/backend-core": "workspace:*",
+        "@raceiq/lap-replay": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "@raceiq/tooling-release": "workspace:*",
+        "libsql": "^0.5.29",
       },
     },
     "packages/tooling-build": {
@@ -715,6 +785,12 @@
         "sharp": "^0.35.5",
       },
     },
+    "packages/tooling/test/selection": {
+      "name": "@raceiq/tooling-selection-tests",
+      "devDependencies": {
+        "@raceiq/tooling": "workspace:*",
+      },
+    },
     "packages/tracks-catalogue": {
       "name": "@raceiq/tracks-catalogue",
       "dependencies": {
@@ -743,82 +819,6 @@
         "@playwright/test": "1.65.1",
         "@raceiq/e2e-support": "workspace:*",
         "@types/react": "^19.3.2",
-      },
-    },
-    "playwright": {
-      "name": "raceiq-e2e",
-      "dependencies": {
-        "@libsql/client": "^0.18.0",
-        "@raceiq/analysis-core": "workspace:*",
-        "@raceiq/tooling-data": "workspace:*",
-        "libsql": "^0.5.29",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@playwright/test": "1.65.1",
-        "@raceiq/assistant": "workspace:*",
-        "@raceiq/backend": "workspace:*",
-        "@raceiq/backend-core": "workspace:*",
-        "@raceiq/capture-formats": "workspace:*",
-        "@raceiq/e2e-support": "workspace:*",
-        "@raceiq/game-catalogs": "workspace:*",
-        "@raceiq/game-lmu": "workspace:*",
-        "@raceiq/game-sdk": "workspace:*",
-        "@raceiq/lap-replay": "workspace:*",
-        "@raceiq/shared": "workspace:*",
-        "@raceiq/test-support": "workspace:*",
-        "@raceiq/tooling": "workspace:*",
-      },
-    },
-    "scripts": {
-      "name": "@raceiq/tooling",
-      "dependencies": {
-        "@babel/parser": "^8.1.3",
-        "@playwright/test": "1.65.1",
-        "@raceiq/backend-core": "workspace:*",
-        "@raceiq/lap-replay": "workspace:*",
-        "@raceiq/shared": "workspace:*",
-        "@raceiq/tooling-release": "workspace:*",
-        "libsql": "^0.5.29",
-      },
-    },
-    "scripts/test/selection": {
-      "name": "@raceiq/tooling-selection-tests",
-      "devDependencies": {
-        "@raceiq/tooling": "workspace:*",
-      },
-    },
-    "server": {
-      "name": "@raceiq/backend-core",
-      "dependencies": {
-        "@libsql/client": "^0.18.0",
-        "@raceiq/analysis-core": "workspace:*",
-        "@raceiq/capture-downsampling": "workspace:*",
-        "@raceiq/capture-formats": "workspace:*",
-        "@raceiq/capture-splitting": "workspace:*",
-        "@raceiq/game-ac-evo-metadata": "workspace:*",
-        "@raceiq/game-ams2-metadata": "workspace:*",
-        "@raceiq/game-catalogs": "workspace:*",
-        "@raceiq/game-lmu-metadata": "workspace:*",
-        "@raceiq/game-sdk": "workspace:*",
-        "@raceiq/shared": "workspace:*",
-        "@raceiq/telemetry-core": "workspace:*",
-        "drizzle-orm": "^0.45.4",
-        "effect": "4.1.5",
-        "fflate": "^0.8.3",
-        "hono": "4.13.22",
-        "libsql": "^0.5.29",
-        "pino": "^10.4.0",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@raceiq/game-kunos": "workspace:*",
-      },
-    },
-    "shared": {
-      "name": "@raceiq/shared",
-      "dependencies": {
-        "zod": "^4.6.7",
       },
     },
   },
@@ -1472,7 +1472,7 @@
 
     "@raceiq/backend": ["@raceiq/backend@workspace:apps/backend"],
 
-    "@raceiq/backend-core": ["@raceiq/backend-core@workspace:server"],
+    "@raceiq/backend-core": ["@raceiq/backend-core@workspace:packages/backend-core"],
 
     "@raceiq/capture-downsampling": ["@raceiq/capture-downsampling@workspace:packages/capture-downsampling"],
 
@@ -1534,7 +1534,7 @@
 
     "@raceiq/sessions-page": ["@raceiq/sessions-page@workspace:packages/sessions-page"],
 
-    "@raceiq/shared": ["@raceiq/shared@workspace:shared"],
+    "@raceiq/shared": ["@raceiq/shared@workspace:packages/shared"],
 
     "@raceiq/telemetry-core": ["@raceiq/telemetry-core@workspace:packages/telemetry-core"],
 
@@ -1542,7 +1542,7 @@
 
     "@raceiq/test-support": ["@raceiq/test-support@workspace:packages/test-support"],
 
-    "@raceiq/tooling": ["@raceiq/tooling@workspace:scripts"],
+    "@raceiq/tooling": ["@raceiq/tooling@workspace:packages/tooling"],
 
     "@raceiq/tooling-build": ["@raceiq/tooling-build@workspace:packages/tooling-build"],
 
@@ -1554,7 +1554,7 @@
 
     "@raceiq/tooling-release": ["@raceiq/tooling-release@workspace:packages/tooling-release"],
 
-    "@raceiq/tooling-selection-tests": ["@raceiq/tooling-selection-tests@workspace:scripts/test/selection"],
+    "@raceiq/tooling-selection-tests": ["@raceiq/tooling-selection-tests@workspace:packages/tooling/test/selection"],
 
     "@raceiq/tooling-ui": ["@raceiq/tooling-ui@workspace:packages/tooling-ui"],
 
@@ -2130,7 +2130,7 @@
 
     "cli-spinners": ["cli-spinners@2.9.2", "", {}, "sha512-ywqV+5MmyL4E7ybXgKys4DugZbX0FC6LnwrhjuykIjnK9k8OQacQ7axGKnjDXWNhns0xot3bZI5h55H8yo9cJg=="],
 
-    "client": ["client@workspace:client"],
+    "client": ["client@workspace:apps/client"],
 
     "cliui": ["cliui@9.0.1", "", { "dependencies": { "string-width": "^7.2.0", "strip-ansi": "^7.1.0", "wrap-ansi": "^9.0.0" } }, "sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w=="],
 
@@ -2792,7 +2792,7 @@
 
     "quick-format-unescaped": ["quick-format-unescaped@4.0.4", "", {}, "sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg=="],
 
-    "raceiq-e2e": ["raceiq-e2e@workspace:playwright"],
+    "raceiq-e2e": ["raceiq-e2e@workspace:apps/e2e"],
 
     "radix-ui": ["radix-ui@1.8.1", "", { "dependencies": { "@radix-ui/primitive": "1.2.0", "@radix-ui/react-accessible-icon": "1.2.0", "@radix-ui/react-accordion": "1.3.1", "@radix-ui/react-alert-dialog": "1.2.1", "@radix-ui/react-arrow": "1.1.17", "@radix-ui/react-aspect-ratio": "1.2.0", "@radix-ui/react-avatar": "1.3.1", "@radix-ui/react-checkbox": "1.4.1", "@radix-ui/react-collapsible": "1.2.1", "@radix-ui/react-collection": "1.2.0", "@radix-ui/react-compose-refs": "1.1.5", "@radix-ui/react-context": "1.3.0", "@radix-ui/react-context-menu": "2.4.1", "@radix-ui/react-dialog": "1.3.1", "@radix-ui/react-direction": "1.2.0", "@radix-ui/react-dismissable-layer": "1.2.1", "@radix-ui/react-dropdown-menu": "2.2.1", "@radix-ui/react-focus-guards": "1.2.0", "@radix-ui/react-focus-scope": "1.3.1", "@radix-ui/react-form": "0.3.0", "@radix-ui/react-hover-card": "1.2.1", "@radix-ui/react-label": "2.1.17", "@radix-ui/react-menu": "2.2.1", "@radix-ui/react-menubar": "1.2.1", "@radix-ui/react-navigation-menu": "1.4.1", "@radix-ui/react-one-time-password-field": "0.2.1", "@radix-ui/react-password-toggle-field": "0.2.1", "@radix-ui/react-popover": "1.3.1", "@radix-ui/react-popper": "1.4.0", "@radix-ui/react-portal": "1.2.0", "@radix-ui/react-presence": "1.1.11", "@radix-ui/react-primitive": "2.2.0", "@radix-ui/react-progress": "1.2.1", "@radix-ui/react-radio-group": "1.5.1", "@radix-ui/react-roving-focus": "1.2.1", "@radix-ui/react-scroll-area": "1.4.0", "@radix-ui/react-select": "2.4.1", "@radix-ui/react-separator": "1.2.0", "@radix-ui/react-slider": "1.6.1", "@radix-ui/react-slot": "1.5.0", "@radix-ui/react-switch": "1.4.1", "@radix-ui/react-tabs": "1.2.1", "@radix-ui/react-toast": "1.3.1", "@radix-ui/react-toggle": "1.2.1", "@radix-ui/react-toggle-group": "1.2.1", "@radix-ui/react-toolbar": "1.2.1", "@radix-ui/react-tooltip": "1.4.1", "@radix-ui/react-use-callback-ref": "1.1.5", "@radix-ui/react-use-controllable-state": "1.3.0", "@radix-ui/react-use-effect-event": "0.0.5", "@radix-ui/react-use-escape-keydown": "1.1.6", "@radix-ui/react-use-is-hydrated": "0.1.3", "@radix-ui/react-use-layout-effect": "1.1.4", "@radix-ui/react-use-size": "1.1.5", "@radix-ui/react-visually-hidden": "1.2.13" }, "peerDependencies": { "@types/react": "*", "@types/react-dom": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc", "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react", "@types/react-dom"] }, "sha512-HPfpVGizO9xANlsFSauruLhRe/3+iOt3vPX0MXYle/UQi3gorQrSYtBcdiv0BZYewcl2rvL59qrIuLFMGAmUrw=="],
 

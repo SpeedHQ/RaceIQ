@@ -13,7 +13,7 @@ Database and lap-file maintenance commands. Run from repository root; `DATA_DIR`
 | `bun run apps/backend/scripts/data/backfill-unknown-cars.ts` | AC Evo sessions with raw captures in `DATA_DIR` | Re-reads captures and updates unresolved car ordinals; skips unresolved/corrupt captures |
 | `bun run apps/backend/scripts/data/export-laps.ts` | Optional `--ids 1,2,3`, `-o <zip>` | Writes lap archive ZIP; default `laps-export.zip` in current directory |
 | `bun run apps/backend/scripts/data/import-laps.ts <zip>` | ZIP produced by export command | Replays archive sessions, reports each failed member, returns nonzero if any member is skipped or no laps import |
-| `bun run packages/tooling-data/src/data/extract-demo-lap.ts` | Lap `1337` in selected `DATA_DIR` | Writes `client/public/demo-lap.csv` |
+| `bun run packages/tooling-data/src/data/extract-demo-lap.ts` | Lap `1337` in selected `DATA_DIR` | Writes `apps/client/public/demo-lap.csv` |
 | `bun run packages/tooling-data/src/data/reprocess-today-f1.ts` | Optional `SERVER` URL (default `http://localhost:3117`) | POSTs reprocess requests for today's F1 2025 sessions with raw captures |
 | `bun run apps/backend/scripts/data/split-seed-recordings.ts` | Disposable upgrade fixture preparation `DATA_DIR`, populated by the release's `db:seed` | Publishes per-lap files and verifies each seeded session and its lap bindings before the prepared data is installed in the base app |
 | `bun run fixtures:raw` | Checked-in sparse fixtures listed in `seed-db-options.ts` | Restores raw recordings for replay tests; skips fixtures already stored in raw format |
@@ -27,7 +27,7 @@ Recording tests reconstruct the original raw frame stream and verify its SHA-256
 
 To prepare a fixture from a normalized `source.bin` and its `source.json` metadata, run `bun apps/backend/scripts/data/prepare-recording-fixture.ts <source-directory> <game> <output-directory>`. The output includes numbered gzip parts only when the intact stream reaches 100,000,000 bytes.
 
-Playwright uses the same seven-game seed list for local servers and CI artifact production. `playwright/support/server/prepare-seeded-database.ts` validates replayable captures and saved Analyse/Compare chat histories, then checkpoints both SQLite databases. Seed artifacts contain `app.db`, `chat-memory.db`, and `sessions/`; every seeded shard restores its own copies. Runtime settings and setup-home fixtures remain owned by the server launcher.
+Playwright uses the same seven-game seed list for local servers and CI artifact production. `apps/e2e/support/server/prepare-seeded-database.ts` validates replayable captures and saved Analyse/Compare chat histories, then checkpoints both SQLite databases. Seed artifacts contain `app.db`, `chat-memory.db`, and `sessions/`; every seeded shard restores its own copies. Runtime settings and setup-home fixtures remain owned by the server launcher.
 
 ## Boundaries
 

@@ -1,7 +1,7 @@
 /**
  * Minimal MoTeC `.ld` writer, for tests.
  *
- * The reader (`server/motec/ld.ts`) was reverse-engineered against a real AC Evo
+ * The reader (`packages/backend-core/motec/ld.ts`) was reverse-engineered against a real AC Evo
  * export which is not in the repo — it is a driver's own telemetry, not
  * redistributable fixture data. This builder emits the same layout the reader
  * expects so the transcoder can be tested end-to-end without it: header, a
@@ -13,7 +13,7 @@
  * which is the point.
  */
 
-/** Header field offsets, mirroring server/motec/ld.ts. */
+/** Header field offsets, mirroring packages/backend-core/motec/ld.ts. */
 const HEAD = {
   metaPtr: 8,
   dataPtr: 12,

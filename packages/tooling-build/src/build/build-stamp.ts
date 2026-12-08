@@ -11,13 +11,13 @@ const STAMP_FILE = ".build-stamp";
 /** Entry points of `bun build --compile` in build.ts: the server plus every worker it starts by path. */
 const COMPILE_ENTRIES = [
   "apps/backend/src/bootstrap.ts",
-  "server/experiments/lap-issues-worker.ts",
+  "packages/backend-core/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "packages/lap-replay/server/scene-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
-  "server/session-capture/lmu-opponent-index-worker.ts",
+  "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
 ];
 
 /** Build-time environment that reaches the compiled binary or the copied files. */
@@ -43,7 +43,7 @@ function directoryFiles(root: string, directory: string): string[] {
 /** Files copy-shared-data.ts reads that are not imported by the compiled entries. */
 function copiedDataFiles(root: string): string[] {
   const dataExtension = /\.(?:csv|json|svg)$/;
-  const files = directoryFiles(root, "shared").filter((file) => dataExtension.test(file));
+  const files = directoryFiles(root, "packages/shared").filter((file) => dataExtension.test(file));
   for (const name of readdirSync(join(root, "packages")).filter((entry) => entry.startsWith("game-"))) {
     if (name.endsWith("-metadata")) {
       files.push(...directoryFiles(root, `packages/${name}/src`).filter((file) => dataExtension.test(file)));
@@ -74,8 +74,8 @@ export function buildInputKey(root: string): string {
     ...compiledSourceFiles(root),
     ...directoryFiles(root, "packages/tooling-build/src/build"),
     ...copiedDataFiles(root),
-    ...directoryFiles(root, "client/dist"),
-    "server/runtime/platform/credstore.ps1",
+    ...directoryFiles(root, "apps/client/dist"),
+    "packages/backend-core/runtime/platform/credstore.ps1",
     "assets/raceiq.ico",
     "bun.lock",
     "package.json",

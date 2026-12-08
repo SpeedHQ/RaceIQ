@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { resolve } from "node:path";
 
 const repoRoot = resolve(process.cwd());
-const tsconfig = resolve(repoRoot, "playwright/tsconfig.json");
+const tsconfig = resolve(repoRoot, "apps/e2e/tsconfig.json");
 
 export default defineConfig({
   testDir: repoRoot,
@@ -13,7 +13,7 @@ export default defineConfig({
   ],
   tsconfig,
   grep: /\[(?:E2|E7|E9)\]/,
-  outputDir: resolve(repoRoot, "playwright/test-results/opponent-cold-load"),
+  outputDir: resolve(repoRoot, "apps/e2e/test-results/opponent-cold-load"),
   fullyParallel: false,
   workers: 1,
   retries: 0,

@@ -40,13 +40,13 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Replay committed native recording
-        run: bun scripts/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-${{ inputs.game }} --force
+        run: bun packages/tooling/test/run-turbo.ts test:e2e:recordings --filter=@raceiq/game-${{ inputs.game }} --force
 
       - name: Record capture blocker in run summary
         if: always()
         env:
           GAME: ${{ inputs.game }}
-        run: bun scripts/ci/workflow-ops.ts native-summary
+        run: bun packages/tooling/ci/workflow-ops.ts native-summary
 
       - name: Upload replay artifacts
         if: always()

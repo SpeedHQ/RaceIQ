@@ -131,7 +131,7 @@ Turbo discovers workspace dependencies and uses package files as default inputs;
       "inputs": ["$TURBO_DEFAULT$", "!test/**"]
     },
     "e2e:impact": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/client/src/features/tracks-catalogue-host.tsx"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/client/src/features/tracks-catalogue-host.tsx"]
     }
   }
 }

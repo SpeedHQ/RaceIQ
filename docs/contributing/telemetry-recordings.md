@@ -307,7 +307,7 @@ retains the game identifier; stage only the parts, not the oversized original.
 Do not write a new splitter or use Git LFS.
 
 Use `combineRecordingParts()` in
-`server/session-capture/combine-recording-parts.ts` to reassemble consecutive
+`packages/backend-core/session-capture/combine-recording-parts.ts` to reassemble consecutive
 `.part1`, `.part2`, … files in numeric order. Verify byte-for-byte integrity
 against the original and gzip integrity before replay. Keep oversized original
 and assembled files local and unstaged.

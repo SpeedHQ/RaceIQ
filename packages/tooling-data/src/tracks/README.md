@@ -6,13 +6,13 @@ Track curation, migration, and coverage commands. These scripts write committed 
 
 | Command | Purpose | Main output |
 |---|---|---|
-| `bun run tracks:segments --track <slug> [--game <id>] [--write]` | Detect and align curated corner segments | `shared/data/tracks/<game>/<slug>-segments.json` and track meta when `--write` |
+| `bun run tracks:segments --track <slug> [--game <id>] [--write]` | Detect and align curated corner segments | `packages/shared/data/tracks/<game>/<slug>-segments.json` and track meta when `--write` |
 | `bun run tracks:coverage [--write]` | Render curation ledger; `--verify` records human verification | `docs/contributing/track-curation.md` when `--write` |
-| `bun run packages/tooling-data/src/tracks/migrate-track-meta.ts [--track <slug>] [--write]` | Convert legacy per-game meta into facts and geometry | `shared/data/tracks/meta/*.json`, per-game `*-segments.json` |
-| `bun run packages/tooling-data/src/tracks/migrate-track-guides.ts` | Convert inline guide data to per-track JSON | `shared/data/tracks/guides/*.json` |
-| `bun run packages/tooling-data/src/tracks/migrate-variant-corner-names.ts [--write]` | Copy conservative parent-layout corner names to unnamed variants | Updated `shared/data/tracks/meta/*.json` with `--write` |
+| `bun run packages/tooling-data/src/tracks/migrate-track-meta.ts [--track <slug>] [--write]` | Convert legacy per-game meta into facts and geometry | `packages/shared/data/tracks/meta/*.json`, per-game `*-segments.json` |
+| `bun run packages/tooling-data/src/tracks/migrate-track-guides.ts` | Convert inline guide data to per-track JSON | `packages/shared/data/tracks/guides/*.json` |
+| `bun run packages/tooling-data/src/tracks/migrate-variant-corner-names.ts [--write]` | Copy conservative parent-layout corner names to unnamed variants | Updated `packages/shared/data/tracks/meta/*.json` with `--write` |
 | `bun run packages/tooling-data/src/tracks/snapshot-track-guides.ts` | Capture guide API golden output | JSON on stdout |
-| `bun run packages/tooling-data/src/tracks/import-tumftm-boundaries.ts` | Import centerline and width boundaries | `shared/data/tracks/tumftm/*.json` |
+| `bun run packages/tooling-data/src/tracks/import-tumftm-boundaries.ts` | Import centerline and width boundaries | `packages/shared/data/tracks/tumftm/*.json` |
 | `bun run apps/backend/scripts/tracks/verify-unknown-track-fix.ts` | Inspect one local AC Evo unknown-track capture | Diagnostic stdout; reads fixed local download path |
 
 ## Input/output boundaries

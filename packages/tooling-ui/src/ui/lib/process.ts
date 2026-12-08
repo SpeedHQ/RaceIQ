@@ -68,7 +68,7 @@ export async function requireNode(repoRoot: string): Promise<string> {
 
 export function requirePlaywrightCli(
   repoRoot: string,
-  workspace: "client" | "playwright",
+  workspace: "apps/client" | "apps/e2e",
 ): string {
   const candidates = [
     join(repoRoot, workspace, "node_modules", "@playwright", "test", "cli.js"),

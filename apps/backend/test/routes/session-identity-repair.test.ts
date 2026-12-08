@@ -50,9 +50,9 @@ describe("session identity repair", () => {
     expect(rows.some(track=>track.id===trackId && track.commonTrackName==="donington")).toBe(true);
     expect(rows.some(track=>track.id===official.id)).toBe(false);
     const child=Bun.spawn([process.execPath,"--eval",`
-      import {initDb,client} from "./server/db/index.ts";
-      import {listDiscoveredCars} from "./server/db/discovered-cars.ts";
-      import {listDiscoveredTracks} from "./server/db/discovered-tracks.ts";
+      import {initDb,client} from "./packages/backend-core/db/index.ts";
+      import {listDiscoveredCars} from "./packages/backend-core/db/discovered-cars.ts";
+      import {listDiscoveredTracks} from "./packages/backend-core/db/discovered-tracks.ts";
       import {injectDiscoveredAMS2Identity,ams2Adapter} from "./packages/game-ams2-metadata/src/index.ts";
       await initDb();
       injectDiscoveredAMS2Identity(await listDiscoveredCars("ams2"),await listDiscoveredTracks("ams2"));

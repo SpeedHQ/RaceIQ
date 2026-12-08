@@ -11,8 +11,8 @@
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/tooling-release",
-    "test:tooling": "bun ../../scripts/test/run-suite.ts tooling --package @raceiq/tooling-release"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-release",
+    "test:tooling": "bun ../tooling/test/run-suite.ts tooling --package @raceiq/tooling-release"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*"

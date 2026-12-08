@@ -1,7 +1,7 @@
 /**
  * Pure vehicle dynamics calculations shared between server and client.
  * Uses established automotive engineering formulas. No UI/color concerns —
- * presentation helpers live in client/src/lib/vehicle-dynamics.ts.
+ * presentation helpers live in apps/client/src/lib/vehicle-dynamics.ts.
  */
 
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";

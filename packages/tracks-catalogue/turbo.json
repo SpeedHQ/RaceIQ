@@ -10,8 +10,8 @@
       "dependsOn": ["transit", "raceiq-e2e#browser:seed:impact", "raceiq-e2e#browser:ui-shared:impact", "raceiq-e2e#browser:area-tracks:impact"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/client/src/features/tracks-catalogue-host.tsx",
-        "$TURBO_ROOT$/client/src/routes/$gameid/tracks*.tsx"
+        "$TURBO_ROOT$/apps/client/src/features/tracks-catalogue-host.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/$gameid/tracks*.tsx"
       ]
     }
   }

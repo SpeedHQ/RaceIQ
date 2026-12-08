@@ -64,7 +64,7 @@ function dataDir(value: string | undefined, fallback: string): string {
 function playwrightWorkspaceDir(): string {
   for (let dir = import.meta.dirname; ; dir = dirname(dir)) {
     const manifest = resolve(dir, "package.json");
-    if (existsSync(manifest) && "workspaces" in JSON.parse(readFileSync(manifest, "utf8"))) return resolve(dir, "playwright");
+    if (existsSync(manifest) && "workspaces" in JSON.parse(readFileSync(manifest, "utf8"))) return resolve(dir, "apps", "e2e");
     if (dirname(dir) === dir) throw new Error(`No workspace root above ${import.meta.dirname}`);
   }
 }

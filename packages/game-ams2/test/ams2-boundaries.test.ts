@@ -117,7 +117,7 @@ test("server inventory preserves recorded IDs and keeps historical and layout fa
   expect(historic.commonTrackName).toBeNull();
   expect(modern.commonTrackName).toBe("spa");
   for (const track of ams2TrackCatalog) if (track.commonTrackName) {
-    expect(readFileSync(resolve(import.meta.dir, "../../../shared/data/tracks/meta", `${track.commonTrackName}.json`), "utf8").length).toBeGreaterThan(0);
+    expect(readFileSync(resolve(import.meta.dir, "../../shared/data/tracks/meta", `${track.commonTrackName}.json`), "utf8").length).toBeGreaterThan(0);
   }
 });
 

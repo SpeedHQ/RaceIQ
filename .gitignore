@@ -15,11 +15,11 @@ dist/
 *.db-wal
 .vite/
 .env
-server/client-assets.generated.ts
+packages/backend-core/client-assets.generated.ts
 **/.DS_Store
 
 /.playwright-mcp
-scripts/track-data/
+packages/tooling/track-data/
 /.claude/settings.local.json
 lighthouse-report.html
 test-results/
@@ -30,17 +30,17 @@ test-results/
 /client/.tanstack/tmp
 .worktrees/
 laps.json
-client/debug-storybook.log
-client/src/stories/__snapshots__/results/
-client/src/stories/__snapshots__/*.png
+apps/client/debug-storybook.log
+apps/client/src/stories/__snapshots__/results/
+apps/client/src/stories/__snapshots__/*.png
 bench-results.json
 replay-io-results.json
-client/storybook-static/
+apps/client/storybook-static/
 .superset/
 
-playwright/test-data/
-playwright/test-data-*/
-playwright/test-results/
+apps/e2e/test-data/
+apps/e2e/test-data-*/
+apps/e2e/test-results/
 
 # Generated SQLite sidecars and local audit data
 *.db-shm
@@ -48,11 +48,11 @@ playwright/test-results/
 /.data-telemetry-audit/
 
 # Demo render output
-playwright/assets/
+apps/e2e/assets/
 demo-frames/
 
 # Mobile responsive screenshot captures
-playwright/screenshots/
+apps/e2e/screenshots/
 
 # Local main-vs-worktree UI comparison reports
 .ui-diff/

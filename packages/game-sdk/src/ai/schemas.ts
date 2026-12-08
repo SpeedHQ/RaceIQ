@@ -3,7 +3,7 @@
  *
  * Single source of truth for the JSON shape the FM 2023 and F1 2025 adapter
  * prompts pin. Both the adapter system prompts
- * (`server/games/{fm-2023,f1-2025}/index.ts`) and the eval scorers
+ * (`packages/backend-core/games/{fm-2023,f1-2025}/index.ts`) and the eval scorers
  * (`mastra/evals/scorers/*`) import this — so the model's instructions and
  * the gate that measures them stay in lockstep.
  *
