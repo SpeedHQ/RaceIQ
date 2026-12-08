@@ -91,3 +91,44 @@ Publishing preflight: completed all 117 new messages in each of the 15 non-Engli
 ### Selected strategy and compound-life verification (2026-10-21)
 
 S1–S4 are implemented and verified through four passing real-app scenarios, including the existing saved-plan and timed-plan regressions. The selected matching strategy replaces only the compact estimate display; automatic telemetry calculations/history remain independent and available in the expanded dialog. Compound-specific projections use one shared client helper, current configured thresholds, and matching measured evidence; null/default/unknown compounds never receive invented tire life. See the [UI verification](race-strategy-ui-plan.md#verification--2026-10-21) for commands, numeric cases, artifacts, and initial failed-run explanations.
+
+## Audit fixes (2026-12-08)
+
+Plans: [UI](race-strategy-ui-plan.md#audit-fixes-2026-12-08), [backend](race-strategy-backend-plan.md#audit-fixes-2026-12-08). Shared artifacts below are owned by the coordinator and already exist; neither side redefines them.
+
+### Boundary additions
+
+- `RacePlanGeneration.safetyMarginFraction?: number` (0–0.5, absent = 0). `RacePlanStintInput.changeTires?: boolean` (absent = `true`; ignored on the first stint). Both in `shared/racing/live/race-plan.ts`; saved payloads without them stay valid. No migration.
+- `GET /api/race-plans/summaries?gameId=<GameId>` -> `{ plans: RacePlanSummary[] }` (`RacePlanSummariesResponseSchema`), `updatedAt DESC, id`. Registered before `/:id`.
+- `GET /api/race-plans/:id` -> `RacePlan`, 404 `RACE_PLAN_NOT_FOUND`.
+- `GET /api/sessions/:id/pit-estimates?compact=1` returns each record with `baseline: null`; cursor semantics unchanged.
+- WebSocket notification `{ type: "race-plans-updated", gameId }` (`RacePlansUpdatedMessage`) after create, update, delete and set-active commit. Server-side listeners use `packages/race-strategy/server/race-plan-events.ts`. Clients invalidate plan queries on it; the 15 s active-plan poll is removed.
+- Host API (`contracts/ui-host.ts`): `listPlanSummaries`, `getPlan`, `estimates(..., compact?)`, `useSessions({ gameId })`.
+
+### Calculation rules
+
+- Planning rate (`contracts/planning-rate.ts`, `planningRate`): p95 of a source stint with at least 5 eligible laps, else its mean; aggregates weight source stints by eligible laps and never fall below the aggregate mean; result × `(1 + safetyMarginFraction)`. Generation and recalculation size stint length, starting fuel, energy and tire limits on it. Forecast "expected use" stays on the mean.
+- Over plan (`overPlanThreshold`): live measured rate above the planning rate with a band of `max(safetyMarginFraction, 3%)`. Equal or lower is within plan.
+- Tire carry-over: with `changeTires === false`, projected wear starts from the previous stint's projected end wear and tire-life laps count from the last tire change. The generator always emits fresh tires.
+- Live fuel laps remaining subtract the applicable active plan's `generation.fuelReserve` when its fuel unit matches the stint's; without one, reserve is 0.
+- Games without race refueling still report fuel laps remaining and a shortfall against remaining plan distance; they never suggest refueling and fuel never sets the pit lap.
+- p95 is nearest-rank: sorted index `ceil(0.95 × n) − 1`. Live rolling rates report the rolling sample count as `eligibleLaps`.
+- Plan fuel warning fires when projected end fuel is below `generation.fuelReserve` (0 when absent).
+- Lap numbers reaching plan progress and adherence are 1-based lap-in-progress; "laps remaining" to a stop counts the current lap.
+
+### Acceptance
+
+- AF1: Deleting a plan requires confirmation in an app dialog; cancelling keeps it. Leaving an editor with unsaved changes asks before discarding.
+- AF2: A saved plan can be duplicated from the list; the copy opens unsaved with a "copy" name. The list filters by text over name, car and track and shows last-updated time.
+- AF3: Saved rows, session pickers and evidence show car and track names. Planner car/track use searchable named selects.
+- AF4: Generator and recalculation prefill tank capacity from live telemetry or the plan's last generation; changing weather keeps it.
+- AF5: Invalid drafts show a specific message at the failing field (name, identity, PI, fuel, pit-lap order, final lap).
+- AF6: No raw enum, weather code, semantic version or algorithm version appears in strategy UI; all copy is localized. Lap times render `m:ss.sss`; pit time renders as session clock.
+- AF7: A stint's compounds can be applied to all four wheels and copied from the previous stint in one action each.
+- AF8: Generated stints at a source with ≥5 eligible laps are no longer than `floor((capacity − reserve) / (p95 × (1 + margin)))`; a 3% default margin is shown and editable.
+- AF9: A live rate 2% above the planned mean reads within plan; above the threshold reads over.
+- AF10: With tire change off on stint 2, its projected tire health continues from stint 1's end.
+- AF11: List view issues one summaries request; opening a plan issues one plan request; idle live dashboards issue no periodic plan requests; a plan change in another tab updates within one WebSocket message.
+- AF12: F1 25 live panel shows fuel laps remaining; history never shows a refuel suggestion.
+
+E2E: extend `packages/race-strategy/test/e2e/race-plan.spec.ts` (AF1–AF5, AF7, AF10, AF11), `strategy-recalculation.spec.ts` (AF4, AF8), `stint-strategy.spec.ts` (AF6, AF9, AF12) through the real app, API and isolated SQLite. Unit/integration tests cover the calculation rules. Completion requires those scenarios passing; anything not run is reported unverified.

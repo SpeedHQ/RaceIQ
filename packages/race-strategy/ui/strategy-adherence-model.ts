@@ -2,12 +2,14 @@ import type { FourWheels, LiveStrategy, MetricRate, PitEstimateRecord, StintSumm
 import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
 import type { AdherenceCheckpoint, AdherencePoint, AdherenceResource, AdaptivePitWindow, BuildStrategyAdherence, BuildStrategyAdherenceInput, ResolveAdherenceCheckpoints, ResolveAdherenceCheckpointsInput, StrategyAdherenceModel } from "../contracts/strategy-adherence";
 import { supportsRaceRefueling } from "../contracts/race-rules";
+import { ADHERENCE_MIN_BAND_FRACTION, overPlanThreshold, type PlanningMetric } from "../contracts/planning-rate";
 
 type Metric = "fuel" | number;
 type Limiter = NonNullable<AdaptivePitWindow["limitedBy"]>;
 type Range = { laps: number; limiter: Limiter };
 type PlanBaseline = RacePlan["stints"][number]["baseline"];
 type Series = { actual: AdherencePoint[]; reference: AdherencePoint[] };
+type PlanSource = StintSummary | NonNullable<PlanBaseline>;
 
 const nonnegative = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const wearValue = (value: unknown): value is number => nonnegative(value) && value <= 1;
@@ -141,27 +143,37 @@ function buildSeries(checkpoints: readonly AdherenceCheckpoint[], metric: Metric
   return { actual: trace.actual, reference: referenceLine(trace.anchor, metric, planned, horizon) };
 }
 
-function resourceState(current: number | null, position: number | null, limitReached: boolean, observed: number | null, planned: number | null, tolerance: number): AdherenceResource["state"] {
+function resourceState(current: number | null, position: number | null, limitReached: boolean, observed: number | null, threshold: number | null): AdherenceResource["state"] {
   if (current === null || position === null) return "unknown";
   if (limitReached) return "over";
-  if (observed === null || planned === null) return "unknown";
-  return observed > planned + tolerance ? "over" : "within";
+  if (observed === null || threshold === null) return "unknown";
+  return observed > threshold ? "over" : "within";
+}
+
+interface PlannedRate { rate: number | null; threshold: number | null }
+const NO_PLANNED_RATE: PlannedRate = { rate: null, threshold: null };
+
+/** Without a single source stint there is no p95 to size on, so the threshold is the mean plus the minimum band. */
+function plannedRate(ctx: AdherenceContext, rate: number | null, source: PlanSource | null, metric: PlanningMetric): PlannedRate {
+  if (rate === null) return NO_PLANNED_RATE;
+  const margin = ctx.plan.generation?.safetyMarginFraction ?? 0;
+  const threshold = source ? overPlanThreshold(source, metric, margin) : null;
+  return { rate, threshold: threshold ?? rate * (1 + Math.max(margin, ADHERENCE_MIN_BAND_FRACTION)) };
 }
 
 interface MetricInputs {
-  current: number | null; planned: number | null; observed: number | null; eligible: number;
+  current: number | null; planned: PlannedRate; observed: number | null; eligible: number;
   position: number | null; horizon: number | null; actualLimit: number | null; overAtOrBeyondLimit: boolean;
 }
 
 function makeMetricResource(checkpoints: readonly AdherenceCheckpoint[], metric: Metric, inputs: MetricInputs): AdherenceResource {
   const { current, planned, position, actualLimit } = inputs;
-  const series = buildSeries(checkpoints, metric, current, planned, position, inputs.horizon);
+  const series = buildSeries(checkpoints, metric, current, planned.rate, position, inputs.horizon);
   const measured = inputs.observed !== null && inputs.eligible >= 2;
   const observed = measured ? inputs.observed : null;
   const limitReached = current !== null && actualLimit !== null && (inputs.overAtOrBeyondLimit ? current >= actualLimit : current <= actualLimit);
-  // Float32 tire levels introduce rate noise; keep forecasts unrounded.
-  const state = resourceState(current, position, limitReached, observed, planned, metric === "fuel" ? 1e-9 : 1e-7);
-  return { state, basis: measured ? "measured" : planned !== null ? "plan" : "unknown", plannedRate: planned,
+  const state = resourceState(current, position, limitReached, observed, planned.threshold);
+  return { state, basis: measured ? "measured" : planned.rate !== null ? "plan" : "unknown", plannedRate: planned.rate,
     observedRate: observed, eligibleLaps: measured ? inputs.eligible : 0, actual: series.actual, reference: series.reference };
 }
 
@@ -210,11 +222,12 @@ function sameFuelSemantics(ctx: AdherenceContext, source: { fuelUnit: StintSumma
   return source?.fuelUnit === ctx.plan.fuelUnit && version != null && version === ctx.currentStint?.compatibility.fuelSemanticVersion;
 }
 
-function plannedFuelRate(ctx: AdherenceContext): number | null {
-  if (!ctx.usesFuel) return null;
-  if (ctx.baseline && sameFuelSemantics(ctx, ctx.baseline)) return rateValue(ctx.baseline.fuel, ctx.fuelUnit);
-  const reference = ctx.reference && sameFuelSemantics(ctx, ctx.reference) ? rateValue(ctx.reference.fuel, ctx.fuelUnit) : null;
-  return reference ?? uniformValue(presentValues(ctx.evidence.filter((item) => sameFuelSemantics(ctx, item)).map((item) => rateValue(item.fuel, ctx.fuelUnit))));
+function plannedFuel(ctx: AdherenceContext): PlannedRate {
+  const { baseline, reference } = ctx;
+  if (baseline && sameFuelSemantics(ctx, baseline)) return plannedRate(ctx, rateValue(baseline.fuel, ctx.fuelUnit), baseline, "fuel");
+  const referenceRate = reference && sameFuelSemantics(ctx, reference) ? rateValue(reference.fuel, ctx.fuelUnit) : null;
+  if (reference && referenceRate !== null) return plannedRate(ctx, referenceRate, reference, "fuel");
+  return plannedRate(ctx, uniformValue(presentValues(ctx.evidence.filter((item) => sameFuelSemantics(ctx, item)).map((item) => rateValue(item.fuel, ctx.fuelUnit)))), null, "fuel");
 }
 
 function liveFuelValid(ctx: AdherenceContext, physicalCapacity: number | null): boolean {
@@ -240,17 +253,19 @@ function sameTireSemantics(source: { compounds: FourWheels<string | null>; compa
   return source.compounds[wheel] === compound && version != null && version === semantic;
 }
 
-function plannedTireRate(ctx: AdherenceContext, wheel: number): number | null {
+function plannedTire(ctx: AdherenceContext, wheel: number): PlannedRate {
+  const metric = wheel as PlanningMetric;
   const compound = ctx.currentStint?.compounds[wheel];
   const semantic = ctx.currentStint?.compatibility.tireSemanticVersions[wheel];
-  if (ctx.baseline && sameTireSemantics(ctx.baseline, wheel, compound, semantic)) return rateValue(ctx.baseline.tires[wheel], "wearFraction/lap");
-  if (ctx.reference && sameTireSemantics(ctx.reference, wheel, compound, semantic)) {
-    const preferred = rateValue(ctx.reference.tires[wheel], "wearFraction/lap");
-    if (preferred !== null) return preferred;
+  const { baseline, reference } = ctx;
+  if (baseline && sameTireSemantics(baseline, wheel, compound, semantic)) return plannedRate(ctx, rateValue(baseline.tires[wheel], "wearFraction/lap"), baseline, metric);
+  if (reference && sameTireSemantics(reference, wheel, compound, semantic)) {
+    const preferred = rateValue(reference.tires[wheel], "wearFraction/lap");
+    if (preferred !== null) return plannedRate(ctx, preferred, reference, metric);
   }
-  if (compound == null) return null;
+  if (compound == null) return NO_PLANNED_RATE;
   const candidates = ctx.evidence.filter((item) => sameTireSemantics(item, wheel, compound, semantic));
-  return uniformValue(presentValues(candidates.map((item) => rateValue(item.tires[wheel], "wearFraction/lap"))));
+  return plannedRate(ctx, uniformValue(presentValues(candidates.map((item) => rateValue(item.tires[wheel], "wearFraction/lap")))), null, metric);
 }
 
 function observedTireRate(strategy: LiveStrategy | null, wheel: number): number | null {
@@ -268,7 +283,7 @@ function tireResource(ctx: AdherenceContext, wheel: number, checkpoints: readonl
   const compound = ctx.currentStint?.compounds[wheel];
   const wear = ctx.input.tireWear[wheel];
   return makeMetricResource(checkpoints.filter((checkpoint) => checkpoint.compounds[wheel] === compound), wheel, {
-    current: ctx.matches && wearValue(wear) ? wear : null, planned: plannedTireRate(ctx, wheel), observed: observedTireRate(ctx.strategy, wheel),
+    current: ctx.matches && wearValue(wear) ? wear : null, planned: plannedTire(ctx, wheel), observed: observedTireRate(ctx.strategy, wheel),
     eligible: ctx.strategy?.tires[wheel].eligibleLaps ?? 0, position, horizon, actualLimit: cliffWearLimit(ctx.input, wheel), overAtOrBeyondLimit: true,
   });
 }
@@ -410,7 +425,7 @@ interface LiveInputs {
   fuelValid: boolean;
   liveFuel: number | null;
   historyObserved: number | null;
-  plannedFuel: number | null;
+  plannedFuel: PlannedRate;
 }
 
 function liveInputs(ctx: AdherenceContext): LiveInputs {
@@ -418,7 +433,7 @@ function liveInputs(ctx: AdherenceContext): LiveInputs {
   const physicalCapacity = nonnegative(input.fuelCapacity) && input.fuelCapacity > 0 ? input.fuelCapacity : null;
   const fuelValid = liveFuelValid(ctx, physicalCapacity);
   return { position: lapPosition(input), physicalCapacity, fuelValid, liveFuel: fuelValid ? input.fuelRemaining : null,
-    historyObserved: observedFuelRate(ctx), plannedFuel: plannedFuelRate(ctx) };
+    historyObserved: observedFuelRate(ctx), plannedFuel: plannedFuel(ctx) };
 }
 
 function pitWindow(ctx: AdherenceContext, live: LiveInputs, tires: readonly AdherenceResource[]): AdaptivePitWindow {
@@ -429,12 +444,22 @@ function pitWindow(ctx: AdherenceContext, live: LiveInputs, tires: readonly Adhe
   const energyLive = observedEnergyRate(ctx.currentStint);
   return adaptiveWindow({
     ctx, position: live.position, energyGame, liveFuel: live.liveFuel, liveFuelValid: live.fuelValid, physicalCapacity: live.physicalCapacity,
-    futureFuelRate: live.historyObserved ?? live.plannedFuel,
+    futureFuelRate: live.historyObserved ?? live.plannedFuel.rate,
     futureTireRates: tires.map((item) => item.observedRate ?? item.plannedRate),
     energyRate: energyLive ?? plannedEnergyRate(ctx),
     measured: (!usesFuel || live.historyObserved !== null) && tires.every((item) => item.observedRate !== null) && (!energyGame || energyLive !== null),
     settings: plan.generation ?? { fuelCapacity: 0, fuelReserve: 0, energyReserveFraction: 0 },
   }, fallback);
+}
+
+function fuelResource(ctx: AdherenceContext, live: LiveInputs, checkpoints: readonly AdherenceCheckpoint[], horizon: number | null): AdherenceResource {
+  const { plan, usesFuel } = ctx;
+  const resource = makeMetricResource(checkpoints, "fuel", { current: ctx.matches ? live.liveFuel : null, planned: live.plannedFuel, observed: live.historyObserved,
+    eligible: ctx.strategy?.fuel.eligibleLaps ?? 0, position: live.position, horizon, actualLimit: usesFuel ? plan.generation?.fuelReserve ?? null : null, overAtOrBeyondLimit: false });
+  if (usesFuel || !ctx.matches || live.liveFuel === null || live.position === null) return resource;
+  const rate = resource.observedRate ?? resource.plannedRate;
+  const cannotFinish = rate !== null && rate > 0 && live.liveFuel / rate < plan.totalLaps - live.position;
+  return cannotFinish ? { ...resource, state: "over" } : resource;
 }
 
 export const buildStrategyAdherence: BuildStrategyAdherence = (input: BuildStrategyAdherenceInput): StrategyAdherenceModel => {
@@ -444,11 +469,10 @@ export const buildStrategyAdherence: BuildStrategyAdherence = (input: BuildStrat
   const { position } = live;
   const checkpoints = input.checkpoints.filter((checkpoint) => input.currentLap === null || checkpoint.lap < input.currentLap);
   const horizon = position === null ? null : plan.totalLaps;
-  const fuel = makeMetricResource(checkpoints, "fuel", { current: matches ? live.liveFuel : null, planned: live.plannedFuel, observed: live.historyObserved,
-    eligible: ctx.strategy?.fuel.eligibleLaps ?? 0, position, horizon, actualLimit: plan.generation?.fuelReserve ?? null, overAtOrBeyondLimit: false });
+  const fuel = fuelResource(ctx, live, checkpoints, horizon);
   const tires = [0, 1, 2, 3].map((wheel) => tireResource(ctx, wheel, checkpoints, position, horizon)) as FourWheels<AdherenceResource>;
   const window = pitWindow(ctx, live, tires);
-  const windowResources = ctx.usesFuel ? [fuel, ...tires] : tires;
+  const windowResources = [fuel, ...tires];
   return { state: adherenceState(ctx, windowResources, live.fuelValid, position, window), currentPosition: position,
     plannedStopLaps: plan.stints.slice(0, -1).map((stint) => stint.endLap), fuel: matches ? fuel : emptyResource(),
     tires: matches ? tires : [emptyResource(), emptyResource(), emptyResource(), emptyResource()], window };

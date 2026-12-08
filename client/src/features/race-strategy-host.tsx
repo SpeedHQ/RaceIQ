@@ -23,6 +23,8 @@ const host = {
   api: {
     generationEvidence: async (gameId, carId, trackId, weather, signal) => rpcJson<unknown>(await client.api["race-plans"]["generation-evidence"].$get({ query: { gameId, carId, trackId, weather } }, { init: { signal } })),
     listPlans: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].$get({ query: { gameId } }, { init: { signal } })),
+    listPlanSummaries: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].summaries.$get({ query: { gameId } }, { init: { signal } })),
+    getPlan: async (id, signal) => rpcJson<unknown>(await client.api["race-plans"][":id"].$get({ param: { id } }, { init: { signal } })),
     activePlans: async (signal) => rpcJson<unknown>(await client.api["race-plans"].active.$get({}, { init: { signal } })),
     savePlan: async (input, id) => rpcJson<unknown>(id
       ? await client.api["race-plans"][":id"].$put({ param: { id }, json: input })
@@ -32,7 +34,7 @@ const host = {
     recalculatePlan: async (id, generation) => rpcJson<unknown>(await client.api["race-plans"][":id"].recalculate.$post({ param: { id }, json: { generation } })),
     stints: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi.stints.$get({ param: { id: String(sessionId) }, query: {} }, { headers: { "X-Game-Id": gameId } })),
     lapMetrics: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi["stint-lap-metrics"].$get({ param: { id: String(sessionId) }, query: {} }, { headers: { "X-Game-Id": gameId } })),
-    estimates: async (gameId, sessionId, driverKey, cursor) => rpcJson<unknown>(await sessionApi["pit-estimates"].$get({ param: { id: String(sessionId) }, query: { driverKey: driverKey ?? undefined, before: cursor ?? undefined, limit: "25" } }, { headers: { "X-Game-Id": gameId } })),
+    estimates: async (gameId, sessionId, driverKey, cursor, compact) => rpcJson<unknown>(await sessionApi["pit-estimates"].$get({ param: { id: String(sessionId) }, query: { driverKey: driverKey ?? undefined, before: cursor ?? undefined, limit: "25", ...(compact ? { compact: "1" } : {}) } }, { headers: { "X-Game-Id": gameId } })),
     baseline: async (gameId, sessionId, stintId) => rpcJson<unknown>(await sessionApi["strategy-baseline"].$get({ param: { id: String(sessionId) }, query: { stintId } }, { headers: { "X-Game-Id": gameId } })),
     clearEstimates: async (gameId, sessionId, driverKey) => rpcJson<unknown>(await sessionApi["pit-estimates"].$delete({ param: { id: String(sessionId) }, json: { driverKey } }, { headers: { "X-Game-Id": gameId } })),
   },

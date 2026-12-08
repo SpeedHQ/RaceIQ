@@ -80,14 +80,16 @@ describe("durable stint strategy contract", () => {
     }
     const stored = (await getStrategyStints(id))[0]!;
     expect(stored.fuel.value).toBeCloseTo(0.27 / 7);
-    expect(stored.rateStatistics?.fuel).toEqual({ p50: 0.03, p95: 0.08 });
+    expect(stored.rateStatistics?.fuel).toEqual({ p50: 0.03, p95: 0.09 });
     expect(stored.rateStatistics?.tires).toEqual([
-      { p50: 0.03, p95: 0.08 }, { p50: 0.02, p95: 0.04 },
+      { p50: 0.03, p95: 0.09 }, { p50: 0.02, p95: 0.08 },
       { p50: 0, p95: 0 }, { p50: null, p95: null },
     ]);
     expect(stored.tires.map((rate) => rate.eligibleLaps)).toEqual([7, 6, 7, 0]);
     expect(acc.rollingRates().fuel.value).toBeCloseTo(0.18 / 5);
+    expect(acc.rollingRates().fuel.eligibleLaps).toBe(5);
     expect(acc.rollingRates().tires[0].value).toBeCloseTo(0.15 / 3);
+    expect(acc.rollingRates().tires[0].eligibleLaps).toBe(3);
     const legacy = { ...stored };
     delete legacy.rateStatistics;
     expect(StintSummarySchema.parse(legacy).fuel.value).toBe(stored.fuel.value);
@@ -98,11 +100,11 @@ describe("durable stint strategy contract", () => {
     acc.add(1, { ...metric(), fuelUsed: 0, tireWear: [0, 0, 0, 0] });
     const staged = acc.fork();
     staged.add(2, { ...metric(), fuelUsed: 0.08, tireWear: [0.08, null, 0.08, null] });
-    expect(staged.snapshot().rateStatistics?.fuel).toEqual({ p50: 0, p95: 0 });
+    expect(staged.snapshot().rateStatistics?.fuel).toEqual({ p50: 0, p95: 0.08 });
     expect(acc.snapshot().rateStatistics?.fuel).toEqual({ p50: 0, p95: 0 });
     acc.add(2, { ...metric(), fuelUsed: 0.02, tireWear: [0.02, 0.02, 0.02, 0.02] });
-    expect(acc.snapshot().rateStatistics?.fuel).toEqual({ p50: 0, p95: 0 });
-    expect(staged.snapshot().rateStatistics?.tires[0]).toEqual({ p50: 0, p95: 0 });
+    expect(acc.snapshot().rateStatistics?.fuel).toEqual({ p50: 0, p95: 0.02 });
+    expect(staged.snapshot().rateStatistics?.tires[0]).toEqual({ p50: 0, p95: 0.08 });
   });
   test("cold laps keep their own statistics and stay out of hot averages", () => {
     const acc = accumulator(1, 1);

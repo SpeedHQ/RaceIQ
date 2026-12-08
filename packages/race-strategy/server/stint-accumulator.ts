@@ -35,7 +35,7 @@ function insertSample(samples: number[], value: number): void {
 /** Nearest-rank percentile over the already-sorted population. */
 function statistics(samples: number[]): RateStatistics {
   const percentile = (fraction: number) =>
-    samples.length === 0 ? null : samples[Math.min(samples.length - 1, Math.floor(fraction * (samples.length - 1)))]!;
+    samples.length === 0 ? null : samples[Math.min(samples.length - 1, Math.max(0, Math.ceil(fraction * samples.length) - 1))]!;
   return { p50: percentile(0.5), p95: percentile(0.95) };
 }
 export class StintMetricAccumulator {
@@ -87,7 +87,7 @@ export class StintMetricAccumulator {
     return this.snapshot();
   }
   rollingRates(): { fuel: MetricRate; tires: FourWheels<MetricRate>; virtualEnergy: MetricRate } {
-    const rate = (samples: number[], metric: MetricRate): MetricRate => ({ ...metric, value: samples.length ? samples.reduce((sum, sample) => sum + sample, 0) / samples.length : null });
+    const rate = (samples: number[], metric: MetricRate): MetricRate => ({ ...metric, value: samples.length ? samples.reduce((sum, sample) => sum + sample, 0) / samples.length : null, eligibleLaps: samples.length });
     return { fuel: rate(this.fuelSamples, this.summary.fuel), tires: [rate(this.tireSamples[0], this.summary.tires[0]), rate(this.tireSamples[1], this.summary.tires[1]), rate(this.tireSamples[2], this.summary.tires[2]), rate(this.tireSamples[3], this.summary.tires[3])], virtualEnergy: rate(this.energySamples, this.summary.virtualEnergy!) };
   }
   add(lapNumber: number, metrics: LapMetricContribution): StintSummary {

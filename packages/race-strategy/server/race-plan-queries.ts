@@ -8,6 +8,8 @@ import {
   type RacePlanInput,
   type RacePlanStint,
   type SetActiveRacePlanInput,
+  RacePlanSummarySchema,
+  type RacePlanSummary,
 } from "@raceiq/shared/racing/live/race-plan";
 import { StintSummarySchema } from "@raceiq/shared/racing/live/strategy-schemas";
 import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline } from "@raceiq/shared/racing/live/race-plan";
@@ -16,7 +18,7 @@ import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strate
 import { client } from "@raceiq/backend-core/db/index";
 import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
 import { isRecordingSession } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
+import type { GameId } from "@raceiq/shared/games/ids";
 
 export class RacePlanNotFoundError extends Error {}
 export class RacePlanSourceNotFoundError extends Error {}
@@ -187,8 +189,9 @@ function generationCandidate(row: Row, input: PlanScope & { weather: RacePlanWea
 }
 
 export async function getRacePlanGenerationEvidence(input: { gameId: string; carId: string; trackId: string; weather: RacePlanWeather }): Promise<RacePlanBaseline | null> {
-  return withSessionCaptureMaintenanceLock(async () => {
-    const sessions = await client.execute({
+  const tx = await client.transaction("read");
+  try {
+    const sessions = await tx.execute({
       sql: `SELECT s.id, s.created_at FROM sessions s WHERE s.game_id=? AND s.car_id=? AND s.track_id=? AND s.ownership='mine'
         AND (NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id)
           OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id AND c.status='sealed'))
@@ -197,7 +200,7 @@ export async function getRacePlanGenerationEvidence(input: { gameId: string; car
     });
     const sessionIds = sessions.rows.filter((row) => !isRecordingSession(Number(row.id))).slice(0, 5).map((row) => Number(row.id));
     if (!sessionIds.length) return null;
-    const result = await client.execute({
+    const result = await tx.execute({
       sql: `SELECT st.id, st.session_id, st.payload, st.driver_key, st.status, s.game_id, s.car_id, s.track_id
         FROM strategy_stints st JOIN sessions s ON s.id=st.session_id
         WHERE st.session_id IN (${sessionIds.map(() => "?").join(",")}) AND st.driver_key='local-player'
@@ -213,7 +216,42 @@ export async function getRacePlanGenerationEvidence(input: { gameId: string; car
       if (candidates.length === 100) break;
     }
     return aggregateRacePlanEvidence(candidates, input.weather);
+  } finally {
+    tx.close();
+  }
+}
+
+export async function listRacePlanSummaries(gameId: string): Promise<RacePlanSummary[]> {
+  const parsedGameId = GameIdSchema.safeParse(gameId);
+  if (!parsedGameId.success) throw new InvalidRacePlanError();
+  const result = await client.execute({
+    sql: `SELECT id, game_id, car_id, track_id, pi, created_at, updated_at,
+        json_extract(payload, '$.name') AS name,
+        json_extract(payload, '$.totalLaps') AS total_laps,
+        json_extract(payload, '$.weather') AS weather,
+        json_array_length(payload, '$.stints') AS stint_count
+      FROM race_plans WHERE game_id = ? ORDER BY updated_at DESC, id ASC`,
+    args: [parsedGameId.data],
   });
+  return result.rows.map((row) => RacePlanSummarySchema.parse({
+    id: row.id,
+    name: row.name,
+    gameId: row.game_id,
+    carId: row.car_id,
+    trackId: row.track_id,
+    pi: row.pi,
+    totalLaps: row.total_laps,
+    stintCount: row.stint_count,
+    weather: row.weather ?? "any",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function getRacePlan(id: string): Promise<RacePlan> {
+  const result = await client.execute({ sql: "SELECT payload FROM race_plans WHERE id = ?", args: [id] });
+  if (!result.rows.length) throw new RacePlanNotFoundError();
+  return parsePlan(result.rows[0]!.payload);
 }
 
 export async function listRacePlans(gameId: string): Promise<RacePlan[]> {
@@ -250,13 +288,13 @@ export async function updateRacePlan(id: string, value: unknown): Promise<RacePl
   });
 }
 
-export async function deleteRacePlan(id: string): Promise<boolean> {
+export async function deleteRacePlan(id: string): Promise<{ deleted: true; gameId: GameId } | null> {
   return racePlanTransaction(async (tx) => {
-    const existing = await tx.execute({ sql: "SELECT 1 FROM race_plans WHERE id = ?", args: [id] });
-    if (!existing.rows.length) return false;
+    const existing = await tx.execute({ sql: "SELECT game_id FROM race_plans WHERE id = ?", args: [id] });
+    if (!existing.rows.length) return null;
     await tx.execute({ sql: "DELETE FROM race_plans WHERE id = ?", args: [id] });
     await tx.execute({ sql: "DELETE FROM active_race_plans WHERE plan_id = ?", args: [id] });
-    return true;
+    return { deleted: true as const, gameId: GameIdSchema.parse(existing.rows[0]!.game_id) };
   });
 }
 

@@ -201,6 +201,8 @@ export function useWebSocket() {
             queryClient.invalidateQueries({ queryKey: ["settings"] });
           } else if (data.type === "dashboard_updated") {
             invalidateDashboard();
+          } else if (data.type === "race-plans-updated") {
+            queryClient.invalidateQueries({ queryKey: ["race-plans"] });
           } else if (data.type === "strategy-updated" && typeof data.sessionId === "number" && typeof data.driverKey === "string") {
             queryClient.invalidateQueries({
               predicate: (query) => query.queryKey[0] === "strategy-stints" && query.queryKey[2] === data.sessionId,

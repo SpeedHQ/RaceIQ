@@ -9,7 +9,6 @@ import { useStrategyFormat } from "./strategy-format";
 import { StrategyHistory } from "./StrategyHistory";
 import { getGame } from "@raceiq/shared/games/registry";
 import { LiveRaceStrategy } from "./LiveRaceStrategy";
-import { supportsRaceRefueling } from "../contracts/race-rules";
 
 export type TireReading = {
   label: "FL" | "FR" | "RL" | "RR";
@@ -60,9 +59,9 @@ function liveFuelRateText(strategy: LiveStrategy | null, pit: LivePitData | null
   return fuelUnit === "L" ? m.strategy_rate_litres({ value: liveFuelRate.toFixed(2) }) : m.strategy_rate_points({ value: (liveFuelRate * 100).toFixed(1) });
 }
 
-function remainingFuelLaps(gameId: GameId, validFuelRate: boolean, pit: LivePitData | null): number | null {
+function remainingFuelLaps(validFuelRate: boolean, pit: LivePitData | null): number | null {
   const laps = pit?.fuelLapsRemaining;
-  return supportsRaceRefueling(gameId) && validFuelRate && laps != null && Number.isFinite(laps) && laps >= 0 ? laps : null;
+  return validFuelRate && laps != null && Number.isFinite(laps) && laps >= 0 ? laps : null;
 }
 
 /** Stacks marker labels into lanes so labels closer than their width do not overlap. */
@@ -96,8 +95,8 @@ function hasPitEstimate(pit: LivePitData | null): pit is LivePitData & { pitInLa
   return pit?.pitInLaps != null && Number.isFinite(pit.pitInLaps) && pit.pitInLaps >= 0;
 }
 
-function limiterText(gameId: GameId, pit: LivePitData | null, m: RaceStrategyMessages): string {
-  if (pit?.limitedBy === "fuel") return supportsRaceRefueling(gameId) ? m.pit_timeline_fuel_first() : m.pit_timeline_projection_unavailable();
+function limiterText(pit: LivePitData | null, m: RaceStrategyMessages): string {
+  if (pit?.limitedBy === "fuel") return m.pit_timeline_fuel_first();
   if (pit?.limitedBy === "tires") return m.pit_timeline_tires_first();
   return pit?.limitedBy === null && hasPitEstimate(pit) ? m.pit_timeline_no_limiter() : m.pit_timeline_projection_unavailable();
 }
@@ -128,12 +127,9 @@ function lapAt(horizon: number, laps: number | null, m: RaceStrategyMessages): s
   return laps == null ? m.strategy_unavailable() : (horizon + laps).toFixed(1);
 }
 
-function chartDescription(gameId: GameId, line: Timeline & { horizon: number }, m: RaceStrategyMessages): string {
+function chartDescription(line: Timeline & { horizon: number }, m: RaceStrategyMessages): string {
   const { horizon } = line;
-  if (supportsRaceRefueling(gameId)) {
-    return m.pit_timeline_chart_description({ now: String(horizon), end: String(line.rangeEnd), fuel: lapAt(horizon, line.fuelLaps, m), cliff: lapAt(horizon, line.firstCliff, m), dead: lapAt(horizon, line.firstDead, m) });
-  }
-  return `${m.pit_timeline_lap({ lap: horizon })}; ${m.pit_cliff()} ${lapAt(horizon, line.firstCliff, m)}; ${m.pit_dead()} ${lapAt(horizon, line.firstDead, m)}`;
+  return m.pit_timeline_chart_description({ now: String(horizon), end: String(line.rangeEnd), fuel: lapAt(horizon, line.fuelLaps, m), cliff: lapAt(horizon, line.firstCliff, m), dead: lapAt(horizon, line.firstDead, m) });
 }
 
 function MarkerLabel({ marker, line, m }: { marker: Marker; line: Timeline; m: RaceStrategyMessages }) {
@@ -145,10 +141,10 @@ function MarkerLabel({ marker, line, m }: { marker: Marker; line: Timeline; m: R
   </span>;
 }
 
-function TimelineChart({ gameId, line, m }: { gameId: GameId; line: Timeline & { horizon: number }; m: RaceStrategyMessages }) {
+function TimelineChart({ line, m }: { line: Timeline & { horizon: number }; m: RaceStrategyMessages }) {
   const { horizon, graphRange } = line;
   return <div className="mt-4 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent" role="group" aria-label={m.pit_timeline_horizon_scroll()} tabIndex={0}>
-    <div className="relative mx-auto h-[330px] min-w-[600px] px-3" role="img" aria-label={chartDescription(gameId, line, m)}>
+    <div className="relative mx-auto h-[330px] min-w-[600px] px-3" role="img" aria-label={chartDescription(line, m)}>
       <div className="absolute inset-x-3 top-[164px] h-1 rounded-full bg-app-border" />
       {Array.from({ length: 7 }, (_, index) => {
         const position = index / 6;
@@ -162,16 +158,16 @@ function TimelineChart({ gameId, line, m }: { gameId: GameId; line: Timeline & {
   </div>;
 }
 
-function HorizonSection({ titleId, gameId, pit, line, m }: { titleId: string; gameId: GameId; pit: LivePitData | null; line: Timeline; m: RaceStrategyMessages }) {
+function HorizonSection({ titleId, pit, line, m }: { titleId: string; pit: LivePitData | null; line: Timeline; m: RaceStrategyMessages }) {
   const { horizon } = line;
-  const pitIn = hasPitEstimate(pit) && (supportsRaceRefueling(gameId) || pit.limitedBy !== "fuel") ? m.pit_timeline_pit_in({ laps: pit.pitInLaps.toFixed(1) }) : m.strategy_unavailable();
+  const pitIn = hasPitEstimate(pit) ? m.pit_timeline_pit_in({ laps: pit.pitInLaps.toFixed(1) }) : m.strategy_unavailable();
   return <section aria-labelledby={`${titleId}-horizon`} className="rounded-xl border border-app-border bg-app-bg p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 id={`${titleId}-horizon`} className="text-sm font-semibold uppercase tracking-wide">{m.pit_timeline_horizon()}</h2><p className="mt-1 text-xs text-app-text-muted">{m.pit_timeline_horizon_note()}</p></div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-app-text-muted">{supportsRaceRefueling(gameId) && <span><i className="mr-1 inline-block size-2.5 rounded-full bg-(--severity-caution)" />{m.pit_timeline_fuel_limit()}</span>}<span><i className="mr-1 inline-block size-2.5 rounded-full bg-app-accent" />{m.pit_cliff()}</span><span><i className="mr-1 inline-block size-2.5 rounded-full bg-app-text-dim" />{m.pit_dead()}</span></div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-app-text-muted"><span><i className="mr-1 inline-block size-2.5 rounded-full bg-(--severity-caution)" />{m.pit_timeline_fuel_limit()}</span><span><i className="mr-1 inline-block size-2.5 rounded-full bg-app-accent" />{m.pit_cliff()}</span><span><i className="mr-1 inline-block size-2.5 rounded-full bg-app-text-dim" />{m.pit_dead()}</span></div>
     </div>
-    {horizon == null ? <p role="status" className="mt-4 text-sm text-app-text-muted">{m.pit_timeline_lap_unavailable()}</p> : <TimelineChart gameId={gameId} line={{ ...line, horizon }} m={m} />}
-    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-app-border pt-3 text-sm text-app-text-muted"><span>{limiterText(gameId, pit, m)}</span><strong className="font-semibold text-app-text">{pitIn}</strong></div>
+    {horizon == null ? <p role="status" className="mt-4 text-sm text-app-text-muted">{m.pit_timeline_lap_unavailable()}</p> : <TimelineChart line={{ ...line, horizon }} m={m} />}
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-app-border pt-3 text-sm text-app-text-muted"><span>{limiterText(pit, m)}</span><strong className="font-semibold text-app-text">{pitIn}</strong></div>
   </section>;
 }
 
@@ -180,13 +176,13 @@ function strategyStatusText(strategy: LiveStrategy | null, m: RaceStrategyMessag
   return strategy?.fuel.source ? m.pit_timeline_estimate_current() : m.strategy_unavailable();
 }
 
-function SummaryCards({ gameId, fuelAmount, fuelUnit, fuelRate, line, strategy, tires, m }: {
-  gameId: GameId; fuelAmount: number | null; fuelUnit: string; fuelRate: string | null; line: Timeline; strategy: LiveStrategy | null; tires: TireReading[]; m: RaceStrategyMessages;
+function SummaryCards({ fuelAmount, fuelUnit, fuelRate, line, strategy, tires, m }: {
+  fuelAmount: number | null; fuelUnit: string; fuelRate: string | null; line: Timeline; strategy: LiveStrategy | null; tires: TireReading[]; m: RaceStrategyMessages;
 }) {
   const thresholds = (kind: "cliffPct" | "deadPct") => tires.map((tire) => tire[kind]);
   const firstTire = tires.find((tire) => tire.toCliff === line.firstCliff)?.label ?? "—";
   return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-    <section className="rounded-xl border border-app-border bg-app-surface p-4"><div className="text-xs font-semibold uppercase tracking-wide text-app-text-muted">{m.pit_timeline_fuel_remaining()}</div><strong className="mt-1 block text-2xl font-mono tabular-nums">{fuelAmount == null ? m.strategy_unavailable() : `${fuelAmount.toFixed(fuelUnit === "L" ? 1 : 0)} ${fuelUnit}`}</strong><p className="mt-1 text-sm text-app-text-muted">{fuelRate != null ? m.pit_timeline_fuel_rate({ rate: fuelRate }) : m.pit_timeline_rate_unavailable()}</p>{supportsRaceRefueling(gameId) && <span className="mt-2 inline-flex rounded-full bg-app-bg px-2.5 py-1 text-xs font-semibold text-app-text-secondary">{line.fuelLaps == null ? m.pit_timeline_projection_unavailable() : m.pit_timeline_laps_remaining({ laps: formatLaps(line.fuelLaps, m) })}</span>}</section>
+    <section className="rounded-xl border border-app-border bg-app-surface p-4"><div className="text-xs font-semibold uppercase tracking-wide text-app-text-muted">{m.pit_timeline_fuel_remaining()}</div><strong className="mt-1 block text-2xl font-mono tabular-nums">{fuelAmount == null ? m.strategy_unavailable() : `${fuelAmount.toFixed(fuelUnit === "L" ? 1 : 0)} ${fuelUnit}`}</strong><p className="mt-1 text-sm text-app-text-muted">{fuelRate != null ? m.pit_timeline_fuel_rate({ rate: fuelRate }) : m.pit_timeline_rate_unavailable()}</p><span className="mt-2 inline-flex rounded-full bg-app-bg px-2.5 py-1 text-xs font-semibold text-app-text-secondary">{line.fuelLaps == null ? m.pit_timeline_projection_unavailable() : m.pit_timeline_laps_remaining({ laps: formatLaps(line.fuelLaps, m) })}</span></section>
     <section className="rounded-xl border border-app-border bg-app-surface p-4"><div className="text-xs font-semibold uppercase tracking-wide text-app-text-muted">{m.pit_timeline_stint_estimate()}</div><strong className="mt-1 block text-2xl font-mono tabular-nums">{line.horizon == null ? m.strategy_unavailable() : m.pit_timeline_lap({ lap: line.horizon })}</strong><p className="mt-1 text-sm text-app-text-muted">{strategy ? m.pit_timeline_eligible_laps({ count: strategy.fuel.eligibleLaps }) : m.pit_timeline_stint_unavailable()}</p><span className="mt-2 inline-flex rounded-full bg-app-bg px-2.5 py-1 text-xs font-semibold text-app-text-secondary">{strategyStatusText(strategy, m)}</span></section>
     <section className="rounded-xl border border-app-border bg-app-surface p-4 sm:col-span-2 lg:col-span-1"><div className="text-xs font-semibold uppercase tracking-wide text-app-text-muted">{m.pit_timeline_thresholds()}</div><strong className="mt-1 block text-lg font-mono tabular-nums">{thresholdHeader(m.pit_cliff(), thresholds("cliffPct"), m)}</strong><p className="text-sm text-app-text-muted">{thresholdHeader(m.pit_dead(), thresholds("deadPct"), m)}</p><span className="mt-2 inline-flex rounded-full bg-app-bg px-2.5 py-1 text-xs font-semibold text-app-text-secondary">{line.firstCliff == null ? m.pit_timeline_cliff_unavailable() : m.pit_timeline_first_tire({ wheel: firstTire })}</span></section>
   </div>;
@@ -229,7 +225,7 @@ export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackI
   const { strategyRateText } = useStrategyFormat();
   const titleId = useId();
   const fuelRate = liveFuelRateText(strategy, pit, fuelUnit, m, strategyRateText);
-  const line = timeline(currentLap, remainingFuelLaps(gameId, fuelRate != null, pit), tires);
+  const line = timeline(currentLap, remainingFuelLaps(fuelRate != null, pit), tires);
 
   return <Dialog>
     <DialogTrigger render={<Button variant="outline" size="sm" className="shrink-0">{m.pit_timeline_open()}</Button>} />
@@ -239,9 +235,9 @@ export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackI
         <DialogDescription>{m.pit_timeline_description()}</DialogDescription>
       </DialogHeader>
       <div className="min-h-0 min-w-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-        <HorizonSection titleId={titleId} gameId={gameId} pit={pit} line={line} m={m} />
+        <HorizonSection titleId={titleId} pit={pit} line={line} m={m} />
 
-        <SummaryCards gameId={gameId} fuelAmount={fuelAmount} fuelUnit={fuelUnit} fuelRate={fuelRate} line={line} strategy={strategy} tires={tires} m={m} />
+        <SummaryCards fuelAmount={fuelAmount} fuelUnit={fuelUnit} fuelRate={fuelRate} line={line} strategy={strategy} tires={tires} m={m} />
 
         <TireReadingsTable titleId={titleId} tires={tires} m={m} />
 

@@ -150,10 +150,10 @@ describe("saved race plan persistence", () => {
     await expect(updateRacePlan(created.id, invalid)).rejects.toBeInstanceOf(InvalidRacePlanSourceError);
     expect((await listRacePlans("fm-2023")).find(({ id }) => id === created.id)?.stints[0]?.compounds[0]).toBeNull();
 
-    expect(await deleteRacePlan(created.id)).toBe(true);
+    expect(await deleteRacePlan(created.id)).toEqual({ deleted: true, gameId: "fm-2023" });
     plans.splice(plans.indexOf(created.id), 1);
     expect(await getActiveRacePlans()).toEqual([]);
-    expect(await deleteRacePlan(created.id)).toBe(false);
+    expect(await deleteRacePlan(created.id)).toBeNull();
   });
 
   test("pins remain independent per combo; wrong tuple writes nothing; unload and identity edits clear only prior pin", async () => {
@@ -189,6 +189,37 @@ describe("saved race plan persistence", () => {
     expect((await getActiveRacePlans()).map(({ id }) => id)).toEqual([b.id]);
     await updateRacePlan(b.id, { ...input, carId: "changed-car" });
     expect(await getActiveRacePlans()).toEqual([]);
+  });
+
+  test("summaries and get-by-id resolve beside /active, order by update time, and default legacy weather to any", async () => {
+    const input = {
+      name: "Summary", gameId: "fm-2023", carId: "642", trackId: "5", pi: null,
+      totalLaps: 4, fuelUnit: "tankFraction", notes: "", weather: "wet", stints: [
+        { endLap: 2, startFuel: null, compounds: [null, null, null, null] as [null, null, null, null], sourceSessionId: null, sourceStintId: null },
+        { endLap: 4, startFuel: null, compounds: [null, null, null, null] as [null, null, null, null], sourceSessionId: null, sourceStintId: null },
+      ],
+    };
+    const older = await createRacePlan({ ...input, name: "Older" });
+    const newer = await createRacePlan({ ...input, name: "Newer" });
+    await client.execute({ sql: "UPDATE race_plans SET updated_at = '2000-01-01T00:00:00.000Z' WHERE id = ?", args: [older.id] });
+    plans.push(older.id, newer.id);
+    await client.execute({ sql: "UPDATE race_plans SET payload = json_remove(payload, '$.weather') WHERE id = ?", args: [older.id] });
+
+    const summaries = await racePlanRoutes.request("/api/race-plans/summaries?gameId=fm-2023");
+    expect(summaries.status).toBe(200);
+    const body = await summaries.json() as { plans: { id: string; name: string; stintCount: number; totalLaps: number; weather: string }[] };
+    const ours = body.plans.filter(({ id }) => id === older.id || id === newer.id);
+    expect(ours.map(({ id }) => id)).toEqual([newer.id, older.id]);
+    expect(ours.map(({ weather }) => weather)).toEqual(["wet", "any"]);
+    expect(ours[0]).toMatchObject({ name: "Newer", stintCount: 2, totalLaps: 4 });
+
+    const found = await racePlanRoutes.request(`/api/race-plans/${newer.id}`);
+    expect(found.status).toBe(200);
+    expect((await found.json() as { id: string }).id).toBe(newer.id);
+    const missing = await racePlanRoutes.request("/api/race-plans/absent-plan");
+    expect(missing.status).toBe(404);
+    expect((await missing.json() as { code: string }).code).toBe("RACE_PLAN_NOT_FOUND");
+    expect((await racePlanRoutes.request("/api/race-plans/active")).status).toBe(200);
   });
 
   test("migration preserves singleton pin identity and drops legacy selection table", async () => {

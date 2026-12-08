@@ -41,7 +41,7 @@ function assertBaselineRevision(gameId: GameId, driverKey: string | null, baseli
 export const strategyKeys = {
   stints: (gameId: GameId | null, sessionId: number | null) => ["strategy-stints", gameId, sessionId] as const,
   lapMetrics: (gameId: GameId | null, sessionId: number | null) => ["strategy-lap-metrics", gameId, sessionId] as const,
-  estimates: (gameId: GameId | null, sessionId: number | null, driverKey: string | null, cursor: string | null) => ["strategy-estimates", gameId, sessionId, driverKey, cursor] as const,
+  estimates: (gameId: GameId | null, sessionId: number | null, driverKey: string | null, cursor: string | null, compact = false) => ["strategy-estimates", gameId, sessionId, driverKey, cursor, compact] as const,
   baseline: (gameId: GameId | null, sessionId: number | null, stintId: string | null, driverKey: string | null) => ["strategy-baseline", gameId, sessionId, stintId, driverKey] as const,
 };
 
@@ -67,14 +67,14 @@ export function useStrategyLapMetrics(gameId: GameId | null, sessionId: number |
   });
 }
 
-export function usePitEstimatePage(gameId: GameId | null, sessionId: number | null, driverKey: string | null, cursor: string | null) {
+export function usePitEstimatePage(gameId: GameId | null, sessionId: number | null, driverKey: string | null, cursor: string | null, compact = false) {
   const { api } = useRaceStrategyHost();
   return useQuery({
-    queryKey: strategyKeys.estimates(gameId, sessionId, driverKey, cursor),
+    queryKey: strategyKeys.estimates(gameId, sessionId, driverKey, cursor, compact),
     enabled: !!gameId && sessionId != null,
     refetchOnMount: "always",
     refetchOnReconnect: "always",
-    queryFn: async () => PitEstimatePageSchema.parse(await api.estimates(gameId!, sessionId!, driverKey, cursor)),
+    queryFn: async () => PitEstimatePageSchema.parse(await api.estimates(gameId!, sessionId!, driverKey, cursor, compact)),
   });
 }
 

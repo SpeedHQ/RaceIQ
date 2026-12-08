@@ -1,3 +1,5 @@
 packages/race-strategy/test/unit/tire-thresholds.test.ts
 packages/race-strategy/test/unit/strategy-adherence-model.test.ts
 packages/race-strategy/test/unit/race-plan-evidence.test.ts
+packages/race-strategy/test/unit/generate-race-plan.test.ts
+packages/race-strategy/test/unit/race-plan-projection.test.ts

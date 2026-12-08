@@ -1,8 +1,7 @@
-import type { Row } from "@libsql/client";
+import type { Row, Transaction } from "@libsql/client";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { client } from "@raceiq/backend-core/db/index";
 import { getTireThresholdOverrides } from "@raceiq/backend-core/runtime/config/settings";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 import { isRecordingSession } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { RacePlanRecalculationInputSchema, RacePlanInputSchema, RacePlanSchema, type RacePlan, type RacePlanGeneration, type RacePlanInput, estimateRaceLaps } from "@raceiq/shared/racing/live/race-plan";
@@ -12,10 +11,12 @@ import type { RacePlanBaseline } from "@raceiq/shared/racing/live/race-plan";
 import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "@raceiq/shared/racing/live/race-plan-evidence";
 import { InvalidRacePlanError, RacePlanNotFoundError, measuredRatesUsable, sameCarAndTrack, usableRate } from "./race-plan-queries";
 import { generateRacePlanStints } from "../contracts/generate-race-plan";
+import { planningRate } from "../contracts/planning-rate";
 
 export class RacePlanEvidenceUnavailableError extends Error {}
 
 type Candidate = { summary: StintSummary; createdAt: number; endedAt: number };
+type Reader = Pick<Transaction, "execute">;
 type SavedStint = RacePlan["stints"][number];
 type PhaseSource = StintSummary | RacePlanBaseline;
 type Phase = { compound: StintSummary["compounds"]; originalLaps: number; source: PhaseSource };
@@ -29,16 +30,16 @@ function sameCompounds(left: readonly (string | null)[], right: readonly (string
   return left.every((compound, index) => compound === right[index]);
 }
 
-async function loadSavedPlan(id: string): Promise<RacePlan> {
-  const plans = await client.execute({ sql: "SELECT payload FROM race_plans WHERE id = ?", args: [id] });
+async function loadSavedPlan(reader: Reader, id: string): Promise<RacePlan> {
+  const plans = await reader.execute({ sql: "SELECT payload FROM race_plans WHERE id = ?", args: [id] });
   const payload = plans.rows[0]?.payload;
   if (payload == null) throw new RacePlanNotFoundError();
   try { return RacePlanSchema.parse(JSON.parse(String(payload))); }
   catch { throw new InvalidRacePlanError(); }
 }
 
-async function recentSessionIds(saved: RacePlan): Promise<Set<number>> {
-  const sessionResult = await client.execute({
+async function recentSessionIds(reader: Reader, saved: RacePlan): Promise<Set<number>> {
+  const sessionResult = await reader.execute({
     sql: `SELECT s.id FROM sessions s WHERE s.game_id=? AND s.car_id=? AND s.track_id=? AND s.ownership='mine'
       AND (NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id)
         OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id AND c.status='sealed'))
@@ -83,15 +84,15 @@ function newestFirst(a: Candidate, b: Candidate): number {
     b.endedAt - a.endedAt || b.summary.ordinal - a.summary.ordinal || a.summary.id.localeCompare(b.summary.id);
 }
 
-async function loadCandidates(saved: RacePlan): Promise<Candidate[]> {
-  const result = await client.execute({
+async function loadCandidates(reader: Reader, saved: RacePlan): Promise<Candidate[]> {
+  const result = await reader.execute({
     sql: `SELECT s.id, s.session_id, s.payload, s.driver_key, s.ordinal, s.status, se.created_at, se.ownership, se.game_id, se.car_id, se.track_id
       FROM strategy_stints s JOIN sessions se ON se.id=s.session_id
       WHERE se.game_id=? AND se.car_id=? AND se.track_id=? AND se.ownership='mine'
         AND (NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=se.id)
           OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=se.id AND c.status='sealed'))
         AND s.driver_key='local-player' AND s.status IN ('completed','interrupted')
-      ORDER BY se.created_at DESC,se.id DESC,s.ordinal DESC,s.id ASC`,
+      ORDER BY se.created_at DESC,se.id DESC,s.ordinal DESC,s.id ASC LIMIT 500`,
     args: [saved.gameId, saved.carId, saved.trackId],
   });
   const candidates = result.rows.map((row) => recalculationCandidate(row, saved)).filter((candidate) => candidate !== null);
@@ -197,30 +198,42 @@ function generatePhaseStints(saved: RacePlan, phases: readonly Phase[], totalLap
   const ends = phaseEnds(phases, totalLaps);
   const stints = [] as RacePlanInput["stints"];
   let remainingInitialFuel = generation.fuelCapacity;
+  const margin = generation.safetyMarginFraction ?? 0;
   for (let index = 0; index < phases.length; index++) {
     const phase = phases[index]!;
     const phaseStart = index === 0 ? 0 : ends[index - 1]!;
     const laps = ends[index]! - phaseStart;
     const adjustedFuel = supportsRefueling ? generation.fuelCapacity : remainingInitialFuel;
-    const generated = generateRacePlanStints(phase.source, laps, adjustedFuel, generation.fuelReserve, thresholds, generation.energyReserveFraction);
+    const generated = generateRacePlanStints(phase.source, laps, adjustedFuel, generation.fuelReserve, thresholds, generation.energyReserveFraction, margin);
     if (!generated) throw new RacePlanEvidenceUnavailableError();
     for (const stint of generated) stints.push({ ...stint, endLap: stint.endLap + phaseStart, compounds: [...phase.compound] });
-    if (!supportsRefueling) remainingInitialFuel -= laps * phase.source.fuel.value!;
+    if (!supportsRefueling) remainingInitialFuel -= laps * (planningRate(phase.source, "fuel", margin) ?? phase.source.fuel.value!);
   }
   if (stints.length > 100 || stints.at(-1)?.endLap !== totalLaps) throw new RacePlanEvidenceUnavailableError();
   return stints;
 }
 
-async function recalculateRacePlanUnlocked(id: string, value: unknown) {
+type RecalculationEvidence = { saved: RacePlan; recentIds: Set<number>; candidates: Candidate[] };
+
+async function loadRecalculationEvidence(id: string): Promise<RecalculationEvidence> {
+  const tx = await client.transaction("read");
+  try {
+    const saved = await loadSavedPlan(tx, id);
+    const recentIds = await recentSessionIds(tx, saved);
+    const candidates = await loadCandidates(tx, saved);
+    await tx.commit();
+    return { saved, recentIds, candidates };
+  } catch (error) { await tx.rollback(); throw error; }
+}
+
+export async function recalculateRacePlan(id: string, value: unknown) {
   const request = RacePlanRecalculationInputSchema.safeParse(value);
   if (!request.success) throw new InvalidRacePlanError();
   const { generation } = request.data;
-  const saved = await loadSavedPlan(id);
+  const { saved, recentIds, candidates } = await loadRecalculationEvidence(id);
   if (saved.fuelUnit === "tankFraction" && generation.fuelCapacity > 1) throw new InvalidRacePlanError();
   const hasAggregate = saved.stints.some((stint) => stint.baseline);
-  const recentIds = await recentSessionIds(saved);
   if (hasAggregate && !recentIds.size) throw new RacePlanEvidenceUnavailableError();
-  const candidates = await loadCandidates(saved);
   if (!candidates.length && !hasAggregate) throw new RacePlanEvidenceUnavailableError();
   const { phases, picked } = buildPhases(saved, candidates, recentIds);
   const weightedPace = weightedPhasePace(phases);
@@ -231,8 +244,4 @@ async function recalculateRacePlanUnlocked(id: string, value: unknown) {
     totalLaps, raceLength: raceLength.mode === "time" && weightedPace !== null ? { ...raceLength, averageLapSeconds: weightedPace } : raceLength,
     weather: saved.weather ?? "any", fuelUnit: saved.fuelUnit, notes: saved.notes, generation, stints });
   return { draft, sources: picked };
-}
-
-export function recalculateRacePlan(id: string, value: unknown) {
-  return withSessionCaptureMaintenanceLock(() => recalculateRacePlanUnlocked(id, value));
 }

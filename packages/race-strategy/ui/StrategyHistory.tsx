@@ -6,7 +6,8 @@ import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { getGame } from "@raceiq/shared/games/registry";
 import { useClearPitEstimateHistory, usePitEstimatePage, useStrategyStints } from "./stint-strategy";
 import { useRaceStrategyHost } from "./host";
-import { useStrategyFormat } from "./strategy-format";
+import { formatSessionClock, useStrategyFormat } from "./strategy-format";
+import { useCatalogLabels } from "./catalog-labels";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import type { RaceStrategyMessages } from "../contracts";
 
@@ -33,7 +34,7 @@ function pitLapText(item: PitEstimateRecord, hidden: boolean, m: RaceStrategyMes
 
 function pitTimeText(item: PitEstimateRecord, hidden: boolean, m: RaceStrategyMessages) {
   const seconds = item.estimatedPitTime.sessionElapsedSeconds;
-  return hidden || seconds == null ? m.strategy_pit_time_unavailable() : m.strategy_pit_time({ value: seconds.toFixed(0) });
+  return hidden || seconds == null ? m.strategy_pit_time_unavailable() : m.strategy_pit_time_clock({ value: formatSessionClock(seconds) });
 }
 
 function limiterText(item: PitEstimateRecord, hidden: boolean, m: RaceStrategyMessages) {
@@ -53,7 +54,11 @@ function fuelSuggestionText(suggestion: PitEstimateRecord["fuelChangeSuggestion"
 }
 
 function setupText(setupKey: string | null, m: RaceStrategyMessages) {
-  return setupKey == null || setupKey === "unknown-setup-key" ? m.strategy_setup_uncertain() : setupKey;
+  return setupKey == null || setupKey === "unknown-setup-key" ? m.strategy_setup_uncertain() : m.strategy_setup_recorded();
+}
+
+function temperatureText(value: number | null, m: RaceStrategyMessages) {
+  return value == null ? m.strategy_unknown() : m.strategy_temperature_c({ value });
 }
 
 function BaselineMetric({ item, metric, index, m }: { item: PitEstimateRecord; metric: "fuel" | "fl" | "fr" | "rl" | "rr"; index: number; m: RaceStrategyMessages }) {
@@ -64,14 +69,15 @@ function BaselineMetric({ item, metric, index, m }: { item: PitEstimateRecord; m
 }
 
 function EstimateEntry({ item, supportsRefueling, m }: { item: PitEstimateRecord; supportsRefueling: boolean; m: RaceStrategyMessages }) {
-  const { strategyReasonText: reasonText } = useStrategyFormat();
+  const { strategyReasonText: reasonText, weatherText } = useStrategyFormat();
+  const { carLabel, trackLabel } = useCatalogLabels(item.gameId);
   const hidden = fuelLimitHidden(item, supportsRefueling);
   const unknown = m.strategy_unknown();
   const { compatibility } = item;
   const lastObserved = item.baseline?.lastObservedAt;
   return <article data-estimate-id={item.id} className="min-w-0 break-words border-l-2 border-app-border pl-2 text-xs"><details className="space-y-1">
     <summary className="cursor-pointer"><time dateTime={item.observedAt}>{new Date(item.observedAt).toLocaleString()}</time> · {pitLapText(item, hidden, m)}</summary>
-    <p>{m.analyse_game_label()}: {item.gameId} · {m.analyse_car_label()}: {item.carId} · {m.analyse_track_label()}: {item.trackId} · {m.cars_pi()}: {item.pi ?? "—"}</p>
+    <p>{m.analyse_game_label()}: {getGame(item.gameId).displayName} · {m.analyse_car_label()}: {carLabel(item.carId)} · {m.analyse_track_label()}: {trackLabel(item.trackId)} · {m.cars_pi()}: {item.pi ?? "—"}</p>
     <p>{m.label_tires()}: {item.compounds.map((compound, index) => `${wheelLabels[index]} ${compound ?? "—"}`).join(" · ")} · {m.strategy_evidence_link({ session: item.sessionId, stint: item.stintId })}</p>
     <p>{pitLapText(item, hidden, m)} · {pitTimeText(item, hidden, m)}</p>
     <p>{limiterText(item, hidden, m)} · {tyreSuggestionText(item.tyreChangeSuggestion, m)}{supportsRefueling && <> · {fuelSuggestionText(item.fuelChangeSuggestion, m)}</>}</p>
@@ -80,9 +86,8 @@ function EstimateEntry({ item, supportsRefueling, m }: { item: PitEstimateRecord
     {item.baseline?.limitations.map((limitation, index) => <p key={index}>{reasonText(limitation)}</p>)}
     <p>{m.strategy_fuel_rate()}: <RateText rate={item.fuel} m={m} /></p>
     {item.tires.map((rate, index) => <p key={index}>{wheelLabels[index]}: <RateText rate={rate} m={m} /></p>)}
-    <p>{m.strategy_setup()}: {setupText(compatibility.setupKey, m)} · {item.algorithmVersion}</p>
-    <p>{m.strategy_fuel_semantics()}: {compatibility.fuelSemanticVersion ?? unknown} · {m.strategy_tire_semantics()}: {compatibility.tireSemanticVersions.map((value) => value ?? unknown).join(" · ")}</p>
-    <p>{m.strategy_conditions()}: {compatibility.conditions.weather ?? unknown} · {compatibility.conditions.airTemperatureC ?? unknown} · {compatibility.conditions.trackTemperatureC ?? unknown}</p>
+    <p>{m.strategy_setup()}: {setupText(compatibility.setupKey, m)}</p>
+    <p>{m.strategy_conditions()}: {weatherText(compatibility.conditions.weather)} · {temperatureText(compatibility.conditions.airTemperatureC, m)} · {temperatureText(compatibility.conditions.trackTemperatureC, m)}</p>
   </details></article>;
 }
 
@@ -125,8 +130,29 @@ function SessionSelect({ sessions, currentSessionId, sessionId, onSelect, m }: {
   </>;
 }
 
+function driverLabel(driver: string, m: RaceStrategyMessages) {
+  if (driver === "local-player") return m.strategy_local_player();
+  return driver.startsWith("unidentified-source:") ? m.strategy_unidentified_driver() : driver;
+}
+
 function driverName(driver: string, m: RaceStrategyMessages) {
-  return driver === "local-player" ? m.strategy_local_player() : m.strategy_driver({ driver });
+  return m.strategy_driver({ driver: driverLabel(driver, m) });
+}
+
+function ClearConfirmDialog({ open, driver, session, onConfirm, onCancel, m }: { open: boolean; driver: string; session: number | null; onConfirm(): void; onCancel(): void; m: RaceStrategyMessages }) {
+  const { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } = useRaceStrategyHost();
+  return <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
+    <DialogContent size="lg">
+      <DialogHeader>
+        <DialogTitle>{m.strategy_clear()}</DialogTitle>
+        <DialogDescription>{m.strategy_clear_confirm({ driver, session: String(session) })}</DialogDescription>
+      </DialogHeader>
+      <div className="flex justify-end gap-2">
+        <Button variant="app-outline" size="app-md" onClick={onCancel}>{m.strategy_cancel()}</Button>
+        <Button variant="app-primary" size="app-md" onClick={onConfirm}>{m.strategy_confirm()}</Button>
+      </div>
+    </DialogContent>
+  </Dialog>;
 }
 
 type EstimatePageQuery = { isLoading: boolean; isError: boolean; data?: { estimates: PitEstimateRecord[]; nextCursor: string | null }; refetch(): unknown };
@@ -182,8 +208,8 @@ function isStaleCursorError(cursor: string | null, query: { isError: boolean; er
 
 export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSessionId, defaultDriverKey }: { gameId: GameId; currentSessionId: number | null; defaultDriverKey: string | null }) {
   const { m, useSessions } = useRaceStrategyHost();
-  const sessionsQuery = useSessions({ allGames: true });
-  const sessions = useMemo(() => (sessionsQuery.data ?? []).filter((session) => session.gameId === gameId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [sessionsQuery.data, gameId]);
+  const sessionsQuery = useSessions({ gameId });
+  const sessions = useMemo(() => [...(sessionsQuery.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [sessionsQuery.data]);
   const { sessionId, driverKey, cursor, setCursor, setSelectedSessionId, setDriverKey } = useHistorySelection(gameId, currentSessionId, defaultDriverKey, sessions, sessionsQuery.isSuccess);
   const stintsQuery = useStrategyStints(gameId, sessionId);
   const estimatesQuery = usePitEstimatePage(gameId, sessionId, driverKey, cursor);
@@ -194,9 +220,9 @@ export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSe
   }, [staleCursor]);
   const allDrivers = useMemo(() => uniqueDrivers(driverKey ? [driverKey] : null, defaultDriverKey ? [defaultDriverKey] : null,
     stintsQuery.data?.stints.map((stint) => stint.driverKey), estimatesQuery.data?.estimates.map((estimate) => estimate.driverKey)), [driverKey, defaultDriverKey, stintsQuery.data, estimatesQuery.data]);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const clear = () => {
-    const driver = driverKey === "local-player" ? m.strategy_local_player() : driverKey!;
-    if (!window.confirm(m.strategy_clear_confirm({ driver, session: String(sessionId) }))) return;
+    setConfirmingClear(false);
     clearMutation.mutate(undefined, { onSuccess: () => { setCursor(null); void estimatesQuery.refetch(); } });
   };
   return <section data-testid="strategy-history" className="min-w-0 space-y-3 text-sm">
@@ -206,7 +232,8 @@ export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSe
       <label className="block">{m.strategy_driver({ driver: "" })}<select className="ml-2 max-w-full rounded border border-app-border bg-app-surface p-1" value={driverKey ?? ""} onChange={(event) => { setDriverKey(event.target.value || null); setCursor(null); }}><option value="">{m.browser_all()}</option>{allDrivers.map((driver) => <option key={driver} value={driver}>{driverName(driver, m)}</option>)}</select></label>
       {stintsQuery.isError && <RetryAlert message={m.strategy_history_error()} onRetry={() => void stintsQuery.refetch()} />}
       <EstimateList query={estimatesQuery} supportsRefueling={supportsRaceRefueling(gameId)} m={m} />
-      <HistoryActions cursor={cursor} nextCursor={estimatesQuery.data?.nextCursor} driverKey={driverKey} clearing={clearMutation.isPending} onLatest={() => setCursor(null)} onOlder={setCursor} onClear={clear} m={m} />
+      <HistoryActions cursor={cursor} nextCursor={estimatesQuery.data?.nextCursor} driverKey={driverKey} clearing={clearMutation.isPending} onLatest={() => setCursor(null)} onOlder={setCursor} onClear={() => setConfirmingClear(true)} m={m} />
+      <ClearConfirmDialog open={confirmingClear} driver={driverKey ? driverLabel(driverKey, m) : ""} session={sessionId} onConfirm={clear} onCancel={() => setConfirmingClear(false)} m={m} />
       {clearMutation.isError && <p role="alert">{m.strategy_clear_error()}</p>}
     </SessionsGate>
   </section>;

@@ -218,7 +218,8 @@ export class PitTracker implements PitTrackerPort {
 
     const fuelPerLap = rollingAverage(this.fuelHistory, 5);
     const supportsRefueling = supportsRaceRefueling(packet.gameId);
-    const fuelLapsRemaining = supportsRefueling && fuelPerLap > 0 ? Math.floor((packet.Fuel / fuelPerLap) * 10) / 10 : null;
+    const fuelLapsRemaining = fuelPerLap > 0 ? Math.floor((packet.Fuel / fuelPerLap) * 10) / 10 : null;
+    const fuelLimitsStop = supportsRefueling ? fuelLapsRemaining : null;
     const currentLapFuelUsed = this.fuelAtLapStart >= 0 ? this.fuelAtLapStart - packet.Fuel : 0;
 
     // Tire estimates: curve-based when available, rolling average fallback
@@ -281,12 +282,12 @@ export class PitTracker implements PitTrackerPort {
 
     let pitInLaps: number | null = null;
     let limitedBy: "fuel" | "tires" | null = null;
-    if (fuelLapsRemaining != null || tireLapsRemaining != null) {
-      if (fuelLapsRemaining != null && tireLapsRemaining != null) {
-        pitInLaps = Math.min(fuelLapsRemaining, tireLapsRemaining);
-        limitedBy = fuelLapsRemaining <= tireLapsRemaining ? "fuel" : "tires";
-      } else if (fuelLapsRemaining != null) {
-        pitInLaps = fuelLapsRemaining;
+    if (fuelLimitsStop != null || tireLapsRemaining != null) {
+      if (fuelLimitsStop != null && tireLapsRemaining != null) {
+        pitInLaps = Math.min(fuelLimitsStop, tireLapsRemaining);
+        limitedBy = fuelLimitsStop <= tireLapsRemaining ? "fuel" : "tires";
+      } else if (fuelLimitsStop != null) {
+        pitInLaps = fuelLimitsStop;
         limitedBy = "fuel";
       } else {
         pitInLaps = tireLapsRemaining;

@@ -2,6 +2,7 @@ import type { RacePlanBaseline, RacePlanStintInput } from "@raceiq/shared/racing
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { supportsRaceRefueling } from "./race-rules";
+import { planningRate } from "./planning-rate";
 
 type PlanSource = StintSummary | RacePlanBaseline;
 
@@ -19,15 +20,16 @@ function usableRate(rate: MetricRate, unit: MetricRate["unit"]): rate is MetricR
 }
 
 /** Laps one full energy allocation lasts; null when LMU energy evidence is unusable. */
-function energyLapLimit(source: PlanSource, energyReserveFraction: number): number | null {
+function energyLapLimit(source: PlanSource, energyReserveFraction: number, safetyMarginFraction: number): number | null {
   if (source.gameId !== "lmu") return Infinity;
   const energy = source.virtualEnergy;
   if (!energy || !usableRate(energy, "energyFraction/lap")) return null;
-  return energy.value > 0 ? wholeLaps((1 - energyReserveFraction) / energy.value) : Infinity;
+  const rate = planningRate(source, "energy", safetyMarginFraction) ?? energy.value;
+  return rate > 0 ? wholeLaps((1 - energyReserveFraction) / rate) : Infinity;
 }
 
 /** Laps until the first tire reaches its cliff; null when any wheel lacks usable evidence. */
-function tireLapLimit(source: PlanSource, thresholds: (compound: string) => TireThresholds): number | null {
+function tireLapLimit(source: PlanSource, thresholds: (compound: string) => TireThresholds, safetyMarginFraction: number): number | null {
   let limit = Infinity;
   for (let wheel = 0; wheel < 4; wheel++) {
     const rate = source.tires[wheel]!;
@@ -35,7 +37,8 @@ function tireLapLimit(source: PlanSource, thresholds: (compound: string) => Tire
     if (!usableRate(rate, "wearFraction/lap") || compound == null) return null;
     const { cliffPct } = thresholds(compound);
     if (!Number.isFinite(cliffPct) || cliffPct < 0 || cliffPct >= 100) return null;
-    if (rate.value > 0) limit = Math.min(limit, wholeLaps((1 - cliffPct / 100) / rate.value));
+    const planned = planningRate(source, wheel as 0 | 1 | 2 | 3, safetyMarginFraction) ?? rate.value;
+    if (planned > 0) limit = Math.min(limit, wholeLaps((1 - cliffPct / 100) / planned));
   }
   return limit;
 }
@@ -66,19 +69,20 @@ function splitStints(source: PlanSource, fuelRate: number, totalLaps: number, st
 
 /** Minimum-stop proposal respecting the game's refueling rule and measured resource limits. */
 export function generateRacePlanStints(source: PlanSource, totalLaps: number, capacity: number, reserve: number,
-  thresholds: (compound: string) => TireThresholds, energyReserveFraction = 0): RacePlanStintInput[] | null {
+  thresholds: (compound: string) => TireThresholds, energyReserveFraction = 0, safetyMarginFraction = 0): RacePlanStintInput[] | null {
   const fuel = source.fuel;
   if (!generationInputsValid(totalLaps, capacity, reserve, source.fuelUnit, energyReserveFraction)) return null;
   if (!usableRate(fuel, source.fuelUnit === "L" ? "L/lap" : "tankFraction/lap")) return null;
+  const fuelRate = planningRate(source, "fuel", safetyMarginFraction) ?? fuel.value;
   const supportsRefueling = supportsRaceRefueling(source.gameId);
-  const initialFuelDemand = fuel.value * totalLaps + reserve;
+  const initialFuelDemand = fuelRate * totalLaps + reserve;
   const fuelTolerance = Number.EPSILON * Math.max(1, Math.abs(initialFuelDemand), Math.abs(capacity)) * 4;
   if (!supportsRefueling && initialFuelDemand - capacity > fuelTolerance) return null;
-  const fuelLaps = fuel.value === 0 || !supportsRefueling ? totalLaps : Math.min(totalLaps, wholeLaps((capacity - reserve) / fuel.value));
-  const energyLaps = energyLapLimit(source, energyReserveFraction);
-  const tireLaps = tireLapLimit(source, thresholds);
+  const fuelLaps = fuelRate === 0 || !supportsRefueling ? totalLaps : Math.min(totalLaps, wholeLaps((capacity - reserve) / fuelRate));
+  const energyLaps = energyLapLimit(source, energyReserveFraction, safetyMarginFraction);
+  const tireLaps = tireLapLimit(source, thresholds, safetyMarginFraction);
   if (energyLaps === null || tireLaps === null) return null;
   const stintLaps = Math.min(fuelLaps, energyLaps, tireLaps);
   if (stintLaps < 1 || Math.ceil(totalLaps / stintLaps) > 100) return null;
-  return splitStints(source, fuel.value, totalLaps, stintLaps, capacity, reserve);
+  return splitStints(source, fuelRate, totalLaps, stintLaps, capacity, reserve);
 }

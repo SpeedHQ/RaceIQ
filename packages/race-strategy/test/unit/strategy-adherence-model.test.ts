@@ -53,9 +53,11 @@ describe("strategy adherence model", () => {
     expect(low.window.state).toBe(missing.window.state);
     expect(low.window.state).toBe(high.window.state);
     expect(high.fuel.actual.at(-1)?.value).toBe(1);
-    expect(low.state).toBe(missing.state);
-    expect(low.state).toBe(high.state);
-    expect(result(0.4, 0.04, f1Plan.generation).fuel.reference).toEqual([]);
+    expect(low.fuel.state).toBe("over");
+    expect(low.state).toBe("over");
+    expect(high.fuel.state).toBe("unknown");
+    expect(missing.state).toBe(high.state);
+    expect(result(0.4, 0.04, f1Plan.generation).fuel.reference.length).toBeGreaterThan(0);
     const resetProjection = (resetLap: number) => buildStrategyAdherence(base({
       plan: f1Plan, currentStint: f1Evidence, fuelUnit: "tankFraction", fuelRemaining: 0.55, fuelCapacity: null,
       checkpoints: [2, 3, 4, 5].map((lap) => ({
@@ -219,11 +221,21 @@ describe("strategy adherence model", () => {
   test("Float32 tire-rate noise stays within budget while a real rate increase remains over", () => {
     const evidence: StintSummary = { ...summary, tires: [0, 1, 2, 3].map(() => rate(0.008, "wearFraction/lap")) as StintSummary["tires"] };
     const pinned = { ...plan, stints: plan.stints.map((stint) => ({ ...stint, evidence })) };
-    for (const [observed, expected] of [[0.008000001907348633, "within"], [0.0080002, "over"]] as const) {
+    for (const [observed, expected] of [[0.008000001907348633, "within"], [0.0081, "within"], [0.009, "over"]] as const) {
       const model = buildStrategyAdherence(base({ plan: pinned, currentStint: evidence,
         strategy: { ...base().strategy!, fuel: liveRate(2), tires: [0, 1, 2, 3].map(() => liveRate(observed, "wearFraction/lap")) as StintSummary["tires"] } }));
       expect(model.tires.map((tire) => tire.state)).toEqual([expected, expected, expected, expected]);
       expect(model.state).toBe(expected);
     }
+  });
+  test("over plan only above the planning threshold: 3% band, <5-lap source, safety margin", () => {
+    const fuelState = (observed: number, margin?: number) => buildStrategyAdherence(base({
+      plan: margin === undefined ? plan : { ...plan, generation: { ...plan.generation!, safetyMarginFraction: margin } },
+      strategy: { ...base().strategy!, fuel: liveRate(observed) },
+    })).fuel.state;
+    expect(fuelState(2.04)).toBe("within");
+    expect(fuelState(2.2)).toBe("over");
+    expect(fuelState(2.16, 0.1)).toBe("within");
+    expect(fuelState(2.3, 0.1)).toBe("over");
   });
 });

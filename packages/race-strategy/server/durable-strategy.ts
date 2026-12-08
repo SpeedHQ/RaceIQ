@@ -14,12 +14,15 @@ import { getPacketTireCompound, getTireThresholds } from "@raceiq/shared/racing/
 import { getTireThresholdOverrides } from "@raceiq/backend-core/runtime/config/settings";
 import { subscribeStrategyHistory } from "./history-events";
 import { supportsRaceRefueling } from "../contracts/race-rules";
+import { subscribeRacePlans } from "./race-plan-events";
+import { getActivePlanFuelReserve, type ActivePlanFuelReserve } from "./active-plan-reserve";
 
 interface StintState {
   accumulator: StintMetricAccumulator; baseline: HistoricalBaseline | null; live: LiveStrategy;
   generation: number; expectedHistoryRevision: number; refreshing: boolean;
   sourceEpoch: string; lastPacket: TelemetryPacket; lastObservedAt: number; cancelled: boolean;
   preEntryPacket?: TelemetryPacket;
+  fuelUnit: StintSummary["fuelUnit"]; fuelReserve: ActivePlanFuelReserve | null;
 }
 interface PendingLap { state: StintState; resolve: (event: LapSavedEvent) => void; reject: (error: Error) => void }
 interface WriteJob { state: StintState; run: () => Promise<void> }
@@ -52,6 +55,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   private lastLimiter: LivePitData["limitedBy"] = null;
   private tireReset = false;
   private readonly unsubscribe: () => void;
+  private readonly unsubscribePlans: () => void;
   private readonly notify: (message: Record<string, unknown>) => void;
   constructor(notify: (message: Record<string, unknown>) => void) {
     this.notify = notify;
@@ -63,6 +67,10 @@ export class DurableStrategyTracker implements DurableStrategyPort {
       state.baseline = null;
       this.updateLive(state, true);
       void this.refreshBaseline(state);
+    });
+    this.unsubscribePlans = subscribeRacePlans((gameId) => {
+      const state = this.active;
+      if (state && this.session?.gameId === gameId) void this.loadReserve(state);
     });
   }
   async start(session: SessionState, packet: TelemetryPacket, captureEpoch: string): Promise<void> {
@@ -93,11 +101,13 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     const accumulator = new StintMetricAccumulator({ ...context, id: `stint-${this.session.sessionId}-${this.driverKey}-${ordinal}`, sessionId: this.session.sessionId, driverKey: this.driverKey, ordinal, startedAt: new Date().toISOString() });
     const summary = accumulator.snapshot();
     const state: StintState = { accumulator, baseline: null, generation: 0, expectedHistoryRevision: 0, refreshing: false, cancelled: false,
+      fuelUnit: summary.fuelUnit, fuelReserve: null,
       sourceEpoch: `${this.captureEpoch}:${this.epoch}`, lastPacket: packet, lastObservedAt: Date.now(),
       live: { sessionId: summary.sessionId, driverKey: summary.driverKey, stintId: summary.id, revision: summary.revision, historyRevision: 0, fuel: summary.fuel, tires: summary.tires, baseline: null, persistence: this.persistenceError ? "error" : "ok" } };
     this.active = state;
     this.enqueue(state, async () => {
       await saveStrategyStint(accumulator.snapshot(), accumulator.totals());
+      await this.loadReserve(state);
       await this.refreshBaseline(state);
       this.updated(state);
     });
@@ -254,6 +264,10 @@ export class DurableStrategyTracker implements DurableStrategyPort {
       tires: [choose(current.tires[0], state.baseline?.tires[0], 3, policy.seedTireWearFromHistory), choose(current.tires[1], state.baseline?.tires[1], 3, policy.seedTireWearFromHistory), choose(current.tires[2], state.baseline?.tires[2], 3, policy.seedTireWearFromHistory), choose(current.tires[3], state.baseline?.tires[3], 3, policy.seedTireWearFromHistory)],
       baseline: state.baseline, persistence: this.persistenceError ? "error" : "ok" };
   }
+  private async loadReserve(state: StintState): Promise<void> {
+    try { state.fuelReserve = await getActivePlanFuelReserve(state.accumulator.snapshot()); }
+    catch (error) { state.fuelReserve = null; console.error("[Strategy] Active plan reserve unavailable:", error); }
+  }
   private async refreshBaseline(state: StintState): Promise<void> {
     const generation = ++state.generation;
     state.refreshing = true;
@@ -388,7 +402,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     if (!pit.tireThresholds) applyConfiguredTireThresholds(packet, pit);
     const fuelRate = live.fuel.value;
     pit.fuelPerLap = fuelRate ?? 0;
-    pit.fuelLapsRemaining = fuelLapsRemaining(packet, fuelRate);
+    pit.fuelLapsRemaining = fuelLapsRemaining(packet, fuelRate, state.fuelReserve?.fuelUnit === state.fuelUnit ? state.fuelReserve.fuelReserve : 0);
     const distanceCurves = getServerGame(packet.gameId).runtime.pit.useDistanceBasedWearCurves;
     const estimates = [0, 1, 2, 3].map((wheel) => wheelEstimate(packet, pit, live, wheel, distanceCurves));
     const cliff = estimates.map((estimate) => estimate.cliff) as FourWheels<number | null>;
@@ -399,7 +413,8 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     pit.tireLapsRemaining = pit.tireLapsToBad;
     pit.tireEstimates = { toCliff: cliff, toDead: dead, wearPerLap: rates };
     pit.tireWearPerLap = Math.max(...rates);
-    pit.limitedBy = limitingResource(pit.fuelLapsRemaining, pit.tireLapsToBad);
+    const refuels = supportsRaceRefueling(packet.gameId);
+    pit.limitedBy = limitingResource(pit.fuelLapsRemaining, pit.tireLapsToBad, refuels);
     pit.pitInLaps = pit.limitedBy === "fuel" ? pit.fuelLapsRemaining : pit.limitedBy === "tires" ? pit.tireLapsToBad : null;
     pit.strategy = live;
     pit.estimateSource = liveEstimateSource(live);
@@ -422,7 +437,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     }
     return pit;
   }
-  dispose(): void { this.unsubscribe(); }
+  dispose(): void { this.unsubscribe(); this.unsubscribePlans(); }
 }
 
 interface WheelEstimate { cliff: number | null; dead: number | null; rate: number }
@@ -435,9 +450,9 @@ function applyConfiguredTireThresholds(packet: TelemetryPacket, pit: LivePitData
   pit.deadPct = thresholds.reduce((sum, value) => sum + value.deadPct, 0) / 4;
 }
 
-function fuelLapsRemaining(packet: TelemetryPacket, fuelRate: number | null): number | null {
-  if (!supportsRaceRefueling(packet.gameId) || fuelRate == null || fuelRate <= 0) return null;
-  return Number.isFinite(packet.Fuel) && packet.Fuel >= 0 ? packet.Fuel / fuelRate : null;
+function fuelLapsRemaining(packet: TelemetryPacket, fuelRate: number | null, reserve: number): number | null {
+  if (fuelRate == null || fuelRate <= 0) return null;
+  return Number.isFinite(packet.Fuel) && packet.Fuel >= 0 ? Math.max(0, packet.Fuel - reserve) / fuelRate : null;
 }
 
 function lapsToThreshold(remaining: number, rate: number): number | null {
@@ -463,8 +478,8 @@ function minAvailable(values: readonly (number | null)[]): number | null {
   return available.length ? Math.min(...available) : null;
 }
 
-function limitingResource(fuelLaps: number | null, tireLaps: number | null): LivePitData["limitedBy"] {
-  if (fuelLaps == null) return tireLaps == null ? null : "tires";
+function limitingResource(fuelLaps: number | null, tireLaps: number | null, refuels: boolean): LivePitData["limitedBy"] {
+  if (fuelLaps == null || !refuels) return tireLaps == null ? null : "tires";
   return tireLaps == null || fuelLaps <= tireLaps ? "fuel" : "tires";
 }
 

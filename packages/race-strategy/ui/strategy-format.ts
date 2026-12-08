@@ -1,6 +1,36 @@
-import type { MetricRate } from "@raceiq/shared/racing/live/strategy";
+import { classifyRacePlanWeather } from "@raceiq/shared/racing/live/race-plan-evidence";
+import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useMemo } from "react";
 import { useRaceStrategyHost } from "./host";
+
+const pad = (value: number, width: number) => String(value).padStart(width, "0");
+
+export function formatLapSeconds(seconds: number): string {
+  if (!Number.isFinite(seconds)) return "—";
+  const totalMs = Math.round(Math.abs(seconds) * 1000);
+  const minutes = Math.floor(totalMs / 60000);
+  const rest = totalMs - minutes * 60000;
+  return `${seconds < 0 ? "-" : ""}${minutes}:${pad(Math.floor(rest / 1000), 2)}.${pad(rest % 1000, 3)}`;
+}
+
+export function parseLapTime(text: string): number | null {
+  const value = text.trim();
+  const clock = /^(\d+):(\d{1,2}(?:\.\d+)?)$/.exec(value);
+  if (clock) {
+    const secondsPart = Number(clock[2]);
+    if (secondsPart >= 60) return null;
+    const total = Number(clock[1]) * 60 + secondsPart;
+    return total > 0 ? total : null;
+  }
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
+  const total = Number(value);
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
+export function formatSessionClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(total / 3600)}:${pad(Math.floor(total / 60) % 60, 2)}:${pad(total % 60, 2)}`;
+}
 
 export function useStrategyFormat() {
   const { m } = useRaceStrategyHost();
@@ -63,6 +93,17 @@ function strategyFuelUsedText(value: number | null, unit: "L" | "tankFraction"):
     ? m.strategy_amount_litres({ value: value.toFixed(2) })
     : m.strategy_amount_points({ value: (value * 100).toFixed(2) });
 }
-    return { strategyReasonText, strategyRateText, strategyFuelUsedText };
+    function weatherText(value: string | null | undefined): string {
+      const category = classifyRacePlanWeather(value ?? null);
+      if (category === "dry") return m.race_plan_weather_dry();
+      return category === "wet" ? m.race_plan_weather_wet() : m.strategy_unknown();
+    }
+
+    function stintStatusText(status: StintSummary["status"]): string {
+      if (status === "active") return m.strategy_status_active();
+      return status === "completed" ? m.strategy_status_completed() : m.strategy_status_interrupted();
+    }
+
+    return { strategyReasonText, strategyRateText, strategyFuelUsedText, weatherText, stintStatusText };
   }, [m]);
 }

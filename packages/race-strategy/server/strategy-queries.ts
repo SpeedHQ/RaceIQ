@@ -149,6 +149,12 @@ export async function getStrategyStints(sessionId: number, driverKey?: string): 
   return result.rows.map((row) => StintSummarySchema.parse(JSON.parse(String(row.payload))));
 }
 
+export async function getStrategyStint(sessionId: number, stintId: string): Promise<StintSummary | null> {
+  const result = await client.execute({ sql: "SELECT payload FROM strategy_stints WHERE id = ? AND session_id = ?", args: [stintId, sessionId] });
+  const row = result.rows[0];
+  return row ? StintSummarySchema.parse(JSON.parse(String(row.payload))) : null;
+}
+
 export async function getStrategyLapMetrics(sessionId: number, driverKey?: string): Promise<StrategyLapMetric[]> {
   const result = await client.execute({
     sql: `SELECT l.id AS lap_id, l.lap_number, m.driver_key, m.stint_id, m.payload AS contribution_payload, s.payload AS stint_payload
@@ -161,9 +167,15 @@ export async function getStrategyLapMetrics(sessionId: number, driverKey?: strin
       ? [sessionId, STRATEGY_ALGORITHM_VERSION]
       : [sessionId, STRATEGY_ALGORITHM_VERSION, driverKey],
   });
+  const stintCache = new Map<string, StintSummary>();
   const laps = result.rows.map((row) => {
     const contribution = StrategyLapContributionSchema.parse(JSON.parse(String(row.contribution_payload)));
-    const summary = StintSummarySchema.parse(JSON.parse(String(row.stint_payload)));
+    const cacheKey = String(row.stint_id);
+    let summary = stintCache.get(cacheKey);
+    if (!summary) {
+      summary = StintSummarySchema.parse(JSON.parse(String(row.stint_payload)));
+      stintCache.set(cacheKey, summary);
+    }
     const lapId = Number(row.lap_id);
     const lapNumber = Number(row.lap_number);
     const rowDriverKey = String(row.driver_key);
@@ -358,7 +370,7 @@ function estimatePageStatement(sessionId: number, driverKey: string | undefined,
   };
 }
 
-export async function getPitEstimatePage(sessionId: number, gameId: string, driverKey: string | undefined, limit: number, before?: string): Promise<{ estimates: PitEstimateRecord[]; nextCursor: string | null }> {
+export async function getPitEstimatePage(sessionId: number, gameId: string, driverKey: string | undefined, limit: number, before?: string, compact = false): Promise<{ estimates: PitEstimateRecord[]; nextCursor: string | null }> {
   const tx = await client.transaction("read");
   try {
     const state = await tx.execute({
@@ -370,7 +382,8 @@ export async function getPitEstimatePage(sessionId: number, gameId: string, driv
     const cursor = before == null ? undefined : decodeEstimateCursor(before, scope);
     const result = await tx.execute(estimatePageStatement(sessionId, driverKey, cursor, limit));
     const rows = result.rows.slice(0, limit);
-    const estimates = rows.map((row) => PitEstimateRecordSchema.parse(JSON.parse(String(row.payload))));
+    const parsed = rows.map((row) => PitEstimateRecordSchema.parse(JSON.parse(String(row.payload))));
+    const estimates = compact ? parsed.map((estimate) => ({ ...estimate, baseline: null })) : parsed;
     const last = rows.at(-1);
     const nextCursor = result.rows.length > limit && last ? Buffer.from(JSON.stringify({
       ...scope, epochOrdinal: Number(last.epoch_ordinal), sequence: Number(last.sequence), id: String(last.id),

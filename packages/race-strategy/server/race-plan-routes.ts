@@ -1,8 +1,8 @@
 import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanInputSchema, RacePlanRecalculationInputSchema, RacePlanWeatherSchema, SetActiveRacePlanInputSchema } from "@raceiq/shared/racing/live/race-plan";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanInputSchema, RacePlanRecalculationInputSchema, RacePlanSummariesResponseSchema, RacePlanWeatherSchema, SetActiveRacePlanInputSchema } from "@raceiq/shared/racing/live/race-plan";
 import { z } from "zod";
-import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import {
   createRacePlan,
   deleteRacePlan,
@@ -15,8 +15,11 @@ import {
   setActiveRacePlan,
   updateRacePlan,
   getRacePlanGenerationEvidence,
+  getRacePlan,
+  listRacePlanSummaries,
 } from "./race-plan-queries";
-
+import { publishRacePlansChanged } from "./race-plan-events";
+import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { recalculateRacePlan, RacePlanEvidenceUnavailableError } from "./race-plan-recalculation";
 
 const PlanIdParam = z.object({ id: z.string().min(1).max(200) }).strict();
@@ -43,6 +46,11 @@ function failure(error: unknown, c: Context) {
   throw error;
 }
 
+function announceChange(gameId: GameId) {
+  publishRacePlansChanged(gameId);
+  wsManager.broadcastNotification({ type: "race-plans-updated", gameId });
+}
+
 function validationHook(result: { success: boolean }, c: Context) {
   if (!result.success) return c.json({ error: "Invalid race plan", code: "INVALID_RACE_PLAN" }, 400);
 }
@@ -56,10 +64,20 @@ export const racePlanRoutes = new Hono()
       return c.json({ code: "STRATEGY_STORAGE_UNAVAILABLE", error: "Strategy storage unavailable" }, 503);
     }
   })
-  .get("/api/race-plans/active", async (c): Promise<Response> => c.json(ActiveRacePlansResponseSchema.parse({ plans: await getActiveRacePlans() })))
+  .get("/api/race-plans/active", async (c): Promise<Response> => c.json({ plans: await getActiveRacePlans() }))
+  .get("/api/race-plans/summaries", zValidator("query", GameQuery, validationHook), async (c) => {
+    try {
+      return c.json(RacePlanSummariesResponseSchema.parse({ plans: await listRacePlanSummaries(c.req.valid("query").gameId) }));
+    } catch (error) {
+      return failure(error, c);
+    }
+  })
   .put("/api/race-plans/active", zValidator("json", ActivePlanInput, validationHook), async (c) => {
     try {
-      return c.json({ plan: await setActiveRacePlan(c.req.valid("json")) });
+      const input = c.req.valid("json");
+      const plan = await setActiveRacePlan(input);
+      announceChange(input.gameId);
+      return c.json({ plan });
     } catch (error) {
       return failure(error, c);
     }
@@ -73,7 +91,9 @@ export const racePlanRoutes = new Hono()
   })
   .post("/api/race-plans", zValidator("json", RacePlanInputSchema, validationHook), async (c) => {
     try {
-      return c.json(await createRacePlan(c.req.valid("json")), 201);
+      const plan = await createRacePlan(c.req.valid("json"));
+      announceChange(plan.gameId);
+      return c.json(plan, 201);
     } catch (error) {
       return failure(error, c);
     }
@@ -87,12 +107,23 @@ export const racePlanRoutes = new Hono()
   })
   .put("/api/race-plans/:id", zValidator("param", PlanIdParam, validationHook), zValidator("json", RacePlanInputSchema, validationHook), async (c) => {
     try {
-      return c.json(await updateRacePlan(c.req.valid("param").id, c.req.valid("json")));
+      const plan = await updateRacePlan(c.req.valid("param").id, c.req.valid("json"));
+      announceChange(plan.gameId);
+      return c.json(plan);
+    } catch (error) {
+      return failure(error, c);
+    }
+  })
+  .get("/api/race-plans/:id", zValidator("param", PlanIdParam, validationHook), async (c) => {
+    try {
+      return c.json(await getRacePlan(c.req.valid("param").id));
     } catch (error) {
       return failure(error, c);
     }
   })
   .delete("/api/race-plans/:id", zValidator("param", PlanIdParam, validationHook), async (c) => {
-    const deleted = await deleteRacePlan(c.req.valid("param").id);
-    return deleted ? c.json({ deleted: true }) : c.json({ error: "Race plan not found", code: "RACE_PLAN_NOT_FOUND" }, 404);
+    const result = await deleteRacePlan(c.req.valid("param").id);
+    if (!result) return c.json({ error: "Race plan not found", code: "RACE_PLAN_NOT_FOUND" }, 404);
+    announceChange(result.gameId);
+    return c.json({ deleted: true });
   });

@@ -7,7 +7,7 @@ import { useActiveRacePlans } from "./race-plans";
 import { useRaceStrategyHost } from "./host";
 import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { isRacePlanApplicable, projectRacePlanStint, racePlanProgress, type StintForecast, type TireForecast } from "./race-plan-projection";
+import { isRacePlanApplicable, projectRacePlan, racePlanProgress, type StintForecast, type TireForecast } from "./race-plan-projection";
 
 type PlanStint = RacePlan["stints"][number];
 
@@ -26,7 +26,7 @@ function CurrentStintDetail({ plan, stint, currentLap, m }: { plan: RacePlan; st
   const evidence = stint.evidence;
   return <>
     <p>{m.race_plan_current_stint({ ordinal: plan.stints.indexOf(stint) + 1, endLap: stint.endLap })}</p>
-    {stint.endLap === plan.totalLaps ? <p>{m.race_plan_finish_no_stop()}</p> : <p>{m.race_plan_next_stop({ lap: stint.endLap, remaining: Math.max(0, stint.endLap - currentLap!) })}</p>}
+    {stint.endLap === plan.totalLaps ? <p>{m.race_plan_finish_no_stop()}</p> : <p>{m.race_plan_next_stop({ lap: stint.endLap, remaining: Math.max(0, stint.endLap - currentLap! + 1) })}</p>}
     <p>{m.race_plan_live_fuel({ fuel: planFuelText(plan, stint.startFuel, m), compounds: compoundsText(stint.compounds, m) })}</p>
     {evidence && <Link className="block text-xs text-app-text-muted underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(plan.gameId).routePrefix, sessionId: String(evidence.sessionId) }} hash={`stint-${encodeURIComponent(evidence.id)}`}>{m.race_plan_live_source({ session: stint.sourceSessionId ?? evidence.sessionId, stint: evidence.ordinal, laps: evidence.completedLaps })}</Link>}
   </>;
@@ -78,7 +78,7 @@ function TireLifeRow({ tire, wheel, compound, m }: { tire: TireForecast; wheel: 
 
 function TireLifeTable({ forecast, stint, m }: { forecast: StintForecast; stint: PlanStint; m: RaceStrategyMessages }) {
   return <table className="w-full table-fixed text-xs">
-    <caption className="pb-1 text-left text-app-text-muted">{m.race_plan_fresh_tires()}</caption>
+    <caption className="pb-1 text-left text-app-text-muted">{forecast.tiresFresh ? m.race_plan_fresh_tires() : m.race_plan_carried_tires()}</caption>
     <thead className="text-app-text-muted"><tr className="border-b border-app-border">
       <th scope="col" className="w-10 py-1 text-left font-normal">{m.pit_timeline_corner()}</th>
       <th scope="col" className="py-1 text-left font-normal">{m.accsetup_compound()}</th>
@@ -107,7 +107,7 @@ function StintForecastView({ plan, index, stint, nextStint, forecast, currentLap
   const refuels = supportsRaceRefueling(plan.gameId);
   return <>
     <p className="text-xs text-app-text-muted">{m.race_plan_current_stint({ ordinal: index + 1, endLap: stint.endLap })}</p>
-    {(nextStint || refuels) && <p className="font-semibold tabular-nums">{nextStint ? m.race_plan_next_stop({ lap: stint.endLap, remaining: Math.max(0, stint.endLap - currentLap!) }) : m.race_plan_finish_no_stop()}</p>}
+    {(nextStint || refuels) && <p className="font-semibold tabular-nums">{nextStint ? m.race_plan_next_stop({ lap: stint.endLap, remaining: Math.max(0, stint.endLap - currentLap! + 1) }) : m.race_plan_finish_no_stop()}</p>}
     {refuels && <><p className="text-xs text-app-text-secondary">{m.race_plan_required_fuel({ value: planFuelText(plan, forecast.consumed, m) })}</p>
     {forecast.fuelWarning && <p role="status" className="text-xs text-status-danger">{m.race_plan_fuel_short()}</p>}</>}
     <TireLifeTable forecast={forecast} stint={stint} m={m} />
@@ -120,10 +120,10 @@ export function CompactRaceStrategy({ plan, currentLap }: { plan: RacePlan; curr
   const { m, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();
   const { index, currentStint, nextStint, finished } = racePlanProgress(plan, currentLap);
-  const forecast = currentStint ? projectRacePlanStint(
-    currentStint, plan.stints[index - 1]?.endLap ?? 0, plan, currentStint.baseline ?? currentStint.evidence,
+  const forecast = currentStint ? projectRacePlan(
+    plan, (_stint, stintIndex) => plan.stints[stintIndex]?.baseline ?? plan.stints[stintIndex]?.evidence ?? null,
     (compound) => getTireThresholds(displaySettings.tireThresholdOverrides ?? {}, plan.gameId, compound),
-  ) : null;
+  )[index] ?? null : null;
   const unavailable = !currentStint || !forecast;
   return <div data-testid="race-strategy-summary" className="min-w-0 space-y-2 break-words">
     <p className="font-semibold">{plan.name}</p>

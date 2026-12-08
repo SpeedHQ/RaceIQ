@@ -55,6 +55,8 @@ export interface TelemetryChannelSpec {
 }
 
 export interface TelemetryModel {
+  /** Set when the native lap counter starts at 0; absent means the first lap is 1. */
+  lapNumberBase?: 0;
   fuel: ScalarTelemetrySpec<"fraction" | "litre">;
   tireTemperature: ScalarTelemetrySpec<"celsius" | "fahrenheit">;
   tireCarcassTemperature?: ScalarTelemetrySpec<"celsius" | "fahrenheit">;

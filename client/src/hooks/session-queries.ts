@@ -38,10 +38,10 @@ export function indexProcessingById<T extends { id: number; processing: Processi
 }
 
 
-export function useSessions(options?: { allGames?: boolean }) {
+export function useSessions(options?: { allGames?: boolean; gameId?: GameId }) {
   const gameId = useGameId();
   const { allGames = false } = options ?? {};
-  const queryGameId = allGames ? null : gameId;
+  const queryGameId = allGames ? null : options?.gameId ?? gameId;
   return useQuery({
     queryKey: ["sessions", queryGameId],
     queryFn: async () => rpcJson<SessionMeta[]>(await client.api.sessions.$get({ query: { gameId: queryGameId ?? undefined } })),

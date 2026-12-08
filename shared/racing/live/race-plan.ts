@@ -35,6 +35,8 @@ export const RacePlanGenerationSchema = z.object({
   fuelCapacity: finite.positive(),
   fuelReserve: finite.nonnegative(),
   energyReserveFraction: finite.min(0).lt(1),
+  /** Extra headroom applied to planning rates; absent means none. */
+  safetyMarginFraction: finite.min(0).max(0.5).optional(),
 }).strict().superRefine((settings, context) => {
   if (settings.fuelReserve >= settings.fuelCapacity) {
     context.addIssue({ code: "custom", message: "Reserve must be below capacity", path: ["fuelReserve"] });
@@ -59,6 +61,8 @@ export const RacePlanStintInputSchema = z.object({
   sourceSessionId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable(),
   sourceStintId: z.string().min(1).max(200).nullable(),
   sourceStints: z.array(z.object({ sessionId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), stintId: z.string().min(1).max(200) }).strict()).min(1).max(100).optional(),
+  /** False keeps the previous stint's tires at this stop; absent means fresh tires. Ignored on the first stint. */
+  changeTires: z.boolean().optional(),
 }).strict().superRefine((stint, context) => {
   if ((stint.sourceSessionId === null) !== (stint.sourceStintId === null)) {
     context.addIssue({ code: "custom", message: "Source session and stint must both be set or null", path: ["sourceStintId"] });
@@ -78,6 +82,7 @@ export type RacePlanStintInput = {
   sourceSessionId: number | null;
   sourceStintId: string | null;
   sourceStints?: { sessionId: number; stintId: string }[];
+  changeTires?: boolean;
 };
 
 export const RacePlanInputSchema = z.object({
@@ -166,3 +171,22 @@ export const RacePlanRecalculationResponseSchema = z.object({
   draft: RacePlanInputSchema,
   sources: z.array(StintSummarySchema),
 }).strict();
+
+export const RacePlanSummarySchema = z.object({
+  id: z.string().min(1),
+  name: nonemptyTrimmed(120),
+  gameId: GameIdSchema,
+  carId: nonemptyTrimmed(200),
+  trackId: nonemptyTrimmed(200),
+  pi: finite.nullable(),
+  totalLaps: z.number().int().min(1).max(10_000),
+  stintCount: z.number().int().min(1).max(100),
+  weather: RacePlanWeatherSchema,
+  createdAt: utcIsoDate,
+  updatedAt: utcIsoDate,
+}).strict();
+export type RacePlanSummary = z.infer<typeof RacePlanSummarySchema>;
+export const RacePlanSummariesResponseSchema = z.object({ plans: z.array(RacePlanSummarySchema) }).strict();
+
+/** Broadcast after any saved-plan or active-plan mutation commits. */
+export interface RacePlansUpdatedMessage { type: "race-plans-updated"; gameId: GameId }

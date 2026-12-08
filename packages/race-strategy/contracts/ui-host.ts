@@ -20,7 +20,10 @@ export interface RaceStrategyLiveState {
 /** Host retains inferred authenticated RPC; feature validates untrusted response bodies with shared schemas. */
 export interface RaceStrategyApi {
   generationEvidence(gameId: GameId, carId: string, trackId: string, weather: RacePlanWeather, signal?: AbortSignal): Promise<unknown>;
+  /** Full plans; prefer listPlanSummaries for list views. */
   listPlans(gameId: GameId, signal?: AbortSignal): Promise<unknown>;
+  listPlanSummaries(gameId: GameId, signal?: AbortSignal): Promise<unknown>;
+  getPlan(id: string, signal?: AbortSignal): Promise<unknown>;
   activePlans(signal?: AbortSignal): Promise<unknown>;
   savePlan(input: RacePlanInput, id?: string): Promise<unknown>;
   deletePlan(id: string): Promise<unknown>;
@@ -28,7 +31,8 @@ export interface RaceStrategyApi {
   recalculatePlan(id: string, generation: RacePlanGeneration): Promise<unknown>;
   stints(gameId: GameId, sessionId: number): Promise<unknown>;
   lapMetrics(gameId: GameId, sessionId: number): Promise<unknown>;
-  estimates(gameId: GameId, sessionId: number, driverKey: string | null, cursor: string | null): Promise<unknown>;
+  /** compact omits each record's embedded baseline. */
+  estimates(gameId: GameId, sessionId: number, driverKey: string | null, cursor: string | null, compact?: boolean): Promise<unknown>;
   baseline(gameId: GameId, sessionId: number, stintId: string): Promise<unknown>;
   clearEstimates(gameId: GameId, sessionId: number, driverKey: string): Promise<unknown>;
 }
@@ -36,7 +40,7 @@ export interface RaceStrategyApi {
 export interface RaceStrategyHost {
   m: RaceStrategyMessages;
   api: RaceStrategyApi;
-  useSessions(options?: { allGames?: boolean }): UseQueryResult<SessionMeta[], Error>;
+  useSessions(options?: { allGames?: boolean; gameId?: GameId }): UseQueryResult<SessionMeta[], Error>;
   useTracksForGame(gameId: GameId): UseQueryResult<{ id: string; name: string; variant?: string }[], Error>;
   useCarsForGame(gameId: GameId): UseQueryResult<{ id: string; name: string }[], Error>;
   useSettings(): { displaySettings: { tireThresholdOverrides?: TireThresholdOverrides }; settingsLoaded: boolean };

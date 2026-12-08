@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useStrategyLapMetrics, useStrategyStints } from "./stint-strategy";
-import { useStrategyFormat } from "./strategy-format";
+import { formatLapSeconds, useStrategyFormat } from "./strategy-format";
 import { StintDumbbellChart, type StintMetric, type ThermalPopulation } from "./StintDumbbellChart";
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
@@ -89,16 +89,17 @@ function thermalText(state: StrategyLapMetric["thermalState"], m: RaceStrategyMe
 }
 
 function driverText(driverKey: string, m: RaceStrategyMessages) {
-  return m.strategy_driver({ driver: driverKey === "local-player" ? m.strategy_local_player() : driverKey });
+  if (driverKey === "local-player") return m.strategy_driver({ driver: m.strategy_local_player() });
+  return m.strategy_driver({ driver: driverKey.startsWith("unidentified-source:") ? m.strategy_unidentified_driver() : driverKey });
 }
 
 function temperatureText(value: number | null, m: RaceStrategyMessages) {
-  return value == null ? m.strategy_unknown() : `${value} °C`;
+  return value == null ? m.strategy_unknown() : m.strategy_temperature_c({ value });
 }
 
-function conditionsText(stint: StintSummary, m: RaceStrategyMessages) {
+function conditionsText(stint: StintSummary, m: RaceStrategyMessages, weatherText: (value: string | null | undefined) => string) {
   const { conditions } = stint.compatibility;
-  return [conditions.weather ?? m.strategy_unknown(), temperatureText(conditions.airTemperatureC, m), temperatureText(conditions.trackTemperatureC, m)].join(" · ");
+  return [weatherText(conditions.weather), temperatureText(conditions.airTemperatureC, m), temperatureText(conditions.trackTemperatureC, m)].join(" · ");
 }
 
 function compoundsText(stint: StintSummary, m: RaceStrategyMessages) {
@@ -106,12 +107,12 @@ function compoundsText(stint: StintSummary, m: RaceStrategyMessages) {
 }
 
 function lapSecondsText(seconds: number | null, m: RaceStrategyMessages) {
-  return seconds == null ? m.strategy_unavailable() : `${seconds.toFixed(2)}s`;
+  return seconds == null ? m.strategy_unavailable() : formatLapSeconds(seconds);
 }
 
 function lapSecondsDiff(a: number | null, b: number | null, m: RaceStrategyMessages) {
   if (a == null || b == null) return m.strategy_missing_difference();
-  return `${b - a > 0 ? "+" : ""}${(b - a).toFixed(2)}s`;
+  return m.strategy_seconds_value({ value: `${b - a > 0 ? "+" : ""}${(b - a).toFixed(2)}` });
 }
 
 function piText(pi: number | null, m: RaceStrategyMessages) {
@@ -134,7 +135,7 @@ function rateRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: Race
   ];
 }
 
-function detailRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: RaceStrategyMessages, fuelUsed: FuelUsedFormat): ComparisonRow[] {
+function detailRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: RaceStrategyMessages, fuelUsed: FuelUsedFormat, weatherText: (value: string | null | undefined) => string): ComparisonRow[] {
   const measured = (stint: StintSummary) => `${fuelUsed(stint.measuredFuelUsed, stint.fuelUnit)} · ${coverageText(stint.fuelCoverage, m)}`;
   const piMismatch = piRequired && (a.pi == null || b.pi == null || a.pi !== b.pi);
   const bothSetupsUnknown = a.compatibility.setupKey == null && b.compatibility.setupKey == null;
@@ -142,10 +143,10 @@ function detailRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: Ra
     { label: m.strategy_completed_laps({ count: "" }), first: String(a.completedLaps), second: String(b.completedLaps), diff: "—" },
     { label: m.strategy_fuel_coverage(), first: measured(a), second: measured(b), diff: "—" },
     { label: m.strategy_average_lap(), first: lapSecondsText(a.averageLapSeconds, m), second: lapSecondsText(b.averageLapSeconds, m), diff: lapSecondsDiff(a.averageLapSeconds, b.averageLapSeconds, m) },
-    { label: m.strategy_setup(), first: a.compatibility.setupKey ?? m.strategy_unknown(), second: b.compatibility.setupKey ?? m.strategy_unknown(), diff: bothSetupsUnknown ? m.strategy_setup_uncertain() : "—" },
+    { label: m.strategy_setup(), first: a.compatibility.setupKey == null ? m.strategy_unknown() : m.strategy_setup_recorded(), second: b.compatibility.setupKey == null ? m.strategy_unknown() : m.strategy_setup_recorded(), diff: bothSetupsUnknown ? m.strategy_setup_uncertain() : "—" },
     { label: m.cars_pi(), first: piText(a.pi, m), second: piText(b.pi, m), diff: piMismatch ? m.strategy_not_comparable() : "—" },
     { label: m.strategy_compounds(), first: compoundsText(a, m), second: compoundsText(b, m), diff: "—" },
-    { label: m.strategy_conditions(), first: conditionsText(a, m), second: conditionsText(b, m), diff: "—" },
+    { label: m.strategy_conditions(), first: conditionsText(a, m, weatherText), second: conditionsText(b, m, weatherText), diff: "—" },
   ];
 }
 
@@ -158,8 +159,8 @@ function lapCountRows(a: StintSummary, b: StintSummary, m: RaceStrategyMessages)
   return counts.map(([label, left, right]) => ({ label, first: String(left), second: String(right), diff: "—" }));
 }
 
-function comparisonRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: RaceStrategyMessages, rateValue: RateFormat, fuelUsed: FuelUsedFormat): ComparisonRow[] {
-  return [...rateRows(a, b, piRequired, m, rateValue), ...detailRows(a, b, piRequired, m, fuelUsed), ...lapCountRows(a, b, m)];
+function comparisonRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: RaceStrategyMessages, rateValue: RateFormat, fuelUsed: FuelUsedFormat, weatherText: (value: string | null | undefined) => string): ComparisonRow[] {
+  return [...rateRows(a, b, piRequired, m, rateValue), ...detailRows(a, b, piRequired, m, fuelUsed, weatherText), ...lapCountRows(a, b, m)];
 }
 
 function populationButtonClass(active: boolean) {
@@ -257,7 +258,7 @@ function StintAudit({ stint, showCold, m }: { stint: StintSummary; showCold: boo
     <p>{m.strategy_fuel_rate()}: {rateReason(stint.fuel, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: stint.fuel.eligibleLaps })}</p>
     {stint.tires.map((rate, index) => <p key={wheels[index]}>{wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()} · {rateReason(rate, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })}</p>)}
     <p>{m.strategy_fuel_coverage()}: {stint.measuredFuelUsed == null ? "—" : strategyFuelUsedText(stint.measuredFuelUsed, stint.fuelUnit)} · {coverageText(stint.fuelCoverage, m)}</p>
-    <p>{m.strategy_average_lap()}: {stint.averageLapSeconds == null ? "—" : `${stint.averageLapSeconds.toFixed(2)}s`}</p>
+    <p>{m.strategy_average_lap()}: {stint.averageLapSeconds == null ? "—" : formatLapSeconds(stint.averageLapSeconds)}</p>
     <p>{driverText(stint.driverKey, m)}</p>
     <p>{m.strategy_completed_laps({ count: stint.completedLaps })} · {m.strategy_pace_laps({ count: stint.paceLaps })}</p>
     <p>{confidenceText(stint.boundary.confidence, m)} · {reasonText(stint.boundary.reason)}</p>
@@ -365,8 +366,8 @@ function StintChartPanel({ stintsLoading, lapQuery, stints, laps, filters, focus
 }
 
 function ComparisonSection({ gameId, pair, comparisonRef, m }: { gameId: GameId; pair: [StintSummary, StintSummary]; comparisonRef: RefObject<HTMLDivElement | null>; m: RaceStrategyMessages }) {
-  const { strategyRateText: rateValue, strategyFuelUsedText } = useStrategyFormat();
-  const rows = comparisonRows(pair[0], pair[1], gameId === "fm-2023", m, rateValue, strategyFuelUsedText);
+  const { strategyRateText: rateValue, strategyFuelUsedText, weatherText } = useStrategyFormat();
+  const rows = comparisonRows(pair[0], pair[1], gameId === "fm-2023", m, rateValue, strategyFuelUsedText, weatherText);
   return <>
     <p className="text-app-text-muted">{m.strategy_conditions()}</p>
     <p id="stint-selection-limit" className="text-app-text-muted">{m.strategy_remove_first()}</p>

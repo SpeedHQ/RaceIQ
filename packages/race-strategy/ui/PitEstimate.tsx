@@ -203,9 +203,10 @@ function pitBadgeFor(status: unknown, m: RaceStrategyMessages): { label: string;
 
 interface LiveIdentity { lap: number | null; carId: string | null; trackId: string | null; pi: number | null }
 
-function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPacket | undefined): LiveIdentity {
+function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPacket | undefined, lapNumberBase: 0 | 1): LiveIdentity {
+  const nativeLap = view?.timing.lapNumber ?? packet?.LapNumber ?? null;
   return {
-    lap: view?.timing.lapNumber ?? packet?.LapNumber ?? null,
+    lap: nativeLap == null ? null : nativeLap + 1 - lapNumberBase,
     carId: view?.identity.carId ?? packet?.carId ?? null,
     trackId: view?.identity.trackId ?? packet?.trackId ?? null,
     pi: view?.identity.performanceIndex ?? packet?.CarPerformanceIndex ?? null,
@@ -244,13 +245,13 @@ function fuelRateText(fuel: LiveFuel, strategy: LiveStrategy | null, pit: LivePi
   return fuel.display.unit === "L" ? m.strategy_rate_litres({ value: pit.fuelPerLap.toFixed(2) }) : m.strategy_rate_points({ value: (pit.fuelPerLap * 100).toFixed(1) });
 }
 
-function FuelSummary({ gameId, fuel, pit, fuelRate, m }: { gameId: GameId; fuel: LiveFuel; pit: LivePitData | null; fuelRate: string; m: RaceStrategyMessages }) {
+function FuelSummary({ fuel, pit, fuelRate, m }: { fuel: LiveFuel; pit: LivePitData | null; fuelRate: string; m: RaceStrategyMessages }) {
   const alternate = alternateFuelText(fuel);
   const color = fuel.available ? severityColor(fuelSeverity(fuel.display)) : "var(--app-text-dim)";
   return <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
     <div className="min-w-0">
       <p className="mb-1 text-xs text-app-text-muted">{m.pit_timeline_estimate_current()}</p>
-      <PitWindow gameId={gameId} pit={pit} />
+      <PitWindow pit={pit} />
     </div>
     <div className="min-w-0 text-right">
       <p className="font-mono text-xl font-bold tabular-nums" style={{ color }}>
@@ -328,7 +329,7 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
     (wheel) => !receivedRevisionCurrent && receivedStrategy?.tires[wheel]?.source === "history");
   const dialogPit = dialogPitData(pit, receivedStrategy, receivedRevisionCurrent, fuel.available);
   const pitBadge = telemetryModel.pitStatus ? pitBadgeFor(livePitStatus(view, packet), m) : null;
-  const identity = liveIdentity(view, packet);
+  const identity = liveIdentity(view, packet, telemetryModel.lapNumberBase ?? 1);
   const activePlan = useLiveRacePlan(gameId, identity);
 
   return (
@@ -355,7 +356,7 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
       {activePlan
         ? <PlanAdherence plan={activePlan} gameId={gameId} identity={identity} view={view} strategy={strategy} fuel={fuel} packetUnit={telemetryModel.fuel.packetUnit} wears={wears} healthAvailable={healthAvailable} m={m} />
         : <>
-          <FuelSummary gameId={gameId} fuel={fuel} pit={dialogPit} fuelRate={fuelRateText(fuel, strategy, pit, m, strategyRateText)} m={m} />
+          <FuelSummary fuel={fuel} pit={dialogPit} fuelRate={fuelRateText(fuel, strategy, pit, m, strategyRateText)} m={m} />
           <TireEstimateTable tires={tireData} m={m} />
         </>}
       </div>

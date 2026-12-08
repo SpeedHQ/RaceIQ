@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { getGame } from "@raceiq/shared/games/registry";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { FourWheels, LiveStrategy } from "@raceiq/shared/racing/live/strategy";
 import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
@@ -36,17 +37,18 @@ function useAdherenceEvidence(plan: RacePlan, gameId: GameId, strategy: LiveStra
   const driverKey = strategy?.driverKey ?? null;
   const stintId = strategy?.stintId ?? null;
   const stintsQuery = useStrategyStints(gameId, sessionId);
-  const historyQuery = usePitEstimatePage(gameId, sessionId, driverKey, null);
+  const historyQuery = usePitEstimatePage(gameId, sessionId, driverKey, null, true);
   const currentStint = stintsQuery.data?.stints.find((stint) => stint.id === stintId &&
     stint.sessionId === sessionId && stint.driverKey === driverKey) ?? null;
   const thresholds = useMemo(() => (currentStint?.compounds ?? [null, null, null, null]).map((compound) =>
     getTireThresholds(displaySettings.tireThresholdOverrides ?? {}, gameId, compound ?? "default"),
   ) as FourWheels<TireThresholds>, [currentStint?.compounds, displaySettings.tireThresholdOverrides, gameId]);
+  const lapOffset = 1 - (getGame(gameId).telemetry.lapNumberBase ?? 1);
   const checkpoints = useMemo(() => resolveAdherenceCheckpoints({
     plan, sessionId, driverKey, stintId,
     estimates: historyQuery.data?.estimates ?? [],
-    laps: liveLaps.map(({ id, sessionId: lapSessionId, lapNumber }) => ({ id, sessionId: lapSessionId, lapNumber })),
-  }), [plan, sessionId, driverKey, stintId, historyQuery.data?.estimates, liveLaps]);
+    laps: liveLaps.map(({ id, sessionId: lapSessionId, lapNumber }) => ({ id, sessionId: lapSessionId, lapNumber: lapNumber + lapOffset })),
+  }), [plan, sessionId, driverKey, stintId, historyQuery.data?.estimates, liveLaps, lapOffset]);
   return {
     currentStint, thresholds, checkpoints,
     loading: stintsQuery.isLoading || historyQuery.isLoading,
@@ -297,7 +299,7 @@ function StrategyAdherence({ model, currentLap, currentFuelUnit, showFuel, histo
     <WindowSummary model={model} showFuel={showFuel} m={m} />
     {historyRecent && <p className="text-xs text-app-text-muted">{m.race_adherence_recent()}</p>}{historyWarning && <p role="alert" className="text-xs text-status-warning">{m.race_adherence_reason_history()}</p>}
     <div className="min-w-0 space-y-2">
-    {showFuel && <FuelPlot metric={fuelMetric} currentLap={currentLap} stopLaps={stopLaps} window={model.window} />}
+    <FuelPlot metric={fuelMetric} currentLap={currentLap} stopLaps={stopLaps} window={model.window} />
     <div role="group" aria-label={m.race_adherence_tires()} className="grid min-w-0 grid-cols-2 gap-1.5">
       {tireMetrics.map((metric, index) => <TireResourceSummary key={wheels[index]} metric={metric} index={index} />)}
     </div>

@@ -71,22 +71,27 @@ export interface StintForecast {
   fuelWarning: boolean;
   virtualEnergyUsed: number | null;
   tires: TireForecast[];
+  tiresFresh: boolean;
 }
 
-function projectTire(compound: string | null, wear: number | null, laps: number, thresholds: (compound: string) => TireThresholds): TireForecast {
+type Wear = number | null;
+
+function projectTire(compound: string | null, rate: Wear, startWear: Wear, laps: number, thresholds: (compound: string) => TireThresholds): TireForecast {
   const limit = thresholds(compound ?? "default");
-  const lapsTo = (pct: number) => wear != null && wear > 0 ? (1 - pct / 100) / wear : null;
+  const lapsTo = (pct: number) => rate != null && rate > 0 && startWear != null ? Math.max(0, (1 - pct / 100 - startWear) / rate) : null;
   return {
-    health: wear != null && laps > 0 ? Math.max(0, Math.min(100, 100 * (1 - wear * laps))) : null,
+    health: rate != null && startWear != null && laps > 0 ? Math.max(0, Math.min(100, 100 * (1 - startWear - rate * laps))) : null,
     cliffPct: limit.cliffPct,
     deadPct: limit.deadPct,
     cliffLaps: lapsTo(limit.cliffPct),
     deadLaps: lapsTo(limit.deadPct),
-    zeroWear: wear === 0,
+    zeroWear: rate === 0,
   };
 }
 
-export function projectRacePlanStint(stint: RacePlanStintInput, previousEnd: number, plan: ProjectionPlan, evidence: PlanEvidence | null, thresholds: (compound: string) => TireThresholds): StintForecast {
+interface ProjectedStint { forecast: StintForecast; endWear: Wear[] }
+
+function projectStint(stint: RacePlanStintInput, previousEnd: number, plan: ProjectionPlan, evidence: PlanEvidence | null, startWear: Wear[] | null, fuelReserve: number, thresholds: (compound: string) => TireThresholds): ProjectedStint {
   const laps = stint.endLap - previousEnd;
   const matched = evidenceMatchesPlan(evidence, plan) ? evidence : null;
   const fuel = matched ? fuelRate(matched, plan) : null;
@@ -94,6 +99,31 @@ export function projectRacePlanStint(stint: RacePlanStintInput, previousEnd: num
   const fuelEnd = consumed != null && stint.startFuel != null ? stint.startFuel - consumed : null;
   const energy = matched ? energyRate(matched, plan, stint) : null;
   const virtualEnergyUsed = energy != null && laps > 0 ? energy * laps : null;
-  const tires = stint.compounds.map((compound, index) => projectTire(compound, matched ? tireWearRate(matched, compound, index) : null, laps, thresholds));
-  return { laps, consumed, fuelEnd, fuelWarning: fuelEnd != null && fuelEnd < 0, virtualEnergyUsed, tires };
+  const rates = stint.compounds.map((compound, index) => matched ? tireWearRate(matched, compound, index) : null);
+  const starts = stint.compounds.map((_, index) => startWear ? startWear[index] ?? null : 0);
+  const tires = stint.compounds.map((compound, index) => projectTire(compound, rates[index]!, starts[index]!, laps, thresholds));
+  const endWear = rates.map((rate, index) => rate != null && starts[index] != null ? starts[index]! + rate * Math.max(0, laps) : null);
+  return { forecast: { laps, consumed, fuelEnd, fuelWarning: fuelEnd != null && fuelEnd < fuelReserve, virtualEnergyUsed, tires, tiresFresh: startWear == null }, endWear };
+}
+
+export function projectRacePlanStint(stint: RacePlanStintInput, previousEnd: number, plan: ProjectionPlan, evidence: PlanEvidence | null, thresholds: (compound: string) => TireThresholds): StintForecast {
+  return projectStint(stint, previousEnd, plan, evidence, null, 0, thresholds).forecast;
+}
+
+type ProjectedPlan = ProjectionPlan & { stints: readonly RacePlanStintInput[]; generation?: { fuelReserve: number } | null };
+
+export function projectRacePlan(plan: ProjectedPlan, evidenceFor: (stint: RacePlanStintInput, index: number) => PlanEvidence | null, thresholds: (compound: string) => TireThresholds): StintForecast[] {
+  const fuelReserve = plan.generation?.fuelReserve ?? 0;
+  const forecasts: StintForecast[] = [];
+  let previous: ProjectedStint | null = null;
+  let previousStint: RacePlanStintInput | null = null;
+  plan.stints.forEach((stint, index) => {
+    const carried = index > 0 && stint.changeTires === false && previous != null && previousStint != null;
+    const startWear = carried ? stint.compounds.map((compound, wheel) => compound === previousStint!.compounds[wheel] ? previous!.endWear[wheel] ?? null : null) : null;
+    const projected = projectStint(stint, previousStint?.endLap ?? 0, plan, evidenceFor(stint, index), startWear, fuelReserve, thresholds);
+    forecasts.push(projected.forecast);
+    previous = projected;
+    previousStint = stint;
+  });
+  return forecasts;
 }
