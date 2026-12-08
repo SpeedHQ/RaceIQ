@@ -121,7 +121,7 @@ Plans: [UI](race-strategy-ui-plan.md#audit-fixes-2026-12-08), [backend](race-str
 - AF1: Deleting a plan requires confirmation in an app dialog; cancelling keeps it. Leaving an editor with unsaved changes asks before discarding.
 - AF2: A saved plan can be duplicated from the list; the copy opens unsaved with a "copy" name. The list filters by text over name, car and track and shows last-updated time.
 - AF3: Saved rows, session pickers and evidence show car and track names. Planner car/track use searchable named selects.
-- AF4: Generator and recalculation prefill tank capacity from live telemetry or the plan's last generation; changing weather keeps it.
+- AF4: Generator and recalculation prefill tank capacity from live telemetry or the plan's last generation; changing weather keeps it. Changing car or track clears a typed capacity back to the new combo's prefill (amended 2026-12-08).
 - AF5: Invalid drafts show a specific message at the failing field (name, identity, PI, fuel, pit-lap order, final lap).
 - AF6: No raw enum, weather code, semantic version or algorithm version appears in strategy UI; all copy is localized. Lap times render `m:ss.sss`; pit time renders as session clock.
 - AF7: A stint's compounds can be applied to all four wheels and copied from the previous stint in one action each.
@@ -129,6 +129,24 @@ Plans: [UI](race-strategy-ui-plan.md#audit-fixes-2026-12-08), [backend](race-str
 - AF9: A live rate 2% above the planned mean reads within plan; above the threshold reads over.
 - AF10: With tire change off on stint 2, its projected tire health continues from stint 1's end.
 - AF11: List view issues one summaries request; opening a plan issues one plan request; idle live dashboards issue no periodic plan requests; a plan change in another tab updates within one WebSocket message.
-- AF12: F1 25 live panel shows fuel laps remaining; history never shows a refuel suggestion.
+- AF12: F1 25 saved strategy history never shows a refuel suggestion or fuel as the pit limiter. F1 mounts no RaceIQ live pit panel, so fuel laps remaining are computed server-side only (amended 2026-12-08).
 
 E2E: extend `packages/race-strategy/test/e2e/race-plan.spec.ts` (AF1–AF5, AF7, AF10, AF11), `strategy-recalculation.spec.ts` (AF4, AF8), `stint-strategy.spec.ts` (AF6, AF9, AF12) through the real app, API and isolated SQLite. Unit/integration tests cover the calculation rules. Completion requires those scenarios passing; anything not run is reported unverified.
+
+### Audit-fix verification (2026-12-08)
+
+Run after the last source edit on a fresh `bun run build`:
+
+- `bun run typecheck`: 44/44 packages pass.
+- `packages/race-strategy`: `bun run lint` clean; `bun run test:unit` 32 pass; `bun run test:integration` 86 pass (includes `audit-gaps.test.ts`: compact estimates `baseline: null`, `getStrategyStint`, one `race-plans-updated` broadcast per create/update/delete/set-active, active-plan reserve on unsupported fuel unit and Forza PI mismatch).
+- `bun run i18n:check-keys`: all 15 non-English locales complete (3493 keys). `bun test packages/tooling-release/test/changelog.test.ts`: 13 pass.
+- `bun run test:e2e` (race-strategy project, compiled binary, isolated SQLite): 55 passed, 0 failed. New scenarios cover AF1–AF12 and C10 (Forza 0-based lap counter shows plan position on lap 1).
+- Fallow audit: verdict `warn`; no introduced errors.
+- Found and fixed during verification: `loadSettings()` did not refresh the in-memory settings cache, so tire-threshold overrides were lost after a server restart until settings were saved again.
+- Spec corrections for intended behavior: in-app confirms replace native dialogs (AF1), Generate stays enabled with inline errors (AF5), default 3% margin and balanced stint split change expected pit laps (C2, E1, G1-G2), the planner Track/Car fields are searchable comboboxes (AF3).
+
+Unverified:
+
+- AF12 UI is reachable only through saved strategy history on the live page when no live view exists. The E2E covers it after a server restart; F1 25 has no live pit panel.
+- AF1 tab-close protection uses the router blocker's `beforeunload` handling. Only in-app navigation is exercised by E2E.
+- Manual visual check (headless WebKit, 1440×900 and 390×844) covered the strategy list, generator and planner: no horizontal overflow. Native `<select>` controls render blank in headless WebKit even though their computed styles are correct, so their appearance was not judged. The live pit panel, estimate history and stint review were checked only through E2E DOM assertions, not visually.

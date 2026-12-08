@@ -91,18 +91,28 @@ function projectTire(compound: string | null, rate: Wear, startWear: Wear, laps:
 
 interface ProjectedStint { forecast: StintForecast; endWear: Wear[] }
 
-function projectStint(stint: RacePlanStintInput, previousEnd: number, plan: ProjectionPlan, evidence: PlanEvidence | null, startWear: Wear[] | null, fuelReserve: number, thresholds: (compound: string) => TireThresholds): ProjectedStint {
-  const laps = stint.endLap - previousEnd;
-  const matched = evidenceMatchesPlan(evidence, plan) ? evidence : null;
+function projectTires(stint: RacePlanStintInput, matched: PlanEvidence | null, startWear: Wear[] | null, laps: number, thresholds: (compound: string) => TireThresholds) {
+  const rates = stint.compounds.map((compound, index) => matched ? tireWearRate(matched, compound, index) : null);
+  const starts = stint.compounds.map((_, index) => startWear ? startWear[index] ?? null : 0);
+  const tires = stint.compounds.map((compound, index) => projectTire(compound, rates[index]!, starts[index]!, laps, thresholds));
+  const endWear = rates.map((rate, index) => rate != null && starts[index] != null ? starts[index]! + rate * Math.max(0, laps) : null);
+  return { tires, endWear };
+}
+
+function projectUsage(stint: RacePlanStintInput, matched: PlanEvidence | null, plan: ProjectionPlan, laps: number) {
   const fuel = matched ? fuelRate(matched, plan) : null;
   const consumed = fuel != null && laps > 0 ? fuel * laps : null;
   const fuelEnd = consumed != null && stint.startFuel != null ? stint.startFuel - consumed : null;
   const energy = matched ? energyRate(matched, plan, stint) : null;
   const virtualEnergyUsed = energy != null && laps > 0 ? energy * laps : null;
-  const rates = stint.compounds.map((compound, index) => matched ? tireWearRate(matched, compound, index) : null);
-  const starts = stint.compounds.map((_, index) => startWear ? startWear[index] ?? null : 0);
-  const tires = stint.compounds.map((compound, index) => projectTire(compound, rates[index]!, starts[index]!, laps, thresholds));
-  const endWear = rates.map((rate, index) => rate != null && starts[index] != null ? starts[index]! + rate * Math.max(0, laps) : null);
+  return { consumed, fuelEnd, virtualEnergyUsed };
+}
+
+function projectStint(stint: RacePlanStintInput, previousEnd: number, plan: ProjectionPlan, evidence: PlanEvidence | null, startWear: Wear[] | null, fuelReserve: number, thresholds: (compound: string) => TireThresholds): ProjectedStint {
+  const laps = stint.endLap - previousEnd;
+  const matched = evidenceMatchesPlan(evidence, plan) ? evidence : null;
+  const { consumed, fuelEnd, virtualEnergyUsed } = projectUsage(stint, matched, plan, laps);
+  const { tires, endWear } = projectTires(stint, matched, startWear, laps, thresholds);
   return { forecast: { laps, consumed, fuelEnd, fuelWarning: fuelEnd != null && fuelEnd < fuelReserve, virtualEnergyUsed, tires, tiresFresh: startWear == null }, endWear };
 }
 

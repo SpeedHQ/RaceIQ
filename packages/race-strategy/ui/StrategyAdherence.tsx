@@ -11,7 +11,6 @@ import { useRaceStrategyHost } from "./host";
 import type { RaceStrategyMessages } from "../contracts/messages";
 import type { StrategyAdherenceModel, AdherencePoint, AdherenceReason, AdherenceResource, AdaptivePitWindow } from "../contracts/strategy-adherence";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { supportsRaceRefueling } from "../contracts/race-rules";
 
 type SemanticStatus = LiveTelemetryView["statusBySemanticId"][string];
 
@@ -88,7 +87,7 @@ export function StrategyAdherencePanel({ plan, gameId, currentLap, view, strateg
     evidenceLoading: loading,
     evidenceError: failed || persistenceFailed,
   }), [plan, currentLap, lapFraction, fuelRemaining, fuelUnit, fuelCapacity, tireWear, virtualEnergy, strategy, currentStint, checkpoints, thresholds, loading, failed, persistenceFailed]);
-  return <StrategyAdherence model={model} currentLap={model.currentPosition} currentFuelUnit={fuelUnit === "L" ? " L" : "%"} showFuel={supportsRaceRefueling(gameId)} historyRecent={historyRecent} historyWarning={failed} />;
+  return <StrategyAdherence model={model} currentLap={model.currentPosition} currentFuelUnit={fuelUnit === "L" ? " L" : "%"} historyRecent={historyRecent} historyWarning={failed} />;
 }
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
@@ -251,12 +250,12 @@ function reasonText(reason: AdherenceReason | null, m: RaceStrategyMessages) {
   const labels = { evidence: m.race_adherence_reason_evidence(), position: m.race_adherence_reason_position(), settings: m.race_adherence_reason_settings(), capacity: m.race_adherence_reason_capacity(), compound: m.race_adherence_reason_compound(), energy: m.race_adherence_reason_energy(), history: m.race_adherence_reason_history(), infeasible: m.race_adherence_reason_infeasible() };
   return labels[reason];
 }
-function windowText(window: AdaptivePitWindow, m: RaceStrategyMessages, showFuel: boolean) {
+function windowText(window: AdaptivePitWindow, m: RaceStrategyMessages) {
   switch (window.state) {
     case "upcoming": return window.earliestLap != null && window.latestLap != null ? m.race_adherence_window_upcoming({ first: window.earliestLap, last: window.latestLap }) : m.race_adherence_window_unknown();
     case "open": return window.latestLap != null ? m.race_adherence_window_open({ last: window.latestLap }) : m.race_adherence_window_unknown();
     case "overdue": return m.race_adherence_window_overdue();
-    case "finish": return showFuel ? m.race_adherence_window_finish() : m.race_adherence_tires_finish();
+    case "finish": return m.race_adherence_window_finish();
     default: return m.race_adherence_window_unknown();
   }
 }
@@ -280,14 +279,14 @@ function AdherenceLegend({ m }: { m: RaceStrategyMessages }) {
   </div>;
 }
 
-function WindowSummary({ model, showFuel, m }: { model: StrategyAdherenceModel; showFuel: boolean; m: RaceStrategyMessages }) {
+function WindowSummary({ model, m }: { model: StrategyAdherenceModel; m: RaceStrategyMessages }) {
   const { window } = model;
   const reason = reasonText(window.reason, m);
   const active = window.state === "upcoming" || window.state === "open" || window.state === "overdue";
-  return <div data-testid="strategy-adherence-window" data-window-state={window.state} data-earliest-lap={window.earliestLap ?? ""} data-latest-lap={window.latestLap ?? ""} className="rounded border border-app-border bg-app-bg/40 p-2"><p className="text-xs font-semibold">{windowText(window, m, showFuel)}</p>{window.stopsRemaining != null && <p className="text-xs text-app-text-muted">{m.race_adherence_stops({ count: window.stopsRemaining })}</p>}{window.basis === "plan" && <p className="text-xs text-status-warning">{m.race_adherence_provisional()}</p>}{active && <p className="text-xs text-app-text-muted">{showFuel ? m.race_adherence_assumption() : m.race_adherence_tires_assumption()}</p>}{reason && <p className="text-xs text-app-text-muted">{reason}</p>}{model.currentPosition != null && <p className="text-xs text-app-text-muted">{m.race_adherence_current()}: {m.race_adherence_lap({ lap: model.currentPosition })}</p>}</div>;
+  return <div data-testid="strategy-adherence-window" data-window-state={window.state} data-earliest-lap={window.earliestLap ?? ""} data-latest-lap={window.latestLap ?? ""} className="rounded border border-app-border bg-app-bg/40 p-2"><p className="text-xs font-semibold">{windowText(window, m)}</p>{window.stopsRemaining != null && <p className="text-xs text-app-text-muted">{m.race_adherence_stops({ count: window.stopsRemaining })}</p>}{window.basis === "plan" && <p className="text-xs text-status-warning">{m.race_adherence_provisional()}</p>}{active && <p className="text-xs text-app-text-muted">{m.race_adherence_assumption()}</p>}{reason && <p className="text-xs text-app-text-muted">{reason}</p>}{model.currentPosition != null && <p className="text-xs text-app-text-muted">{m.race_adherence_current()}: {m.race_adherence_lap({ lap: model.currentPosition })}</p>}</div>;
 }
 
-function StrategyAdherence({ model, currentLap, currentFuelUnit, showFuel, historyRecent, historyWarning }: { model: StrategyAdherenceModel; currentLap: number | null; currentFuelUnit: string; showFuel: boolean; historyRecent: boolean; historyWarning: boolean }) {
+function StrategyAdherence({ model, currentLap, currentFuelUnit, historyRecent, historyWarning }: { model: StrategyAdherenceModel; currentLap: number | null; currentFuelUnit: string; historyRecent: boolean; historyWarning: boolean }) {
   const { m } = useRaceStrategyHost();
   const nextPlannedStop = model.plannedStopLaps.find((lap) => model.currentPosition == null || lap >= model.currentPosition);
   const stopLaps = nextPlannedStop == null ? [] : [nextPlannedStop];
@@ -296,7 +295,7 @@ function StrategyAdherence({ model, currentLap, currentFuelUnit, showFuel, histo
   return <section data-testid="strategy-adherence" data-adherence-state={model.state} className="min-w-0 space-y-2 border-t border-app-border pt-2" aria-labelledby="strategy-adherence-title">
     <header className="flex flex-wrap items-baseline justify-between gap-2"><h4 id="strategy-adherence-title" className="text-xs font-semibold uppercase tracking-wide">{m.race_adherence_title()}</h4><span role="status" className={`text-xs font-semibold ${adherenceStateClass(model.state)}`}>{adherenceStateText(model.state, m)}</span></header>
     <AdherenceLegend m={m} />
-    <WindowSummary model={model} showFuel={showFuel} m={m} />
+    <WindowSummary model={model} m={m} />
     {historyRecent && <p className="text-xs text-app-text-muted">{m.race_adherence_recent()}</p>}{historyWarning && <p role="alert" className="text-xs text-status-warning">{m.race_adherence_reason_history()}</p>}
     <div className="min-w-0 space-y-2">
     <FuelPlot metric={fuelMetric} currentLap={currentLap} stopLaps={stopLaps} window={model.window} />

@@ -1,4 +1,3 @@
-import { supportsRaceRefueling } from "../contracts/race-rules";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -91,7 +90,7 @@ function withChangeTires(stints: RacePlanStintInput[], index: number, change: bo
 }
 
 type IssueField = "name" | "car" | "track" | "pi" | "totalLaps" | "duration" | "stintEnd" | "stintFuel" | "source";
-interface DraftIssue { field: IssueField; stintIndex?: number; message: string; required?: boolean }
+interface DraftIssue { field: IssueField; stintIndex?: number; message: string }
 
 function issueFor(issues: readonly DraftIssue[], field: IssueField, stintIndex?: number) {
   return issues.find((issue) => issue.field === field && issue.stintIndex === stintIndex);
@@ -109,31 +108,86 @@ function FieldError({ issue }: { issue: DraftIssue | undefined }) {
   return issue ? <p id={issueId(issue)} className="mt-1 text-app-compact text-status-warning">{issue.message}</p> : null;
 }
 
+type IssueSpec = readonly [IssueField, string | false | null];
+
+function collectIssues(specs: readonly IssueSpec[], stintIndex?: number): DraftIssue[] {
+  return specs.flatMap(([field, message]) => message ? [stintIndex == null ? { field, message } : { field, stintIndex, message }] : []);
+}
+
+function nameIssues(name: string, m: RaceStrategyMessages): DraftIssue[] {
+  return collectIssues([
+    ["name", name.length === 0 && m.race_plan_error_name_required()],
+    ["name", name.length > 120 && m.race_plan_error_name_long({ max: 120 })],
+  ]);
+}
+
+function identityIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
+  return collectIssues([
+    ["car", draft.carId.trim().length === 0 && m.race_plan_error_car_required()],
+    ["track", draft.trackId.trim().length === 0 && m.race_plan_error_track_required()],
+  ]);
+}
+
+function piIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
+  return collectIssues([["pi", draft.gameId === "fm-2023" && draft.pi == null && m.race_plan_error_pi_required()]]);
+}
+
+function headerIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
+  return [...nameIssues(draft.name.trim(), m), ...identityIssues(draft, m), ...piIssues(draft, m)];
+}
+
+function validTotalLaps(totalLaps: number) {
+  return Number.isInteger(totalLaps) && totalLaps >= 1 && totalLaps <= 10_000;
+}
+
+function durationMessage(length: Extract<NonNullable<PlannerDraft["raceLength"]>, { mode: "time" }>, totalLaps: number, totalValid: boolean, m: RaceStrategyMessages) {
+  return (!totalValid || estimateRaceLaps(length.durationSeconds, length.averageLapSeconds) !== totalLaps) && m.race_plan_error_time_laps();
+}
+
+function lengthIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
+  const totalValid = validTotalLaps(draft.totalLaps);
+  const length = draft.raceLength;
+  if (length?.mode === "time") return collectIssues([["duration", durationMessage(length, draft.totalLaps, totalValid, m)]]);
+  return collectIssues([["totalLaps", !totalValid && m.race_plan_error_total_laps()]]);
+}
+
+function stintOrderMessage(previousEnd: number, stint: RacePlanStintInput, stintNumber: number, m: RaceStrategyMessages): string | null {
+  return !Number.isInteger(stint.endLap) || stint.endLap <= previousEnd ? m.race_plan_error_stint_end_order({ stint: stintNumber }) : null;
+}
+
+function stintTotalMessage(draft: PlannerDraft, stint: RacePlanStintInput, index: number, m: RaceStrategyMessages): string | null {
+  if (stint.endLap > draft.totalLaps) return m.race_plan_error_stint_end_total({ stint: index + 1, total: draft.totalLaps });
+  if (index === draft.stints.length - 1 && stint.endLap !== draft.totalLaps) return m.race_plan_error_final_stint({ total: draft.totalLaps });
+  return null;
+}
+
+function stintEndMessage(draft: PlannerDraft, stint: RacePlanStintInput, index: number, m: RaceStrategyMessages): string | null {
+  return stintOrderMessage(draft.stints[index - 1]?.endLap ?? 0, stint, index + 1, m) ?? stintTotalMessage(draft, stint, index, m);
+}
+
+function negativeFuel(startFuel: number | null) {
+  return startFuel == null || !Number.isFinite(startFuel) || startFuel < 0;
+}
+
+function stintFuelMessage(draft: PlannerDraft, startFuel: number | null, stintNumber: number, m: RaceStrategyMessages): string | null {
+  if (validStintFuel(draft, startFuel)) return null;
+  return negativeFuel(startFuel) ? m.race_plan_error_fuel_negative({ stint: stintNumber }) : m.race_plan_error_fuel_over({ stint: stintNumber });
+}
+
+function stintIssues(draft: PlannerDraft, stint: RacePlanStintInput, index: number, sourceAvailable: (stint: RacePlanStintInput) => boolean, m: RaceStrategyMessages): DraftIssue[] {
+  return collectIssues([
+    ["stintEnd", stintEndMessage(draft, stint, index, m)],
+    ["stintFuel", stintFuelMessage(draft, stint.startFuel, index + 1, m)],
+    ["source", !sourceAvailable(stint) && m.race_plan_source_unavailable()],
+  ], index);
+}
+
 function draftIssues(draft: PlannerDraft, sourceAvailable: (stint: RacePlanStintInput) => boolean, m: RaceStrategyMessages): DraftIssue[] {
-  const issues: DraftIssue[] = [];
-  const name = draft.name.trim();
-  if (name.length === 0) issues.push({ field: "name", message: m.race_plan_error_name_required(), required: true });
-  else if (name.length > 120) issues.push({ field: "name", message: m.race_plan_error_name_long({ max: 120 }) });
-  if (draft.carId.trim().length === 0) issues.push({ field: "car", message: m.race_plan_error_car_required(), required: true });
-  if (draft.trackId.trim().length === 0) issues.push({ field: "track", message: m.race_plan_error_track_required(), required: true });
-  if (draft.gameId === "fm-2023" && draft.pi == null) issues.push({ field: "pi", message: m.race_plan_error_pi_required(), required: true });
-  const totalValid = Number.isInteger(draft.totalLaps) && draft.totalLaps >= 1 && draft.totalLaps <= 10_000;
-  if (draft.raceLength?.mode === "time") {
-    if (!totalValid || estimateRaceLaps(draft.raceLength.durationSeconds, draft.raceLength.averageLapSeconds) !== draft.totalLaps) issues.push({ field: "duration", message: m.race_plan_error_time_laps() });
-  } else if (!totalValid) issues.push({ field: "totalLaps", message: m.race_plan_error_total_laps() });
-  draft.stints.forEach((stint, index) => {
-    const stintNumber = index + 1;
-    const previousEnd = draft.stints[index - 1]?.endLap ?? 0;
-    if (!Number.isInteger(stint.endLap) || stint.endLap <= previousEnd) issues.push({ field: "stintEnd", stintIndex: index, message: m.race_plan_error_stint_end_order({ stint: stintNumber }) });
-    else if (stint.endLap > draft.totalLaps) issues.push({ field: "stintEnd", stintIndex: index, message: m.race_plan_error_stint_end_total({ stint: stintNumber, total: draft.totalLaps }) });
-    else if (index === draft.stints.length - 1 && stint.endLap !== draft.totalLaps) issues.push({ field: "stintEnd", stintIndex: index, message: m.race_plan_error_final_stint({ total: draft.totalLaps }) });
-    if (!validStintFuel(draft, stint.startFuel)) {
-      const negative = stint.startFuel == null || !Number.isFinite(stint.startFuel) || stint.startFuel < 0;
-      issues.push({ field: "stintFuel", stintIndex: index, message: negative ? m.race_plan_error_fuel_negative({ stint: stintNumber }) : m.race_plan_error_fuel_over({ stint: stintNumber }) });
-    }
-    if (!sourceAvailable(stint)) issues.push({ field: "source", stintIndex: index, message: m.race_plan_source_unavailable() });
-  });
-  return issues;
+  return [
+    ...headerIssues(draft, m),
+    ...lengthIssues(draft, m),
+    ...draft.stints.flatMap((stint, index) => stintIssues(draft, stint, index, sourceAvailable, m)),
+  ];
 }
 
 function planBaselines(stints: RacePlan["stints"]): Map<string, RacePlanBaseline> {
@@ -302,8 +356,8 @@ function finiteNonnegative(value: number | null | undefined): value is number {
   return value != null && Number.isFinite(value) && value >= 0;
 }
 
-function refuelAmount(gameId: GameId, previousFuel: number | null | undefined, startFuel: number | null): number | null {
-  if (!supportsRaceRefueling(gameId) || !finiteNonnegative(previousFuel) || startFuel == null || !Number.isFinite(startFuel)) return null;
+function refuelAmount(previousFuel: number | null | undefined, startFuel: number | null): number | null {
+  if (!finiteNonnegative(previousFuel) || startFuel == null || !Number.isFinite(startFuel)) return null;
   return Math.max(0, startFuel - previousFuel);
 }
 
@@ -405,9 +459,45 @@ function TimedLengthFields({ timedLength, estimatedLaps, measuredPace, disabled,
   </>;
 }
 
-function catalogOptions(ids: readonly string[], current: string, label: (id: string) => string) {
+type CatalogOption = { value: string; label: string };
+
+function catalogOptions(ids: readonly string[], current: string, label: (id: string) => string): CatalogOption[] {
   const all = current && !ids.includes(current) ? [current, ...ids] : ids;
   return all.map((id) => ({ value: id, label: label(id) }));
+}
+
+export function useStableOptions(options: CatalogOption[]) {
+  const previous = useRef(options);
+  const unchanged = previous.current.length === options.length
+    && previous.current.every((option, index) => option.value === options[index]!.value && option.label === options[index]!.label);
+  if (!unchanged) previous.current = options;
+  return previous.current;
+}
+
+function useCatalogOptions(ids: readonly string[], current: string, label: (id: string) => string) {
+  return useStableOptions(catalogOptions(ids, current, label));
+}
+
+function SourceSessionField({ draft, sessions, labels, disabled, selectedSessionId, selectSession }: {
+  draft: PlannerDraft; sessions: SessionMeta[]; labels: CatalogLabels; disabled: boolean; selectedSessionId: number | null; selectSession(value: string): void;
+}) {
+  const { m, Select } = useRaceStrategyHost();
+  if (draft.stints.some((stint) => stint.sourceStints?.length)) return null;
+  return <label className="min-w-0 text-app-detail">{m.race_plan_source_session()}<Select className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} value={selectedSessionId ?? ""} onChange={(event) => selectSession(event.target.value)}><option value="">{m.race_plan_manual_source()}</option>{sessions.map((session) => <option key={session.id} value={session.id}>{new Date(session.createdAt).toLocaleString()} · {labels.carLabel(session.carId)} / {labels.trackLabel(session.trackId)} · {m.review_session()} {session.id}</option>)}</Select></label>;
+}
+
+function TotalLapsField({ draft, issue, disabled, update }: { draft: PlannerDraft; issue: DraftIssue | undefined; disabled: boolean; update(patch: Partial<PlannerDraft>): void }) {
+  const { m, Input } = useRaceStrategyHost();
+  return <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_total_laps()}<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} type="number" min={1} max={10000} step={1} value={draft.totalLaps} {...invalidProps(issue)} onChange={(event) => {
+    const totalLaps = Number(event.target.value);
+    update({ totalLaps, stints: withFinalEnd(draft.stints, totalLaps) });
+  }} /></label><FieldError issue={issue} /></div>;
+}
+
+function PiField({ gameId, draft, issue, disabled, update }: { gameId: GameId; draft: PlannerDraft; issue: DraftIssue | undefined; disabled: boolean; update(patch: Partial<PlannerDraft>): void }) {
+  const { m, Input } = useRaceStrategyHost();
+  if (gameId !== "fm-2023") return null;
+  return <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.cars_pi()}<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} type="number" value={draft.pi ?? ""} {...invalidProps(issue)} onChange={(event) => update({ pi: event.target.value ? Number(event.target.value) : null })} /></label><FieldError issue={issue} /></div>;
 }
 
 function PlanFields({ gameId, draft, sessions, labels, issues, selectedSessionId, timedLength, estimatedLaps, measuredPace, disabled, update, setRaceLength, selectSession }: {
@@ -415,20 +505,19 @@ function PlanFields({ gameId, draft, sessions, labels, issues, selectedSessionId
   update(patch: Partial<PlannerDraft>): void; setRaceLength(raceLength: RacePlanLength): void; selectSession(value: string): void;
 }) {
   const { m, Input, Select, Textarea, SearchSelect } = useRaceStrategyHost();
-  const nameIssue = issueFor(issues, "name"), carIssue = issueFor(issues, "car"), trackIssue = issueFor(issues, "track"), piIssue = issueFor(issues, "pi"), lapsIssue = issueFor(issues, "totalLaps");
+  const nameIssue = issueFor(issues, "name"), carIssue = issueFor(issues, "car"), trackIssue = issueFor(issues, "track");
+  const carOptions = useCatalogOptions(labels.cars, draft.carId, labels.carLabel);
+  const trackOptions = useCatalogOptions(labels.tracks, draft.trackId, labels.trackLabel);
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-    <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_name()}<Input className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} maxLength={120} value={draft.name} {...invalidProps(nameIssue)} onChange={(event) => update({ name: event.target.value })} /></label><FieldError issue={nameIssue} /></div>
-    {!draft.stints.some((stint) => stint.sourceStints?.length) && <label className="min-w-0 text-app-detail">{m.race_plan_source_session()}<Select className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} value={selectedSessionId ?? ""} onChange={(event) => selectSession(event.target.value)}><option value="">{m.race_plan_manual_source()}</option>{sessions.map((session) => <option key={session.id} value={session.id}>{new Date(session.createdAt).toLocaleString()} · {labels.carLabel(session.carId)} / {labels.trackLabel(session.trackId)} · {m.review_session()} {session.id}</option>)}</Select></label>}
+    <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_name()}<Input className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} value={draft.name} {...invalidProps(nameIssue)} onChange={(event) => update({ name: event.target.value })} /></label><FieldError issue={nameIssue} /></div>
+    <SourceSessionField draft={draft} sessions={sessions} labels={labels} disabled={disabled} selectedSessionId={selectedSessionId} selectSession={selectSession} />
     <label className="min-w-0 text-app-detail">{m.race_plan_length_mode()}<Select aria-label={m.race_plan_length_mode()} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} value={timedLength ? "time" : "laps"} onChange={(event) => setRaceLength(event.target.value === "time" ? { mode: "time", durationSeconds: 0, averageLapSeconds: measuredPace ?? 0 } : { mode: "laps" })}><option value="laps">{m.label_laps()}</option><option value="time">{m.race_plan_time()}</option></Select></label>
     {timedLength ? <TimedLengthFields timedLength={timedLength} estimatedLaps={estimatedLaps} measuredPace={measuredPace} disabled={disabled} issue={issueFor(issues, "duration")} onChange={setRaceLength} />
-      : <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_total_laps()}<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} type="number" min={1} max={10000} step={1} value={draft.totalLaps} {...invalidProps(lapsIssue)} onChange={(event) => {
-        const totalLaps = Number(event.target.value);
-        update({ totalLaps, stints: withFinalEnd(draft.stints, totalLaps) });
-      }} /></label><FieldError issue={lapsIssue} /></div>}
+      : <TotalLapsField draft={draft} issue={issueFor(issues, "totalLaps")} disabled={disabled} update={update} />}
     <label className="min-w-0 text-app-detail">{m.race_plan_fuel_unit()}<Select className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} value={draft.fuelUnit} onChange={(event) => update({ fuelUnit: event.target.value as StrategyFuelUnit, generation: null })}><option value="L">{m.race_plan_unit_litres()}</option><option value="tankFraction">{m.race_plan_tank_fraction()}</option></Select></label>
-    <div className="min-w-0 text-app-detail"><fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0"><span className="block">{m.analyse_car_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.carId} options={catalogOptions(labels.cars, draft.carId, labels.carLabel)} placeholder={m.race_plan_select_car()} ariaLabel={m.analyse_car_label()} onChange={(carId) => update({ carId })} /></fieldset><FieldError issue={carIssue} /></div>
-    <div className="min-w-0 text-app-detail"><fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0"><span className="block">{m.analyse_track_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.trackId} options={catalogOptions(labels.tracks, draft.trackId, labels.trackLabel)} placeholder={m.race_plan_select_track()} ariaLabel={m.analyse_track_label()} onChange={(trackId) => update({ trackId })} /></fieldset><FieldError issue={trackIssue} /></div>
-    {gameId === "fm-2023" && <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.cars_pi()}<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} type="number" value={draft.pi ?? ""} {...invalidProps(piIssue)} onChange={(event) => update({ pi: event.target.value ? Number(event.target.value) : null })} /></label><FieldError issue={piIssue} /></div>}
+    <div className="min-w-0 text-app-detail"><span className="block">{m.analyse_car_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.carId} options={carOptions} placeholder={m.race_plan_select_car()} ariaLabel={m.analyse_car_label()} disabled={disabled} {...invalidProps(carIssue)} onChange={(carId) => update({ carId })} /><FieldError issue={carIssue} /></div>
+    <div className="min-w-0 text-app-detail"><span className="block">{m.analyse_track_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.trackId} options={trackOptions} placeholder={m.race_plan_select_track()} ariaLabel={m.analyse_track_label()} disabled={disabled} {...invalidProps(trackIssue)} onChange={(trackId) => update({ trackId })} /><FieldError issue={trackIssue} /></div>
+    <PiField gameId={gameId} draft={draft} issue={issueFor(issues, "pi")} disabled={disabled} update={update} />
     <label className="min-w-0 text-app-detail sm:col-span-2">{m.race_plan_notes()}<Textarea className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} maxLength={4000} rows={2} value={draft.notes} onChange={(event) => update({ notes: event.target.value })} /></label>
   </div>;
 }
@@ -498,7 +587,7 @@ function FuelForecast({ draft, forecast, m }: { draft: PlannerDraft; forecast: S
 function StintForecastView({ ctx, stint, forecast }: { ctx: StintEditorContext; stint: RacePlanStintInput; forecast: StintForecast }) {
   const { m } = useRaceStrategyHost();
   return <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-    <p className="break-words text-app-detail tabular-nums">{m.race_plan_duration({ laps: forecast.laps })}{supportsRaceRefueling(ctx.gameId) && <FuelForecast draft={ctx.draft} forecast={forecast} m={m} />}</p>
+    <p className="break-words text-app-detail tabular-nums">{m.race_plan_duration({ laps: forecast.laps })}<FuelForecast draft={ctx.draft} forecast={forecast} m={m} /></p>
     <div className="min-w-0 space-y-1 text-app-detail text-app-text-muted tabular-nums"><p>{forecast.tiresFresh ? m.race_plan_fresh_tires() : m.race_plan_tires_carried()}</p>{forecast.tires.map((tire, wheelIndex) => <div key={wheels[wheelIndex]}>
       <p>{wheels[wheelIndex]} · {tire.health == null ? m.race_plan_projection_unavailable() : `${tire.health.toFixed(1)}%`} · {m.pit_cliff()} {tire.cliffPct}% · {m.pit_dead()} {tire.deadPct}%{tireWarningText(tire, m)}</p>
       <p data-testid="race-plan-tire-life">{stint.compounds[wheelIndex] ?? m.strategy_unknown()} · {tireLifeText(tire, m)}</p>
@@ -508,15 +597,14 @@ function StintForecastView({ ctx, stint, forecast }: { ctx: StintEditorContext; 
 
 function StintResources({ ctx, index, stint, forecast }: { ctx: StintEditorContext; index: number; stint: RacePlanStintInput; forecast: StintForecast }) {
   const { m } = useRaceStrategyHost();
-  const refuels = supportsRaceRefueling(ctx.gameId);
-  const fuelToAdd = refuelAmount(ctx.gameId, ctx.forecasts[index - 1]?.fuelEnd, stint.startFuel);
+  const fuelToAdd = refuelAmount(ctx.forecasts[index - 1]?.fuelEnd, stint.startFuel);
   return <>
-    {refuels && <p data-testid="race-plan-required-fuel" className="text-app-detail font-semibold tabular-nums">{m.race_plan_required_fuel({ value: forecast.consumed == null ? m.strategy_unavailable() : ctx.fuelText(forecast.consumed) })}</p>}
+    <p data-testid="race-plan-required-fuel" className="text-app-detail font-semibold tabular-nums">{m.race_plan_required_fuel({ value: forecast.consumed == null ? m.strategy_unavailable() : ctx.fuelText(forecast.consumed) })}</p>
     {ctx.draft.gameId === "lmu" && <div className="space-y-1 text-app-detail tabular-nums">
       <p data-testid="race-plan-required-energy">{m.race_plan_energy_required({ value: forecast.virtualEnergyUsed == null ? m.strategy_unavailable() : (forecast.virtualEnergyUsed * 100).toFixed(1) })}</p>
       <p className="text-app-text-muted">{m.race_plan_energy_assumption()}</p>
     </div>}
-    {refuels && index > 0 && <p data-testid="race-plan-refuel" className="text-app-detail">{fuelToAdd == null ? m.race_plan_refuel_unavailable() : m.race_plan_refuel({ value: ctx.fuelText(fuelToAdd) })}</p>}
+    {index > 0 && <p data-testid="race-plan-refuel" className="text-app-detail">{fuelToAdd == null ? m.race_plan_refuel_unavailable() : m.race_plan_refuel({ value: ctx.fuelText(fuelToAdd) })}</p>}
   </>;
 }
 
@@ -533,7 +621,7 @@ function StintEditor({ ctx, index, stint }: { ctx: StintEditorContext; index: nu
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_end_lap()}<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled || lastTimed} type="number" min={previousEnd + 1} max={draft.totalLaps} value={stint.endLap} {...invalidProps(endIssue)} onChange={(event) => ctx.setStint(index, { endLap: Number(event.target.value) })} /></label><FieldError issue={endIssue} /></div>
       {!stint.sourceStints?.length && <SourceSelect ctx={ctx} index={index} stint={stint} />}
-      {supportsRaceRefueling(ctx.gameId) && <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_start_fuel()} ({fuelUnitText})<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} type="number" min={0} max={draft.fuelUnit === "tankFraction" ? 100 : undefined} step="any" value={fuelInputValue(draft.fuelUnit, stint.startFuel)} {...invalidProps(fuelIssue)} onChange={(event) => ctx.setStint(index, { startFuel: fuelFromInput(draft.fuelUnit, event.target.value) })} /></label><FieldError issue={fuelIssue} /></div>}
+      <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_start_fuel()} ({fuelUnitText})<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} type="number" min={0} max={draft.fuelUnit === "tankFraction" ? 100 : undefined} step="any" value={fuelInputValue(draft.fuelUnit, stint.startFuel)} {...invalidProps(fuelIssue)} onChange={(event) => ctx.setStint(index, { startFuel: fuelFromInput(draft.fuelUnit, event.target.value) })} /></label><FieldError issue={fuelIssue} /></div>
     </div>
     {index > 0 && <label className="flex items-center gap-2 text-app-detail"><input type="checkbox" checked={stint.changeTires !== false} disabled={disabled} onChange={(event) => ctx.setChangeTires(index, event.target.checked)} />{m.race_plan_change_tires()}</label>}
     <CompoundSelects ctx={ctx} index={index} stint={stint} />
@@ -549,9 +637,9 @@ function saveLabel(pending: boolean, existing: boolean, m: RaceStrategyMessages)
   return existing ? m.race_plan_save_changes() : m.race_plan_save();
 }
 
-function PlannerMessages({ unexplained, error, notice, retryable, onRetry, onDismiss }: { unexplained: boolean; error: string | null; notice: string | null; retryable: boolean; onRetry(): void; onDismiss(): void }) {
+function PlannerMessages({ error, notice, retryable, onRetry, onDismiss }: { error: string | null; notice: string | null; retryable: boolean; onRetry(): void; onDismiss(): void }) {
   const { m, Button } = useRaceStrategyHost();
-  return <>{unexplained && <p className="text-app-detail text-status-warning">{m.race_plan_invalid()}</p>}{error && <p role="alert" className="text-app-detail text-status-danger">{error} <Button variant="app-ghost" type="button" onClick={() => { if (retryable) onRetry(); else onDismiss(); }}>{retryable ? m.race_plan_retry() : m.race_plan_draft_retained()}</Button></p>}{notice && <p role="status" className="text-app-detail text-app-text-muted">{notice}</p>}</>;
+  return <>{error && <p role="alert" className="text-app-detail text-status-danger">{error} <Button variant="app-ghost" type="button" onClick={() => { if (retryable) onRetry(); else onDismiss(); }}>{retryable ? m.race_plan_retry() : m.race_plan_draft_retained()}</Button></p>}{notice && <p role="status" className="text-app-detail text-app-text-muted">{notice}</p>}</>;
 }
 
 function lookupSource(snapshots: Map<string, StintSummary>, sources: readonly SourceCandidate[], stint: RacePlanStintInput): StintSummary | null {
@@ -609,8 +697,8 @@ function useLivePace(sessionId: number | null | undefined) {
   return (draft: PlannerDraft) => liveMatchesDraft(liveView, draft) && sessionId != null ? livePaceSeconds(liveLaps, sessionId) : null;
 }
 
-function usePlanMutation(gameId: GameId, onSavingChange: ((pending: boolean) => void) | undefined) {
-  const save = useSaveRacePlan(gameId);
+function usePlanMutation(onSavingChange: ((pending: boolean) => void) | undefined) {
+  const save = useSaveRacePlan();
   useSavingNotification(save.isPending, onSavingChange);
   return save;
 }
@@ -686,7 +774,7 @@ function useSavePlan({ draft, draftValid, draftSourcesValid, save, applySaved, m
 }) {
   const { m } = useRaceStrategyHost();
   return async () => {
-    if (!draftValid) { messages.setError(draftSourcesValid ? m.race_plan_invalid() : m.race_plan_source_unavailable()); return; }
+    if (!draftValid) { if (!draftSourcesValid) messages.setError(m.race_plan_source_unavailable()); return; }
     messages.clearMessages(); messages.setRetryAction(null);
     const { id, ...input } = draft;
     const saved = await save({ id, input }).catch(() => null);
@@ -762,45 +850,69 @@ function PlannerActions({ canSave, saving, existing, savedCombo, onSave, onNotic
   return <div className="flex flex-wrap gap-2"><Button variant="app-primary" type="button" disabled={!canSave || saving} onClick={onSave}>{saveLabel(saving, existing, m)}</Button>{savedCombo && <Button variant="app-outline" type="button" disabled={saving || activate.isPending} onClick={() => unload(savedCombo)}>{m.race_plan_unload()}</Button>}</div>;
 }
 
-export function RaceStrategyPlanner(props: PlannerProps) {
-  const { gameId, sessionId, onSavingChange, onDirtyChange } = props;
-  const { m } = useRaceStrategyHost();
-  const labels = useCatalogLabels(gameId);
-  const { sessionsQuery, sessions } = useOwnSessions(gameId);
-  const save = usePlanMutation(gameId, onSavingChange);
-  const thresholds = usePlanThresholds(gameId);
-  const state = usePlannerState(props, sessions);
-  const { draft, setDraft, cleanKey, setCleanKey, draftBaselines, setDraftBaselines, savedCombo, setSavedCombo, sourceSnapshots, setSourceSnapshots, selectedSessionId, setSelectedSessionId } = state;
-  const [edited, setEdited] = useState(false);
-  useDirtyNotification(cleanKey == null || cleanKey !== draftKey(draft), onDirtyChange);
-  const livePace = useLivePace(sessionId);
-  const { messages } = state;
-  const { error, setError, notice, setNotice, retryAction, clearMessages } = messages;
-  const { sourceQueries, sources } = usePlannerSources(gameId, sessions, selectedSessionId, draft);
-  const update = (patch: Partial<PlannerDraft>) => { setEdited(true); setDraft((current) => ({ ...current, ...patch })); };
-  const sourceFor: SourceLookup = (stint) => lookupSource(sourceSnapshots, sources, stint);
-  const baselineFor: BaselineLookup = (stint) => baselineForStint(draftBaselines, stint);
-  const measuredPace = measuredPaceFor(draft, baselineFor, sourceFor, () => livePace(draft));
-  const { timedLength, estimatedLaps } = raceLengthEstimate(draft);
-  const setRaceLength = (raceLength: RacePlanLength) => { setEdited(true); setDraft((current) => withRaceLength(current, raceLength)); };
-  const compatibleSources = (targetIndex: number) => compatibleSourcesFor(draft, sources, selectedSessionId, targetIndex, sourceFor);
-  const draftSourcesValid = draftSourcesAvailable(draft, sources);
-  const draftValid = validDraft(draft) && draftSourcesValid;
-  const allIssues = draftIssues(draft, (stint) => stintSourceAvailable(draft, stint, sources), m);
-  const issues = edited ? allIssues : allIssues.filter((issue) => !issue.required);
-  const { chooseSource, selectSession } = useSourceActions({ draft, setDraft, sources, sessions, selectedSessionId, setSelectedSessionId, setSourceSnapshots, sourceFor, compatibleSources, onUnavailable: () => setError(m.race_plan_source_unavailable()), clearMessages: () => { setEdited(true); clearMessages(); } });
-  const setStint = (index: number, patch: Partial<RacePlanStintInput>) => update({ stints: withStintPatch(draft.stints, index, patch) });
-  const applySaved = (saved: RacePlan) => {
+type RefetchableQuery = { isError: boolean; refetch(): unknown };
+
+function sourceRetry(sessionsQuery: RefetchableQuery, sourceQueries: readonly RefetchableQuery[]) {
+  return {
+    sourcesFailed: sessionsQuery.isError || sourceQueries.some((query) => query.isError),
+    retrySources: () => { void sessionsQuery.refetch(); sourceQueries.forEach((query) => void query.refetch()); },
+  };
+}
+
+function canSplitStint(saving: boolean, stintCount: number, splitIndex: number) {
+  return !saving && stintCount < 100 && splitIndex >= 0;
+}
+
+function useApplySaved(state: ReturnType<typeof usePlannerState>, m: RaceStrategyMessages) {
+  const { setDraft, setCleanKey, setDraftBaselines, setSavedCombo, setSourceSnapshots, messages } = state;
+  return (saved: RacePlan) => {
     const savedDraft = toDraft(saved);
     setDraft(() => savedDraft);
     setCleanKey(() => draftKey(withCarriedCompounds(savedDraft)));
     setDraftBaselines(planBaselines(saved.stints));
     setSavedCombo({ gameId: saved.gameId, carId: saved.carId, trackId: saved.trackId });
     setSourceSnapshots((previous) => new Map([...previous, ...savedSnapshots(saved)]));
-    setNotice(m.race_plan_saved_notice());
+    messages.setNotice(m.race_plan_saved_notice());
   };
+}
+
+function timedUnresolved(timedLength: TimedLength | null, estimatedLaps: number | null) {
+  return timedLength != null && estimatedLaps == null;
+}
+
+function savedComboFor(draft: PlannerDraft, savedCombo: PlanCombo | null) {
+  return draft.id ? savedCombo : null;
+}
+
+export function RaceStrategyPlanner(props: PlannerProps) {
+  const { gameId, sessionId, onSavingChange, onDirtyChange } = props;
+  const { m } = useRaceStrategyHost();
+  const labels = useCatalogLabels(gameId);
+  const { sessionsQuery, sessions } = useOwnSessions(gameId);
+  const save = usePlanMutation(onSavingChange);
+  const thresholds = usePlanThresholds(gameId);
+  const state = usePlannerState(props, sessions);
+  const { draft, setDraft, cleanKey, draftBaselines, savedCombo, sourceSnapshots, setSourceSnapshots, selectedSessionId, setSelectedSessionId } = state;
+  useDirtyNotification(cleanKey == null || cleanKey !== draftKey(draft), onDirtyChange);
+  const livePace = useLivePace(sessionId);
+  const { messages } = state;
+  const { error, setError, notice, setNotice, retryAction, clearMessages } = messages;
+  const { sourceQueries, sources } = usePlannerSources(gameId, sessions, selectedSessionId, draft);
+  const update = (patch: Partial<PlannerDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const sourceFor: SourceLookup = (stint) => lookupSource(sourceSnapshots, sources, stint);
+  const baselineFor: BaselineLookup = (stint) => baselineForStint(draftBaselines, stint);
+  const measuredPace = measuredPaceFor(draft, baselineFor, sourceFor, () => livePace(draft));
+  const { timedLength, estimatedLaps } = raceLengthEstimate(draft);
+  const setRaceLength = (raceLength: RacePlanLength) => setDraft((current) => withRaceLength(current, raceLength));
+  const compatibleSources = (targetIndex: number) => compatibleSourcesFor(draft, sources, selectedSessionId, targetIndex, sourceFor);
+  const draftSourcesValid = draftSourcesAvailable(draft, sources);
+  const draftValid = validDraft(draft) && draftSourcesValid;
+  const issues = draftIssues(draft, (stint) => stintSourceAvailable(draft, stint, sources), m);
+  const { chooseSource, selectSession } = useSourceActions({ draft, setDraft, sources, sessions, selectedSessionId, setSelectedSessionId, setSourceSnapshots, sourceFor, compatibleSources, onUnavailable: () => setError(m.race_plan_source_unavailable()), clearMessages });
+  const setStint = (index: number, patch: Partial<RacePlanStintInput>) => update({ stints: withStintPatch(draft.stints, index, patch) });
+  const applySaved = useApplySaved(state, m);
   const savePlan = useSavePlan({ draft, draftValid, draftSourcesValid, save: save.mutateAsync, applySaved, messages });
-  const forecasts = forecastPlan(draft, baselineFor, sourceFor, thresholds, timedLength != null && estimatedLaps == null);
+  const forecasts = forecastPlan(draft, baselineFor, sourceFor, thresholds, timedUnresolved(timedLength, estimatedLaps));
   const fuelText = (value: number) => planFuelText(draft.fuelUnit, value, m);
   const splitIndex = splittableIndex(draft.stints);
   const ctx: StintEditorContext = {
@@ -808,19 +920,18 @@ export function RaceStrategyPlanner(props: PlannerProps) {
     setChangeTires: (index, change) => update({ stints: withChangeTires(draft.stints, index, change) }),
     removeStint: (index) => update({ stints: withoutStint(draft, index) }),
   };
-  const sourcesFailed = sessionsQuery.isError || sourceQueries.some((query) => query.isError);
-  const unloadableCombo = draft.id ? savedCombo : null;
-  const retrySources = () => { void sessionsQuery.refetch(); sourceQueries.forEach((query) => void query.refetch()); };
+  const { sourcesFailed, retrySources } = sourceRetry(sessionsQuery, sourceQueries);
+  const unloadableCombo = savedComboFor(draft, savedCombo);
   return <section data-testid="race-strategy-planner" className="min-w-0 space-y-4 rounded border border-app-border bg-app-surface p-4" aria-labelledby="race-plan-title">
     <div><h2 id="race-plan-title" className="text-app-heading font-semibold">{m.race_plan_title()}</h2><p className="mt-1 text-app-subtext text-app-text-muted">{m.race_plan_generate_help()}</p></div>
     <SourcesAlert failed={sourcesFailed} onRetry={retrySources} />
       <BaselineSources draft={draft} baselineFor={baselineFor} labels={labels} />
       <div className="min-w-0 space-y-3">
         <PlanFields gameId={gameId} draft={draft} sessions={sessions} labels={labels} issues={issues} selectedSessionId={selectedSessionId} timedLength={timedLength} estimatedLaps={estimatedLaps} measuredPace={measuredPace} disabled={save.isPending} update={update} setRaceLength={setRaceLength} selectSession={selectSession} />
-        <StintsHeader canSplit={!save.isPending && draft.stints.length < 100 && splitIndex >= 0} onAddStop={() => update({ stints: splitStint(draft.stints, splitIndex) })} />
+        <StintsHeader canSplit={canSplitStint(save.isPending, draft.stints.length, splitIndex)} onAddStop={() => update({ stints: splitStint(draft.stints, splitIndex) })} />
         {draft.stints.map((stint, index) => <StintEditor key={stintKey(stint, index)} ctx={ctx} index={index} stint={stint} />)}
         <PlannerActions canSave={draftValid} saving={save.isPending} existing={!!draft.id} savedCombo={unloadableCombo} onSave={() => void savePlan()} onNotice={setNotice} onError={setError} />
-        <PlannerMessages unexplained={!draftValid && allIssues.length === 0} error={error} notice={notice} retryable={retryAction != null} onRetry={() => void savePlan()} onDismiss={() => setError(null)} />
+        <PlannerMessages error={error} notice={notice} retryable={retryAction != null} onRetry={() => void savePlan()} onDismiss={() => setError(null)} />
       </div>
   </section>;
 }

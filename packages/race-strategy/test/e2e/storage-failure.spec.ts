@@ -124,7 +124,7 @@ test("E6/E7 distinct same-timestamp native observations survive clear without re
     const cleared = await api.delete(`/api/sessions/${source.id}/pit-estimates`, { headers, data: { driverKey: before.driverKey } });
     expect(cleared.ok(), await cleared.text()).toBe(true);
     expect(await read()).toEqual([]);
-    await ingestNativeRun({ ...point, initialFuel: 0 }, runtime.udpPort);
+    await ingestNativeRun({ ...point, initialFuel: 0, initialWear: [0.1, 0.1, 0.1, 0.1] }, runtime.udpPort);
     await expect.poll(async () => (await read())[0]?.limitedBy).toBe("fuel");
     const after = (await read())[0]!;
     expect(after.sourceCoordinate.milliseconds).toBe(before.sourceCoordinate.milliseconds);

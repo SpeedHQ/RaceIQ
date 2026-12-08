@@ -19,7 +19,6 @@ export interface RaceStrategyMessages {
   race_plan_capacity: () => string;
   race_plan_reserve: () => string;
   race_plan_generate_help: () => string;
-  race_plan_generate_error: () => string;
   accsetup_compound: () => string;
   analyse_car_label: () => string;
   analyse_game_label: () => string;
@@ -101,7 +100,6 @@ export interface RaceStrategyMessages {
   race_plan_fuel_short: () => string;
   race_plan_fuel_unit: () => string;
   race_plan_fuel_used: (inputs: { value: string | number; unit: string | number }) => string;
-  race_plan_invalid: () => string;
   race_plan_lap_unavailable: () => string;
   race_plan_laps: (inputs: { count: string | number }) => string;
   race_plan_length_mode: () => string;
@@ -142,7 +140,6 @@ export interface RaceStrategyMessages {
   race_plan_stints: () => string;
   race_plan_tank_fraction: () => string;
   race_plan_time: () => string;
-  race_plan_time_estimate: (inputs: { laps: string | number; seconds: string | number }) => string;
   race_plan_time_unavailable: () => string;
   race_plan_tire_life: (inputs: { cliff: string | number; dead: string | number }) => string;
   race_plan_tire_no_wear: () => string;
@@ -277,9 +274,6 @@ export interface RaceStrategyMessages {
   race_adherence_stops: (inputs: { count: string | number }) => string;
   race_adherence_provisional: () => string;
   race_adherence_assumption: () => string;
-  race_adherence_tires_assumption: () => string;
-  race_adherence_tires_finish: () => string;
-  race_plan_finish_reserve: () => string;
   race_adherence_reason_evidence: () => string;
   race_adherence_reason_position: () => string;
   race_adherence_reason_settings: () => string;
@@ -308,7 +302,6 @@ export interface RaceStrategyMessages {
   strategy_setup_recorded: () => string;
   strategy_pit_time_clock: (inputs: { value: string | number }) => string;
   strategy_seconds_value: (inputs: { value: string | number }) => string;
-  race_plan_carried_tires: () => string;
   race_plan_filter_label: () => string;
   race_plan_filter_empty: () => string;
   race_plan_updated: (inputs: { time: string | number }) => string;
@@ -316,7 +309,6 @@ export interface RaceStrategyMessages {
   race_plan_open_error: () => string;
   race_plan_delete_confirm_title: () => string;
   race_plan_delete_confirm_description: (inputs: { name: string | number }) => string;
-  race_plan_cancel: () => string;
   race_plan_discard_title: () => string;
   race_plan_discard_description: () => string;
   race_plan_discard_confirm: () => string;
@@ -324,7 +316,6 @@ export interface RaceStrategyMessages {
   race_plan_safety_margin: () => string;
   race_plan_planning_rate: () => string;
   race_plan_error_name_required: () => string;
-  race_plan_error_name_too_long: () => string;
   race_plan_error_capacity_invalid: () => string;
   race_plan_error_reserve_invalid: () => string;
   race_plan_error_reserve_too_high: () => string;

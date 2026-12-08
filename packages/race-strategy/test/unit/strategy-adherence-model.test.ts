@@ -54,7 +54,7 @@ describe("strategy adherence model", () => {
     expect(low.window.state).toBe(high.window.state);
     expect(high.fuel.actual.at(-1)?.value).toBe(1);
     expect(low.fuel.state).toBe("over");
-    expect(low.state).toBe("over");
+    expect(low.state).toBe(high.state);
     expect(high.fuel.state).toBe("unknown");
     expect(missing.state).toBe(high.state);
     expect(result(0.4, 0.04, f1Plan.generation).fuel.reference.length).toBeGreaterThan(0);
@@ -77,6 +77,17 @@ describe("strategy adherence model", () => {
       strategy: { ...strategy, fuel: { ...strategy.fuel, value: 0.04 }, tires: [0, 1, 2, 3].map(() => liveRate(0.06, "wearFraction/lap")) as StintSummary["tires"] } }));
     expect(moreWear.window.state).toBe("upcoming");
     expect(moreWear.window.latestLap).toBe(15);
+  });
+  test("no-refuel game excludes fuel from overall adherence state", () => {
+    const f1Evidence: StintSummary = { ...summary, gameId: "f1-2025", fuelUnit: "tankFraction",
+      fuel: { ...rate(0.04), unit: "tankFraction/lap" }, compatibility: { ...summary.compatibility, fuelSemanticVersion: "f1-fuel" } };
+    const f1Plan: RacePlan = { ...plan, gameId: "f1-2025", fuelUnit: "tankFraction",
+      generation: { fuelCapacity: 1, fuelReserve: 0.05, energyReserveFraction: 0 },
+      stints: plan.stints.map((stint) => ({ ...stint, startFuel: 0.8, evidence: f1Evidence })) };
+    const strategy = { ...base().strategy!, fuel: { ...rate(0.8), unit: "tankFraction/lap" as const, source: "current-stint" as const }, tires: [0, 1, 2, 3].map(() => liveRate(0.02, "wearFraction/lap")) as StintSummary["tires"] };
+    const result = buildStrategyAdherence(base({ plan: f1Plan, currentStint: f1Evidence, fuelRemaining: 0.001, fuelUnit: "tankFraction", fuelCapacity: null, strategy }));
+    expect(result.fuel.state).toBe("over");
+    expect(result.state).not.toBe("over");
   });
   test("resolves exact-identity checkpoints by mapped completed lap, deduplicating latest snapshot", () => {
     const checkpoints = resolveAdherenceCheckpoints(resolverInput([record(1, 1, 40, 0.1), record(1, 3, 39, 0.12), record(2, 2, 37, 0.14), record(3, 4, 35, 0.16), record(4, 5, 33, 0.18)]));

@@ -452,14 +452,18 @@ function pitWindow(ctx: AdherenceContext, live: LiveInputs, tires: readonly Adhe
   }, fallback);
 }
 
+function cannotFinishWithoutRefuel(ctx: AdherenceContext, live: LiveInputs, resource: AdherenceResource): boolean {
+  if (!ctx.matches || live.liveFuel === null || live.position === null) return false;
+  const rate = resource.observedRate ?? resource.plannedRate;
+  return rate !== null && rate > 0 && live.liveFuel / rate < ctx.plan.totalLaps - live.position;
+}
+
 function fuelResource(ctx: AdherenceContext, live: LiveInputs, checkpoints: readonly AdherenceCheckpoint[], horizon: number | null): AdherenceResource {
   const { plan, usesFuel } = ctx;
   const resource = makeMetricResource(checkpoints, "fuel", { current: ctx.matches ? live.liveFuel : null, planned: live.plannedFuel, observed: live.historyObserved,
     eligible: ctx.strategy?.fuel.eligibleLaps ?? 0, position: live.position, horizon, actualLimit: usesFuel ? plan.generation?.fuelReserve ?? null : null, overAtOrBeyondLimit: false });
-  if (usesFuel || !ctx.matches || live.liveFuel === null || live.position === null) return resource;
-  const rate = resource.observedRate ?? resource.plannedRate;
-  const cannotFinish = rate !== null && rate > 0 && live.liveFuel / rate < plan.totalLaps - live.position;
-  return cannotFinish ? { ...resource, state: "over" } : resource;
+  if (usesFuel) return resource;
+  return cannotFinishWithoutRefuel(ctx, live, resource) ? { ...resource, state: "over" } : resource;
 }
 
 export const buildStrategyAdherence: BuildStrategyAdherence = (input: BuildStrategyAdherenceInput): StrategyAdherenceModel => {
@@ -472,7 +476,7 @@ export const buildStrategyAdherence: BuildStrategyAdherence = (input: BuildStrat
   const fuel = fuelResource(ctx, live, checkpoints, horizon);
   const tires = [0, 1, 2, 3].map((wheel) => tireResource(ctx, wheel, checkpoints, position, horizon)) as FourWheels<AdherenceResource>;
   const window = pitWindow(ctx, live, tires);
-  const windowResources = [fuel, ...tires];
+  const windowResources = ctx.usesFuel ? [fuel, ...tires] : [...tires];
   return { state: adherenceState(ctx, windowResources, live.fuelValid, position, window), currentPosition: position,
     plannedStopLaps: plan.stints.slice(0, -1).map((stint) => stint.endLap), fuel: matches ? fuel : emptyResource(),
     tires: matches ? tires : [emptyResource(), emptyResource(), emptyResource(), emptyResource()], window };

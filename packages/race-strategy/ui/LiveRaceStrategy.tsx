@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { supportsRaceRefueling } from "../contracts/race-rules";
 import type { RaceStrategyMessages } from "../contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -78,7 +77,7 @@ function TireLifeRow({ tire, wheel, compound, m }: { tire: TireForecast; wheel: 
 
 function TireLifeTable({ forecast, stint, m }: { forecast: StintForecast; stint: PlanStint; m: RaceStrategyMessages }) {
   return <table className="w-full table-fixed text-xs">
-    <caption className="pb-1 text-left text-app-text-muted">{forecast.tiresFresh ? m.race_plan_fresh_tires() : m.race_plan_carried_tires()}</caption>
+    <caption className="pb-1 text-left text-app-text-muted">{forecast.tiresFresh ? m.race_plan_fresh_tires() : m.race_plan_tires_carried()}</caption>
     <thead className="text-app-text-muted"><tr className="border-b border-app-border">
       <th scope="col" className="w-10 py-1 text-left font-normal">{m.pit_timeline_corner()}</th>
       <th scope="col" className="py-1 text-left font-normal">{m.accsetup_compound()}</th>
@@ -99,17 +98,16 @@ function TireWarning({ forecast, m }: { forecast: StintForecast; m: RaceStrategy
 function NextStint({ plan, stint, ordinal, m }: { plan: RacePlan; stint: PlanStint; ordinal: number; m: RaceStrategyMessages }) {
   return <div data-testid="race-strategy-next-stint" className="border-t border-app-border pt-2 text-xs text-app-text-secondary">
     <p className="font-semibold">{m.race_plan_stint({ ordinal })}</p>
-    {supportsRaceRefueling(plan.gameId) ? <p>{m.race_plan_live_fuel({ fuel: planFuelText(plan, stint.startFuel, m), compounds: compoundsText(stint.compounds, m) })}</p> : <p>{compoundsText(stint.compounds, m)}</p>}
+    <p>{m.race_plan_live_fuel({ fuel: planFuelText(plan, stint.startFuel, m), compounds: compoundsText(stint.compounds, m) })}</p>
   </div>;
 }
 
 function StintForecastView({ plan, index, stint, nextStint, forecast, currentLap, m }: { plan: RacePlan; index: number; stint: PlanStint; nextStint: PlanStint | null | undefined; forecast: StintForecast; currentLap: number | null; m: RaceStrategyMessages }) {
-  const refuels = supportsRaceRefueling(plan.gameId);
   return <>
     <p className="text-xs text-app-text-muted">{m.race_plan_current_stint({ ordinal: index + 1, endLap: stint.endLap })}</p>
-    {(nextStint || refuels) && <p className="font-semibold tabular-nums">{nextStint ? m.race_plan_next_stop({ lap: stint.endLap, remaining: Math.max(0, stint.endLap - currentLap! + 1) }) : m.race_plan_finish_no_stop()}</p>}
-    {refuels && <><p className="text-xs text-app-text-secondary">{m.race_plan_required_fuel({ value: planFuelText(plan, forecast.consumed, m) })}</p>
-    {forecast.fuelWarning && <p role="status" className="text-xs text-status-danger">{m.race_plan_fuel_short()}</p>}</>}
+    <p className="font-semibold tabular-nums">{nextStint ? m.race_plan_next_stop({ lap: stint.endLap, remaining: Math.max(0, stint.endLap - currentLap! + 1) }) : m.race_plan_finish_no_stop()}</p>
+    <p className="text-xs text-app-text-secondary">{m.race_plan_required_fuel({ value: planFuelText(plan, forecast.consumed, m) })}</p>
+    {forecast.fuelWarning && <p role="status" className="text-xs text-status-danger">{m.race_plan_fuel_short()}</p>}
     <TireLifeTable forecast={forecast} stint={stint} m={m} />
     <TireWarning forecast={forecast} m={m} />
     {nextStint && <NextStint plan={plan} stint={nextStint} ordinal={index + 2} m={m} />}

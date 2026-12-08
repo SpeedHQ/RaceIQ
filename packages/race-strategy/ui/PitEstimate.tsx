@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { isStrategyHistoryCurrent, useStrategyBaseline, useStrategyHistoryRevision } from "./stint-strategy";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -334,8 +335,7 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
 
   return (
     <section data-testid={activePlan ? "race-strategy-live" : "pit-estimate-live"} className="min-w-0 text-sm">
-      <header className="flex min-h-8 items-center justify-between gap-2 border-b border-app-border px-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-app-text-muted">{activePlan ? m.race_plan_title() : m.label_pit_window()}{pitBadge && <span className="ml-2" style={{ color: pitBadge.color }}>{pitBadge.label}</span>}</h3>
+      <PitEstimateHeader title={activePlan ? m.race_plan_title() : m.label_pit_window()} pitBadge={pitBadge}>
         <PitEstimateDialog
           gameId={gameId}
           sessionId={resolved.sessionId}
@@ -350,7 +350,7 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
           tires={tireData}
           historyDriverKey={resolved.historyDriverKey}
         />
-      </header>
+      </PitEstimateHeader>
       <div className="space-y-2 p-3">
       {strategy?.persistence === "error" && <p role="alert" data-testid="strategy-persistence-error" className="text-status-danger">{m.strategy_persistence_error()}</p>}
       {activePlan
@@ -361,6 +361,15 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
         </>}
       </div>
     </section>
+  );
+}
+
+function PitEstimateHeader({ title, pitBadge, children }: { title: string; pitBadge: { label: string; color: string } | null; children: ReactNode }) {
+  return (
+    <header className="flex min-h-8 items-center justify-between gap-2 border-b border-app-border px-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-app-text-muted">{title}{pitBadge && <span className="ml-2" style={{ color: pitBadge.color }}>{pitBadge.label}</span>}</h3>
+      {children}
+    </header>
   );
 }
 

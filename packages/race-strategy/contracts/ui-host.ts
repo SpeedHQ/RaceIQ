@@ -48,7 +48,7 @@ export interface RaceStrategyHost {
   Input: ComponentType<ComponentProps<"input">>;
   Select: ComponentType<ComponentProps<"select">>;
   Textarea: ComponentType<ComponentProps<"textarea">>;
-  SearchSelect: ComponentType<{ value: string; onChange(value: string): void; options: RaceStrategySearchOption[]; placeholder?: string; ariaLabel?: string; className?: string }>;
+  SearchSelect: ComponentType<{ value: string; onChange(value: string): void; options: RaceStrategySearchOption[]; placeholder?: string; ariaLabel?: string; className?: string; disabled?: boolean; "aria-invalid"?: boolean; "aria-describedby"?: string }>;
   Button: ComponentType<ButtonPrimitive.Props & {
     variant?: "app-ghost" | "app-primary" | "app-outline" | "outline";
     size?: "icon-sm" | "app-sm" | "app-md" | "sm";

@@ -1,8 +1,15 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { execFile } from "node:child_process";
+import { rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { HistoricalBaseline, PitEstimatePage, StintSummary } from "@raceiq/shared/racing/live/strategy";
+import { RacePlanSchema } from "@raceiq/shared/racing/live/race-plan";
 import { z } from "zod";
 import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
 import { ingestNativeRun, primeNativeRun, type NativeLap, type NativeRun } from "./native-source";
+import { ingestF1Laps } from "./f1-source";
 import { StrategyRuntime } from "./runtime";
 import { openProjectionSection } from "./ui";
 
@@ -702,10 +709,10 @@ test("E1/E2/E6/E7/E8/E9 native ingestion persists independent stint metrics and 
     await otherHistory.getByRole("button", { name: "Older estimates", exact: true }).click();
     await expect(history.getByRole("button", { name: "Recent pit estimates", exact: true })).toBeVisible();
     await expect(otherHistory.getByRole("button", { name: "Recent pit estimates", exact: true })).toBeVisible();
-    let confirmation = "";
-    page.once("dialog", (dialog) => { confirmation = dialog.message(); void dialog.accept(); });
     await history.getByRole("button", { name: "Clear this driver's estimate history", exact: true }).click();
-    expect(confirmation).toContain("Stint trends will remain available");
+    const confirmation = page.getByRole("dialog").filter({ hasText: "Stint trends will remain available" });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(history.locator("article")).toHaveCount(0);
     await expect(otherHistory.locator("article")).toHaveCount(0);
     await expect(history.getByRole("button", { name: "Recent pit estimates", exact: true })).toHaveCount(0);
@@ -877,6 +884,184 @@ test("A5 recovers selected history after another client deletes its session", as
   } finally {
     await context.close();
     await otherClient.close();
+    await api.dispose();
+    await runtime.stop();
+  }
+});
+
+const rawCopyPatterns = [/\b[a-z]+_[a-z0-9_]+\b/, /\b(?:current-stint|consider-change|not-indicated|consider-refuel|unknown-setup-key|no-current-samples)\b/, /\b\d+\.\d+\.\d+\b/];
+
+test("AF6 estimate history and stint review show localized copy, m:ss.sss lap times and clock pit times", async ({ browser, playwright }, testInfo) => {
+  test.setTimeout(180_000);
+  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af6-copy"));
+  const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${runtime.baseURL}/live/pit`);
+    await ingestNativeRun({ carId: 642, laps: Array.from({ length: 6 }, () => measuredLap) }, runtime.udpPort);
+    const session = await sessionFor(api, "642");
+    await expect.poll(async () => (await estimates(api, session.id)).estimates.length).toBeGreaterThan(0);
+    const records = (await estimates(api, session.id)).estimates;
+    const rawValues = records.flatMap((record) => [record.algorithmVersion, record.compatibility.setupKey, record.compatibility.conditions.weather])
+      .filter((value): value is string => typeof value === "string" && value.length > 2);
+    await openProjectionSection(page, "Projection history");
+    const history = page.getByTestId("strategy-history");
+    await expect(history.locator("article").first()).toBeVisible();
+    const summaries = history.locator("article summary");
+    for (let index = 0; index < await summaries.count(); index++) await summaries.nth(index).click();
+    const historyText = await history.innerText();
+    for (const pattern of rawCopyPatterns) expect(historyText).not.toMatch(pattern);
+    for (const raw of rawValues) expect(historyText).not.toContain(raw);
+    for (const [line] of historyText.matchAll(/Projected at [^\n]*/g)) expect(line).toMatch(/^Projected at \d+:\d{2}:\d{2} session time/);
+
+    await page.goto(`${runtime.baseURL}/fm23/sessions/${session.id}/analyse`);
+    const cards = page.getByTestId("stint-summary-cards");
+    await expect(cards).toBeVisible();
+    const cardSummaries = cards.locator("article summary");
+    for (let index = 0; index < await cardSummaries.count(); index++) await cardSummaries.nth(index).click();
+    const cardText = await cards.innerText();
+    expect(cardText).toMatch(/\b\d+:\d{2}\.\d{3}\b/);
+    expect(cardText).not.toMatch(/\b\d+\.\d{3}\s?s\b/);
+    for (const pattern of rawCopyPatterns) expect(cardText).not.toMatch(pattern);
+    for (const raw of rawValues) expect(cardText).not.toContain(raw);
+  } finally {
+    await context.close();
+    await api.dispose();
+    await runtime.stop();
+  }
+});
+
+const lmuBinary = resolve(fileURLToPath(new URL("../../../../", import.meta.url)), "dist", `stint-af9-lmu-${process.pid}${process.platform === "win32" ? ".exe" : ""}`);
+
+test.describe("AF9 live fuel band", () => {
+  test.beforeAll(async () => {
+    await promisify(execFile)("bun", ["build", "--compile", "--root", ".", "--external", "@duckdb/node-bindings-*",
+      "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
+      "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
+      "packages/race-strategy/test/e2e/lmu-live-entry.ts", "server/experiments/lap-issues-worker.ts",
+      "apps/backend/src/runtime/startup-worker-entry.ts", "packages/capture-splitting/src/worker.ts", "--outfile", lmuBinary],
+    { cwd: fileURLToPath(new URL("../../../../", import.meta.url)) });
+  });
+  test.afterAll(async () => { await rm(lmuBinary, { force: true }); });
+
+  test("a live fuel rate 2% above plan reads within plan and a rate clearly above the band reads over", async ({ browser, playwright }, testInfo) => {
+    test.setTimeout(300_000);
+    const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af9-band"), lmuBinary);
+    const api = await playwright.request.newContext({ baseURL: runtime.apiURL, extraHTTPHeaders: { "X-Game-Id": "lmu" } });
+    const context = await browser.newContext({ viewport: { width: 1365, height: 1000 } });
+    const page = await context.newPage();
+    const readStints = async (id: number) => {
+      const response = await api.get(`/api/sessions/${id}/stints`);
+      expect(response.ok(), await response.text()).toBe(true);
+      return StintsResponseSchema.parse(await response.json()).stints;
+    };
+    const lmuSessions = async () => {
+      const response = await api.get("/api/sessions?gameId=lmu");
+      expect(response.ok(), await response.text()).toBe(true);
+      return z.array(z.object({ id: z.number().int() })).parse(await response.json()).sort((a, b) => a.id - b.id);
+    };
+    try {
+      await runtime.nativeInput({ laps: 6, fuelPerLap: 2 });
+      await runtime.nativeInput({ sessionEvent: 2, laps: 6, fuelPerLap: 2.04 });
+      const [source, band] = await lmuSessions();
+      await expect.poll(async () => (await readStints(source!.id))[0]?.fuel.eligibleLaps).toBeGreaterThanOrEqual(3);
+      await expect.poll(async () => (await readStints(band!.id))[0]?.fuel.eligibleLaps).toBeGreaterThanOrEqual(3);
+      const reference = (await readStints(source!.id))[0]!;
+      expect(reference.fuel.value).toBeCloseTo(2, 1);
+      const created = await api.post("/api/race-plans", { data: {
+        name: "Band plan", gameId: "lmu", carId: reference.carId, trackId: reference.trackId, pi: reference.pi,
+        totalLaps: 20, fuelUnit: "L", notes: "",
+        generation: { fuelCapacity: 100, fuelReserve: 2, energyReserveFraction: 0.07 },
+        stints: [12, 20].map((endLap) => ({ endLap, startFuel: 100, compounds: reference.compounds, sourceSessionId: source!.id, sourceStintId: reference.id })),
+      } });
+      expect(created.status(), await created.text()).toBe(201);
+      const plan = RacePlanSchema.parse(await created.json());
+      const pinned = await api.put("/api/race-plans/active", { data: { gameId: plan.gameId, carId: plan.carId, trackId: plan.trackId, planId: plan.id } });
+      expect(pinned.ok(), await pinned.text()).toBe(true);
+      await runtime.nativeInput({ laps: 0, fuelPerLap: 2.04 });
+      await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
+      const adherence = page.getByTestId("strategy-adherence");
+      const fuel = adherence.getByTestId("adherence-plot-fuel");
+      await expect(fuel).toHaveAttribute("aria-label", /Within strategy/);
+      await expect(adherence).not.toHaveAttribute("data-adherence-state", "over");
+
+      await runtime.nativeInput({ sessionEvent: 3, laps: 6, fuelPerLap: 2.5 });
+      const over = (await lmuSessions()).at(-1)!;
+      await expect.poll(async () => (await readStints(over.id))[0]?.fuel.eligibleLaps).toBeGreaterThanOrEqual(3);
+      await runtime.nativeInput({ laps: 0, fuelPerLap: 2.5 });
+      await expect(fuel).toHaveAttribute("aria-label", /Over strategy budget/);
+      await expect(adherence).toHaveAttribute("data-adherence-state", "over");
+    } finally {
+      await context.close();
+      await api.dispose();
+      await runtime.stop();
+    }
+  });
+});
+
+test("AF12 F1 25 without refueling stores fuel evidence and never a refuel suggestion or fuel pit limiter", async ({ browser, playwright }, testInfo) => {
+  test.setTimeout(180_000);
+  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-af12-f1"));
+  const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await ingestF1Laps(runtime.udpPort, 6, 460n, 0.8, 4);
+    const listed = await api.get("/api/sessions?gameId=f1-2025");
+    expect(listed.ok(), await listed.text()).toBe(true);
+    const f1Session = z.array(SessionSchema).parse(await listed.json())[0]!;
+    const f1Headers = { "X-Game-Id": "f1-2025" };
+    const read = async () => {
+      const response = await api.get(`/api/sessions/${f1Session.id}/pit-estimates`, { headers: f1Headers });
+      expect(response.ok(), await response.text()).toBe(true);
+      return PitEstimatePageSchema.parse(await response.json()).estimates;
+    };
+    await expect.poll(async () => (await read()).length).toBeGreaterThan(0);
+    const records = await read();
+    expect(records.some((record) => record.sourceSnapshot.fuelRemaining != null && (record.fuel.value ?? 0) > 0)).toBe(true);
+    for (const record of records) {
+      expect(record.limitedBy).not.toBe("fuel");
+      expect(record.fuelChangeSuggestion).not.toBe("consider-refuel");
+    }
+
+    await runtime.restart();
+    const page = await context.newPage();
+    await page.goto(`${runtime.baseURL}/live/pit`);
+    const history = page.getByTestId("strategy-history");
+    await expect(history.locator("article").first()).toBeVisible();
+    const summaries = history.locator("article summary");
+    for (let index = 0; index < await summaries.count(); index++) await summaries.nth(index).click();
+    const historyText = await history.innerText();
+    expect(historyText).not.toMatch(/refuel/i);
+    expect(historyText).not.toContain("Limited by fuel");
+  } finally {
+    await context.close();
+    await api.dispose();
+    await runtime.stop();
+  }
+});
+
+test("C10 Forza's zero-based lap counter shows the first lap as plan lap 1", async ({ browser, playwright }, testInfo) => {
+  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-c10-forza-lap"));
+  const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  try {
+    const created = await api.post("/api/race-plans", { data: {
+      name: "Forza first lap", gameId: "fm-2023", carId: "639", trackId: "5", pi: 800, totalLaps: 20, fuelUnit: "tankFraction", notes: "",
+      stints: [10, 20].map((endLap) => ({ endLap, startFuel: 0.5, compounds: [null, null, null, null], sourceSessionId: null, sourceStintId: null })),
+    } });
+    expect(created.status(), await created.text()).toBe(201);
+    const plan = RacePlanSchema.parse(await created.json());
+    const pinned = await api.put("/api/race-plans/active", { data: { gameId: plan.gameId, carId: plan.carId, trackId: plan.trackId, planId: plan.id } });
+    expect(pinned.ok(), await pinned.text()).toBe(true);
+    await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, firstLap: 0, timestampMs: 1_000_000, laps: [] }, runtime.udpPort);
+    await page.goto(`${runtime.baseURL}/live/pit`);
+    const summary = page.getByTestId("race-strategy-summary");
+    await expect(summary).toContainText("Next planned pit: lap 10 · 10 laps remaining");
+    await expect(summary).not.toContainText("Current lap unavailable");
+  } finally {
+    await context.close();
     await api.dispose();
     await runtime.stop();
   }

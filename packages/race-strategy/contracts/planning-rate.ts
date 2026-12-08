@@ -5,7 +5,7 @@ export type PlanningMetric = "fuel" | "energy" | 0 | 1 | 2 | 3;
 type PlanningSource = StintSummary | RacePlanBaseline;
 
 /** Fewer eligible laps than this make a p95 indistinguishable from the worst lap. */
-export const PLANNING_P95_MIN_LAPS = 5;
+const PLANNING_P95_MIN_LAPS = 5;
 /** Smallest band above the planning rate before live use counts as over plan. */
 export const ADHERENCE_MIN_BAND_FRACTION = 0.03;
 

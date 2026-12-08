@@ -41,15 +41,6 @@ export function useFetchRacePlan() {
   });
 }
 
-export function useRacePlan(id: string | null) {
-  const { api } = useRaceStrategyHost();
-  return useQuery({
-    queryKey: racePlanKeys.plan(id ?? ""),
-    enabled: id != null,
-    queryFn: async ({ signal }) => RacePlanSchema.parse(await api.getPlan(id!, signal)),
-  });
-}
-
 export function useActiveRacePlans() {
   const { api } = useRaceStrategyHost();
   return useQuery({
@@ -60,7 +51,7 @@ export function useActiveRacePlans() {
   });
 }
 
-export function useSaveRacePlan(_gameId: GameId | null) {
+export function useSaveRacePlan() {
   const { api } = useRaceStrategyHost();
   const queryClient = useQueryClient();
   return useMutation({
@@ -73,7 +64,7 @@ export function useSaveRacePlan(_gameId: GameId | null) {
   });
 }
 
-export function useDeleteRacePlan(_gameId: GameId | null) {
+export function useDeleteRacePlan() {
   const { api } = useRaceStrategyHost();
   const queryClient = useQueryClient();
   return useMutation({

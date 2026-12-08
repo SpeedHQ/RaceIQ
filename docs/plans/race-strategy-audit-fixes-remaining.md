@@ -2,6 +2,8 @@
 
 Contract and acceptance: [audit-fix addendum](race-strategy-contract.md#audit-fixes-2026-12-08) (AF1–AF12). Plans: [UI](race-strategy-ui-plan.md#audit-fixes-2026-12-08), [backend](race-strategy-backend-plan.md#audit-fixes-2026-12-08).
 
+**Status (2026-12-08): complete.** All tasks below are done; results are in the contract's [audit-fix verification](race-strategy-contract.md#audit-fix-verification-2026-12-08).
+
 ## State at handoff (2026-12-08)
 
 All 31 audit findings are implemented in the working tree, uncommitted. C9 was left unchanged by decision.

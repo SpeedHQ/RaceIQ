@@ -200,6 +200,7 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
     } else if (options.syncLaunchOnLogin !== false) {
       result.launchOnLogin = isLaunchOnLoginEnabled();
     }
+    cachedSettings = result;
     return result;
   } catch (err) {
     console.error(`[Settings] Failed to load ${SETTINGS_PATH}:`, err instanceof Error ? err.message : err);
