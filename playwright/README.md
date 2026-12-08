@@ -8,24 +8,35 @@ This suite owns route-level browser tests and screenshot evidence. It is separat
 | --- | --- | --- |
 | `fresh-install` | `fresh-install/**/*.spec.ts` | Fresh compiled or dev app |
 | `tunes` | `tunes/**/*.spec.ts` | Tunes app |
-| `seeded-e2e` | `seeded/**/*.spec.ts` | Seeded app |
+| `seeded-analyse` | `seeded/analyse/**` | Seeded app |
+| `seeded-compare` | `seeded/compare/**` | Seeded app |
+| `seeded-live` | `seeded/{live,raw,dash,dev-tools}/**` | Seeded app |
+| `seeded-settings` | `seeded/settings/**` | Seeded app |
+| `seeded-setups` | `seeded/setups/**` | Seeded app |
+| `seeded-experiments` | `seeded/{experiments,chats}/**` | Seeded app |
+| `seeded-home` | `seeded/{landing,driver}/**` | Seeded app |
+| `seeded-routes` | `seeded/routes/**` | Seeded app |
+| `seeded-imports` | The sequential `seeded/` specs (`analyse/core-flow`, `dev-tools/server-import`, `settings/storage`) and `packages/game-lmu/test/e2e/browser/**` | Seeded app |
 | `lap-replay` | `packages/lap-replay/test/e2e/**/*.spec.ts`, excluding native GPU specs | Seeded app |
 | `lap-replay-webgpu` | Package-owned native Spectate camera and transition specs | Seeded app with a WebGPU adapter (hardware or software) |
 | `record-demo` | `recording/demo.spec.ts` | Seeded replay with GPU launch flags |
 
+The names, spec directories and sequential import specs live in `scripts/ci/e2e-project-inventory.ts`; `config/projects.ts`, the CI planner and the local runner all read it. Every spec under `tests/seeded/**` must belong to exactly one project (`scripts/test/selection/affected-verification.test.ts` fails otherwise), so a new `tests/seeded/<area>/` directory must be added to `seededAreaDirectories`, to `scripts/ci/e2e-project-timings.json`, and to a `browser:seeded-*:impact` task in `turbo.json` and `playwright/turbo.json`.
 `record-demo` waits for the seeded route/import suites and all feature projects to finish before frame capture because they share seeded server state.
 
 From the repository root, `bun run record:demo` builds the app and selects this suite's configuration and seeded server. For a short capture after building, run `E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded DEMO_MAX_FRAMES=3 bunx playwright test --config=playwright/playwright.config.ts --project=seeded-setup --project=record-demo --no-deps --workers=1` from the root. This runs migration setup before capture without the ordinary seeded suites; the one-worker limit preserves their order.
 
 Marketing screenshot captures use `marketing-screenshots.config.ts`; responsive captures use `responsive-screenshots.config.ts`. Both live outside E2E projects. PR CI runs responsive captures only for base-vs-PR visual comparison.
 
-The main config uses `tests/` as `testDir`; no E2E specs belong at `tests/` root. Screenshot capture uses dedicated configs. Workers default to `PW_WORKERS`, otherwise a quarter of the CPU threads locally (CI pins `PW_WORKERS=1`). Compiled runs start one seeded server per worker, each restored from the same snapshot on its own ports and data directory, so seeded spec files run in parallel without sharing server state; tests inside one file stay in order on one server.
+The main config uses `tests/` as `testDir`; no E2E specs belong at `tests/` root. Screenshot capture uses dedicated configs. Workers default to `PW_WORKERS`, otherwise a quarter of the CPU threads locally (CI pins `PW_WORKERS=1`). Compiled runs start one seeded server per worker, each restored from the same snapshot on its own ports and data directory, so seeded tests run in parallel without sharing server state; files whose tests depend on order declare `test.describe.configure({ mode: "serial" })`. `support/server/start-servers.ts` boots every server concurrently and opens `PW_SERVERS_READY_PORT` (default `3139`) once all of them answer. Local runs skip Playwright traces because recording them for every test costs about a quarter of the run; set `PW_TRACE=retain-on-failure` to keep traces for failing tests. CI keeps failure traces.
 
 The `lap-replay-webgpu` project requires a WebGPU adapter and fails rather than skips if one is unavailable. Software adapters are allowed, so a passing run does not guarantee hardware coverage. Each test attaches adapter metadata, including `isFallbackAdapter`, to its results. It selects ANGLE Metal on macOS. On Windows it uses ANGLE D3D11 and the full Chromium channel, which bundles the DXIL shader libraries missing from the headless-shell distribution. Zoom-reversal checks synchronize with rendered mid-snap frames so browser-driver latency cannot move the input beyond the transition. CPU-compatible Spectate camera and full-range zoom scenarios remain in the cross-platform `lap-replay` project.
 
 CI schedules this project only on `mars-macos-2vcpu-6g`. The Ubuntu runner's software adapter can initialize successfully and then lose the device during close-zoom rendering. The other browser projects keep their existing runner selection.
 
-Root `test:e2e` (including `test:e2e:compiled`), its `fresh`/`tunes`/`seeded` variants, and root `screenshots` use `scripts/run-browser-verification.ts`: this cross-platform runner builds the production app with both F1 experiments and iRacing adapter flags, then starts compiled-server verification. `build:browser` exposes the feature-enabled build alone; ordinary `build` and release builds retain default feature settings. `ui:diff` builds both compared revisions with those flags before compiled responsive captures; `ui:diff:storybook` remains Storybook-only. The general `bun run test` sequence also performs a feature-enabled browser build immediately before Playwright E2E.
+Root `test:e2e` (including `test:e2e:compiled`), its `fresh`/`tunes`/`seeded` variants, and root `screenshots` use `scripts/run-browser-verification.ts`: this cross-platform runner builds the production app with both F1 experiments and iRacing adapter flags, then starts compiled-server verification. Outside CI it keeps the seeded snapshot in `playwright/test-data-seed-cache/`, keyed by the same seed inputs as the CI cache (fixtures, importer and migration code, `playwright/support/`, `bun.lock`, including uncommitted edits), and reseeds only when that key changes. `build:browser` exposes the feature-enabled build alone; ordinary `build` and release builds retain default feature settings. `ui:diff` builds both compared revisions with those flags before compiled responsive captures; `ui:diff:storybook` remains Storybook-only. The general `bun run test` sequence also performs a feature-enabled browser build immediately before Playwright E2E.
+
+`bun run test:e2e --affected` runs only the projects whose Turbo impact task changed against the merge base with the default branch, counting uncommitted and untracked edits. After a project passes, the runner stores a receipt keyed by that impact task's hash in `.turbo/e2e-receipts/`; a later `--affected` run skips projects whose current hash already has a receipt. Add `--force` to ignore receipts. Plain `bun run test:e2e` always runs every project. Receipts are local only: they are never read or written when `CI` is set, when extra Playwright arguments narrow the run, or for flaky or partially run projects. Deleted files and `package.json`/`turbo.json` edits select every project.
 
 ## Commands and server modes
 
@@ -35,7 +46,7 @@ bun install
 bun run typecheck
 bun run build
 bun run test                         # build, then full Playwright run
-bunx playwright test --project=seeded-e2e
+bunx playwright test --project=seeded-analyse
 E2E_SERVER_MODE=dev PW_SERVER_SET=fresh bunx playwright test --project=fresh-install # direct dev-mode diagnostic only
 ```
 

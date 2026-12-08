@@ -174,14 +174,14 @@ updating the selector inventory and its impact tasks. The reusable job runs
 zero tests.
 
 The reusable `.github/workflows/playwright.yml` accepts project flags, server
-mode, server set, runner, optional `dist` artifact, and result artifact name.
+mode, server set, runner, optional per-platform prebuilt `dist` artifact (`dist-artifact-prefix` plus `dist-platforms`; rows on an uncovered OS/arch build locally), and result artifact name.
 Both PR and release lanes upload `playwright/test-results/` and
 `playwright/screenshots/` with `if: always()`.
 
 Diagnose only seeded behavior with:
 
 ```sh
-cd playwright && E2E_SERVER_MODE=dev PW_SERVER_SET=seeded bunx playwright test --project=seeded-e2e -g "Forza Motorsport 2023"
+cd playwright && E2E_SERVER_MODE=dev PW_SERVER_SET=seeded bunx playwright test --project=seeded-analyse -g "Forza Motorsport 2023"
 ```
 
 Compiled-server lane uses `dist/raceiq.exe` on Windows (`dist/raceiq` elsewhere).
@@ -194,6 +194,23 @@ Seeded runtime data defaults under ignored `playwright/test-results/test-data-se
 launchers wipe it before each run. Never point seeded E2E at tracked fixtures or
 user data. Tests use committed recordings plus production parser/import paths
 and must restore any note/import/delete mutation in `finally`.
+
+### Which browser projects a change selects
+
+Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or `@raceiq/<package>#e2e:impact` for feature packages). CI and `bun run test:e2e --affected` both select projects from those tasks, so a source edit runs only the projects that exercise it.
+
+| Impact task | Inputs | Selects |
+| --- | --- | --- |
+| `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `server/`, `shared/`, and the shared workspace packages | every project |
+| `browser:ui-shared:impact` | `client/src/**` not owned by an area (`components/ui`, `lib`, `hooks`, `stores`, shared components, replay/session hosts), `client/messages`, `sessions-page` UI/contracts | every UI project |
+| `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
+| `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
+
+Residual set that still selects everything: runtime inputs, shared UI inputs, `playwright/tests/support/**`, and any new client or backend file that no area claims. When ownership is unclear, keep the file in the shared set. Area-owned globs are listed in `playwright/turbo.json`; a tooling test fails if an area glob matches no file.
+
+CI sizes the seeded shard fan-out from `scripts/ci/e2e-project-timings.json` (summed seconds per project, target seconds per shard, at most 7 shards). Refresh the table when a project's runtime changes materially; planning fails when a seeded project is missing from it or the table lists an unknown project.
+
+For local runs, `bun run test:e2e --affected` compares the working tree (tracked edits and untracked files) with the merge base of the default branch, runs the selected projects, and stores a pass receipt per project keyed by its impact task hash under `.turbo/e2e-receipts/`. A later `--affected` run skips projects whose hash already has a receipt; `--force` ignores receipts and plain `bun run test:e2e` runs everything. Receipts are never used in CI.
 
 ### Feature-owned catalogue E2Es
 

@@ -53,6 +53,7 @@ bun run dev:client
 
 # Tests (bun run test executes all suites; bun test runs selected files)
 bun run test                        # full suite: unit, tooling, integration, recording E2E, Playwright E2E
+bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
 bun test --timeout 60000 test/parser.test.ts   # single test file
 
 # Database
@@ -74,7 +75,7 @@ bun run start
 bun run build:installer
 
 # Client-specific
-cd client && bun run build   # production build (Vite + bun check)
+cd client && bun run build   # production build (Vite only; typecheck with `bun run typecheck`)
 cd client && bun run lint    # Oxlint
 
 # Dump mode (develop without a running game — captures raw packets)

@@ -6,7 +6,7 @@ import { collectBrowserErrors } from "../../support/browser-errors";
 test.describe.configure({ mode: "serial" });
 
 test("dashboard catalogue selects detected interfaces but shares only active listeners", async ({ page }) => {
-  test.setTimeout(80_000);
+  test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
   let authFixture: {
     interfaces: DashboardInterface[];
@@ -78,7 +78,7 @@ test("dashboard catalogue selects detected interfaces but shares only active lis
 });
 
 test("dashboard catalogue links select each combination and survive reload", async ({ page }) => {
-  test.setTimeout(80_000);
+  test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/portable", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();

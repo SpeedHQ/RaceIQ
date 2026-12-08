@@ -185,6 +185,39 @@ describe("seeded database capture paths", () => {
     expect(readRow(join(target, "chat-memory.db"), "SELECT text FROM messages")).toEqual({ text: "seeded chat history" });
   });
 
+  function createIndexedSeed() {
+    const seed = createDirectSeed();
+    const indexRoot = join(seed.directory, "sessions", "lmu", "own", "session-id", "capture-manifest.json.opponent-index");
+    writeAsset(join(indexRoot, "publication-live", "index.json"), "{}");
+    writeAsset(join(indexRoot, "publication-live", "blocks", "00000000.bin"), "block");
+    writeAsset(join(indexRoot, "publication-stale", "index.json"), "{}");
+    writeAsset(join(indexRoot, ".staging-abandoned", "index.json"), "{}");
+    const writeState = (value: object) => writeAsset(join(indexRoot, "state.json"), JSON.stringify(value));
+    return { seed, indexRoot, writeState };
+  }
+
+  test("restores the ready producer opponent index with its capture, without stale publications", async () => {
+    const { seed, writeState } = createIndexedSeed();
+    writeState({ version: 2, indexState: "ready", publicationPath: "publication-live/index.json" });
+    const target = join(temporaryDirectory(), "runtime");
+    restoreSeededDatabase(seed.directory, target, "app.db");
+    await removeProducer(seed.directory);
+    const restoredRoot = join(target, "sessions", "lmu", "own", "session-id", "capture-manifest.json.opponent-index");
+    expect(readFileSync(join(restoredRoot, "publication-live", "blocks", "00000000.bin"), "utf8")).toBe("block");
+    expect(existsSync(join(restoredRoot, "state.json"))).toBe(true);
+    expect(existsSync(join(restoredRoot, "publication-stale"))).toBe(false);
+    expect(existsSync(join(restoredRoot, ".staging-abandoned"))).toBe(false);
+  });
+
+  test("leaves old-format opponent index state behind so the server rebuilds it", async () => {
+    const { seed, indexRoot, writeState } = createIndexedSeed();
+    writeState({ version: 1, indexState: "ready", publicationPath: join(indexRoot, "publication-live", "index.json") });
+    const target = join(temporaryDirectory(), "runtime");
+    restoreSeededDatabase(seed.directory, target, "app.db");
+    await removeProducer(seed.directory);
+    expect(existsSync(join(target, "sessions", "lmu", "own", "session-id", "capture-manifest.json.opponent-index"))).toBe(false);
+  });
+
   test("rebases absolute producer references and copies archived replay members", async () => {
     const seed = createSeed();
     const directory = join(seed.directory, "sessions", "lmu", "own", "session-7", "attempt");

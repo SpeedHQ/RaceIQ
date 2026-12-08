@@ -9,7 +9,7 @@ import { alignedRequestMatches, ALIGNED_TELEMETRY_ENDPOINT, fetchAlignedSet, lap
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} Compare renders distinct seeded traces and synchronized controls`, async ({ page, request }) => {
-    test.setTimeout(200_000);
+    test.setTimeout(60_000);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await completeOnboarding(page);
     const browserErrors = collectBrowserErrors(page);

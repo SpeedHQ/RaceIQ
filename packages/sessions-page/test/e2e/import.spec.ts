@@ -22,7 +22,7 @@ async function dropFiles(target: Locator, files: { name: string; bytes: number[]
 }
 
 test("session importer handles dropped files, sidecars and busy states through production detection", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const source = (await lapsFor(request, "fm-2023")).find((lap) => lap.isValid && lap.telemetryAvailable);
   if (!source) throw new Error("A replayable seeded Forza lap is required");
   const exported = await request.get(`/api/laps/${source.id}/export-bin`);
@@ -123,7 +123,7 @@ test("session importer handles dropped files, sidecars and busy states through p
 });
 
 test("session importer previews and confirms a dropped original IBT with selected ownership", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(80_000);
   const original = resolve(__dirname, "../../../../test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
   let importedIds: number[] = [];
   try {

@@ -210,6 +210,18 @@ describe("iRacing incident report endpoint", () => {
     expect(independent.offTrackSpans).toBe(1);
   });
 
+  test("rebuilds a repeated report after a lap row changes", async () => {
+    const records: IRacingIncidentFixtureRecord[] = [];
+    for (let lap = 1; lap <= 4; lap++) for (let i = 0; i < 3; i++) records.push(sample(lap, (lap - 1) * 3 + i, { PlayerCarMyIncidentCount: 0, PlayerTrackSurface: 3 }));
+    const fixture = createIRacingIncidentFixture({ records });
+    const seeded = await seed(fixture);
+    const before = await (await report(seeded.sessionId)).json();
+    expect((await (await report(seeded.sessionId)).json())).toEqual(before);
+    await db.update(laps).set({ isValid: false }).where(eq(laps.id, seeded.lapIds[1]!)).run();
+    const after = await (await report(seeded.sessionId)).json();
+    expect(after.longestCleanLapStreak).toBeLessThan(before.longestCleanLapStreak);
+  });
+
   test("decodes context, stops before malformed unowned tail and fails on malformed owned frames", async () => {
     const fixture = createIRacingIncidentMainFixture();
     expect((await report((await seed(fixture, { malformedTail: Buffer.from([0xff, 0xff, 0xff, 0xff]) })).sessionId)).status).toBe(200);

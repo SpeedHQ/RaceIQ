@@ -285,7 +285,7 @@ function readSeededLmuPlayerIdentities(dataDir: string): SeededLmuOpponentIdenti
       FROM sessions AS s
       INNER JOIN laps AS l ON l.session_id = s.id
       WHERE s.game_id = 'lmu'
-        AND s.notes LIKE '%raceiq-demo-seed-v1%'
+        AND s.notes = 'raceiq-demo-seed-v1'
         AND l.is_valid = 1
         AND l.lap_time > 0
         AND COALESCE(l.source_frame_count, l.raw_frame_count) > 0

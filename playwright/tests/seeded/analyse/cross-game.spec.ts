@@ -7,7 +7,7 @@ import { exerciseCrossGameControls } from "./controls";
 import { openAnalyseLap } from "./fixtures";
 
 test("Analyse shared controls work across seeded game recordings", async ({ page, request }) => {
-  test.setTimeout(260_000);
+  test.setTimeout(70_000);
   const browserErrors = collectBrowserErrors(page);
 
   for (const game of SEEDED_GAME_CASES) {
@@ -19,7 +19,7 @@ test("Analyse shared controls work across seeded game recordings", async ({ page
   expect(browserErrors.errors, "unexpected browser errors in seeded Analyse matrix").toEqual([]);
 });
 test("Session MoTeC import locks current game selection", async ({ page }) => {
-  test.setTimeout(140_000);
+  test.setTimeout(60_000);
   await page.route("**/api/laps/detect-import", async (route) => {
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ format: "motec", supported: true, gameIds: [], captureCount: 1, message: null }) });
   });
@@ -141,7 +141,7 @@ test("Replay cycles tire trail modes and remembers full-lap trails", async ({ pa
 });
 
 test("Replay model modes preserve wheels and racing-line overlays follow seeded availability", async ({ page, request }, testInfo) => {
-  test.setTimeout(260_000);
+  test.setTimeout(90_000);
   const browserErrors = collectBrowserErrors(page);
   const nativeSceneRequests: string[] = [];
   page.on("request", request => {
@@ -212,7 +212,7 @@ test("Replay model modes preserve wheels and racing-line overlays follow seeded 
 });
 
 test("Replay remembers the scenery switch wherever available", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(90_000);
   const scene = page.locator("[data-replay-scene]");
   const toggle = scene.locator("[data-replay-scenery-toggle]");
   let tested = 0;
@@ -315,7 +315,7 @@ test("F1 scene venue API rejects foreign origins and serves bounded, well-formed
 
 // Whole-layout residency in overview is covered deterministically by packages/scene-3d/test/evo-venue-stream.test.ts.
 test("F1 replay renders installed circuit scenery in a worker or keeps the recorded replay when unavailable", async ({ page, request, baseURL }, testInfo) => {
-  test.setTimeout(140_000);
+  test.setTimeout(60_000);
   const target = await getSeededLapMeta(request, "f1-2025");
   const url = new URL(`/f125/sessions/${target.sessionId}/replay/${target.id}?forceWebGL=true`, baseURL);
   url.hostname = "127.0.0.1";

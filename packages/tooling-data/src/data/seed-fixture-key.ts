@@ -1,26 +1,36 @@
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { collectSourceGraph, directoryFiles, hashFiles } from "./source-graph";
 import { FIXTURES } from "./seed-db-options";
 
-// Cache key for the seeded database's fixture inputs: only the recordings the seeder imports,
-// read from the seeder's own FIXTURES list so the key cannot drift from what gets seeded.
+// Cache key for the seeded database. The seed is a pure function of the code the seeder can execute,
+// the data that code reads, the recordings it imports and the locked dependencies, so the key hashes
+// exactly those files (current contents, so uncommitted edits count). The CI cache key and the local
+// snapshot cache both call this script; it needs no node_modules, so CI runs it before installing.
 const root = resolve(import.meta.dir, "../../../..");
 
-function* files(directory: string): Generator<string> {
-  for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) yield* files(path);
-    else yield path;
-  }
+// The seeder entry plus everything it spawns or loads by path: seed-db.ts is spawned when no snapshot is
+// provided, and the workers are started by the capture pipeline through URLs the import scan cannot follow.
+const SEED_ENTRIES = [
+  "playwright/support/server/prepare-seeded-database.ts",
+  "apps/backend/scripts/data/seed-db.ts",
+  "apps/backend/scripts/data/prepare-seed-splits.ts",
+  "server/experiments/lap-issues-worker.ts",
+  "apps/backend/src/runtime/startup-worker-entry.ts",
+  "packages/capture-splitting/src/worker.ts",
+  "packages/capture-formats/src/session/source-writer-worker.ts",
+  "apps/backend/src/session-capture/live-worker-entry.ts",
+  "server/session-capture/lmu-opponent-index-worker.ts",
+];
+
+export function seedInputKey(repoRoot = root): string {
+  const fixtureDirectories = [...new Set(Object.values(FIXTURES).flat().map((fixture) => dirname(fixture)))].sort();
+  const fixtureFiles = fixtureDirectories.flatMap((directory) => directoryFiles(repoRoot, directory));
+  const { files } = collectSourceGraph(repoRoot, SEED_ENTRIES);
+  return hashFiles(repoRoot, [...files, ...fixtureFiles, "bun.lock", "package.json"]);
 }
 
-const hash = createHash("sha256");
-const directories = [...new Set(Object.values(FIXTURES).flat().map((fixture) => dirname(fixture)))].sort();
-for (const directory of directories) {
-  for (const path of files(resolve(root, directory))) {
-    hash.update(path.slice(root.length).replaceAll("\\", "/"));
-    hash.update(readFileSync(path));
-  }
+if (import.meta.main) {
+  // `--files` lists the graph the key covers instead of the key.
+  if (Bun.argv.includes("--files")) console.log(JSON.stringify(collectSourceGraph(root, SEED_ENTRIES)));
+  else console.log(seedInputKey());
 }
-console.log(hash.digest("hex"));

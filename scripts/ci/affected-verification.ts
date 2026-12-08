@@ -1,13 +1,36 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import {
+  featureProjects, independentProjects, knownProjects, seededAreaProjects, seededProjects, selectableProjects, webgpuProject,
+} from "./e2e-project-inventory";
 
 const root = resolve(import.meta.dir, "../..");
-const features = ["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"];
-const seeded = ["seeded-e2e", "seeded-routes", "seeded-imports", ...features];
-const independent = [["fresh-install", "fresh"], ["tunes", "tunes"], ["tunes-unseeded", "tunes-unseeded"]] as const;
-const projects = [...independent.map(([project]) => project), ...seeded, "lap-replay-webgpu"];
-const known = [...projects, "tunes-setup", "seeded-setup", "record-demo"];
+const features: readonly string[] = featureProjects;
+const seeded: readonly string[] = seededProjects;
+const independent = independentProjects.map(({ project, serverSet }) => [project, serverSet] as const);
+const known: readonly string[] = knownProjects;
+const timingsPath = "scripts/ci/e2e-project-timings.json";
+type Timings = { targetSecondsPerShard: number; maxShards: number; seconds: Record<string, number> };
+function readTimings(cwd = root): Timings {
+  const timings: unknown = JSON.parse(readFileSync(join(cwd, timingsPath), "utf8"));
+  const { targetSecondsPerShard, maxShards, seconds } = (timings ?? {}) as Partial<Timings>;
+  if (!Number.isInteger(maxShards) || maxShards! < 1 || !(targetSecondsPerShard! > 0) || !seconds || typeof seconds !== "object" ||
+      !Object.values(seconds).every((value) => typeof value === "number" && value > 0)) {
+    throw new Error(`Invalid ${timingsPath}`);
+  }
+  const missing = seeded.filter((project) => !(project in seconds));
+  const unknown = Object.keys(seconds).filter((project) => !seeded.includes(project));
+  if (missing.length || unknown.length) {
+    throw new Error(`${timingsPath} out of date: missing ${missing.join(", ") || "none"}; unknown ${unknown.join(", ") || "none"}`);
+  }
+  return { targetSecondsPerShard: targetSecondsPerShard!, maxShards: maxShards!, seconds };
+}
+// Shards follow summed measured seconds so a small selection does not pay for a full fan-out.
+function seededShardCount(projects: string[], { targetSecondsPerShard, maxShards, seconds }: Timings) {
+  const total = projects.reduce((sum, project) => sum + seconds[project]!, 0);
+  return Math.min(maxShards, Math.max(1, Math.ceil(total / targetSecondsPerShard)));
+}
 const utilities = {
   shards: "ci:check-shards",
   locales: "ci:check-locales",
@@ -21,12 +44,13 @@ const jobs = {
   responsive: browserTask("visual:responsive:impact"),
   storybook: browserTask("visual:storybook:impact"),
 } as const;
-const projectTasks = new Map([
+const projectTasks = new Map<string, string>([
   ...features.map((name) => [name, `@raceiq/${name}#e2e:impact`] as const),
-  ...[...independent.map(([project, server]) => [project, server] as const),
-    ...seeded.slice(0, 3).map((name) => [name, name] as const),
-    ["lap-replay-webgpu", "webgpu"] as const,
-  ].map(([project, task]) => [project, browserTask(`browser:${task}:impact`)] as const),
+  ...[
+    ...independent.map(([project, server]) => [project, `browser:${server}:impact`] as const),
+    ...[...seededAreaProjects, "seeded-routes", "seeded-imports"].map((name) => [name, `browser:${name}:impact`] as const),
+    [webgpuProject, "browser:webgpu:impact"] as const,
+  ].map(([project, task]) => [project, browserTask(task)] as const),
 ]);
 const benchmarkTask = "@raceiq/backend#bench:replay";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
@@ -35,6 +59,7 @@ const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2
 type Row = { name: string; serverSet: string; projects: string[]; shard: string };
 type Scope = "all" | "pr" | "non-pr";
 function validateProjects(cwd = root) {
+  readTimings(cwd);
   const available: unknown = JSON.parse(command([
     process.execPath,
     "-e",
@@ -54,14 +79,18 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
     for (const [project, serverSet] of independent) {
       if (includes(project)) browserMatrix.push({ name: serverSet, serverSet, projects: [project], shard: "" });
     }
-    const seededProjects = seeded.filter(includes);
-    if (seededProjects.length) {
-      for (let i = 1; i <= 7; i++) browserMatrix.push({ name: `seeded-shard-${i}`, serverSet: "seeded", projects: seededProjects, shard: `${i}/7` });
+    const selectedSeeded = seeded.filter(includes);
+    if (selectedSeeded.length) {
+      const shards = seededShardCount(selectedSeeded, readTimings());
+      for (let i = 1; i <= shards; i++) {
+        browserMatrix.push({ name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, shard: shards === 1 ? "" : `${i}/${shards}` });
+      }
     }
   }
-  const nativeWebgpu = scope !== "non-pr" && includes("lap-replay-webgpu");
+  const nativeWebgpu = scope !== "non-pr" && includes(webgpuProject);
   const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded" || row.serverSet === "tunes");
-  const build = selected.has(jobs.build);
+  // CI builds dist once in the build job; browser rows download it, so any selected browser row needs that job.
+  const build = selected.has(jobs.build) || browserMatrix.length > 0 || nativeWebgpu;
   const responsive = scope !== "non-pr" && selected.has(jobs.responsive);
   const storybook = scope !== "non-pr" && selected.has(jobs.storybook);
   const benchmark = scope !== "non-pr" && selected.has(benchmarkTask);
@@ -94,7 +123,7 @@ function command(args: string[], cwd = root) {
   return child.stdout.toString();
 }
 
-function revisionInventory(cwd: string, base: string, head: string, paths: string[]) {
+function revisionInventory(cwd: string, base: string, head: string | undefined, paths: string[], hashes?: Map<string, string>) {
   const turbo = (args: string[]) => command(["bunx", "--no-install", "turbo", ...args], cwd);
   const configured = JSON.parse(readFileSync(join(cwd, "playwright/turbo.json"), "utf8")).tasks;
   const backendTasks = JSON.parse(readFileSync(join(cwd, "apps/backend/turbo.json"), "utf8")).tasks;
@@ -123,6 +152,7 @@ function revisionInventory(cwd: string, base: string, head: string, paths: strin
       if (changedPaths.has(path)) changed.push(path);
     }
     inventory.set(task.taskId, { executable: typeof task.command === "string" && task.command !== "<NONEXISTENT>", dependencies: task.dependencies, changed });
+    if (hashes && typeof task.hash === "string") hashes.set(task.taskId, task.hash);
   }
   const inputsFor = (roots: Iterable<string>) => {
     const inputs = new Set<string>();
@@ -144,7 +174,7 @@ function revisionInventory(cwd: string, base: string, head: string, paths: strin
   for (const path of paths) {
     if (!ciInputs.has(path) && !ordinaryInputs.has(path)) throw new Error(`no verification task covers changed input: ${path}`);
   }
-  const response = JSON.parse(turbo(["query", "affected", "--tasks", ...taskNames, "--base", base, "--head", head]));
+  const response = JSON.parse(turbo(["query", "affected", "--tasks", ...taskNames, "--base", base, ...(head ? ["--head", head] : [])]));
   const data = response?.data?.affectedTasks;
   if (response.errors?.length || !data || !Array.isArray(data.items) || data.length !== data.items.length) {
     throw new Error("malformed Turbo query response");
@@ -185,7 +215,8 @@ function baseInventory(base: string, head: string, paths: string[]) {
     const changed = new Set(paths);
     const needed = checkoutPaths.filter((path) => changed.has(path) ||
       /(?:^|\/)(?:package\.json|turbo\.json|\.gitignore|\.gitattributes)$/.test(path) ||
-      path === "bun.lock" || path === "playwright/config/projects.ts" || path === "playwright/config/runtime.ts");
+      path === "bun.lock" || path === "playwright/config/projects.ts" || path === "playwright/config/runtime.ts" ||
+      path === "scripts/ci/e2e-project-inventory.ts" || path === timingsPath);
     writeFileSync(join(cwd, ".git", "objects", "info", "alternates"), `${objects}\n`);
     const archive = join(temp, "tree.tar");
     command(["git", "archive", `--output=${archive}`, base, "--", ...needed]);
@@ -246,20 +277,77 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     return plan("full", reason, mapped, scope, checkout, "", scope !== "pr");
   }
 }
+
+function defaultBranch() {
+  for (const ref of ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/heads/main"]) {
+    const found = Bun.spawnSync(["git", "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    if (found.exitCode === 0) return found.stdout.toString().trim();
+  }
+  throw new Error("cannot resolve the default branch; pass --base <ref>");
+}
+
+// Local selection compares the working tree (tracked edits and untracked files) with the merge base.
+// Deletions and workspace-graph edits cannot be replayed against the base here, so they select everything.
+// The CI path in select() keeps refusing dirty checkouts.
+function localSelection(baseRef: string | undefined) {
+  const baseCommit = baseRef ? command(["git", "rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`]).trim() : defaultBranch();
+  const mergeBase = command(["git", "merge-base", baseCommit, "HEAD"]).trim();
+  const diff = command(["git", "diff", "--name-status", "--no-renames", "-z", mergeBase]).split("\0");
+  const untracked = command(["git", "ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
+  const skipped = (path: string) => path === "UNRELEASED.md" || (path.startsWith("docs/") && path.endsWith(".md"));
+  const graphFile = /(?:^|\/)(?:package|turbo)\.json$/;
+  const current = untracked.filter((path) => !skipped(path));
+  let structural = untracked.some((path) => graphFile.test(path));
+  for (let i = 0; i < diff.length - 1; i += 2) {
+    const [status, path] = [diff[i], diff[i + 1]];
+    if (!path || !status || !["A", "D", "M", "T"].includes(status)) throw new Error("invalid Git change inventory");
+    if (skipped(path)) continue;
+    if (status === "D" || status === "T" || (status === "M" && graphFile.test(path))) structural = true;
+    if (status !== "D") current.push(path);
+  }
+  const hashes = new Map<string, string>();
+  let selected: Set<string>;
+  let reason = "validated affected task query";
+  try {
+    if (structural) throw new Error("deleted, retyped or workspace-graph changes need the full inventory");
+    selected = current.length ? revisionInventory(root, mergeBase, undefined, current, hashes) : new Set<string>();
+  } catch (error) {
+    reason = error instanceof Error ? error.message : String(error);
+    console.error(`Local affected selection: ${reason}; selecting every project`);
+    selected = new Set(projectTasks.values());
+  }
+  if (!hashes.size && selected.size) {
+    const dry = JSON.parse(command(["bunx", "--no-install", "turbo", "run", ...taskNames, "--dry=json"]));
+    for (const task of dry.tasks) if (typeof task.taskId === "string" && typeof task.hash === "string") hashes.set(task.taskId, task.hash);
+  }
+  const projects = selectableProjects.filter((project) => selected.has(projectTasks.get(project)!)).map((project) => {
+    const task = projectTasks.get(project)!;
+    const hash = hashes.get(task);
+    if (!hash) throw new Error(`missing Turbo task hash: ${task}`);
+    return { project, task, hash };
+  });
+  return { mode: "local" as const, reason, base: baseCommit, mergeBase, changed: current.length, projects };
+}
+
 try {
   validateProjects();
   const args = process.argv.slice(2);
   const options = new Map<string, string>();
   for (let i = 0; i < args.length; i += 2) {
-    if (!args[i]?.startsWith("--") || args[i + 1] === undefined || args[i + 1]?.startsWith("--") || options.has(args[i])) throw new Error("Expected --mode <full|affected> [--base <ref> --head <ref>]");
+    if (!args[i]?.startsWith("--") || args[i + 1] === undefined || args[i + 1]?.startsWith("--") || options.has(args[i])) throw new Error("Expected --mode <full|affected|local> [--base <ref> --head <ref>]");
     options.set(args[i]!, args[i + 1]!);
   }
   if ([...options.keys()].some((key) => !["--mode", "--base", "--head", "--scope"].includes(key))) throw new Error("Unknown selector option");
   const mode = options.get("--mode");
-  if (mode !== "full" && mode !== "affected") throw new Error("Invalid selector mode");
+  if (mode !== "full" && mode !== "affected" && mode !== "local") throw new Error("Invalid selector mode");
   const scope = options.get("--scope") ?? "all";
   if (scope !== "all" && scope !== "pr" && scope !== "non-pr") throw new Error("Invalid verification scope");
   const checkout = command(["git", "rev-parse", "--verify", "HEAD"]).trim();
+  if (mode === "local") {
+    if (options.has("--head") || options.has("--scope")) throw new Error("Local mode compares the working tree and takes only --base");
+    console.log(JSON.stringify(localSelection(options.get("--base"))));
+    process.exit(0);
+  }
   const result = mode === "full" ? plan("full", "full mode requested", mapped, scope, checkout) :
     select(options.get("--base"), options.get("--head"), checkout, scope);
   const output = process.env.GITHUB_OUTPUT;

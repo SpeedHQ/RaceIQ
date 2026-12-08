@@ -4,7 +4,7 @@
   "tags": ["app"],
   "tasks": {
     "transit": {
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!**/*.test.tsx", "!test/**"]
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/*.test.ts", "!**/*.test.tsx", "!test/**"]
     },
     "typecheck": {
       "dependsOn": ["transit", "client#i18n:compile"]

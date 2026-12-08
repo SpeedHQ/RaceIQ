@@ -1,12 +1,15 @@
 import { expect, test } from "@playwright/test";
 
+import { runtime } from "../../../config/runtime";
+
 import { SEEDED_GAME_CASES } from "../../support/seeded/cases";
 import { collectBrowserErrors } from "../../support/browser-errors";
 import { assertDisconnectReconnect } from "./connection";
 import { RECORDING_BY_GAME } from "./fixtures";
 import { assertRecordingChangesLiveChannels, assertRecordingChangesRawValue } from "./replay";
 
-test.describe.configure({ mode: "serial" });
+// Live replay drives the server's single pipeline; games run in parallel only when each worker owns a server.
+test.describe.configure({ mode: runtime.seededLanes.length > 1 ? "parallel" : "serial" });
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} live channels and reconnect use committed recording`, async ({ page, request }) => {

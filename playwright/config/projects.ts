@@ -1,5 +1,6 @@
 import type { PlaywrightTestConfig } from "@playwright/test";
 import { resolve } from "node:path";
+import { featureProjects, seededAreaDirectories, seededAreaProjects, sequentialImportSpecs, webgpuProject } from "../../scripts/ci/e2e-project-inventory";
 import type { E2ERuntime } from "./runtime";
 
 export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestConfig["projects"]> {
@@ -11,11 +12,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
   const seededServerURLs = runtime.seededLanes.map((lane) => runtime.devServer ? `http://localhost:${lane.clientPort}` : `http://127.0.0.1:${lane.port}`);
   const tunesBaseURL = `http://localhost:${runtime.devServer ? runtime.tunes.clientPort : runtime.tunes.port}`;
   const tunesUnseededBaseURL = `http://localhost:${runtime.devServer ? runtime.tunesUnseeded.clientPort : runtime.tunesUnseeded.port}`;
-  const sequentialImportSpecs = [
-    "seeded/analyse/core-flow.spec.ts",
-    "seeded/dev-tools/server-import.spec.ts",
-    "seeded/settings/storage.spec.ts",
-  ];
+  const seededAreaTimeout = 100_000;
   const nativeGpuSpecs = [
     "compare/spectate-native-camera.spec.ts",
     "compare/spectate-transition.spec.ts",
@@ -26,6 +23,9 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
   return [
     {
       name: "fresh-install",
+      // Not a data dependency: Playwright starts dependent projects only after every
+      // root project finishes, so a root serial project idles the other workers.
+      dependencies: ["seeded-setup"],
       testMatch: "fresh-install/**/*.spec.ts",
       workers: 1,
       use: { baseURL: freshBaseURL, viewport: { width: 1280, height: 900 } },
@@ -46,6 +46,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     },
     {
       name: "tunes-unseeded",
+      dependencies: ["seeded-setup"],
       testMatch: ["tunes/ac-evo.spec.ts", "tunes/acc.spec.ts"],
       grep: /import page renders empty state when Documents folder absent/,
       workers: 1,
@@ -58,31 +59,15 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
       metadata: { serverURLs: seededServerURLs },
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
-    ...(["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"] as const).map((name) => ({
-      name,
-      testDir: resolve(__dirname, "../../packages", name, "test/e2e"),
-      testIgnore: name === "lap-replay" ? nativeGpuSpecs : [],
-      dependencies: ["seeded-setup"],
-      // Tests in one file share server state; each file stays on one worker's seeded server.
-      fullyParallel: false,
-      timeout: name === "sessions-page" ? 720_000 : name === "session-analyse" ? 200_000 : 140_000,
-      use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
-    })),
     {
-      name: "seeded-routes",
+      name: "seeded-imports",
+      testDir: resolve(__dirname, "../.."),
       dependencies: ["seeded-setup"],
-      testMatch: "seeded/routes/**/*.spec.ts",
+      testMatch: [
+        ...sequentialImportSpecs.map((spec) => `**/playwright/tests/${spec}`),
+        "**/packages/game-lmu/test/e2e/browser/**/*.spec.ts",
+      ],
       fullyParallel: true,
-      timeout: 140_000,
-      use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
-    },
-    {
-      name: "seeded-e2e",
-      dependencies: ["seeded-setup"],
-      testMatch: "seeded/**/*.spec.ts",
-      testIgnore: [...sequentialImportSpecs, "seeded/routes/**/*.spec.ts"],
-      fullyParallel: false,
-      timeout: 140_000,
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
     {
@@ -98,19 +83,36 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
         launchOptions: { args: ["--enable-unsafe-webgpu", ...(process.platform === "darwin" ? ["--use-angle=metal"] : process.platform === "win32" ? ["--use-angle=d3d11"] : [])] },
       },
     },
-    {
-      name: "seeded-imports",
-      testDir: resolve(__dirname, "../.."),
+    ...featureProjects.map((name) => ({
+      name,
+      testDir: resolve(__dirname, "../../packages", name, "test/e2e"),
+      testIgnore: name === "lap-replay" ? nativeGpuSpecs : [],
       dependencies: ["seeded-setup"],
-      testMatch: [
-        ...sequentialImportSpecs.map((spec) => `**/playwright/tests/${spec}`),
-        "**/packages/game-lmu/test/e2e/browser/**/*.spec.ts",
-      ],
-      fullyParallel: false,
+      // Each worker owns its seeded server; order-dependent files opt into `describe.configure({ mode: "serial" })`.
+      fullyParallel: true,
+      // Slowest measured test per project x4 (CI: 2 vCPU, one worker, tracing); sessions-page covers catalogue.spec pagination (36s).
+      timeout: { "tracks-catalogue": 60_000, "cars-catalogue": 60_000, "lap-replay": 140_000, "sessions-page": 160_000, "session-analyse": 200_000 }[name],
+      use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
+    })),
+    {
+      name: "seeded-routes",
+      dependencies: ["seeded-setup"],
+      testMatch: "seeded/routes/**/*.spec.ts",
+      fullyParallel: true,
+      timeout: 120_000,
       use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
     },
+    ...seededAreaProjects.map((name) => ({
+      name,
+      dependencies: ["seeded-setup"],
+      testMatch: seededAreaDirectories[name].map((directory) => `seeded/${directory}/**/*.spec.ts`),
+      testIgnore: sequentialImportSpecs,
+      fullyParallel: true,
+      timeout: seededAreaTimeout,
+      use: { baseURL: seededBaseURL, viewport: { width: 1440, height: 900 } },
+    })),
     {
-      dependencies: ["seeded-routes", "seeded-e2e", "seeded-imports", "lap-replay-webgpu", "tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse"],
+      dependencies: ["seeded-routes", ...seededAreaProjects, "seeded-imports", webgpuProject, ...featureProjects],
       fullyParallel: true,
       name: "record-demo",
       testMatch: "recording/demo.spec.ts",

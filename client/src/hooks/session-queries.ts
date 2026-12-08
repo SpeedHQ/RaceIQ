@@ -17,12 +17,14 @@ const subscribeToVisibility = (onChange: () => void) => {
 
 const getDocumentVisible = () => typeof document === "undefined" || document.visibilityState === "visible";
 
+/** Metadata lists refresh on their own only while visible and some row is still being prepared. */
+export function pendingMetadataRefetchInterval(items: readonly { processing: ProcessingMetadata }[] | undefined, visible: boolean): number | false {
+  return visible && items?.some(({ processing }) => processing.state === "queued" || processing.state === "processing") ? 2_000 : false;
+}
+
 export function usePendingMetadataRefetchInterval<T extends { processing: ProcessingMetadata }>() {
   const visible = useSyncExternalStore(subscribeToVisibility, getDocumentVisible, () => true);
-  return useCallback((query: { state: { data?: readonly T[] } }) =>
-    visible && query.state.data?.some(({ processing }) => processing.state === "queued" || processing.state === "processing")
-      ? 2_000
-      : false, [visible]);
+  return useCallback((query: { state: { data?: readonly T[] } }) => pendingMetadataRefetchInterval(query.state.data, visible), [visible]);
 }
 
 export function indexProcessingById<T extends { id: number; processing: ProcessingMetadata }>(

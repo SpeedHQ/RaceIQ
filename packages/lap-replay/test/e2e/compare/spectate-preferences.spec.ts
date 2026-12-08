@@ -4,7 +4,7 @@ import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/he
 import { cleanDisposable, importDisposableLap } from "../../../../../playwright/tests/support/session-fixtures";
 
 test("Spectate panel headers stay aligned and remember opened panels", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "acc");
   await page.setViewportSize({ width: 2600, height: 1000 });
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
@@ -162,7 +162,7 @@ function recordedModeAt(replay: Replay, target: number): string {
 }
 
 test("Spectate remembers vertical toolbar toggles across view changes and reloads", async ({ page, request }, testInfo) => {
-  test.setTimeout(360_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "acc");
   const url = `/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`;
   await page.goto(url);
@@ -357,7 +357,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
 
 
 test("Spectate categories filter channels and browser remembers the selected time window", async ({ page, request }) => {
-  test.setTimeout(140_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   const panel = page.getByRole("complementary", { name: "Telemetry", exact: true });
@@ -474,7 +474,7 @@ test("Replay requests no installed scenery when scenery was not selected", async
 });
 
 test("F1 Spectate displays recorded string enum modes and keeps locked B motion registered", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(80_000);
   const pair = await getDistinctPair(request, "f1-2025");
   const recordings: Replay[] = [];
   for (const lap of [pair.lapA, pair.lapB]) {
@@ -547,7 +547,7 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
 });
 
 test("3D toggle preferences persist across reloads and Replay/Spectate navigation", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "fm-2023");
   const replayUrl = `/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
   const compareUrl = `/fm23/compare?${compareQuery(pair)}&view=spectate`;
@@ -642,7 +642,7 @@ test("3D toggle preferences recover from invalid stored modes", async ({ page, r
 });
 
 test("AMS2 Spectate renders animated suspension for both cars", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const laps = await getSeededLaps(request, "ams2");
   const lapA = laps.find(lap => lap.lapNumber === 4 && lap.lapTime > 60);
   const lapB = laps.find(lap => lap.sessionId === lapA?.sessionId && lap.lapNumber === 2);

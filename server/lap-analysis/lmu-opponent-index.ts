@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createReadStream, type Stats } from "node:fs";
 import { open, lstat, mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { finished } from "node:stream/promises";
 import { constants as zlibConstants, createZstdCompress, zstdDecompressSync, type ZstdCompress } from "node:zlib";
@@ -464,11 +465,56 @@ function sameDependencies(
 ): boolean {
   const normalize = (dependencies: readonly LmuOpponentIndexSourceDependency[]) => [...dependencies]
     .sort((a, b) => a.role.localeCompare(b.role) || a.path.localeCompare(b.path))
-    .map(({ role, path, dev, ino, size, mtimeMs, ctimeMs }) => [role, path, dev, ino, size, mtimeMs, ctimeMs]);
+    .map(({ role, path, size, sha256 }) => [role, path, size, sha256]);
   return JSON.stringify(normalize(left)) === JSON.stringify(normalize(right));
 }
 
-async function fileDependency(role: string, filePath: string): Promise<LmuOpponentIndexSourceDependency> {
+const MAX_SOURCE_HASH_CACHE_ENTRIES = 8192;
+/** Content hashes by absolute path, valid while the file's stat identity is unchanged. */
+const sourceHashCache = new Map<string, { statKey: string; sha256: string }>();
+
+function statKeyOf(info: { dev: number | bigint | string; ino: number | bigint | string; size: number; mtimeMs: number; ctimeMs: number }): string {
+  return `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+}
+
+function rememberSourceHash(absolutePath: string, statKey: string, sha256: string): void {
+  sourceHashCache.delete(absolutePath);
+  sourceHashCache.set(absolutePath, { statKey, sha256 });
+  if (sourceHashCache.size > MAX_SOURCE_HASH_CACHE_ENTRIES) {
+    sourceHashCache.delete(sourceHashCache.keys().next().value!);
+  }
+}
+
+/** Seeds the hash cache from persisted dependencies so an unmoved capture is not rehashed after a restart. */
+export function primeLmuOpponentSourceHashes(
+  sourceDirectory: string,
+  dependencies: readonly LmuOpponentIndexSourceDependency[],
+): void {
+  for (const dependency of dependencies) {
+    rememberSourceHash(resolve(sourceDirectory, dependency.path), statKeyOf(dependency), dependency.sha256);
+  }
+}
+
+async function hashFile(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) hash.update(chunk as Buffer);
+  return hash.digest("hex");
+}
+
+async function contentHash(absolutePath: string, info: Stats): Promise<string> {
+  const key = statKeyOf(info);
+  const cached = sourceHashCache.get(absolutePath);
+  if (cached?.statKey === key) return cached.sha256;
+  const sha256 = await hashFile(absolutePath);
+  const after = await stat(absolutePath);
+  if (statKeyOf(after) !== key) {
+    throw new LmuOpponentIndexError("SOURCE_CHANGED", `Opponent source dependency changed while hashing: ${absolutePath}`);
+  }
+  rememberSourceHash(absolutePath, key, sha256);
+  return sha256;
+}
+
+async function fileDependency(role: string, directory: string, filePath: string, digest?: string): Promise<LmuOpponentIndexSourceDependency> {
   let resolvedPath: string;
   try {
     resolvedPath = await realpath(resolve(filePath));
@@ -479,10 +525,11 @@ async function fileDependency(role: string, filePath: string): Promise<LmuOppone
   if (!info?.isFile()) throw new LmuOpponentIndexError("SOURCE_CHANGED", `Opponent source dependency is not a file: ${filePath}`);
   return {
     role,
-    path: resolvedPath,
+    path: relative(directory, resolvedPath).split(sep).join("/"),
+    size: info.size,
+    sha256: digest ?? await contentHash(resolvedPath, info),
     dev: String(info.dev),
     ino: String(info.ino),
-    size: info.size,
     mtimeMs: info.mtimeMs,
     ctimeMs: info.ctimeMs,
   };
@@ -498,7 +545,44 @@ function assertManifestRelativePath(root: string, relativePath: string): string 
   return resolved;
 }
 
-export async function describeLmuOpponentSource(source: SessionCaptureSource): Promise<{
+interface DescribedSource {
+  sourceRevision: string;
+  sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
+}
+
+/**
+ * Last description per source file with the directory its dependencies resolve against.
+ * A hit is only returned while every dependency file still has the stat identity it was
+ * described with, so status polls cost one stat per file instead of re-parsing and re-resolving.
+ */
+const describedSources = new Map<string, { directory: string; description: DescribedSource }>();
+const MAX_DESCRIBED_SOURCES = 512;
+
+function statIdentityMatches(dependency: LmuOpponentIndexSourceDependency, info: Stats): boolean {
+  return info.isFile() && info.size === dependency.size && String(info.dev) === dependency.dev &&
+    String(info.ino) === dependency.ino && info.mtimeMs === dependency.mtimeMs && info.ctimeMs === dependency.ctimeMs;
+}
+
+async function describedSourceIsCurrent(entry: { directory: string; description: DescribedSource }): Promise<boolean> {
+  const stats = await Promise.all(entry.description.sourceDependencies.map((dependency) =>
+    stat(resolve(entry.directory, dependency.path)).catch(() => null)));
+  return stats.every((info, index) => info !== null && statIdentityMatches(entry.description.sourceDependencies[index]!, info));
+}
+
+export async function describeLmuOpponentSource(source: SessionCaptureSource): Promise<DescribedSource> {
+  const key = resolve(source.rawFile);
+  const cached = describedSources.get(key);
+  if (cached && await describedSourceIsCurrent(cached)) return cached.description;
+  const described = await describeImpl(source);
+  // Dependency paths are relative to the real directory of the manifest or source file.
+  const directory = await realpath(dirname(key));
+  describedSources.delete(key);
+  describedSources.set(key, { directory, description: described });
+  if (describedSources.size > MAX_DESCRIBED_SOURCES) describedSources.delete(describedSources.keys().next().value!);
+  return described;
+}
+
+async function describeImpl(source: SessionCaptureSource): Promise<{
   sourceRevision: string;
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
 }> {
@@ -508,7 +592,7 @@ export async function describeLmuOpponentSource(source: SessionCaptureSource): P
   const dependencies: LmuOpponentIndexSourceDependency[] = [];
   const manifestPath = source.rawFile.endsWith("manifest.json") ? resolve(source.rawFile) : null;
   if (!manifestPath) {
-    const sourceDependency = await fileDependency("source", source.rawFile);
+    const sourceDependency = await fileDependency("source", await realpath(dirname(resolve(source.rawFile))), source.rawFile);
     return {
       sourceRevision: `${sourceDependency.dev}:${sourceDependency.ino}:${sourceDependency.size}:${sourceDependency.mtimeMs}`,
       sourceDependencies: [sourceDependency],
@@ -524,9 +608,9 @@ export async function describeLmuOpponentSource(source: SessionCaptureSource): P
   } catch (error) {
     throw new LmuOpponentIndexError("INDEX_CORRUPT", error instanceof Error ? error.message : "Capture manifest is invalid");
   }
-  const manifestDependency = await fileDependency("manifest", manifestPath);
-  dependencies.push(manifestDependency);
   const directory = await realpath(dirname(manifestPath));
+  const manifestDependency = await fileDependency("manifest", directory, manifestPath);
+  dependencies.push(manifestDependency);
   if (manifest.version === 3) {
     for (const chunk of manifest.chunks) {
       const chunkPath = assertManifestRelativePath(directory, chunk.path);
@@ -537,7 +621,7 @@ export async function describeLmuOpponentSource(source: SessionCaptureSource): P
       if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
         throw new LmuOpponentIndexError("INDEX_CORRUPT", `Capture chunk escapes manifest directory: ${chunk.id}`);
       }
-      dependencies.push(await fileDependency(`chunk:${chunk.id}`, resolved));
+      dependencies.push(await fileDependency(`chunk:${chunk.id}`, directory, resolved, manifestDependency.sha256));
     }
     if (manifest.opponentCompanion) {
       const companionPath = assertManifestRelativePath(directory, manifest.opponentCompanion.file);
@@ -548,7 +632,7 @@ export async function describeLmuOpponentSource(source: SessionCaptureSource): P
       if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
         throw new LmuOpponentIndexError("INDEX_CORRUPT", "LMU opponent companion escapes manifest directory");
       }
-      dependencies.push(await fileDependency("opponent-companion", resolved));
+      dependencies.push(await fileDependency("opponent-companion", directory, resolved, /^[0-9a-f]{64}$/.test(manifest.opponentCompanion.sha256) ? manifest.opponentCompanion.sha256 : manifestDependency.sha256));
     }
   } else {
     const archivePath = assertManifestRelativePath(directory, manifest.archiveFile);
@@ -559,7 +643,7 @@ export async function describeLmuOpponentSource(source: SessionCaptureSource): P
     if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       throw new LmuOpponentIndexError("INDEX_CORRUPT", "Capture archive escapes manifest directory");
     }
-    dependencies.push(await fileDependency("archive", resolved));
+    dependencies.push(await fileDependency("archive", directory, resolved, manifestDependency.sha256));
   }
   dependencies.sort((a, b) => a.role.localeCompare(b.role) || a.path.localeCompare(b.path));
   return { sourceRevision: manifest.sourceRevision, sourceDependencies: dependencies };
@@ -818,13 +902,16 @@ export async function buildLmuOpponentIndex(options: BuildLmuOpponentIndexOption
 }
 }
 
-async function currentDependencyIdentity(dependency: LmuOpponentIndexSourceDependency): Promise<boolean> {
+async function currentDependencyIdentity(sourceDirectory: string, dependency: LmuOpponentIndexSourceDependency): Promise<boolean> {
   try {
-    const resolved = await realpath(dependency.path);
-    if (resolved !== dependency.path) return false;
+    const directory = await realpath(sourceDirectory);
+    const expected = resolve(directory, dependency.path);
+    const resolved = await realpath(expected);
+    if (resolved !== expected) return false;
     const info = await stat(resolved);
-    return info.isFile() && String(info.dev) === dependency.dev && String(info.ino) === dependency.ino &&
-      info.size === dependency.size && info.mtimeMs === dependency.mtimeMs && info.ctimeMs === dependency.ctimeMs;
+    if (!info.isFile() || info.size !== dependency.size) return false;
+    // Manifest members are bound by the manifest digest (or their recorded companion digest), not rehashed.
+    return dependency.role === "manifest" || dependency.role === "source" ? await contentHash(resolved, info) === dependency.sha256 : true;
   } catch {
     return false;
   }
@@ -834,9 +921,18 @@ function stableDependencies(dependencies: readonly LmuOpponentIndexSourceDepende
   return [...dependencies].sort((a, b) => a.role.localeCompare(b.role) || a.path.localeCompare(b.path));
 }
 
+/** Parsed publication manifests by path; reused only while the file keeps the same stat identity. */
+const parsedManifests = new Map<string, { key: string; manifest: LmuOpponentIndexManifest }>();
+const MAX_PARSED_MANIFESTS = 256;
+
+/**
+ * `dependenciesVerified` is for callers that obtained `expected` from a describeLmuOpponentSource call
+ * made just before, which already checked every dependency's stat identity.
+ */
 export async function readLmuOpponentIndex(
   publicationPath: string,
   expected: { sourceRevision: string; sourceDependencies: readonly LmuOpponentIndexSourceDependency[] },
+  options: { dependenciesVerified?: boolean } = {},
 ): Promise<LmuOpponentIndex> {
   const manifestPath = resolve(publicationPath);
   const publicationDirectory = dirname(manifestPath);
@@ -852,6 +948,9 @@ export async function readLmuOpponentIndex(
   if (info.size > LMU_OPPONENT_INDEX_MAX_METADATA_BYTES) {
     throw new LmuOpponentIndexError("INDEX_CORRUPT", `Opponent index metadata exceeds ${METADATA_LIMIT_MIB} MiB limit`);
   }
+  const statKey = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+  const parsed = parsedManifests.get(manifestPath);
+  if (parsed?.key === statKey) return finishIndexRead(manifestPath, publicationDirectory, parsed.manifest, expected, options);
   let raw: unknown;
   try {
     const bytes = await readBoundedFile(manifestPath, LMU_OPPONENT_INDEX_MAX_METADATA_BYTES, info.size);
@@ -875,12 +974,27 @@ export async function readLmuOpponentIndex(
   } catch {
     throw new LmuOpponentIndexError("INDEX_CORRUPT", "Opponent index manifest failed schema validation");
   }
+  parsedManifests.delete(manifestPath);
+  parsedManifests.set(manifestPath, { key: statKey, manifest });
+  if (parsedManifests.size > MAX_PARSED_MANIFESTS) parsedManifests.delete(parsedManifests.keys().next().value!);
+  return finishIndexRead(manifestPath, publicationDirectory, manifest, expected, options);
+}
+
+async function finishIndexRead(
+  manifestPath: string,
+  publicationDirectory: string,
+  manifest: LmuOpponentIndexManifest,
+  expected: { sourceRevision: string; sourceDependencies: readonly LmuOpponentIndexSourceDependency[] },
+  options: { dependenciesVerified?: boolean },
+): Promise<LmuOpponentIndex> {
   if (manifest.sourceRevision !== expected.sourceRevision ||
       !sameDependencies(manifest.sourceDependencies, expected.sourceDependencies)) {
     throw new LmuOpponentIndexError("SOURCE_CHANGED", "Opponent index source identity does not match current source");
   }
+  const sourceDirectory = dirname(dirname(publicationDirectory));
+  if (options.dependenciesVerified) return { publicationPath: manifestPath, manifest };
   for (const dependency of stableDependencies(expected.sourceDependencies)) {
-    if (!(await currentDependencyIdentity(dependency))) {
+    if (!(await currentDependencyIdentity(sourceDirectory, dependency))) {
       throw new LmuOpponentIndexError("SOURCE_CHANGED", `Opponent source dependency changed: ${dependency.role}`);
     }
   }

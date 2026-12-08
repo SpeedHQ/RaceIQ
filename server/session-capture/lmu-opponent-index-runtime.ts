@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
 import { mkdir, open, readFile, rename, realpath, rm, stat } from "node:fs/promises";
 import { syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { MessagePort } from "node:worker_threads";
 import { Effect, Fiber, Queue } from "effect";
@@ -34,6 +35,7 @@ import {
   cleanupLmuOpponentIndexStaging,
   describeLmuOpponentSource,
   invalidateLmuOpponentIndex,
+  primeLmuOpponentSourceHashes,
   readLmuOpponentIndex,
 } from "../lap-analysis/lmu-opponent-index";
 import type {
@@ -52,7 +54,8 @@ function logTestDiagnostic(location: string, error: unknown, sourcePath?: string
 
 const SAFE_PREPARATION_ERROR = "Opponent index preparation failed.";
 const DISCOVERY_INTERVAL_MS = 30_000;
-const STATE_VERSION = 1;
+/** Version 2 stores `publicationPath` relative to the index root and content-keyed source dependencies. */
+const STATE_VERSION = 2;
 const MAX_STATE_BYTES = 4 * 1024 * 1024;
 type IndexState = OpponentIndexState;
 type DurableIndexState = "queued" | "building" | "ready" | "failed";
@@ -69,7 +72,7 @@ type BarrierName =
 type BarrierReply = "release" | "fail";
 
 interface DurableState {
-  version: 1;
+  version: 2;
   indexState: DurableIndexState;
   sourceRevision: string;
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
@@ -205,6 +208,7 @@ function validDependencies(value: unknown): value is readonly LmuOpponentIndexSo
   return Array.isArray(value) && value.length <= 100_000 && value.every((dependency) =>
     typeof dependency === "object" && dependency !== null &&
     typeof dependency.role === "string" && typeof dependency.path === "string" &&
+    typeof dependency.sha256 === "string" && /^[0-9a-f]{64}$/.test(dependency.sha256) &&
     typeof dependency.dev === "string" && typeof dependency.ino === "string" &&
     Number.isFinite(dependency.size) && Number.isFinite(dependency.mtimeMs) && Number.isFinite(dependency.ctimeMs));
 }
@@ -223,7 +227,10 @@ async function readDurableState(indexRoot: string): Promise<DurableState | null>
   try {
     const info = await stat(statePathFor(indexRoot));
     if (!info.isFile() || info.size > MAX_STATE_BYTES) return null;
-    return parseDurableState(JSON.parse(await readFile(statePathFor(indexRoot), "utf8")));
+    const state = parseDurableState(JSON.parse(await readFile(statePathFor(indexRoot), "utf8")));
+    if (!state) return null;
+    primeLmuOpponentSourceHashes(dirname(indexRoot), state.sourceDependencies);
+    return { ...state, publicationPath: state.publicationPath === null ? null : resolve(indexRoot, state.publicationPath) };
   } catch (error) {
     if (isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR")) return null;
     return null;
@@ -236,7 +243,10 @@ async function writeDurableState(indexRoot: string, state: DurableState): Promis
   const temporary = join(indexRoot, `state.${randomUUID()}.tmp`);
   const file = await open(temporary, "wx", 0o600);
   try {
-    await file.writeFile(JSON.stringify(state));
+    await file.writeFile(JSON.stringify({
+      ...state,
+      publicationPath: state.publicationPath === null ? null : relative(indexRoot, state.publicationPath).split(sep).join("/"),
+    }));
     await file.sync();
   } catch (error) {
     await file.close().catch(() => {});
@@ -253,7 +263,7 @@ function dependenciesEqual(
   right: readonly LmuOpponentIndexSourceDependency[],
 ): boolean {
   const key = (dependency: LmuOpponentIndexSourceDependency) =>
-    `${dependency.role}\0${dependency.path}\0${dependency.dev}\0${dependency.ino}\0${dependency.size}\0${dependency.mtimeMs}\0${dependency.ctimeMs}`;
+    `${dependency.role}\0${dependency.path}\0${dependency.size}\0${dependency.sha256}`;
   const a = left.map(key).sort();
   const b = right.map(key).sort();
   return a.length === b.length && a.every((value, index) => value === b[index]);
@@ -433,6 +443,7 @@ async function assessSource(
     };
   }
 
+  const state = await readDurableState(indexRoot);
   let description: { sourceRevision: string; sourceDependencies: readonly LmuOpponentIndexSourceDependency[] };
   try {
     description = await describeLmuOpponentSource(source);
@@ -444,7 +455,6 @@ async function assessSource(
       sourceDependencies: [], publicationPath: null, error: null, requiresPreparation: false,
     };
   }
-  const state = await readDurableState(indexRoot);
   const localFailure = memoryFailures.get(indexRoot);
   const matchingFailure = (state?.indexState === "failed" && state.sourceRevision === description.sourceRevision &&
     dependenciesEqual(state.sourceDependencies, description.sourceDependencies)) ||
@@ -467,7 +477,7 @@ async function assessSource(
       await readLmuOpponentIndex(state.publicationPath, {
         sourceRevision: description.sourceRevision,
         sourceDependencies: description.sourceDependencies,
-      });
+      }, { dependenciesVerified: true });
       memoryFailures.delete(indexRoot);
       return {
         indexState: "ready", sourcePath, candidate: null, retention,
@@ -668,13 +678,103 @@ function reconcile(options: { awaitPreparation?: boolean }): Effect.Effect<"read
   });
 }
 
-export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<{
+interface LmuOpponentIndexStatus {
   indexState: IndexState;
   retention: LmuOpponentRetention;
   publicationPath: string | null;
   sourceDependencies: readonly LmuOpponentIndexSourceDependency[];
   error: string | null;
-}> {
+}
+
+interface ReadyStatusMemo {
+  status: LmuOpponentIndexStatus;
+  /** Path the status was requested with. */
+  inputPath: string;
+  sourcePath: string;
+  indexRoot: string;
+  /** Every file the ready verdict was derived from, with the stat identity it was derived at. */
+  validators: readonly { path: string; key: string }[];
+}
+
+const readyStatusMemos = new Map<string, ReadyStatusMemo>();
+const MAX_READY_STATUS_MEMOS = 512;
+
+function statIdentity(info: { dev: number | bigint | string; ino: number | bigint | string; size: number | bigint; mtimeMs: number; ctimeMs: number }): string {
+  return `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+}
+
+async function readyStatusMemoIsCurrent(memo: ReadyStatusMemo): Promise<boolean> {
+  const infos = await Promise.all(memo.validators.map((validator) => stat(validator.path).catch(() => null)));
+  return infos.every((info, index) => info !== null && statIdentity(info) === memo.validators[index]!.key);
+}
+
+/** True when anything outside the files can still change the verdict: recording, running build or recorded failure. */
+async function sourceStatusIsVolatile(memo: ReadyStatusMemo): Promise<boolean> {
+  const inputPath = memo.inputPath;
+  if (isActiveLmuOpponentSource(inputPath) || isActiveLmuOpponentSource(memo.sourcePath) ||
+      activeWorkerRoots.has(memo.indexRoot) || runningCandidateRoots.has(memo.indexRoot) ||
+      memoryFailures.has(memo.indexRoot)) return true;
+  const rows = await readDb.select({ id: sessions.id }).from(sessions).where(or(
+    eq(sessions.captureManifestFile, inputPath),
+    eq(sessions.rawFile, inputPath),
+    eq(sessions.captureArchiveFile, inputPath),
+  )).all();
+  const statuses = await liveStatusBySession(rows.map((row) => row.id));
+  return statuses.some((status) => ["recording", "finalizing", "recovering"].includes(status));
+}
+
+async function currentReadyStatusMemo(key: string): Promise<ReadyStatusMemo | null> {
+  const memo = readyStatusMemos.get(key);
+  if (!memo) return null;
+  if (await readyStatusMemoIsCurrent(memo) && !(await sourceStatusIsVolatile(memo))) return memo;
+  readyStatusMemos.delete(key);
+  return null;
+}
+
+async function rememberReadyStatus(
+  inputPath: string,
+  sourcePath: string,
+  stateInfo: Stats | null,
+  status: LmuOpponentIndexStatus,
+): Promise<void> {
+  if (status.indexState !== "ready" || !stateInfo || !status.publicationPath) return;
+  const publicationInfo = await stat(status.publicationPath).catch(() => null);
+  if (!publicationInfo) return;
+  const indexRoot = indexRootFor(sourcePath);
+  const sourceDirectory = dirname(sourcePath);
+  const key = resolve(inputPath);
+  readyStatusMemos.delete(key);
+  readyStatusMemos.set(key, {
+    status, inputPath, sourcePath, indexRoot,
+    validators: [
+      { path: statePathFor(indexRoot), key: statIdentity(stateInfo) },
+      { path: status.publicationPath, key: statIdentity(publicationInfo) },
+      ...status.sourceDependencies.map((dependency) => ({
+        path: resolve(sourceDirectory, dependency.path),
+        key: statIdentity(dependency),
+      })),
+    ],
+  });
+  if (readyStatusMemos.size > MAX_READY_STATUS_MEMOS) readyStatusMemos.delete(readyStatusMemos.keys().next().value!);
+}
+
+/**
+ * Ready sources are answered from the last verdict while every file it was derived from keeps its
+ * stat identity, so status polls for unchanged sessions cost stats instead of re-resolving and re-reading.
+ */
+export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<LmuOpponentIndexStatus> {
+  const key = resolve(source.rawFile);
+  const memo = await currentReadyStatusMemo(key);
+  if (memo) return memo.status;
+  const sourcePath = await canonicalSourcePath(source.rawFile);
+  // Taken before the verdict so a change during computation is caught by the next validation.
+  const stateInfo = await stat(statePathFor(indexRootFor(sourcePath))).catch(() => null);
+  const status = await computeLmuOpponentIndexStatus(source);
+  await rememberReadyStatus(source.rawFile, sourcePath, stateInfo, status);
+  return status;
+}
+
+async function computeLmuOpponentIndexStatus(source: SessionCaptureSource): Promise<LmuOpponentIndexStatus> {
   const sourcePath = await canonicalSourcePath(source.rawFile);
   const indexRoot = indexRootFor(sourcePath);
   const retained = await readRetention(sourcePath, indexRoot);
@@ -709,6 +809,7 @@ export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): P
         !(retained.opponentAvailability === "incomplete" && await isUnmanifestedLegacyNativeSource(sourcePath)))) {
     return { indexState: "not-required", retention: retained, publicationPath: null, sourceDependencies: [], error: null };
   }
+  const state = await readDurableState(indexRoot);
   let description: { sourceRevision: string; sourceDependencies: readonly LmuOpponentIndexSourceDependency[] };
   try {
     description = await describeLmuOpponentSource({ ...source, rawFile: sourcePath });
@@ -721,7 +822,6 @@ export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): P
     };
   }
   const localFailure = memoryFailures.get(indexRoot);
-  const state = await readDurableState(indexRoot);
   const failureMatches = (localFailure?.sourceRevision === description.sourceRevision &&
       dependenciesEqual(localFailure.sourceDependencies, description.sourceDependencies)) ||
     (state?.indexState === "failed" && state.sourceRevision === description.sourceRevision &&
@@ -746,7 +846,7 @@ export async function getLmuOpponentIndexStatus(source: SessionCaptureSource): P
       await readLmuOpponentIndex(state.publicationPath, {
         sourceRevision: description.sourceRevision,
         sourceDependencies: description.sourceDependencies,
-      });
+      }, { dependenciesVerified: true });
       memoryFailures.delete(indexRoot);
       return { indexState: "ready", retention: retained, publicationPath: state.publicationPath, sourceDependencies: description.sourceDependencies, error: null };
     } catch {
@@ -781,7 +881,30 @@ async function findSessionRowsForSource(sourcePath: string): Promise<SourceRow[]
   return matched;
 }
 
+/** Database source paths that last resolved to a memoized ready status, by status key. */
+const processingStatusKeys = new Map<string, string>();
+
 export async function getLmuOpponentProcessing(sourcePath: string): Promise<ProcessingMetadata> {
+  const requestKey = resolve(sourcePath);
+  const statusKey = processingStatusKeys.get(requestKey);
+  if (statusKey) {
+    const memo = await currentReadyStatusMemo(statusKey);
+    if (memo && !getActiveLmuOpponentSourceKind(memo.sourcePath) && !getActiveLmuOpponentSourceKind(sourcePath)) {
+      return { state: "ready", stage: null, error: null };
+    }
+    processingStatusKeys.delete(requestKey);
+  }
+  const processing = await computeLmuOpponentProcessing(sourcePath);
+  if (processing.state === "ready" && readyStatusMemos.size > 0) {
+    // The status call inside the computation memoized under the canonical manifest path.
+    const canonicalKey = resolve(await canonicalSourcePath(sourcePath));
+    if (readyStatusMemos.has(canonicalKey)) processingStatusKeys.set(requestKey, canonicalKey);
+    if (processingStatusKeys.size > MAX_READY_STATUS_MEMOS) processingStatusKeys.delete(processingStatusKeys.keys().next().value!);
+  }
+  return processing;
+}
+
+async function computeLmuOpponentProcessing(sourcePath: string): Promise<ProcessingMetadata> {
   const canonical = await canonicalSourcePath(sourcePath);
   const activeKind = getActiveLmuOpponentSourceKind(canonical) ?? getActiveLmuOpponentSourceKind(sourcePath);
   if (activeKind === "import") return { state: "processing", stage: "capture", error: null };

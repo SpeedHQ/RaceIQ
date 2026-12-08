@@ -84,10 +84,23 @@
     "browser:runtime:impact": {},
     "browser:seed:impact": {},
     "browser:fresh:impact": {},
-    "e2e:catalogue-runtime:impact": {},
     "browser:tunes:impact": {},
     "browser:tunes-unseeded:impact": {},
-    "browser:seeded-e2e:impact": {},
+    "browser:ui-shared:impact": {},
+    "browser:area-replay:impact": {},
+    "browser:area-home:impact": {},
+    "browser:area-live:impact": {},
+    "browser:area-setups:impact": {},
+    "browser:area-experiments:impact": {},
+    "browser:area-tracks:impact": {},
+    "browser:area-cars:impact": {},
+    "browser:seeded-analyse:impact": {},
+    "browser:seeded-compare:impact": {},
+    "browser:seeded-live:impact": {},
+    "browser:seeded-settings:impact": {},
+    "browser:seeded-setups:impact": {},
+    "browser:seeded-experiments:impact": {},
+    "browser:seeded-home:impact": {},
     "browser:seeded-routes:impact": {},
     "browser:seeded-imports:impact": {},
     "browser:webgpu:impact": {},
@@ -106,6 +119,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/*.md",
         "!**/*.test.ts",
         "!**/*.test.tsx",
         "!test/*-files.txt"
@@ -298,11 +312,13 @@
     },
     "build": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS"]
+      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_DOCKER_BUILD"],
+      "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "build:e2e": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS"]
+      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_DOCKER_BUILD"],
+      "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "test:e2e": {
       "dependsOn": ["e2e:impact", "@raceiq/tooling-build#build:e2e"],
@@ -314,34 +330,7 @@
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/check-feature-boundaries.ts",
-        "$TURBO_ROOT$/playwright/config/**",
-        "$TURBO_ROOT$/playwright/support/**",
-        "$TURBO_ROOT$/playwright/tests/support/**",
-        "$TURBO_ROOT$/playwright/tests/setup/**",
-        "$TURBO_ROOT$/packages/tooling-data/src/data/**",
-        "$TURBO_ROOT$/apps/backend/scripts/data/**",
-        "$TURBO_ROOT$/playwright/playwright.config.ts",
-        "$TURBO_ROOT$/packages/tooling-build/**",
-        "$TURBO_ROOT$/test/artifacts/**",
-        "$TURBO_ROOT$/client/src/routes/**",
-        "$TURBO_ROOT$/client/src/components/**",
-        "$TURBO_ROOT$/client/src/hooks/**",
-        "$TURBO_ROOT$/client/src/lib/**",
-        "$TURBO_ROOT$/client/src/stores/**",
-        "$TURBO_ROOT$/client/src/styles/**",
-        "$TURBO_ROOT$/client/src/index.css",
-        "$TURBO_ROOT$/client/src/main.tsx",
-        "$TURBO_ROOT$/client/messages/**",
-        "$TURBO_ROOT$/client/public/**",
-        "$TURBO_ROOT$/client/package.json",
-        "$TURBO_ROOT$/client/vite.config.ts",
-        "$TURBO_ROOT$/apps/backend/src/**",
-        "$TURBO_ROOT$/apps/backend/package.json",
-        "$TURBO_ROOT$/scripts/playwright-ci.ts",
-        "$TURBO_ROOT$/scripts/run-browser-verification.ts",
-        "$TURBO_ROOT$/scripts/build-browser.ts",
-        "$TURBO_ROOT$/tsconfig.base.json"
+        "$TURBO_ROOT$/scripts/test/check-feature-boundaries.ts"
       ],
       "cache": false,
       "outputs": []
@@ -352,6 +341,20 @@
     },
     "client#build": {
       "dependsOn": ["transit", "i18n:compile"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.env",
+        "$TURBO_ROOT$/.env.production",
+        "!test/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!.storybook/**",
+        "!src/stories/**",
+        "!playwright.config.ts",
+        "!tsconfig.stories.json",
+        "!dist/**"
+      ],
+      "outputs": ["dist/**"],
       "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS"]
     },
     "client#typecheck": {

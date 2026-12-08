@@ -57,12 +57,19 @@ jobs:
         run: bun scripts/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
   build:
+    name: ${{ matrix.name == 'linux' && 'build' || format('build ({0})', matrix.name) }}
     timeout-minutes: 30
     needs: plan
     if: fromJSON(needs.plan.outputs.verification).build
-    runs-on:
-      - mars-ubuntu-2vcpu-4gmem
-      - mars-retry-3
+    strategy:
+      fail-fast: false
+      matrix:
+        # The macOS dist is only consumed by the WebGPU E2E row.
+        include: ${{ fromJSON(fromJSON(needs.plan.outputs.verification).browser.nativeWebgpu && '[{"name":"linux","runs-on":["mars-ubuntu-2vcpu-4gmem","mars-retry-3"]},{"name":"macos","runs-on":["mars-macos-2vcpu-6g"]}]' || '[{"name":"linux","runs-on":["mars-ubuntu-2vcpu-4gmem","mars-retry-3"]}]') }}
+    runs-on: ${{ matrix.runs-on }}
+    outputs:
+      linux: ${{ steps.platform.outputs.linux }}
+      macos: ${{ steps.platform.outputs.macos }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,13 +88,44 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Restore Turbo task cache
+        id: turbo-cache
+        uses: ./.github/actions/turbo-cache
+
       - name: Build RaceIQ
         env:
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
         run: bunx turbo run build
 
+      - name: Save Turbo task cache
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.name == 'linux' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo-cache.outputs.key }}
+
+      - name: Name dist artifact
+        id: platform
+        shell: bash
+        env:
+          LEG: ${{ matrix.name }}
+        run: |
+          platform=$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
+          echo "$LEG=$platform" >> "$GITHUB_OUTPUT"
+
+      - name: Upload compiled dist artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-dist-${{ steps.platform.outputs.platform }}
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
       - name: Upload compiled Paraglide artifact
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.name == 'linux'
         uses: actions/upload-artifact@v7
         with:
           name: raceiq-paraglide
@@ -160,12 +198,8 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Restore Turbo task cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ runner.arch }}-bun-1.4.4-turbo-2.11.7-${{ github.sha }}-${{ github.run_attempt }}
-          restore-keys: |
-            turbo-${{ runner.os }}-${{ runner.arch }}-bun-1.4.4-turbo-2.11.7-
+        id: turbo-cache
+        uses: ./.github/actions/turbo-cache
 
       - name: Check test shard coverage
         if: fromJSON(needs.plan.outputs.verification).checks.shards
@@ -220,11 +254,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verification_mode == 'affected'
         run: bun scripts/test/run-turbo.ts test:unit test:tooling test:integration --affected --concurrency=2
       - name: Save Turbo task cache
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/cache/save@v4
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ runner.arch }}-bun-1.4.4-turbo-2.11.7-${{ github.sha }}-${{ github.run_attempt }}
-        if: always()
+          key: ${{ steps.turbo-cache.outputs.key }}
 
 
 
@@ -289,8 +323,8 @@ jobs:
         with:
           command: audit
           comment: true
-  # Playwright runners span architectures; build the compiled server on each runner
-  # instead of sharing a dist artifact built for an arbitrary build-runner architecture.
+  # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
+  # platform the build job did not cover builds locally.
   playwright-e2e:
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
     needs: [plan, build, test]
@@ -298,6 +332,8 @@ jobs:
     with:
       target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
       paraglide-artifact: ${{ fromJSON(needs.plan.outputs.verification).artifacts.paraglide }}
+      dist-artifact-prefix: ${{ needs.build.result == 'success' && 'raceiq-dist' || '' }}
+      dist-platforms: ${{ needs.build.result == 'success' && format('{0},{1}', needs.build.outputs.linux, needs.build.outputs.macos) || '' }}
       verification-plan: ${{ toJSON(fromJSON(needs.plan.outputs.verification).browser) }}
 
   visual-regression:

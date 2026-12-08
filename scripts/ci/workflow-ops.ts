@@ -105,6 +105,8 @@ switch (operation) {
   case "release-client":
     run(["bun", "install"], "client");
     run(["bun", "run", "build"], "client");
+    // `client` build no longer typechecks; releases keep the gate.
+    run(["bun", "check", "--build"], "client");
     break;
   case "prepare-dist":
     mkdirSync("dist", { recursive: true });

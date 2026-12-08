@@ -28,6 +28,11 @@ async function responseJson<T>(response: Pick<Response, "ok" | "json" | "statusT
   throw new OpponentQueryError(typeof body.error === "string" ? body.error : response.statusText, code);
 }
 
+/** The catalog changes on its own only while the index is being prepared. */
+export function opponentCatalogRefetchInterval(catalog: Pick<OpponentLapCatalog, "indexState"> | undefined): number | false {
+  return catalog?.indexState === "queued" || catalog?.indexState === "building" ? 2_000 : false;
+}
+
 export function useOpponentLapCatalog(playerLapId: number | null) {
   return useQuery({
     queryKey: ["opponent-lap-catalog", playerLapId],
@@ -37,7 +42,7 @@ export function useOpponentLapCatalog(playerLapId: number | null) {
       const response = await client.api.laps[":id"]["opponent-laps"].$get({ param: { id: String(playerLapId) } }, { headers: { "X-Game-Id": "lmu" } });
       return responseJson<OpponentLapCatalog>(response);
     },
-    refetchInterval: (query) => query.state.data?.indexState === "queued" || query.state.data?.indexState === "building" ? 2_000 : false,
+    refetchInterval: (query) => opponentCatalogRefetchInterval(query.state.data),
     refetchIntervalInBackground: false,
   });
 }

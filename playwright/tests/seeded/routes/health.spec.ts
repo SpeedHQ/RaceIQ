@@ -39,15 +39,22 @@ for (const route of SEEDED_GLOBAL_ROUTE_CASES) {
   });
 }
 
-for (const route of SEEDED_ROUTE_CASES) {
-  test(`${route.game.name} — ${route.label} (${route.path})`, async ({ page }) => {
-    const browserErrors = collectBrowserErrors(page);
-    await gotoSeededRoute(page, route.path);
-    if (route.expectedPath) {
-      await expect(page).toHaveURL(new RegExp(`${route.expectedPath.replaceAll("/", "\\/")}\\/?$`));
+// One test per game: page/context setup dominated the per-route cost. Each route is a named step.
+const ROUTE_CASES_BY_GAME = Map.groupBy(SEEDED_ROUTE_CASES, (route) => route.game.name);
+
+for (const [gameName, routes] of ROUTE_CASES_BY_GAME) {
+  test(`${gameName} — seeded routes`, async ({ page }) => {
+    for (const route of routes) {
+      await test.step(`${route.label} (${route.path})`, async () => {
+        const browserErrors = collectBrowserErrors(page);
+        await gotoSeededRoute(page, route.path);
+        if (route.expectedPath) {
+          await expect(page).toHaveURL(new RegExp(`${route.expectedPath.replaceAll("/", "\\/")}\\/?$`));
+        }
+        await assertHealthySeededRoute(page, route.trackHeading);
+        expect(browserErrors.errors, `unexpected browser errors on ${route.path}`).toEqual([]);
+      });
     }
-    await assertHealthySeededRoute(page, route.trackHeading);
-    expect(browserErrors.errors, `unexpected browser errors on ${route.path}`).toEqual([]);
   });
 }
 

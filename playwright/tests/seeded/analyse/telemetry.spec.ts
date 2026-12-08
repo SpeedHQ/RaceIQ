@@ -65,7 +65,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const game of SEEDED_GAME_CASES) {
   test(`${game.name} Analyse renders changing values over one seeded lap`, async ({ page, request }) => {
-    test.setTimeout(140_000);
+    test.setTimeout(60_000);
     const browserErrors = collectBrowserErrors(page);
     const lap = await getSeededLapTarget(request, game.gameId);
     await page.goto(`/${game.prefix}/sessions/${lap.sessionId}/replay/${lap.id}`, { waitUntil: "domcontentloaded" });

@@ -1,5 +1,5 @@
 import Database from "libsql";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
 
 import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
@@ -12,7 +12,7 @@ type CaptureRow = {
   capture_archive_file: string | null;
 };
 type LiveCaptureRow = { session_id: number; source_path: string; archive_path: string };
-type SeedAsset = { input: string; portable: string };
+type SeedAsset = { input: string; portable: string; mutable?: boolean };
 
 export function portableCapturePath(path: string): string {
   const normalized = path.replaceAll("\\", "/");
@@ -61,13 +61,43 @@ function resolveSeedCapture(seedDirectory: string, rawFile: string): SeedAsset {
   return { input, portable };
 }
 
+/**
+ * A producer-built LMU opponent index is keyed on capture-relative paths and content hashes, so
+ * copying its published directory with the capture lets the restored server skip the rebuild.
+ * Missing, unfinished, or old-format (absolute `publicationPath`) state is left out; the server rebuilds.
+ */
+function addOpponentIndexAssets(root: string, sourcePath: string, assets: Map<string, SeedAsset>): void {
+  const indexRoot = `${sourcePath}.opponent-index`;
+  const statePath = resolve(indexRoot, "state.json");
+  if (!existsSync(statePath)) return;
+  const state = JSON.parse(readFileSync(statePath, "utf8")) as { indexState?: unknown; publicationPath?: unknown };
+  if (state.indexState !== "ready" || typeof state.publicationPath !== "string" ||
+      isAbsolute(state.publicationPath) || win32.isAbsolute(state.publicationPath)) return;
+  const publicationDirectory = resolveContained(indexRoot, dirname(state.publicationPath));
+  const addFile = (input: string): void => {
+    const portable = relative(root, input).replaceAll("\\", "/");
+    assets.set(portable, { input, portable });
+  };
+  const addDirectory = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const input = resolve(directory, entry.name);
+      if (entry.isDirectory()) addDirectory(input);
+      else if (entry.isFile()) addFile(input);
+      else throw new Error(`Unsupported seeded opponent index entry: ${input}`);
+    }
+  };
+  addFile(statePath);
+  addDirectory(publicationDirectory);
+}
+
 function collectSeedAssets(seedDirectory: string, captures: CaptureRow[], liveCaptures: LiveCaptureRow[]): Map<string, SeedAsset> {
   const root = resolve(seedDirectory);
   const assets = new Map<string, SeedAsset>();
   const manifests = new Set<string>();
-  const addReference = (path: string): void => {
+  const addReference = (path: string, mutable = false): void => {
     const asset = resolveSeedCapture(root, path);
-    assets.set(asset.portable, asset);
+    assets.set(asset.portable, { ...asset, mutable: mutable || assets.get(asset.portable)?.mutable });
+    addOpponentIndexAssets(root, asset.input, assets);
     if (asset.input.endsWith(".json")) manifests.add(asset.input);
   };
   for (const capture of captures) {
@@ -76,9 +106,10 @@ function collectSeedAssets(seedDirectory: string, captures: CaptureRow[], liveCa
     if (capture.capture_manifest_file) addReference(capture.capture_manifest_file);
     if (capture.capture_archive_file) addReference(capture.capture_archive_file);
   }
+  // Live capture recovery truncates and appends to these files in place, so each server needs its own copy.
   for (const capture of liveCaptures) {
-    addReference(capture.source_path);
-    addReference(capture.archive_path);
+    addReference(capture.source_path, true);
+    addReference(capture.archive_path, true);
   }
   for (const manifestPath of manifests) {
     // Keep the stored manifest unchanged: its asset paths remain relative to it.
@@ -104,7 +135,7 @@ function collectSeedAssets(seedDirectory: string, captures: CaptureRow[], liveCa
         throw new Error(`Seeded capture asset byte length mismatch: ${input}`);
       }
       const portable = relative(root, input).replaceAll("\\", "/");
-      assets.set(portable, { input, portable });
+      assets.set(portable, { input, portable, mutable: assets.get(portable)?.mutable });
     };
     if (manifest.version === 3 && Array.isArray(manifest.chunks)) {
       for (const chunk of manifest.chunks) {
@@ -182,6 +213,34 @@ export function checkSeededDatabase(database: InstanceType<typeof Database>): Ca
   return database.prepare("SELECT id, game_id, raw_file, capture_manifest_file, capture_archive_file FROM sessions").all() as CaptureRow[];
 }
 
+const LINK_FALLBACK_CODES = new Set(["EXDEV", "EPERM", "EACCES", "EMLINK", "ENOTSUP", "EOPNOTSUPP", "EINVAL", "ENOSYS"]);
+
+/**
+ * Places one seeded capture asset in a server data directory. The server never rewrites a capture file
+ * in place (it appends, truncates or rewrites only through temp-file + rename or on live captures), so
+ * immutable assets are hardlinked instead of copied; manifests, live captures and opponent index state are copied. The target
+ * is removed first: lane data directories are reused, and copying over a hardlink left by an earlier run
+ * would write through to the shared snapshot file.
+ */
+function placeSeedAsset(asset: SeedAsset, output: string): void {
+  const copy = asset.mutable || asset.input.endsWith(".json") || asset.portable.includes(".opponent-index/");
+  const existing = lstatSync(output, { bigint: true, throwIfNoEntry: false });
+  if (existing && !copy) {
+    const source = statSync(asset.input, { bigint: true });
+    if (existing.isFile() && existing.dev === source.dev && existing.ino === source.ino && existing.ino !== 0n) return;
+  }
+  if (existing) rmSync(output, { force: true });
+  if (!copy) {
+    try {
+      linkSync(asset.input, output);
+      return;
+    } catch (error) {
+      if (!LINK_FALLBACK_CODES.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
+  }
+  copyFileSync(asset.input, output);
+}
+
 export function restoreSeededDatabase(repoDir: string, dataDir: string, source: string): void {
   const sourceDatabase = resolve(repoDir, source);
   const targetDatabase = resolve(dataDir, "app.db");
@@ -189,8 +248,12 @@ export function restoreSeededDatabase(repoDir: string, dataDir: string, source: 
   const sourceChatDatabase = resolve(dirname(sourceDatabase), "chat-memory.db");
   if (!existsSync(sourceChatDatabase) || !statSync(sourceChatDatabase).size) throw new Error(`Missing required seeded chat-memory database: ${sourceChatDatabase}`);
   mkdirSync(dataDir, { recursive: true });
-  copyFileSync(sourceDatabase, targetDatabase);
   const targetChatDatabase = resolve(dataDir, "chat-memory.db");
+  // A reused data directory may hold WAL/SHM files of the previous run's databases; they would be replayed over the fresh copy.
+  for (const database of [targetDatabase, targetChatDatabase]) {
+    for (const suffix of ["-wal", "-shm"]) rmSync(`${database}${suffix}`, { force: true });
+  }
+  copyFileSync(sourceDatabase, targetDatabase);
   mkdirSync(dirname(targetChatDatabase), { recursive: true });
   copyFileSync(sourceChatDatabase, targetChatDatabase);
   const database = new Database(targetDatabase);
@@ -202,7 +265,7 @@ export function restoreSeededDatabase(repoDir: string, dataDir: string, source: 
     for (const asset of assets.values()) {
       const output = resolveContained(resolve(dataDir), asset.portable);
       mkdirSync(dirname(output), { recursive: true });
-      copyFileSync(asset.input, output);
+      placeSeedAsset(asset, output);
     }
     rewriteCapturePaths(database, captures, liveCaptures, sourceDirectory, dataDir);
     console.log(`[E2E Seed] Restored database, chat memory, and ${captures.length} session references`);

@@ -27,5 +27,5 @@ None qualifies for `/api/laps/review`. Other checked-in AC Evo recordings also y
 ```sh
 cd playwright
 E2E_SERVER_MODE=dev PW_SERVER_SET=seeded bunx playwright test \
-  --project=seeded-e2e tests/seeded/analyse/group-review.spec.ts --workers=1
+  --project=seeded-analyse tests/seeded/analyse/states.spec.ts --workers=1
 ```

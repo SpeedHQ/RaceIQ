@@ -165,7 +165,7 @@ for (const game of SEEDED_GAME_CASES) {
 }
 
 test("track lap deletion uses imported disposable data and cleans imported session", async ({ page, request }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
   const lapsResponse = await request.get("/api/laps?gameId=fm-2023");
   expect(lapsResponse.ok()).toBe(true);

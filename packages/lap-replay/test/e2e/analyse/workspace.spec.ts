@@ -11,7 +11,7 @@ test.afterEach(({ request }) => resetPanelLayouts(request));
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
   test(`Replay workspace panels preserve playback and insight seeks at ${viewport.width}px`, async ({ page, request }, testInfo) => {
-    test.setTimeout(120_000);
+    test.setTimeout(60_000);
     await page.setViewportSize(viewport);
     await page.addInitScript(() => {
       (window as unknown as Record<string, unknown>).__recording = true;
@@ -232,7 +232,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
 
 for (const viewport of [{ width: 1600, height: 1000 }]) {
   test(`Replay and Spectate resize the right panel section and neighboring panels at ${viewport.width}px`, async ({ page, request }, testInfo) => {
-    test.setTimeout(180_000);
+    test.setTimeout(70_000);
     await page.setViewportSize(viewport);
     const pair = await getDistinctPair(request, "fm-2023");
     const orders: string[][] = [];
@@ -523,7 +523,7 @@ test("Replay segment timings retain position-based fallback without native dista
 
 
 test("AMS2 reduced-rate Polo replay keeps the car and telemetry visible between recorded frames", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const response = await request.get("/api/laps?gameId=ams2");
   expect(response.ok()).toBe(true);
   const laps = await response.json() as { id: number; sessionId: number; lapNumber: number; lapTime: number }[];

@@ -69,6 +69,7 @@ apps/backend/test/session-capture/session-downsample-routes.test.ts
 apps/backend/test/session-capture/session-compressor.test.ts
 apps/backend/test/session-capture/session-recorder.test.ts
 apps/backend/test/routes/iracing-incident-report.test.ts
+apps/backend/test/routes/iracing-semantic-telemetry.test.ts
 apps/backend/test/session-capture/bundle-consumers.test.ts
 apps/backend/test/session-capture/live-capture-boundaries.test.ts
 apps/backend/test/session-capture/live-parser-evidence.test.ts

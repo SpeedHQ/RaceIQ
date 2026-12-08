@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { selectableProjects } from "../../ci/e2e-project-inventory";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -249,6 +250,14 @@ describe("affected verification selector", () => {
         "apps/backend/test/session-capture/direct-recorder.test.ts",
         "packages/game-lmu/test/e2e/browser/settings/lmu-recording-policy.spec.ts",
         "playwright/tests/seeded/settings/storage.spec.ts",
+        "playwright/tests/seeded/setups/catalogue.spec.ts",
+        "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
+        "client/src/components/driver/DriverProfileView.tsx",
+        "client/src/components/live-track/LiveTrackMap.tsx",
+        "client/src/components/README.md",
+        "apps/backend/src/routes/dev/index.ts",
+        "scripts/ci/e2e-project-inventory.ts",
+        "scripts/ci/e2e-project-timings.json",
         "bun.lock",
         "scripts/ci/affected-verification.ts",
         "playwright/config/projects.ts",
@@ -307,6 +316,98 @@ describe("affected verification selector", () => {
       expect(docs.browserMatrix).toHaveLength(0);
       expect(docs.seedDatabase || docs.nativeWebgpu || docs.responsive || docs.storybook || docs.build || docs.desktop).toBe(false);
       expect(docs.expected.test).toBe(true);
+    });
+
+    scenario("a package markdown edit does not select browser or build work", () => {
+      const markdown = select("client/src/components/README.md");
+      assertAffected(markdown);
+      expect(markdown.browserMatrix).toHaveLength(0);
+      expect(markdown.build).toBe(false);
+    });
+
+    scenario("an area spec edit selects only that area and one shard", () => {
+      const area = select("playwright/tests/seeded/setups/catalogue.spec.ts");
+      assertAffected(area);
+      expect([...projects(area)]).toEqual(["seeded-setups"]);
+      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-setups"], shard: "" }]);
+      expect(area.build).toBe(true);
+      expect(area.expected.build).toBe(true);
+    });
+
+    scenario("a small feature project selects one shard", () => {
+      const cars = select("packages/cars-catalogue/test/e2e/lmu-cars.spec.ts");
+      assertAffected(cars);
+      expect(cars.browserMatrix.map((row: { name: string; shard: string }) => [row.name, row.shard])).toEqual([["seeded-shard-1", ""]]);
+      expect([...projects(cars)]).toEqual(["cars-catalogue"]);
+    });
+
+    scenario("area-owned client and backend sources select their area, not peers", () => {
+      const driver = projects(select("client/src/components/driver/DriverProfileView.tsx"));
+      expect(driver.has("seeded-home")).toBe(true);
+      for (const peer of ["seeded-analyse", "seeded-live", "seeded-setups", "seeded-experiments", "tunes", "fresh-install", "tracks-catalogue", "lap-replay"]) {
+        expect(driver.has(peer), peer).toBe(false);
+      }
+      const live = projects(select("client/src/components/live-track/LiveTrackMap.tsx"));
+      expect(live.has("seeded-live")).toBe(true);
+      expect(live.has("seeded-home")).toBe(false);
+      const dev = projects(select("apps/backend/src/routes/dev/index.ts"));
+      expect(dev.has("seeded-live")).toBe(true);
+      expect(dev.has("seeded-analyse")).toBe(false);
+    });
+
+    scenario("shared UI sources still select every UI project and the full fan-out", () => {
+      const shared = select("client/src/components/ui/table.tsx");
+      assertAffected(shared);
+      for (const project of selectableProjects.filter((name) => name !== "lap-replay-webgpu")) {
+        expect(projects(shared).has(project), project).toBe(true);
+      }
+      expect(shared.nativeWebgpu).toBe(true);
+      expect(shared.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(7);
+    });
+
+    scenario("a stale timing table fails planning instead of guessing", () => {
+      const path = resolve(fixture, "scripts/ci/e2e-project-timings.json");
+      const original = readFileSync(path, "utf8");
+      const table = JSON.parse(original);
+      delete table.seconds["seeded-home"];
+      writeFileSync(path, JSON.stringify(table));
+      try {
+        const result = Bun.spawnSync([process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "full"], { cwd: fixture, stdout: "pipe", stderr: "pipe" });
+        expect(result.exitCode).not.toBe(0);
+        expect(result.stderr.toString()).toContain("out of date: missing seeded-home");
+      } finally {
+        writeFileSync(path, original);
+      }
+    });
+
+    scenario("local mode selects dirty and untracked edits and hashes them", () => {
+      git("read-tree", base);
+      git("update-ref", "refs/heads/main", base);
+      git("symbolic-ref", "HEAD", "refs/heads/main");
+      const modified = resolve(fixture, "client/src/components/driver/DriverProfileView.tsx");
+      const created = resolve(fixture, "playwright/tests/seeded/setups/zz-local.spec.ts");
+      const original = readFileSync(modified);
+      const local = () => JSON.parse(command([process.execPath, resolve(fixture, "scripts/ci/affected-verification.ts"), "--mode", "local", "--base", base]));
+      const hashes = (selection: { projects: { project: string; hash: string }[] }) => Object.fromEntries(selection.projects.map((entry) => [entry.project, entry.hash]));
+      try {
+        writeFileSync(modified, Buffer.concat([original, Buffer.from("\n")]));
+        writeFileSync(created, "export {};\n");
+        const first = local();
+        expect(first.mode).toBe("local");
+        const names = first.projects.map((entry: { project: string }) => entry.project);
+        expect(names).toContain("seeded-home");
+        expect(names).toContain("seeded-setups");
+        expect(names).not.toContain("seeded-analyse");
+        expect(hashes(local())).toEqual(hashes(first));
+        writeFileSync(modified, Buffer.concat([original, Buffer.from("\n\n")]));
+        const second = hashes(local());
+        expect(second["seeded-home"]).not.toBe(hashes(first)["seeded-home"]);
+        expect(second["seeded-setups"]).toBe(hashes(first)["seeded-setups"]);
+      } finally {
+        writeFileSync(modified, original);
+        rmSync(created, { force: true });
+      }
+      expect(local().projects).toEqual([]);
     });
   });
 
@@ -398,5 +499,69 @@ describe("required workflow conclusions", () => {
     } finally {
       rmSync(receipts, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Playwright project ownership", () => {
+  test("every seeded spec belongs to exactly one project", () => {
+    const listed = Bun.spawnSync(["bunx", "playwright", "test", "--config=playwright/playwright.config.ts", "--list", "--reporter=json"], {
+      cwd: root, stdout: "pipe", stderr: "pipe", env: { ...Bun.env, CI: "" },
+    });
+    expect(listed.exitCode, listed.stderr.toString()).toBe(0);
+    const projectsBySpec = new Map<string, Set<string>>();
+    const visit = (suite: { file?: string; suites?: unknown[]; specs?: { tests: { projectName: string }[] }[] }) => {
+      for (const spec of suite.specs ?? []) {
+        for (const item of spec.tests) {
+          const file = (suite.file ?? "").replaceAll("\\", "/");
+          projectsBySpec.set(file, (projectsBySpec.get(file) ?? new Set()).add(item.projectName));
+        }
+      }
+      for (const child of (suite.suites ?? []) as (typeof suite)[]) visit({ file: suite.file, ...child });
+    };
+    // Files are relative to each project's testDir, so key seeded specs by their path under playwright/tests.
+    const report = JSON.parse(listed.stdout.toString()) as { suites: { file: string }[] };
+    for (const suite of report.suites) visit(suite);
+    const seededSpecs = [...new Bun.Glob("playwright/tests/seeded/**/*.spec.ts").scanSync({ cwd: root })].map((path) => path.replaceAll("\\", "/").slice("playwright/tests/".length));
+    expect(seededSpecs.length).toBeGreaterThan(0);
+    const owners = (spec: string) => [...(projectsBySpec.get(spec) ?? [])].filter((name) => name.startsWith("seeded-") && name !== "seeded-setup");
+    const bad = seededSpecs.filter((spec) => {
+      const found = new Set([...(projectsBySpec.get(spec) ?? []), ...(projectsBySpec.get(`../../playwright/tests/${spec}`) ?? []), ...(projectsBySpec.get(`playwright/tests/${spec}`) ?? [])]);
+      return found.size !== 1;
+    });
+    expect(bad, `specs matched by zero or several projects: ${bad.join(", ")}`).toEqual([]);
+    expect(owners("seeded/routes/health.spec.ts")).toEqual(["seeded-routes"]);
+  });
+
+  test("the timing table makes a full run use every shard", () => {
+    const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "scripts/ci/e2e-project-timings.json"), "utf8"));
+    const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
+    expect(Math.ceil(total / targetSecondsPerShard)).toBeGreaterThanOrEqual(maxShards);
+  });
+});
+
+describe("area impact ownership", () => {
+  const tasks = JSON.parse(readFileSync(resolve(root, "playwright/turbo.json"), "utf8")).tasks as Record<string, { inputs?: string[]; dependsOn?: string[] }>;
+
+  test("every area-owned glob matches a source file", () => {
+    const dead: string[] = [];
+    for (const [name, task] of Object.entries(tasks)) {
+      if (!name.startsWith("browser:area-")) continue;
+      for (const input of task.inputs ?? []) {
+        const glob = new Bun.Glob(input.replace("$TURBO_ROOT$/", ""));
+        if (!glob.scanSync({ cwd: root, onlyFiles: true }).next().value) dead.push(`${name}: ${input}`);
+      }
+    }
+    expect(dead).toEqual([]);
+  });
+
+  test("shared UI excludes exactly the sources the area tasks own", () => {
+    const owned = new Set(Object.entries(tasks).filter(([name]) => name.startsWith("browser:area-")).flatMap(([, task]) => (task.inputs ?? []).filter((input) => input.includes("/client/src/"))));
+    const excluded = new Set((tasks["browser:ui-shared:impact"]!.inputs ?? []).filter((input) => input.startsWith("!$TURBO_ROOT$/client/src/") && !input.endsWith("/**/*.md") && !input.includes("/paraglide/") && !input.endsWith("/stories/**")).map((input) => input.slice(1)));
+    expect(excluded).toEqual(owned);
+  });
+
+  test("every impact task dependency exists", () => {
+    const missing = Object.entries(tasks).flatMap(([name, task]) => (task.dependsOn ?? []).filter((id) => id.startsWith("browser:") && !tasks[id]).map((id) => `${name} -> ${id}`));
+    expect(missing).toEqual([]);
   });
 });

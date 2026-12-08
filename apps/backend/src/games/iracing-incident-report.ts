@@ -15,11 +15,33 @@ interface Window { lapId: number; offset: number; count: number; started: boolea
 const scalar = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 const integer = (value: unknown): number | null => typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 
-/** Saved windows, not capture-file ownership, define the evidence boundary. */
+type SessionRow = typeof sessions.$inferSelect;
+type LapRow = typeof laps.$inferSelect;
+
+// Rebuilding a report re-decodes every saved lap window from the capture (seconds for an IBT), and the
+// Analyse page asks again on each visit. The key covers every input: the session row, all lap rows and
+// the capture file's identity, so edits, re-detection or a growing live capture rebuild it.
+const REPORT_CACHE_LIMIT = 16;
+const reportCache = new Map<string, Promise<IRacingIncidentReport>>();
+
 export async function getIRacingIncidentReport(sessionId: number): Promise<IRacingIncidentReport | null> {
   const session = await db.select().from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.gameId, "iracing"))).get();
   if (!session) return null;
   const rows = await db.select().from(laps).where(eq(laps.sessionId, sessionId)).orderBy(asc(laps.lapNumber), asc(laps.id)).all();
+  const info = session.rawFile ? await stat(session.rawFile).catch(() => null) : null;
+  const key = JSON.stringify([session, rows, info && [info.size, info.mtimeMs, info.ino]]);
+  const cached = reportCache.get(key);
+  if (cached) return cached;
+  const report = buildIRacingIncidentReport(session, rows);
+  reportCache.set(key, report);
+  if (reportCache.size > REPORT_CACHE_LIMIT) reportCache.delete(reportCache.keys().next().value!);
+  report.catch(() => reportCache.delete(key));
+  return report;
+}
+
+/** Saved windows, not capture-file ownership, define the evidence boundary. */
+async function buildIRacingIncidentReport(session: SessionRow, rows: LapRow[]): Promise<IRacingIncidentReport> {
+  const sessionId = session.id;
   const inputs: IRacingIncidentLapInput[] = rows.map(lap => ({ lapId: lap.id, lapNumber: lap.lapNumber, eligibleForCleanStreak: !!lap.isValid && Number.isFinite(lap.lapTime) && lap.lapTime > 0 && !isPitCycleLap(lap) }));
   const reasons = new Set<IRacingIncidentCoverageReason>();
   const windows: Window[] = [];

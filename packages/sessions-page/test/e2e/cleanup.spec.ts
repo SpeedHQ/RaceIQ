@@ -23,7 +23,7 @@ async function waitForCleanupEligibility(request: APIRequestContext, sessionIds:
 }
 
 test("confirmed cleanup removes disposable capture while preserving session and laps", async ({ page, request }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
   const capturesDir = join(runtime.seeded.dataDir, "sessions", "fm-2023", "own");
   const capturesBefore = new Set(captureFiles(capturesDir));

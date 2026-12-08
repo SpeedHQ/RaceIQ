@@ -30,7 +30,7 @@ for (const gameId of requiredGames) {
   if (!game) throw new Error(`Spectate acceptance prerequisite missing: seeded compare case for ${gameId}`);
 
   test(`${game.name} Spectate uses recorded replay and keeps controls/layout coherent`, async ({ page, request }, testInfo) => {
-    test.setTimeout(200_000);
+    test.setTimeout(70_000);
     const browserErrors = collectBrowserErrors(page);
     const laps = await getSeededLaps(request, game.gameId);
     const pair = await getDistinctPair(request, game.gameId);

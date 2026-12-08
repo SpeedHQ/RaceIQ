@@ -1,6 +1,4 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
 import { SEEDED_GAME_CASES } from "../../../../playwright/tests/support/seeded/cases";
@@ -28,7 +26,7 @@ async function dragTelemetryLane(page: Page): Promise<void> {
 
 for (const game of REVIEW_GAMES.filter((game) => game.gameId === "acc")) {
   test(`Analyse session review reuses base telemetry for ${game.gameId}`, async ({ page, request }) => {
-    test.setTimeout(200_000);
+    test.setTimeout(60_000);
     const browserErrors = collectBrowserErrors(page);
     const lapsResponse = await request.get(`/api/laps?gameId=${game.gameId}`);
     expect(lapsResponse.ok()).toBe(true);
@@ -195,80 +193,64 @@ test("Analyse session route rejects mixed session and lap selections", async ({ 
   await expect(page.getByRole("alert")).toHaveText("Session selection must contain only a positive session ID.");
 });
 
-test("imported iRacing overview shows incident report below detected issues instead of end-of-lap tires", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
-  const ibt = readFileSync(fileURLToPath(new URL("../../../../test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt", import.meta.url)));
-  const previewResponse = await request.post("/api/laps/import-ibt/preview", {
-    headers: { "Content-Type": "application/octet-stream", "X-File-Name": "navarra.ibt", "X-File-Size": String(ibt.length) },
-    data: ibt,
-    timeout: 60_000,
+test("seeded iRacing IBT overview shows incident report below detected issues instead of end-of-lap tires", async ({ page, request }, testInfo) => {
+  // The seed imports test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt through the production preview/commit
+  // workflow (import.spec.ts covers that path), so this read-only test reuses it instead of re-importing 57 MB.
+  const lapsResponse = await request.get("/api/laps?gameId=iracing");
+  expect(lapsResponse.ok()).toBe(true);
+  const ibtLaps = ((await lapsResponse.json()) as LapMeta[]).filter((lap) => lap.source === "ibt");
+  const sessionId = ibtLaps[0]?.sessionId;
+  if (sessionId == null) throw new Error("Seed is missing the Navarra IBT session");
+  const incidentResponse = await request.get(`/api/iracing/sessions/${sessionId}/incidents`);
+  expect(incidentResponse.ok()).toBe(true);
+  const incidentReport = await incidentResponse.json() as { observedIncidentPoints: number | null };
+  await page.goto(`/iracing/sessions/${sessionId}/analyse`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "Overview", exact: true })).toBeVisible();
+  const report = page.getByRole("region", { name: "Incident report", exact: true });
+  await expect(report).toHaveCount(1);
+  await expect(report.getByText("Observed incident points", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
+  await expect(page.getByText("Tires at end of lap", { exact: true })).toHaveCount(0);
+  const issues = page.getByText("Detected from telemetry", { exact: true });
+  await expect(issues).toBeVisible();
+  expect(await issues.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector('[aria-labelledby="iracing-incident-report-heading"]')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await report.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("incident-report-placement.png") });
+  await page.getByRole("button", { name: "Sector 1", exact: true }).click();
+  await expect(report).toHaveCount(0);
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(report).toHaveCount(1);
+
+  await page.route("**/api/laps?**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("sessionId") !== String(sessionId)) return route.continue();
+    const response = await route.fetch();
+    const laps = await response.json() as LapMeta[];
+    await route.fulfill({ response, json: laps.map((lap) => ({ ...lap, isValid: false })) });
   });
-  expect(previewResponse.ok()).toBe(true);
-  const { token } = await previewResponse.json() as { token: string | null };
-  expect(token).not.toBeNull();
-  const importResponse = await request.post("/api/laps/import-ibt/commit", { data: { token, ownership: "mine" }, timeout: 60_000 });
-  expect(importResponse.ok()).toBe(true);
-  const imported = await importResponse.json() as { laps: { sessionId: number; lapId: number; lapNumber: number }[] };
-  const sessionIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];
-  try {
-    const sessionId = sessionIds[0];
-    if (sessionId == null) throw new Error("Imported IBT has no reviewable session");
-    const incidentResponse = await request.get(`/api/iracing/sessions/${sessionId}/incidents`);
-    expect(incidentResponse.ok()).toBe(true);
-    const incidentReport = await incidentResponse.json() as { observedIncidentPoints: number | null };
-    await page.goto(`/iracing/sessions/${sessionId}/analyse`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("button", { name: "Overview", exact: true })).toBeVisible();
-    const report = page.getByRole("region", { name: "Incident report", exact: true });
-    await expect(report).toHaveCount(1);
-    await expect(report.getByText("Observed incident points", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
-    await expect(page.getByText("Tires at end of lap", { exact: true })).toHaveCount(0);
-    const issues = page.getByText("Detected from telemetry", { exact: true });
-    await expect(issues).toBeVisible();
-    expect(await issues.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector('[aria-labelledby="iracing-incident-report-heading"]')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-    await report.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath("incident-report-placement.png") });
-    await page.getByRole("button", { name: "Sector 1", exact: true }).click();
-    await expect(report).toHaveCount(0);
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
-    await expect(report).toHaveCount(1);
+  await page.goto(`/iracing/sessions/${sessionId}/analyse`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("status").filter({ hasText: /no valid laps/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /back to sessions/i })).toBeVisible();
+  await expect(report).toHaveCount(1);
+  await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
+  await page.goto(`/iracing/sessions/${sessionId}/analyse?laps=99999999`, { waitUntil: "domcontentloaded" });
+  await expect(report).toHaveCount(1);
+  await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
+  await page.unroute("**/api/laps?**");
 
-    await page.route("**/api/laps?**", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get("sessionId") !== String(sessionId)) return route.continue();
-      const response = await route.fetch();
-      const laps = await response.json() as LapMeta[];
-      await route.fulfill({ response, json: laps.map((lap) => ({ ...lap, isValid: false })) });
-    });
-    await page.goto(`/iracing/sessions/${sessionId}/analyse`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("status").filter({ hasText: /no valid laps/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /back to sessions/i })).toBeVisible();
-    await expect(report).toHaveCount(1);
-    await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
-    await page.goto(`/iracing/sessions/${sessionId}/analyse?laps=99999999`, { waitUntil: "domcontentloaded" });
-    await expect(report).toHaveCount(1);
-    await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
-    await page.unroute("**/api/laps?**");
-
-    const replayLap = imported.laps.find((lap) => lap.lapNumber === 3);
-    if (!replayLap) throw new Error("Imported IBT is missing its complete third lap");
-    await page.goto(`/iracing/sessions/${sessionId}/replay/${replayLap.lapId}`, { waitUntil: "domcontentloaded" });
-    const timeline = page.getByRole("slider", { name: "Replay position", exact: true });
-    await expect(timeline).toBeVisible();
-    await expect.poll(async () => Number(await timeline.getAttribute("max"))).toBeGreaterThan(120);
-    const playback = page.getByRole("region", { name: "Replay playback", exact: true });
-    await expect(playback).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("original-ibt-replay.png") });
-    await playback.getByRole("button", { name: "Play replay", exact: true }).click();
-    await expect.poll(async () => Number(await playback.getAttribute("data-time"))).toBeGreaterThan(2);
-    await playback.getByRole("button", { name: "Pause replay", exact: true }).click();
-    await expect(playback).toHaveAttribute("data-playing", "false");
-  } finally {
-    if (sessionIds.length > 0) {
-      const cleanup = await request.post("/api/sessions/bulk-delete", { data: { ids: sessionIds } });
-      expect(cleanup.ok()).toBe(true);
-    }
-  }
+  const replayLap = ibtLaps.find((lap) => lap.lapNumber === 3);
+  if (!replayLap) throw new Error("Seeded IBT is missing its complete third lap");
+  await page.goto(`/iracing/sessions/${sessionId}/replay/${replayLap.id}`, { waitUntil: "domcontentloaded" });
+  const timeline = page.getByRole("slider", { name: "Replay position", exact: true });
+  await expect(timeline).toBeVisible();
+  await expect.poll(async () => Number(await timeline.getAttribute("max"))).toBeGreaterThan(120);
+  const playback = page.getByRole("region", { name: "Replay playback", exact: true });
+  await expect(playback).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("original-ibt-replay.png") });
+  await playback.getByRole("button", { name: "Play replay", exact: true }).click();
+  await expect.poll(async () => Number(await playback.getAttribute("data-time"))).toBeGreaterThan(2);
+  await playback.getByRole("button", { name: "Pause replay", exact: true }).click();
+  await expect(playback).toHaveAttribute("data-playing", "false");
 });
 test("Session Analyse selection cancel, apply and reload preserve primary lap", async ({ page, request }) => {
   const response = await request.get("/api/laps?gameId=acc");

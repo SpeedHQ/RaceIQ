@@ -11,6 +11,7 @@
     "./data/seed-db-options": "./src/data/seed-db-options.ts",
     "./data/seed-db-reset": "./src/data/seed-db-reset.ts",
     "./data/seed-db-safety": "./src/data/seed-db-safety.ts",
+    "./data/seed-lmu-playwright": "./src/data/seed-lmu-playwright.ts",
     "./lib/compression": "./src/lib/compression.ts",
     "./tracks/track-coverage": "./src/tracks/track-coverage.ts",
     "./telemetry/generate-demo-fixture": "./src/telemetry/generate-demo-fixture.ts"

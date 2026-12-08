@@ -12,7 +12,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
   const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === gameId);
   if (!game) throw new Error(`Focus acceptance requires ${gameId}`);
   test(`${gameId} focus colors both surfaces without changing replay`, async ({ page, request }, testInfo) => {
-    test.setTimeout(300_000);
+    test.setTimeout(70_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem("spectate-track-overview", "true"));
@@ -272,7 +272,7 @@ for (const gameId of ["f1-2025", "fm-2023"] as const) {
 }
 
 test("AC EVO Replay and Spectate use KERS charge from the native capture, including zero", async ({ page, request }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     localStorage.setItem("spectate-track-overview", "true");
     if (localStorage.getItem("spectate-focus-mode") === null) localStorage.setItem("spectate-focus-mode", "battery");

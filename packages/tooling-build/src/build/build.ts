@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { buildInputKey, missingOutputs, readStamp, writeStamp } from "./build-stamp";
 
 const root = process.cwd();
 const distDir = join(root, "dist");
@@ -86,6 +87,23 @@ async function main() {
   releaseFeatureFlags({
     RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
   });
+  // Skip the clean + compile when dist/ was produced from exactly these inputs. RACEIQ_FORCE_BUILD=1 bypasses.
+  const key = existsSync(join(root, "client", "dist", "index.html")) ? buildInputKey(root) : undefined;
+  if (key && process.env.RACEIQ_FORCE_BUILD !== "1" && readStamp(distDir) === key) {
+    const missing = missingOutputs(distDir, [
+      process.platform === "win32" ? "raceiq.exe" : "raceiq",
+      "public/index.html",
+      "credstore.ps1",
+      "data",
+      `node_modules/@libsql/${libsqlTarget()}/index.node`,
+      "node_modules/@duckdb",
+    ]);
+    if (missing.length === 0) {
+      console.log("→ dist/ is up to date for these inputs; skipping build (RACEIQ_FORCE_BUILD=1 forces one)");
+      return;
+    }
+    console.log(`→ build stamp matches but dist/ is missing ${missing.join(", ")}; rebuilding`);
+  }
   rmSync(distDir, { recursive: true, force: true });
   mkdirSync(distDir, { recursive: true });
   await run(["bun", "packages/tooling-build/src/build/copy-shared-data.ts"]);
@@ -138,6 +156,7 @@ async function main() {
 
   copyLibsqlAddon();
   await run(["bun", "packages/tooling-build/src/build/copy-duckdb-runtime.ts"]);
+  if (key) writeStamp(distDir, key);
 }
 
 main().catch((err) => {

@@ -113,7 +113,7 @@ async function hoverAndAssertCursorMarkers(chart: Locator, fraction: number): Pr
 
 
 test("Compare chart supports consecutive narrower zooms", async ({ page, request }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(60_000);
   const chart = await openComparison(page, request);
 
   const fullSpan = await visibleDistanceSpan(chart);
@@ -130,7 +130,7 @@ test("Compare chart supports consecutive narrower zooms", async ({ page, request
 });
 
 test("Compare chart double-click steps back one zoom level", async ({ page, request }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(70_000);
   const chart = await openComparison(page, request);
   const fullSpan = await visibleDistanceSpan(chart);
 
@@ -161,7 +161,7 @@ test("Compare chart double-click steps back one zoom level", async ({ page, requ
 });
 
 test("Compare chart click preserves the visible zoom range", async ({ page, request }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(60_000);
   const chart = await openComparison(page, request);
 
   const fullSpan = await visibleDistanceSpan(chart);
@@ -173,7 +173,7 @@ test("Compare chart click preserves the visible zoom range", async ({ page, requ
 });
 
 test("Compare zoom keeps hover markers aligned with zoomed chart", async ({ page, request }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(60_000);
   const chart = await openComparison(page, request);
 
   const fullSpan = await visibleDistanceSpan(chart);

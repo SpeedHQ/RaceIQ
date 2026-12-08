@@ -63,7 +63,9 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const upgradingAccess = !isFirstRun();
   initGameAdapters();
   initServerGameAdapters();
-  startGameProcessMonitor();
+  // E2E servers never attach to a real game (native sources are off too); polling
+  // `tasklist` every second per server saturates CPU when many lanes run in parallel.
+  if (process.env.RACEIQ_E2E !== "1") startGameProcessMonitor();
   initMotecTargets();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
   void getChatGptPricing("boot");
