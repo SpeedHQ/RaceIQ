@@ -1,6 +1,6 @@
 # Client
 
-`client/` contains RaceIQ browser UI: React views, TanStack Router route definitions, TanStack Query server state, TanStack Store client state, shared UI primitives, and Storybook fixtures. Keep browser presentation here; server telemetry computation and authoritative session state stay outside this package.
+`apps/client/` contains RaceIQ browser UI: React views, TanStack Router route definitions, TanStack Query server state, TanStack Store client state, shared UI primitives, and Storybook fixtures. Keep browser presentation here; server telemetry computation and authoritative session state stay outside this package.
 
 ## Boundaries
 
@@ -14,7 +14,7 @@ Keep CSS tokens and visual contracts aligned with [`DESIGN.md`](DESIGN.md). Fron
 
 ## Commands
 
-Run from `client/` unless command says otherwise:
+Run from `apps/client/` unless command says otherwise:
 
 ```sh
 bun run dev          # Vite development server

@@ -54,7 +54,7 @@ bun run dev:client
 # Tests (bun run test executes all suites; bun test runs selected files)
 bun run test                        # full suite: unit, tooling, integration, recording E2E, Playwright E2E
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
-bun test --timeout 60000 test/parser.test.ts   # single test file
+bun test --timeout 60000 apps/backend/test/games/shared/parser.test.ts   # single test file
 
 # Database
 bun run db:seed              # populate DATA_DIR with committed real-lap demo data
@@ -149,16 +149,16 @@ only and does not change `settings.json`; production builds ignore the flag.
 
 ## Architecture
 
-### Three-layer monorepo: `server/`, `client/`, `shared/`
+### Turborepo workspaces: `apps/backend/`, `apps/client/`, `packages/`
 
 **Server (Bun + Hono)**
-- `server/index.ts` — Thin executable entry; `packages/backend-core/runtime/boot.ts` owns ordered startup
-- `packages/backend-core/runtime/udp-listener.ts` — UDP socket listening for game telemetry packets
+- `apps/backend/src/index.ts` — Thin executable entry; `apps/backend/src/runtime/boot.ts` owns ordered startup
+- `apps/backend/src/runtime/udp-listener.ts` — UDP socket listening for game telemetry packets
 - `packages/backend-core/games/` — Game-owned parsers/adapters plus generic packet dispatch — see [Adding a New Game](#adding-a-new-game)
-- `server/routes/index.ts` — Hono app composition; bounded route groups live in `server/routes/`
+- `apps/backend/src/routes/index.ts` — Hono app composition; bounded route groups live in `apps/backend/src/routes/` and feature packages' `server/`
 - `packages/backend-core/runtime/websocket-manager.ts` — WebSocket manager, 30Hz throttled broadcast to all connected clients
 - `packages/backend-core/telemetry/live-pipeline.ts` — Telemetry processing pipeline (normalize → suspension fill → lap detect → sector track → pit track → track calibration → broadcast)
-- `packages/backend-core/lap-detection/detector.ts` — Detects lap boundaries from telemetry stream (per-game factory via adapter)
+- `packages/game-sdk/src/lap-detection/detector.ts` — Detects lap boundaries from telemetry stream (per-game factory via adapter)
 - `packages/backend-core/live-strategy/` — Live sector timing and pit/fuel/tire estimates
 - `packages/backend-core/lap-analysis/corners.ts` — Game-aware racing-corner identification
 - `packages/backend-core/ai/` — AI analysis system (see [AI Analysis System](#ai-analysis-system))
@@ -189,12 +189,12 @@ The pipeline uses `DbAdapter` and `WsAdapter` interfaces for testability:
 
 The AI system uses Mastra agents backed by configured Gemini, OpenAI, or local-compatible providers with streaming and prompt caching.
 
-**Agents** (`packages/backend-core/ai/agents.ts`):
+**Agents** (`apps/backend/src/ai/agents.ts`):
 - Lap Analyst — single-lap breakdown with corner-by-corner analysis
 - Compare Engineer — head-to-head lap comparison (inputs-focused)
 - Chat Agent — interactive Q&A about laps and comparisons
-- Race Engineer (`mastra/agents/setup-engineer.ts`, id `setup-engineer`) — owns the CAR in an experiment; the only agent with `apply_changes`
-- Driver Coach (`mastra/agents/driver-coach.ts`, id `driver-coach`) — owns the DRIVER in an experiment; the only agent with `record_drill`
+- Race Engineer (`packages/assistant/src/mastra/agents/setup-engineer.ts`, id `setup-engineer`) — owns the CAR in an experiment; the only agent with `apply_changes`
+- Driver Coach (`packages/assistant/src/mastra/agents/driver-coach.ts`, id `driver-coach`) — owns the DRIVER in an experiment; the only agent with `record_drill`
 
 The experiment chat picks between the last two by `experiments.focus` via
 `sessionAgentForFocus()` — a switch over a column the driver set, not a
@@ -206,7 +206,7 @@ flipping focus. See [Experiment focus](#experiment-focus).
 
 **Prompt files** (`packages/backend-core/ai/`): `analyst-prompt.ts`, `chat-prompt.ts`, `compare-engineer.ts`, `compare-chat-prompt.ts`, `inputs-compare-prompt.ts`, `corner-data.ts`, `format-tune.ts`
 
-**Mastra directory** (`mastra/`): Agent definitions + the `mastra` instance (LibSQL default store + DuckDB observability). In dev it is mounted **in-process** onto the RaceIQ Hono app under `/studio-api` (see `packages/backend-core/runtime/dev-studio.ts`), so the server is the sole DuckDB writer and `bun run mastra:studio` reads its real traces over HTTP — no second `mastra dev` process, no DuckDB file lock. Excluded from the prod binary via `NODE_ENV` gating.
+**Mastra directories** (`packages/assistant/src/mastra/` agent definitions and evals; `apps/backend/src/mastra/` tool wiring + the `mastra` instance) (LibSQL default store + DuckDB observability). In dev it is mounted **in-process** onto the RaceIQ Hono app under `/studio-api` (see `apps/backend/src/runtime/dev-studio.ts`), so the server is the sole DuckDB writer and `bun run mastra:studio` reads its real traces over HTTP — no second `mastra dev` process, no DuckDB file lock. Excluded from the prod binary via `NODE_ENV` gating.
 
 ### Experiment focus
 
@@ -218,10 +218,10 @@ on braking, same experiment).
 |-------|----------------|--------|----------|
 | Experiment mode | `experiments.focus` | `car` \| `driver` | **Yes** — switchable any time |
 | Arm | `experiment_versions.kind` | `setup` \| `drill` | No — fixed at creation |
-| One change inside an arm | `TestChange.kind` (`shared/types.ts`) | `setup` \| `drill` | No |
+| One change inside an arm | `TestChange.kind` (`packages/shared/racing/experiments/types.ts`) | `setup` \| `drill` | No |
 
 ⚠️ **The three levels deliberately do NOT share a vocabulary.** Keep mode as
-`car`/`driver`; source of truth is `shared/experiment-focus.ts`
+`car`/`driver`; source of truth is `packages/shared/racing/experiments/focus.ts`
 (`versionKindForFocus`, `focusForVersionKind`, `headlineMetricForVersionKind`).
 
 **Focus decides the NEXT arm; it never rewrites arms already recorded.**
@@ -257,31 +257,30 @@ ran v39 before the `car`/`driver` rename.
   - `Settings.tsx` — App settings modal (UDP port, units)
   - `TuneCatalog.tsx` — Vehicle setup tuning
 
-**Shared (`shared/`)**
-- `shared/types.ts` — Telemetry packet types, enums, shared interfaces
+**Shared (`packages/shared/`)**
+- `packages/shared/telemetry/types.ts` — Telemetry packet types, enums, shared interfaces
 - `packages/shared/games/` — Game adapter registry and per-game adapters — see [Adding a New Game](#adding-a-new-game)
-- `shared/car-data.ts` — Car model ID-to-name mapping (dispatches via game adapter)
-- `shared/tracks/` — Track metadata, geometry, guides, and verification data
-- `shared/tunes/` — Vehicle setup data (JSON)
+- `packages/shared/racing/tracks/` — Track metadata, geometry, and guide logic; `packages/shared/data/tracks/` holds track data and verification signatures
+- `packages/shared/data/tunes/` — Vehicle setup data (JSON)
 
 ### Data Flow
 
-1. Game sends UDP packets → `packages/backend-core/runtime/udp-listener.ts` receives and buffers
+1. Game sends UDP packets → `apps/backend/src/runtime/udp-listener.ts` receives and buffers
 2. `packages/backend-core/games/packet-dispatch.ts` auto-detects game via `canHandle()`, then its game-owned parser decodes binary → typed telemetry object
-3. `packages/backend-core/lap-detection/detector.ts` tracks lap boundaries, saves completed laps to SQLite
+3. `packages/game-sdk/src/lap-detection/detector.ts` tracks lap boundaries, saves completed laps to SQLite
 4. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live packet to all WebSocket clients
 5. Client `telemetry.ts` Zustand store receives via WebSocket → React components re-render
 6. Historical data fetched via REST API (`/api/laps`, `/api/sessions`, etc.)
 
 ### Key Conventions
 
-- Path aliases: `@shared/*` → `./packages/shared/*` (packages/backend-core/test), `@/*` → `./src/*` (client only)
+- Workspace imports use package names (`@raceiq/shared/...`); `@/*` → `./src/*` is the only path alias (apps/client only)
 - Client proxies `/api` and `/ws` requests to `localhost:3117` via Vite dev server config
-- **API calls use Hono RPC**: import `client` from `@/lib/rpc.ts` (typed against `AppType` from `server/routes/index.ts`) — do not use raw `fetch` for API routes
+- **API calls use Hono RPC**: import `client` from `@/lib/rpc.ts` (typed against `AppType` from `apps/backend/src/routes/index.ts`) — do not use raw `fetch` for API routes
 - **gameId travels via `X-Game-Id` header** — not query params or effect-populated stores
 - **Telemetry semantics preserve native channels one-to-one.** Never alias, average, merge, or relabel game output into a different physical concept; use `unavailable` when source lacks a semantic. Consumer projections stay explicit. Follow [telemetry semantic rules](docs/reference/semantics.md).
 - Database file: `<DATA_DIR>/app.db` (SQLite)
-- Settings persisted to: `data/settings.json`
+- Settings persisted to: `<DATA_DIR>/settings.json`
 - UI components use shadcn (in `apps/client/src/components/ui/`) with Tailwind CSS v4
 - Prioritise reusing existing components in `apps/client/src/components/`, including shared controls in `apps/client/src/components/ui/`, before creating new components or custom markup.
 - **Translations:** all user-facing client copy must use Paraglide messages from `apps/client/messages/`; add or update every supported locale before using new text.
@@ -357,7 +356,7 @@ The app uses a registry-based adapter pattern to support multiple racing games. 
 - Coordinate system: `coordSystem` (used by track maps)
 - Optional metadata: `carClassNames`, `drivetrainNames`
 
-**Server adapter** (`packages/backend-core/games/types.ts` — `ServerGameAdapter`):
+**Server adapter** (`packages/game-sdk/src/games/types.ts` — `ServerGameAdapter`):
 - Packet detection: `canHandle(buf)` — quick check if a UDP buffer belongs to this game
 - Parsing: `tryParse(buf, state)` — parse buffer into `TelemetryPacket`
 - Parser state: `createParserState()` — e.g. F1's multi-packet accumulator (null if stateless)
@@ -365,30 +364,30 @@ The app uses a registry-based adapter pattern to support multiple racing games. 
 
 **Registries:**
 - `packages/shared/games/registry.ts` — `registerGame()`, `getGame()`, `tryGetGame()`, `getAllGames()`
-- `packages/backend-core/games/registry.ts` — `registerServerGame()`, `getServerGame()`, `getAllServerGames()`
+- `packages/game-sdk/src/games/registry.ts` — `registerServerGame()`, `getServerGame()`, `getAllServerGames()`
 
 **Current adapters:**
-- `packages/shared/games/fm-2023/` + `packages/backend-core/games/fm-2023/` — Forza Motorsport 2023
-- `packages/shared/games/f1-2025/` + `packages/backend-core/games/f1-2025/` — F1 25
-- `packages/shared/games/acc/` + `packages/backend-core/games/acc/` — Assetto Corsa Competizione
-- `packages/shared/games/ac-evo/` + `packages/backend-core/games/ac-evo/` — Assetto Corsa Evo
-- `packages/shared/games/iracing/` + `packages/backend-core/games/iracing/` — iRacing
+- `packages/game-fm-2023-metadata/` + `packages/game-fm-2023/` — Forza Motorsport 2023
+- `packages/game-f1-2025-metadata/` + `packages/game-f1-2025/` — F1 25
+- `packages/game-acc-metadata/` + `packages/game-acc/` — Assetto Corsa Competizione
+- `packages/game-ac-evo-metadata/` + `packages/game-ac-evo/` — Assetto Corsa Evo
+- `packages/game-iracing-metadata/` + `packages/game-iracing/` — iRacing
 
 Follow the registry and boundary model in [architecture overview](docs/architecture/overview.md). Implement shared and server adapters, register both, then add game-specific parsing, routes, data, and focused tests. Never introduce an implicit fallback game.
 
 ### Track Segments: curated geometry is the source of truth
 
-⚠️ **`shared/track-segment-generate.ts` (`bun run tracks:segments`) is a FALLBACK detector, not a ground truth.** It infers corner regions from a centerline polyline so that a track with no curated geometry still gets usable segments. It will never be 100% accurate, and that is by design.
+⚠️ **`packages/shared/racing/tracks/curation/segment-align-detect.ts` (`bun run tracks:segments`) is a FALLBACK detector, not a ground truth.** It infers corner regions from a centerline polyline so that a track with no curated geometry still gets usable segments. It will never be 100% accurate, and that is by design.
 
 The hierarchy:
 
-1. **Curated geometry** (`shared/tracks/<gameId>/<slug>-segments.json` — per-game `segments` + `sectors`) — authoritative.
-2. **Curated facts / roster** (`shared/tracks/meta/<slug>.json` — corner numbers, names, `direction`, `group`) — authoritative.
+1. **Curated geometry** (`packages/shared/data/tracks/<gameId>/<slug>-segments.json` — per-game `segments` + `sectors`) — authoritative.
+2. **Curated facts / roster** (`packages/shared/data/tracks/meta/<slug>.json` — corner numbers, names, `direction`, `group`) — authoritative.
 3. **Detection** (`detectCornerRegions`) — best-effort. Only fills gaps; must never overwrite curated data.
 
 **Therefore: a detector miss on a track that already ships curated geometry costs nothing.** Do not loosen detection thresholds or reshape shared rosters around one game's centerline. Fix curated data when a shipped track looks wrong; touch generator only for general bugs affecting every track.
 
-The sanctioned-gap ledgers in `test/helpers/track-known-gaps.ts` (`KNOWN_ALIGNMENT_GAPS`, `KNOWN_FUZZY_ALIGNMENTS`, `KNOWN_TURN_GAPS`) record accepted centerline misses. They are **shrink-only**: each entry is asserted to remain broken, so a fix forces deletion.
+The sanctioned-gap ledgers in `packages/test-support/src/tracks/known-gaps.ts` (`KNOWN_ALIGNMENT_GAPS`, `KNOWN_FUZZY_ALIGNMENTS`, `KNOWN_TURN_GAPS`) record accepted centerline misses. They are **shrink-only**: each entry is asserted to remain broken, so a fix forces deletion.
 
 #### Curation coverage
 
@@ -396,7 +395,7 @@ Three separate claims, weakest to strongest:
 
 | Column | Means |
 |--------|-------|
-| **Curated roster** | `shared/tracks/meta/<slug>.json` has a hand-authored non-empty `corners` array. |
+| **Curated roster** | `packages/shared/data/tracks/meta/<slug>.json` has a hand-authored non-empty `corners` array. |
 | **Meta human-verified** | A person checked roster against a real turn-by-turn guide and signed it off. |
 | **Segments human-verified** | A person checked game's rendered geometry and signed it off. Kept separate from meta because correct roster says nothing about corner placement. |
 
@@ -407,8 +406,8 @@ bun run tracks:coverage
 bun run tracks:coverage --write
 ```
 
-Signatures live in `shared/tracks/verified.json`; edits make signatures stale.
-`test/track-coverage.test.ts` fails if committed table drifts from repo.
+Signatures live in `packages/shared/data/tracks/verified.json`; edits make signatures stale.
+`apps/backend/test/tracks/track-coverage.test.ts` fails if committed table drifts from repo.
 
 Full write-up: [track curation](docs/contributing/track-curation.md).
 
@@ -453,10 +452,10 @@ Never put internal mechanics in customer-facing release notes. Run `bun test pac
 
 ### AI Evaluators
 
-Lap Analyst and Compare Engineer outputs are gated by deterministic scorers under `mastra/evals/scorers/`. The eval harness runs real fixture laps through an eval-only agent (pinned to `google/gemini-3-flash`), scores the output, and fails the build if any score drops below its threshold in `mastra/evals/index.ts::SCORER_THRESHOLDS`.
+Lap Analyst and Compare Engineer outputs are gated by deterministic scorers under `packages/assistant/src/mastra/evals/scorers/`. The eval harness runs real fixture laps through an eval-only agent (pinned to `google/gemini-3-flash`), scores the output, and fails the build if any score drops below its threshold in `packages/assistant/src/mastra/evals/index.ts::SCORER_THRESHOLDS`.
 
 **Scorers (all deterministic, no LLM judge):**
-- `output-shape` — analyst output parses against `AnalystOutputSchema` (`packages/backend-core/ai/schemas.ts`). Threshold 1.0.
+- `output-shape` — analyst output parses against `AnalystOutputSchema` (`packages/game-sdk/src/ai/schemas.ts`). Threshold 1.0.
 - `corner-coverage` — fraction of the fixture's expected slowest corners mentioned. Threshold 0.7.
 - `numeric-grounding` — fraction of `tuning[]` entries citing a concrete number-with-unit. Threshold 0.8.
 - `unit-consistency` — metric fixtures must not leak imperial units, and vice versa. Threshold 1.0.
@@ -464,7 +463,7 @@ Lap Analyst and Compare Engineer outputs are gated by deterministic scorers unde
 - `chat-freeform-shape` — chat output is non-empty, cites real corners, no hallucinated corner names. Threshold 0.8.
 - `drill-quality` — a Driver Coach drill is LOCATED (0.3), ACTIONABLE (0.3), SINGULAR (0.3), and CONCRETE (0.1). Threshold 0.75.
 
-**Schema source of truth:** every game adapter prompt (FM, F1, ACC, AC Evo) renders its JSON output shape via `renderAnalystSchemaForPrompt()` from `packages/backend-core/ai/schemas.ts`, so the scorer and the model's instructions stay in lockstep. Per-game prompts still own their own category guidelines and domain rules, but the shape is centralised.
+**Schema source of truth:** every game adapter prompt (FM, F1, ACC, AC Evo) renders its JSON output shape via `renderAnalystSchemaForPrompt()` from `packages/game-sdk/src/ai/schemas.ts`, so the scorer and the model's instructions stay in lockstep. Per-game prompts still own their own category guidelines and domain rules, but the shape is centralised.
 
 **Running evals:**
 ```
@@ -480,11 +479,11 @@ Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they
 
 ### Testing
 
-Tests live in `test/` and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Tests that involve packet parsing must initialize game adapters first:
+Tests live in each workspace's `test/` folder and use Bun's native test runner (`bun:test` with `describe`/`test`/`expect`). Tests that involve packet parsing must initialize game adapters first:
 
 ```typescript
-import { initGameAdapters } from "../shared/games/init";
-import { initServerGameAdapters } from "../server/games/init";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { initServerGameAdapters } from "../src/games/init"; // apps/backend/test
 
 initGameAdapters();
 initServerGameAdapters();

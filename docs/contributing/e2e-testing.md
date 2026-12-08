@@ -108,7 +108,7 @@ Pass criteria for source dynamics: all 235 contracts meet their same-lap range w
 ## Executable workflows
 
 Commands below are owner-neutral. Run from repository root unless noted.
-Before browser execution, validate suite-only TypeScript from `playwright/`:
+Before browser execution, validate suite-only TypeScript from `apps/e2e/`:
 
 ```sh
 cd playwright && bun run typecheck
@@ -176,7 +176,7 @@ zero tests.
 The reusable `.github/workflows/playwright.yml` accepts project flags, server
 mode, server set, runner, optional per-platform prebuilt `dist` artifact (`dist-artifact-prefix` plus `dist-platforms`; rows on an uncovered OS/arch build locally), and result artifact name.
 Both PR and release lanes upload `apps/e2e/test-results/` and
-`playwright/screenshots/` with `if: always()`.
+`apps/e2e/screenshots/` with `if: always()`.
 
 Diagnose only seeded behavior with:
 
@@ -201,7 +201,7 @@ Every Playwright project has a Turbo impact task (`browser:<project>:impact`, or
 
 | Impact task | Inputs | Selects |
 | --- | --- | --- |
-| `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `server/`, `shared/`, and the shared workspace packages | every project |
+| `browser:runtime:impact` | Playwright config/support, build scripts, Vite config, app shell (`main.tsx`, root and game layout routes, router/styles), backend boot/runtime and every backend module not owned by an area, `packages/backend-core/`, `packages/shared/`, and the shared workspace packages | every project |
 | `browser:ui-shared:impact` | `apps/client/src/**` not owned by an area (`components/ui`, `lib`, `hooks`, `stores`, shared components, replay/session hosts), `apps/client/messages`, `sessions-page` UI/contracts | every UI project |
 | `browser:area-{replay,home,live,setups,experiments,tracks,cars}:impact` | Routes, components and backend route modules only that area renders | projects that visit the area |
 | `browser:seed:impact` | Seeded-database fixtures and importers | every seeded project and `tunes` |
@@ -290,7 +290,7 @@ Failures must report game, recording, selected lap segment, semantic or packet f
 cd playwright && E2E_SERVER_MODE=dev PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bunx playwright test --project=mobile-screenshots
 ```
 
-Artifacts land under `playwright/screenshots/mobile/` (gitignored). Review layout at phone, tablet boundary, and desktop cases. Treat output as visual evidence only.
+Artifacts land under `apps/e2e/screenshots/mobile/` (gitignored). Review layout at phone, tablet boundary, and desktop cases. Treat output as visual evidence only.
 
 ### Storybook snapshots
 

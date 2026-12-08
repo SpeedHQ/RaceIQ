@@ -20,4 +20,4 @@ Game-specific channel mapping and capture synthesis stay under `packages/backend
 
 ## Testing
 
-`test/motec-import.test.ts` covers LD metadata and samples, malformed input, effective-rate correction, LDX beacons, car/track resolution, synthesis, and database import behavior. `test/motec-viz.test.ts` checks reconstructed paths against known track geometry. Binary fixtures should be compared byte-for-byte when parser or synthesis boundaries change.
+`apps/backend/test/motec/motec-import.test.ts` covers LD metadata and samples, malformed input, effective-rate correction, LDX beacons, car/track resolution, synthesis, and database import behavior. `apps/backend/test/motec/motec-viz.test.ts` checks reconstructed paths against known track geometry. Binary fixtures should be compared byte-for-byte when parser or synthesis boundaries change.

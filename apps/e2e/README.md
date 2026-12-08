@@ -1,6 +1,6 @@
 # RaceIQ Playwright suite
 
-This suite owns route-level browser tests and screenshot evidence. It is separate from `apps/client/playwright.config.ts`, which runs Storybook snapshot tests against isolated client components. Run this suite from `playwright/` so package scripts, relative server commands, and generated paths keep their expected working directory.
+This suite owns route-level browser tests and screenshot evidence. It is separate from `apps/client/playwright.config.ts`, which runs Storybook snapshot tests against isolated client components. Run this suite from `apps/e2e/` so package scripts, relative server commands, and generated paths keep their expected working directory.
 
 ## Projects
 
@@ -52,7 +52,7 @@ E2E_SERVER_MODE=dev PW_SERVER_SET=fresh bunx playwright test --project=fresh-ins
 
 `E2E_SERVER_MODE` is `compiled` by default and accepts `dev` or `compiled`; canonical verification commands use compiled production binaries. Compiled mode launches `dist/raceiq` (`raceiq.exe` on Windows); build first. Dev mode launches Bun server and Vite client and is for deliberate developer diagnostics, not canonical visual verification. `PW_SERVER_SET` accepts `all`, `fresh`, `tunes`, or `seeded` and limits web-server instances. `PW_SCREENSHOT_ONLY=1` omits tunes server; pair with `PW_SEED_SCREENSHOTS=1` for read-only parallel screenshot capture. Port and data overrides are `PW_FRESH_INSTALL_*`, `PW_TUNES_*`, and `PW_SEEDED_E2E_*` (`PORT`, `CLIENT_PORT`, `UDP_PORT`, `DATA_DIR`). `RACEIQ_APP_ROOT` overrides repository root for dev launcher subprocesses. `CI` controls retry/reporter defaults; `PW_SCREENSHOT_WORKERS` controls screenshot worker count.
 
-Generate marketing images in `assets/screenshots/` with `E2E_SERVER_MODE=dev PW_SERVER_SET=seeded PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bun run screenshots` from `playwright/`. To refresh Home only, append `--grep 'screenshot: home$'`. The `compare-spectate` capture renders the installed F1 25 track scene, so set `F1_25_DIR` to the F1 25 install directory when capturing it; it fails without it. The Home capture waits for dashboard metadata and loading panels to finish; it fails instead of saving a loading or error state. This screenshot-capture runner is separate from E2E projects. The root-level `bun run screenshots` command generates responsive evidence, not these marketing assets.
+Generate marketing images in `assets/screenshots/` with `E2E_SERVER_MODE=dev PW_SERVER_SET=seeded PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bun run screenshots` from `apps/e2e/`. To refresh Home only, append `--grep 'screenshot: home$'`. The `compare-spectate` capture renders the installed F1 25 track scene, so set `F1_25_DIR` to the F1 25 install directory when capturing it; it fails without it. The Home capture waits for dashboard metadata and loading panels to finish; it fails instead of saving a loading or error state. This screenshot-capture runner is separate from E2E projects. The root-level `bun run screenshots` command generates responsive evidence, not these marketing assets.
 Storybook screenshot tests create missing baselines on first run and compare them on later runs.
 
 Launchers and screenshot database seeding live together in `support/server/`. They resolve repository root from their deeper location before starting application processes.
@@ -113,7 +113,7 @@ Seeded shards and the `tunes` job download that artifact and set `PW_SEEDED_DATA
 
 Capture restoration includes manifest-referenced chunks, opponent companions, and capture archives. Session and live-capture database references are rebased to each shard's private directory. Source assets and destination directories must remain inside their respective roots after symlink resolution. The local all-tests runner creates a unique temporary seed producer directory and removes it after the suites finish.
 
-Playwright output goes to `apps/e2e/test-results/`. Responsive captures go to `playwright/screenshots/` (mobile captures under `screenshots/mobile/`). Both are generated artifacts and must not be committed. Seeded data under `test-results/` is disposable.
+Playwright output goes to `apps/e2e/test-results/`. Responsive captures go to `apps/e2e/screenshots/` (mobile captures under `screenshots/mobile/`). Both are generated artifacts and must not be committed. Seeded data under `test-results/` is disposable.
 
 ## Responsive visual baselines
 

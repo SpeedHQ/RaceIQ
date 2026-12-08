@@ -1,9 +1,9 @@
 # AI Eval Fixtures
 
-Curated lap fixtures for `test/ai/evals/ai-quality.ai-eval.ts`. Each fixture
+Curated lap fixtures for `apps/backend/test/ai/evals/ai-quality.ai-eval.ts`. Each fixture
 JSON describes a real lap (or lap pair) plus the _expected signals_ the scorers
 check against. This directory is committed AI-eval input; generated reports and
-recordings belong under `test/artifacts/`, not here.
+recordings belong under `packages/test-fixtures/artifacts/`, not here.
 
 ## Structure
 

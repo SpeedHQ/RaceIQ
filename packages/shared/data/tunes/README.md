@@ -23,6 +23,6 @@ Review and commit the complete generated diff, including `_source.json` timestam
 
 ## Runtime boundary and dependencies
 
-This directory contains data only. It performs no browser or Node work. Scrapers are Bun/Node code under `scripts/`; consumers import explicit JSON leaf files so bundling does not depend on a working-directory layout. Server CDN community-tune synchronization is a separate database-backed flow and does not write this catalog.
+This directory contains data only. It performs no browser or Node work. Scrapers are Bun/Node code under `packages/tooling-data/src/scrapers/`; consumers import explicit JSON leaf files so bundling does not depend on a working-directory layout. Server CDN community-tune synchronization is a separate database-backed flow and does not write this catalog.
 
 When adding a provider or game, add its generator first, keep stable game/track/car slugs, record source provenance, then generate the full directory. Do not add a barrel or runtime loader under `packages/shared/data/tunes`.

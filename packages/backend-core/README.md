@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`server/` contains RaceIQ backend code. `bootstrap.ts` is executable process entry point and fatal-error boundary; `index.ts` installs logging before handing control to `runtime/boot.ts`.
+`packages/backend-core/` contains RaceIQ backend code. `bootstrap.ts` is executable process entry point and fatal-error boundary; `index.ts` installs logging before handing control to `runtime/boot.ts`.
 
 All other code belongs to domain folders. Each domain README defines ownership, invariants, and focused verification.
 

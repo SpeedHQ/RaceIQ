@@ -24,7 +24,7 @@ Stage-only header check (fast, no import): add `--no-import`.
 | `UNKNOWN TRACK` | Track name/ordinal not in CSV, or track extraction never ran | `packages/shared/games/ac-evo/tracks.csv`, `getAcEvoTrackByName`, parser track resolution in AC Evo parser |
 | Unknown car (log line `Unknown car "..."`) | Car missing from CSV | `packages/shared/games/ac-evo/cars.csv`, `getAcEvoCarByDisplayName` |
 | Laps = 0 with packets > 0 | Lap detector never fires | `createLapDetector`, check session type, `flushIncompleteLap`. Note: lap detector defers `insertLap` via `setTimeout(0)` — importer waits 100ms |
-| Wrong lap times | Sector/timing extraction | `scripts/telemetry/acc/check-lap-times.ts`, `scripts/telemetry/acc/check-lap-sequence.ts` |
+| Wrong lap times | Sector/timing extraction | `packages/tooling-data/src/telemetry/acc/check-lap-times.ts`, `packages/tooling-data/src/telemetry/acc/check-lap-sequence.ts` |
 
 ## Key facts
 
@@ -37,6 +37,6 @@ Stage-only header check (fast, no import): add `--no-import`.
 ## Deeper digging
 
 - Raw hex around a specific offset: `bun scripts/telemetry/recordings/inspect-bin.ts <file> --no-import`, then targeted reads.
-- Game-specific diagnostics: `scripts/telemetry/ac-evo/diag-physics.ts`, `scripts/telemetry/ac-evo/diag-status.ts`, `scripts/telemetry/acc/check-acc-dump.ts`, `scripts/telemetry/recordings/debug-fm-lap.ts`.
+- Game-specific diagnostics: `packages/tooling-data/src/telemetry/ac-evo/diag-physics.ts`, `apps/backend/scripts/telemetry/ac-evo/diag-status.ts`, `packages/tooling-data/src/telemetry/acc/check-acc-dump.ts`, `packages/tooling-data/src/telemetry/recordings/debug-fm-lap.ts`.
 - For parser resolution from a historical full-frame fixture, use `inspect-bin.ts <file> --no-import`; upload detection intentionally rejects it.
 - Follow systematic-debugging: reproduce first (inspect-bin IS the repro), find root cause before patching CSVs blindly.

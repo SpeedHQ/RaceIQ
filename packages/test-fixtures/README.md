@@ -133,8 +133,8 @@ silently change production behavior.
 ## Fixtures and artifacts
 
 Committed fixtures are immutable inputs or expected outputs used to make a test
-deterministic. `test/fixtures/` and `test/ai-fixtures/` hold those inputs;
-`test/artifacts/` holds generated reports, visualizations, logs, and captured
+deterministic. `packages/test-fixtures/fixtures/` and `packages/test-fixtures/ai-fixtures/` hold those inputs;
+`packages/test-fixtures/artifacts/` holds generated reports, visualizations, logs, and captured
 recordings. Do not move, rewrite, or describe artifacts as fixtures. Do not
 commit a generated artifact when a small deterministic fixture is sufficient.
 

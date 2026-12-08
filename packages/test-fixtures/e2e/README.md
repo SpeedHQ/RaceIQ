@@ -1,6 +1,6 @@
 # End-to-end tests
 
-`test/e2e/` exercises complete recording-backed flows: ingest captured game data,
+`packages/test-fixtures/e2e/` exercises complete recording-backed flows: ingest captured game data,
 parse it through adapters and pipelines, persist results, and validate outputs.
 These tests cross domain boundaries and are not substitutes for focused unit or
 integration coverage.
@@ -13,9 +13,9 @@ integration coverage.
 - Telemetry catalog inventory and contract checks are integration tests under
   `apps/backend/test/telemetry/catalog/`, outside recording E2E coverage.
 
-Recording inputs remain under `test/artifacts/` (for example,
-`test/artifacts/sessions/`). `test/fixtures/` contains small immutable
-deterministic inputs. `test/ai-fixtures/` is reserved for AI eval data. Artifacts
+Recording inputs remain under `packages/test-fixtures/artifacts/` (for example,
+`packages/test-fixtures/artifacts/sessions/`). `packages/test-fixtures/fixtures/` contains small immutable
+deterministic inputs. `packages/test-fixtures/ai-fixtures/` is reserved for AI eval data. Artifacts
 are generated or captured outputs; they are not fixtures and must not be described
 as having moved when only test code is reorganized.
 
@@ -47,7 +47,7 @@ silently use production data.
    `telemetry/catalog/`.
 3. Put reusable readers, assertions, and renderers in matching `test/support/`
    domains; keep one-consumer helpers local to their test.
-4. Keep input paths stable under `test/artifacts/`; never generate artifacts in
-   `test/fixtures/`.
+4. Keep input paths stable under `packages/test-fixtures/artifacts/`; never generate artifacts in
+   `packages/test-fixtures/fixtures/`.
 5. Prefer splitting files near 400 lines only at real behavior seams. Line count
    alone is not a reason to split a cohesive recording scenario.

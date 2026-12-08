@@ -32,7 +32,7 @@ fixture/adapter boundary. Keep one-consumer setup in its test file.
 Do not move immutable fixture data into support, and do not treat generated
 `packages/test-fixtures/artifacts/` output as fixture source.
 Immutable recordings, fixtures, and generated artifacts retain their root
-`test/` paths regardless of test ownership.
+`packages/test-fixtures/` paths regardless of test ownership.
 
 When adding support:
 

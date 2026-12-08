@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`server/routes` is the HTTP boundary for RaceIQ. It composes Hono routers, validates request inputs, translates domain results into HTTP responses, and delegates persistence or computation to the owning server domain.
+`apps/backend/src/routes` is the HTTP boundary for RaceIQ. It composes Hono routers, validates request inputs, translates domain results into HTTP responses, and delegates persistence or computation to the owning server domain.
 
 `index.ts` is the server router entry point. It applies global CORS and error logging, mounts production routers, and conditionally mounts development-only routes.
 

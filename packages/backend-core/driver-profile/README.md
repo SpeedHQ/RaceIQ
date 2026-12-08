@@ -22,4 +22,4 @@ Database access, telemetry decoding, AI providers, settings, and HTTP routing st
 
 ## Testing
 
-Pure aggregation and trend contracts are covered in `test/driver-profile-aggregate.test.ts`; prompt shape and evidence restrictions are covered in `test/driver-profiler-prompt.test.ts`. Runner changes should additionally cover pool-key deduplication, background batching, stale-result rejection, provider failure, and persistence payloads.
+Pure aggregation and trend contracts are covered in `apps/backend/test/driver-profile/fingerprint.test.ts` and `apps/backend/test/driver-profile/trend-provenance.test.ts`; prompt shape and evidence restrictions are covered in `apps/backend/test/driver-profile/prompt.test.ts`. Runner changes should additionally cover pool-key deduplication, background batching, stale-result rejection, provider failure, and persistence payloads.

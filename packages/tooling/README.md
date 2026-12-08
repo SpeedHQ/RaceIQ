@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`scripts/` owns the `@raceiq/tooling` control plane: test runners, development processes, CI orchestration, i18n, and quality commands. Responsibility-specific source lives in private `packages/tooling-*` workspaces. Stable `bun run <name>` commands remain unchanged.
+`packages/tooling/` owns the `@raceiq/tooling` control plane: test runners, development processes, CI orchestration, i18n, and quality commands. Responsibility-specific source lives in private `packages/tooling-*` workspaces. Stable `bun run <name>` commands remain unchanged.
 
 ## Directory map
 
@@ -30,7 +30,7 @@ Each directory README documents its entrypoints, prerequisites, inputs, outputs,
 - Import explicit leaves. Do not add barrels that hide script dependencies.
 - Responsibility packages resolve repository-owned files through their local `src/root.ts` constant. Do not require caller working directory unless the CLI explicitly documents that contract.
 - Use kebab-case filenames and canonical game IDs such as `ac-evo`, `f1-2025`, and `fm-2023`.
-- Generated data belongs in owning `shared/`, `packages/test-fixtures/artifacts/`, `apps/client/public/`, or `dist/` location—not beside script source.
+- Generated data belongs in owning `packages/shared/`, `packages/test-fixtures/artifacts/`, `apps/client/public/`, or `dist/` location—not beside script source.
 
 ## Stable commands
 

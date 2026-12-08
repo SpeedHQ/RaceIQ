@@ -11,7 +11,7 @@ Backend application registers adapters. `registry.ts` exposes registered adapter
 - `packages/game-acc/`, `game-ac-evo/`, `game-f1-2025/`, `game-fm-2023/`, `game-iracing/`, and `game-lmu/` own their backend adapters and game-specific implementations.
 - `kunos/` contains shared ACC/AC Evo memory-reading, triplet-processing, recording, and lap-rule infrastructure.
 - `packages/game-lmu/src/` reads the built-in `LMU_Data` mapping and decodes LMU telemetry `.duckdb` files into replayable source frames.
-- `shared/` contains small mechanics reused by otherwise independent game implementations.
+- `packages/game-sdk/src/games/shared/` contains small mechanics reused by otherwise independent game implementations.
 - `types.ts` defines server-only adapter policy and parsing contracts layered on shared game metadata.
 
 ## Boundaries and invariants

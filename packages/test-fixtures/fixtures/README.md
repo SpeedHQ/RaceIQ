@@ -1,6 +1,6 @@
 # Test fixtures
 
-`test/fixtures/` stores small, committed, deterministic inputs and golden files
+`packages/test-fixtures/fixtures/` stores small, committed, deterministic inputs and golden files
 that make ordinary tests repeatable. Treat these files as immutable test data:
 change them only when behavior or a reviewed expected result intentionally
 changes.
@@ -8,20 +8,20 @@ changes.
 Current fixture set includes `track-guide-context.golden.json`. Add new data under
 this directory only when it is a general test fixture, not a generated capture.
 Keep domain-specific fixtures close to their owning suite when that is clearer,
-and use `test/ai-fixtures/` for curated model-evaluation inputs.
+and use `packages/test-fixtures/ai-fixtures/` for curated model-evaluation inputs.
 
 ## Fixtures versus artifacts
 
 - **Fixtures:** committed inputs or expected outputs consumed by tests. They are
   stable, reviewable, and deterministic.
 - **Artifacts:** generated reports, SVGs, logs, captured recordings, benchmark
-  output, or other run products. Keep them under `test/artifacts/` or the
-  documented E2E output path; do not move them into `test/fixtures/` or claim
+  output, or other run products. Keep them under `packages/test-fixtures/artifacts/` or the
+  documented E2E output path; do not move them into `packages/test-fixtures/fixtures/` or claim
   artifacts moved during test-suite reorganization.
 
-Large binary recordings remain in `test/artifacts/` and are not ordinary
+Large binary recordings remain in `packages/test-fixtures/artifacts/` and are not ordinary
 fixtures. AI packet ZIPs and score snapshots remain in their existing
-`test/ai-fixtures/` subdirectories.
+`packages/test-fixtures/ai-fixtures/` subdirectories.
 
 ## Adding a fixture
 

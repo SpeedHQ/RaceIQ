@@ -14,7 +14,7 @@ Shared setup-file contracts, lossless setup-form field paths, and semantic setup
 ## Browser vs Node boundary
 - `schema.ts` and `file-formats.ts` are shared by browser components and server routes. Keep them free of DOM, Node, and file-system APIs.
 - Browser code uses schema fields to render/edit setup JSON and uses file-format helpers for drop-zone checks.
-- Server code reuses the same file-format contract before reading or placing setup files; simulator-specific binary I/O remains under `packages/backend-core/games/` and `server/routes/`.
+- Server code reuses the same file-format contract before reading or placing setup files; simulator-specific binary I/O remains under `packages/backend-core/games/` and `apps/backend/src/routes/`.
 - Catalog files are declarative generator inputs and have no runtime side effects.
 
 ## Dependency direction
