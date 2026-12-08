@@ -1,3 +1,4 @@
+packages/lap-replay/test/unit/dock-widgets.test.ts
 packages/lap-replay/test/unit/evo-car-bumpstops.test.ts
 packages/lap-replay/test/unit/evo-car-wheels.test.ts
 packages/lap-replay/test/unit/evo-mesh-metadata.test.ts
@@ -5,6 +6,7 @@ packages/lap-replay/test/unit/evo-scene-selection.test.ts
 packages/lap-replay/test/unit/f1-scene-geometry.test.ts
 packages/lap-replay/test/unit/f1-scene-routes.test.ts
 packages/lap-replay/test/unit/input-wall.test.ts
+packages/lap-replay/test/unit/panel-dock.test.ts
 packages/lap-replay/test/unit/replay-scenery-preload.test.ts
 packages/lap-replay/test/unit/replay-wire.test.ts
 packages/lap-replay/test/unit/segment-data.test.ts

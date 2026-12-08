@@ -61,6 +61,8 @@
   body,
   #root {
     @apply h-full overflow-hidden;
+    /* Horizontal trackpad swipes over charts and docks otherwise trigger browser back/forward. */
+    overscroll-behavior-x: none;
   }
 
   body {

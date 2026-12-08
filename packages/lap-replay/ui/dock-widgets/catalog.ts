@@ -1,0 +1,174 @@
+import { getGame } from "@raceiq/shared/games/registry";
+import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
+import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { ReplaySession } from "../../contracts/spectate";
+import type { ReplayMessages } from "../../contracts/messages";
+import { AMS2_BALANCE_METRIC } from "../spectate-analytics";
+
+export const ANALYTICS_WIDGETS = ["delta", "grip", "braking", "throttle", "phases", "apex", "coasting", "shifts", "handling", "slip", "ers", "tires"] as const;
+export type AnalyticsWidget = (typeof ANALYTICS_WIDGETS)[number];
+/** Widgets that show the packet at the playback cursor. */
+export const LIVE_WIDGETS = ["g-circle", "inputs", "engine", "tires", "suspension", "wheel-slip"] as const;
+export type LiveWidget = (typeof LIVE_WIDGETS)[number];
+/** Scatter plots of every sample in the cursor's segment. */
+export const SEGMENT_PLOTS = ["gg", "steer-lateral", "rpm-speed", "brake-longitudinal", "slip-lateral"] as const;
+export type SegmentPlot = (typeof SEGMENT_PLOTS)[number];
+/** Traces and distributions of the cursor's segment. */
+export const SEGMENT_TRACES = ["traces", "histograms"] as const;
+export type SegmentTrace = (typeof SEGMENT_TRACES)[number];
+
+/** Catalog groups, in the order the catalog lists them. Base panels without a widget kind belong to `panels`. */
+export const DOCK_CATEGORIES = ["live", "plots", "traces", "stats", "panels"] as const;
+export type DockCategory = (typeof DOCK_CATEGORIES)[number];
+
+export type DockWidgetKey = `stats:${AnalyticsWidget}` | `live:${LiveWidget}` | `plots:${SegmentPlot}` | `traces:${SegmentTrace}`;
+export type DockWidgetKind = "stats" | "live" | "plots" | "traces";
+const PANEL_GROUP: Record<DockWidgetKind, string> = { stats: "analytics", live: "live", plots: "segment", traces: "segment" };
+export const dockWidgetKeys: readonly DockWidgetKey[] = [
+  ...LIVE_WIDGETS.map((widget) => `live:${widget}` as const),
+  ...SEGMENT_PLOTS.map((widget) => `plots:${widget}` as const),
+  ...SEGMENT_TRACES.map((widget) => `traces:${widget}` as const),
+  ...ANALYTICS_WIDGETS.map((widget) => `stats:${widget}` as const),
+];
+export function splitDockWidgetKey(key: DockWidgetKey): { kind: DockWidgetKind; name: string } {
+  const at = key.indexOf(":");
+  return { kind: key.slice(0, at) as DockWidgetKind, name: key.slice(at + 1) };
+}
+/** Panel ids keep the original `<prefix>-analytics-<widget>` form, so saved layouts stay valid. */
+export function dockWidgetPanelId(prefix: "spectate" | "replay", key: DockWidgetKey): string {
+  const { kind, name } = splitDockWidgetKey(key);
+  return `${prefix}-${PANEL_GROUP[kind]}-${name}`;
+}
+
+export function analyticsWidgetTitles(m: ReplayMessages): Record<AnalyticsWidget, string> {
+  return {
+    delta: m.spectate_analytics_delta(), grip: m.live_grip(), braking: m.label_braking(), throttle: m.chart_throttle(),
+    phases: m.spectate_analytics_corner_phases(), apex: m.spectate_analytics_apex(), coasting: m.spectate_analytics_coasting(),
+    shifts: m.spectate_analytics_shifts(), handling: m.label_handling(), slip: m.spectate_analytics_slip(), ers: m.f1ers_label(), tires: m.label_tires(),
+  };
+}
+export function dockWidgetTitles(m: ReplayMessages): Record<DockWidgetKey, string> {
+  const stats = analyticsWidgetTitles(m);
+  return {
+    ...Object.fromEntries(ANALYTICS_WIDGETS.map((widget) => [`stats:${widget}`, stats[widget]])) as Record<`stats:${AnalyticsWidget}`, string>,
+    "live:g-circle": m.spectate_widget_g_circle(), "live:inputs": m.spectate_widget_inputs(), "live:engine": m.spectate_widget_engine(),
+    "live:tires": m.spectate_widget_tire_temps(), "live:suspension": m.spectate_widget_suspension(), "live:wheel-slip": m.spectate_widget_wheel_slip(),
+    "plots:gg": m.spectate_widget_gg(), "plots:steer-lateral": m.spectate_widget_steer_lateral(), "plots:rpm-speed": m.spectate_widget_rpm_speed(),
+    "plots:brake-longitudinal": m.spectate_widget_brake_longitudinal(), "plots:slip-lateral": m.spectate_widget_slip_lateral(),
+    "traces:traces": m.spectate_widget_traces(), "traces:histograms": m.spectate_widget_histograms(),
+  };
+}
+export function dockCategoryLabels(m: ReplayMessages): Record<DockCategory, string> {
+  return {
+    live: m.spectate_dock_category_live(), plots: m.spectate_dock_category_plots(), traces: m.spectate_dock_category_traces(),
+    stats: m.spectate_dock_category_stats(), panels: m.spectate_dock_category_panels(),
+  };
+}
+export function dockCategoryHints(m: ReplayMessages): Record<DockCategory, string> {
+  return {
+    live: m.spectate_dock_category_live_hint(), plots: m.spectate_dock_category_plots_hint(), traces: m.spectate_dock_category_traces_hint(),
+    stats: m.spectate_dock_category_stats_hint(), panels: m.spectate_dock_category_panels_hint(),
+  };
+}
+
+export const RPM_CHANNELS = ["engine.current-engine-rpm", "engine.rpm"] as const;
+export const SUSPENSION_CHANNELS = ["suspension.suspension-travel-m", "suspension.norm-suspension-travel"] as const;
+
+interface RecordedChannels { has: (...ids: string[]) => boolean; balance: boolean }
+const recordedByPair = new WeakMap<ReplaySession, RecordedChannels>();
+/** `has` is true when lap A or lap B recorded any of the ids as a number or a four-wheel array. */
+function recordedChannels(pair: ReplaySession): RecordedChannels {
+  const cached = recordedByPair.get(pair);
+  if (cached) return cached;
+  const laps = pair.b ? [pair.a, pair.b] : [pair.a];
+  const finite = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+  const channelCache = new Map<string, boolean>();
+  const one = (id: string) => {
+    let found = channelCache.get(id);
+    if (found === undefined) {
+      found = laps.some((lap) => lap.samples.some((sample) => {
+        const value = sample.values[id];
+        return finite(value) || (Array.isArray(value) && value.length >= 4 && value.slice(0, 4).every(finite));
+      }));
+      channelCache.set(id, found);
+    }
+    return found;
+  };
+  const metric = pair.gameId === "ams2" ? AMS2_BALANCE_METRIC : resolveAnalysisTelemetry(getGame(pair.gameId)).balance;
+  const balance = laps.some((lap) => lap.samples.some((sample) => resolveBalance({ values: sample.values }, metric) !== null));
+  const recorded = { has: (...ids: string[]) => ids.some(one), balance };
+  recordedByPair.set(pair, recorded);
+  return recorded;
+}
+
+const availabilityByPair = new WeakMap<ReplaySession, ReadonlySet<AnalyticsWidget>>();
+/** Widgets whose channels lap A or lap B actually recorded; the dock offers only these. */
+export function availableAnalyticsWidgets(pair: ReplaySession): ReadonlySet<AnalyticsWidget> {
+  const cached = availabilityByPair.get(pair);
+  if (cached) return cached;
+  const { has, balance } = recordedChannels(pair);
+  const widgets = new Set<AnalyticsWidget>();
+  const add = (widget: AnalyticsWidget, ok: boolean) => { if (ok) widgets.add(widget); };
+  add("delta", pair.b !== null && !!pair.comparison.traces?.distance.length && !!pair.comparison.timeDelta?.length);
+  add("grip", has("motion.acceleration-x") && has("motion.acceleration-z"));
+  add("braking", has("inputs.brake"));
+  add("throttle", has("inputs.accel"));
+  add("phases", has("inputs.brake") && has("inputs.accel"));
+  add("apex", has("motion.speed"));
+  add("coasting", has("inputs.brake") && has("inputs.accel"));
+  add("shifts", has("inputs.gear"));
+  add("handling", balance);
+  add("slip", has("tires.tire-slip-ratio"));
+  add("ers", has("fuel.ers-store-energy", "fuel.ers-deployed", "fuel.ers-harvested"));
+  add("tires", has("tire.temperature.surface.representative"));
+  availabilityByPair.set(pair, widgets);
+  return widgets;
+}
+
+const dockAvailabilityByPair = new WeakMap<ReplaySession, ReadonlySet<DockWidgetKey>>();
+/** Every dock widget, of any kind, whose channels lap A or lap B recorded. */
+export function availableDockWidgets(pair: ReplaySession): ReadonlySet<DockWidgetKey> {
+  const cached = dockAvailabilityByPair.get(pair);
+  if (cached) return cached;
+  const { has } = recordedChannels(pair);
+  const lateral = has("motion.acceleration-x"), longitudinal = has("motion.acceleration-z");
+  const widgets = new Set<DockWidgetKey>();
+  const add = (widget: DockWidgetKey, ok: boolean) => { if (ok) widgets.add(widget); };
+  add("live:g-circle", lateral && longitudinal);
+  add("live:inputs", has("inputs.accel", "inputs.brake", "inputs.steer", "inputs.clutch"));
+  add("live:engine", has("inputs.gear", ...RPM_CHANNELS));
+  add("live:tires", has("tire.temperature.surface.representative", "tire.temperature.core"));
+  add("live:suspension", has(...SUSPENSION_CHANNELS));
+  add("live:wheel-slip", has("tires.tire-slip-ratio", "tires.tire-slip-angle"));
+  add("plots:gg", lateral && longitudinal);
+  add("plots:steer-lateral", has("inputs.steer") && lateral);
+  add("plots:rpm-speed", has(...RPM_CHANNELS) && has("motion.speed"));
+  add("plots:brake-longitudinal", has("inputs.brake") && longitudinal);
+  add("plots:slip-lateral", has("tires.tire-slip-angle") && lateral);
+  add("traces:traces", has("motion.speed", "inputs.accel", "inputs.brake", "inputs.steer"));
+  add("traces:histograms", has("motion.speed", "inputs.accel", "inputs.brake", "inputs.steer"));
+  for (const widget of availableAnalyticsWidgets(pair)) widgets.add(`stats:${widget}`);
+  dockAvailabilityByPair.set(pair, widgets);
+  return widgets;
+}
+
+export type DockPresetId = "current" | "segment" | "corners" | "car" | "hybrid";
+/** Each inner list is one dock column, stacked top to bottom, so preset pages fill the rail's height instead of scrolling sideways. */
+export interface GameDockPreset { id: DockPresetId; columns: readonly (readonly DockWidgetKey[])[] }
+const CURRENT_PRESET: GameDockPreset = { id: "current", columns: [["live:g-circle", "live:inputs"], ["live:engine", "live:tires", "live:suspension"]] };
+const SEGMENT_PRESET: GameDockPreset = { id: "segment", columns: [["plots:gg", "traces:traces"], ["plots:steer-lateral", "traces:histograms"]] };
+const CORNERS_PRESET: GameDockPreset = { id: "corners", columns: [["stats:delta", "stats:braking", "stats:throttle"], ["stats:phases", "stats:apex", "stats:coasting"]] };
+const CAR_PRESET: GameDockPreset = { id: "car", columns: [["stats:grip", "stats:handling"], ["stats:slip", "stats:tires", "stats:shifts"]] };
+const DEFAULT_DOCK_PRESETS: readonly GameDockPreset[] = [CURRENT_PRESET, SEGMENT_PRESET, CORNERS_PRESET, CAR_PRESET];
+export const DOCK_PRESETS_BY_GAME: Partial<Record<GameId, readonly GameDockPreset[]>> = {
+  "f1-2025": [...DEFAULT_DOCK_PRESETS, { id: "hybrid", columns: [["stats:ers", "stats:delta"], ["stats:throttle", "stats:shifts"]] }],
+};
+export const dockPresetsForGame = (gameId: GameId): readonly GameDockPreset[] => DOCK_PRESETS_BY_GAME[gameId] ?? DEFAULT_DOCK_PRESETS;
+
+export function dockPresetLabels(m: ReplayMessages): Record<DockPresetId, string> {
+  return {
+    current: m.spectate_dock_preset_current(), segment: m.spectate_dock_preset_segment(),
+    corners: m.spectate_dock_preset_corners(), car: m.spectate_dock_preset_car(), hybrid: m.spectate_dock_preset_hybrid(),
+  };
+}

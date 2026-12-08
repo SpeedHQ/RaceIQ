@@ -6,16 +6,16 @@ import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-val
 import type { SpectateLap, SpectateSample, SpectateSegment } from "../contracts/spectate";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 
-const G = 9.80665;
-const PEDAL_SCALE = 255;
+export const G = 9.80665;
+export const PEDAL_SCALE = 255;
 const PEDAL_ON = 0.1 * PEDAL_SCALE;
-const PEDAL_OFF = 0.05 * PEDAL_SCALE;
+export const PEDAL_OFF = 0.05 * PEDAL_SCALE;
 const FULL_THROTTLE = 0.95 * PEDAL_SCALE;
 // Below walking-pace speeds the car is stopped or in the pit lane, so lifting is not coasting.
-const COAST_MIN_SPEED = 9;
-const CORNERING_G = 0.3;
+export const COAST_MIN_SPEED = 9;
+export const CORNERING_G = 0.3;
 const SLIP_EVENT_RATIO = 0.15;
-const APEX_SPEED_BAND = 1.05;
+export const APEX_SPEED_BAND = 1.05;
 const EARLY_SHIFT_FRACTION = 0.9;
 const LIMITER_FRACTION = 0.99;
 const DELTA_RATE_WINDOW_M = 100;
@@ -58,18 +58,18 @@ export interface WindowStats {
 export interface LapAnalytics { windows: readonly AnalyticsWindow[]; stats: readonly WindowStats[] }
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-const scalar = (sample: SpectateSample, id: string): number | null => {
+export const scalar = (sample: SpectateSample, id: string): number | null => {
   const value = sample.values[id];
   return finite(value) ? value : null;
 };
-const wheels = (sample: SpectateSample, id: string): readonly [number, number, number, number] | null => {
+export const wheels = (sample: SpectateSample, id: string): readonly [number, number, number, number] | null => {
   const value = sample.values[id];
   return Array.isArray(value) && value.length >= 4 && value.slice(0, 4).every(finite) ? value as unknown as [number, number, number, number] : null;
 };
 const mean = (values: readonly number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 
 // Envelope reference ignores the top 2% so kerb and contact spikes do not define the lap's grip limit.
-const ENVELOPE_PERCENTILE = 0.98;
+export const ENVELOPE_PERCENTILE = 0.98;
 
 /** Offset from replay progress to circuit distance, matching the circuit overview's section placement. */
 export function lapDistanceOrigin(lap: SpectateLap): number {
@@ -85,7 +85,7 @@ export function analyticsWindows(length: number | null | undefined, segments: re
   return valid.map(({ startFrac, endFrac }, index) => ({ name: names[index]!, start: startFrac * length, end: endFrac * length, length }));
 }
 
-function contains(window: AnalyticsWindow, distance: number): boolean {
+export function contains(window: AnalyticsWindow, distance: number): boolean {
   return window.end < window.start ? distance >= window.start || distance < window.end : distance >= window.start && distance < window.end;
 }
 
@@ -104,7 +104,7 @@ function sumWhere(durations: readonly number[], keep: (index: number) => boolean
   return total;
 }
 
-function combinedG(sample: SpectateSample): number | null {
+export function combinedG(sample: SpectateSample): number | null {
   const x = scalar(sample, "motion.acceleration-x"), z = scalar(sample, "motion.acceleration-z");
   return x === null || z === null ? null : Math.hypot(x, z) / G;
 }
@@ -117,7 +117,7 @@ function countRuns(flags: readonly boolean[], samples: readonly SpectateSample[]
   return count;
 }
 
-function windowStats(samples: readonly SpectateSample[], window: AnalyticsWindow, lapPeakG: number | null, maxRpm: number | null, balanceMetric: AnalysisTelemetryMetric, origin: number): WindowStats {
+export function windowStats(samples: readonly SpectateSample[], window: AnalyticsWindow, lapPeakG: number | null, maxRpm: number | null, balanceMetric: AnalysisTelemetryMetric, origin: number): WindowStats {
   const durations = steps(samples);
   const time = samples.length > 1 ? sumWhere(durations, () => true) : null;
   const start = Number.isFinite(window.start) ? window.start : (samples[0] ? samples[0].distance + origin : 0);

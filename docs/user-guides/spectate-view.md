@@ -92,11 +92,34 @@ The enlarged circuit overview shows both laps in the selected focus colors. Smal
 
 The gain/loss bar beside the time delta compares the current delta with one replay second earlier. It remains unavailable during the first replay second or when either sample is unavailable.
 
-## Data panel analysis
+## Dock widgets
 
-The top of the **Data** panel analyses the section under lap A's cursor, or the whole lap when the track has no sections or the lap has no recorded distance. When comparing, it shows A, B, and **A − B** for the same section. Each value comes from the recorded samples inside that section; recording gaps add no time.
+Dock widgets come in three kinds. **Current packet** widgets show the recorded values at the replay position. **Segment** plots and traces show every sample in the section under lap A's cursor. **Section stats** summarise that section. When comparing, lap A and lap B are shown side by side.
 
-| Tool | What it shows |
+| Current packet widget | What it shows |
+|---|---|
+| G-force circle | Lateral and longitudinal g at the cursor, with the last second as a trail |
+| Driver inputs | Throttle, brake, and clutch as a share of travel, and the recorded steering value |
+| Gear & RPM | Gear, engine RPM against the recorded limit, and speed |
+| Tire temperatures | Surface and core temperature per wheel |
+| Suspension travel | Travel per wheel, in mm or as the game's normalised value |
+| Slip ratio & angle | Slip ratio and slip angle per wheel |
+
+| Segment widget | What it shows |
+|---|---|
+| G-G plot | Lateral against longitudinal g for every sample in the section |
+| Steering vs lateral G | How much steering each level of cornering load took |
+| RPM vs speed | Engine speed against road speed, showing the gears used |
+| Brake vs longitudinal G | Brake pressure against deceleration |
+| Slip angle vs lateral G | Each wheel's slip angle against cornering load |
+| Speed & input traces | Speed, throttle, brake, and steering across the section |
+| Input distribution | Share of section time at each throttle, brake, steering, and speed level |
+
+Segment plots use the same axes for the whole lap, so sections can be compared. Inside a section the points stay still and only the cursor marker moves; they change when the cursor enters the next section.
+
+Section stats analyse the section under lap A's cursor, or the whole lap when the track has no sections or the lap has no recorded distance. When comparing, they show A, B, and **A − B** for the same section. Each value comes from the recorded samples inside that section; recording gaps add no time.
+
+| Section stat | What it shows |
 |---|---|
 | Grip | Peak combined g and the average share of the lap's peak used while above 0.3 g |
 | Braking | Brake point from section start (first sample above 10% brake), peak pressure, and time from peak to release below 5% |
@@ -111,4 +134,12 @@ The top of the **Data** panel analyses the section under lap A's cursor, or the 
 | ERS | Energy deployed and harvested in the section, and battery change |
 | Tires | Average surface temperature per axle and inner − outer spread |
 
-Tools whose recorded channels are missing for both laps are hidden; a missing value for one lap shows **—**. These are recorded-sample summaries, not game-reported measurements.
+Widgets whose recorded channels are missing for both laps are not offered; a missing value for one lap shows **—**. These are recorded-sample summaries, not game-reported measurements.
+
+## Edit the dock
+
+On desktop, select **Edit dock** in the panel header to choose which panels the dock shows. A catalog lists panels that are not docked, grouped by category (**Current packet**, **Segment plots**, **Segment traces**, **Section stats**, **Panels**), each with a live preview of the current laps. Select a category to show only that group, or type in the search field to find a widget by name. Select **Add** or drag a card onto the dock to place it. Select **X** on a panel's title bar to remove it. Panels are added and removed only this way. Every docked panel is always shown with a title bar; in edit mode, drag title bars to reorder or stack panels. The **AI Analysis** button is always at the right of the header and cannot be removed; the AI panel takes no room while closed.
+
+Docked section stats show **Now** (values at the current position) and **So far** (the section up to that position, plus the section total). The dock has pages: use the page buttons or **Alt+1** to **Alt+8** to switch. **Current** and **Segment** start with the current-packet and segment widgets, **Corners** and **Car** start with matching section stats, and F1 25 adds a **Hybrid** page for ERS. Widgets only appear when the game records their data. AI Analysis is not part of any page: it always sits at the right of the dock. In edit mode, select **New page** to add a page or the delete button to remove one. The first page cannot be deleted.
+
+Select **Done** to save the dock. Press **Esc** or **Cancel** to discard your changes. Narrow screens do not offer dock editing. On phones, the page's panels stack vertically, each with its title bar, and a page switcher at the top changes pages.

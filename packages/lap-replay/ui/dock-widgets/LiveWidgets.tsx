@@ -1,0 +1,252 @@
+import { useCallback, useMemo, type ReactNode } from "react";
+import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
+import { useMessages, useUnits } from "../host";
+import type { ReplaySession, SpectateController, SpectateSnapshot } from "../../contracts/spectate";
+import { G } from "../spectate-analytics";
+import { SUSPENSION_CHANNELS, type LiveWidget as LiveWidgetId } from "./catalog";
+import { LAP_COLORS, LayeredCanvas, SINGLE_COLOR, WHEEL_LABELS, ScopeHeading, type Draw } from "./charts";
+import { plotPoints, plotPointsAt, RAD_TO_DEG, readNumber, rpmOf, type Values } from "./segment-data";
+
+type Side = "a" | "b";
+interface Props { pair: ReplaySession; controller: SpectateController; snapshot: SpectateSnapshot; title: string }
+
+const fourWheels = (values: Values | undefined, id: string): readonly number[] | null => {
+  const value = values?.[id];
+  return Array.isArray(value) && value.length >= 4 && value.slice(0, 4).every((item) => typeof item === "number" && Number.isFinite(item)) ? value as number[] : null;
+};
+function sides(pair: ReplaySession, snapshot: SpectateSnapshot): { side: Side; values: Values | undefined; color: string }[] {
+  return pair.b
+    ? [{ side: "a", values: snapshot.a?.values, color: LAP_COLORS.a }, { side: "b", values: snapshot.b?.values, color: LAP_COLORS.b }]
+    : [{ side: "a", values: snapshot.a?.values, color: SINGLE_COLOR }];
+}
+
+function Readout({ label, compare, values }: { label: string; compare: boolean; values: { side: Side; text: string | null; color: string }[] }) {
+  return <div className="flex items-baseline justify-between gap-2 px-3 py-0.5 text-app-detail" data-live-readout={label}>
+    <span className="truncate text-app-text-muted">{label}</span>
+    <span className="flex shrink-0 gap-2 tabular-nums font-semibold">
+      {values.map(({ side, text, color }) => <span key={side} data-live-value={side} style={compare ? { color } : undefined}>{text ?? "—"}</span>)}
+    </span>
+  </div>;
+}
+
+/** 0..1 bar, or -1..1 from the centre when `centered`. */
+function MeterBar({ value, color, centered }: { value: number | null; color: string; centered?: boolean }) {
+  const clamped = value === null ? 0 : Math.max(centered ? -1 : 0, Math.min(1, value));
+  const left = centered ? 50 + Math.min(0, clamped) * 50 : 0, width = centered ? Math.abs(clamped) * 50 : clamped * 100;
+  return <div aria-hidden className="relative h-2 overflow-hidden rounded-full bg-app-progress-track">
+    {centered && <span className="absolute inset-y-0 left-1/2 w-px bg-app-text-muted/60" />}
+    <span className="absolute inset-y-0 rounded-full" style={{ left: `${left}%`, width: `${width}%`, background: color }} />
+  </div>;
+}
+
+function MeterRow({ label, entries }: { label: string; entries: { side: Side; value: number | null; text: string | null; color: string; centered?: boolean }[] }) {
+  return <div className="grid grid-cols-[5rem_1fr] items-center gap-2 px-3 py-1" data-live-meter={label}>
+    <span className="truncate text-app-detail text-app-text-muted">{label}</span>
+    <div className="grid gap-1">
+      {entries.map((entry) => <div key={entry.side} className="grid grid-cols-[1fr_3.5rem] items-center gap-2">
+        <MeterBar value={entry.value} color={entry.color} centered={entry.centered} />
+        <span className="text-right text-app-detail tabular-nums" data-live-value={entry.side}>{entry.text ?? "—"}</span>
+      </div>)}
+    </div>
+  </div>;
+}
+
+function lapReach(pair: ReplaySession, read: (values: Values) => number | null): number {
+  let reach = 0;
+  for (const lap of pair.b ? [pair.a, pair.b] : [pair.a]) for (const sample of lap.samples) {
+    const value = read(sample.values);
+    if (value !== null) reach = Math.max(reach, Math.abs(value));
+  }
+  return reach;
+}
+
+const TRAIL_SECONDS = 1, TRAIL_STEPS = 20, CIRCLE_HEIGHT = 200;
+function GCircle({ pair, controller, snapshot, title }: Props) {
+  const m = useMessages();
+  const reach = useMemo(() => {
+    let peak = 1;
+    for (const lap of pair.b ? [pair.a, pair.b] : [pair.a]) {
+      const points = plotPoints(lap.samples, "gg");
+      for (let index = 0; index < points.length; index++) peak = Math.max(peak, Math.abs(points.x[index]!), Math.abs(points.y[index]!));
+    }
+    return Math.ceil(peak * 2) / 2;
+  }, [pair]);
+  const geometry = (width: number, height: number) => ({ cx: width / 2, cy: height / 2, radius: Math.min(width, height) / 2 - 10 });
+
+  const base = useCallback<Draw>((ctx, width, height) => {
+    const { cx, cy, radius } = geometry(width, height);
+    ctx.strokeStyle = "var(--app-border)";
+    ctx.fillStyle = "var(--app-text-muted)";
+    ctx.font = "10px sans-serif";
+    ctx.lineWidth = 1;
+    for (let ring = 0.5; ring <= reach; ring += 0.5) {
+      ctx.globalAlpha = Number.isInteger(ring) ? 1 : 0.45;
+      ctx.beginPath(); ctx.arc(cx, cy, radius * ring / reach, 0, Math.PI * 2); ctx.stroke();
+      if (Number.isInteger(ring)) ctx.fillText(`${ring}g`, cx + 3, cy - radius * ring / reach + 10);
+    }
+    ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy); ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius); ctx.stroke();
+  }, [reach]);
+
+  const time = snapshot.time;
+  const trail = useMemo(() => {
+    const out: { a: { x: number; y: number } | null; b: { x: number; y: number } | null }[] = [];
+    for (let step = TRAIL_STEPS; step >= 0; step--) {
+      const at = time - step * TRAIL_SECONDS / TRAIL_STEPS;
+      if (at < 0) continue;
+      const { a, b } = controller.sample(at, false);
+      out.push({ a: a ? plotPointsAt(a.values, "gg")[0] ?? null : null, b: b ? plotPointsAt(b.values, "gg")[0] ?? null : null });
+    }
+    return out;
+  }, [controller, time]);
+  const valuesA = snapshot.a?.values, valuesB = snapshot.b?.values;
+  const overlay = useCallback<Draw>((ctx, width, height) => {
+    const { cx, cy, radius } = geometry(width, height);
+    const toX = (g: number) => cx + g / reach * radius, toY = (g: number) => cy - g / reach * radius;
+    for (const [side, values] of [["a", valuesA], ["b", pair.b ? valuesB : undefined]] as const) {
+      const color = pair.b ? LAP_COLORS[side] : SINGLE_COLOR;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      let started = false;
+      for (const point of trail) {
+        const at = point[side];
+        if (!at) { started = false; continue; }
+        if (started) ctx.lineTo(toX(at.x), toY(at.y)); else ctx.moveTo(toX(at.x), toY(at.y));
+        started = true;
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      const now = values ? plotPointsAt(values, "gg")[0] : undefined;
+      if (!now) continue;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = "var(--app-text)";
+      ctx.beginPath(); ctx.arc(toX(now.x), toY(now.y), 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }, [reach, trail, valuesA, valuesB, pair.b]);
+
+  const read = (id: string) => sides(pair, snapshot).map(({ side, values, color }) => {
+    const value = values ? readNumber(values, id) : null;
+    return { side, color, text: value === null ? null : `${(value / G).toFixed(2)} g` };
+  });
+  return <>
+    <div className="px-2 pt-1"><LayeredCanvas height={CIRCLE_HEIGHT} base={base} overlay={overlay} label={title} /></div>
+    <Readout label={m.cars_lateral_g()} compare={!!pair.b} values={read("motion.acceleration-x")} />
+    <Readout label={m.iracing_live_longitudinal_g()} compare={!!pair.b} values={read("motion.acceleration-z")} />
+  </>;
+}
+
+function Inputs({ pair, snapshot }: Props) {
+  const m = useMessages();
+  const steerReach = useMemo(() => Math.max(1e-6, lapReach(pair, (values) => readNumber(values, "inputs.steer"))), [pair]);
+  const pedal = (id: string, single: string) => sides(pair, snapshot).map(({ side, values, color }) => {
+    const raw = values ? readNumber(values, id) : null, percent = raw === null ? null : controlInputPercent(raw);
+    return { side, color: pair.b ? color : single, value: percent === null ? null : percent / 100, text: percent === null ? null : `${Math.round(percent)}%` };
+  });
+  const rows = [
+    { id: "inputs.accel", label: m.chart_throttle(), entries: pedal("inputs.accel", "var(--ch-throttle)") },
+    { id: "inputs.brake", label: m.chart_brake(), entries: pedal("inputs.brake", "var(--ch-brake)") },
+    { id: "inputs.clutch", label: m.streaming_clutch(), entries: pedal("inputs.clutch", "var(--app-text-muted)") },
+    { id: "inputs.steer", label: m.analyse_chart_steering(), entries: sides(pair, snapshot).map(({ side, values, color }) => {
+      const steer = values ? readNumber(values, "inputs.steer") : null;
+      return { side, color: pair.b ? color : "var(--ch-steer)", centered: true, value: steer === null ? null : steer / steerReach, text: steer === null ? null : steer.toFixed(Math.abs(steer) < 10 ? 2 : 0) };
+    }) },
+  ].filter((row) => row.entries.some((entry) => entry.value !== null));
+  return <>
+    <div className="pt-1">{rows.map((row) => <MeterRow key={row.id} label={row.label} entries={row.entries} />)}</div>
+  </>;
+}
+
+function Engine({ pair, snapshot }: Props) {
+  const m = useMessages();
+  const units = useUnits(pair.gameId);
+  const lapMaxRpm = useMemo(() => lapReach(pair, rpmOf), [pair]);
+  const all = sides(pair, snapshot);
+  return <>
+    <div className="flex justify-around px-3 pt-2">
+      {all.map(({ side, values, color }) => {
+        const gear = values ? readNumber(values, "inputs.gear") : null;
+        return <div key={side} className="flex flex-col items-center">
+          {pair.b && <span className="text-app-caption font-semibold" style={{ color }}>{side.toUpperCase()}</span>}
+          <span className="text-3xl font-semibold tabular-nums" data-live-gear={side}>{gear === null ? "—" : gear === 0 ? "N" : gear < 0 ? "R" : gear}</span>
+          <span className="text-app-caption text-app-text-muted">{m.spectate_gear()}</span>
+        </div>;
+      })}
+    </div>
+    <MeterRow label={m.dataguide_rpm()} entries={all.map(({ side, values, color }) => {
+      const rpm = values ? rpmOf(values) : null, limit = (values ? readNumber(values, "engine.engine-max-rpm") : null) || lapMaxRpm;
+      return { side, color: pair.b ? color : "var(--telemetry-rpm)", value: rpm === null || !limit ? null : rpm / limit, text: rpm === null ? null : String(Math.round(rpm)) };
+    })} />
+    <Readout label={m.label_speed()} compare={!!pair.b} values={all.map(({ side, values, color }) => {
+      const speed = values ? readNumber(values, "motion.speed") : null;
+      return { side, color, text: speed === null ? null : `${Math.round(units.speed(speed))} ${units.speedLabel}` };
+    })} />
+  </>;
+}
+
+interface WheelRow { id: string; label: string; format: (value: number) => string }
+/** One cell per wheel; each row is a native four-wheel channel, never averaged across wheels. */
+function WheelGrid({ pair, snapshot, rows }: { pair: ReplaySession; snapshot: SpectateSnapshot; rows: readonly WheelRow[] }) {
+  const all = sides(pair, snapshot).map((entry) => ({ ...entry, rows: rows.map((row) => fourWheels(entry.values, row.id)) }));
+  const shown = rows.filter((_, index) => all.some((entry) => entry.rows[index] !== null));
+  return <div className="grid grid-cols-2 gap-2 px-3 pt-2">
+    {WHEEL_LABELS.map((wheel, wheelIndex) => <div key={wheel} data-live-wheel={wheel} className="rounded-md border border-app-border px-2 py-1.5">
+      <div className="text-app-caption font-semibold text-app-text-secondary">{wheel}</div>
+      {shown.map((row) => {
+        const rowIndex = rows.indexOf(row);
+        return <div key={row.id} className="flex items-baseline justify-between gap-2 text-app-detail">
+          <span className="truncate text-app-text-muted">{row.label}</span>
+          <span className="flex shrink-0 gap-1.5 tabular-nums">
+            {all.map((entry) => {
+              const value = entry.rows[rowIndex]?.[wheelIndex];
+              return <span key={entry.side} data-live-value={entry.side} style={pair.b ? { color: entry.color } : undefined}>{value === undefined ? "—" : row.format(value)}</span>;
+            })}
+          </span>
+        </div>;
+      })}
+    </div>)}
+  </div>;
+}
+
+function Tires({ pair, snapshot }: Props) {
+  const m = useMessages();
+  const units = useUnits(pair.gameId);
+  const temperature = (value: number) => `${Math.round(units.temp(value))}°`;
+  return <>
+    <ScopeHeading scope={units.tempLabel} />
+    <WheelGrid pair={pair} snapshot={snapshot} rows={[
+      { id: "tire.temperature.surface.representative", label: m.label_surface(), format: temperature },
+      { id: "tire.temperature.core", label: m.label_core(), format: temperature },
+    ]} />
+  </>;
+}
+
+function Suspension({ pair, snapshot }: Props) {
+  const m = useMessages();
+  return <>
+    <WheelGrid pair={pair} snapshot={snapshot} rows={[
+      { id: SUSPENSION_CHANNELS[0], label: m.dataguide_travel(), format: (value) => `${Math.round(value * 1000)} mm` },
+      { id: SUSPENSION_CHANNELS[1], label: m.dataguide_travel(), format: (value) => `${Math.round(value * 100)}%` },
+    ]} />
+  </>;
+}
+
+function WheelSlip({ pair, snapshot }: Props) {
+  const m = useMessages();
+  return <>
+    <WheelGrid pair={pair} snapshot={snapshot} rows={[
+      { id: "tires.tire-slip-ratio", label: m.chart_slip_ratio(), format: (value) => value.toFixed(2) },
+      { id: "tires.tire-slip-angle", label: m.chart_slip_angle(), format: (value) => `${(value * RAD_TO_DEG).toFixed(1)}°` },
+    ]} />
+  </>;
+}
+
+const LIVE_COMPONENTS: Record<LiveWidgetId, (props: Props) => ReactNode> = {
+  "g-circle": GCircle, inputs: Inputs, engine: Engine, tires: Tires, suspension: Suspension, "wheel-slip": WheelSlip,
+};
+/** Readings of the packet at the playback cursor, for lap A and lap B side by side. */
+export function LiveWidget({ widget, ...props }: Props & { widget: LiveWidgetId }) {
+  const Component = LIVE_COMPONENTS[widget];
+  return <section data-dock-live-widget={widget} className="pb-2"><Component {...props} /></section>;
+}

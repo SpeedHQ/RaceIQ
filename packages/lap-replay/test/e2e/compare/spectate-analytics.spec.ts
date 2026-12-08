@@ -13,48 +13,46 @@ async function seekTo(page: Page, fraction: number) {
   await seek.click({ position: { x: 8 + (bounds.width - 16) * fraction, y: bounds.height / 2 } });
 }
 
-async function openData(page: Page, id: string) {
-  const toggle = page.locator(`[data-panel-toggle="${id}"]`);
-  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-}
-
-test("Replay Data panel analyses the section under the cursor", async ({ page, request }) => {
+test("Replay Data panel shows no analysis widgets; the Corners page analyses the section under the cursor", async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const lap = await getSeededLapMeta(request, "fm-2023");
   await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
-  await openData(page, "replay-data-panel");
-  const analytics = page.locator("[data-spectate-analytics]");
-  await expect(analytics).toBeVisible();
-  await expect(analytics.locator("[data-analytics-legend]")).toHaveCount(0);
+  await expect(page.locator("section#replay-data-panel")).toBeVisible();
+  await expect(page.locator("section#replay-data-panel [data-spectate-analytics]")).toHaveCount(0);
+
+  await page.keyboard.press("Alt+4");
+  const apex = page.locator("section#replay-analytics-apex [data-spectate-analytics]");
+  await expect(apex).toBeVisible();
+  await expect(apex.locator("[data-analytics-legend]")).toHaveCount(0);
 
   await seekTo(page, 0.3);
-  await expect.poll(() => analytics.getAttribute("data-analytics-window")).not.toBe("");
-  const first = await analytics.getAttribute("data-analytics-window");
-  for (const row of ["min-speed", "entry", "upshifts"]) {
-    await expect(analytics.locator(`[data-analytics-row="${row}"] [data-analytics-value="a"]`)).not.toHaveText("—");
-  }
-  await expect(analytics.locator("[data-analytics-row='min-speed'] [data-analytics-value='a']")).toHaveText(/\d+ (km\/h|mph)/);
+  await expect.poll(() => apex.getAttribute("data-analytics-window")).not.toBe("");
+  const first = await apex.getAttribute("data-analytics-window");
+  await expect(apex.locator("[data-analytics-row='min-speed'] [data-analytics-value='a']")).toHaveText(/\d+ (km\/h|mph)/);
+  await expect(page.locator("section#replay-analytics-phases [data-analytics-row='entry'] [data-analytics-value='a']")).not.toHaveText("—");
 
   await seekTo(page, 0.75);
-  await expect.poll(() => analytics.getAttribute("data-analytics-window")).not.toBe(first);
+  await expect.poll(() => apex.getAttribute("data-analytics-window")).not.toBe(first);
 });
 
-test("Spectate Data panel compares both laps in the same section", async ({ page, request }) => {
+test("Spectate Data panel shows no analysis widgets; the Corners page compares both laps in the same section", async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-  await openData(page, "spectate-data-panel");
-  const analytics = page.locator("[data-spectate-analytics]");
-  await expect(analytics).toBeVisible();
-  await expect(analytics.locator("[data-analytics-legend]")).toContainText("A − B");
+  await expect(page.locator("section#spectate-data-panel")).toBeVisible();
+  await expect(page.locator("section#spectate-data-panel [data-spectate-analytics]")).toHaveCount(0);
+
+  await page.keyboard.press("Alt+4");
+  const apex = page.locator("section#spectate-analytics-apex [data-spectate-analytics]");
+  await expect(apex).toBeVisible();
+  await expect(apex.locator("[data-analytics-legend]")).toContainText("A − B");
 
   await seekTo(page, 0.5);
-  await expect.poll(() => analytics.getAttribute("data-analytics-window")).not.toBe("");
-  const minimum = analytics.locator("[data-analytics-row='min-speed'] [data-analytics-value]");
+  await expect.poll(() => apex.getAttribute("data-analytics-window")).not.toBe("");
+  const minimum = apex.locator("[data-analytics-row='min-speed'] [data-analytics-value]");
   await expect(minimum).toHaveCount(3);
   await expect(minimum.nth(0)).not.toHaveText("—");
   await expect(minimum.nth(1)).not.toHaveText("—");
   await expect(minimum.nth(2)).toHaveText(/^[+-]?\d+ (km\/h|mph)$/);
-  await expect(analytics.locator("[data-analytics-group='delta'] [data-analytics-row='window'] [data-analytics-value]")).toHaveText(/^[+-]?\d+\.\d{3} s$/);
+  await expect(page.locator("section#spectate-analytics-delta [data-analytics-row='window'] [data-analytics-value]")).toHaveText(/^[+-]?\d+\.\d{3} s$/);
 });

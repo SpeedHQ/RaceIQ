@@ -51,7 +51,16 @@ export interface ReplayPanelLayout {
   stacks?: string[][];
   /** Relative heights of stacked panels within their column. */
   heights?: Record<string, number>;
+  /** Panels in the dock, docked or collapsed to a tab. Absent on layouts saved before the dock was editable. */
+  docked?: string[];
+  /** Built-in page this page started from; user pages have none. */
+  preset?: string;
+  /** Pages 2…n; the top-level fields are always page 1. */
+  pages?: ReplayPanelPage[];
+  /** 0 is page 1, 1 is `pages[0]`; out of range means page 1. */
+  activePage?: number;
 }
+export type ReplayPanelPage = Omit<ReplayPanelLayout, "pages" | "activePage">;
 export type ReplayButtonProps = BaseButton.Props & { variant?: "plain" | "app-outline" | "app-ghost"; size?: "content" | "icon-xs" };
 export type ReplayTabsProps = Omit<BaseTabs.Root.Props, "value" | "defaultValue" | "onValueChange"> & {
   value?: string | null;

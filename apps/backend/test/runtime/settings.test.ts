@@ -169,6 +169,26 @@ describe("settings with unit system", () => {
     expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(spectate);
   });
 
+  test("dock pages and preset round-trip, cap at 7 pages, and legacy layouts gain no fields", async () => {
+    const put = (body: unknown) => settingsRoutes.request("/api/settings/panel-layouts/spectate-panel-width", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const read = async () => (await (await settingsRoutes.request("/api/settings")).json() as { panelLayouts: Record<string, unknown> }).panelLayouts["spectate-panel-width"];
+    const page = (preset?: string, docked?: string[]) => ({ widths: {}, railWidth: null, ...(preset ? { preset } : {}), ...(docked ? { docked } : {}) });
+    const paged = { widths: {}, railWidth: null, pages: [page("corners", ["spectate-analytics-braking"]), page(undefined, [])], activePage: 1 };
+    expect((await put(paged)).status).toBe(200);
+    expect(await read()).toEqual(paged);
+    expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(paged);
+
+    const nine = { ...paged, pages: Array.from({ length: 9 }, (_, index) => page(undefined, [`p${index}`])) };
+    expect((await put(nine)).status).toBe(200);
+    expect((await read() as { pages: unknown[] }).pages).toEqual(nine.pages.slice(0, 7));
+
+    const legacy = { widths: { "spectate-telemetry-panel": 420 }, railWidth: null };
+    expect((await put(legacy)).status).toBe(200);
+    expect(await read()).toEqual(legacy);
+  });
+
   test("a malformed stored panel layout resets layouts without resetting other settings", () => {
     if (!existsSync(SETTINGS_DIR)) mkdirSync(SETTINGS_DIR, { recursive: true });
     writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: 5300, panelLayouts: { "spectate-panel-width": { widths: "wide" } } }));

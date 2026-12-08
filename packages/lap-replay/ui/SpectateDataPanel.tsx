@@ -6,10 +6,9 @@ import { cursorSample, envelopeFrame } from "./spectate-data-frame";
 import { AnalyseDataContent } from "./host"
 import { SpectateLapTabs } from "./SpectateLapTabs";
 import { useMessages } from "./host"
-import type { SpectateController, ReplaySession, SpectateSegment } from "../contracts/spectate";
-import { SpectateAnalytics } from "./SpectateAnalytics";
+import type { SpectateController, ReplaySession } from "../contracts/spectate";
 
-export function SpectateDataPanel({ pair, controller, segments }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[] }) { const m = useMessages(); const [side, setSide] = useState<"a" | "b">("a");
+export function SpectateDataPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const [side, setSide] = useState<"a" | "b">("a");
 const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const lap = side === "b" && pair.b ? pair.b : pair.a;
 const reading = side === "b" && pair.b ? snapshot.b : snapshot.a;
@@ -35,10 +34,7 @@ const content = <>
   {!currentFrame && <p role="status" className="p-3 text-app-detail text-app-text-muted">{m.spectate_replay_unavailable()}</p>}
   <AnalyseDataContent key={side} currentFrame={currentFrame} packetNumber={pair.b ? envelope?.sequence ?? 0 : envelopeIndex + 1} startFuel={typeof fuel === "number" ? fuel : undefined} gameId={pair.gameId} wearRate={currentFrame ? wearRate : null} estimatedSlipAngles={estimatedSlipAngles} angleDisclosure={angleDisclosure} />
   </>;
-return <>
-  <SpectateAnalytics pair={pair} segments={segments} snapshot={snapshot} />
-  <div data-spectate-data-side={pair.b ? side : "a"} data-packet-number={envelopeIndex + 1} data-packet-count={lap.replay.envelopes.length}>
-    {pair.b ? <SpectateLapTabs side={side} onSideChange={setSide}>{content}</SpectateLapTabs> : content}
-  </div>
-</>;
+return <div data-spectate-data-side={pair.b ? side : "a"} data-packet-number={envelopeIndex + 1} data-packet-count={lap.replay.envelopes.length}>
+  {pair.b ? <SpectateLapTabs side={side} onSideChange={setSide}>{content}</SpectateLapTabs> : content}
+</div>;
 }

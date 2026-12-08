@@ -1,13 +1,22 @@
 import { expect, test } from "@playwright/test";
 import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
+import { resetPanelLayouts } from "../../support/panel-layouts";
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as const) {
   test(`Replay keeps mobile controls and compact dashboard usable for ${gameId}`, async ({ page, request }) => {
     await page.setViewportSize({ width: 320, height: 844 });
-    await page.addInitScript(() => {
-      localStorage.setItem("replay-data-open", "true");
-      for (const panel of ["telemetry", "car", "insights", "segments", "ai"]) localStorage.setItem(`replay-${panel}-open`, "false");
-    });
+    const dataId = "replay-data-panel", telemetryId = "replay-telemetry-panel", segmentsId = "replay-segments-panel", aiId = "replay-ai-panel";
+    const seeded = {
+      widths: {},
+      railWidth: null,
+      docked: [dataId, telemetryId],
+      order: [dataId, telemetryId],
+      pages: [{ widths: {}, railWidth: null, docked: [segmentsId], order: [segmentsId] }],
+    };
+    expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seeded })).ok()).toBe(true);
     const lap = await getSeededLapMeta(request, gameId);
     await page.goto(`/${prefix}/sessions/${lap.sessionId}/replay/${lap.id}`);
     const workspace = page.locator("[data-spectate-workspace]");
@@ -29,17 +38,29 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
     await expect(overview).toHaveCSS("opacity", "1");
     await scene.getByRole("button", { name: "Close Circuit overview", exact: true }).click();
     const rail = workspace.locator("[data-panel-rail]");
+    const pages = workspace.locator("[data-dock-pages]");
+    const stackedPanelIds = () => workspace.locator("[data-panel-titlebar]").evaluateAll((bars) => bars.map((bar) => bar.getAttribute("data-panel-titlebar")!));
+    const expectOnlyAiToggle = async () => {
+      expect(await page.locator("[data-panel-toggle]").evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute("data-panel-toggle")))).toEqual([aiId]);
+    };
     for (const size of [{ width: 320, height: 844 }, { width: 390, height: 844 }, { width: 800, height: 390 }]) {
       await page.setViewportSize(size);
       await expect.poll(async () => {
         const [playback, panels] = await Promise.all([clock.boundingBox(), rail.boundingBox()]);
         return panels!.y >= playback!.y + playback!.height;
       }).toBe(true);
-      const tabs = workspace.locator("[data-mobile-panel-tabs]");
-      const [playbackBox, tabsBox] = await Promise.all([clock.boundingBox(), tabs.boundingBox()]);
-      expect(tabsBox!.y).toBeGreaterThanOrEqual(playbackBox!.y + playbackBox!.height);
-      expect(await tabs.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-      await expect(rail.locator("aside [data-panel-drop] > section")).toHaveCount(1);
+      // AC24: the top bar holds the page strip and the AI button only; no panel tabs.
+      await expectOnlyAiToggle();
+      await expect(page.locator("[data-dock-edit]")).toHaveCount(0);
+      expect(await pages.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      // AC25, AC28: docked panels stack vertically in page order, each with a labelled title bar.
+      expect(await stackedPanelIds()).toEqual([dataId, telemetryId]);
+      for (const id of [dataId, telemetryId]) {
+        await expect(page.locator(`[data-panel-titlebar="${id}"]`)).toContainText(/\S/);
+        await expect(page.locator(`section#${id}`)).toBeVisible();
+      }
+      const [dataBox, telemetryBox] = await Promise.all([page.locator(`#${dataId}`).boundingBox(), page.locator(`#${telemetryId}`).boundingBox()]);
+      expect(telemetryBox!.y).toBeGreaterThanOrEqual(dataBox!.y + dataBox!.height - 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(await scene.evaluate((element) => element.clientHeight)).toBeGreaterThan(250);
       expect(await dash.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -54,7 +75,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await clock.scrollIntoViewIfNeeded();
-    await workspace.locator("[data-mobile-panel-tabs]").hover();
+    await pages.hover();
     await page.mouse.wheel(0, 200);
     const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
     const header = page.locator("[data-replay-page-header]");
@@ -77,16 +98,24 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
     await expect.poll(async () => Number(await clock.getAttribute("data-time"))).toBeGreaterThan(0.001);
     await clock.getByRole("button", { name: "Pause replay", exact: true }).click();
     await expect(clock).toHaveAttribute("data-playing", "false");
-    const segments = workspace.locator('[data-panel-toggle="replay-segments-panel"]');
-    await segments.click();
-    await expect.poll(async () => Math.abs((await workspace.locator("#replay-segments-panel").boundingBox())!.x - (await rail.boundingBox())!.x)).toBeLessThanOrEqual(1);
-    await expect(workspace.locator("#replay-data-panel")).toHaveCount(0);
-    await expect(rail.locator("aside [data-panel-drop] > section")).toHaveCount(1);
-    expect(await rail.locator("aside").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await segments.click();
-    await expect(workspace.locator("#replay-segments-panel")).toHaveCount(0);
-    await workspace.locator('[data-panel-toggle="replay-data-panel"]').click();
+    // AC28: the page strip switches pages.
+    const pageButton = (index: number) => pages.locator(`[data-dock-page="${index}"]`);
+    await expect(pageButton(0)).toHaveAttribute("aria-pressed", "true");
+    await pageButton(1).click();
+    await expect(pageButton(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(workspace.locator(`#${segmentsId}`)).toBeVisible();
+    await expect.poll(async () => Math.abs((await workspace.locator(`#${segmentsId}`).boundingBox())!.x - (await rail.boundingBox())!.x)).toBeLessThanOrEqual(1);
+    await expect(workspace.locator(`#${dataId}`)).toHaveCount(0);
+    expect(await stackedPanelIds()).toEqual([segmentsId]);
+    await expectOnlyAiToggle();
+    expect(await rail.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await pageButton(0).click();
+    await expect(pageButton(0)).toHaveAttribute("aria-pressed", "true");
+    await expect(workspace.locator(`#${segmentsId}`)).toHaveCount(0);
+    await expect(workspace.locator(`#${dataId}`)).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await expectOnlyAiToggle();
     const separator = page.getByRole("separator", { name: "Resize panels", exact: true });
     await expect(separator).toBeVisible();
     const before = Number(await separator.getAttribute("aria-valuenow"));
@@ -94,7 +123,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
     await expect(separator).toHaveAttribute("aria-valuenow", String(before - 20));
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(separator).toHaveCount(0);
-    await expect(workspace.locator("#replay-data-panel")).toBeVisible();
+    await expect(workspace.locator(`#${dataId}`)).toBeVisible();
     await expect(dash.getByText("Steering input", { exact: true })).toBeVisible();
   });
 }
