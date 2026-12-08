@@ -9,64 +9,119 @@ import { getServerGame } from "@raceiq/backend-core/games/registry";
 import type { StintIdentity } from "./stint-accumulator";
 
 type WeatherCategory = "dry" | "wet";
+function f1WeatherCategory(weather: number): WeatherCategory | null {
+  if (weather >= 0 && weather <= 2) return "dry";
+  return weather >= 3 && weather <= 5 ? "wet" : null;
+}
+function lmuRainCategory(rain: number | undefined): WeatherCategory | null {
+  if (rain == null || !Number.isFinite(rain) || rain < 0 || rain > 1) return null;
+  return rain === 0 ? "dry" : "wet";
+}
 function weatherCategory(packet: TelemetryPacket): WeatherCategory | null {
-  if (packet.f1) {
-    if (packet.f1.weather >= 0 && packet.f1.weather <= 2) return "dry";
-    if (packet.f1.weather >= 3 && packet.f1.weather <= 5) return "wet";
-  }
-  const rain = packet.gameId === "lmu" ? packet.lmu?.rainIntensity : undefined;
-  if (rain != null && Number.isFinite(rain) && rain >= 0 && rain <= 1) return rain === 0 ? "dry" : "wet";
-  return null;
+  const f1 = packet.f1 ? f1WeatherCategory(packet.f1.weather) : null;
+  return f1 ?? lmuRainCategory(packet.gameId === "lmu" ? packet.lmu?.rainIntensity : undefined);
+}
+
+function axleCompounds(packet: TelemetryPacket): [string | null, string | null] {
+  if (packet.f1) return [packet.f1.tyreCompound || null, packet.f1.tyreCompound || null];
+  if (packet.acc) return [packet.acc.tireCompound || null, packet.acc.tireCompound || null];
+  if (packet.lmu) return [packet.lmu.frontTireCompound || null, packet.lmu.rearTireCompound || null];
+  return [null, null];
+}
+function packetCompounds(packet: TelemetryPacket): FourWheels<string | null> {
+  const [front, rear] = axleCompounds(packet).map((compound) => compound === "unknown" ? null : compound);
+  return [front, front, rear, rear];
+}
+function finiteOrNull(value: number | undefined): number | null {
+  return value != null && Number.isFinite(value) ? value : null;
+}
+function contextWeather(packet: TelemetryPacket): string | null {
+  if (packet.f1) return String(packet.f1.weather);
+  return packet.gameId === "lmu" ? weatherCategory(packet) : null;
+}
+function forzaPerformanceIndex(packet: TelemetryPacket): number | null {
+  return packet.gameId === "fm-2023" && Number.isFinite(packet.CarPerformanceIndex) && packet.CarPerformanceIndex > 0 ? packet.CarPerformanceIndex : null;
 }
 
 /** Native channel/version identity, not a telemetry-derived setup fingerprint. */
 export function strategyContext(packet: TelemetryPacket): Pick<StintIdentity, "gameId" | "carId" | "trackId" | "pi" | "compounds" | "compatibility" | "fuelUnit"> {
   const adapter = getServerGame(packet.gameId);
-  const continuousWear = strategyContinuousWear(adapter);
   const fuelUnit = adapter.telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L";
   const semanticVersion = `${packet.gameId}:${TELEMETRY_PARSER_VERSIONS[packet.gameId]}:${TELEMETRY_RESOLVER_VERSION}:${TELEMETRY_DERIVATION_VERSION}`;
-  let front: string | null = null;
-  let rear: string | null = null;
-  if (packet.f1) front = rear = packet.f1.tyreCompound || null;
-  else if (packet.acc) front = rear = packet.acc.tireCompound || null;
-  else if (packet.lmu) { front = packet.lmu.frontTireCompound || null; rear = packet.lmu.rearTireCompound || null; }
-  if (front === "unknown") front = null;
-  if (rear === "unknown") rear = null;
-  const compounds: FourWheels<string | null> = [front, front, rear, rear];
-  const tireVersion = continuousWear ? `${semanticVersion}:wear-fraction-worn-v1` : null;
-  const temperature = (value: number | undefined): number | null => value != null && Number.isFinite(value) ? value : null;
+  const tireVersion = strategyContinuousWear(adapter) ? `${semanticVersion}:wear-fraction-worn-v1` : null;
   return { gameId: packet.gameId, carId: packet.carId, trackId: packet.trackId,
-    pi: packet.gameId === "fm-2023" && Number.isFinite(packet.CarPerformanceIndex) && packet.CarPerformanceIndex > 0 ? packet.CarPerformanceIndex : null,
-    compounds, fuelUnit,
+    pi: forzaPerformanceIndex(packet),
+    compounds: packetCompounds(packet), fuelUnit,
     compatibility: { fuelSemanticVersion: `${semanticVersion}:fuel-${fuelUnit}-v1`, tireSemanticVersions: [tireVersion, tireVersion, tireVersion, tireVersion],
       virtualEnergySemanticVersion: packet.gameId === "lmu" ? `${semanticVersion}:virtual-energy-remaining-fraction-v1` : null, setupKey: null,
-      conditions: { weather: packet.f1 ? String(packet.f1.weather) : packet.gameId === "lmu" ? weatherCategory(packet) : null,
-        airTemperatureC: temperature(packet.f1?.airTemperature), trackTemperatureC: temperature(packet.f1?.trackTemperature) } } };
+      conditions: { weather: contextWeather(packet),
+        airTemperatureC: finiteOrNull(packet.f1?.airTemperature), trackTemperatureC: finiteOrNull(packet.f1?.trackTemperature) } } };
 }
 export const StrategyBoundary = { Rewind: 1, Configuration: 2, Tires: 4, Fuel: 8, Pit: 16, Gap: 32, Energy: 64, Weather: 128 } as const;
 const wearChannels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
-/** Boundary evidence is shared by live ingestion and offline source-backed rebuilding. */
-export function strategyBoundary(before: TelemetryPacket, after: TelemetryPacket): number {
-  let result = 0;
-  if (after.TimestampMS < before.TimestampMS) result |= StrategyBoundary.Rewind;
-  if (after.TimestampMS - before.TimestampMS > 5_000 || after.LapNumber > before.LapNumber + 1 || after.LapNumber < before.LapNumber) result |= StrategyBoundary.Gap;
-  if (after.gameId !== before.gameId || after.carId !== before.carId || after.trackId !== before.trackId ||
-    after.gameId === "fm-2023" && after.CarPerformanceIndex !== before.CarPerformanceIndex ||
-    after.f1?.tyreCompound !== before.f1?.tyreCompound || after.acc?.tireCompound !== before.acc?.tireCompound ||
-    after.lmu?.frontTireCompound !== before.lmu?.frontTireCompound || after.lmu?.rearTireCompound !== before.lmu?.rearTireCompound) result |= StrategyBoundary.Configuration;
-  const previousWeather = weatherCategory(before);
-  const nextWeather = weatherCategory(after);
-  if (previousWeather !== null && nextWeather !== null && previousWeather !== nextWeather) result |= StrategyBoundary.Weather;
-  for (const wheel of wearChannels) {
-    if (Number.isFinite(after[wheel]) && after[wheel] >= 0 && before[wheel] >= 0 && before[wheel] - after[wheel] >= 0.005) result |= StrategyBoundary.Tires;
-  }
-  if (Number.isFinite(after.Fuel) && before.Fuel >= 0 && after.Fuel - before.Fuel >= 0.005) result |= StrategyBoundary.Fuel;
-  if (before.gameId === "lmu" && after.gameId === "lmu" && Number.isFinite(before.lmu?.virtualEnergy) && Number.isFinite(after.lmu?.virtualEnergy) && after.lmu!.virtualEnergy! - before.lmu!.virtualEnergy! >= 0.005) result |= StrategyBoundary.Energy;
+const RESET_BOUNDARIES = StrategyBoundary.Rewind | StrategyBoundary.Gap | StrategyBoundary.Configuration | StrategyBoundary.Weather;
+
+function sourceGap(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  return after.TimestampMS - before.TimestampMS > 5_000 || after.LapNumber > before.LapNumber + 1 || after.LapNumber < before.LapNumber;
+}
+function identityChanged(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  return after.gameId !== before.gameId || after.carId !== before.carId || after.trackId !== before.trackId
+    || after.gameId === "fm-2023" && after.CarPerformanceIndex !== before.CarPerformanceIndex;
+}
+function compoundChanged(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  return after.f1?.tyreCompound !== before.f1?.tyreCompound || after.acc?.tireCompound !== before.acc?.tireCompound
+    || after.lmu?.frontTireCompound !== before.lmu?.frontTireCompound || after.lmu?.rearTireCompound !== before.lmu?.rearTireCompound;
+}
+function weatherChanged(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  const previous = weatherCategory(before);
+  const next = weatherCategory(after);
+  return previous !== null && next !== null && previous !== next;
+}
+function tiresReplaced(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  return wearChannels.some((wheel) => Number.isFinite(after[wheel]) && after[wheel] >= 0 && before[wheel] >= 0 && before[wheel] - after[wheel] >= 0.005);
+}
+function lmuEnergy(packet: TelemetryPacket): number | null {
+  if (packet.gameId !== "lmu") return null;
+  return finiteOrNull(packet.lmu?.virtualEnergy);
+}
+function energyRefilled(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  const previous = lmuEnergy(before);
+  const next = lmuEnergy(after);
+  return previous !== null && next !== null && next - previous >= 0.005;
+}
+function energyDropped(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  const previous = lmuEnergy(before);
+  const next = lmuEnergy(after);
+  return previous !== null && next !== null && next < previous;
+}
+function pitTransition(before: TelemetryPacket, after: TelemetryPacket): boolean {
   const pit = strategyPitState(after);
   const wasPit = strategyPitState(before);
-  if (pit != null && wasPit != null && pit !== wasPit ||
-    after.gameId === "fm-2023" && after.LapNumber > before.LapNumber && forzaPitTransitionEvidence(before, after).detected) result |= StrategyBoundary.Pit;
-  return result;
+  if (pit != null && wasPit != null && pit !== wasPit) return true;
+  return after.gameId === "fm-2023" && after.LapNumber > before.LapNumber && forzaPitTransitionEvidence(before, after).detected;
+}
+function finiteNonNegative(value: number): boolean {
+  return Number.isFinite(value) && value >= 0;
+}
+function resumedDriving(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  if (after.LapNumber > before.LapNumber) return true;
+  if (Number.isFinite(after.DistanceTraveled) && Number.isFinite(before.DistanceTraveled) && after.DistanceTraveled > before.DistanceTraveled) return true;
+  return finiteNonNegative(after.Fuel) && finiteNonNegative(before.Fuel) && after.Fuel < before.Fuel;
+}
+
+/** Boundary evidence is shared by live ingestion and offline source-backed rebuilding. */
+export function strategyBoundary(before: TelemetryPacket, after: TelemetryPacket): number {
+  const flags: [boolean, number][] = [
+    [after.TimestampMS < before.TimestampMS, StrategyBoundary.Rewind],
+    [sourceGap(before, after), StrategyBoundary.Gap],
+    [identityChanged(before, after) || compoundChanged(before, after), StrategyBoundary.Configuration],
+    [weatherChanged(before, after), StrategyBoundary.Weather],
+    [tiresReplaced(before, after), StrategyBoundary.Tires],
+    [Number.isFinite(after.Fuel) && before.Fuel >= 0 && after.Fuel - before.Fuel >= 0.005, StrategyBoundary.Fuel],
+    [energyRefilled(before, after), StrategyBoundary.Energy],
+    [pitTransition(before, after), StrategyBoundary.Pit],
+  ];
+  return flags.reduce((result, [present, flag]) => present ? result | flag : result, 0);
 }
 export function strategyBoundaryReason(boundary: number): string {
   if (boundary & StrategyBoundary.Rewind) return "timebase-discontinuity";
@@ -85,32 +140,37 @@ export class StrategyBoundaryTracker {
   private energyRefilling = false;
 
   observe(before: TelemetryPacket, after: TelemetryPacket): number {
-    let boundary = strategyBoundary(before, after);
+    const boundary = this.trackPitVisit(before, after, strategyBoundary(before, after));
+    if (!this.inPit && resumedDriving(before, after)) this.refueling = false;
+    if (energyDropped(before, after)) this.energyRefilling = false;
+    const coalesced = this.coalesceEnergy(this.coalesceFuel(boundary));
+    if (coalesced & RESET_BOUNDARIES) this.reset();
+    return coalesced;
+  }
+
+  private trackPitVisit(before: TelemetryPacket, after: TelemetryPacket, boundary: number): number {
     const wasPit = strategyPitState(before);
     const pit = strategyPitState(after);
     if (wasPit === false && pit === true) this.inPit = true;
     else if (wasPit === true && pit === false) {
       this.inPit = false;
       this.energyRefilling = false;
-      boundary &= ~StrategyBoundary.Pit;
+      return boundary & ~StrategyBoundary.Pit;
     }
+    return boundary;
+  }
 
-    const resumedDriving = after.LapNumber > before.LapNumber ||
-      Number.isFinite(after.DistanceTraveled) && Number.isFinite(before.DistanceTraveled) && after.DistanceTraveled > before.DistanceTraveled ||
-      Number.isFinite(after.Fuel) && after.Fuel >= 0 && Number.isFinite(before.Fuel) && before.Fuel >= 0 && after.Fuel < before.Fuel;
-    if (!this.inPit && resumedDriving) this.refueling = false;
-    if (after.gameId === "lmu" && before.gameId === "lmu" && Number.isFinite(after.lmu?.virtualEnergy) && Number.isFinite(before.lmu?.virtualEnergy) && after.lmu!.virtualEnergy! < before.lmu!.virtualEnergy!) this.energyRefilling = false;
+  private coalesceFuel(boundary: number): number {
+    if (!(boundary & StrategyBoundary.Fuel)) return boundary;
+    if (this.inPit || this.refueling) return boundary & ~StrategyBoundary.Fuel;
+    this.refueling = true;
+    return boundary;
+  }
 
-    if (boundary & StrategyBoundary.Fuel) {
-      if (this.inPit || this.refueling) boundary &= ~StrategyBoundary.Fuel;
-      else this.refueling = true;
-    }
-    if (boundary & StrategyBoundary.Energy) {
-      if (this.inPit || this.energyRefilling) boundary &= ~StrategyBoundary.Energy;
-      else this.energyRefilling = true;
-    }
-
-    if (boundary & (StrategyBoundary.Rewind | StrategyBoundary.Gap | StrategyBoundary.Configuration | StrategyBoundary.Weather)) this.reset();
+  private coalesceEnergy(boundary: number): number {
+    if (!(boundary & StrategyBoundary.Energy)) return boundary;
+    if (this.inPit || this.energyRefilling) return boundary & ~StrategyBoundary.Energy;
+    this.energyRefilling = true;
     return boundary;
   }
 

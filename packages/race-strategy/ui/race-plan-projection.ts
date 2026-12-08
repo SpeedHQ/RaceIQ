@@ -1,6 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStintInput } from "@raceiq/shared/racing/live/race-plan";
-import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
+import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 
 type PlanIdentity = Pick<RacePlanInput, "gameId" | "carId" | "trackId" | "pi">;
@@ -17,34 +17,83 @@ export function racePlanProgress(plan: RacePlan, currentLap: number | null) {
   return { index, currentStint: plan.stints[index] ?? null, nextStint: index >= 0 ? plan.stints[index + 1] ?? null : null, finished: validLap && currentLap > plan.totalLaps };
 }
 
-export function projectRacePlanStint(stint: RacePlanStintInput, previousEnd: number, plan: PlanIdentity & Pick<RacePlanInput, "fuelUnit">, evidence: StintSummary | RacePlanBaseline | null, thresholds: (compound: string) => TireThresholds) {
+type PlanEvidence = StintSummary | RacePlanBaseline;
+type ProjectionPlan = PlanIdentity & Pick<RacePlanInput, "fuelUnit">;
+
+function evidenceMatchesPlan(evidence: PlanEvidence | null, plan: ProjectionPlan): evidence is PlanEvidence {
+  if (evidence == null || evidence.gameId !== plan.gameId || evidence.carId !== plan.carId || evidence.trackId !== plan.trackId) return false;
+  return plan.gameId !== "fm-2023" || evidence.pi === plan.pi;
+}
+
+function measuredRate(rate: MetricRate | null | undefined, unit: MetricRate["unit"]): number | null {
+  if (rate?.unit !== unit || rate.eligibleLaps <= 0 || rate.value == null) return null;
+  return Number.isFinite(rate.value) && rate.value >= 0 ? rate.value : null;
+}
+
+function fuelRate(evidence: PlanEvidence, plan: ProjectionPlan): number | null {
+  const expectedUnit = plan.fuelUnit === "L" ? "L/lap" : "tankFraction/lap";
+  if (evidence.fuelUnit !== plan.fuelUnit || evidence.fuel.unit !== expectedUnit || evidence.compatibility.fuelSemanticVersion == null) return null;
+  const rate = evidence.fuel.value;
+  return rate != null && rate >= 0 && Number.isFinite(rate) ? rate : null;
+}
+
+function energyRate(evidence: PlanEvidence, plan: ProjectionPlan, stint: RacePlanStintInput): number | null {
+  if (plan.gameId !== "lmu" || evidence.compatibility.virtualEnergySemanticVersion == null) return null;
+  if (!stint.compounds.every((compound, index) => compound === evidence.compounds[index])) return null;
+  return measuredRate(evidence.virtualEnergy, "energyFraction/lap");
+}
+
+function knownCompound(compound: string | null): boolean {
+  const key = compound?.trim().toLowerCase();
+  return key != null && key !== "" && key !== "default" && key !== "unknown";
+}
+
+function tireWearRate(evidence: PlanEvidence, compound: string | null, index: number): number | null {
+  if (!knownCompound(compound) || compound !== evidence.compounds[index] || evidence.compatibility.tireSemanticVersions[index] == null) return null;
+  const tire = evidence.tires[index];
+  if (!("sources" in evidence) && tire?.source == null) return null;
+  return measuredRate(tire, "wearFraction/lap");
+}
+
+export interface TireForecast {
+  health: number | null;
+  cliffPct: number;
+  deadPct: number;
+  cliffLaps: number | null;
+  deadLaps: number | null;
+  zeroWear: boolean;
+}
+
+export interface StintForecast {
+  laps: number;
+  consumed: number | null;
+  fuelEnd: number | null;
+  fuelWarning: boolean;
+  virtualEnergyUsed: number | null;
+  tires: TireForecast[];
+}
+
+function projectTire(compound: string | null, wear: number | null, laps: number, thresholds: (compound: string) => TireThresholds): TireForecast {
+  const limit = thresholds(compound ?? "default");
+  const lapsTo = (pct: number) => wear != null && wear > 0 ? (1 - pct / 100) / wear : null;
+  return {
+    health: wear != null && laps > 0 ? Math.max(0, Math.min(100, 100 * (1 - wear * laps))) : null,
+    cliffPct: limit.cliffPct,
+    deadPct: limit.deadPct,
+    cliffLaps: lapsTo(limit.cliffPct),
+    deadLaps: lapsTo(limit.deadPct),
+    zeroWear: wear === 0,
+  };
+}
+
+export function projectRacePlanStint(stint: RacePlanStintInput, previousEnd: number, plan: ProjectionPlan, evidence: PlanEvidence | null, thresholds: (compound: string) => TireThresholds): StintForecast {
   const laps = stint.endLap - previousEnd;
-  const identityMatches = evidence != null && evidence.gameId === plan.gameId && evidence.carId === plan.carId && evidence.trackId === plan.trackId && (plan.gameId !== "fm-2023" || evidence.pi === plan.pi);
-  const rate = evidence?.fuel.value;
-  const expectedFuelUnit = plan.fuelUnit === "L" ? "L/lap" : "tankFraction/lap";
-  const compatibleFuel = identityMatches && evidence != null && evidence.fuelUnit === plan.fuelUnit && evidence.fuel.unit === expectedFuelUnit && evidence.compatibility.fuelSemanticVersion != null && rate != null && rate >= 0;
-  const consumed = compatibleFuel && laps > 0 && Number.isFinite(rate) ? rate! * laps : null;
+  const matched = evidenceMatchesPlan(evidence, plan) ? evidence : null;
+  const fuel = matched ? fuelRate(matched, plan) : null;
+  const consumed = fuel != null && laps > 0 ? fuel * laps : null;
   const fuelEnd = consumed != null && stint.startFuel != null ? stint.startFuel - consumed : null;
-  const energy = evidence?.virtualEnergy;
-  const compatibleEnergy = identityMatches && plan.gameId === "lmu" && evidence?.compatibility.virtualEnergySemanticVersion != null &&
-    energy?.unit === "energyFraction/lap" && energy.eligibleLaps > 0 && energy.value != null && Number.isFinite(energy.value) && energy.value >= 0 &&
-    stint.compounds.every((compound, index) => compound === evidence?.compounds[index]);
-  const virtualEnergyUsed = compatibleEnergy && laps > 0 ? energy!.value! * laps : null;
-  const tires = stint.compounds.map((compound, index) => {
-    const tire = evidence?.tires[index];
-    const compoundKey = compound?.trim().toLowerCase();
-    const knownCompound = compoundKey != null && compoundKey !== "" && compoundKey !== "default" && compoundKey !== "unknown";
-    const compatible = identityMatches && evidence != null && knownCompound && compound === evidence.compounds[index] && evidence.compatibility.tireSemanticVersions[index] != null && tire?.unit === "wearFraction/lap" && tire.eligibleLaps > 0 && ("sources" in evidence || tire.source != null) && tire.value != null && Number.isFinite(tire.value) && tire.value >= 0;
-    const wear = compatible ? tire!.value! : null;
-    const limit = thresholds(compound ?? "default");
-    return {
-      health: wear != null && laps > 0 ? Math.max(0, Math.min(100, 100 * (1 - wear * laps))) : null,
-      cliffPct: limit.cliffPct,
-      deadPct: limit.deadPct,
-      cliffLaps: wear != null && wear > 0 ? (1 - limit.cliffPct / 100) / wear : null,
-      deadLaps: wear != null && wear > 0 ? (1 - limit.deadPct / 100) / wear : null,
-      zeroWear: wear === 0,
-    };
-  });
+  const energy = matched ? energyRate(matched, plan, stint) : null;
+  const virtualEnergyUsed = energy != null && laps > 0 ? energy * laps : null;
+  const tires = stint.compounds.map((compound, index) => projectTire(compound, matched ? tireWearRate(matched, compound, index) : null, laps, thresholds));
   return { laps, consumed, fuelEnd, fuelWarning: fuelEnd != null && fuelEnd < 0, virtualEnergyUsed, tires };
 }

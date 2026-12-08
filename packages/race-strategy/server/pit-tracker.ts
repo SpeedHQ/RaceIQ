@@ -1,3 +1,4 @@
+import type { PitTrackerPort } from "@raceiq/backend-core/telemetry/race-strategy-ports";
 import { getLapById, getLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import type { ServerGameRuntimePolicy } from "@raceiq/backend-core/games/types";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -35,7 +36,7 @@ interface ResampledWearCurve {
   length: number;
 }
 
-export class PitTracker {
+export class PitTracker implements PitTrackerPort {
   // Fuel
   private fuelHistory: number[] = [];
   private fuelAtLapStart = -1;

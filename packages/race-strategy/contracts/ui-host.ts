@@ -8,7 +8,7 @@ import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRaceP
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { RaceStrategyMessages } from "./messages";
-export interface RaceStrategySearchOption { value: string; label: string }
+interface RaceStrategySearchOption { value: string; label: string }
 
 
 export interface RaceStrategyLiveState {

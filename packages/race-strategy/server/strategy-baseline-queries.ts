@@ -5,6 +5,47 @@ import { client } from "@raceiq/backend-core/db/index";
 import { z } from "zod";
 
 const TotalsSchema = z.record(z.string(), z.unknown());
+const WHEEL_LABELS = ["fl", "fr", "rl", "rr"] as const;
+
+type BaselineSource = { summary: StintSummary; totals: Record<string, unknown> };
+interface MetricSpec {
+  version: string | null;
+  label: HistoricalBaseline["evidence"][number]["metric"];
+  totalsKey: string;
+  unit: MetricRate["unit"];
+  comparable(source: StintSummary): boolean;
+  rate(source: StintSummary): MetricRate;
+}
+
+function fuelMetric(target: StintSummary): MetricSpec {
+  const version = target.compatibility.fuelSemanticVersion;
+  return { version, label: "fuel", totalsKey: "fuel", unit: target.fuelUnit === "L" ? "L/lap" : "tankFraction/lap",
+    comparable: (source) => source.fuelUnit === target.fuelUnit && source.compatibility.fuelSemanticVersion === version,
+    rate: (source) => source.fuel };
+}
+
+function tireMetric(target: StintSummary, wheel: number): MetricSpec {
+  const version = target.compatibility.tireSemanticVersions[wheel];
+  return { version, label: WHEEL_LABELS[wheel], totalsKey: `tire${wheel}`, unit: "wearFraction/lap",
+    comparable: (source) => source.compounds[wheel] === target.compounds[wheel] && source.compatibility.tireSemanticVersions[wheel] === version,
+    rate: (source) => source.tires[wheel] };
+}
+
+function historicalRate(spec: MetricSpec, sources: readonly BaselineSource[], evidence: HistoricalBaseline["evidence"]): MetricRate {
+  let sum = 0;
+  let count = 0;
+  if (spec.version != null) for (const { summary: source, totals } of sources) {
+    const rate = spec.rate(source);
+    const numerator = totals[spec.totalsKey];
+    if (!spec.comparable(source) || rate.value == null || rate.eligibleLaps === 0) continue;
+    if (typeof numerator !== "number" || !Number.isFinite(numerator)) continue;
+    sum += numerator;
+    count += rate.eligibleLaps;
+    evidence.push({ metric: spec.label, sessionId: source.sessionId, stintId: source.id, eligibleLaps: rate.eligibleLaps, endedAt: source.endedAt! });
+  }
+  if (count === 0) return { value: null, unit: spec.unit, eligibleLaps: 0, source: null, provisional: false, unavailableReason: "no-compatible-history" };
+  return { value: sum / count, unit: spec.unit, eligibleLaps: count, source: "history", provisional: false, unavailableReason: null };
+}
 
 /** Compatibility and eligibility are filtered in SQLite before the shared latest-20 bound. */
 export async function getStrategyBaseline(target: StintSummary): Promise<HistoricalBaseline> {
@@ -40,26 +81,8 @@ export async function getStrategyBaseline(target: StintSummary): Promise<Histori
     const sources = result.rows.map((row) => ({ summary: StintSummarySchema.parse(JSON.parse(String(row.payload))), totals: TotalsSchema.parse(JSON.parse(String(row.totals))) }));
     const revision = await tx.execute({ sql: "SELECT revision FROM strategy_history_revisions WHERE game_id = ? AND driver_key = ?", args: [target.gameId, target.driverKey] });
     const evidence: HistoricalBaseline["evidence"] = [];
-    const metric = (wheel: number | null): MetricRate => {
-      const fuel = wheel == null;
-      const version = fuel ? target.compatibility.fuelSemanticVersion : target.compatibility.tireSemanticVersions[wheel];
-      let sum = 0;
-      let count = 0;
-      if (version != null) for (const { summary: source, totals } of sources) {
-        const comparable = fuel ? source.fuelUnit === target.fuelUnit && source.compatibility.fuelSemanticVersion === version
-          : source.compounds[wheel] === target.compounds[wheel] && source.compatibility.tireSemanticVersions[wheel] === version;
-        const rate = fuel ? source.fuel : source.tires[wheel];
-        if (!comparable || rate.value == null || rate.eligibleLaps === 0) continue;
-        const numerator = totals[fuel ? "fuel" : `tire${wheel}`];
-        if (typeof numerator !== "number" || !Number.isFinite(numerator)) continue;
-        sum += numerator;
-        count += rate.eligibleLaps;
-        evidence.push({ metric: fuel ? "fuel" : (["fl", "fr", "rl", "rr"] as const)[wheel], sessionId: source.sessionId, stintId: source.id, eligibleLaps: rate.eligibleLaps, endedAt: source.endedAt! });
-      }
-      return { value: count > 0 ? sum / count : null, unit: fuel ? target.fuelUnit === "L" ? "L/lap" : "tankFraction/lap" : "wearFraction/lap", eligibleLaps: count, source: count > 0 ? "history" : null, provisional: false, unavailableReason: count > 0 ? null : "no-compatible-history" };
-    };
-    const fuel = metric(null);
-    const tires: HistoricalBaseline["tires"] = [metric(0), metric(1), metric(2), metric(3)];
+    const fuel = historicalRate(fuelMetric(target), sources, evidence);
+    const tires = [0, 1, 2, 3].map((wheel) => historicalRate(tireMetric(target, wheel), sources, evidence)) as HistoricalBaseline["tires"];
     const limitations: string[] = [];
     if (target.compatibility.setupKey == null) limitations.push("unknown-setup-key");
     if (target.compounds.some((compound) => compound == null)) limitations.push("unknown-tire-compound");

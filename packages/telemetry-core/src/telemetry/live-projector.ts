@@ -22,6 +22,22 @@ const f1SessionSourceTimestamp: SourceTimestampReader<TelemetryPacket> = (packet
     : null;
 };
 
+function sourceTimestampReader(gameId: GameId): SourceTimestampReader<TelemetryPacket> | undefined {
+  if (gameId === "lmu") return lmuSourceTimestamp;
+  return gameId === "f1-2025" ? f1SessionSourceTimestamp : undefined;
+}
+
+/** Prefers LMU's native session clock, then the packet timestamp, then receipt time. */
+function observedMilliseconds(gameId: GameId, input: LiveProjectionInput): number {
+  if (gameId === "lmu") {
+    const nativeTimestamp = lmuTelemetryTimestamp(input.packet);
+    if (nativeTimestamp?.domain === "session") return nativeTimestamp.milliseconds;
+    const frameTime = input.packet.lmuContext?.key.frameTime;
+    if (frameTime?.domain === "session") return frameTime.milliseconds;
+  }
+  return Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
+}
+
 export class LiveTelemetryProjector {
   private resolver: CompiledTelemetryResolver<TelemetryPacket> | null = null;
   private view: TelemetryFrameView<TelemetryPacket> | undefined;
@@ -36,15 +52,10 @@ export class LiveTelemetryProjector {
     const sessionId = input.sessionId ?? null;
     if (this.gameId !== gameId || this.sessionId !== sessionId || !this.resolver) this.startStream(gameId, sessionId);
     const resolver = this.resolver!;
-    const nativeTimestamp = gameId === "lmu" ? lmuTelemetryTimestamp(input.packet) : undefined;
-    const observedMs = nativeTimestamp?.domain === "session"
-      ? nativeTimestamp.milliseconds
-      : gameId === "lmu" && input.packet.lmuContext?.key.frameTime.domain === "session"
-        ? input.packet.lmuContext.key.frameTime.milliseconds
-        : Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
+    const observedMs = observedMilliseconds(gameId, input);
     const timestampDomain = gameId === "acc" || gameId === "ac-evo" ? "wall-clock" as const : "session" as const;
     const observation = { timestamp: { domain: timestampDomain, milliseconds: observedMs }, updateSequence: BigInt(this.sequence + 1) };
-    this.view = resolver.createFrameView(input.packet, observation, this.view, gameId === "lmu" ? lmuSourceTimestamp : gameId === "f1-2025" ? f1SessionSourceTimestamp : undefined);
+    this.view = resolver.createFrameView(input.packet, observation, this.view, sourceTimestampReader(gameId));
     const resolved = this.view.resolveMany(liveSemanticIds(gameId).map((id) => resolver.slot(id))) as readonly ResolvedValue<unknown>[];
     const states: Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error"> = {};
     const freshness: Record<number, "stale" | "unknown"> = {};

@@ -1,11 +1,25 @@
-import type { FourWheels, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
+import type { FourWheels, LiveStrategy, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
+import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
 import type { AdherenceCheckpoint, AdherencePoint, AdherenceResource, AdaptivePitWindow, BuildStrategyAdherence, BuildStrategyAdherenceInput, ResolveAdherenceCheckpoints, ResolveAdherenceCheckpointsInput, StrategyAdherenceModel } from "../contracts/strategy-adherence";
 import { supportsRaceRefueling } from "../contracts/race-rules";
+
+type Metric = "fuel" | number;
+type Limiter = NonNullable<AdaptivePitWindow["limitedBy"]>;
+type Range = { laps: number; limiter: Limiter };
+type PlanBaseline = RacePlan["stints"][number]["baseline"];
+type Series = { actual: AdherencePoint[]; reference: AdherencePoint[] };
 
 const nonnegative = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const wearValue = (value: unknown): value is number => nonnegative(value) && value <= 1;
 function rateValue(rate: MetricRate | undefined, unit: MetricRate["unit"]): number | null {
   return rate && rate.value !== null && nonnegative(rate.value) && rate.unit === unit ? rate.value : null;
+}
+function presentValues(values: readonly (number | null)[]): number[] {
+  return values.filter((value): value is number => value !== null);
+}
+/** The shared value when every candidate agrees; disagreement means no single planning rate. */
+function uniformValue(values: readonly number[]): number | null {
+  return values.length > 0 && values.every((value) => value === values[0]) ? values[0]! : null;
 }
 function emptyResource(): AdherenceResource {
   return { state: "unknown", basis: "unknown", plannedRate: null, observedRate: null, eligibleLaps: 0, actual: [], reference: [] };
@@ -14,247 +28,428 @@ function makeWindow(reason: AdaptivePitWindow["reason"] = "evidence"): AdaptiveP
   return { state: "unknown", earliestLap: null, latestLap: null, stopsRemaining: null, limitedBy: null, basis: "unknown", reason };
 }
 
-export const resolveAdherenceCheckpoints: ResolveAdherenceCheckpoints = (input: ResolveAdherenceCheckpointsInput) => {
-  const { plan, sessionId, driverKey, stintId } = input;
-  if (sessionId === null || !driverKey || !stintId) return [];
+function validLapNumbers(input: ResolveAdherenceCheckpointsInput, sessionId: number): Map<number, number> {
   const lapNumbers = new Map<number, number>();
   for (const lap of input.laps) {
     if (lap.sessionId === sessionId && Number.isSafeInteger(lap.id) && Number.isInteger(lap.lapNumber) && lap.lapNumber > 0) lapNumbers.set(lap.id, lap.lapNumber);
   }
+  return lapNumbers;
+}
+function estimateMatchesPlan(record: PitEstimateRecord, plan: RacePlan): boolean {
+  if (plan.gameId === "fm-2023" && (plan.pi === null || record.pi !== plan.pi)) return false;
+  return record.gameId === plan.gameId && record.carId === plan.carId && record.trackId === plan.trackId;
+}
+function estimateBelongsToStint(record: PitEstimateRecord, input: ResolveAdherenceCheckpointsInput): boolean {
+  return record.trigger === "lap-completed" && record.sessionId === input.sessionId && record.driverKey === input.driverKey && record.stintId === input.stintId
+    && Number.isSafeInteger(record.sourceOrder.epochOrdinal) && Number.isSafeInteger(record.sourceOrder.sequence);
+}
+function isLatestEstimate(record: PitEstimateRecord, previous: PitEstimateRecord | undefined): boolean {
+  if (!previous || record.sourceOrder.epochOrdinal > previous.sourceOrder.epochOrdinal) return true;
+  return record.sourceOrder.epochOrdinal === previous.sourceOrder.epochOrdinal && record.sourceOrder.sequence >= previous.sourceOrder.sequence;
+}
+function toCheckpoint(lap: number, record: PitEstimateRecord, plan: RacePlan): AdherenceCheckpoint {
+  const snapshot = record.sourceSnapshot;
+  const fuelRemaining = snapshot.fuelUnit === plan.fuelUnit && nonnegative(snapshot.fuelRemaining) ? snapshot.fuelRemaining : null;
+  const tireWear = snapshot.wear.map((value) => wearValue(value) ? value : null) as FourWheels<number | null>;
+  const compounds = record.compounds.map((value) => typeof value === "string" && value.length > 0 ? value : null) as FourWheels<string | null>;
+  return { lap, fuelRemaining, tireWear, compounds };
+}
+
+export const resolveAdherenceCheckpoints: ResolveAdherenceCheckpoints = (input: ResolveAdherenceCheckpointsInput) => {
+  const { plan, sessionId } = input;
+  if (sessionId === null || !input.driverKey || !input.stintId) return [];
+  const lapNumbers = validLapNumbers(input, sessionId);
   const latest = new Map<number, PitEstimateRecord>();
   for (const record of input.estimates) {
-    if (record.trigger !== "lap-completed") continue;
     const lap = record.sourceSnapshot.lapId === null ? undefined : lapNumbers.get(record.sourceSnapshot.lapId);
-    if (record.sessionId !== sessionId || record.driverKey !== driverKey || record.stintId !== stintId || record.gameId !== plan.gameId ||
-      record.carId !== plan.carId || record.trackId !== plan.trackId || (plan.gameId === "fm-2023" && (plan.pi === null || record.pi !== plan.pi)) ||
-      lap === undefined || !Number.isSafeInteger(record.sourceOrder.epochOrdinal) || !Number.isSafeInteger(record.sourceOrder.sequence)) continue;
-    const previous = latest.get(lap);
-    if (!previous || record.sourceOrder.epochOrdinal > previous.sourceOrder.epochOrdinal ||
-      record.sourceOrder.epochOrdinal === previous.sourceOrder.epochOrdinal && record.sourceOrder.sequence >= previous.sourceOrder.sequence) latest.set(lap, record);
+    if (lap === undefined || !estimateBelongsToStint(record, input) || !estimateMatchesPlan(record, plan)) continue;
+    if (isLatestEstimate(record, latest.get(lap))) latest.set(lap, record);
   }
-  const ordered = [...latest.entries()].sort((a, b) => a[0] - b[0]);
-  const result: AdherenceCheckpoint[] = [];
-  for (const [lap, record] of ordered) {
-    const snapshot = record.sourceSnapshot;
-    const fuelRemaining = snapshot.fuelUnit === plan.fuelUnit && nonnegative(snapshot.fuelRemaining) ? snapshot.fuelRemaining : null;
-    const tireWear = snapshot.wear.map((value) => wearValue(value) ? value : null) as FourWheels<number | null>;
-    const compounds = record.compounds.map((value) => typeof value === "string" && value.length > 0 ? value : null) as FourWheels<string | null>;
-    result.push({ lap, fuelRemaining, tireWear, compounds });
-  }
-  return result;
+  return [...latest.entries()].sort((a, b) => a[0] - b[0]).map(([lap, record]) => toCheckpoint(lap, record, plan));
 };
 
-type Series = { actual: AdherencePoint[]; reference: AdherencePoint[] };
-function buildSeries(checkpoints: readonly AdherenceCheckpoint[], metric: "fuel" | number, current: number | null,
-  planned: number | null, currentPosition: number | null, horizon: number | null): Series {
-  const actual: AdherencePoint[] = [];
-  let prior: number | null = null;
-  let priorLap: number | null = null;
-  let breakPending = false;
-  let anchor: AdherenceCheckpoint | null = null;
+function metricValue(checkpoint: AdherenceCheckpoint, metric: Metric): number | null {
+  return metric === "fuel" ? checkpoint.fuelRemaining : checkpoint.tireWear[metric];
+}
+/** Fuel only rises at a refill and wear only falls at a tire change. */
+function isReset(metric: Metric, value: number, prior: number): boolean {
+  return metric === "fuel" ? value > prior + 1e-9 : value < prior - 1e-9;
+}
+function syntheticAnchor(metric: Metric, lap: number, current: number, compounds: FourWheels<string | null> | undefined): AdherenceCheckpoint {
+  return { lap, fuelRemaining: metric === "fuel" ? current : null,
+    tireWear: [0, 1, 2, 3].map((wheel) => wheel === metric ? current : null) as FourWheels<number | null>,
+    compounds: compounds ?? [null, null, null, null] };
+}
+
+interface ActualTrace { actual: AdherencePoint[]; anchor: AdherenceCheckpoint | null; breakPending: boolean }
+
+function traceCheckpoints(checkpoints: readonly AdherenceCheckpoint[], metric: Metric): ActualTrace {
+  const trace: ActualTrace = { actual: [], anchor: null, breakPending: false };
+  let prior: AdherencePoint | undefined;
   for (const checkpoint of checkpoints) {
-    const value = metric === "fuel" ? checkpoint.fuelRemaining : checkpoint.tireWear[metric];
+    const value = metricValue(checkpoint, metric);
     if (!nonnegative(value) || (metric !== "fuel" && value > 1)) {
-      breakPending = true;
+      trace.breakPending = true;
       continue;
     }
-    const reset = prior !== null && (metric === "fuel" ? value > prior + 1e-9 : value < prior - 1e-9);
-    const gap = priorLap !== null && checkpoint.lap !== priorLap + 1;
-    const breakBefore = actual.length > 0 && (breakPending || reset || gap);
-    actual.push({ lap: checkpoint.lap, value, breakBefore });
-    if (!anchor || reset) anchor = checkpoint;
-    prior = value;
-    priorLap = checkpoint.lap;
-    breakPending = false;
+    const reset = prior !== undefined && isReset(metric, value, prior.value);
+    const gap = prior !== undefined && checkpoint.lap !== prior.lap + 1;
+    trace.actual.push({ lap: checkpoint.lap, value, breakBefore: trace.actual.length > 0 && (trace.breakPending || reset || gap) });
+    if (!trace.anchor || reset) trace.anchor = checkpoint;
+    prior = { lap: checkpoint.lap, value, breakBefore: false };
+    trace.breakPending = false;
   }
-  if (current !== null && currentPosition !== null) {
-    const last = actual[actual.length - 1];
-    if (last?.lap === currentPosition) {
-      const reset = metric === "fuel" ? current > last.value + 1e-9 : current < last.value - 1e-9;
-      actual[actual.length - 1] = { lap: currentPosition, value: current, breakBefore: last.breakBefore || reset };
-      if (reset) anchor = { lap: currentPosition, fuelRemaining: metric === "fuel" ? current : null,
-        tireWear: (metric === "fuel" ? [null, null, null, null] : [0, 1, 2, 3].map((wheel) => wheel === metric ? current : null)) as FourWheels<number | null>,
-        compounds: checkpoints[checkpoints.length - 1]?.compounds ?? [null, null, null, null] as FourWheels<string | null> };
-    }
-    else {
-      const latestCheckpoint = checkpoints[checkpoints.length - 1];
-      const reset = last !== undefined && (metric === "fuel" ? current > last.value + 1e-9 : current < last.value - 1e-9);
-      actual.push({ lap: currentPosition, value: current, breakBefore: actual.length > 0 && (breakPending || reset || Math.floor(currentPosition) !== last?.lap) });
-      if (reset) anchor = { lap: currentPosition, fuelRemaining: metric === "fuel" ? current : null,
-        tireWear: (metric === "fuel" ? [null, null, null, null] : [0, 1, 2, 3].map((wheel) => wheel === metric ? current : null)) as FourWheels<number | null>,
-        compounds: latestCheckpoint?.compounds ?? [null, null, null, null] as FourWheels<string | null> };
-      else if (!anchor) anchor = { lap: currentPosition, fuelRemaining: metric === "fuel" ? current : null,
-        tireWear: (metric === "fuel" ? [null, null, null, null] : [0, 1, 2, 3].map((wheel) => wheel === metric ? current : null)) as FourWheels<number | null>,
-        compounds: latestCheckpoint?.compounds ?? [null, null, null, null] as FourWheels<string | null> };
-    }
-  }
-  const reference: AdherencePoint[] = [];
-  if (planned !== null && anchor) {
-    const anchorValue = metric === "fuel" ? anchor.fuelRemaining : anchor.tireWear[metric];
-    if (nonnegative(anchorValue)) {
-      reference.push({ lap: anchor.lap, value: anchorValue, breakBefore: false });
-      if (horizon !== null && horizon > anchor.lap) {
-        const distanceToLimit = planned === 0 ? Infinity : metric === "fuel" ? anchorValue / planned : (1 - anchorValue) / planned;
-        const end = Math.min(horizon, anchor.lap + distanceToLimit);
-        if (Number.isFinite(end) && end > anchor.lap) {
-          const projected = metric === "fuel" ? Math.max(0, anchorValue - planned * (end - anchor.lap)) :
-            Math.min(1, anchorValue + planned * (end - anchor.lap));
-          if (Number.isFinite(projected)) reference.push({ lap: end, value: projected, breakBefore: false });
-        } else if (end === Infinity) reference.push({ lap: horizon, value: anchorValue, breakBefore: false });
-      }
-    }
-  }
-  return { actual, reference };
+  return trace;
 }
-function makeMetricResource(checkpoints: readonly AdherenceCheckpoint[], metric: "fuel" | number, current: number | null,
-  planned: number | null, observed: number | null, eligible: number, position: number | null, horizon: number | null,
-  actualLimit: number | null, overAtOrBeyondLimit: boolean): AdherenceResource {
-  const series = buildSeries(checkpoints, metric, current, planned, position, horizon);
-  const eligibleCurrent = observed !== null && eligible >= 2 ? eligible : 0;
-  const positionValid = current !== null && position !== null;
-  const rateValid = eligibleCurrent >= 2 && planned !== null;
-  const exhausted = positionValid && actualLimit !== null && (overAtOrBeyondLimit ? current! >= actualLimit : current! <= actualLimit);
+
+function appendCurrent(trace: ActualTrace, checkpoints: readonly AdherenceCheckpoint[], metric: Metric, current: number, position: number): void {
+  const last = trace.actual.at(-1);
+  const reset = last !== undefined && isReset(metric, current, last.value);
+  const sameLap = last?.lap === position;
+  if (sameLap) trace.actual[trace.actual.length - 1] = { lap: position, value: current, breakBefore: last.breakBefore || reset };
+  else trace.actual.push({ lap: position, value: current, breakBefore: trace.actual.length > 0 && (trace.breakPending || reset || Math.floor(position) !== last?.lap) });
+  if (reset || (!sameLap && !trace.anchor)) trace.anchor = syntheticAnchor(metric, position, current, checkpoints.at(-1)?.compounds);
+}
+
+function lapsToLimit(metric: Metric, value: number, planned: number): number {
+  if (planned === 0) return Infinity;
+  return metric === "fuel" ? value / planned : (1 - value) / planned;
+}
+
+function projectedEnd(metric: Metric, start: AdherencePoint, planned: number, end: number, horizon: number): AdherencePoint | null {
+  if (end === Infinity) return { lap: horizon, value: start.value, breakBefore: false };
+  if (!Number.isFinite(end) || end <= start.lap) return null;
+  const elapsed = end - start.lap;
+  const projected = metric === "fuel" ? Math.max(0, start.value - planned * elapsed) : Math.min(1, start.value + planned * elapsed);
+  return Number.isFinite(projected) ? { lap: end, value: projected, breakBefore: false } : null;
+}
+
+function referenceLine(anchor: AdherenceCheckpoint | null, metric: Metric, planned: number | null, horizon: number | null): AdherencePoint[] {
+  if (planned === null || !anchor) return [];
+  const anchorValue = metricValue(anchor, metric);
+  if (!nonnegative(anchorValue)) return [];
+  const start: AdherencePoint = { lap: anchor.lap, value: anchorValue, breakBefore: false };
+  if (horizon === null || horizon <= anchor.lap) return [start];
+  const end = projectedEnd(metric, start, planned, Math.min(horizon, anchor.lap + lapsToLimit(metric, anchorValue, planned)), horizon);
+  return end ? [start, end] : [start];
+}
+
+function buildSeries(checkpoints: readonly AdherenceCheckpoint[], metric: Metric, current: number | null,
+  planned: number | null, currentPosition: number | null, horizon: number | null): Series {
+  const trace = traceCheckpoints(checkpoints, metric);
+  if (current !== null && currentPosition !== null) appendCurrent(trace, checkpoints, metric, current, currentPosition);
+  return { actual: trace.actual, reference: referenceLine(trace.anchor, metric, planned, horizon) };
+}
+
+function resourceState(current: number | null, position: number | null, limitReached: boolean, observed: number | null, planned: number | null, tolerance: number): AdherenceResource["state"] {
+  if (current === null || position === null) return "unknown";
+  if (limitReached) return "over";
+  if (observed === null || planned === null) return "unknown";
+  return observed > planned + tolerance ? "over" : "within";
+}
+
+interface MetricInputs {
+  current: number | null; planned: number | null; observed: number | null; eligible: number;
+  position: number | null; horizon: number | null; actualLimit: number | null; overAtOrBeyondLimit: boolean;
+}
+
+function makeMetricResource(checkpoints: readonly AdherenceCheckpoint[], metric: Metric, inputs: MetricInputs): AdherenceResource {
+  const { current, planned, position, actualLimit } = inputs;
+  const series = buildSeries(checkpoints, metric, current, planned, position, inputs.horizon);
+  const measured = inputs.observed !== null && inputs.eligible >= 2;
+  const observed = measured ? inputs.observed : null;
+  const limitReached = current !== null && actualLimit !== null && (inputs.overAtOrBeyondLimit ? current >= actualLimit : current <= actualLimit);
   // Float32 tire levels introduce rate noise; keep forecasts unrounded.
-  const rateTolerance = metric === "fuel" ? 1e-9 : 1e-7;
-  const state = !positionValid ? "unknown" : exhausted ? "over" : !rateValid ? "unknown" : observed! > planned! + rateTolerance ? "over" : "within";
-  return { state, basis: eligibleCurrent >= 2 ? "measured" : planned !== null ? "plan" : "unknown", plannedRate: planned,
-    observedRate: eligibleCurrent >= 2 ? observed : null, eligibleLaps: eligibleCurrent, actual: series.actual, reference: series.reference };
+  const state = resourceState(current, position, limitReached, observed, planned, metric === "fuel" ? 1e-9 : 1e-7);
+  return { state, basis: measured ? "measured" : planned !== null ? "plan" : "unknown", plannedRate: planned,
+    observedRate: observed, eligibleLaps: measured ? inputs.eligible : 0, actual: series.actual, reference: series.reference };
+}
+
+interface AdherenceContext {
+  input: BuildStrategyAdherenceInput;
+  plan: RacePlan;
+  currentStint: StintSummary | null;
+  strategy: LiveStrategy | null;
+  matches: boolean;
+  evidence: StintSummary[];
+  baseline: PlanBaseline;
+  reference: StintSummary | null;
+  usesFuel: boolean;
+  fuelUnit: MetricRate["unit"];
+}
+
+function sameCarAndTrack(stint: StintSummary, plan: RacePlan): boolean {
+  return stint.gameId === plan.gameId && stint.carId === plan.carId && stint.trackId === plan.trackId;
+}
+function evidenceCompatible(evidence: StintSummary, plan: RacePlan): boolean {
+  return sameCarAndTrack(evidence, plan) && (plan.gameId !== "fm-2023" || evidence.pi === plan.pi);
+}
+function liveStintMatches(currentStint: StintSummary | null, strategy: LiveStrategy | null, plan: RacePlan): boolean {
+  if (!currentStint || !strategy) return false;
+  if (currentStint.sessionId !== strategy.sessionId || currentStint.driverKey !== strategy.driverKey || currentStint.id !== strategy.stintId) return false;
+  return sameCarAndTrack(currentStint, plan) && (plan.gameId !== "fm-2023" || (plan.pi !== null && currentStint.pi === plan.pi));
+}
+
+function adherenceContext(input: BuildStrategyAdherenceInput): AdherenceContext {
+  const { plan, currentStint, strategy } = input;
+  const matches = liveStintMatches(currentStint, strategy, plan);
+  const plannedStint = plan.stints.find((stint) => input.currentLap !== null && input.currentLap <= stint.endLap);
+  const reference = plannedStint?.evidence;
+  return {
+    input, plan, currentStint, strategy, matches,
+    evidence: matches ? plan.stints.map((stint) => stint.evidence).filter((item): item is StintSummary => !!item && evidenceCompatible(item, plan)) : [],
+    baseline: plannedStint?.baseline ?? null,
+    reference: reference && evidenceCompatible(reference, plan) ? reference : null,
+    usesFuel: supportsRaceRefueling(plan.gameId),
+    fuelUnit: plan.fuelUnit === "L" ? "L/lap" : "tankFraction/lap",
+  };
+}
+
+function sameFuelSemantics(ctx: AdherenceContext, source: { fuelUnit: StintSummary["fuelUnit"]; compatibility: StintSummary["compatibility"] } | null): boolean {
+  const version = source?.compatibility.fuelSemanticVersion;
+  return source?.fuelUnit === ctx.plan.fuelUnit && version != null && version === ctx.currentStint?.compatibility.fuelSemanticVersion;
+}
+
+function plannedFuelRate(ctx: AdherenceContext): number | null {
+  if (!ctx.usesFuel) return null;
+  if (ctx.baseline && sameFuelSemantics(ctx, ctx.baseline)) return rateValue(ctx.baseline.fuel, ctx.fuelUnit);
+  const reference = ctx.reference && sameFuelSemantics(ctx, ctx.reference) ? rateValue(ctx.reference.fuel, ctx.fuelUnit) : null;
+  return reference ?? uniformValue(presentValues(ctx.evidence.filter((item) => sameFuelSemantics(ctx, item)).map((item) => rateValue(item.fuel, ctx.fuelUnit))));
+}
+
+function liveFuelValid(ctx: AdherenceContext, physicalCapacity: number | null): boolean {
+  const { input, plan } = ctx;
+  if (input.fuelUnit !== plan.fuelUnit || ctx.currentStint?.fuelUnit !== plan.fuelUnit || !nonnegative(input.fuelRemaining)) return false;
+  return physicalCapacity === null || input.fuelRemaining <= physicalCapacity;
+}
+
+function lapPosition(input: BuildStrategyAdherenceInput): number | null {
+  const { currentLap, lapFraction } = input;
+  if (currentLap === null || !Number.isInteger(currentLap) || currentLap <= 0) return null;
+  return nonnegative(lapFraction) && lapFraction < 1 ? currentLap - 1 + lapFraction : null;
+}
+
+function observedFuelRate(ctx: AdherenceContext): number | null {
+  const fuel = ctx.strategy?.fuel;
+  if (fuel?.source !== "current-stint" || fuel.eligibleLaps < 2 || fuel.unit !== ctx.fuelUnit || ctx.currentStint?.fuelUnit !== ctx.plan.fuelUnit) return null;
+  return rateValue(fuel, ctx.fuelUnit);
+}
+
+function sameTireSemantics(source: { compounds: FourWheels<string | null>; compatibility: StintSummary["compatibility"] }, wheel: number, compound: string | null | undefined, semantic: string | null | undefined): boolean {
+  const version = source.compatibility.tireSemanticVersions[wheel];
+  return source.compounds[wheel] === compound && version != null && version === semantic;
+}
+
+function plannedTireRate(ctx: AdherenceContext, wheel: number): number | null {
+  const compound = ctx.currentStint?.compounds[wheel];
+  const semantic = ctx.currentStint?.compatibility.tireSemanticVersions[wheel];
+  if (ctx.baseline && sameTireSemantics(ctx.baseline, wheel, compound, semantic)) return rateValue(ctx.baseline.tires[wheel], "wearFraction/lap");
+  if (ctx.reference && sameTireSemantics(ctx.reference, wheel, compound, semantic)) {
+    const preferred = rateValue(ctx.reference.tires[wheel], "wearFraction/lap");
+    if (preferred !== null) return preferred;
+  }
+  if (compound == null) return null;
+  const candidates = ctx.evidence.filter((item) => sameTireSemantics(item, wheel, compound, semantic));
+  return uniformValue(presentValues(candidates.map((item) => rateValue(item.tires[wheel], "wearFraction/lap"))));
+}
+
+function observedTireRate(strategy: LiveStrategy | null, wheel: number): number | null {
+  const rate = strategy?.tires[wheel];
+  if (rate?.source !== "current-stint" || rate.eligibleLaps < 2 || rate.unit !== "wearFraction/lap") return null;
+  return rateValue(rate, "wearFraction/lap");
+}
+
+function cliffWearLimit(input: BuildStrategyAdherenceInput, wheel: number): number | null {
+  const cliff = input.thresholds[wheel]?.cliffPct;
+  return cliff !== undefined && Number.isFinite(cliff) && cliff >= 0 && cliff < 100 ? 1 - cliff / 100 : null;
+}
+
+function tireResource(ctx: AdherenceContext, wheel: number, checkpoints: readonly AdherenceCheckpoint[], position: number | null, horizon: number | null): AdherenceResource {
+  const compound = ctx.currentStint?.compounds[wheel];
+  const wear = ctx.input.tireWear[wheel];
+  return makeMetricResource(checkpoints.filter((checkpoint) => checkpoint.compounds[wheel] === compound), wheel, {
+    current: ctx.matches && wearValue(wear) ? wear : null, planned: plannedTireRate(ctx, wheel), observed: observedTireRate(ctx.strategy, wheel),
+    eligible: ctx.strategy?.tires[wheel].eligibleLaps ?? 0, position, horizon, actualLimit: cliffWearLimit(ctx.input, wheel), overAtOrBeyondLimit: true,
+  });
+}
+
+function sameEnergySemantics(ctx: AdherenceContext, source: { compatibility: StintSummary["compatibility"] } | null): boolean {
+  const version = source?.compatibility.virtualEnergySemanticVersion;
+  return version != null && version === ctx.currentStint?.compatibility.virtualEnergySemanticVersion;
+}
+
+function plannedEnergyRate(ctx: AdherenceContext): number | null {
+  if (ctx.baseline && sameEnergySemantics(ctx, ctx.baseline)) return rateValue(ctx.baseline.virtualEnergy, "energyFraction/lap");
+  const reference = ctx.reference && sameEnergySemantics(ctx, ctx.reference) ? rateValue(ctx.reference.virtualEnergy, "energyFraction/lap") : null;
+  if (reference !== null) return reference;
+  const matching = ctx.evidence.filter((item) => sameEnergySemantics(ctx, item));
+  const compatible = matching.some((item) => item.virtualEnergy?.unit === "energyFraction/lap" && nonnegative(item.virtualEnergy.value));
+  return compatible ? uniformValue(presentValues(matching.map((item) => rateValue(item.virtualEnergy, "energyFraction/lap")))) : null;
+}
+
+function observedEnergyRate(currentStint: StintSummary | null): number | null {
+  const energy = currentStint?.virtualEnergy;
+  return energy?.source === "current-stint" && energy.eligibleLaps >= 2 ? rateValue(energy, "energyFraction/lap") : null;
+}
+
+interface WindowInputs {
+  ctx: AdherenceContext;
+  position: number;
+  energyGame: boolean;
+  liveFuel: number | null;
+  liveFuelValid: boolean;
+  physicalCapacity: number | null;
+  futureFuelRate: number | null;
+  futureTireRates: (number | null)[];
+  energyRate: number | null;
+  measured: boolean;
+  settings: { fuelCapacity: number; fuelReserve: number; energyReserveFraction: number };
+}
+
+/** Laps until `value` crosses `limit` at `rate`; tires rise toward their limit, fuel and energy fall. */
+function rangeLaps(value: number, limit: number, rate: number, limiter: Limiter): number {
+  const rising = limiter === "tires";
+  if (rate === 0) return (rising ? value >= limit : value <= limit) ? 0 : Infinity;
+  return rising ? (limit - value) / rate : (value - limit) / rate;
+}
+
+function currentRanges(w: WindowInputs): Range[] {
+  const { input } = w.ctx;
+  const ranges: Range[] = [];
+  const add = (value: number | null, limit: number, rate: number | null, limiter: Limiter) => {
+    if (value !== null && rate !== null) ranges.push({ laps: rangeLaps(value, limit, rate, limiter), limiter });
+  };
+  if (w.ctx.usesFuel) add(w.liveFuel, w.settings.fuelReserve, w.futureFuelRate, "fuel");
+  for (let wheel = 0; wheel < 4; wheel++) {
+    const limit = cliffWearLimit(input, wheel);
+    const wear = input.tireWear[wheel];
+    if (limit !== null) add(wearValue(wear) ? wear : null, limit, w.futureTireRates[wheel] ?? null, "tires");
+  }
+  if (w.energyGame) add(wearValue(input.virtualEnergy) ? input.virtualEnergy : null, w.settings.energyReserveFraction, w.energyRate, "energy");
+  return ranges;
+}
+
+function missingWindowEvidence(w: WindowInputs): AdaptivePitWindow["reason"] {
+  const { input, usesFuel } = w.ctx;
+  if ((usesFuel && !w.liveFuelValid) || input.tireWear.some((value) => !wearValue(value))) return "evidence";
+  if (usesFuel && w.futureFuelRate === null) return "evidence";
+  if (w.futureTireRates.some((rate) => rate === null)) return "compound";
+  if (w.energyGame && (!wearValue(input.virtualEnergy) || w.energyRate === null)) return "energy";
+  return usesFuel && w.physicalCapacity !== null && w.settings.fuelCapacity > w.physicalCapacity ? "capacity" : null;
+}
+
+/** Laps one full allocation lasts; NaN when the rate is unknown. */
+function lapsPerFill(amount: number, rate: number | null): number {
+  if (rate === 0) return Infinity;
+  return rate === null ? NaN : amount / rate;
+}
+
+function fullStintRange(w: WindowInputs): number {
+  const { input, usesFuel } = w.ctx;
+  const future: number[] = [];
+  if (usesFuel) future.push(lapsPerFill(w.settings.fuelCapacity - w.settings.fuelReserve, w.futureFuelRate));
+  for (let wheel = 0; wheel < 4; wheel++) {
+    const cliff = input.thresholds[wheel]?.cliffPct;
+    future.push(lapsPerFill(cliff !== undefined && Number.isFinite(cliff) ? 1 - cliff / 100 : NaN, w.futureTireRates[wheel] ?? null));
+  }
+  if (w.energyGame) future.push(lapsPerFill(1 - w.settings.energyReserveFraction, w.energyRate));
+  return Math.min(...future);
+}
+
+function finishWindow(limitedBy: AdaptivePitWindow["limitedBy"], measured: boolean): AdaptivePitWindow {
+  return { state: "finish", earliestLap: null, latestLap: null, stopsRemaining: 0, limitedBy, basis: measured ? "measured" : "plan", reason: null };
+}
+
+function scheduledWindow(w: WindowInputs, limiting: Range, fullRange: number, distance: number): AdaptivePitWindow {
+  const currentLap = w.ctx.input.currentLap!;
+  const totalLaps = w.ctx.plan.totalLaps;
+  const stops = fullRange === Infinity ? 1 : Math.ceil((distance - limiting.laps) / fullRange);
+  const earliest = fullRange === Infinity ? currentLap : Math.max(currentLap, Math.ceil(totalLaps - stops * fullRange - 1e-9));
+  const latest = Math.min(totalLaps - 1, Math.floor(w.position + limiting.laps + 1e-9));
+  if (stops > 100 || latest < currentLap || earliest > latest) {
+    return { ...makeWindow("infeasible"), state: latest < currentLap ? "overdue" : "unknown", limitedBy: limiting.limiter };
+  }
+  return { state: currentLap < earliest ? "upcoming" : "open", earliestLap: earliest, latestLap: latest, stopsRemaining: stops,
+    limitedBy: limiting.limiter, basis: w.measured ? "measured" : "plan", reason: null };
+}
+
+function rangedWindow(w: WindowInputs, ranges: readonly Range[]): AdaptivePitWindow {
+  const limiting = ranges.reduce((a, b) => a.laps <= b.laps ? a : b);
+  const distance = Math.max(0, w.ctx.plan.totalLaps - w.position);
+  if (limiting.laps >= distance) return finishWindow(limiting.limiter, w.measured);
+  if (limiting.laps <= 0) {
+    const currentLap = w.ctx.input.currentLap;
+    return { ...makeWindow("infeasible"), state: "overdue", earliestLap: currentLap, latestLap: currentLap, limitedBy: limiting.limiter };
+  }
+  const fullRange = fullStintRange(w);
+  if (Number.isNaN(fullRange) || fullRange <= 0) return makeWindow("infeasible");
+  return scheduledWindow(w, limiting, fullRange, distance);
+}
+
+function adaptiveWindow(w: WindowInputs, fallback: AdaptivePitWindow): AdaptivePitWindow {
+  if (w.position >= w.ctx.plan.totalLaps) return finishWindow(null, w.measured);
+  const missing = missingWindowEvidence(w);
+  if (missing) return makeWindow(missing);
+  const ranges = currentRanges(w);
+  const expected = (w.ctx.usesFuel ? 5 : 4) + (w.energyGame ? 1 : 0);
+  return ranges.length === expected ? rangedWindow(w, ranges) : fallback;
+}
+
+function adherenceState(ctx: AdherenceContext, resources: readonly AdherenceResource[], liveFuelOk: boolean, position: number | null, window: AdaptivePitWindow): StrategyAdherenceModel["state"] {
+  const { input } = ctx;
+  if (ctx.matches && resources.some((item) => item.state === "over")) return "over";
+  if (!resources.every((item) => item.state === "within")) return "unknown";
+  const liveInputsUsable = ctx.matches && (!ctx.usesFuel || liveFuelOk) && input.tireWear.every(wearValue) && position !== null;
+  const evidenceReady = ctx.strategy?.persistence === "ok" && !input.evidenceLoading && !input.evidenceError;
+  return liveInputsUsable && evidenceReady && window.state !== "unknown" && window.basis === "measured" ? "within" : "unknown";
+}
+
+interface LiveInputs {
+  position: number | null;
+  physicalCapacity: number | null;
+  fuelValid: boolean;
+  liveFuel: number | null;
+  historyObserved: number | null;
+  plannedFuel: number | null;
+}
+
+function liveInputs(ctx: AdherenceContext): LiveInputs {
+  const { input } = ctx;
+  const physicalCapacity = nonnegative(input.fuelCapacity) && input.fuelCapacity > 0 ? input.fuelCapacity : null;
+  const fuelValid = liveFuelValid(ctx, physicalCapacity);
+  return { position: lapPosition(input), physicalCapacity, fuelValid, liveFuel: fuelValid ? input.fuelRemaining : null,
+    historyObserved: observedFuelRate(ctx), plannedFuel: plannedFuelRate(ctx) };
+}
+
+function pitWindow(ctx: AdherenceContext, live: LiveInputs, tires: readonly AdherenceResource[]): AdaptivePitWindow {
+  const { input, plan, usesFuel } = ctx;
+  const fallback = makeWindow(input.evidenceError ? "history" : live.position === null ? "position" : "settings");
+  if (!ctx.matches || live.position === null || (plan.generation == null && usesFuel)) return fallback;
+  const energyGame = plan.gameId === "lmu";
+  const energyLive = observedEnergyRate(ctx.currentStint);
+  return adaptiveWindow({
+    ctx, position: live.position, energyGame, liveFuel: live.liveFuel, liveFuelValid: live.fuelValid, physicalCapacity: live.physicalCapacity,
+    futureFuelRate: live.historyObserved ?? live.plannedFuel,
+    futureTireRates: tires.map((item) => item.observedRate ?? item.plannedRate),
+    energyRate: energyLive ?? plannedEnergyRate(ctx),
+    measured: (!usesFuel || live.historyObserved !== null) && tires.every((item) => item.observedRate !== null) && (!energyGame || energyLive !== null),
+    settings: plan.generation ?? { fuelCapacity: 0, fuelReserve: 0, energyReserveFraction: 0 },
+  }, fallback);
 }
 
 export const buildStrategyAdherence: BuildStrategyAdherence = (input: BuildStrategyAdherenceInput): StrategyAdherenceModel => {
-  const { plan, currentStint, strategy } = input;
-  const matches = !!currentStint && !!strategy && currentStint.sessionId === strategy.sessionId && currentStint.driverKey === strategy.driverKey &&
-    currentStint.id === strategy.stintId && currentStint.gameId === plan.gameId && currentStint.carId === plan.carId && currentStint.trackId === plan.trackId &&
-    (plan.gameId !== "fm-2023" || (plan.pi !== null && currentStint.pi === plan.pi));
-  const compatible = (evidence: StintSummary) => evidence.gameId === plan.gameId && evidence.carId === plan.carId && evidence.trackId === plan.trackId &&
-    (plan.gameId !== "fm-2023" || evidence.pi === plan.pi);
-  const plannedStint = plan.stints.find((stint) => input.currentLap !== null && input.currentLap <= stint.endLap);
-  const baseline = plannedStint?.baseline ?? null;
-  const evidence = matches ? plan.stints.map((stint) => stint.evidence).filter((item): item is StintSummary => !!item && compatible(item)) : [];
-  const usesFuel = supportsRaceRefueling(plan.gameId);
-  const referenceStint = plannedStint?.evidence;
-  const fuelUnit = plan.fuelUnit === "L" ? "L/lap" : "tankFraction/lap";
-  const fuelCandidates = evidence.filter((item) => item.fuelUnit === plan.fuelUnit && item.compatibility.fuelSemanticVersion !== null &&
-    item.compatibility.fuelSemanticVersion === currentStint?.compatibility.fuelSemanticVersion).map((item) => rateValue(item.fuel, fuelUnit)).filter((value): value is number => value !== null);
-  const referenceFuel = referenceStint && compatible(referenceStint) && referenceStint.fuelUnit === plan.fuelUnit &&
-    referenceStint.compatibility.fuelSemanticVersion !== null && referenceStint.compatibility.fuelSemanticVersion === currentStint?.compatibility.fuelSemanticVersion
-    ? rateValue(referenceStint.fuel, fuelUnit) : null;
-  const plannedFuel = usesFuel ? baseline?.fuelUnit === plan.fuelUnit && baseline.compatibility.fuelSemanticVersion != null &&
-    baseline.compatibility.fuelSemanticVersion === currentStint?.compatibility.fuelSemanticVersion
-    ? rateValue(baseline.fuel, fuelUnit) : referenceFuel ?? (fuelCandidates.length > 0 && fuelCandidates.every((value) => value === fuelCandidates[0]) ? fuelCandidates[0]! : null) : null;
-  const physicalCapacity = nonnegative(input.fuelCapacity) && input.fuelCapacity > 0 ? input.fuelCapacity : null;
-  const liveFuelValid = input.fuelUnit === plan.fuelUnit && currentStint?.fuelUnit === plan.fuelUnit && nonnegative(input.fuelRemaining) &&
-    (physicalCapacity === null || input.fuelRemaining! <= physicalCapacity);
-  const liveFuel = liveFuelValid ? input.fuelRemaining : null;
-  const lapValid = Number.isInteger(input.currentLap) && input.currentLap! > 0 && nonnegative(input.lapFraction) && input.lapFraction! < 1;
-  const position = lapValid ? input.currentLap! - 1 + input.lapFraction! : null;
+  const ctx = adherenceContext(input);
+  const { plan, matches } = ctx;
+  const live = liveInputs(ctx);
+  const { position } = live;
   const checkpoints = input.checkpoints.filter((checkpoint) => input.currentLap === null || checkpoint.lap < input.currentLap);
-  const historyObserved = strategy?.fuel.source === "current-stint" && strategy.fuel.eligibleLaps >= 2 && strategy.fuel.unit === fuelUnit && currentStint?.fuelUnit === plan.fuelUnit
-    ? rateValue(strategy.fuel, fuelUnit) : null;
   const horizon = position === null ? null : plan.totalLaps;
-  const fuel = makeMetricResource(checkpoints, "fuel", matches ? liveFuel : null, plannedFuel, historyObserved,
-    strategy?.fuel.eligibleLaps ?? 0, position, horizon, plan.generation?.fuelReserve ?? null, false);
-  const tires = [0, 1, 2, 3].map((wheel) => {
-    const compound = currentStint?.compounds[wheel];
-    const semantic = currentStint?.compatibility.tireSemanticVersions[wheel];
-    const candidates = compound === null || compound === undefined || semantic == null ? [] : evidence.filter((item) => item.compounds[wheel] === compound &&
-      item.compatibility.tireSemanticVersions[wheel] !== null && item.compatibility.tireSemanticVersions[wheel] === semantic)
-      .map((item) => rateValue(item.tires[wheel], "wearFraction/lap")).filter((value): value is number => value !== null);
-    const preferred = referenceStint && compatible(referenceStint) && referenceStint.compounds[wheel] === compound && semantic != null &&
-      referenceStint.compatibility.tireSemanticVersions[wheel] === semantic ? rateValue(referenceStint.tires[wheel], "wearFraction/lap") : null;
-    const planned = baseline && baseline.compounds[wheel] === compound && baseline.compatibility.tireSemanticVersions[wheel] != null &&
-      baseline.compatibility.tireSemanticVersions[wheel] === semantic ? rateValue(baseline.tires[wheel], "wearFraction/lap")
-      : preferred ?? (candidates.length > 0 && candidates.every((value) => value === candidates[0]) ? candidates[0]! : null);
-    const current = wearValue(input.tireWear[wheel]) ? input.tireWear[wheel] : null;
-    const live = strategy && strategy.tires[wheel].source === "current-stint" && strategy.tires[wheel].eligibleLaps >= 2 && strategy.tires[wheel].unit === "wearFraction/lap"
-      ? rateValue(strategy.tires[wheel], "wearFraction/lap") : null;
-    const cliff = input.thresholds[wheel]?.cliffPct;
-    const limit = Number.isFinite(cliff) && cliff! >= 0 && cliff! < 100 ? 1 - cliff! / 100 : null;
-    return makeMetricResource(checkpoints.filter((checkpoint) => checkpoint.compounds[wheel] === compound), wheel, matches ? current : null, planned, live,
-      strategy?.tires[wheel].eligibleLaps ?? 0, position, horizon, limit, true);
-  }) as FourWheels<AdherenceResource>;
-  const energyCompatible = currentStint?.compatibility.virtualEnergySemanticVersion != null && evidence.some((item) =>
-    item.compatibility.virtualEnergySemanticVersion != null && item.compatibility.virtualEnergySemanticVersion === currentStint.compatibility.virtualEnergySemanticVersion &&
-    item.virtualEnergy?.unit === "energyFraction/lap" && nonnegative(item.virtualEnergy.value));
-  const energyEvidence = evidence.filter((item) => item.compatibility.virtualEnergySemanticVersion != null &&
-    item.compatibility.virtualEnergySemanticVersion === currentStint?.compatibility.virtualEnergySemanticVersion)
-    .map((item) => rateValue(item.virtualEnergy, "energyFraction/lap")).filter((value): value is number => value !== null);
-  const energyReference = referenceStint && compatible(referenceStint) && currentStint?.compatibility.virtualEnergySemanticVersion != null &&
-    referenceStint.compatibility.virtualEnergySemanticVersion === currentStint.compatibility.virtualEnergySemanticVersion
-    ? rateValue(referenceStint.virtualEnergy, "energyFraction/lap") : null;
-  const energyPlan = baseline?.compatibility.virtualEnergySemanticVersion != null &&
-    baseline.compatibility.virtualEnergySemanticVersion === currentStint?.compatibility.virtualEnergySemanticVersion
-    ? rateValue(baseline.virtualEnergy, "energyFraction/lap")
-    : energyReference ?? (energyCompatible && energyEvidence.length && energyEvidence.every((value) => value === energyEvidence[0]) ? energyEvidence[0]! : null);
-  const energyLive = currentStint?.virtualEnergy?.source === "current-stint" && currentStint.virtualEnergy.eligibleLaps >= 2
-    ? rateValue(currentStint.virtualEnergy, "energyFraction/lap") : null;
-
-  const windowResources = usesFuel ? [fuel, ...tires] : tires;
-  const knownOver = matches && windowResources.some((item) => item.state === "over");
-  const allWithin = windowResources.every((item) => item.state === "within");
-  let window = makeWindow(input.evidenceError ? "history" : position === null ? "position" : "settings");
-  const settings = plan.generation ?? { fuelCapacity: 0, fuelReserve: 0, energyReserveFraction: 0 };
-  if (matches && position !== null && (plan.generation != null || !usesFuel)) {
-    const energyGame = plan.gameId === "lmu";
-    const futureFuelRate = historyObserved ?? plannedFuel;
-    const futureTireRates = tires.map((item) => item.observedRate ?? item.plannedRate);
-    const currentRanges: { laps: number; limiter: "fuel" | "tires" | "energy" }[] = [];
-    const addRange = (value: number | null, limit: number, rate: number | null, limiter: "fuel" | "tires" | "energy") => {
-      if (value === null || rate === null) return;
-      currentRanges.push({ laps: rate === 0 ? (limiter === "tires" ? value >= limit ? 0 : Infinity : value <= limit ? 0 : Infinity) :
-        (limiter === "tires" ? (limit - value) / rate : (value - limit) / rate), limiter });
-    };
-    if (usesFuel) addRange(liveFuel, settings.fuelReserve, futureFuelRate, "fuel");
-    for (let wheel = 0; wheel < 4; wheel++) {
-      const cliff = input.thresholds[wheel]?.cliffPct;
-      if (Number.isFinite(cliff) && cliff! >= 0 && cliff! < 100) addRange(wearValue(input.tireWear[wheel]) ? input.tireWear[wheel] : null,
-        1 - cliff! / 100, futureTireRates[wheel] ?? null, "tires");
-    }
-    const energyRate = energyLive ?? energyPlan;
-    if (energyGame) addRange(wearValue(input.virtualEnergy) ? input.virtualEnergy : null, settings.energyReserveFraction, energyRate, "energy");
-    const missing = (usesFuel && !liveFuelValid) || input.tireWear.some((value) => !wearValue(value)) ? "evidence" :
-      usesFuel && futureFuelRate === null ? "evidence" : futureTireRates.some((rate) => rate === null) ? "compound" :
-      energyGame && (!nonnegative(input.virtualEnergy) || input.virtualEnergy! > 1 || energyRate === null) ? "energy" :
-      usesFuel && physicalCapacity !== null && settings.fuelCapacity > physicalCapacity ? "capacity" : null;
-    if (position >= plan.totalLaps) {
-      const measured = (!usesFuel || historyObserved !== null) && tires.every((item) => item.observedRate !== null) && (!energyGame || energyLive !== null);
-      window = { state: "finish", earliestLap: null, latestLap: null, stopsRemaining: 0, limitedBy: null, basis: measured ? "measured" : "plan", reason: null };
-    } else if (missing) window = makeWindow(missing);
-    else if (currentRanges.length === (usesFuel ? 5 : 4) + (energyGame ? 1 : 0)) {
-      const limiting = currentRanges.reduce((a, b) => a.laps <= b.laps ? a : b);
-      const future: number[] = [];
-      if (usesFuel) future.push(futureFuelRate === 0 ? Infinity : futureFuelRate === null ? NaN : (settings.fuelCapacity - settings.fuelReserve) / futureFuelRate);
-      for (let wheel = 0; wheel < 4; wheel++) {
-        const rate = futureTireRates[wheel];
-        const cliff = input.thresholds[wheel]?.cliffPct;
-        future.push(rate === 0 ? Infinity : rate === null || !Number.isFinite(cliff) ? NaN : (1 - cliff! / 100) / rate);
-      }
-      if (energyGame) future.push(energyRate === 0 ? Infinity : energyRate === null ? NaN : (1 - settings.energyReserveFraction) / energyRate);
-      const fullRange = Math.min(...future);
-      const distance = Math.max(0, plan.totalLaps - position);
-      if (position >= plan.totalLaps || limiting.laps >= distance) {
-        window = { state: "finish", earliestLap: null, latestLap: null, stopsRemaining: 0, limitedBy: limiting.limiter,
-          basis: (!usesFuel || historyObserved !== null) && tires.every((item) => item.observedRate !== null) && (!energyGame || energyLive !== null) ? "measured" : "plan", reason: null };
-      } else if (limiting.laps <= 0) {
-        window = { ...makeWindow("infeasible"), state: "overdue", earliestLap: input.currentLap, latestLap: input.currentLap, limitedBy: limiting.limiter };
-      } else if (Number.isNaN(fullRange) || fullRange <= 0) window = makeWindow("infeasible");
-      else {
-        const stops = fullRange === Infinity ? 1 : Math.ceil((distance - limiting.laps) / fullRange);
-        const earliest = fullRange === Infinity ? input.currentLap! : Math.max(input.currentLap!, Math.ceil(plan.totalLaps - stops * fullRange - 1e-9));
-        const latest = Math.min(plan.totalLaps - 1, Math.floor(position + limiting.laps + 1e-9));
-        window = stops > 100 || latest < input.currentLap! || earliest > latest ?
-          { ...makeWindow("infeasible"), state: latest < input.currentLap! ? "overdue" : "unknown", limitedBy: limiting.limiter } : {
-            state: input.currentLap! < earliest ? "upcoming" : "open", earliestLap: earliest, latestLap: latest, stopsRemaining: stops,
-            limitedBy: limiting.limiter,
-            basis: (!usesFuel || historyObserved !== null) && tires.every((item) => item.observedRate !== null) && (!energyGame || energyLive !== null) ? "measured" : "plan", reason: null,
-          };
-      }
-    }
-  }
-  const usableEvidence = matches && (!usesFuel || liveFuelValid) && input.tireWear.every(wearValue) && position !== null && strategy?.persistence === "ok" &&
-    !input.evidenceLoading && !input.evidenceError && window.state !== "unknown" && window.basis === "measured";
-  const state: StrategyAdherenceModel["state"] = knownOver ? "over" : allWithin && usableEvidence ? "within" : "unknown";
-  const plannedStopLaps = plan.stints.slice(0, -1).map((stint) => stint.endLap);
-  return { state, currentPosition: position, plannedStopLaps, fuel: matches ? fuel : emptyResource(),
+  const fuel = makeMetricResource(checkpoints, "fuel", { current: matches ? live.liveFuel : null, planned: live.plannedFuel, observed: live.historyObserved,
+    eligible: ctx.strategy?.fuel.eligibleLaps ?? 0, position, horizon, actualLimit: plan.generation?.fuelReserve ?? null, overAtOrBeyondLimit: false });
+  const tires = [0, 1, 2, 3].map((wheel) => tireResource(ctx, wheel, checkpoints, position, horizon)) as FourWheels<AdherenceResource>;
+  const window = pitWindow(ctx, live, tires);
+  const windowResources = ctx.usesFuel ? [fuel, ...tires] : tires;
+  return { state: adherenceState(ctx, windowResources, live.fuelValid, position, window), currentPosition: position,
+    plannedStopLaps: plan.stints.slice(0, -1).map((stint) => stint.endLap), fuel: matches ? fuel : emptyResource(),
     tires: matches ? tires : [emptyResource(), emptyResource(), emptyResource(), emptyResource()], window };
 };

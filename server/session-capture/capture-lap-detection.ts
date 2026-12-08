@@ -8,7 +8,7 @@ import type { LapDetectorCallbacks } from "../lap-detection/types";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, resolveLapCaptureArtifact, type SessionCaptureSource } from "./source-loader";
 
 /** Observes owned packets and segment breaks while a capture replays. */
-export interface CaptureReplayObserver {
+interface CaptureReplayObserver {
   breakSegment(): void;
   ensure(packet: TelemetryPacket): void;
   observe(packet: TelemetryPacket): void;

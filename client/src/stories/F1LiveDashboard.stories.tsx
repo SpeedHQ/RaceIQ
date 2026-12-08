@@ -113,29 +113,38 @@ function adherenceFixture(scenario: string) {
   return { plan, evidence, currentStint, baseline, estimates, strategy };
 }
 
-function AdherenceStoryDecorator({ story, scenario }: { story: ComponentType; scenario: string | undefined }) {
-  const { schema, frame, view } = fakeF1SemanticFixture;
-  const fixture = scenario ? adherenceFixture(scenario) : null;
-  queryClient.setQueryData(["race-plans", "active"], { plans: fixture ? [fixture.plan] : [] });
-  const lapNumber = scenario === "finish-window" ? 57 : scenario === "open-window" ? 34 : scenario === "late-service" ? 17 : 8;
+const scenarioLapNumbers: Record<string, number> = { "finish-window": 57, "open-window": 34, "late-service": 17 };
+const scenarioWear: Record<string, number> = { "open-window": 0.2, "early-service": 0.09, "late-service": 0.05 };
+
+function scenarioTireWear(scenario: string | undefined) {
   const cliffWear = 1 - getTireThresholds(DEFAULT_DISPLAY_SETTINGS.tireThresholdOverrides ?? {}, "f1-2025", "soft").cliffPct / 100;
-  const currentFuel = 0.52;
-  const currentWear = scenario === "overdue-window" || scenario === "over-tire" ? Math.min(0.99, cliffWear + 0.05)
-    : scenario === "open-window" ? 0.2
-      : scenario === "early-service" ? 0.09
-        : scenario === "late-service" ? 0.05 : 0.16;
-  const storyView: typeof view = fixture ? {
+  const pastCliff = scenario === "overdue-window" || scenario === "over-tire";
+  const front = pastCliff ? Math.min(0.99, cliffWear + 0.05) : scenarioWear[scenario ?? ""] ?? 0.16;
+  const others = scenario === "over-tire" ? 0.2 : front;
+  return { fl: front, fr: others, rl: others, rr: others };
+}
+
+function adherenceStoryView(view: typeof fakeF1SemanticFixture.view, scenario: string | undefined, lapNumber: number): typeof fakeF1SemanticFixture.view {
+  return {
     ...view,
     sessionId,
     timing: { ...view.timing, lapNumber, lapFraction: 0.5 },
-    fuel: { ...view.fuel, amount: currentFuel, capacity: 1 },
-    tires: { ...view.tires, wear: { fl: currentWear, fr: scenario === "over-tire" ? 0.2 : currentWear, rl: scenario === "over-tire" ? 0.2 : currentWear, rr: scenario === "over-tire" ? 0.2 : currentWear } },
+    fuel: { ...view.fuel, amount: 0.52, capacity: 1 },
+    tires: { ...view.tires, wear: scenarioTireWear(scenario) },
     statusBySemanticId: {
       ...view.statusBySemanticId,
       "timing.lap-fraction": { resolution: "ok", freshness: "fresh" },
       "fuel.fuel": { resolution: "ok", freshness: "fresh" },
     },
-  } : view;
+  };
+}
+
+function AdherenceStoryDecorator({ story, scenario }: { story: ComponentType; scenario: string | undefined }) {
+  const { schema, frame, view } = fakeF1SemanticFixture;
+  const fixture = scenario ? adherenceFixture(scenario) : null;
+  queryClient.setQueryData(["race-plans", "active"], { plans: fixture ? [fixture.plan] : [] });
+  const lapNumber = scenarioLapNumbers[scenario ?? ""] ?? 8;
+  const storyView = fixture ? adherenceStoryView(view, scenario, lapNumber) : view;
   const storyLaps = fixture ? Array.from({ length: Math.min(17, lapNumber - 1) }, (_, index) => ({ ...fakeSessionLaps[index % fakeSessionLaps.length]!, id: index + 1, lapNumber: index + 1 })) : fakeSessionLaps;
   telemetryStore.setState((prev) => ({
     ...prev,

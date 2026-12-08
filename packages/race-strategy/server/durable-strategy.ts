@@ -1,6 +1,7 @@
+import type { DurableStrategyPort } from "@raceiq/backend-core/telemetry/race-strategy-ports";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
-import type { HistoricalBaseline, LiveStrategy, MetricRate, PitEstimateRecord, SourceOrder, StintSummary } from "@raceiq/shared/racing/live/strategy";
+import type { FourWheels, HistoricalBaseline, LiveStrategy, MetricRate, PitEstimateRecord, SourceOrder, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { LapCompleteEvent, LapSavedEvent, SessionState } from "@raceiq/backend-core/lap-detection/types";
 import { client } from "@raceiq/backend-core/db/index";
 import { admitStrategyObservation, closeStrategyStint, persistStrategyLapMetrics, savePitEstimate, saveStrategyStint, StaleStrategyIdentityError } from "./strategy-queries";
@@ -29,7 +30,7 @@ const wheels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const
 
 /** Ordered small evidence writes; no database work or raw-history decoding at frame rate. */
  
-export class DurableStrategyTracker {
+export class DurableStrategyTracker implements DurableStrategyPort {
   private active: StintState | null = null;
   private admissions = new Map<string, Admission>();
   private admissionQueue: Admission[] = [];
@@ -147,19 +148,18 @@ export class DurableStrategyTracker {
   observe(packet: TelemetryPacket): void {
     const state = this.active;
     if (!state || !this.session || packet.gameId !== this.session.gameId) return;
-    const previous = this.previous;
-    if (previous) {
-      const boundary = this.boundaryTracker.observe(previous, packet);
-      if (boundary) {
-        if (packet.LapNumber === previous.LapNumber) this.crossedLaps.add(packet.LapNumber);
-        if (boundary & StrategyBoundary.Rewind) this.epoch++;
-        this.close(state, strategyBoundaryReason(boundary), "observed");
-        this.tireReset ||= (boundary & StrategyBoundary.Tires) !== 0;
-        this.createStint(packet);
-      }
-    }
+    if (this.previous) this.applyBoundary(state, this.previous, packet);
     this.previous = packet;
     if (this.active) { this.active.lastPacket = packet; this.active.lastObservedAt = Date.now(); }
+  }
+  private applyBoundary(state: StintState, previous: TelemetryPacket, packet: TelemetryPacket): void {
+    const boundary = this.boundaryTracker.observe(previous, packet);
+    if (!boundary) return;
+    if (packet.LapNumber === previous.LapNumber) this.crossedLaps.add(packet.LapNumber);
+    if (boundary & StrategyBoundary.Rewind) this.epoch++;
+    this.close(state, strategyBoundaryReason(boundary), "observed");
+    this.tireReset ||= (boundary & StrategyBoundary.Tires) !== 0;
+    this.createStint(packet);
   }
   prepareLap(event: LapCompleteEvent): void {
     const state = this.active;
@@ -259,28 +259,7 @@ export class DurableStrategyTracker {
   }
   private drain(): Promise<void> {
     if (this.draining) { this.drainRequested = true; return this.draining; }
-    this.draining = (async () => {
-      while (this.jobs.length) {
-        const job = this.jobs[0];
-        if (job.state.cancelled) { this.jobs.shift(); continue; }
-        try {
-          await job.run(); this.jobs.shift(); this.persistenceError = false;
-          if (this.active) this.updateLive(this.active);
-        } catch (error) {
-          if (error instanceof TerminalLapSaveError) {
-            this.persistenceError = true;
-            this.jobs.shift();
-            if (this.active) this.updateLive(this.active);
-            continue;
-          }
-          if (error instanceof StaleStrategyIdentityError) { this.discardSession(job.state.live.sessionId); continue; }
-          this.persistenceError = true;
-          if (this.active) this.updateLive(this.active);
-          console.error("[Strategy] Durable write failed:", error);
-          break;
-        }
-      }
-    })().finally(() => {
+    this.draining = this.runJobs().finally(() => {
       this.draining = null;
       if (this.drainRequested) {
         this.drainRequested = false;
@@ -289,32 +268,48 @@ export class DurableStrategyTracker {
     });
     return this.draining;
   }
+  private async runJobs(): Promise<void> {
+    while (this.jobs.length) {
+      const job = this.jobs[0];
+      if (job.state.cancelled) { this.jobs.shift(); continue; }
+      if (!await this.runJob(job)) break;
+    }
+  }
+  /** False when a retryable write failure must stop the queue. */
+  private async runJob(job: (typeof this.jobs)[number]): Promise<boolean> {
+    try {
+      await job.run(); this.jobs.shift(); this.persistenceError = false;
+      if (this.active) this.updateLive(this.active);
+      return true;
+    } catch (error) {
+      return this.jobFailed(job, error);
+    }
+  }
+  private jobFailed(job: (typeof this.jobs)[number], error: unknown): boolean {
+    if (error instanceof StaleStrategyIdentityError) { this.discardSession(job.state.live.sessionId); return true; }
+    this.persistenceError = true;
+    const terminal = error instanceof TerminalLapSaveError;
+    if (terminal) this.jobs.shift();
+    if (this.active) this.updateLive(this.active);
+    if (!terminal) console.error("[Strategy] Durable write failed:", error);
+    return terminal;
+  }
   private updated(state: StintState): void {
     this.notify({ type: "strategy-updated", sessionId: state.live.sessionId, driverKey: state.live.driverKey, stintId: state.live.stintId, revision: state.live.revision });
   }
   private estimate(state: StintState, packet: TelemetryPacket, sourceOrder: SourceOrder, trigger: PitEstimateRecord["trigger"], observedAt: string, lapId: number | null, accumulator = state.accumulator): PitEstimateRecord {
-    const projection: LivePitData = {
-      fuelPerLap: 0, fuelLapsRemaining: null, currentLapFuelUsed: 0, tireLapsToBad: null, tireLapsToCritical: null,
-      tireEstimates: { toCliff: [null,null,null,null], toDead: [null,null,null,null], wearPerLap: [0,0,0,0] },
-      tireWearPerLap: 0, pitInLaps: null, limitedBy: null, trackLength: 0, estimateSource: null,
-      cliffPct: getServerGame(packet.gameId).tireHealthThresholds.yellow * 100, deadPct: 20, tireLapsRemaining: null,
-    };
-    const pit = this.project(packet, projection, state);
+    const pit = this.project(packet, emptyPitProjection(packet.gameId), state);
     const summary = accumulator.snapshot();
-    const sessionElapsed = Number.isFinite(packet.CurrentRaceTime) && packet.CurrentRaceTime > 0 ? packet.CurrentRaceTime : null;
-    const snapshotWear = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
     return { id: `estimate-${summary.sessionId}-${summary.driverKey}-${sourceOrder.epochOrdinal}-${sourceOrder.sequence}`,
       sessionId: summary.sessionId, driverKey: summary.driverKey, stintId: summary.id, observedAt, sourceOrder,
       gameId: summary.gameId, trackId: summary.trackId, carId: summary.carId, pi: summary.pi, compounds: summary.compounds,
       sourceCoordinate: { epoch: state.sourceEpoch, domain: "session", milliseconds: packet.TimestampMS }, trigger,
       pitInLaps: pit.pitInLaps, limitedBy: pit.limitedBy,
-      estimatedPitTime: { sessionElapsedSeconds: sessionElapsed != null && pit.pitInLaps != null && summary.averageLapSeconds != null
-        ? sessionElapsed + pit.pitInLaps * summary.averageLapSeconds : null },
-      tyreChangeSuggestion: state.live.tires.every((rate) => rate.value == null) ? "unavailable" : pit.limitedBy === "tires" ? "consider-change" : "not-indicated",
-      fuelChangeSuggestion: !supportsRaceRefueling(summary.gameId) ? "not-indicated" : state.live.fuel.value == null ? "unavailable" : pit.limitedBy === "fuel" ? "consider-refuel" : "not-indicated",
+      estimatedPitTime: { sessionElapsedSeconds: estimatedPitSessionTime(packet, pit, summary) },
+      tyreChangeSuggestion: tyreChangeSuggestion(state.live, pit),
+      fuelChangeSuggestion: fuelChangeSuggestion(summary.gameId, state.live, pit),
       fuel: structuredClone(state.live.fuel), tires: structuredClone(state.live.tires),
-      sourceSnapshot: { fuelRemaining: Number.isFinite(packet.Fuel) && packet.Fuel >= 0 && (summary.fuelUnit === "L" || packet.Fuel <= 1) ? packet.Fuel : null, fuelUnit: summary.fuelUnit,
-        wear: [snapshotWear(packet.TireWearFL),snapshotWear(packet.TireWearFR),snapshotWear(packet.TireWearRL),snapshotWear(packet.TireWearRR)], lapId },
+      sourceSnapshot: estimateSourceSnapshot(packet, summary.fuelUnit, lapId),
       compatibility: summary.compatibility, baseline: state.baseline ? structuredClone(state.baseline) : null, algorithmVersion: STRATEGY_ALGORITHM_VERSION };
   }
   private close(state: StintState, reason: string, confidence: StintSummary["boundary"]["confidence"]): void {
@@ -350,6 +345,13 @@ export class DurableStrategyTracker {
     if (this.active) this.active.sourceEpoch = `${epoch}:${this.epoch}`;
   }
   discardSession(sessionId: number): void {
+    this.rejectAdmissions(sessionId);
+    for (const job of this.jobs) if (job.state.live.sessionId === sessionId) job.state.cancelled = true;
+    for (const [key, queue] of this.pending) this.rejectPending(key, queue, sessionId);
+    if (this.active?.live.sessionId === sessionId) { this.active.cancelled = true; this.active = null; this.session = null; this.previous = null; this.boundaryTracker.reset(); }
+    this.processAdmissions();
+  }
+  private rejectAdmissions(sessionId: number): void {
     const error = new StaleStrategyIdentityError("Strategy source was invalidated");
     for (const [key, admission] of this.admissions) {
       if (admission.sessionId !== sessionId) continue;
@@ -358,67 +360,37 @@ export class DurableStrategyTracker {
       for (const waiter of admission.waiters.splice(0)) waiter.reject(error);
     }
     this.admissionQueue = this.admissionQueue.filter((admission) => admission.sessionId !== sessionId);
-    for (const job of this.jobs) if (job.state.live.sessionId === sessionId) job.state.cancelled = true;
-    for (const [key, queue] of this.pending) {
-      const retained: PendingLap[] = [];
-      for (const pending of queue) {
-        if (pending.state.live.sessionId === sessionId) pending.reject(new StaleStrategyIdentityError("Strategy source was invalidated"));
-        else retained.push(pending);
-      }
-      if (retained.length) this.pending.set(key, retained); else this.pending.delete(key);
+  }
+  private rejectPending(key: string, queue: PendingLap[], sessionId: number): void {
+    const retained: PendingLap[] = [];
+    for (const pending of queue) {
+      if (pending.state.live.sessionId === sessionId) pending.reject(new StaleStrategyIdentityError("Strategy source was invalidated"));
+      else retained.push(pending);
     }
-    if (this.active?.live.sessionId === sessionId) { this.active.cancelled = true; this.active = null; this.session = null; this.previous = null; this.boundaryTracker.reset(); }
-    this.processAdmissions();
+    if (retained.length) this.pending.set(key, retained); else this.pending.delete(key);
   }
   consumeTireReset(): boolean { const reset = this.tireReset; this.tireReset = false; return reset; }
   private project(packet: TelemetryPacket, pit: LivePitData, state: StintState): LivePitData {
     const live = state.live;
     // Saved estimates start without PitTracker's frame projection.
-    if (!pit.tireThresholds) {
-      const overrides = getTireThresholdOverrides();
-      pit.tireThresholds = [
-        getTireThresholds(overrides, packet.gameId, getPacketTireCompound(packet, 0)),
-        getTireThresholds(overrides, packet.gameId, getPacketTireCompound(packet, 1)),
-        getTireThresholds(overrides, packet.gameId, getPacketTireCompound(packet, 2)),
-        getTireThresholds(overrides, packet.gameId, getPacketTireCompound(packet, 3)),
-      ];
-      pit.cliffPct = pit.tireThresholds.reduce((sum, value) => sum + value.cliffPct, 0) / 4;
-      pit.deadPct = pit.tireThresholds.reduce((sum, value) => sum + value.deadPct, 0) / 4;
-    }
+    if (!pit.tireThresholds) applyConfiguredTireThresholds(packet, pit);
     const fuelRate = live.fuel.value;
-    const supportsRefueling = supportsRaceRefueling(packet.gameId);
     pit.fuelPerLap = fuelRate ?? 0;
-    pit.fuelLapsRemaining = supportsRefueling && fuelRate != null && fuelRate > 0 && Number.isFinite(packet.Fuel) && packet.Fuel >= 0 ? packet.Fuel / fuelRate : null;
-    const cliff: [number | null, number | null, number | null, number | null] = [null, null, null, null];
-    const dead: typeof cliff = [null, null, null, null];
-    const rates: [number, number, number, number] = [0, 0, 0, 0];
-    for (let wheel = 0; wheel < 4; wheel++) {
-      const rate = live.tires[wheel].value;
-      const wear = packet[wheels[wheel]];
-      if (rate == null || !Number.isFinite(wear) || wear < 0 || wear > 1) continue;
-      rates[wheel] = rate;
-      const thresholds = pit.tireThresholds?.[wheel];
-      if (!thresholds) continue;
-      const toCliff = Math.max(0, 1 - thresholds.cliffPct / 100 - wear);
-      const toDead = Math.max(0, 1 - thresholds.deadPct / 100 - wear);
-      cliff[wheel] = toCliff === 0 ? 0 : rate > 0 ? toCliff / rate : null;
-      dead[wheel] = toDead === 0 ? 0 : rate > 0 ? toDead / rate : null;
-      if (getServerGame(packet.gameId).runtime.pit.useDistanceBasedWearCurves && live.tires[wheel].source === "current-stint" && !live.tires[wheel].provisional) {
-        cliff[wheel] = pit.tireEstimates?.toCliff[wheel] ?? cliff[wheel];
-        dead[wheel] = pit.tireEstimates?.toDead[wheel] ?? dead[wheel];
-      }
-    }
-    const availableCliff = cliff.filter((value): value is number => value != null);
-    const availableDead = dead.filter((value): value is number => value != null);
-    pit.tireLapsToBad = availableCliff.length ? Math.min(...availableCliff) : null;
-    pit.tireLapsToCritical = availableDead.length ? Math.min(...availableDead) : null;
+    pit.fuelLapsRemaining = fuelLapsRemaining(packet, fuelRate);
+    const distanceCurves = getServerGame(packet.gameId).runtime.pit.useDistanceBasedWearCurves;
+    const estimates = [0, 1, 2, 3].map((wheel) => wheelEstimate(packet, pit, live, wheel, distanceCurves));
+    const cliff = estimates.map((estimate) => estimate.cliff) as FourWheels<number | null>;
+    const dead = estimates.map((estimate) => estimate.dead) as FourWheels<number | null>;
+    const rates = estimates.map((estimate) => estimate.rate) as FourWheels<number>;
+    pit.tireLapsToBad = minAvailable(cliff);
+    pit.tireLapsToCritical = minAvailable(dead);
     pit.tireLapsRemaining = pit.tireLapsToBad;
     pit.tireEstimates = { toCliff: cliff, toDead: dead, wearPerLap: rates };
     pit.tireWearPerLap = Math.max(...rates);
-    pit.limitedBy = pit.fuelLapsRemaining == null ? pit.tireLapsToBad == null ? null : "tires" : pit.tireLapsToBad == null || pit.fuelLapsRemaining <= pit.tireLapsToBad ? "fuel" : "tires";
+    pit.limitedBy = limitingResource(pit.fuelLapsRemaining, pit.tireLapsToBad);
     pit.pitInLaps = pit.limitedBy === "fuel" ? pit.fuelLapsRemaining : pit.limitedBy === "tires" ? pit.tireLapsToBad : null;
     pit.strategy = live;
-    pit.estimateSource = live.fuel.source === "history" && live.tires.every((rate) => rate.source !== "current-stint") ? "history" : live.fuel.source === "current-stint" && live.tires.every((rate) => rate.source !== "history") ? "session" : null;
+    pit.estimateSource = liveEstimateSource(live);
     return pit;
   }
   apply(packet: TelemetryPacket, pit: LivePitData): LivePitData {
@@ -437,4 +409,87 @@ export class DurableStrategyTracker {
     return pit;
   }
   dispose(): void { this.unsubscribe(); }
+}
+
+interface WheelEstimate { cliff: number | null; dead: number | null; rate: number }
+
+function applyConfiguredTireThresholds(packet: TelemetryPacket, pit: LivePitData): void {
+  const overrides = getTireThresholdOverrides();
+  const thresholds = [0, 1, 2, 3].map((wheel) => getTireThresholds(overrides, packet.gameId, getPacketTireCompound(packet, wheel)));
+  pit.tireThresholds = thresholds as NonNullable<LivePitData["tireThresholds"]>;
+  pit.cliffPct = thresholds.reduce((sum, value) => sum + value.cliffPct, 0) / 4;
+  pit.deadPct = thresholds.reduce((sum, value) => sum + value.deadPct, 0) / 4;
+}
+
+function fuelLapsRemaining(packet: TelemetryPacket, fuelRate: number | null): number | null {
+  if (!supportsRaceRefueling(packet.gameId) || fuelRate == null || fuelRate <= 0) return null;
+  return Number.isFinite(packet.Fuel) && packet.Fuel >= 0 ? packet.Fuel / fuelRate : null;
+}
+
+function lapsToThreshold(remaining: number, rate: number): number | null {
+  if (remaining === 0) return 0;
+  return rate > 0 ? remaining / rate : null;
+}
+
+function wheelEstimate(packet: TelemetryPacket, pit: LivePitData, live: LiveStrategy, wheel: number, distanceCurves: boolean): WheelEstimate {
+  const rate = live.tires[wheel].value;
+  const wear = packet[wheels[wheel]];
+  if (rate == null || !Number.isFinite(wear) || wear < 0 || wear > 1) return { cliff: null, dead: null, rate: 0 };
+  const thresholds = pit.tireThresholds?.[wheel];
+  if (!thresholds) return { cliff: null, dead: null, rate };
+  const cliff = lapsToThreshold(Math.max(0, 1 - thresholds.cliffPct / 100 - wear), rate);
+  const dead = lapsToThreshold(Math.max(0, 1 - thresholds.deadPct / 100 - wear), rate);
+  const measured = live.tires[wheel].source === "current-stint" && !live.tires[wheel].provisional;
+  if (!distanceCurves || !measured) return { cliff, dead, rate };
+  return { cliff: pit.tireEstimates?.toCliff[wheel] ?? cliff, dead: pit.tireEstimates?.toDead[wheel] ?? dead, rate };
+}
+
+function minAvailable(values: readonly (number | null)[]): number | null {
+  const available = values.filter((value): value is number => value != null);
+  return available.length ? Math.min(...available) : null;
+}
+
+function limitingResource(fuelLaps: number | null, tireLaps: number | null): LivePitData["limitedBy"] {
+  if (fuelLaps == null) return tireLaps == null ? null : "tires";
+  return tireLaps == null || fuelLaps <= tireLaps ? "fuel" : "tires";
+}
+
+function liveEstimateSource(live: LiveStrategy): LivePitData["estimateSource"] {
+  if (live.fuel.source === "history" && live.tires.every((rate) => rate.source !== "current-stint")) return "history";
+  return live.fuel.source === "current-stint" && live.tires.every((rate) => rate.source !== "history") ? "session" : null;
+}
+
+function emptyPitProjection(gameId: TelemetryPacket["gameId"]): LivePitData {
+  return {
+    fuelPerLap: 0, fuelLapsRemaining: null, currentLapFuelUsed: 0, tireLapsToBad: null, tireLapsToCritical: null,
+    tireEstimates: { toCliff: [null, null, null, null], toDead: [null, null, null, null], wearPerLap: [0, 0, 0, 0] },
+    tireWearPerLap: 0, pitInLaps: null, limitedBy: null, trackLength: 0, estimateSource: null,
+    cliffPct: getServerGame(gameId).tireHealthThresholds.yellow * 100, deadPct: 20, tireLapsRemaining: null,
+  };
+}
+
+function estimatedPitSessionTime(packet: TelemetryPacket, pit: LivePitData, summary: StintSummary): number | null {
+  const elapsed = Number.isFinite(packet.CurrentRaceTime) && packet.CurrentRaceTime > 0 ? packet.CurrentRaceTime : null;
+  if (elapsed == null || pit.pitInLaps == null || summary.averageLapSeconds == null) return null;
+  return elapsed + pit.pitInLaps * summary.averageLapSeconds;
+}
+
+function tyreChangeSuggestion(live: LiveStrategy, pit: LivePitData): PitEstimateRecord["tyreChangeSuggestion"] {
+  if (live.tires.every((rate) => rate.value == null)) return "unavailable";
+  return pit.limitedBy === "tires" ? "consider-change" : "not-indicated";
+}
+
+function fuelChangeSuggestion(gameId: TelemetryPacket["gameId"], live: LiveStrategy, pit: LivePitData): PitEstimateRecord["fuelChangeSuggestion"] {
+  if (!supportsRaceRefueling(gameId)) return "not-indicated";
+  if (live.fuel.value == null) return "unavailable";
+  return pit.limitedBy === "fuel" ? "consider-refuel" : "not-indicated";
+}
+
+function snapshotWear(value: number): number | null {
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+}
+
+function estimateSourceSnapshot(packet: TelemetryPacket, fuelUnit: StintSummary["fuelUnit"], lapId: number | null): PitEstimateRecord["sourceSnapshot"] {
+  const fuelValid = Number.isFinite(packet.Fuel) && packet.Fuel >= 0 && (fuelUnit === "L" || packet.Fuel <= 1);
+  return { fuelRemaining: fuelValid ? packet.Fuel : null, fuelUnit, wear: wheels.map((channel) => snapshotWear(packet[channel])) as FourWheels<number | null>, lapId };
 }

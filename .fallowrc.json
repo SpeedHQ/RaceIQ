@@ -3,7 +3,10 @@
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "entry": [
     "src/index.{ts,tsx,js,jsx}",
-    "src/main.{ts,tsx,js,jsx}"
+    "src/main.{ts,tsx,js,jsx}",
+    // Spawned by path from Playwright specs, so no module imports them.
+    "packages/race-strategy/test/e2e/lmu-live-entry.ts",
+    "packages/race-strategy/test/e2e/convert-lmu-fixture.ts"
   ],
   "workspaces": {
     "patterns": [

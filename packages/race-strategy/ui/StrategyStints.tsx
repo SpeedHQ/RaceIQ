@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { getGame } from "@raceiq/shared/games/registry";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useRaceStrategyHost } from "./host";
 import type { RaceStrategyMessages } from "../contracts";
 import { useEffect, useRef, useState } from "react";
@@ -27,19 +27,298 @@ function difference(a: MetricRate, b: MetricRate, compatible: boolean, m: RaceSt
   return a.unit === "L/lap" ? m.strategy_rate_litres({ value }) : m.strategy_rate_points({ value });
 }
 
-export function StrategyStints({ gameId, sessionId }: { gameId: GameId; sessionId: number }) {
-  const { m } = useRaceStrategyHost();
+type RateFormat = (rate: MetricRate) => string;
+type FuelUsedFormat = (value: number | null, unit: StintSummary["fuelUnit"]) => string;
+type ComparisonRow = { label: string; first: ReactNode; second: ReactNode; diff: string };
+type LapMeasurement = StrategyLapMetric["fuel"] | StrategyLapMetric["tires"][number];
+
+function hasColdData(stint: StintSummary) {
+  return stint.coldRateStatistics?.p50 != null || stint.coldRateStatistics?.p95 != null ||
+    stint.coldTireRateStatistics?.some((stats) => stats.p50 != null || stats.p95 != null) === true;
+}
+
+function hasStintEvidence(stint: StintSummary) {
+  return stint.fuel.eligibleLaps + stint.tires.reduce((sum, rate) => sum + rate.eligibleLaps, 0) > 0 || hasColdData(stint);
+}
+
+function compoundVisible(compound: string | null, selectedCompound: string) {
+  if (selectedCompound === "all") return true;
+  return selectedCompound === "unknown" ? compound == null : compound === selectedCompound;
+}
+
+/** A focused lap stays focused only while the active filters still plot one of its measurements. */
+function focusStillVisible(focused: StrategyLapMetric | undefined, population: ThermalPopulation, selectedCompound: string) {
+  if (!focused) return false;
+  const excludedThermal = population === "cold" ? focused.thermalState !== "cold" : focused.thermalState === "cold";
+  const visible = [focused.fuel, ...focused.tires.filter((tire) => compoundVisible(tire.compound, selectedCompound))];
+  return !excludedThermal && visible.some((measurement) => measurement.value != null && Number.isFinite(measurement.value));
+}
+
+function statsText(rate: MetricRate, stats: Statistics | undefined, m: RaceStrategyMessages, rateValue: RateFormat) {
+  if (stats == null) return "—";
+  const percentile = (value: number | null) => value == null ? "—" : rateValue({ ...rate, value });
+  return `${m.strategy_percentile_p50()} ${percentile(stats.p50)} · ${m.strategy_percentile_p95()} ${percentile(stats.p95)}`;
+}
+
+function statsRate(rate: MetricRate, stats: Statistics | undefined): MetricRate {
+  return { ...rate, value: stats?.p50 ?? null };
+}
+
+function rateReason(rate: MetricRate, stint: StintSummary, m: RaceStrategyMessages, rateValue: RateFormat) {
+  return rate.value == null && stint.status !== "active" && rate.unavailableReason === "no-current-samples" ? m.strategy_reason_missing() : rateValue(rate);
+}
+
+function coverageText(coverage: StintSummary["fuelCoverage"], m: RaceStrategyMessages) {
+  if (coverage === "complete") return m.strategy_coverage_complete();
+  return coverage === "partial" ? m.strategy_coverage_partial() : m.strategy_coverage_unavailable();
+}
+
+function statusText(status: StintSummary["status"], m: RaceStrategyMessages) {
+  if (status === "active") return m.strategy_status_active();
+  return status === "completed" ? m.strategy_status_completed() : m.strategy_status_interrupted();
+}
+
+function confidenceText(confidence: StintSummary["boundary"]["confidence"], m: RaceStrategyMessages) {
+  if (confidence === "observed") return m.strategy_confidence_observed();
+  return confidence === "inferred" ? m.strategy_confidence_inferred() : m.strategy_confidence_unknown();
+}
+
+function thermalText(state: StrategyLapMetric["thermalState"], m: RaceStrategyMessages) {
+  if (state === "cold") return m.strategy_population_cold();
+  return state === "warm" ? m.strategy_population_hot() : m.strategy_unavailable();
+}
+
+function driverText(driverKey: string, m: RaceStrategyMessages) {
+  return m.strategy_driver({ driver: driverKey === "local-player" ? m.strategy_local_player() : driverKey });
+}
+
+function temperatureText(value: number | null, m: RaceStrategyMessages) {
+  return value == null ? m.strategy_unknown() : `${value} °C`;
+}
+
+function conditionsText(stint: StintSummary, m: RaceStrategyMessages) {
+  const { conditions } = stint.compatibility;
+  return [conditions.weather ?? m.strategy_unknown(), temperatureText(conditions.airTemperatureC, m), temperatureText(conditions.trackTemperatureC, m)].join(" · ");
+}
+
+function compoundsText(stint: StintSummary, m: RaceStrategyMessages) {
+  return stint.compounds.map((value, i) => `${wheels[i]} ${value ?? m.strategy_unknown()}`).join(" · ");
+}
+
+function lapSecondsText(seconds: number | null, m: RaceStrategyMessages) {
+  return seconds == null ? m.strategy_unavailable() : `${seconds.toFixed(2)}s`;
+}
+
+function lapSecondsDiff(a: number | null, b: number | null, m: RaceStrategyMessages) {
+  if (a == null || b == null) return m.strategy_missing_difference();
+  return `${b - a > 0 ? "+" : ""}${(b - a).toFixed(2)}s`;
+}
+
+function piText(pi: number | null, m: RaceStrategyMessages) {
+  return pi == null ? m.strategy_unknown() : String(pi);
+}
+
+function rateRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: RaceStrategyMessages, rateValue: RateFormat): ComparisonRow[] {
+  const row = (label: string, left: MetricRate, right: MetricRate, leftStats: Statistics | undefined, rightStats: Statistics | undefined, metric: "fuel" | number): ComparisonRow => ({
+    label, first: statsText(left, leftStats, m, rateValue), second: statsText(right, rightStats, m, rateValue),
+    diff: difference(statsRate(left, leftStats), statsRate(right, rightStats), compatibleMetric(a, b, metric, piRequired), m),
+  });
+  const rows = [
+    row(m.strategy_fuel_rate(), a.fuel, b.fuel, a.rateStatistics?.fuel, b.rateStatistics?.fuel, "fuel"),
+    ...a.tires.map((rate, i) => row(wheels[i]!, rate, b.tires[i]!, a.rateStatistics?.tires[i], b.rateStatistics?.tires[i], i)),
+  ];
+  if (!hasColdData(a) || !hasColdData(b)) return rows;
+  return [...rows,
+    row(m.strategy_cold_fuel(), a.fuel, b.fuel, a.coldRateStatistics, b.coldRateStatistics, "fuel"),
+    ...a.tires.map((rate, i) => row(`${wheels[i]} · ${m.strategy_cold_wear()}`, rate, b.tires[i]!, a.coldTireRateStatistics?.[i], b.coldTireRateStatistics?.[i], i)),
+  ];
+}
+
+function detailRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: RaceStrategyMessages, fuelUsed: FuelUsedFormat): ComparisonRow[] {
+  const measured = (stint: StintSummary) => `${fuelUsed(stint.measuredFuelUsed, stint.fuelUnit)} · ${coverageText(stint.fuelCoverage, m)}`;
+  const piMismatch = piRequired && (a.pi == null || b.pi == null || a.pi !== b.pi);
+  const bothSetupsUnknown = a.compatibility.setupKey == null && b.compatibility.setupKey == null;
+  return [
+    { label: m.strategy_completed_laps({ count: "" }), first: String(a.completedLaps), second: String(b.completedLaps), diff: "—" },
+    { label: m.strategy_fuel_coverage(), first: measured(a), second: measured(b), diff: "—" },
+    { label: m.strategy_average_lap(), first: lapSecondsText(a.averageLapSeconds, m), second: lapSecondsText(b.averageLapSeconds, m), diff: lapSecondsDiff(a.averageLapSeconds, b.averageLapSeconds, m) },
+    { label: m.strategy_setup(), first: a.compatibility.setupKey ?? m.strategy_unknown(), second: b.compatibility.setupKey ?? m.strategy_unknown(), diff: bothSetupsUnknown ? m.strategy_setup_uncertain() : "—" },
+    { label: m.cars_pi(), first: piText(a.pi, m), second: piText(b.pi, m), diff: piMismatch ? m.strategy_not_comparable() : "—" },
+    { label: m.strategy_compounds(), first: compoundsText(a, m), second: compoundsText(b, m), diff: "—" },
+    { label: m.strategy_conditions(), first: conditionsText(a, m), second: conditionsText(b, m), diff: "—" },
+  ];
+}
+
+function lapCountRows(a: StintSummary, b: StintSummary, m: RaceStrategyMessages): ComparisonRow[] {
+  const counts: Array<[string, number, number]> = [
+    [`${m.strategy_fuel_rate()} · ${m.strategy_eligible_laps({ count: "" })}`, a.fuel.eligibleLaps, b.fuel.eligibleLaps],
+    ...wheels.map((wheel, index): [string, number, number] => [`${wheel} · ${m.strategy_eligible_laps({ count: "" })}`, a.tires[index]!.eligibleLaps, b.tires[index]!.eligibleLaps]),
+    [m.strategy_pace_laps({ count: "" }), a.paceLaps, b.paceLaps],
+  ];
+  return counts.map(([label, left, right]) => ({ label, first: String(left), second: String(right), diff: "—" }));
+}
+
+function comparisonRows(a: StintSummary, b: StintSummary, piRequired: boolean, m: RaceStrategyMessages, rateValue: RateFormat, fuelUsed: FuelUsedFormat): ComparisonRow[] {
+  return [...rateRows(a, b, piRequired, m, rateValue), ...detailRows(a, b, piRequired, m, fuelUsed), ...lapCountRows(a, b, m)];
+}
+
+function populationButtonClass(active: boolean) {
+  return `min-h-10 rounded px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent ${active ? "bg-app-accent text-app-on-filled" : "text-app-text-muted hover:text-app-text"}`;
+}
+
+function PopulationToggle({ population, onChange, m }: { population: ThermalPopulation; onChange(population: ThermalPopulation): void; m: RaceStrategyMessages }) {
+  return <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-app-border/60 pb-3">
+    <p className="max-w-prose text-xs text-app-text-muted">{m.strategy_cold_help()}</p>
+    <div role="group" aria-label={m.strategy_population_label()} className="inline-flex shrink-0 rounded-md border border-app-border bg-app-surface p-0.5">
+      <button type="button" aria-pressed={population === "hot"} onClick={() => onChange("hot")} className={populationButtonClass(population === "hot")}>{m.strategy_population_hot()}</button>
+      <button type="button" aria-pressed={population === "cold"} onClick={() => onChange("cold")} className={populationButtonClass(population === "cold")}>{m.strategy_population_cold()}</button>
+    </div>
+  </div>;
+}
+
+function ChartControls({ showP50, showP95, compounds, selectedCompound, onP50, onP95, onCompound, m }: {
+  showP50: boolean; showP95: boolean; compounds: (string | null)[]; selectedCompound: string;
+  onP50(value: boolean): void; onP95(value: boolean): void; onCompound(value: string): void; m: RaceStrategyMessages;
+}) {
+  return <div role="group" aria-label={m.strategy_chart_heading()} className="flex flex-wrap items-center gap-3 text-xs text-app-text-muted">
+    <label className="inline-flex min-h-10 items-center gap-2"><input type="checkbox" checked={showP50} onChange={(event) => onP50(event.target.checked)} />{m.strategy_percentile_p50()}</label>
+    <label className="inline-flex min-h-10 items-center gap-2"><input type="checkbox" checked={showP95} onChange={(event) => onP95(event.target.checked)} />{m.strategy_percentile_p95()}</label>
+    {compounds.length > 1 && <label className="inline-flex min-h-10 items-center gap-2">{m.strategy_compounds()}
+      <select aria-label={m.strategy_compounds()} value={selectedCompound} onChange={(event) => onCompound(event.target.value)} className="min-h-10 rounded border border-app-border bg-app-surface px-2 text-app-text">
+        <option value="all">{m.strategy_filter_all()}</option>
+        {compounds.includes(null) && <option value="unknown">{m.strategy_unknown()}</option>}
+        {compounds.filter((compound): compound is string => compound != null).sort().map((compound) => <option key={compound} value={compound}>{compound}</option>)}
+      </select>
+    </label>}
+  </div>;
+}
+
+function FocusedLapReadout({ lap, m }: { lap: StrategyLapMetric; m: RaceStrategyMessages }) {
+  const { strategyReasonText: reasonText, strategyRateText: rateValue } = useStrategyFormat();
+  const readoutMetrics: Array<{ label: string; metric: StintMetric }> = [
+    { label: m.strategy_fuel_rate(), metric: "fuel" },
+    ...wheels.map((wheel, index) => ({ label: wheel, metric: index })),
+  ];
+  const valueText = (measurement: LapMeasurement) => measurement.value == null
+    ? reasonText(measurement.unavailableReason)
+    : rateValue({ value: measurement.value, unit: measurement.unit, eligibleLaps: 1, source: "current-stint", provisional: false, unavailableReason: null });
+  return <div className="min-w-0 space-y-2 border-t border-app-border/60 pt-3">
+    <h3 className="text-xs font-semibold text-app-text">{m.strategy_stint({ ordinal: lap.stintOrdinal })} · {m.strategy_lap_number({ lap: lap.lapNumber })} · {driverText(lap.driverKey, m)} · {m.strategy_population_label()}: {thermalText(lap.thermalState, m)}</h3>
+    <div role="region" aria-label={m.strategy_chart_heading()} tabIndex={0} className="min-w-0 overflow-x-auto rounded border border-app-border">
+      <table data-testid="stint-lap-readout" className="min-w-[38rem] w-full text-left text-xs tabular-nums">
+        <caption className="sr-only">{m.strategy_chart_heading()}</caption>
+        <thead><tr className="border-b border-app-border bg-app-surface-alt text-app-text-muted"><th scope="col" className="px-3 py-2">{m.strategy_metric()}</th><th scope="col" className="px-3 py-2">{m.strategy_value()}</th><th scope="col" className="px-3 py-2">{m.strategy_compounds()}</th></tr></thead>
+        <tbody>{readoutMetrics.map(({ label, metric }) => {
+          const measurement = metric === "fuel" ? lap.fuel : lap.tires[metric]!;
+          return <tr key={label} className="border-b border-app-border/60 last:border-0"><th scope="row" className="px-3 py-2 font-medium">{label}</th><td className="px-3 py-2 font-mono">{valueText(measurement)}</td><td className="px-3 py-2">{metric === "fuel" ? "—" : lap.tires[metric]!.compound ?? m.strategy_unknown()}</td></tr>;
+        })}</tbody>
+      </table>
+    </div>
+  </div>;
+}
+
+function StintCharts({ stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap }: {
+  stints: StintSummary[]; laps: StrategyLapMetric[]; population: ThermalPopulation; selectedCompound: string; showP50: boolean; showP95: boolean; focusedLapId: number | null; onFocusLap(id: number | null): void;
+}) {
+  const shared = { stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap };
+  return <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-flow-dense xl:grid-cols-2 xl:grid-rows-2">
+    <div className="min-w-0 xl:row-span-2"><StintDumbbellChart {...shared} metric="fuel" /></div>
+    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:col-start-2 xl:row-span-2">
+      {wheels.map((wheel, index) => <div key={wheel} className="min-w-0"><StintDumbbellChart {...shared} metric={index} /></div>)}
+    </div>
+  </div>;
+}
+
+function ComparisonTable({ gameId, a, b, rows, m }: { gameId: GameId; a: StintSummary; b: StintSummary; rows: ComparisonRow[]; m: RaceStrategyMessages }) {
+  return <div className="space-y-2"><h3 className="font-semibold">{m.strategy_comparison_heading({ first: a.ordinal, second: b.ordinal })}</h3><table className="min-w-[40rem] w-full text-left"><thead><tr><th scope="col">{m.strategy_metric()}</th><th scope="col">{m.strategy_stint({ ordinal: a.ordinal })}</th><th scope="col">{m.strategy_stint({ ordinal: b.ordinal })}</th><th scope="col">{m.strategy_difference()}</th></tr></thead><tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.first}</td><td>{row.second}</td><td>{row.diff}</td></tr>)}</tbody></table><p>{m.strategy_conditions()}</p><Link className="underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(a.sessionId) }} search={true} hash={`stint-${encodeURIComponent(a.id)}`}>{m.strategy_evidence_link({ session: a.sessionId, stint: a.id })}</Link></div>;
+}
+
+function StintMetricRows({ stint, m }: { stint: StintSummary; m: RaceStrategyMessages }) {
+  const { strategyRateText: rateValue } = useStrategyFormat();
+  return <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">
+    <section className="min-w-0" title={rateReason(stint.fuel, stint, m, rateValue)}>
+      <h4 className="text-xs font-semibold text-app-text-muted">{m.strategy_fuel_rate()} · {m.strategy_sample_laps({ count: stint.fuel.eligibleLaps })}</h4>
+      <p className="mt-1 break-words font-mono text-sm text-app-text">{statsText(stint.fuel, stint.rateStatistics?.fuel, m, rateValue)}</p>
+    </section>
+    <section className="grid min-w-0 grid-cols-2 gap-3">
+      {stint.tires.map((rate, index) => <div key={wheels[index]} className="min-w-0" title={rateReason(rate, stint, m, rateValue)}>
+        <h4 className="text-xs font-semibold text-app-text-muted">{wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()} · {m.strategy_sample_laps({ count: rate.eligibleLaps })}</h4>
+        <p className="mt-1 break-words font-mono text-sm text-app-text">{statsText(rate, stint.rateStatistics?.tires[index], m, rateValue)}</p>
+      </div>)}
+    </section>
+  </div>;
+}
+
+function StintAudit({ stint, showCold, m }: { stint: StintSummary; showCold: boolean; m: RaceStrategyMessages }) {
   const { strategyReasonText: reasonText, strategyRateText: rateValue, strategyFuelUsedText } = useStrategyFormat();
-  const query = useStrategyStints(gameId, sessionId);
-  const lapQuery = useStrategyLapMetrics(gameId, sessionId);
+  return <div className="min-w-0 space-y-2 pt-3 break-words">
+    {showCold && <><p>{m.strategy_cold_fuel()}: {statsText(stint.fuel, stint.coldRateStatistics, m, rateValue)} · {m.strategy_sample_laps({ count: stint.coldLaps ?? 0 })}</p>
+      {stint.tires.map((rate, index) => <p key={wheels[index]}>{m.strategy_cold_wear()} · {wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()}: {statsText(rate, stint.coldTireRateStatistics?.[index], m, rateValue)}</p>)}</>}
+    <p>{m.strategy_fuel_rate()}: {rateReason(stint.fuel, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: stint.fuel.eligibleLaps })}</p>
+    {stint.tires.map((rate, index) => <p key={wheels[index]}>{wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()} · {rateReason(rate, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })}</p>)}
+    <p>{m.strategy_fuel_coverage()}: {stint.measuredFuelUsed == null ? "—" : strategyFuelUsedText(stint.measuredFuelUsed, stint.fuelUnit)} · {coverageText(stint.fuelCoverage, m)}</p>
+    <p>{m.strategy_average_lap()}: {stint.averageLapSeconds == null ? "—" : `${stint.averageLapSeconds.toFixed(2)}s`}</p>
+    <p>{driverText(stint.driverKey, m)}</p>
+    <p>{m.strategy_completed_laps({ count: stint.completedLaps })} · {m.strategy_pace_laps({ count: stint.paceLaps })}</p>
+    <p>{confidenceText(stint.boundary.confidence, m)} · {reasonText(stint.boundary.reason)}</p>
+    <p>{m.strategy_exclusions({ count: stint.exclusions.reduce((sum, item) => sum + item.count, 0) })}</p>
+    {stint.exclusions.map((item) => <p key={item.reason}>{reasonText(item.reason)}: {item.count}</p>)}
+  </div>;
+}
+
+function StintCard({ stint, selectable, checked, selectionFull, showCold, onSelect, onViewComparison, m }: {
+  stint: StintSummary; selectable: boolean; checked: boolean; selectionFull: boolean; showCold: boolean;
+  onSelect(checked: boolean): void; onViewComparison(): void; m: RaceStrategyMessages;
+}) {
+  const metricRows = <StintMetricRows stint={stint} m={m} />;
+  const audit = <StintAudit stint={stint} showCold={showCold} m={m} />;
+  const locked = !checked && selectionFull;
+  const lapRange = stint.firstLapNumber == null ? "—" : `${stint.firstLapNumber}–${stint.lastLapNumber ?? "?"}`;
+  return <article id={`stint-${stint.id}`} className="min-w-0 rounded-lg border border-app-border bg-app-surface/40 p-4">
+  <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+    <div className="min-w-0">
+      <h3 className="font-semibold text-app-text">{m.strategy_stint({ ordinal: stint.ordinal })}</h3>
+      <p className="text-sm text-app-text-muted">{m.strategy_stint_laps()}: {lapRange} · {statusText(stint.status, m)}</p>
+    {selectable && <label className="flex items-center gap-2 text-sm text-app-text">
+      <input type="checkbox" checked={checked} disabled={locked} aria-label={m.strategy_compare_stint({ ordinal: stint.ordinal })} aria-describedby={locked ? "stint-selection-limit" : undefined} onChange={(event) => onSelect(event.target.checked)} className="accent-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" />
+      {m.strategy_compare()}
+    </label>}
+    </div>
+    {selectionFull && checked && <button type="button" className="text-sm underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={onViewComparison}>{m.strategy_view_comparison()}</button>}
+  </header>
+  {hasStintEvidence(stint) ? <>{metricRows}<details className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted">
+    <summary className="cursor-pointer text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">{m.strategy_stint_details()}</summary>{audit}
+  </details></> : <details className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted">
+    <summary className="cursor-pointer text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">{m.strategy_stint_details()}</summary>{metricRows}{audit}
+  </details>}
+</article>;
+}
+
+function useComparisonFocus(selectedCount: number) {
+  const comparisonRef = useRef<HTMLDivElement>(null);
+  const previousSelectionCount = useRef(0);
+  const focusComparison = () => {
+    comparisonRef.current?.focus();
+    comparisonRef.current?.scrollIntoView({ block: "nearest" });
+  };
+  useEffect(() => {
+    if (selectedCount === 2 && previousSelectionCount.current < 2) focusComparison();
+    previousSelectionCount.current = selectedCount;
+  }, [selectedCount]);
+  return { comparisonRef, focusComparison };
+}
+
+function RetryError({ onRetry, m }: { onRetry(): void; m: RaceStrategyMessages }) {
+  return <div role="alert" className="text-status-danger">{m.common_error()}: {m.strategy_stints_error()} <button type="button" className="underline" onClick={onRetry}>{m.strategy_retry()}</button></div>;
+}
+
+function useStintFilters(gameId: GameId, sessionId: number, laps: StrategyLapMetric[]) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [population, setPopulation] = useState<ThermalPopulation>("hot");
   const [focusedLapId, setFocusedLapId] = useState<number | null>(null);
   const [selectedCompound, setSelectedCompound] = useState("all");
   const [showP50, setShowP50] = useState(true);
   const [showP95, setShowP95] = useState(true);
-  const comparisonRef = useRef<HTMLDivElement>(null);
-  const previousSelectionCount = useRef(0);
   useEffect(() => {
     setSelectedIds([]);
     setPopulation("hot");
@@ -48,180 +327,96 @@ export function StrategyStints({ gameId, sessionId }: { gameId: GameId; sessionI
     setShowP50(true);
     setShowP95(true);
   }, [gameId, sessionId]);
-  const stints = query.data?.stints ?? [];
-  const laps = lapQuery.data?.laps ?? [];
-  const coldData = (stint: StintSummary) => stint.coldRateStatistics?.p50 != null || stint.coldRateStatistics?.p95 != null ||
-    stint.coldTireRateStatistics?.some((stats) => stats.p50 != null || stats.p95 != null) === true;
-  const hasCold = stints.some(coldData);
   const hasColdLaps = laps.some((lap) => lap.thermalState === "cold");
   const compounds = [...new Set(laps.flatMap((lap) => lap.tires.map((tire) => tire.compound)))];
-  const hasCompoundFilter = compounds.length > 1;
   useEffect(() => {
-    const focused = laps.find((lap) => lap.lapId === focusedLapId);
-    const excludedThermal = focused != null && (population === "cold" ? focused.thermalState !== "cold" : focused.thermalState === "cold");
-    const visibleMeasurements = focused == null ? [] : [focused.fuel, ...focused.tires.filter((tire) =>
-      selectedCompound === "all" || (selectedCompound === "unknown" ? tire.compound == null : tire.compound === selectedCompound))];
-    const hasVisibleMeasurement = visibleMeasurements.some((measurement) => measurement.value != null && Number.isFinite(measurement.value));
-    if (focusedLapId != null && (!focused || excludedThermal || !hasVisibleMeasurement)) setFocusedLapId(null);
+    if (focusedLapId != null && !focusStillVisible(laps.find((lap) => lap.lapId === focusedLapId), population, selectedCompound)) setFocusedLapId(null);
     if (!compounds.includes(selectedCompound === "unknown" ? null : selectedCompound)) setSelectedCompound("all");
   }, [hasColdLaps, focusedLapId, laps, compounds, selectedCompound, population]);
-  const statsText = (rate: MetricRate, stats: Statistics | undefined) => stats == null ? "—" :
-    `${m.strategy_percentile_p50()} ${stats.p50 == null ? "—" : rateValue({ ...rate, value: stats.p50 })} · ${m.strategy_percentile_p95()} ${stats.p95 == null ? "—" : rateValue({ ...rate, value: stats.p95 })}`;
-  const statsRate = (rate: MetricRate, stats: Statistics | undefined): MetricRate => ({ ...rate, value: stats?.p50 ?? null });
-  const rateReason = (rate: MetricRate, stint: StintSummary) =>
-    rate.value == null && stint.status !== "active" && rate.unavailableReason === "no-current-samples"
-      ? m.strategy_reason_missing()
-      : rateValue(rate);
-  const hasEvidence = (stint: StintSummary) => stint.fuel.eligibleLaps + stint.tires.reduce((sum, rate) => sum + rate.eligibleLaps, 0) > 0 || coldData(stint);
-  const focusedLap = laps.find((lap) => lap.lapId === focusedLapId);
-  const readoutMetrics: Array<{ label: string; metric: StintMetric }> = [
-    { label: m.strategy_fuel_rate(), metric: "fuel" },
-    ...wheels.map((wheel, index) => ({ label: wheel, metric: index })),
-  ];
-  const percentileText = (measurement: StrategyLapMetric["fuel"] | StrategyLapMetric["tires"][number]) => measurement.value == null
-    ? reasonText(measurement.unavailableReason)
-    : rateValue({ value: measurement.value, unit: measurement.unit, eligibleLaps: 1, source: "current-stint", provisional: false, unavailableReason: null });
+  return {
+    selectedIds, setSelectedIds, population, setPopulation, focusedLapId, setFocusedLapId,
+    selectedCompound, setSelectedCompound, showP50, setShowP50, showP95, setShowP95, hasColdLaps, compounds,
+  };
+}
+
+type StintFilters = {
+  population: ThermalPopulation; setPopulation(value: ThermalPopulation): void; selectedCompound: string; setSelectedCompound(value: string): void;
+  showP50: boolean; setShowP50(value: boolean): void; showP95: boolean; setShowP95(value: boolean): void; hasColdLaps: boolean; compounds: (string | null)[];
+  setFocusedLapId(value: number | null): void;
+};
+
+function ChartBody({ stintsLoading, lapQuery, stints, laps, filters, focusedLapId, m }: {
+  stintsLoading: boolean; lapQuery: { isError: boolean; isLoading: boolean; refetch(): unknown }; stints: StintSummary[]; laps: StrategyLapMetric[]; filters: StintFilters; focusedLapId: number | null; m: RaceStrategyMessages;
+}) {
+  if (lapQuery.isError) return <RetryError onRetry={() => void lapQuery.refetch()} m={m} />;
+  if (stintsLoading || lapQuery.isLoading) return <p role="status">{m.common_loading()}</p>;
+  return <StintCharts stints={stints} laps={laps} population={filters.population} selectedCompound={filters.selectedCompound} showP50={filters.showP50} showP95={filters.showP95} focusedLapId={focusedLapId} onFocusLap={filters.setFocusedLapId} />;
+}
+
+function StintChartPanel({ stintsLoading, lapQuery, stints, laps, filters, focusedLap, m }: {
+  stintsLoading: boolean; lapQuery: { isError: boolean; isLoading: boolean; refetch(): unknown }; stints: StintSummary[]; laps: StrategyLapMetric[]; filters: StintFilters; focusedLap: StrategyLapMetric | undefined; m: RaceStrategyMessages;
+}) {
+  return <div data-testid="stint-summary-chart" role="region" aria-label={m.strategy_chart_label()} className="min-w-0 space-y-4 rounded-lg border border-app-border bg-app-surface/40 p-4">
+    {filters.hasColdLaps && <PopulationToggle population={filters.population} onChange={filters.setPopulation} m={m} />}
+    <ChartControls showP50={filters.showP50} showP95={filters.showP95} compounds={filters.compounds} selectedCompound={filters.selectedCompound} onP50={filters.setShowP50} onP95={filters.setShowP95} onCompound={filters.setSelectedCompound} m={m} />
+    <ChartBody stintsLoading={stintsLoading} lapQuery={lapQuery} stints={stints} laps={laps} filters={filters} focusedLapId={focusedLap?.lapId ?? null} m={m} />
+    {focusedLap ? <FocusedLapReadout lap={focusedLap} m={m} /> : <p role="status" className="border-t border-app-border/60 pt-3 text-xs text-app-text-muted">{m.strategy_lap_select_guidance()}</p>}
+  </div>;
+}
+
+function ComparisonSection({ gameId, pair, comparisonRef, m }: { gameId: GameId; pair: [StintSummary, StintSummary]; comparisonRef: RefObject<HTMLDivElement | null>; m: RaceStrategyMessages }) {
+  const { strategyRateText: rateValue, strategyFuelUsedText } = useStrategyFormat();
+  const rows = comparisonRows(pair[0], pair[1], gameId === "fm-2023", m, rateValue, strategyFuelUsedText);
+  return <>
+    <p className="text-app-text-muted">{m.strategy_conditions()}</p>
+    <p id="stint-selection-limit" className="text-app-text-muted">{m.strategy_remove_first()}</p>
+    <div ref={comparisonRef} id="stint-comparison" data-testid="stint-comparison" role="region" aria-label={m.strategy_compare()} tabIndex={-1} aria-live="polite" className="overflow-x-auto rounded border border-app-border p-3 text-xs">
+      <ComparisonTable gameId={gameId} a={pair[0]} b={pair[1]} rows={rows} m={m} />
+    </div>
+  </>;
+}
+
+function StintCards({ stints, selectedIds, selectionFull, showCold, onSelect, onViewComparison, m }: {
+  stints: StintSummary[]; selectedIds: string[]; selectionFull: boolean; showCold: boolean; onSelect(id: string, checked: boolean): void; onViewComparison(): void; m: RaceStrategyMessages;
+}) {
+  return <div data-testid="stint-summary-cards" role="region" aria-label={m.strategy_stint_summary_label()} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+    {[...stints].sort((a, b) => Number(hasStintEvidence(b)) - Number(hasStintEvidence(a))).map((stint) => <StintCard key={stint.id} stint={stint} selectable={stints.length > 1} checked={selectedIds.includes(stint.id)} selectionFull={selectionFull} showCold={showCold}
+      onSelect={(checked) => onSelect(stint.id, checked)} onViewComparison={onViewComparison} m={m} />)}
+  </div>;
+}
+
+function StintsStatus({ query, empty, m }: { query: { isLoading: boolean; isError: boolean; refetch(): unknown }; empty: boolean; m: RaceStrategyMessages }) {
+  if (query.isLoading) return <p role="status">{m.common_loading()}</p>;
+  if (query.isError) return <RetryError onRetry={() => void query.refetch()} m={m} />;
+  return empty ? <p role="status" className="text-sm text-app-text-muted">{m.strategy_stints_empty()}</p> : null;
+}
+
+function CompareBar({ count, onView, m }: { count: number; onView(): void; m: RaceStrategyMessages }) {
+  return <div className="flex items-center gap-3 text-sm text-app-text-muted"><span role="status">{count}/2 · {m.strategy_compare()}</span>{count === 2 && <button type="button" className="underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={onView}>{m.strategy_view_comparison()}</button>}</div>;
+}
+
+export function StrategyStints({ gameId, sessionId }: { gameId: GameId; sessionId: number }) {
+  const { m } = useRaceStrategyHost();
+  const query = useStrategyStints(gameId, sessionId);
+  const lapQuery = useStrategyLapMetrics(gameId, sessionId);
+  const stints = query.data?.stints ?? [];
+  const laps = lapQuery.data?.laps ?? [];
+  const filters = useStintFilters(gameId, sessionId, laps);
+  const { selectedIds, setSelectedIds } = filters;
+  const focusedLap = laps.find((lap) => lap.lapId === filters.focusedLapId);
   const selected = stints.filter((stint) => selectedIds.includes(stint.id));
+  const pair = selected.length === 2 ? selected as [StintSummary, StintSummary] : null;
   const setSelected = (id: string, checked: boolean) => setSelectedIds((ids) => checked ? [...ids, id] : ids.filter((item) => item !== id));
-  useEffect(() => {
-    if (selected.length === 2 && previousSelectionCount.current < 2) {
-      comparisonRef.current?.focus();
-      comparisonRef.current?.scrollIntoView({ block: "nearest" });
-    }
-    previousSelectionCount.current = selected.length;
-  }, [selected.length]);
-  const piRequired = gameId === "fm-2023";
-  const metrics: Array<{ label: string; first: ReactNode; second: ReactNode; diff: string }> = selected.length === 2 ? (() => {
-    const [a, b] = selected as [StintSummary, StintSummary];
-    const rows: Array<{ label: string; first: ReactNode; second: ReactNode; diff: string }> = [];
-    const addRate = (label: string, left: MetricRate, right: MetricRate, leftStats: Statistics | undefined, rightStats: Statistics | undefined, metric: "fuel" | number) => {
-      const compatible = compatibleMetric(a, b, metric, piRequired);
-      rows.push({ label, first: statsText(left, leftStats), second: statsText(right, rightStats), diff: difference(statsRate(left, leftStats), statsRate(right, rightStats), compatible, m) });
-    };
-    addRate(m.strategy_fuel_rate(), a.fuel, b.fuel, a.rateStatistics?.fuel, b.rateStatistics?.fuel, "fuel");
-    a.tires.forEach((rate, i) => addRate(wheels[i]!, rate, b.tires[i]!, a.rateStatistics?.tires[i], b.rateStatistics?.tires[i], i));
-    if (coldData(a) && coldData(b)) {
-      addRate(m.strategy_cold_fuel(), a.fuel, b.fuel, a.coldRateStatistics, b.coldRateStatistics, "fuel");
-      a.tires.forEach((rate, i) => addRate(`${wheels[i]} · ${m.strategy_cold_wear()}`, rate, b.tires[i]!, a.coldTireRateStatistics?.[i], b.coldTireRateStatistics?.[i], i));
-    }
-    rows.push({ label: m.strategy_completed_laps({ count: "" }), first: String(a.completedLaps), second: String(b.completedLaps), diff: "—" });
-    const measured = (stint: StintSummary) => `${strategyFuelUsedText(stint.measuredFuelUsed, stint.fuelUnit)} · ${stint.fuelCoverage === "complete" ? m.strategy_coverage_complete() : stint.fuelCoverage === "partial" ? m.strategy_coverage_partial() : m.strategy_coverage_unavailable()}`;
-    rows.push({ label: m.strategy_fuel_coverage(), first: measured(a), second: measured(b), diff: "—" });
-    rows.push({ label: m.strategy_average_lap(), first: a.averageLapSeconds == null ? m.strategy_unavailable() : `${a.averageLapSeconds.toFixed(2)}s`, second: b.averageLapSeconds == null ? m.strategy_unavailable() : `${b.averageLapSeconds.toFixed(2)}s`, diff: a.averageLapSeconds == null || b.averageLapSeconds == null ? m.strategy_missing_difference() : `${b.averageLapSeconds - a.averageLapSeconds > 0 ? "+" : ""}${(b.averageLapSeconds - a.averageLapSeconds).toFixed(2)}s` });
-    rows.push({ label: m.strategy_setup(), first: a.compatibility.setupKey ?? m.strategy_unknown(), second: b.compatibility.setupKey ?? m.strategy_unknown(), diff: a.compatibility.setupKey == null && b.compatibility.setupKey == null ? m.strategy_setup_uncertain() : "—" });
-    rows.push({ label: m.cars_pi(), first: a.pi == null ? m.strategy_unknown() : String(a.pi), second: b.pi == null ? m.strategy_unknown() : String(b.pi), diff: piRequired && (a.pi == null || b.pi == null || a.pi !== b.pi) ? m.strategy_not_comparable() : "—" });
-    rows.push({ label: m.strategy_compounds(), first: a.compounds.map((value, i) => `${wheels[i]} ${value ?? m.strategy_unknown()}`).join(" · "), second: b.compounds.map((value, i) => `${wheels[i]} ${value ?? m.strategy_unknown()}`).join(" · "), diff: "—" });
-    rows.push({ label: m.strategy_conditions(), first: [a.compatibility.conditions.weather ?? m.strategy_unknown(), a.compatibility.conditions.airTemperatureC == null ? m.strategy_unknown() : `${a.compatibility.conditions.airTemperatureC} °C`, a.compatibility.conditions.trackTemperatureC == null ? m.strategy_unknown() : `${a.compatibility.conditions.trackTemperatureC} °C`].join(" · "), second: [b.compatibility.conditions.weather ?? m.strategy_unknown(), b.compatibility.conditions.airTemperatureC == null ? m.strategy_unknown() : `${b.compatibility.conditions.airTemperatureC} °C`, b.compatibility.conditions.trackTemperatureC == null ? m.strategy_unknown() : `${b.compatibility.conditions.trackTemperatureC} °C`].join(" · "), diff: "—" });
-    for (const [label, left, right] of [
-      [`${m.strategy_fuel_rate()} · ${m.strategy_eligible_laps({ count: "" })}`, a.fuel.eligibleLaps, b.fuel.eligibleLaps],
-      ...wheels.map((wheel, index) => [`${wheel} · ${m.strategy_eligible_laps({ count: "" })}`, a.tires[index]!.eligibleLaps, b.tires[index]!.eligibleLaps]),
-      [m.strategy_pace_laps({ count: "" }), a.paceLaps, b.paceLaps],
-    ] as Array<[string, number, number]>) rows.push({ label, first: String(left), second: String(right), diff: "—" });
-    return rows;
-  })() : [];
+  const { comparisonRef, focusComparison } = useComparisonFocus(selected.length);
   return <section data-testid="stint-analysis" aria-labelledby="stint-analysis-title" className="border-t border-app-border p-4 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="stint-analysis-title" className="text-sm font-semibold text-app-text">{m.strategy_title()}</h2>
       <Link className="rounded bg-app-accent px-3 py-2 text-sm text-app-on-filled focus-visible:outline-2 focus-visible:outline-app-accent" to="/$gameid/strategy" params={{ gameid: getGame(gameId).routePrefix }} search={{ sessionId }}>{m.race_plan_generate()}</Link>
     </div>
-
-    {query.isLoading && <p role="status">{m.common_loading()}</p>}
-    {query.isError && <div role="alert" className="text-status-danger">{m.common_error()}: {m.strategy_stints_error()} <button type="button" className="underline" onClick={() => void query.refetch()}>{m.strategy_retry()}</button></div>}
-    {!query.isLoading && !query.isError && stints.length === 0 && <p role="status" className="text-sm text-app-text-muted">{m.strategy_stints_empty()}</p>}
-    {stints.length > 0 && <div data-testid="stint-summary-chart" role="region" aria-label={m.strategy_chart_label()} className="min-w-0 space-y-4 rounded-lg border border-app-border bg-app-surface/40 p-4">
-      {hasColdLaps && <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-app-border/60 pb-3">
-        <p className="max-w-prose text-xs text-app-text-muted">{m.strategy_cold_help()}</p>
-        <div role="group" aria-label={m.strategy_population_label()} className="inline-flex shrink-0 rounded-md border border-app-border bg-app-surface p-0.5">
-          <button type="button" aria-pressed={population === "hot"} onClick={() => setPopulation("hot")} className={`min-h-10 rounded px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent ${population === "hot" ? "bg-app-accent text-app-on-filled" : "text-app-text-muted hover:text-app-text"}`}>{m.strategy_population_hot()}</button>
-          <button type="button" aria-pressed={population === "cold"} onClick={() => setPopulation("cold")} className={`min-h-10 rounded px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent ${population === "cold" ? "bg-app-accent text-app-on-filled" : "text-app-text-muted hover:text-app-text"}`}>{m.strategy_population_cold()}</button>
-        </div>
-      </div>}
-      <div role="group" aria-label={m.strategy_chart_heading()} className="flex flex-wrap items-center gap-3 text-xs text-app-text-muted">
-        <label className="inline-flex min-h-10 items-center gap-2"><input type="checkbox" checked={showP50} onChange={(event) => setShowP50(event.target.checked)} />{m.strategy_percentile_p50()}</label>
-        <label className="inline-flex min-h-10 items-center gap-2"><input type="checkbox" checked={showP95} onChange={(event) => setShowP95(event.target.checked)} />{m.strategy_percentile_p95()}</label>
-        {hasCompoundFilter && <label className="inline-flex min-h-10 items-center gap-2">{m.strategy_compounds()}
-          <select aria-label={m.strategy_compounds()} value={selectedCompound} onChange={(event) => setSelectedCompound(event.target.value)} className="min-h-10 rounded border border-app-border bg-app-surface px-2 text-app-text">
-            <option value="all">{m.strategy_filter_all()}</option>
-            {compounds.includes(null) && <option value="unknown">{m.strategy_unknown()}</option>}
-            {compounds.filter((compound): compound is string => compound != null).sort().map((compound) => <option key={compound} value={compound}>{compound}</option>)}
-          </select>
-        </label>}
-      </div>
-      {lapQuery.isError ? <div role="alert" className="text-status-danger">{m.common_error()}: {m.strategy_stints_error()} <button type="button" className="underline" onClick={() => void lapQuery.refetch()}>{m.strategy_retry()}</button></div>
-        : query.isLoading || lapQuery.isLoading ? <p role="status">{m.common_loading()}</p>
-        : <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-flow-dense xl:grid-cols-2 xl:grid-rows-2">
-          <div className="min-w-0 xl:row-span-2"><StintDumbbellChart stints={stints} laps={laps} metric="fuel" population={population} selectedCompound={selectedCompound} showP50={showP50} showP95={showP95} focusedLapId={focusedLap?.lapId ?? null} onFocusLap={setFocusedLapId} /></div>
-          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:col-start-2 xl:row-span-2">
-            {wheels.map((wheel, index) => <div key={wheel} className="min-w-0"><StintDumbbellChart stints={stints} laps={laps} metric={index} population={population} selectedCompound={selectedCompound} showP50={showP50} showP95={showP95} focusedLapId={focusedLap?.lapId ?? null} onFocusLap={setFocusedLapId} /></div>)}
-          </div>
-        </div>}
-      {focusedLap ? <div className="min-w-0 space-y-2 border-t border-app-border/60 pt-3">
-        <h3 className="text-xs font-semibold text-app-text">{m.strategy_stint({ ordinal: focusedLap.stintOrdinal })} · {m.strategy_lap_number({ lap: focusedLap.lapNumber })} · {m.strategy_driver({ driver: focusedLap.driverKey === "local-player" ? m.strategy_local_player() : focusedLap.driverKey })} · {m.strategy_population_label()}: {focusedLap.thermalState === "cold" ? m.strategy_population_cold() : focusedLap.thermalState === "warm" ? m.strategy_population_hot() : m.strategy_unavailable()}</h3>
-        <div role="region" aria-label={m.strategy_chart_heading()} tabIndex={0} className="min-w-0 overflow-x-auto rounded border border-app-border">
-          <table data-testid="stint-lap-readout" className="min-w-[38rem] w-full text-left text-xs tabular-nums">
-            <caption className="sr-only">{m.strategy_chart_heading()}</caption>
-            <thead><tr className="border-b border-app-border bg-app-surface-alt text-app-text-muted"><th scope="col" className="px-3 py-2">{m.strategy_metric()}</th><th scope="col" className="px-3 py-2">{m.strategy_value()}</th><th scope="col" className="px-3 py-2">{m.strategy_compounds()}</th></tr></thead>
-            <tbody>{readoutMetrics.map(({ label, metric }) => {
-              const measurement = metric === "fuel" ? focusedLap.fuel : focusedLap.tires[metric]!;
-              return <tr key={label} className="border-b border-app-border/60 last:border-0"><th scope="row" className="px-3 py-2 font-medium">{label}</th><td className="px-3 py-2 font-mono">{percentileText(measurement)}</td><td className="px-3 py-2">{metric === "fuel" ? "—" : focusedLap.tires[metric]!.compound ?? m.strategy_unknown()}</td></tr>;
-            })}</tbody>
-          </table>
-        </div>
-      </div> : <p role="status" className="border-t border-app-border/60 pt-3 text-xs text-app-text-muted">{m.strategy_lap_select_guidance()}</p>}
-    </div>}
-    {stints.length > 1 && <div className="flex items-center gap-3 text-sm text-app-text-muted"><span role="status">{selected.length}/2 · {m.strategy_compare()}</span>{selected.length === 2 && <button type="button" className="underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={() => { comparisonRef.current?.focus(); comparisonRef.current?.scrollIntoView({ block: "nearest" }); }}>{m.strategy_view_comparison()}</button>}</div>}
-    {selected.length === 2 && <p className="text-app-text-muted">{m.strategy_conditions()}</p>}
-    {selected.length === 2 && <p id="stint-selection-limit" className="text-app-text-muted">{m.strategy_remove_first()}</p>}
-    {selected.length === 2 && <div ref={comparisonRef} id="stint-comparison" data-testid="stint-comparison" role="region" aria-label={m.strategy_compare()} tabIndex={-1} aria-live="polite" className="overflow-x-auto rounded border border-app-border p-3 text-xs">
-      {selected.length === 2 && <div className="space-y-2"><h3 className="font-semibold">{m.strategy_comparison_heading({ first: selected[0]!.ordinal, second: selected[1]!.ordinal })}</h3><table className="min-w-[40rem] w-full text-left"><thead><tr><th scope="col">{m.strategy_metric()}</th><th scope="col">{m.strategy_stint({ ordinal: selected[0]!.ordinal })}</th><th scope="col">{m.strategy_stint({ ordinal: selected[1]!.ordinal })}</th><th scope="col">{m.strategy_difference()}</th></tr></thead><tbody>{metrics.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.first}</td><td>{row.second}</td><td>{row.diff}</td></tr>)}</tbody></table><p>{m.strategy_conditions()}</p><Link className="underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(selected[0]!.sessionId) }} search={true} hash={`stint-${encodeURIComponent(selected[0]!.id)}`}>{m.strategy_evidence_link({ session: selected[0]!.sessionId, stint: selected[0]!.id })}</Link></div>}
-    </div>}
-    {stints.length > 0 && <div data-testid="stint-summary-cards" role="region" aria-label={m.strategy_stint_summary_label()} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-      {[...stints].sort((a, b) => Number(hasEvidence(b)) - Number(hasEvidence(a))).map((stint) => {
-        const evidence = hasEvidence(stint);
-        const metricRows = <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">
-          <section className="min-w-0" title={rateReason(stint.fuel, stint)}>
-            <h4 className="text-xs font-semibold text-app-text-muted">{m.strategy_fuel_rate()} · {m.strategy_sample_laps({ count: stint.fuel.eligibleLaps })}</h4>
-            <p className="mt-1 break-words font-mono text-sm text-app-text">{statsText(stint.fuel, stint.rateStatistics?.fuel)}</p>
-          </section>
-          <section className="grid min-w-0 grid-cols-2 gap-3">
-            {stint.tires.map((rate, index) => <div key={wheels[index]} className="min-w-0" title={rateReason(rate, stint)}>
-              <h4 className="text-xs font-semibold text-app-text-muted">{wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()} · {m.strategy_sample_laps({ count: rate.eligibleLaps })}</h4>
-              <p className="mt-1 break-words font-mono text-sm text-app-text">{statsText(rate, stint.rateStatistics?.tires[index])}</p>
-            </div>)}
-          </section>
-        </div>;
-        const audit = <div className="min-w-0 space-y-2 pt-3 break-words">
-          {hasCold && <><p>{m.strategy_cold_fuel()}: {statsText(stint.fuel, stint.coldRateStatistics)} · {m.strategy_sample_laps({ count: stint.coldLaps ?? 0 })}</p>
-            {stint.tires.map((rate, index) => <p key={wheels[index]}>{m.strategy_cold_wear()} · {wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()}: {statsText(rate, stint.coldTireRateStatistics?.[index])}</p>)}</>}
-          <p>{m.strategy_fuel_rate()}: {rateReason(stint.fuel, stint)} · {m.strategy_eligible_laps({ count: stint.fuel.eligibleLaps })}</p>
-          {stint.tires.map((rate, index) => <p key={wheels[index]}>{wheels[index]} · {stint.compounds[index] ?? m.strategy_unknown()} · {rateReason(rate, stint)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })}</p>)}
-          <p>{m.strategy_fuel_coverage()}: {stint.measuredFuelUsed == null ? "—" : strategyFuelUsedText(stint.measuredFuelUsed, stint.fuelUnit)} · {stint.fuelCoverage === "complete" ? m.strategy_coverage_complete() : stint.fuelCoverage === "partial" ? m.strategy_coverage_partial() : m.strategy_coverage_unavailable()}</p>
-          <p>{m.strategy_average_lap()}: {stint.averageLapSeconds == null ? "—" : `${stint.averageLapSeconds.toFixed(2)}s`}</p>
-          <p>{m.strategy_driver({ driver: stint.driverKey === "local-player" ? m.strategy_local_player() : stint.driverKey })}</p>
-          <p>{m.strategy_completed_laps({ count: stint.completedLaps })} · {m.strategy_pace_laps({ count: stint.paceLaps })}</p>
-          <p>{stint.boundary.confidence === "observed" ? m.strategy_confidence_observed() : stint.boundary.confidence === "inferred" ? m.strategy_confidence_inferred() : m.strategy_confidence_unknown()} · {reasonText(stint.boundary.reason)}</p>
-          <p>{m.strategy_exclusions({ count: stint.exclusions.reduce((sum, item) => sum + item.count, 0) })}</p>
-          {stint.exclusions.map((item) => <p key={item.reason}>{reasonText(item.reason)}: {item.count}</p>)}
-        </div>;
-        return <article id={`stint-${stint.id}`} key={stint.id} className="min-w-0 rounded-lg border border-app-border bg-app-surface/40 p-4">
-        <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="font-semibold text-app-text">{m.strategy_stint({ ordinal: stint.ordinal })}</h3>
-            <p className="text-sm text-app-text-muted">{m.strategy_stint_laps()}: {stint.firstLapNumber == null ? "—" : `${stint.firstLapNumber}–${stint.lastLapNumber ?? "?"}`} · {stint.status === "active" ? m.strategy_status_active() : stint.status === "completed" ? m.strategy_status_completed() : m.strategy_status_interrupted()}</p>
-          {stints.length > 1 && <label className="flex items-center gap-2 text-sm text-app-text">
-            <input type="checkbox" checked={selectedIds.includes(stint.id)} disabled={!selectedIds.includes(stint.id) && selected.length === 2} aria-label={m.strategy_compare_stint({ ordinal: stint.ordinal })} aria-describedby={!selectedIds.includes(stint.id) && selected.length === 2 ? "stint-selection-limit" : undefined} onChange={(event) => setSelected(stint.id, event.target.checked)} className="accent-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" />
-            {m.strategy_compare()}
-          </label>}
-          </div>
-          {selected.length === 2 && selectedIds.includes(stint.id) && <button type="button" className="text-sm underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={() => { comparisonRef.current?.focus(); comparisonRef.current?.scrollIntoView({ block: "nearest" }); }}>{m.strategy_view_comparison()}</button>}
-        </header>
-        {evidence ? <>{metricRows}<details className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted">
-          <summary className="cursor-pointer text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">{m.strategy_stint_details()}</summary>{audit}
-        </details></> : <details className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted">
-          <summary className="cursor-pointer text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">{m.strategy_stint_details()}</summary>{metricRows}{audit}
-        </details>}
-      </article>;
-      })}
-    </div>}
+    <StintsStatus query={query} empty={stints.length === 0} m={m} />
+    {stints.length > 0 && <StintChartPanel stintsLoading={query.isLoading} lapQuery={lapQuery} stints={stints} laps={laps} filters={filters} focusedLap={focusedLap} m={m} />}
+    {stints.length > 1 && <CompareBar count={selected.length} onView={focusComparison} m={m} />}
+    {pair && <ComparisonSection gameId={gameId} pair={pair} comparisonRef={comparisonRef} m={m} />}
+    {stints.length > 0 && <StintCards stints={stints} selectedIds={selectedIds} selectionFull={pair != null} showCold={stints.some(hasColdData)} onSelect={setSelected} onViewComparison={focusComparison} m={m} />}
   </section>;
 }

@@ -3,8 +3,8 @@ import type { FourWheels, LiveStrategy, PitEstimateRecord, StintSummary, Strateg
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 
-export type AdherenceState = "within" | "over" | "unknown";
-export type AdherenceBasis = "measured" | "plan" | "unknown";
+type AdherenceState = "within" | "over" | "unknown";
+type AdherenceBasis = "measured" | "plan" | "unknown";
 export type AdherenceReason = "evidence" | "position" | "settings" | "capacity" | "compound" | "energy" | "history" | "infeasible";
 export interface AdherencePoint { lap: number; value: number; breakBefore: boolean }
 export interface AdherenceCheckpoint {

@@ -1,4 +1,4 @@
-import type { Client, Transaction } from "@libsql/client";
+import type { Client, InStatement, Transaction } from "@libsql/client";
 import { client } from "@raceiq/backend-core/db/index";
 import { PitEstimateRecordSchema, StintSummarySchema, StrategyLapMetricsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
@@ -328,46 +328,52 @@ const EstimateCursorSchema = z.object({
   id: z.string(),
 }).strict();
 
+type CursorScope = Pick<EstimateCursor, "sessionId" | "gameId" | "driverKey" | "generation">;
+
+function decodeEstimateCursor(before: string, scope: CursorScope): EstimateCursor {
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(Buffer.from(before, "base64url").toString("utf8"));
+  } catch {
+    throw new InvalidStrategyCursorError();
+  }
+  const parsed = EstimateCursorSchema.safeParse(decoded);
+  if (!parsed.success) throw new InvalidStrategyCursorError();
+  const cursor = parsed.data;
+  if (cursor.sessionId !== scope.sessionId || cursor.gameId !== scope.gameId || cursor.driverKey !== scope.driverKey || cursor.generation !== scope.generation) {
+    throw new InvalidStrategyCursorError();
+  }
+  return cursor;
+}
+
+function estimatePageStatement(sessionId: number, driverKey: string | undefined, cursor: EstimateCursor | undefined, limit: number): InStatement {
+  const args: (string | number)[] = driverKey == null ? [sessionId] : [sessionId, driverKey];
+  if (cursor) args.push(cursor.epochOrdinal, cursor.sequence, cursor.id);
+  args.push(limit + 1);
+  const where = `session_id = ? ${driverKey == null ? "" : "AND driver_key = ?"} ${cursor ? "AND (epoch_ordinal, sequence, id) < (?, ?, ?)" : ""}`;
+  return {
+    sql: `SELECT id, epoch_ordinal, sequence, payload FROM pit_estimates WHERE ${where}
+        ORDER BY epoch_ordinal DESC, sequence DESC, id DESC LIMIT ?`,
+    args,
+  };
+}
+
 export async function getPitEstimatePage(sessionId: number, gameId: string, driverKey: string | undefined, limit: number, before?: string): Promise<{ estimates: PitEstimateRecord[]; nextCursor: string | null }> {
   const tx = await client.transaction("read");
   try {
-    const filterKey = driverKey ?? null;
     const state = await tx.execute({
       sql: `SELECT driver_key, clear_generation FROM strategy_driver_state WHERE session_id = ? AND clear_generation > 0 ${driverKey == null ? "" : "AND driver_key = ?"} ORDER BY driver_key`,
       args: driverKey == null ? [sessionId] : [sessionId, driverKey],
     });
-    const generation = JSON.stringify(state.rows.map((row) => [String(row.driver_key), Number(row.clear_generation)]));
-    let cursor: EstimateCursor | undefined;
-    if (before != null) {
-      let decoded: unknown;
-      try {
-        decoded = JSON.parse(Buffer.from(before, "base64url").toString("utf8"));
-      } catch {
-        throw new InvalidStrategyCursorError();
-      }
-      const parsed = EstimateCursorSchema.safeParse(decoded);
-      if (!parsed.success || parsed.data.sessionId !== sessionId || parsed.data.gameId !== gameId ||
-        parsed.data.driverKey !== filterKey || parsed.data.generation !== generation) {
-        throw new InvalidStrategyCursorError();
-      }
-      cursor = parsed.data;
-    }
-    const where = `session_id = ? ${driverKey == null ? "" : "AND driver_key = ?"} ${cursor ? "AND (epoch_ordinal, sequence, id) < (?, ?, ?)" : ""}`;
-    const args: (string | number)[] = driverKey == null ? [sessionId] : [sessionId, driverKey];
-    if (cursor) args.push(cursor.epochOrdinal, cursor.sequence, cursor.id);
-    args.push(limit + 1);
-    const result = await tx.execute({
-      sql: `SELECT id, epoch_ordinal, sequence, payload FROM pit_estimates WHERE ${where}
-        ORDER BY epoch_ordinal DESC, sequence DESC, id DESC LIMIT ?`,
-      args,
-    });
-    const hasMore = result.rows.length > limit;
+    const scope: CursorScope = { sessionId, gameId, driverKey: driverKey ?? null,
+      generation: JSON.stringify(state.rows.map((row) => [String(row.driver_key), Number(row.clear_generation)])) };
+    const cursor = before == null ? undefined : decodeEstimateCursor(before, scope);
+    const result = await tx.execute(estimatePageStatement(sessionId, driverKey, cursor, limit));
     const rows = result.rows.slice(0, limit);
     const estimates = rows.map((row) => PitEstimateRecordSchema.parse(JSON.parse(String(row.payload))));
     const last = rows.at(-1);
-    const nextCursor = hasMore && last ? Buffer.from(JSON.stringify({
-      sessionId, gameId, driverKey: filterKey, generation, epochOrdinal: Number(last.epoch_ordinal),
-      sequence: Number(last.sequence), id: String(last.id),
+    const nextCursor = result.rows.length > limit && last ? Buffer.from(JSON.stringify({
+      ...scope, epochOrdinal: Number(last.epoch_ordinal), sequence: Number(last.sequence), id: String(last.id),
     })).toString("base64url") : null;
     await tx.commit();
     return { estimates, nextCursor };
@@ -376,9 +382,32 @@ export async function getPitEstimatePage(sessionId: number, gameId: string, driv
     throw error;
   }
 }
+
+type RebuildIdentity = { gameId: GameId; carId: string; trackId: string; ownership: string };
+
+async function assertRebuildSource(tx: Transaction, sessionId: number, expected: RebuildIdentity): Promise<void> {
+  const current = await tx.execute({ sql: "SELECT game_id,car_id,track_id,ownership FROM sessions WHERE id=?", args: [sessionId] });
+  const session = current.rows[0];
+  const unchanged = session && session.game_id === expected.gameId && session.car_id === expected.carId
+    && session.track_id === expected.trackId && session.ownership === expected.ownership;
+  if (!unchanged) throw new Error("Strategy rebuild source identity changed");
+}
+
+async function writeRebuildContributions(tx: Transaction, sessionId: number, contributions: readonly PersistStrategyLapInput[]): Promise<void> {
+  for (const entry of contributions) {
+    if (entry.sessionId !== sessionId) throw new Error("Strategy contribution contains another session");
+    const result = await tx.execute({
+      sql: `INSERT INTO strategy_lap_metrics(session_id,driver_key,lap_id,algorithm_version,stint_id,payload)
+          SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM laps WHERE id=? AND session_id=?)`,
+      args: [sessionId,entry.driverKey,entry.lapId,entry.algorithmVersion,entry.stintId,JSON.stringify(entry.contribution),entry.lapId,sessionId],
+    });
+    if (result.rowsAffected !== 1) throw new Error("Strategy rebuild lap identity changed");
+  }
+}
+
 export async function activateStrategyRebuild(
   sessionId: number,
-  expected: { gameId: GameId; carId: string; trackId: string; ownership: string },
+  expected: RebuildIdentity,
   generation: string,
   staged: readonly { summary: StintSummary; totals: StrategyTotals }[],
   contributions: readonly PersistStrategyLapInput[],
@@ -387,10 +416,7 @@ export async function activateStrategyRebuild(
   for (const entry of staged) StintSummarySchema.parse(entry.summary);
   const tx = transaction ?? await client.transaction("write");
   try {
-    const current = await tx.execute({ sql: "SELECT game_id,car_id,track_id,ownership FROM sessions WHERE id=?", args: [sessionId] });
-    const session = current.rows[0];
-    if (!session || session.game_id !== expected.gameId || session.car_id !== expected.carId ||
-      session.track_id !== expected.trackId || session.ownership !== expected.ownership) throw new Error("Strategy rebuild source identity changed");
+    await assertRebuildSource(tx, sessionId, expected);
     const old = await tx.execute({ sql: "SELECT DISTINCT json_extract(payload,'$.gameId') AS game_id,driver_key FROM strategy_stints WHERE session_id=?", args: [sessionId] });
     const scopes = old.rows.map((row) => ({ gameId: String(row.game_id), driverKey: String(row.driver_key) }));
     await tx.execute({ sql: "DELETE FROM strategy_stints WHERE session_id=?", args: [sessionId] });
@@ -399,15 +425,7 @@ export async function activateStrategyRebuild(
       await writeStint(tx, entry.summary, entry.totals);
       scopes.push(entry.summary);
     }
-    for (const entry of contributions) {
-      if (entry.sessionId !== sessionId) throw new Error("Strategy contribution contains another session");
-      const result = await tx.execute({
-        sql: `INSERT INTO strategy_lap_metrics(session_id,driver_key,lap_id,algorithm_version,stint_id,payload)
-          SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM laps WHERE id=? AND session_id=?)`,
-        args: [sessionId,entry.driverKey,entry.lapId,entry.algorithmVersion,entry.stintId,JSON.stringify(entry.contribution),entry.lapId,sessionId],
-      });
-      if (result.rowsAffected !== 1) throw new Error("Strategy rebuild lap identity changed");
-    }
+    await writeRebuildContributions(tx, sessionId, contributions);
     await tx.execute({ sql: `INSERT INTO strategy_session_state(session_id,rebuild_generation) VALUES(?,?)
       ON CONFLICT(session_id) DO UPDATE SET rebuild_generation=excluded.rebuild_generation`, args: [sessionId,generation] });
     const changes = await strategyHistoryChanges(tx, scopes);

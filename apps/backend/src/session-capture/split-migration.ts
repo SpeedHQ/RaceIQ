@@ -118,21 +118,31 @@ export async function getStartupSplitMigrationStatus(): Promise<{
   };
 }
 
+function recordingStorageBusyCode(): "IMPORT_ACTIVE" | "MOVE_ACTIVE" | null {
+  const activity = getRecordingStorageActivity();
+  if (activity.imports > 0) return "IMPORT_ACTIVE";
+  return activity.relocating ? "MOVE_ACTIVE" : null;
+}
+
+function recordingStorageBusy(code: string) {
+  return Object.assign(new Error("Recording storage is busy"), { code });
+}
+
+/** Imports fail fast; a relocation is awaited once because it finishes on its own. */
+async function assertRecordingStorageIdle(): Promise<void> {
+  const initial = recordingStorageBusyCode();
+  if (initial === "IMPORT_ACTIVE") throw recordingStorageBusy(initial);
+  if (initial == null) return;
+  await waitForOpponentIndexStorageOperation();
+  const after = recordingStorageBusyCode();
+  if (after) throw recordingStorageBusy(after);
+}
+
 export async function consentToStartupSplitMigration(): Promise<{
   sessionCount: number;
   progress: SplitMigrationProgress;
 }> {
-  let activity = getRecordingStorageActivity();
-  if (activity.imports > 0 || activity.relocating) {
-    if (activity.imports > 0) {
-      throw Object.assign(new Error("Recording storage is busy"), { code: "IMPORT_ACTIVE" });
-    }
-    await waitForOpponentIndexStorageOperation();
-    activity = getRecordingStorageActivity();
-    if (activity.imports > 0 || activity.relocating) {
-      throw Object.assign(new Error("Recording storage is busy"), { code: activity.imports > 0 ? "IMPORT_ACTIVE" : "MOVE_ACTIVE" });
-    }
-  }
+  await assertRecordingStorageIdle();
   const current = await getStartupSplitMigrationStatus();
   if (!consented || current.progress.status !== "running") {
     // Folder organization can move a queued source or replace its inode before consent.

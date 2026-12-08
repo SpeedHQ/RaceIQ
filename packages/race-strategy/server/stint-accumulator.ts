@@ -13,6 +13,16 @@ export interface StrategyTotals {
   virtualEnergy: number; virtualEnergyCount: number;
 }
 type RateStatistics = { p50: number | null; p95: number | null };
+const TIRE_KEYS = ["tire0", "tire1", "tire2", "tire3"] as const;
+/** Keeps the most recent `size` samples for rolling rates. */
+function pushRolling(samples: number[], value: number, size: number): void {
+  samples.push(value);
+  if (samples.length > size) samples.shift();
+}
+function currentStintRate(sum: number, count: number, unit: MetricRate["unit"], reason: string | null | undefined): MetricRate {
+  if (!count) return { value: null, unit, eligibleLaps: 0, source: null, provisional: false, unavailableReason: reason ?? "no-current-samples" };
+  return { value: sum / count, unit, eligibleLaps: count, source: "current-stint", provisional: false, unavailableReason: null };
+}
 function insertSample(samples: number[], value: number): void {
   let low = 0, high = samples.length;
   while (low < high) {
@@ -84,54 +94,64 @@ export class StintMetricAccumulator {
     this.summary.completedLaps++;
     this.summary.firstLapNumber ??= lapNumber;
     this.summary.lastLapNumber = lapNumber;
-    const note = (reason: string | null) => { if (reason) this.exclusions.set(reason, (this.exclusions.get(reason) ?? 0) + 1); };
     const cold = metrics.thermalState === "cold";
     if (cold) this.coldLaps++;
-    if (metrics.fuelUsed != null) {
-      if (cold) insertSample(this.coldFuelPopulation, metrics.fuelUsed);
-      else {
-        this.sums.fuel += metrics.fuelUsed; this.sums.fuelCount++;
-        this.fuelSamples.push(metrics.fuelUsed); if (this.fuelSamples.length > 5) this.fuelSamples.shift();
-        insertSample(this.fuelPopulation, metrics.fuelUsed);
-      }
-    }
+    if (metrics.fuelUsed != null) this.addFuel(metrics.fuelUsed, cold);
     if (metrics.virtualEnergyUsed != null) {
       this.sums.virtualEnergy += metrics.virtualEnergyUsed; this.sums.virtualEnergyCount++;
-      this.energySamples.push(metrics.virtualEnergyUsed); if (this.energySamples.length > 5) this.energySamples.shift();
+      pushRolling(this.energySamples, metrics.virtualEnergyUsed, 5);
     }
     if (metrics.measuredFuelUsed != null) { this.sums.measuredFuel += metrics.measuredFuelUsed; this.sums.measuredLaps++; }
     if (metrics.fuelCoverage === "complete") this.sums.completeFuelLaps++;
-    const keys = ["tire0", "tire1", "tire2", "tire3"] as const;
-    for (let wheel = 0; wheel < 4; wheel++) {
-      const value = metrics.tireWear[wheel];
-      if (value != null) {
-        if (cold) insertSample(this.coldTirePopulations[wheel], value);
-        else {
-          this.sums[keys[wheel]] += value; this.sums.tireCounts[wheel]++;
-          this.tireSamples[wheel].push(value); if (this.tireSamples[wheel].length > 3) this.tireSamples[wheel].shift();
-          insertSample(this.tirePopulations[wheel], value);
-        }
-      }
-      note(metrics.tireExcludedReasons[wheel]);
-      const count = this.sums.tireCounts[wheel];
-      this.summary.tires[wheel] = { value: count ? this.sums[keys[wheel]] / count : null, unit: "wearFraction/lap", eligibleLaps: count, source: count ? "current-stint" : null, provisional: false, unavailableReason: count ? null : metrics.tireExcludedReasons[wheel] ?? "no-current-samples" };
-    }
-    note(metrics.virtualEnergyExcludedReason ?? null);
-    note(metrics.fuelExcludedReason); note(metrics.exclusionReason);
+    for (let wheel = 0; wheel < 4; wheel++) this.addTire(wheel, metrics, cold);
+    this.note(metrics.virtualEnergyExcludedReason ?? null);
+    this.note(metrics.fuelExcludedReason);
+    this.note(metrics.exclusionReason);
     if (metrics.lapTimeSeconds != null) { this.sums.pace += metrics.lapTimeSeconds; this.sums.paceCount++; }
-    this.summary.fuel = { value: this.sums.fuelCount ? this.sums.fuel / this.sums.fuelCount : null, unit: this.summary.fuel.unit, eligibleLaps: this.sums.fuelCount, source: this.sums.fuelCount ? "current-stint" : null, provisional: false, unavailableReason: this.sums.fuelCount ? null : metrics.fuelExcludedReason ?? "no-current-samples" };
-    this.summary.measuredFuelUsed = this.sums.measuredLaps ? this.sums.measuredFuel : null;
-    this.summary.fuelCoverage = !this.sums.measuredLaps ? "unavailable" : this.sums.completeFuelLaps === this.summary.completedLaps ? "complete" : "partial";
-    this.summary.virtualEnergy = { value: this.sums.virtualEnergyCount ? this.sums.virtualEnergy / this.sums.virtualEnergyCount : null, unit: "energyFraction/lap", eligibleLaps: this.sums.virtualEnergyCount, source: this.sums.virtualEnergyCount ? "current-stint" : null, provisional: false, unavailableReason: this.sums.virtualEnergyCount ? null : metrics.virtualEnergyExcludedReason ?? "no-current-samples" };
-    this.summary.averageLapSeconds = this.sums.paceCount ? this.sums.pace / this.sums.paceCount : null;
-    this.summary.paceLaps = this.sums.paceCount;
+    this.publish(metrics);
+    return this.snapshot();
+  }
+  private note(reason: string | null): void {
+    if (reason) this.exclusions.set(reason, (this.exclusions.get(reason) ?? 0) + 1);
+  }
+  private addFuel(value: number, cold: boolean): void {
+    if (cold) {
+      insertSample(this.coldFuelPopulation, value);
+      return;
+    }
+    this.sums.fuel += value; this.sums.fuelCount++;
+    pushRolling(this.fuelSamples, value, 5);
+    insertSample(this.fuelPopulation, value);
+  }
+  private addTire(wheel: number, metrics: LapMetricContribution, cold: boolean): void {
+    const value = metrics.tireWear[wheel];
+    if (value != null && cold) insertSample(this.coldTirePopulations[wheel], value);
+    else if (value != null) {
+      this.sums[TIRE_KEYS[wheel]] += value; this.sums.tireCounts[wheel]++;
+      pushRolling(this.tireSamples[wheel], value, 3);
+      insertSample(this.tirePopulations[wheel], value);
+    }
+    this.note(metrics.tireExcludedReasons[wheel]);
+    this.summary.tires[wheel] = currentStintRate(this.sums[TIRE_KEYS[wheel]], this.sums.tireCounts[wheel], "wearFraction/lap", metrics.tireExcludedReasons[wheel]);
+  }
+  private fuelCoverage(): StintSummary["fuelCoverage"] {
+    if (!this.sums.measuredLaps) return "unavailable";
+    return this.sums.completeFuelLaps === this.summary.completedLaps ? "complete" : "partial";
+  }
+  private publish(metrics: LapMetricContribution): void {
+    const sums = this.sums;
+    this.summary.fuel = currentStintRate(sums.fuel, sums.fuelCount, this.summary.fuel.unit, metrics.fuelExcludedReason);
+    this.summary.measuredFuelUsed = sums.measuredLaps ? sums.measuredFuel : null;
+    this.summary.fuelCoverage = this.fuelCoverage();
+    this.summary.virtualEnergy = currentStintRate(sums.virtualEnergy, sums.virtualEnergyCount, "energyFraction/lap", metrics.virtualEnergyExcludedReason);
+    this.summary.averageLapSeconds = sums.paceCount ? sums.pace / sums.paceCount : null;
+    this.summary.paceLaps = sums.paceCount;
     this.summary.exclusions = [...this.exclusions].map(([reason, count]) => ({ reason, count }));
     this.summary.revision++;
     this.summary.rateStatistics = { fuel: statistics(this.fuelPopulation), tires: this.tirePopulations.map(statistics) as FourWheels<RateStatistics> };
     this.summary.coldRateStatistics = statistics(this.coldFuelPopulation);
     this.summary.coldTireRateStatistics = this.coldTirePopulations.map(statistics) as FourWheels<RateStatistics>;
     this.summary.coldLaps = this.coldLaps;
-    return this.snapshot();
   }
 }
 export function rebuildStintSummary(identity: StintIdentity, contributions: readonly { lapNumber: number; metrics: LapMetricContribution }[]): StintSummary {

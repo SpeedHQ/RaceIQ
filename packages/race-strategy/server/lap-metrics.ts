@@ -42,89 +42,164 @@ function thermalState(packets: readonly TelemetryPacket[]): LapMetricContributio
   return meanCore < coldCutoffC ? "cold" : "warm";
 }
 
-/** A single path for live saved laps and source-backed rebuilds. No historical pseudo-laps. */
-export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options: {
+interface LapMetricOptions {
   valid: boolean; lapTimeSeconds: number; fuelUnit: "L" | "tankFraction";
   allowContinuousWear: boolean; serviceBoundary?: boolean;
-}): LapMetricContribution {
-  const first = packets[0];
-  const last = packets.at(-1);
-  const pitReason = classifyPitCycleLap(packets);
-  let exclusion = !first || !last || packets.length < 2 ? "insufficient-endpoints" : !options.valid ? "invalid-lap" : pitReason ?? (options.serviceBoundary ? "service-boundary" : null);
-  const fuelValid = (value: number) => Number.isFinite(value) && value >= 0 && (options.fuelUnit === "L" || value <= 1);
-  let fuelReason: string | null = first && fuelValid(first.Fuel) ? null : "fuel-unavailable";
-  const tireReasons: FourWheels<string | null> = [null, null, null, null];
-  const tireDeltas: FourWheels<number | null> = [null, null, null, null];
-  for (let wheel = 0; wheel < 4; wheel++) {
-    if (!options.allowContinuousWear) tireReasons[wheel] = "unsupported-tire-wear-rate";
-    else if (!first || !wearValid(first[channels[wheel]])) tireReasons[wheel] = "tire-wear-unavailable";
+}
+interface IntervalTally { measured: number; reliable: number; complete: boolean; reason: string | null }
+type FuelValidator = (value: number) => boolean;
+
+function initialExclusion(packets: readonly TelemetryPacket[], options: LapMetricOptions): string | null {
+  if (packets.length < 2) return "insufficient-endpoints";
+  if (!options.valid) return "invalid-lap";
+  return classifyPitCycleLap(packets) ?? (options.serviceBoundary ? "service-boundary" : null);
+}
+
+function sameIdentity(packet: TelemetryPacket, first: TelemetryPacket): boolean {
+  return packet.gameId === first.gameId && packet.carId === first.carId && packet.trackId === first.trackId;
+}
+
+function timestampStepContinuous(previous: TelemetryPacket, current: TelemetryPacket): boolean {
+  return Number.isFinite(previous.TimestampMS) && Number.isFinite(current.TimestampMS)
+    && current.TimestampMS >= previous.TimestampMS && current.TimestampMS - previous.TimestampMS <= 5_000;
+}
+
+// Some native detectors retain the next lap's first packet as finish-line context.
+// Only that final rollover sample belongs to this completed interval.
+function isFinishContext(packets: readonly TelemetryPacket[], index: number, first: TelemetryPacket): boolean {
+  const previous = packets[index - 1];
+  const current = packets[index];
+  return index === packets.length - 1 && previous.LapNumber === first.LapNumber
+    && current.LapNumber === first.LapNumber + 1 && current.CurrentLap < previous.CurrentLap;
+}
+
+function distanceContinuous(previous: TelemetryPacket, current: TelemetryPacket, first: TelemetryPacket): boolean {
+  if (!Number.isFinite(previous.DistanceTraveled) || !Number.isFinite(current.DistanceTraveled)) return false;
+  // LMU derives this channel from scoring lap distance, which can correct
+  // backward without a recording gap. It is not a monotonic odometer.
+  return first.gameId === "lmu" || current.DistanceTraveled + 0.1 >= previous.DistanceTraveled;
+}
+
+function isContinuousInterval(packets: readonly TelemetryPacket[], index: number, first: TelemetryPacket): boolean {
+  const previous = packets[index - 1];
+  const current = packets[index];
+  return timestampStepContinuous(previous, current)
+    && sameIdentity(previous, first) && sameIdentity(current, first)
+    && previous.LapNumber === first.LapNumber
+    && (current.LapNumber === first.LapNumber || isFinishContext(packets, index, first))
+    && distanceContinuous(previous, current, first);
+}
+
+function lmuVirtualEnergy(packet: TelemetryPacket): number | undefined {
+  return packet.gameId === "lmu" ? packet.lmu?.virtualEnergy : undefined;
+}
+
+function tallyEnergy(tally: IntervalTally, previous: TelemetryPacket, current: TelemetryPacket, continuous: boolean): void {
+  const before = lmuVirtualEnergy(previous);
+  const after = lmuVirtualEnergy(current);
+  let reason: string | null = null;
+  if (!energyValid(before) || !energyValid(after)) reason = "virtual-energy-unavailable";
+  else if (after > before) reason = "virtual-energy-reset-or-refill";
+  else if (!continuous) reason = "discontinuous-interval";
+  else {
+    tally.measured += before - after;
+    tally.reliable++;
+    return;
   }
-  let measured = 0;
-  let reliableIntervals = 0;
-  let allFuelIntervals = packets.length > 1;
-  let energyMeasured = 0;
-  let energyReliableIntervals = 0;
-  let energyComplete = packets.length > 1;
-  let energyReason: string | null = null;
-  if (first) for (let index = 1; index < packets.length; index++) {
+  tally.complete = false;
+  tally.reason = reason;
+}
+
+function tallyFuel(tally: IntervalTally, previous: TelemetryPacket, current: TelemetryPacket, continuous: boolean, fuelValid: FuelValidator): void {
+  const bothValid = fuelValid(previous.Fuel) && fuelValid(current.Fuel);
+  if (continuous && bothValid && current.Fuel <= previous.Fuel) {
+    tally.measured += previous.Fuel - current.Fuel;
+    tally.reliable++;
+    return;
+  }
+  tally.complete = false;
+  tally.reason = bothValid && current.Fuel > previous.Fuel ? "fuel-reset-or-refill" : "fuel-unavailable";
+}
+
+function tallyWear(reasons: FourWheels<string | null>, previous: TelemetryPacket, current: TelemetryPacket): void {
+  for (let wheel = 0; wheel < 4; wheel++) {
+    const before = previous[channels[wheel]];
+    const after = current[channels[wheel]];
+    if (!wearValid(before) || !wearValid(after)) reasons[wheel] ??= "tire-wear-unavailable";
+    else if (after < before) reasons[wheel] ??= "tire-reset-or-replacement";
+  }
+}
+
+function initialTireReason(first: TelemetryPacket | undefined, wheel: number, allowContinuousWear: boolean): string | null {
+  if (!allowContinuousWear) return "unsupported-tire-wear-rate";
+  return !first || !wearValid(first[channels[wheel]]) ? "tire-wear-unavailable" : null;
+}
+
+function finalTireWear(
+  reasons: FourWheels<string | null>, exclusion: string | null,
+  first: TelemetryPacket | undefined, last: TelemetryPacket | undefined,
+): FourWheels<number | null> {
+  const deltas: FourWheels<number | null> = [null, null, null, null];
+  for (let wheel = 0; wheel < 4; wheel++) {
+    reasons[wheel] = exclusion ?? reasons[wheel];
+    if (!reasons[wheel] && first && last) deltas[wheel] = last[channels[wheel]] - first[channels[wheel]];
+  }
+  return deltas;
+}
+
+function virtualEnergyExcludedReason(first: TelemetryPacket | undefined, exclusion: string | null, energy: IntervalTally): string | null {
+  if (first?.gameId !== "lmu") return null;
+  if (exclusion) return exclusion;
+  return energy.complete ? null : energy.reason ?? "virtual-energy-unavailable";
+}
+
+function fuelCoverage(fuel: IntervalTally): LapMetricContribution["fuelCoverage"] {
+  if (fuel.reliable === 0) return "unavailable";
+  return fuel.complete ? "complete" : "partial";
+}
+
+function finiteTimestamp(packet: TelemetryPacket | undefined): number | null {
+  return packet && Number.isFinite(packet.TimestampMS) ? packet.TimestampMS : null;
+}
+
+function fuelUsed(reason: string | null, first: TelemetryPacket | undefined, last: TelemetryPacket | undefined): number | null {
+  return !reason && first && last ? first.Fuel - last.Fuel : null;
+}
+
+function validLapTime(exclusion: string | null, seconds: number): number | null {
+  return !exclusion && Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
+/** A single path for live saved laps and source-backed rebuilds. No historical pseudo-laps. */
+export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options: LapMetricOptions): LapMetricContribution {
+  const first: TelemetryPacket | undefined = packets[0];
+  const last = packets.at(-1);
+  const fuelValid: FuelValidator = (value) => Number.isFinite(value) && value >= 0 && (options.fuelUnit === "L" || value <= 1);
+  const fuel: IntervalTally = { measured: 0, reliable: 0, complete: packets.length > 1, reason: first && fuelValid(first.Fuel) ? null : "fuel-unavailable" };
+  const energy: IntervalTally = { measured: 0, reliable: 0, complete: packets.length > 1, reason: null };
+  const tireReasons = [0, 1, 2, 3].map((wheel) => initialTireReason(first, wheel, options.allowContinuousWear)) as FourWheels<string | null>;
+  let discontinuous = false;
+  for (let index = 1; index < packets.length; index++) {
     const previous = packets[index - 1];
     const current = packets[index];
-    // Some native detectors retain the next lap's first packet as finish-line context.
-    // Only that final rollover sample belongs to this completed interval.
-    const finishContext = index === packets.length - 1 && previous.LapNumber === first.LapNumber
-      && current.LapNumber === first.LapNumber + 1 && current.CurrentLap < previous.CurrentLap;
-    const continuous = Number.isFinite(previous.TimestampMS) && Number.isFinite(current.TimestampMS)
-      && current.TimestampMS >= previous.TimestampMS && current.TimestampMS - previous.TimestampMS <= 5_000
-      && previous.gameId === first.gameId && previous.carId === first.carId && previous.trackId === first.trackId
-      && current.gameId === first.gameId && current.carId === first.carId && current.trackId === first.trackId
-      && previous.LapNumber === first.LapNumber && (current.LapNumber === first.LapNumber || finishContext)
-      && Number.isFinite(previous.DistanceTraveled) && Number.isFinite(current.DistanceTraveled)
-      // LMU derives this channel from scoring lap distance, which can correct
-      // backward without a recording gap. It is not a monotonic odometer.
-      && (first.gameId === "lmu" || current.DistanceTraveled + 0.1 >= previous.DistanceTraveled);
-    const energyBefore = previous.gameId === "lmu" ? previous.lmu?.virtualEnergy : undefined;
-    const energyAfter = current.gameId === "lmu" ? current.lmu?.virtualEnergy : undefined;
-    if (!energyValid(energyBefore) || !energyValid(energyAfter)) {
-      energyComplete = false;
-      energyReason = "virtual-energy-unavailable";
-    } else if (energyAfter > energyBefore) {
-      energyComplete = false;
-      energyReason = "virtual-energy-reset-or-refill";
-    } else if (!continuous) {
-      energyComplete = false;
-      energyReason = "discontinuous-interval";
-    } else {
-      energyMeasured += energyBefore - energyAfter;
-      energyReliableIntervals++;
-    }
-    if (!continuous) exclusion = "discontinuous-lap";
-    const fuelInterval = continuous && fuelValid(previous.Fuel) && fuelValid(current.Fuel) && current.Fuel <= previous.Fuel;
-    if (fuelInterval) { measured += previous.Fuel - current.Fuel; reliableIntervals++; }
-    else {
-      allFuelIntervals = false;
-      fuelReason = fuelValid(previous.Fuel) && fuelValid(current.Fuel) && current.Fuel > previous.Fuel ? "fuel-reset-or-refill" : "fuel-unavailable";
-    }
-    for (let wheel = 0; wheel < 4; wheel++) {
-      const before = previous[channels[wheel]];
-      const after = current[channels[wheel]];
-      if (!wearValid(before) || !wearValid(after)) tireReasons[wheel] ??= "tire-wear-unavailable";
-      else if (after < before) tireReasons[wheel] ??= "tire-reset-or-replacement";
-    }
+    const continuous = isContinuousInterval(packets, index, packets[0]);
+    if (!continuous) discontinuous = true;
+    tallyEnergy(energy, previous, current, continuous);
+    tallyFuel(fuel, previous, current, continuous, fuelValid);
+    tallyWear(tireReasons, previous, current);
   }
-  if (exclusion) fuelReason = exclusion;
-  for (let wheel = 0; wheel < 4; wheel++) {
-    tireReasons[wheel] = exclusion ?? tireReasons[wheel];
-    if (!tireReasons[wheel] && first && last) tireDeltas[wheel] = last[channels[wheel]] - first[channels[wheel]];
-  }
+  const exclusion = discontinuous ? "discontinuous-lap" : initialExclusion(packets, options);
+  const fuelReason = exclusion ?? fuel.reason;
+  const tireWear = finalTireWear(tireReasons, exclusion, first, last);
   return {
-    fuelUsed: !fuelReason && first && last ? first.Fuel - last.Fuel : null,
-    virtualEnergyUsed: !exclusion && energyReliableIntervals > 0 && energyComplete ? energyMeasured : null,
-    virtualEnergyExcludedReason: first?.gameId === "lmu" ? exclusion ?? (!energyComplete ? energyReason ?? "virtual-energy-unavailable" : null) : null,
-    fuelExcludedReason: fuelReason, tireWear: tireDeltas, tireExcludedReasons: tireReasons,
-    lapTimeSeconds: !exclusion && Number.isFinite(options.lapTimeSeconds) && options.lapTimeSeconds > 0 ? options.lapTimeSeconds : null,
-    exclusionReason: exclusion, measuredFuelUsed: reliableIntervals > 0 ? measured : null,
-    fuelCoverage: reliableIntervals === 0 ? "unavailable" : allFuelIntervals ? "complete" : "partial",
+    fuelUsed: fuelUsed(fuelReason, first, last),
+    virtualEnergyUsed: !exclusion && energy.reliable > 0 && energy.complete ? energy.measured : null,
+    virtualEnergyExcludedReason: virtualEnergyExcludedReason(first, exclusion, energy),
+    fuelExcludedReason: fuelReason, tireWear, tireExcludedReasons: tireReasons,
+    lapTimeSeconds: validLapTime(exclusion, options.lapTimeSeconds),
+    exclusionReason: exclusion, measuredFuelUsed: fuel.reliable > 0 ? fuel.measured : null,
+    fuelCoverage: fuelCoverage(fuel),
     thermalState: thermalState(packets),
-    evidence: { firstTimestampMs: first && Number.isFinite(first.TimestampMS) ? first.TimestampMS : null, lastTimestampMs: last && Number.isFinite(last.TimestampMS) ? last.TimestampMS : null, samples: packets.length },
+    evidence: { firstTimestampMs: finiteTimestamp(first), lastTimestampMs: finiteTimestamp(last), samples: packets.length },
   };
 }

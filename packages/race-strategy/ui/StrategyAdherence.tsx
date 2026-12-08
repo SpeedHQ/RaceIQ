@@ -12,30 +12,27 @@ import type { StrategyAdherenceModel, AdherencePoint, AdherenceReason, Adherence
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 
-export function StrategyAdherencePanel({ plan, gameId, currentLap, view, strategy, fuelRemaining, fuelUnit, fuelCapacity, tireWear }: {
-  plan: RacePlan;
-  gameId: GameId;
-  currentLap: number | null;
-  view?: LiveTelemetryView;
-  strategy: LiveStrategy | null;
-  fuelRemaining: number | null;
-  fuelUnit: "L" | "tankFraction";
-  fuelCapacity: number | null;
-  tireWear: FourWheels<number | null>;
-}) {
+type SemanticStatus = LiveTelemetryView["statusBySemanticId"][string];
+
+function isFresh(status: SemanticStatus | undefined) {
+  return !status || (status.resolution === "ok" && status.freshness === "fresh");
+}
+
+function liveLapFraction(view: LiveTelemetryView | undefined): number | null {
+  return isFresh(view?.statusBySemanticId["timing.lap-fraction"]) ? view?.timing.lapFraction ?? null : null;
+}
+
+function liveVirtualEnergy(view: LiveTelemetryView | undefined, gameId: GameId): number | null {
+  if (gameId !== "lmu" || view?.unitsBySemanticId["fuel.virtual-energy"] !== "fraction") return null;
+  const value = view.valuesBySemanticId["fuel.virtual-energy"];
+  return typeof value === "number" && Number.isFinite(value) && isFresh(view.statusBySemanticId["fuel.virtual-energy"]) ? value : null;
+}
+
+function useAdherenceEvidence(plan: RacePlan, gameId: GameId, strategy: LiveStrategy | null) {
   const { useTelemetryState, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();
   const liveLaps = useTelemetryState((state) => state.sessionLaps);
   const sessionId = strategy?.sessionId ?? null;
-  const lapFractionStatus = view?.statusBySemanticId["timing.lap-fraction"];
-  const lapFraction = !lapFractionStatus || (lapFractionStatus.resolution === "ok" && lapFractionStatus.freshness === "fresh")
-    ? view?.timing.lapFraction ?? null
-    : null;
-  const energyStatus = view?.statusBySemanticId["fuel.virtual-energy"];
-  const energyValue = view?.valuesBySemanticId["fuel.virtual-energy"];
-  const energyUnit = view?.unitsBySemanticId["fuel.virtual-energy"];
-  const virtualEnergy = gameId === "lmu" && energyUnit === "fraction" && typeof energyValue === "number" && Number.isFinite(energyValue) &&
-    (!energyStatus || (energyStatus.resolution === "ok" && energyStatus.freshness === "fresh")) ? energyValue : null;
   const driverKey = strategy?.driverKey ?? null;
   const stintId = strategy?.stintId ?? null;
   const stintsQuery = useStrategyStints(gameId, sessionId);
@@ -50,24 +47,46 @@ export function StrategyAdherencePanel({ plan, gameId, currentLap, view, strateg
     estimates: historyQuery.data?.estimates ?? [],
     laps: liveLaps.map(({ id, sessionId: lapSessionId, lapNumber }) => ({ id, sessionId: lapSessionId, lapNumber })),
   }), [plan, sessionId, driverKey, stintId, historyQuery.data?.estimates, liveLaps]);
-  const planCapacity = fuelCapacity;
+  return {
+    currentStint, thresholds, checkpoints,
+    loading: stintsQuery.isLoading || historyQuery.isLoading,
+    failed: stintsQuery.isError || historyQuery.isError,
+    historyRecent: !!historyQuery.data?.nextCursor,
+  };
+}
+
+export function StrategyAdherencePanel({ plan, gameId, currentLap, view, strategy, fuelRemaining, fuelUnit, fuelCapacity, tireWear }: {
+  plan: RacePlan;
+  gameId: GameId;
+  currentLap: number | null;
+  view?: LiveTelemetryView;
+  strategy: LiveStrategy | null;
+  fuelRemaining: number | null;
+  fuelUnit: "L" | "tankFraction";
+  fuelCapacity: number | null;
+  tireWear: FourWheels<number | null>;
+}) {
+  const lapFraction = liveLapFraction(view);
+  const virtualEnergy = liveVirtualEnergy(view, gameId);
+  const { currentStint, thresholds, checkpoints, loading, failed, historyRecent } = useAdherenceEvidence(plan, gameId, strategy);
+  const persistenceFailed = strategy?.persistence === "error";
   const model = useMemo(() => buildStrategyAdherence({
     plan,
     currentLap,
     lapFraction,
     fuelRemaining,
     fuelUnit,
-    fuelCapacity: planCapacity,
+    fuelCapacity,
     tireWear,
     virtualEnergy,
     strategy,
     currentStint,
     checkpoints,
     thresholds,
-    evidenceLoading: stintsQuery.isLoading || historyQuery.isLoading,
-    evidenceError: stintsQuery.isError || historyQuery.isError || strategy?.persistence === "error",
-  }), [plan, currentLap, lapFraction, fuelRemaining, fuelUnit, planCapacity, tireWear, gameId, virtualEnergy, strategy, currentStint, checkpoints, thresholds, stintsQuery.isLoading, historyQuery.isLoading, stintsQuery.isError, historyQuery.isError]);
-  return <StrategyAdherence model={model} currentLap={model.currentPosition} currentFuelUnit={fuelUnit === "L" ? " L" : "%"} showFuel={supportsRaceRefueling(gameId)} historyRecent={!!historyQuery.data?.nextCursor} historyWarning={historyQuery.isError || stintsQuery.isError} />;
+    evidenceLoading: loading,
+    evidenceError: failed || persistenceFailed,
+  }), [plan, currentLap, lapFraction, fuelRemaining, fuelUnit, fuelCapacity, tireWear, virtualEnergy, strategy, currentStint, checkpoints, thresholds, loading, failed, persistenceFailed]);
+  return <StrategyAdherence model={model} currentLap={model.currentPosition} currentFuelUnit={fuelUnit === "L" ? " L" : "%"} showFuel={supportsRaceRefueling(gameId)} historyRecent={historyRecent} historyWarning={failed} />;
 }
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
@@ -240,23 +259,42 @@ function windowText(window: AdaptivePitWindow, m: RaceStrategyMessages, showFuel
   }
 }
 
+function adherenceStateText(state: StrategyAdherenceModel["state"], m: RaceStrategyMessages) {
+  if (state === "within") return m.race_adherence_within();
+  return state === "over" ? m.race_adherence_over() : m.race_adherence_unknown();
+}
+
+function adherenceStateClass(state: StrategyAdherenceModel["state"]) {
+  if (state === "within") return "text-status-success";
+  return state === "over" ? "text-status-danger" : "text-app-text-muted";
+}
+
+function AdherenceLegend({ m }: { m: RaceStrategyMessages }) {
+  return <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-app-text-muted">
+    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="w-3 border-t-2 border-solid border-status-info" />{m.race_adherence_actual()}</span>
+    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="w-3 border-t-2 border-dashed border-app-text-muted" />{m.race_adherence_planned()}</span>
+    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 border-l border-app-text" />{m.race_adherence_current()}</span>
+    <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 border-l border-dotted border-app-text-dim" />{m.race_adherence_saved_plan()}</span>
+  </div>;
+}
+
+function WindowSummary({ model, showFuel, m }: { model: StrategyAdherenceModel; showFuel: boolean; m: RaceStrategyMessages }) {
+  const { window } = model;
+  const reason = reasonText(window.reason, m);
+  const active = window.state === "upcoming" || window.state === "open" || window.state === "overdue";
+  return <div data-testid="strategy-adherence-window" data-window-state={window.state} data-earliest-lap={window.earliestLap ?? ""} data-latest-lap={window.latestLap ?? ""} className="rounded border border-app-border bg-app-bg/40 p-2"><p className="text-xs font-semibold">{windowText(window, m, showFuel)}</p>{window.stopsRemaining != null && <p className="text-xs text-app-text-muted">{m.race_adherence_stops({ count: window.stopsRemaining })}</p>}{window.basis === "plan" && <p className="text-xs text-status-warning">{m.race_adherence_provisional()}</p>}{active && <p className="text-xs text-app-text-muted">{showFuel ? m.race_adherence_assumption() : m.race_adherence_tires_assumption()}</p>}{reason && <p className="text-xs text-app-text-muted">{reason}</p>}{model.currentPosition != null && <p className="text-xs text-app-text-muted">{m.race_adherence_current()}: {m.race_adherence_lap({ lap: model.currentPosition })}</p>}</div>;
+}
+
 function StrategyAdherence({ model, currentLap, currentFuelUnit, showFuel, historyRecent, historyWarning }: { model: StrategyAdherenceModel; currentLap: number | null; currentFuelUnit: string; showFuel: boolean; historyRecent: boolean; historyWarning: boolean }) {
   const { m } = useRaceStrategyHost();
   const nextPlannedStop = model.plannedStopLaps.find((lap) => model.currentPosition == null || lap >= model.currentPosition);
   const stopLaps = nextPlannedStop == null ? [] : [nextPlannedStop];
   const fuelMetric: Metric = { name: m.race_adherence_fuel(), resource: model.fuel, unit: currentFuelUnit, scale: currentFuelUnit === "%" ? 100 : 1 };
   const tireMetrics = model.tires.map((resource, index) => ({ name: `${m.race_adherence_tires()} ${wheels[index]}`, resource, unit: "%", scale: 100 }));
-  const stateText = model.state === "within" ? m.race_adherence_within() : model.state === "over" ? m.race_adherence_over() : m.race_adherence_unknown();
-  const reason = reasonText(model.window.reason, m);
   return <section data-testid="strategy-adherence" data-adherence-state={model.state} className="min-w-0 space-y-2 border-t border-app-border pt-2" aria-labelledby="strategy-adherence-title">
-    <header className="flex flex-wrap items-baseline justify-between gap-2"><h4 id="strategy-adherence-title" className="text-xs font-semibold uppercase tracking-wide">{m.race_adherence_title()}</h4><span role="status" className={`text-xs font-semibold ${model.state === "within" ? "text-status-success" : model.state === "over" ? "text-status-danger" : "text-app-text-muted"}`}>{stateText}</span></header>
-    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-app-text-muted">
-      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="w-3 border-t-2 border-solid border-status-info" />{m.race_adherence_actual()}</span>
-      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="w-3 border-t-2 border-dashed border-app-text-muted" />{m.race_adherence_planned()}</span>
-      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 border-l border-app-text" />{m.race_adherence_current()}</span>
-      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-2 border-l border-dotted border-app-text-dim" />{m.race_adherence_saved_plan()}</span>
-    </div>
-    <div data-testid="strategy-adherence-window" data-window-state={model.window.state} data-earliest-lap={model.window.earliestLap ?? ""} data-latest-lap={model.window.latestLap ?? ""} className="rounded border border-app-border bg-app-bg/40 p-2"><p className="text-xs font-semibold">{windowText(model.window, m, showFuel)}</p>{model.window.stopsRemaining != null && <p className="text-xs text-app-text-muted">{m.race_adherence_stops({ count: model.window.stopsRemaining })}</p>}{model.window.basis === "plan" && <p className="text-xs text-status-warning">{m.race_adherence_provisional()}</p>}{(model.window.state === "upcoming" || model.window.state === "open" || model.window.state === "overdue") && <p className="text-xs text-app-text-muted">{showFuel ? m.race_adherence_assumption() : m.race_adherence_tires_assumption()}</p>}{reason && <p className="text-xs text-app-text-muted">{reason}</p>}{model.currentPosition != null && <p className="text-xs text-app-text-muted">{m.race_adherence_current()}: {m.race_adherence_lap({ lap: model.currentPosition })}</p>}</div>
+    <header className="flex flex-wrap items-baseline justify-between gap-2"><h4 id="strategy-adherence-title" className="text-xs font-semibold uppercase tracking-wide">{m.race_adherence_title()}</h4><span role="status" className={`text-xs font-semibold ${adherenceStateClass(model.state)}`}>{adherenceStateText(model.state, m)}</span></header>
+    <AdherenceLegend m={m} />
+    <WindowSummary model={model} showFuel={showFuel} m={m} />
     {historyRecent && <p className="text-xs text-app-text-muted">{m.race_adherence_recent()}</p>}{historyWarning && <p role="alert" className="text-xs text-status-warning">{m.race_adherence_reason_history()}</p>}
     <div className="min-w-0 space-y-2">
     {showFuel && <FuelPlot metric={fuelMetric} currentLap={currentLap} stopLaps={stopLaps} window={model.window} />}

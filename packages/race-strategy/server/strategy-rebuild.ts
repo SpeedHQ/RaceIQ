@@ -1,3 +1,4 @@
+import type { StrategyRebuildPort } from "@raceiq/backend-core/telemetry/race-strategy-ports";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { LapCompleteEvent, LapSavedEvent } from "@raceiq/backend-core/lap-detection/types";
@@ -14,7 +15,7 @@ import { STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 
 interface RebuiltLap { accumulator: StintMetricAccumulator; lapNumber: number; contribution: LapMetricContribution; window: CapturedLap | null }
 /** Stages only compact derived evidence. Never admits epochs or appends immutable estimates. */
-export class StrategyRebuild {
+export class StrategyRebuild implements StrategyRebuildPort {
   readonly accumulators: StintMetricAccumulator[] = [];
   readonly contributions: RebuiltLap[] = [];
   private pending = new Map<number, RebuiltLap[]>();
@@ -36,8 +37,7 @@ export class StrategyRebuild {
   }
   ensure(packet: TelemetryPacket): void {
     if (this.identityEnded) return;
-    if (this.sourceIdentity && (packet.gameId !== this.sourceIdentity.gameId ||
-        packet.carId !== this.sourceIdentity.carId || packet.trackId !== this.sourceIdentity.trackId)) {
+    if (this.sourceIdentity && !sameSourceIdentity(this.sourceIdentity, packet)) {
       // A recording can retain the next session's boundary packet as context.
       // That packet ends this source identity; it cannot create reusable evidence here.
       this.active?.close("session-ended", "observed", this.observedAt);
@@ -47,9 +47,10 @@ export class StrategyRebuild {
       return;
     }
     this.sourceIdentity ??= { gameId: packet.gameId, carId: packet.carId, trackId: packet.trackId };
-    if (this.active) return;
-    const frameTime = packet.extendedRaceIQ?.frameTimeMs;
-    const startedAt = frameTime != null && Number.isFinite(frameTime) ? new Date(frameTime).toISOString() : this.fallbackTime;
+    if (!this.active) this.startStint(packet);
+  }
+  private startStint(packet: TelemetryPacket): void {
+    const startedAt = frameTimeIso(packet) ?? this.fallbackTime;
     const ordinal = this.accumulators.length + 1;
     this.active = new StintMetricAccumulator({ ...strategyContext(packet), id: `stint-${this.sessionId}-${this.driverKey}-${ordinal}`, sessionId: this.sessionId, driverKey: this.driverKey, ordinal, startedAt });
     this.accumulators.push(this.active);
@@ -58,15 +59,15 @@ export class StrategyRebuild {
     this.ensure(packet);
     if (this.identityEnded) return;
     const boundary = this.previous ? this.boundaryTracker.observe(this.previous, packet) : 0;
-    if (boundary && this.active) {
-      if (packet.LapNumber === this.previous?.LapNumber) this.crossedLaps.add(packet.LapNumber);
-      this.active.close(strategyBoundaryReason(boundary), "observed", this.observedAt);
-      this.active = null;
-      this.ensure(packet);
-    }
+    if (boundary && this.active) this.splitStint(this.active, boundary, packet);
     this.previous = packet;
-    const time = packet.extendedRaceIQ?.frameTimeMs;
-    if (time != null && Number.isFinite(time)) this.observedAt = new Date(time).toISOString();
+    this.observedAt = frameTimeIso(packet) ?? this.observedAt;
+  }
+  private splitStint(active: StintMetricAccumulator, boundary: number, packet: TelemetryPacket): void {
+    if (packet.LapNumber === this.previous?.LapNumber) this.crossedLaps.add(packet.LapNumber);
+    active.close(strategyBoundaryReason(boundary), "observed", this.observedAt);
+    this.active = null;
+    this.ensure(packet);
   }
   prepare(event: LapCompleteEvent): void {
     if (!this.active || !event.packets.length) return;
@@ -108,4 +109,13 @@ export class StrategyRebuild {
     return activateStrategyRebuild(this.sessionId, expected, randomUUID(),
       this.accumulators.map((accumulator) => ({ summary: accumulator.snapshot(), totals: accumulator.totals() })), contributions, transaction);
   }
+}
+
+function sameSourceIdentity(identity: Pick<TelemetryPacket, "gameId" | "carId" | "trackId">, packet: TelemetryPacket): boolean {
+  return packet.gameId === identity.gameId && packet.carId === identity.carId && packet.trackId === identity.trackId;
+}
+
+function frameTimeIso(packet: TelemetryPacket): string | null {
+  const frameTime = packet.extendedRaceIQ?.frameTimeMs;
+  return frameTime != null && Number.isFinite(frameTime) ? new Date(frameTime).toISOString() : null;
 }
