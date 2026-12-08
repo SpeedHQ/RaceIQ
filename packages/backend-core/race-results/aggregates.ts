@@ -1,10 +1,10 @@
-import { getRecentSessionResults } from "../db/session-result-queries";
+import { getRecentSessionResults } from "@raceiq/db/session-result-queries";
 import type { RaceResult } from "@raceiq/shared/racing/results/types";
 import { and, eq, sql } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RaceResultAggregate } from "@raceiq/shared/racing/results/types";
-import { readDb as db } from "../db/index";
-import { pitEvents, sessionResults, sessions } from "../db/schema";
+import { readDb as db } from "@raceiq/db";
+import { pitEvents, sessionResults, sessions } from "@raceiq/db/schema";
 
 // Results are materialized when a session completes or through explicit
 // backfill. Read endpoints never derive incomplete live sessions.

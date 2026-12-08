@@ -88,7 +88,10 @@
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/game-kunos": "workspace:*",
-    "@libsql/client": "^0.18.0"
+    "@libsql/client": "^0.18.0",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/experiments": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/test-support": "workspace:*"

@@ -1,4 +1,4 @@
-import { initDb, DB_PATH, client } from "@raceiq/backend-core/db/index";
+import { initDb, DB_PATH, client } from "@raceiq/db";
 import { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 
 // Explicit fixture choices, rather than a production authentication bypass.

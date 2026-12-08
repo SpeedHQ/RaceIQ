@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * Capture a baseline snapshot of AI quality scores for the current git SHA.
  *

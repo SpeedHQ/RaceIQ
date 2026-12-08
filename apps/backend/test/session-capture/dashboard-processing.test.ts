@@ -6,8 +6,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { initServerGameAdapters } from "../../src/games/init";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import {
   markDashboardCaptureCheckpoint,

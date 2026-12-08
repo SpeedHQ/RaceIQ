@@ -41,7 +41,7 @@ Low-confidence data never blocks a recommendation. The response reports its limi
 - `apps/backend/src/experiments/lap-evidence/aggregate.ts`: lap selection and aggregate context
 - `packages/backend-core/lap-analysis/consistency.ts`: per-corner consistency analysis
 - `apps/backend/src/setups/io.ts`: file and snapshot setup adapters
-- `packages/backend-core/experiments/undo.ts`: action reversal
-- `packages/backend-core/db/experiment-action-queries.ts`: action history persistence
+- `packages/experiments/undo.ts`: action reversal
+- `packages/db/experiment-action-queries.ts`: action history persistence
 
 Current unresolved validation is tracked in [Setup Engineer status](../project-status/setup-engineer.md).

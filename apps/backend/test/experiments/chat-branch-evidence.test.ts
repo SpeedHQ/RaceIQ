@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { createExperiment, setSessionHead } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion, getExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
+import { createExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion, getExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { experimentVersions, experiments, laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { experimentVersions, experiments, laps, sessions } from "@raceiq/db/schema";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { resolveExperimentChatBranch } from "../../src/experiments/chat-branch-context";

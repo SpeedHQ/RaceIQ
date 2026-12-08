@@ -2,8 +2,8 @@ import { createClient, type Client } from "@libsql/client/sqlite3";
 import { copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrations } from "@raceiq/backend-core/db/migrations";
-import { pendingMigrations } from "@raceiq/backend-core/db/migration-plan";
+import { migrations } from "@raceiq/db/migrations";
+import { pendingMigrations } from "@raceiq/db/migration-plan";
 export async function bootstrap(client: Client): Promise<void> {
   await client.execute("PRAGMA foreign_keys = ON");
   await client.execute(`

@@ -3,11 +3,11 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { getActiveExperiment, setActiveExperiment } from "@raceiq/backend-core/experiments/active";
-import { createExperiment, getExperiment, listExperimentFocusEvents, listExperiments, setExperimentFocus, setSessionHead, updateExperiment } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
+import { getActiveExperiment, setActiveExperiment } from "@raceiq/db/active-experiment";
+import { createExperiment, getExperiment, listExperimentFocusEvents, listExperiments, setExperimentFocus, setSessionHead, updateExperiment } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { getLapsForExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
-import { recordAction } from "@raceiq/backend-core/db/experiment-action-queries";
+import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { suggestLapTarget } from "@raceiq/shared/racing/experiments/stint-target";
 import { ExperimentFocusSchema } from "@raceiq/shared/racing/experiments/focus";
@@ -122,7 +122,7 @@ export const experimentLifecycleRoutes = new Hono()
 
   // POST /api/experiments/:id/activate — mark this session as the active
   // tuning session. Every lap recorded from now on is stamped with its id at
-  // insert (packages/backend-core/experiments/active.ts + db/lap-mutation-queries.ts::insertLap), so membership is
+  // insert (packages/db/active-experiment.ts + db/lap-mutation-queries.ts::insertLap), so membership is
   // an explicit link independent of race sessionId — the session gathers laps
   // across every stint until deactivated.
   .post("/api/experiments/:id/activate",

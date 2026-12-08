@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { dashboardAccessMarkerPath } from "@raceiq/backend-core/runtime/config/dashboard-access-state";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { dashboardAccessMarkerPath } from "@raceiq/runtime-config/dashboard-access-state";
 import { parseOptions } from "@raceiq/test-support/data/seed-db-options";
 
 const options = parseOptions();

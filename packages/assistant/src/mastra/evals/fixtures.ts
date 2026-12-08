@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * Fixture loader for AI quality evals.
  *
@@ -18,7 +18,7 @@ import { resolve, dirname, join } from "node:path";
 import { unzipSync } from "fflate";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { decompressTelemetry } from "@raceiq/backend-core/db/telemetry-codec";
+import { decompressTelemetry } from "@raceiq/db/telemetry-codec";
 
 const FIXTURES_ROOT = resolve(ROOT_DIR, "packages/test-fixtures/ai-fixtures");
 

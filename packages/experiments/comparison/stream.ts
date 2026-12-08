@@ -45,7 +45,7 @@
  * `arm-comparison-load.ts` wires SQLite into it.
  */
 
-import type { Corner } from "../../lap-analysis/corners";
+import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
 import type { EvaluableLap } from "@raceiq/analysis-core/racing/laps/review-selection";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 

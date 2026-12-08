@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 

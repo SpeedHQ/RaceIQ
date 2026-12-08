@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { migrations } from "@raceiq/backend-core/db/migrations";
+import { migrations } from "@raceiq/db/migrations";
 import {
   bootstrap,
   newClient,

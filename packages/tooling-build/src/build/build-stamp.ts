@@ -11,7 +11,7 @@ const STAMP_FILE = ".build-stamp";
 /** Entry points of `bun build --compile` in build.ts: the server plus every worker it starts by path. */
 const COMPILE_ENTRIES = [
   "apps/backend/src/bootstrap.ts",
-  "packages/backend-core/experiments/lap-issues-worker.ts",
+  "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",

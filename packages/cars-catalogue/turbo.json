@@ -13,9 +13,9 @@
         "$TURBO_ROOT$/apps/client/src/features/cars-catalogue-host.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/cars.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/fm23/cars_.$carId.tsx",
-        "$TURBO_ROOT$/packages/backend-core/db/{discovered-cars,index,migration-plan,migrations,schema,worker-sql,write-coordination}.ts",
+        "$TURBO_ROOT$/packages/db/{discovered-cars,index,migration-plan,migrations,schema,worker-sql,write-coordination}.ts",
         "$TURBO_ROOT$/packages/backend-core/games/registry.ts",
-        "$TURBO_ROOT$/packages/backend-core/runtime/config/**"
+        "$TURBO_ROOT$/packages/runtime-config/**"
       ]
     }
   }

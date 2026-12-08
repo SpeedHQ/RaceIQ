@@ -7,8 +7,8 @@ import type { SessionDownsamplePreview, SessionDownsampleRequest, SessionDownsam
 import type { DownsampleLapIndex, DownsampleRecordingInput, DownsampleRecordingInspection } from "@raceiq/capture-downsampling";
 import { DownsampleRecordingError, inspectDownsampleRecording, rewriteDownsampleRecording, validateDownsampleRecording } from "@raceiq/capture-downsampling";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { readDb } from "../db/index";
-import { laps, sessions } from "../db/schema";
+import { readDb } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { isOwnedSessionRawFile } from "../db/session-queries";
 import { clearSessionCaptureCache, iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import { commitSessionDownsample, commitSessionDownsampleCap } from "../db/lap-reprocessing-queries";
@@ -18,7 +18,7 @@ import { hasPendingLayoutMigration } from "./layout-migration-journal";
 import { listSessionCaptureFiles, loadReferencedCapturePaths } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { downsampleSourceFiles, prepareDownsampleCaptureBundles, type DownsampleCaptureBundle } from "./downsample-bundles";
-import { loadSettings } from "../runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { Cause, Deferred, Effect, Fiber, Ref } from "effect";
 import {

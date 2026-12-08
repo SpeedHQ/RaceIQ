@@ -1,7 +1,7 @@
 import { describe, test, expect, afterEach } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions, tuneAssignments, tunes } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions, tuneAssignments, tunes } from "@raceiq/db/schema";
 import { tuneResourceRoutes } from "../../src/routes/tunes/resource-routes";
 
 const tuneIds: number[] = [];

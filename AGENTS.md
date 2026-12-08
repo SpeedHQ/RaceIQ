@@ -162,20 +162,20 @@ only and does not change `settings.json`; production builds ignore the flag.
 - `packages/backend-core/live-strategy/` — Live sector timing and pit/fuel/tire estimates
 - `packages/backend-core/lap-analysis/corners.ts` — Game-aware racing-corner identification
 - `packages/backend-core/ai/` — AI analysis system (see [AI Analysis System](#ai-analysis-system))
-- `packages/backend-core/db/schema.ts` — Drizzle ORM schema (profiles, sessions, laps, corners, lapAnalyses, compareAnalyses, trackOutlines)
-- `packages/backend-core/db/*-queries.ts` — Responsibility-scoped database query modules
-- `packages/backend-core/db/migrations.ts` — Hand-rolled migration list (SQL array, version-tracked)
-- `packages/backend-core/db/index.ts` — Runs migrations on startup via custom runner
+- `packages/db/schema.ts` — Drizzle ORM schema (profiles, sessions, laps, corners, lapAnalyses, compareAnalyses, trackOutlines)
+- `packages/db/*-queries.ts` — Self-contained database query modules; `packages/backend-core/db/*-queries.ts` holds queries that also drive session capture or lap analysis
+- `packages/db/migrations.ts` — Hand-rolled migration list (SQL array, version-tracked)
+- `packages/db/index.ts` — Runs migrations on startup via custom runner
 - `packages/backend-core/runtime/platform/tray.ts` — System tray integration (Windows)
 - `packages/backend-core/runtime/update/check.ts` — Auto-update checker
 
 ### Database migration approach
 
-Drizzle is used **only as a query builder and type-safe schema reference** — NOT for runtime migrations. Schema changes are managed via a hand-rolled migration system in `packages/backend-core/db/migrations.ts`. The app compiles to a self-contained Windows binary (`raceiq.exe`); Drizzle's `migrate()` reads SQL files from disk at runtime, which would break single-binary distribution. The custom system embeds all migration SQL directly in the compiled binary.
+Drizzle is used **only as a query builder and type-safe schema reference** — NOT for runtime migrations. Schema changes are managed via a hand-rolled migration system in `packages/db/migrations.ts`. The app compiles to a self-contained Windows binary (`raceiq.exe`); Drizzle's `migrate()` reads SQL files from disk at runtime, which would break single-binary distribution. The custom system embeds all migration SQL directly in the compiled binary.
 
 **To add a schema change:**
-1. Edit `packages/backend-core/db/schema.ts` (keeps Drizzle types in sync)
-2. Add a new entry at the bottom of `packages/backend-core/db/migrations.ts` with the next version number and the raw SQL
+1. Edit `packages/db/schema.ts` (keeps Drizzle types in sync)
+2. Add a new entry at the bottom of `packages/db/migrations.ts` with the next version number and the raw SQL
 3. Do NOT use `bun run db:push` to apply schema changes — it is for dev introspection only and must never drop `schema_migrations` (protected via `tablesFilter` in `drizzle.config.ts`)
 4. NEVER edit historical migrations already released. Append a new migration with the next version; editing old migrations breaks production databases.
 

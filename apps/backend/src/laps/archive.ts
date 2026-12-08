@@ -14,9 +14,9 @@
 import { zipSync } from "fflate";
 import { readFile, stat } from "node:fs/promises";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
-import { laps as storedLaps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { laps as storedLaps } from "@raceiq/db/schema";
 import { LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";

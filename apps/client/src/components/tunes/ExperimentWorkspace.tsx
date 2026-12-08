@@ -62,7 +62,7 @@ export function ExperimentWorkspace({ gameId, experimentId, manageActivation = t
 
   // Mark this session active while the workspace is open so every lap the
   // driver records is stamped with this experiment_id at insert (server
-  // side). The active id lives in server memory (packages/backend-core/experiments/active.ts), so a
+  // side). The active id lives in server memory (packages/db/active-experiment.ts), so a
   // dev-server hot reload or restart silently drops it and every lap after that
   // lands unstamped — modelled as a TanStack query with a refetchInterval so
   // activation is re-asserted on a heartbeat (plus on window focus/reconnect)

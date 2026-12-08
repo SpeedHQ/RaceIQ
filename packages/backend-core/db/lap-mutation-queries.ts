@@ -1,14 +1,14 @@
 import { cacheDelete } from "./telemetry-replay-storage";
 import { eq } from "drizzle-orm";
-import { db } from "./index";
-import { laps, sessions } from "./schema";
-import { withDatabaseWrite } from "./write-coordination";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { revokeUnreferencedLmuOpponentIndexes } from "./session-queries";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
-import { getActiveExperiment } from "../experiments/active";
-import { resolveActiveTestId } from "./experiment-version-queries";
+import { getActiveExperiment } from "@raceiq/db/active-experiment";
+import { resolveActiveTestId } from "@raceiq/db/experiment-version-queries";
 
 export async function updateLapNotes(id: number, notes: string | null): Promise<void> {
   await withDatabaseWrite(() => db.update(laps).set({ notes }).where(eq(laps.id, id)).run());
@@ -30,7 +30,7 @@ export async function updateLapValidity(id: number, isValid: boolean, invalidRea
  * Stamps `experimentExcludedSource = 'manual'` in BOTH directions (excluding and
  * un-excluding) — docs/architecture/setup-engineer.md.
  * This pins the lap against the auto-exclude reconciliation pass
- * (packages/backend-core/experiments/auto-exclude.ts) so a user's un-exclude click sticks instead of
+ * (packages/experiments/auto-exclude.ts) so a user's un-exclude click sticks instead of
  * the fastest-5 rule silently re-excluding it on the next lap save.
  */
 

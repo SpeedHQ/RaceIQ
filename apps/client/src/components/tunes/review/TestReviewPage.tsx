@@ -51,7 +51,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
     navigate({ to: `/${getGame(gameId).routePrefix}/experiments` } as any);
 
   // Session no longer exists (deleted, or its row was lost in a DB reset while
-  // its laps survived — see the orphaned-stamp sweep in packages/backend-core/db/index.ts).
+  // its laps survived — see the orphaned-stamp sweep in packages/db/index.ts).
   // Show a clean dead-end instead of a dashboard wired to a 404'ing session.
   if (sessionLoading) {
     return (

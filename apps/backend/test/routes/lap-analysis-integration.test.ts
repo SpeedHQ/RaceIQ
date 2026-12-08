@@ -5,8 +5,8 @@ import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { db } from "@raceiq/backend-core/db/index";
-import { laps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps } from "@raceiq/db/schema";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";

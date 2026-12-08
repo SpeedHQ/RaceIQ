@@ -58,7 +58,7 @@ function makeFakeDb() {
     getTuneAssignment: async () => null,
     getTrackOutlineSectors: async () => null,
     // These fake laps never carry a tuning session / tune, so
-    // reconcileAutoExclusionsForLap (packages/backend-core/experiments/auto-exclude.ts) always
+    // reconcileAutoExclusionsForLap (packages/experiments/auto-exclude.ts) always
     // no-ops after seeing null/null here.
     getLapExperimentScope: async () => ({ experimentId: null, tuneId: null }),
   } as any;

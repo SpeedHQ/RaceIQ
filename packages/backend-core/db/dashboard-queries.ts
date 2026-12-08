@@ -1,6 +1,6 @@
 import Database from "libsql";
 import { DASHBOARD_PROCESSOR_VERSION } from "./dashboard-summary-queries";
-import { DB_PATH } from "./index";
+import { DB_PATH } from "@raceiq/db";
 import { registerProcessDisposer } from "../runtime/process-disposers";
 import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";

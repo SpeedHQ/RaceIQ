@@ -65,7 +65,7 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   // aggregate. Undefined/false = included.
   experimentExcluded?: boolean;
   // Source of the experimentExcluded decision (migration v34): 'auto' = the
-  // fastest-5 curation pass (packages/backend-core/experiments/auto-exclude.ts) owns this lap's
+  // fastest-5 curation pass (packages/experiments/auto-exclude.ts) owns this lap's
   // state and may revise it on a later lap save; 'manual' = user/AI decided,
   // pinned against the auto pass. Undefined/null = not yet reconciled.
   experimentExcludedSource?: "auto" | "manual" | null;
@@ -76,7 +76,7 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   tyreWear?: number | null;
   // Number of raw telemetry frames stored for this lap (`laps.raw_frame_count`).
   // One integer on the row, so a caller can budget decode cost WITHOUT decoding
-  // anything — see FRAME_BUDGET_PER_ARM in packages/backend-core/experiments/comparison/stream.ts. Only
+  // anything — see FRAME_BUDGET_PER_ARM in packages/experiments/comparison/stream.ts. Only
   // populated by queries that ask for it; undefined means "not selected", not
   // "no frames".
   rawFrameCount?: number | null;

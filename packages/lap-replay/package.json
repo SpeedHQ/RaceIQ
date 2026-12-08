@@ -39,7 +39,9 @@
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
-    "@raceiq/tracks-catalogue": "workspace:*"
+    "@raceiq/tracks-catalogue": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/db": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/capture-formats": "workspace:*",

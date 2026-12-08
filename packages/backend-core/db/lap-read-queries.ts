@@ -1,9 +1,9 @@
 import { cacheGet, cacheSet, LapParseError, parseRawLapFrames, parseSessionLapsBatched } from "./telemetry-replay-storage";
 import { resolveLapCaptureArtifact } from "../session-capture/source-loader";
-import { mergeLapProcessingMetadata, toLapMeta } from "./lap-meta";
+import { mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
 import { eq, desc, and, or, sql, inArray } from "drizzle-orm";
-import { db, readDb } from "./index";
-import { sessions, laps, tunes, sessionCaptureSplitJobs } from "./schema";
+import { db, readDb } from "@raceiq/db";
+import { sessions, laps, tunes, sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";

@@ -229,7 +229,7 @@ export const laps = sqliteTable(
 		resolverVersion: text("resolver_version"),
 		derivationVersion: text("derivation_version"),
 		// Explicit experiment link (migration v25). Stamped at insert from the
-		// in-memory active tuning session (packages/backend-core/experiments/active.ts) so a tuning
+		// in-memory active tuning session (packages/db/active-experiment.ts) so a tuning
 		// session can span many race sessions. The `.references()` here is
 		// type-level intent only — migration v25 adds a plain nullable column with
 		// NO runtime FK (SQLite can't ALTER-ADD a column with inline REFERENCES),
@@ -244,7 +244,7 @@ export const laps = sqliteTable(
 		experimentExcluded: integer("experiment_excluded"),
 		// Source of the exclusion decision (migration v34): 'auto' | 'manual' | NULL.
 		// 'manual' pins the lap so the auto-exclude reconciliation pass
-		// (packages/backend-core/experiments/auto-exclude.ts) never touches it; 'auto' means the
+		// (packages/experiments/auto-exclude.ts) never touches it; 'auto' means the
 		// fastest-5 rule owns the state pair and may flip it on a later lap save.
 		experimentExcludedSource: text("experiment_excluded_source"),
 		// Persisted per-lap metrics (migration v32), derived once from the lap's

@@ -21,8 +21,8 @@ import { ACEVO_PACKED_MAGIC, packTriplet, unpackTriplet } from "@raceiq/capture-
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import { enableParserInstrumentation, getParserInstrumentation, resetParserInstrumentation } from "@raceiq/backend-core/session-capture/test-instrumentation";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 

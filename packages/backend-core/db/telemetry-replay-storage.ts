@@ -1,6 +1,6 @@
 import { eq, and } from "drizzle-orm";
-import { readDb as db } from "./index";
-import { sessions, laps } from "./schema";
+import { readDb as db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";

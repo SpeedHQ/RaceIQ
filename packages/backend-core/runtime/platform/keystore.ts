@@ -8,8 +8,8 @@ import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { IS_COMPILED } from "../config/paths";
-import { IS_DARWIN, IS_WINDOWS, runPowerShellScript } from "./shell";
+import { IS_COMPILED } from "@raceiq/runtime-config/paths";
+import { IS_DARWIN, IS_WINDOWS, runPowerShellScript } from "@raceiq/runtime-config/platform/shell";
 import { createMacKeychain } from "./mac-keychain";
 
 const SERVICE = "RaceIQ";

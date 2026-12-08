@@ -20,7 +20,7 @@ import {
   setLmuSource,
 } from "./live-readers";
 import { superviseSource } from "@raceiq/backend-core/runtime/source-supervisor";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 
 const SOURCE_POLL_MS = 2000;
 

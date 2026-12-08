@@ -468,7 +468,7 @@
         "$TURBO_ROOT$/packages/tooling/ci/check-db-upgrade.ts",
         "$TURBO_ROOT$/apps/backend/test/db/**",
         "$TURBO_ROOT$/apps/backend/src/db/**",
-        "$TURBO_ROOT$/packages/backend-core/db/migrations.ts",
+        "$TURBO_ROOT$/packages/db/migrations.ts",
         "$TURBO_ROOT$/packages/tooling-data/src/data/**"
       ]
     },

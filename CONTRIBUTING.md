@@ -46,7 +46,7 @@ Generated track geometry and metadata live under `packages/shared/data/tracks/`;
 
 ## Database changes
 
-Drizzle schema definitions do not run production migrations. Update both `packages/backend-core/db/schema.ts` and the embedded migration list in `packages/backend-core/db/migrations.ts`. See [development guide](docs/contributing/development.md#database-changes).
+Drizzle schema definitions do not run production migrations. Update both `packages/db/schema.ts` and the embedded migration list in `packages/db/migrations.ts`. See [development guide](docs/contributing/development.md#database-changes).
 
 ## Change quality
 

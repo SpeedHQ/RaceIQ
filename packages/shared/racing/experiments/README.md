@@ -29,8 +29,8 @@ Experiment domain contracts for experiment mode, focus transitions, and persiste
 
 ## Dependency direction
 - Server flow depends heavily on focus and change parsing:
-  - `packages/backend-core/db/*`
-  - `packages/backend-core/experiments/*`
+  - `packages/db/*`, `packages/backend-core/db/*`
+  - `packages/experiments/*`
   - `packages/backend-core/ai/*`
 - Client experiment UI imports the same contracts for labels and metrics under `apps/client/src/components/tunes/*`.
 

@@ -2,11 +2,11 @@ import { z } from "zod";
 import {
   getCommunityTunesSyncState,
   setCommunityTunesSyncState,
-} from "../runtime/config/settings";
+} from "@raceiq/runtime-config/settings";
 import {
   replaceCommunityTunes,
   type CommunityTuneRow,
-} from "../db/community-tune-queries";
+} from "@raceiq/db/community-tune-queries";
 
 /**
  * Community-tunes CDN sync.

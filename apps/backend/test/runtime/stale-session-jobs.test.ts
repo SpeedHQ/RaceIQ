@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test, spyOn } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, sessionResults } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, sessionResults } from "@raceiq/db/schema";
 import { insertSession, countStaleSessions } from "@raceiq/backend-core/db/session-queries";
-import { upsertSessionResult, type SessionResultInput } from "@raceiq/backend-core/db/session-result-queries";
+import { upsertSessionResult, type SessionResultInput } from "@raceiq/db/session-result-queries";
 import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/reconcile";
 import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";

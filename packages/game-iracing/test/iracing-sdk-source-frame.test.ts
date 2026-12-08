@@ -3,14 +3,14 @@ import { iracingServerAdapter } from "../src/index";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { getDiscoveredCarName, listDiscoveredCars, registerDiscoveredCar } from "@raceiq/backend-core/db/discovered-cars";
+import { getDiscoveredCarName, listDiscoveredCars, registerDiscoveredCar } from "@raceiq/db/discovered-cars";
 import {
   getDiscoveredTrackName,
   listDiscoveredTracks,
   registerDiscoveredTrack,
-} from "@raceiq/backend-core/db/discovered-tracks";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredCars, discoveredTracks } from "@raceiq/backend-core/db/schema";
+} from "@raceiq/db/discovered-tracks";
+import { db } from "@raceiq/db";
+import { discoveredCars, discoveredTracks } from "@raceiq/db/schema";
 import { registerLiveIRacingIdentity } from "../src/identity";
 import {
   normalizeIRacingFrame,

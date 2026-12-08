@@ -1,9 +1,9 @@
 import { parentPort } from "node:worker_threads";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { detectCorners } from "../lap-analysis/corners";
-import { telemetryToSymptoms } from "../ai/tune-symptoms";
-import { symptomsToIssues } from "../ai/tune-issues";
+import { detectCorners } from "@raceiq/backend-core/lap-analysis/corners";
+import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
+import { symptomsToIssues } from "@raceiq/backend-core/ai/tune-issues";
 
 initGameAdapters();
 

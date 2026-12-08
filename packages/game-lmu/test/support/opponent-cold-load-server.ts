@@ -922,7 +922,7 @@ async function runColdLoadChild(): Promise<void> {
     apiServer = await bootServer({ httpPort: 0, udpPort: 0, recordingGameId: null });
     // Load these only in the isolated child, after its DATA_DIR is configured.
     const { udpListener } = await import("@raceiq/backend/test-support/udp-listener");
-    const { loadSettings, saveSettings } = await import("@raceiq/backend-core/runtime/config/settings");
+    const { loadSettings, saveSettings } = await import("@raceiq/runtime-config/settings");
     if (udpListener.port < 1024) throw new Error("cold-load UDP listener did not bind an ephemeral port");
     saveSettings({ ...loadSettings(), udpPort: udpListener.port });
     apiURL = `http://${host}:${apiServer.httpPort}`;

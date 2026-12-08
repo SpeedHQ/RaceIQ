@@ -77,8 +77,8 @@ function startBackend(dataDir: string): Backend {
   const child = Bun.spawn([process.execPath, "--eval", `
     import { MessageChannel } from "node:worker_threads";
     import { bootServer } from "./apps/backend/src/runtime/boot";
-    import { withDatabaseWrite } from "./packages/backend-core/db/write-coordination";
-    import { client } from "./packages/backend-core/db/index";
+    import { withDatabaseWrite } from "./packages/db/write-coordination";
+    import { client } from "./packages/db/index";
     import { markDashboardCaptureCheckpoint } from "./packages/backend-core/session-capture/dashboard-processor";
     import { prepareDashboardPublicationCandidate, publishDashboardSession } from "./packages/backend-core/db/dashboard-summary-queries";
     const { port1, port2 } = new MessageChannel();

@@ -3,11 +3,11 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredCars, discoveredTracks, laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { discoveredCars, discoveredTracks, laps, sessions } from "@raceiq/db/schema";
 import { ImportCaptureAdapter } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { getDiscoveredCarName } from "@raceiq/backend-core/db/discovered-cars";
-import { getDiscoveredTrackName } from "@raceiq/backend-core/db/discovered-tracks";
+import { getDiscoveredCarName } from "@raceiq/db/discovered-cars";
+import { getDiscoveredTrackName } from "@raceiq/db/discovered-tracks";
 import { fmCarCatalog } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
@@ -50,9 +50,9 @@ describe("session identity repair", () => {
     expect(rows.some(track=>track.id===trackId && track.commonTrackName==="donington")).toBe(true);
     expect(rows.some(track=>track.id===official.id)).toBe(false);
     const child=Bun.spawn([process.execPath,"--eval",`
-      import {initDb,client} from "./packages/backend-core/db/index.ts";
-      import {listDiscoveredCars} from "./packages/backend-core/db/discovered-cars.ts";
-      import {listDiscoveredTracks} from "./packages/backend-core/db/discovered-tracks.ts";
+      import {initDb,client} from "./packages/db/index.ts";
+      import {listDiscoveredCars} from "./packages/db/discovered-cars.ts";
+      import {listDiscoveredTracks} from "./packages/db/discovered-tracks.ts";
       import {injectDiscoveredAMS2Identity,ams2Adapter} from "./packages/game-ams2-metadata/src/index.ts";
       await initDb();
       injectDiscoveredAMS2Identity(await listDiscoveredCars("ams2"),await listDiscoveredTracks("ams2"));

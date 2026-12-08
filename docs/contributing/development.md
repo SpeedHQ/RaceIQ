@@ -70,10 +70,10 @@ Direct owner-runner selection uses `--package @raceiq/game-lmu-tests`.
 
 ## Database changes
 
-`packages/backend-core/db/schema.ts` is the typed schema reference. Runtime migrations come from the embedded SQL list in `packages/backend-core/db/migrations.ts`.
+`packages/db/schema.ts` is the typed schema reference. Runtime migrations come from the embedded SQL list in `packages/db/migrations.ts`.
 
-1. Update `packages/backend-core/db/schema.ts`.
-2. Append the next migration to `packages/backend-core/db/migrations.ts`.
+1. Update `packages/db/schema.ts`.
+2. Append the next migration to `packages/db/migrations.ts`.
 3. Keep schema and migration behavior aligned.
 
 `bun run db:push` and `bun run db:generate` are development/introspection tools; production startup uses the custom migration runner.

@@ -38,5 +38,5 @@ Typed routes expose individual results, bounded reconciliation, recent summaries
 - `packages/backend-core/race-results/source.ts`: adapter source extraction
 - `packages/backend-core/race-results/reconcile.ts`: idempotent enrichment
 - `packages/backend-core/race-results/aggregates.ts`: game-scoped summaries
-- `packages/backend-core/db/schema.ts`: `session_results` and `pit_events`
-- `packages/backend-core/db/session-result-queries.ts`: result persistence and reads
+- `packages/db/schema.ts`: `session_results` and `pit_events`
+- `packages/db/session-result-queries.ts`: result persistence and reads

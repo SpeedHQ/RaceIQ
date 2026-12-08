@@ -6,7 +6,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { IS_COMPILED } from "@raceiq/backend-core/runtime/config/paths";
+import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 
 function crashLog(err: unknown): void {
   const detail = err instanceof Error ? err.stack ?? err.message : String(err);

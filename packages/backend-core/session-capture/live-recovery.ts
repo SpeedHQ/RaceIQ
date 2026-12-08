@@ -1,8 +1,8 @@
 import { open, stat } from "node:fs/promises";
 import { eq, inArray } from "drizzle-orm";
-import { db, readDb } from "../db/index";
-import { withDatabaseWrite } from "../db/write-coordination";
-import { liveCaptures } from "../db/schema";
+import { db, readDb } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { liveCaptures } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 
 /** Host-bound replay implementation must be registered before restart recovery can publish catch-up work. */

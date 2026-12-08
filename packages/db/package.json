@@ -1,0 +1,43 @@
+{
+  "name": "@raceiq/db",
+  "private": true,
+  "type": "module",
+  "description": "SQLite connection, schema, migrations and self-contained query modules.",
+  "exports": {
+    "./active-experiment": "./active-experiment.ts",
+    "./analysis-queries": "./analysis-queries.ts",
+    "./community-tune-queries": "./community-tune-queries.ts",
+    "./discovered-cars": "./discovered-cars.ts",
+    "./discovered-tracks": "./discovered-tracks.ts",
+    "./driver-profile-queries": "./driver-profile-queries.ts",
+    "./experiment-action-queries": "./experiment-action-queries.ts",
+    "./experiment-queries": "./experiment-queries.ts",
+    "./experiment-version-queries": "./experiment-version-queries.ts",
+    ".": "./index.ts",
+    "./lap-eligibility": "./lap-eligibility.ts",
+    "./lap-meta": "./lap-meta.ts",
+    "./line-spread-cache-queries": "./line-spread-cache-queries.ts",
+    "./migration-plan": "./migration-plan.ts",
+    "./migrations": "./migrations.ts",
+    "./schema": "./schema.ts",
+    "./session-result-queries": "./session-result-queries.ts",
+    "./telemetry-codec": "./telemetry-codec.ts",
+    "./tune-queries": "./tune-queries.ts",
+    "./worker-sql": "./worker-sql.ts",
+    "./write-coordination": "./write-coordination.ts"
+  },
+  "dependencies": {
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "@libsql/client": "^0.18.0",
+    "drizzle-orm": "^0.45.4",
+    "effect": "4.1.5"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
+}

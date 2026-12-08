@@ -18,13 +18,13 @@ import { getLaps } from "../db/lap-read-queries";
 import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } from "../db/experiment-lap-queries";
 import { notifyDriverProfileLap } from "../driver-profile/lap-notifier";
 import type { ExclusionScopeLap } from "@raceiq/game-sdk/experiments/auto-exclude";
-import { getTuneAssignment } from "../db/tune-queries";
+import { getTuneAssignment } from "@raceiq/db/tune-queries";
 import { WorkerSessionRecorder, type WorkerRecorderOptions } from "@raceiq/capture-formats/session/worker-recorder";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { resolveRecordingGameDirectory } from "../runtime/config/recording-directory";
+import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
-import { registerAcEvoCar } from "../db/discovered-cars";
-import { registerAcEvoTrack } from "../db/discovered-tracks";
+import { registerAcEvoCar } from "@raceiq/db/discovered-cars";
+import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
 
 /** Delegates to the real query functions. Used in production. */
 export class RealDbAdapter implements DbAdapter {

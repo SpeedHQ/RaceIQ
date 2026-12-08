@@ -23,7 +23,8 @@
     "@babel/parser": "^8.1.3",
     "@raceiq/tooling-release": "workspace:*",
     "libsql": "^0.5.29",
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.1",
+    "@raceiq/runtime-config": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {

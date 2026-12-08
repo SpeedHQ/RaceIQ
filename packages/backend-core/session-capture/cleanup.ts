@@ -1,4 +1,4 @@
-import { resolveRecordingDirectory } from "../runtime/config/recording-directory";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 /**
  * Session file cleanup for startup and scheduled maintenance.
  *
@@ -8,8 +8,8 @@ import { resolveRecordingDirectory } from "../runtime/config/recording-directory
 import { readdir, lstat, unlink, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, resolve, join, relative, sep, isAbsolute } from "node:path";
-import { readDb } from "../db/index";
-import { sessions, sessionCaptureSplitJobs, liveCaptures } from "../db/schema";
+import { readDb } from "@raceiq/db";
+import { sessions, sessionCaptureSplitJobs, liveCaptures } from "@raceiq/db/schema";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
 import { invalidateLmuOpponentIndexUnderFence } from "./lmu-opponent-index-runtime";
 import { reserveRecordingStorageOperation } from "./storage-activity";

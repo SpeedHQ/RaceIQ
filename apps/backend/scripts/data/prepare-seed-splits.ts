@@ -10,7 +10,7 @@ import { registerSeedIRacingFrames } from "@raceiq/tooling-data/data/seed-db-ira
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { isLMUPartitionPrimary } from "@raceiq/capture-formats/lmu/partition";
 import { getSessionCaptureSourceRevision } from "@raceiq/backend-core/db/session-queries";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { replaySeedFrames, type ReplaySession, type ReplayLap, type ReplayCar, type ReplayTrack } from "./seed-replay";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest } from "@raceiq/backend-core/session-capture/source-loader";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";

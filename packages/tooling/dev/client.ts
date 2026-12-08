@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { readDashboardHosts } from "./dashboard-network";
 
 const serverTarget = process.env.PROXY_TARGET ?? `http://localhost:${process.env.SERVER_PORT ?? "3117"}`;

@@ -7,14 +7,14 @@
  * test maintenance may delete captures missing from the test database.
  *
  * This module only prepares the environment and must stay free of database
- * imports: packages/backend-core/db/index.ts resolves its data directory at import time. It must
+ * imports: packages/db/index.ts resolves its data directory at import time. It must
  * also stay synchronous (no top-level await): sibling imports of the preload
  * would otherwise evaluate before it finishes.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { ROOT_DIR } from "./config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 
 function setupDataDir() {
   const releaseEnvironment = readFileSync(resolve(ROOT_DIR, ".env.development"), "utf8");

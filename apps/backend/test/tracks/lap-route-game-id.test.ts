@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions, sessionCaptureSplitJobs } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions, sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { alignedTelemetryCacheGet, alignedTelemetryCacheSet, cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { lapRoutes } from "../../src/routes/laps/index";
 import { initServerGameAdapters } from "../../src/games/init";

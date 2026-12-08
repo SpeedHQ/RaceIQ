@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { IS_DARWIN, IS_WINDOWS } from "./platform/shell";
+import { IS_DARWIN, IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 
 export function preventMacSleep(): void {
   if (!IS_DARWIN) return;

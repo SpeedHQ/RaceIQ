@@ -144,7 +144,7 @@ async function liveFixtureTrial(gameId: GameId, frames: Frame[], root: string, r
   process.env.RACEIQ_TEST_MODE = "1";
   process.env.RACEIQ_FEATURE_F1_EXPERIMENTS = "true";
   const [{ initDb, db }, schema, queries, ports, sdkPorts, pipelineModule, dispatch, initGames, lapReader, drizzle, splitRunner, sourceLoader, replayStorage] = await Promise.all([
-    import("@raceiq/backend-core/db/index"), import("@raceiq/backend-core/db/schema"),
+    import("@raceiq/db"), import("@raceiq/db/schema"),
     import("@raceiq/backend-core/db/live-capture-queries"), import("@raceiq/backend-core/telemetry/pipeline-ports"), import("@raceiq/game-sdk/telemetry/pipeline-ports"),
     import("@raceiq/backend-core/telemetry/live-pipeline"), import("@raceiq/backend-core/games/packet-dispatch"),
     import("../../src/games/init"), import("@raceiq/backend-core/db/lap-read-queries"), import("drizzle-orm"),

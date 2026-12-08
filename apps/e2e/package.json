@@ -34,7 +34,8 @@
     "libsql": "^0.5.29",
     "zod": "^4.6.7",
     "@raceiq/tooling-data": "workspace:*",
-    "@raceiq/analysis-core": "workspace:*"
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/db": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {

@@ -1,4 +1,4 @@
-import { initDb, DB_PATH, client, readClient } from "@raceiq/backend-core/db/index";
+import { initDb, DB_PATH, client, readClient } from "@raceiq/db";
 import { DashboardAuth, PasswordSchema } from "@raceiq/backend-core/runtime/dashboard-auth";
 
 function readHiddenPassword(prompt: string): Promise<string> {

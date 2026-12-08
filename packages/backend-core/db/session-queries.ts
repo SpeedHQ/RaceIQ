@@ -1,7 +1,7 @@
 import { MOTEC_SESSION_SOURCE } from "@raceiq/shared/integrations/motec";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
-import { paceLapCondition } from "./lap-eligibility";
-import { resolveRecordingDirectory } from "../runtime/config/recording-directory";
+import { paceLapCondition } from "@raceiq/db/lap-eligibility";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { DASHBOARD_PROCESSOR_VERSION } from "./dashboard-summary-queries";
 import { createHash, randomUUID } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
@@ -9,9 +9,9 @@ import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cacheDelete } from "./telemetry-replay-storage";
 import { eq, desc, and, or, sql, inArray, notInArray, isNull, lt, asc, gt, notExists } from "drizzle-orm";
-import { withDatabaseWrite } from "./write-coordination";
-import { db, readDb } from "./index";
-import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "./schema";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { db, readDb } from "@raceiq/db";
+import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { SessionMeta, SessionOwnership, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -28,7 +28,7 @@ import { getLapById } from "./lap-read-queries";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
 import { clearCaptureManifestCache, loadCaptureManifest } from "../session-capture/source-loader";
 import { recoverLiveCaptureStorage } from "../session-capture/live-recovery";
-import { mergeLapProcessingMetadata } from "./lap-meta";
+import { mergeLapProcessingMetadata } from "@raceiq/db/lap-meta";
 import { canonicalLmuOpponentSourcePath, getLmuOpponentProcessing, revokeLmuOpponentIndex } from "../session-capture/lmu-opponent-index-runtime";
 
 export interface SessionCaptureSplitWork {

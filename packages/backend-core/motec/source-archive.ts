@@ -1,4 +1,4 @@
-import { resolveRecordingGameDirectory } from "../runtime/config/recording-directory";
+import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";

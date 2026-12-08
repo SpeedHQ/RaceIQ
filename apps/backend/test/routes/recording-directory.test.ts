@@ -8,11 +8,11 @@ import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame } fr
 import { openLiveCaptureMember, openCaptureArchive, type ArchiveManifest } from "@raceiq/capture-splitting";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
 import { eq, sql } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { enqueueSessionCaptureSplit, insertSession, deleteSession } from "@raceiq/backend-core/db/session-queries";
-import { sessions, sessionCaptureSplitJobs, liveCaptures, liveCaptureMembers, laps } from "@raceiq/backend-core/db/schema";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { sessions, sessionCaptureSplitJobs, liveCaptures, liveCaptureMembers, laps } from "@raceiq/db/schema";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { preflightRecordingDirectoryMove, startRecordingDirectoryMove, getRecordingDirectoryMoveStatus, recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { beginLiveCapture, getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { initServerGameAdapters } from "../../src/games/init";

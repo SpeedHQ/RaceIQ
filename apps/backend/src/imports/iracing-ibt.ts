@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync,
 import { copyFile, link, open as openFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import {
   IbtImportError,
   previewIbtFile,
@@ -12,7 +12,7 @@ import { iterateIbtSource } from "@raceiq/game-iracing/ibt-source";
 import { registerImportedIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { importSessionPackets, ImportSourceRecorder, type ImportSessionResult } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { resolveRecordingGameDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 const STAGE_TTL_MS = 30 * 60 * 1000;
 export const MAX_IBT_BYTES = 8 * 1024 * 1024 * 1024;

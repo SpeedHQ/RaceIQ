@@ -26,8 +26,8 @@ import {
   nextVersion,
   setExperimentVersionNoteGuarded,
   setExperimentVersionNotesGuarded,
-} from "@raceiq/backend-core/db/experiment-version-queries";
-import { getExperiment } from "@raceiq/backend-core/db/experiment-queries";
+} from "@raceiq/db/experiment-version-queries";
+import { getExperiment } from "@raceiq/db/experiment-queries";
 import { changeSlug, computeChildLabel, nextFreeLabel } from "@raceiq/assistant/ai/version-label";
 import { saveAssistantChatMessage, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -46,7 +46,7 @@ import { loadCleanLapAggregate } from "../../experiments/lap-evidence/aggregate"
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
-import { undoLastAction } from "@raceiq/backend-core/experiments/undo";
+import { undoLastAction } from "@raceiq/experiments/undo";
 import { detectCorners } from "@raceiq/backend-core/lap-analysis/corners";
 import { createSetupIssuesTool } from "@raceiq/assistant/mastra/tools/setup-issues";
 import { compareLaps } from "@raceiq/backend-core/lap-analysis/comparison";

@@ -7,11 +7,11 @@
  *   This system embeds all migration SQL directly in the compiled output.
  *
  * Drizzle is used only as a query builder and type-safe schema reference.
- * packages/backend-core/db/schema.ts must be kept in sync with migrations here, but schema
+ * packages/db/schema.ts must be kept in sync with migrations here, but schema
  *   changes must always go through this file — never via `bun run db:push`.
  *
  * To add a schema change:
- *   1. Edit packages/backend-core/db/schema.ts
+ *   1. Edit packages/db/schema.ts
  *   2. Add a new { version, name, sql } entry below with the next version number
  */
 import { cars as acEvoCars, tracks as acEvoTracks } from "@raceiq/game-ac-evo-metadata/parser-data";

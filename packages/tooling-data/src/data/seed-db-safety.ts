@@ -1,4 +1,4 @@
-import { client } from "@raceiq/backend-core/db/index";
+import { client } from "@raceiq/db";
 import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 
 export async function countRows(table: string): Promise<number> {

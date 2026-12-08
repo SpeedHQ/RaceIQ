@@ -19,14 +19,14 @@
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/backend": "workspace:*",
-    "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
     "@raceiq/tooling-ui": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/scene-3d": "workspace:*"
+    "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/backend-core": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {
@@ -35,5 +35,9 @@
         "@raceiq/backend/test-support/setup-app"
       ]
     }
+  },
+  "devDependencies": {
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/db": "workspace:*"
   }
 }

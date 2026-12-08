@@ -49,6 +49,8 @@
     "libsql": "^0.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "@raceiq/game-sdk": "workspace:*"
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*"
   }
 }

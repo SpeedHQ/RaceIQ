@@ -1,6 +1,6 @@
 import pino from "pino";
 import { mkdirSync } from "node:fs";
-import { resolveDataDir } from "./config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { createDiagnosticLogStore } from "./diagnostic-log-store";
 import type { MiddlewareHandler } from "hono";
 

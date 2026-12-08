@@ -17,10 +17,10 @@
  * is returned instead of silently stranding anything.
  */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { db } from "../db";
-import { withDatabaseWrite } from "../db/write-coordination";
-import { experiments, experimentActions, experimentVersions, laps } from "../db/schema";
-import type { ExperimentAction } from "../db/experiment-action-queries";
+import { db } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { experiments, experimentActions, experimentVersions, laps } from "@raceiq/db/schema";
+import type { ExperimentAction } from "@raceiq/db/experiment-action-queries";
 
 export interface UndoResult {
   ok: boolean;

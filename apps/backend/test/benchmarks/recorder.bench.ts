@@ -15,7 +15,7 @@ import { createInterface } from "node:readline";
 
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { MemoryImportResult } from "./recorder-bench-import";
-import type * as BenchmarkDatabase from "@raceiq/backend-core/db/index";
+import type * as BenchmarkDatabase from "@raceiq/db";
 import type * as BenchmarkPipeline from "@raceiq/backend-core/telemetry/live-pipeline";
 type ImportResult = {
   fixture: string;
@@ -77,7 +77,7 @@ async function runMemoryImport(testCase: typeof GAMES[number]): Promise<ImportRe
     sourceFrameCounts.set(fixture, sourceRecordCount);
   }
   // Static imports would initialize storage before temporary DATA_DIR; preserve this loading boundary.
-  benchmarkDatabase ??= await import("@raceiq/backend-core/db/index");
+  benchmarkDatabase ??= await import("@raceiq/db");
   benchmarkPipeline ??= await import("@raceiq/backend-core/telemetry/live-pipeline");
   const { runMemoryImport: runMemoryImportInMemory } = await import("./recorder-bench-import");
   const cpuBefore = process.cpuUsage();
@@ -460,7 +460,7 @@ async function runRecording(testCase: typeof GAMES[number], config: Args) {
 async function runFileImport(testCase: typeof GAMES[number], config: Args) {
   // Validator dependencies open the parent DB; initialize only after temporary DATA_DIR exists.
   // Keep all module initialization outside the measured HTTP/resource window.
-  benchmarkDatabase ??= await import("@raceiq/backend-core/db/index");
+  benchmarkDatabase ??= await import("@raceiq/db");
   const { validateFileImport } = await import("./recorder-file-import-validation");
   await mkdir(config.storageRoot, { recursive: true });
   const dataDir = await mkdtemp(join(config.storageRoot, "raceiq-file-import-bench-"));

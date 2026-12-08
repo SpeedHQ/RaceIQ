@@ -16,7 +16,7 @@
  * `experiment_versions.verdict` is a human column. Nothing in this file writes it,
  * nothing derived from this file may write it, and `verdict_source` exists to
  * record how the *driver* decided ('manual', or 'ai' for a chat suggestion the
- * driver accepted). See the v37 migration comment in `packages/backend-core/db/migrations.ts`.
+ * driver accepted). See the v37 migration comment in `packages/db/migrations.ts`.
  * A significant lap-time drop with a car the driver can no longer trust is a
  * refuted experiment; only a person can say that.
  *
@@ -28,7 +28,7 @@
  * always produce the same CI.
  */
 
-import type { Corner } from "../../lap-analysis/corners";
+import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
 import type { EvaluableLap } from "@raceiq/analysis-core/racing/laps/review-selection";
 import {
   type ArmLap,
@@ -84,7 +84,7 @@ export interface ArmSummary {
   droppedByCap: number;
   /**
    * Curated laps the loader's frame budget declined to decode (see
-   * `FRAME_BUDGET_PER_ARM` in `packages/backend-core/experiments/comparison/stream.ts`). Always 0 for a
+   * `FRAME_BUDGET_PER_ARM` in `packages/experiments/comparison/stream.ts`). Always 0 for a
    * `"metadata"` metric and for in-memory callers. Non-zero means the sample is
    * smaller than the driver's stint — never truncate without saying so.
    */
@@ -316,7 +316,7 @@ export function bootstrapMeanDiffCI(
  *
  * The seam between "get the numbers" and "test the numbers": `compareArms`
  * builds one of these from laps held in memory, and the streaming loader builds
- * one by folding laps past a reference (`packages/backend-core/experiments/comparison/stream.ts`). Both then go
+ * one by folding laps past a reference (`packages/experiments/comparison/stream.ts`). Both then go
  * through `compareArmSamples`, so there is exactly one implementation of the
  * statistics and of the guardrail.
  */
@@ -371,7 +371,7 @@ export function prepareArm(arm: ArmInput, metric: OutcomeMetric, opts?: { fence?
   // Input order, not curated (lap-time-sorted) order — see `extractSamples`.
   const laps = arm.laps.filter((e) => kept.has(e.lap.id));
   // Counted on this path too, so an in-memory comparison discloses the same
-  // shortfall a streamed one does (`packages/backend-core/experiments/comparison/stream.ts`). Zero for a
+  // shortfall a streamed one does (`packages/experiments/comparison/stream.ts`). Zero for a
   // metadata metric, which reads no frames.
   const droppedNoTelemetry = metricNeedsTelemetry(metric)
     ? laps.filter((e) => !e.telemetry || e.telemetry.length < MIN_TELEMETRY_FRAMES).length

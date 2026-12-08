@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";

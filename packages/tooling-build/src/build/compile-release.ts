@@ -33,7 +33,7 @@ const child = Bun.spawn([
   'process.env.NODE_ENV="production"',
   ...featureDefines,
   "apps/backend/src/bootstrap.ts",
-  "packages/backend-core/experiments/lap-issues-worker.ts",
+  "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",

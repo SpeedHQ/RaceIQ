@@ -24,7 +24,7 @@ import { resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capt
 import { deleteLap, updateLapNotes, updateLapValidity } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { setLapFavorite } from "@raceiq/backend-core/db/session-queries";
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
-import { recordAction } from "@raceiq/backend-core/db/experiment-action-queries";
+import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { assessLapRecording } from "@raceiq/telemetry-core/processor/lap-policy";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { generateExport } from "@raceiq/backend-core/lap-analysis/report";

@@ -118,6 +118,9 @@
     "zod": "^4.6.7",
     "fflate": "^0.8.3",
     "@raceiq/game-sdk": "workspace:*",
-    "@mastra/evals": "^1.10.12"
+    "@mastra/evals": "^1.10.12",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/experiments": "workspace:*"
   }
 }

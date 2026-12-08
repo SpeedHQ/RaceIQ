@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { initDb, db } from "@raceiq/backend-core/db/index";
-import * as schema from "@raceiq/backend-core/db/schema";
+import { initDb, db } from "@raceiq/db";
+import * as schema from "@raceiq/db/schema";
 import { getLapById, getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import { eq } from "drizzle-orm";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";

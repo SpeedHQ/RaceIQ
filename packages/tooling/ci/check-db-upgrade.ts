@@ -25,7 +25,7 @@ for (let attempt = 1; ; attempt++) {
   console.warn(`git fetch failed (exit ${fetch.exitCode}); retrying in ${attempt * 5}s`);
   Bun.sleepSync(attempt * 5000);
 }
-const changed = Bun.spawnSync(["git", "diff", "--quiet", `origin/${baseRef}`, "--", "packages/backend-core/db/migrations.ts"]);
+const changed = Bun.spawnSync(["git", "diff", "--quiet", `origin/${baseRef}`, "--", "packages/db/migrations.ts"]);
 if (changed.exitCode === 0) {
   console.log("No migration script changes; skipping seeded upgrade test.");
   process.exit(0);

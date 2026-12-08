@@ -51,7 +51,7 @@ Update this contract and its independent SQL/reference regressions together when
   - `packages/shared/games/ids`
   - `packages/shared/telemetry/version`
 - Consumed by:
-  - server persistence and query layers (`packages/backend-core/db/*`, route handlers)
+  - server persistence and query layers (`packages/db/*`, `packages/backend-core/db/*`, route handlers)
   - client displays and selectors (`apps/client/src/components/*`, hooks)
 
 ## Add/extend safely

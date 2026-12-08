@@ -98,7 +98,7 @@ describe("seed input key", () => {
   test("real seeder graph covers migrations and importers but not client code or tests", () => {
     const { files, unresolved } = scan("seed-fixture-key.ts", ["--files"]);
     expect(unresolved).toEqual([]);
-    expect(files).toContain("packages/backend-core/db/migrations.ts");
+    expect(files).toContain("packages/db/migrations.ts");
     expect(files).toContain("apps/e2e/support/server/prepare-seeded-database.ts");
     expect(files).toContain("apps/backend/scripts/data/prepare-seed-splits.ts");
     expect(files.filter((file) => file.startsWith("client/") || /\.test\.[jt]sx?$/.test(file))).toEqual([]);

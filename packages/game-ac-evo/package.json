@@ -34,7 +34,9 @@
   },
   "devDependencies": {
     "@raceiq/test-support": "workspace:*",
-    "@raceiq/backend-core": "workspace:*"
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {

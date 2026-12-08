@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Schema } from "effect";
 import { LiveArchiveMemberSchema, LiveArchiveSnapshotSchema, type LiveArchiveMember, type LiveArchiveSnapshot } from "@raceiq/capture-splitting";
-import { db, client, readDb } from "./index";
-import { laps, sessions, liveCaptures, liveCaptureMembers, liveCaptureJournal } from "./schema";
-import { withDatabaseWrite } from "./write-coordination";
+import { db, client, readDb } from "@raceiq/db";
+import { laps, sessions, liveCaptures, liveCaptureMembers, liveCaptureJournal } from "@raceiq/db/schema";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { cacheDelete } from "./telemetry-replay-storage";
 

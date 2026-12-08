@@ -5,11 +5,11 @@ import { registerGame } from "@raceiq/shared/games/registry";
 import { decompressIfGzipSync, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { forzaServerAdapter } from "@raceiq/game-fm-2023";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, parseRawLapFramesFromBuffer, parseSessionLapsBatchedForTest } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { laps, sessions } from "@raceiq/db/schema";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 

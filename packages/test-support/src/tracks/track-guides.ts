@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";

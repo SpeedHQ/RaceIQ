@@ -6,13 +6,13 @@ import { pendingMigrations } from "./migration-plan";
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { isMainThread } from "node:worker_threads";
-import { resolveDataDir } from "../runtime/config/data-dir";
-import { assertDashboardDatabasePresent } from "../runtime/config/dashboard-access-state";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { assertDashboardDatabasePresent } from "@raceiq/runtime-config/dashboard-access-state";
 import { createDatabaseWorkerClient, installDatabaseWriteAuthority, withDatabaseWrite } from "./write-coordination";
 
 // Always resolve the data dir, even when the DB itself lives in memory: the
 // call doubles as the safety net that throws if a test run somehow reaches
-// here with DATA_DIR unset (see packages/backend-core/runtime/config/data-dir.ts), and sibling state such as
+// here with DATA_DIR unset (see packages/runtime-config/data-dir.ts), and sibling state such as
 // settings.json still lives on disk.
 const DB_DIR = resolveDataDir();
 

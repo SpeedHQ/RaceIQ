@@ -1,10 +1,10 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { eq } from "drizzle-orm";
-import { readDb } from "../db/index";
-import { sessions } from "../db/schema";
-import { resolveDataDir } from "../runtime/config/data-dir";
-import { resolveRecordingDirectory } from "../runtime/config/recording-directory";
+import { readDb } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { getAllGames } from "@raceiq/shared/games/registry";
 export type LayoutMigrationProgress = { status: "idle" | "running" | "success" | "partial" | "error"; done: number; total: number; migrated: number; failed: number; error: string | null; phase?: "waiting-for-session" | "organizing" | "relocating" | null };
 type SessionReference = { sessionId: number; oldPath: string; newPath: string };

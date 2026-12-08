@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import Database from "libsql";
 import { readdir, readFile } from "node:fs/promises";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { initDb } from "@raceiq/backend-core/db/index";
+import { initDb } from "@raceiq/db";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { type DbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";

@@ -13,7 +13,7 @@ import {
   setLmuSource,
 } from "../../src/runtime/live-readers";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "../../src/runtime/native-sources";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 
 function deferred() {
   let resolve!: () => void;

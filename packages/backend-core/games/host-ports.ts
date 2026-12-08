@@ -1,6 +1,6 @@
 import type { GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
-import { getDiscoveredCarName, registerDiscoveredCar } from "../db/discovered-cars";
-import { getDiscoveredTrackName, registerDiscoveredTrack } from "../db/discovered-tracks";
+import { getDiscoveredCarName, registerDiscoveredCar } from "@raceiq/db/discovered-cars";
+import { getDiscoveredTrackName, registerDiscoveredTrack } from "@raceiq/db/discovered-tracks";
 import { logger } from "../runtime/logger";
 import { wsManager } from "../runtime/websocket-manager";
 import { lapDetector, processPacket } from "../telemetry/live-pipeline";

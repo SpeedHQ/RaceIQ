@@ -3,7 +3,7 @@ import { createSocket } from "node:dgram";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 
 type Ready = { type: "raceiq-ready"; protocolVersion: number; url: string; udpPort: number; udpListening: boolean };
 

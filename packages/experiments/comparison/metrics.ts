@@ -4,7 +4,7 @@
  *
  * A `experiment_versions` row is an experiment arm. Until now the only thing the app
  * could compare arms on was lap time, and the lap pool feeding any comparison
- * was curated by one global rule: the fastest 5 (`packages/backend-core/experiments/auto-exclude.ts`
+ * was curated by one global rule: the fastest 5 (`packages/experiments/auto-exclude.ts`
  * / `fastestLaps` in `@raceiq/analysis-core/racing/laps/review-selection`).
  *
  * ⚠️ **That rule is metric-specific, and treating it as global is a real bug.**
@@ -43,7 +43,7 @@
  * distinction is not cosmetic: `pairwise-frames` is what lets the DB loader
  * *stream* an arm — decode the reference once, then fold one lap at a time —
  * so peak memory is 2 laps no matter how long the track or how many laps were
- * driven. See `packages/backend-core/experiments/comparison/stream.ts`.
+ * driven. See `packages/experiments/comparison/stream.ts`.
  *
  * `pairwise-frames` metrics expose only `reduce()`; use `extractSamples()` for
  * the in-memory path, which picks the reference and loops `reduce` for you.
@@ -55,8 +55,8 @@
 
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { type EvaluableLap, type EvaluationReason, REVIEW_LAP_CAP, selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
-import type { Corner } from "../../lap-analysis/corners";
-import { computeLapConsistencyDelta, computeLineSpreadTrace } from "../../lap-analysis/consistency";
+import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
+import { computeLapConsistencyDelta, computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
 import { medianSorted, percentileSorted } from "../statistics";
 import { MIN_TELEMETRY_FRAMES } from "../lap-policy";
 
@@ -375,7 +375,7 @@ export function pickReferenceLap<T extends { lap: EvaluableLap }>(entries: T[]):
  *
  * For `pairwise-frames` this is the non-streaming path: pick the reference, then
  * loop `reduce` over every other usable lap. The DB loader does the same fold
- * one lap at a time instead (`packages/backend-core/experiments/comparison/stream.ts`); both must agree, and
+ * one lap at a time instead (`packages/experiments/comparison/stream.ts`); both must agree, and
  * test/arm-stream.test.ts pins that they do.
  *
  * Sample order follows the INPUT order, not the sorted-by-lap-time order, so a

@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * The curation-coverage tables in docs/contributing/track-curation.md are a committed
  * statistic. Curating a track (or adding a game's centerlines) changes them, so

@@ -11,7 +11,7 @@ import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-cor
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { isAcEvoTouristLayout } from "../../src/layout-policy";
-import { registerAcEvoTrack } from "@raceiq/backend-core/db/discovered-tracks";
+import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
 import { getRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";

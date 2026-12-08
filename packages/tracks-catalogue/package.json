@@ -35,7 +35,9 @@
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
-    "@raceiq/game-sdk": "workspace:*"
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

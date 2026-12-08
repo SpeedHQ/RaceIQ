@@ -173,7 +173,7 @@ test("an obsolete terminal failure requeues a newer source revision before repor
       await Bun.sleep(20);
     }
     await command([process.execPath, "--eval", `
-      import { client, initDb } from "./packages/backend-core/db/index";
+      import { client, initDb } from "./packages/db/index";
       import { invalidateClassificationMigrationSource } from "./packages/backend-core/session-capture/classification-migration";
       await initDb();
       await invalidateClassificationMigrationSource(process.argv[1]);

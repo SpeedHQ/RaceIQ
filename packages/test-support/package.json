@@ -10,7 +10,10 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/game-kunos": "workspace:*"
+    "@raceiq/game-kunos": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/experiments": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*"
   },
   "exports": {
     "./data/materialize-recording-fixtures": "./src/data/materialize-recording-fixtures.ts",

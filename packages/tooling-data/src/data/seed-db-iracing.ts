@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";

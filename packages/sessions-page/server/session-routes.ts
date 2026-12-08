@@ -10,7 +10,7 @@ import {
   listClassificationMigrationRecordings,
   retryClassificationMigrationRecording,
 } from "@raceiq/backend-core/session-capture/classification-migration";
-import { getSessionResult, getStaleRaceResultSessionIds } from "@raceiq/backend-core/db/session-result-queries";
+import { getSessionResult, getStaleRaceResultSessionIds } from "@raceiq/db/session-result-queries";
 import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";

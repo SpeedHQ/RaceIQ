@@ -8,8 +8,8 @@ import {
   mean,
   sampleVariance,
   welchTTest,
-} from "@raceiq/backend-core/experiments/comparison/compare";
-import { OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
+} from "@raceiq/experiments/comparison/compare";
+import { OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
 import { metadataArm, normals } from "@raceiq/test-support/experiments/arms";
 
 

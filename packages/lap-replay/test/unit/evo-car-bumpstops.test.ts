@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import type { EvoSceneArchive } from "../../server/evo-scene-install";
 import { evoCarBumpstops } from "../../server/evo-scene/car-glb";
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { nativeDatabaseTest } from "../support/native-database-test";
 import { IRacingCaptureManager } from "../../src/runtime/iracing-capture";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
-import * as shell from "@raceiq/backend-core/runtime/platform/shell";
+import * as shell from "@raceiq/runtime-config/platform/shell";
 import * as registry from "@raceiq/backend-core/games/running-game";
 import type { NativeSourceSupervisor } from "../../src/runtime/native-sources";
 import { getIracingSource } from "../../src/runtime/live-readers";
@@ -39,7 +39,7 @@ for (const scenario of ["opted-in", "disabled", "user-owned", "dump-only"] as co
       sessionInfo: "WeekendInfo:\n  TrackID: 99\nDriverInfo:\n  DriverCarIdx: 0\n",
       values: { SessionNum: 0, IsDiskLoggingEnabled: scenario === "user-owned", IsDiskLoggingActive: scenario === "user-owned" },
     };
-    mock.module("@raceiq/backend-core/runtime/platform/shell", () => ({ ...platform, IS_WINDOWS: true }));
+    mock.module("@raceiq/runtime-config/platform/shell", () => ({ ...platform, IS_WINDOWS: true }));
     mock.module("../../src/runtime/iracing-capture", () => ({ IRacingCaptureManager: CaptureManager, iracingCaptureManager: manager }));
     mock.module("@raceiq/game-iracing/source", () => ({
       IRacingTelemetrySource: class extends RealSource {

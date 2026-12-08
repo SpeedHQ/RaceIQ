@@ -6,7 +6,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { TrackConditionsAccumulator, type TrackConditions } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
-import { client, readClient } from "../db/index";
+import { client, readClient } from "@raceiq/db";
 import {
   DASHBOARD_PROCESSOR_VERSION,
   prepareDashboardPublicationCandidate,
@@ -15,7 +15,7 @@ import {
   type DashboardPublicationCandidate,
   type DashboardPublicationHooks,
 } from "../db/dashboard-summary-queries";
-import { withDatabaseWrite } from "../db/write-coordination";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";

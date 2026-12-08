@@ -5,8 +5,8 @@ import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getCommunityTuneById } from "@raceiq/backend-core/db/community-tune-queries";
-import { deleteTune, getTuneById, getTuneUsage, getTunes, insertTune, updateTune } from "@raceiq/backend-core/db/tune-queries";
+import { getCommunityTuneById } from "@raceiq/db/community-tune-queries";
+import { deleteTune, getTuneById, getTuneUsage, getTunes, insertTune, updateTune } from "@raceiq/db/tune-queries";
 import {
   CarIdQuerySchema,
   communityRowToCatalog,

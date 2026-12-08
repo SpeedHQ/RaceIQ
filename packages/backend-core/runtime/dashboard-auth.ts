@@ -3,8 +3,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import { isIP } from "node:net";
 import { z } from "zod";
-import { dashboardAccessWasConfigured, markDashboardAccessConfigured } from "./config/dashboard-access-state";
-import { withDatabaseTransaction, withDatabaseWrite } from "../db/write-coordination";
+import { dashboardAccessWasConfigured, markDashboardAccessConfigured } from "@raceiq/runtime-config/dashboard-access-state";
+import { withDatabaseTransaction, withDatabaseWrite } from "@raceiq/db/write-coordination";
 
 export const PasswordSchema = z.string().min(8).max(1024);
 export const NetworkSchema = z.object({

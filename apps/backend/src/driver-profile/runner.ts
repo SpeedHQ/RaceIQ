@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { toClientAiError, type ClientAiError } from "@raceiq/assistant/ai/provider-error";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { driverProfilerAgent } from "../ai/agents";
@@ -26,9 +26,9 @@ import {
   type DriverProfileRunRow,
   type DriverProfileRunStatus,
   type DriverProfileScopeKey,
-} from "@raceiq/backend-core/db/driver-profile-queries";
+} from "@raceiq/db/driver-profile-queries";
 import { getLapMetaForProfileScope } from "@raceiq/backend-core/db/lap-read-queries";
-import type { AnalysisUsage } from "@raceiq/backend-core/db/analysis-queries";
+import type { AnalysisUsage } from "@raceiq/db/analysis-queries";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import type { AiProvider, ResolvedAi } from "@raceiq/assistant/ai/ai-types";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";

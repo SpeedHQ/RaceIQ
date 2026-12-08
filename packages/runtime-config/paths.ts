@@ -24,7 +24,7 @@ export const IS_COMPILED = _raw.startsWith("/$bunfs") || _raw.includes("~BUN");
 /** Root of the project (dev) or directory containing the exe (compiled). */
 export const ROOT_DIR = IS_COMPILED
   ? dirname(process.execPath)
-  : resolve(_raw, "../../../..");
+  : resolve(_raw, "../..");
 
 /** packages/shared/data in dev, data/ next to the exe in compiled. */
 export const SHARED_DIR = IS_COMPILED

@@ -25,7 +25,7 @@
 
 import { MOTEC_SESSION_SOURCE } from "@raceiq/shared/integrations/motec";
 import { importSessionPackets, ImportSourceRecorder, type ImportedLap } from "../session-capture/import-pipeline";
-import { updateLapTune } from "../db/tune-queries";
+import { updateLapTune } from "@raceiq/db/tune-queries";
 import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "./ldx";
 import type { MotecCarTrack } from "@raceiq/game-sdk/motec/types";

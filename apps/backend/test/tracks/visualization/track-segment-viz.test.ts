@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * Renders every curated track's named segments to SVG on the FM centerline —
  * same convention as the lap-detection visualizations: artifacts live in

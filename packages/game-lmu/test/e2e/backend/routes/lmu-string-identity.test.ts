@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { sessionCaptureSplitJobs } from "@raceiq/backend-core/db/schema";
+import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";

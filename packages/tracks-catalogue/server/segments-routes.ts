@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { IS_DEV } from "@raceiq/backend-core/runtime/config/env";
+import { IS_DEV } from "@raceiq/runtime-config/env";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { formatTurnNumbers, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";

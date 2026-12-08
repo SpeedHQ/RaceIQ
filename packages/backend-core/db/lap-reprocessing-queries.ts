@@ -5,11 +5,11 @@ import { cacheDelete } from "./telemetry-replay-storage";
 import { clearSessionCaptureCache, loadCaptureManifest } from "../session-capture/source-loader";
 import type { DownsampleCaptureBundle } from "../session-capture/downsample-bundles";
 import { and, eq, isNotNull, or, inArray, sql } from "drizzle-orm";
-import { db, readDb } from "./index";
-import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers } from "./schema";
+import { db, readDb } from "@raceiq/db";
+import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers } from "@raceiq/db/schema";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
-import { withDatabaseWrite } from "./write-coordination";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 
 type DownsampleLapIndex = {

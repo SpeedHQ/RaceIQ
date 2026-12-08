@@ -1,4 +1,4 @@
-import { IS_DEV } from "./config/env";
+import { IS_DEV } from "@raceiq/runtime-config/env";
 
 const ONBOARDING_FLAG = "--onboarding";
 

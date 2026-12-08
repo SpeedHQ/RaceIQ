@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
-import { db, readDb } from "./index"
-import { withDatabaseWrite } from "./write-coordination";
-import { laps, sessions, trackCorners, trackOutlines } from "./schema";
+import { db, readDb } from "@raceiq/db"
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { laps, sessions, trackCorners, trackOutlines } from "@raceiq/db/schema";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { Corner } from "../lap-analysis/corners"
 

@@ -1,6 +1,6 @@
-import type { ArmInput } from "@raceiq/backend-core/experiments/comparison/compare";
-import type { ArmLap } from "@raceiq/backend-core/experiments/comparison/metrics";
-import type { FrameLapMeta, LapFrameLoader } from "@raceiq/backend-core/experiments/comparison/stream";
+import type { ArmInput } from "@raceiq/experiments/comparison/compare";
+import type { ArmLap } from "@raceiq/experiments/comparison/metrics";
+import type { FrameLapMeta, LapFrameLoader } from "@raceiq/experiments/comparison/stream";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
 import type { EvaluableLap } from "@raceiq/analysis-core/racing/laps/review-selection";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";

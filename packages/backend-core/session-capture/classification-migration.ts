@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { stat as statFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { z } from "zod";
-import { client, readClient } from "../db/index";
-import { withDatabaseTransaction } from "../db/write-coordination";
+import { client, readClient } from "@raceiq/db";
+import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
 import { ClassificationMigrationCursorSchema } from "@raceiq/shared/racing/laps/classification-migration";
 import type {
   ClassificationMigrationRecording,

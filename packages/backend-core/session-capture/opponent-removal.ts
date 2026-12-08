@@ -10,9 +10,9 @@ import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-rec
 import { getLMUPartitionSourceLength, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { Effect, Ref, Schema } from "effect";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, readDb } from "../db";
-import { sessions, laps } from "../db/schema";
-import { withDatabaseWrite } from "../db/write-coordination";
+import { db, readDb } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { isOwnedSessionRawFile } from "../db/session-queries";
 import { clearCaptureManifestCache, clearSessionCaptureCache, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
 import { cacheDelete } from "../db/telemetry-replay-storage";
@@ -21,7 +21,7 @@ import { getRecordingMaintenanceController, admitMaintenance, releaseMaintenance
 import { loadReferencedCapturePaths } from "./cleanup";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { readLmuOpponentRetention } from "./lmu-companion";
-import { resolveRecordingDirectory } from "../runtime/config/recording-directory";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { inventoryLmuOpponentIndex } from "../lap-analysis/lmu-opponent-index";
 import { revokeLmuOpponentIndex } from "./lmu-opponent-index-runtime";
 

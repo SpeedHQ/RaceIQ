@@ -61,7 +61,7 @@ tolerance. Benchmarks are explicit scripts, not ordinary tests.
 ## Unit, integration, and E2E classification
 
 Classify a test as **unit** only when it exercises deterministic logic and has
-no direct or indirect `packages/backend-core/db` dependency, preload side effects, network or
+no direct or indirect `packages/db` or `packages/backend-core/db` dependency, preload side effects, network or
 live-game access, persistent settings, server singleton, pipeline maintenance
 task, or shared output directory.
 

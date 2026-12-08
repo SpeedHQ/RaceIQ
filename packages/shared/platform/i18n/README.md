@@ -22,7 +22,7 @@ Locale registry and language metadata shared across UI and AI prompt paths.
 - `LOCALES` flows to:
   - `packages/shared/integrations/ai/language.ts` for `aiLanguageInstruction`
   - `apps/client/src/components/onboarding/OnboardingModal.tsx`, `apps/client/src/components/settings/Settings.tsx`
-  - `packages/backend-core/runtime/config/settings.ts` validation via `LOCALE_CODES`
+  - `packages/runtime-config/settings.ts` validation via `LOCALE_CODES`
   - translation files under `apps/client/messages/` (external to this folder)
 
 ## Source-of-truth and regeneration

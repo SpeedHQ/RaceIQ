@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { IS_COMPILED } from "../config/paths";
+import { IS_COMPILED } from "../paths";
 import { IS_WINDOWS, runPowerShellCommand } from "./shell";
 
 const REG_PATH = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IdParamSchema, IdVersionParamSchema } from "@raceiq/shared/platform/http/route-schemas";
-import { getExperiment, setSessionHead } from "@raceiq/backend-core/db/experiment-queries";
+import { getExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
 import {
   createExperimentVersion,
   deleteTestSubtree,
@@ -14,8 +14,8 @@ import {
   setExperimentVersionNote,
   setExperimentVersionNotes,
   updateExperimentVersionSetupSnapshot,
-} from "@raceiq/backend-core/db/experiment-version-queries";
-import { recordAction } from "@raceiq/backend-core/db/experiment-action-queries";
+} from "@raceiq/db/experiment-version-queries";
+import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { tuneSessionThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
 import { resolveGuardedSetupFile, type AccGameId } from "../../setups/file-guard";
 import { captureF1SetupFromLaps } from "../../experiments/setup-lineage";

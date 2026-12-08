@@ -57,7 +57,7 @@ Each shared `GameAdapter` owns identity, route prefix, telemetry capabilities, c
 
 ## Persistence and API
 
-`packages/backend-core/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/backend-core/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses `apps/client/src/lib/rpc.ts` rather than untyped fetch calls.
+`packages/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses `apps/client/src/lib/rpc.ts` rather than untyped fetch calls.
 
 ## SQLite dashboard read model
 

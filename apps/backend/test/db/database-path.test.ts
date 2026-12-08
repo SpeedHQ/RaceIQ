@@ -5,11 +5,11 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { migrations } from "@raceiq/backend-core/db/migrations";
+import { migrations } from "@raceiq/db/migrations";
 import { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
 const REPO_ROOT = process.cwd();
-const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/backend-core/db/index.ts")).href;
+const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/db/index.ts")).href;
 // Fixture subprocesses run from the repo root, which does not depend on @libsql/client; hand them the resolved module.
 const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
 const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/test-support/src/db/migrations.ts")).href;

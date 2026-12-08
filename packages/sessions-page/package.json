@@ -36,7 +36,8 @@
     "@raceiq/game-acc": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
     "@raceiq/game-iracing": "workspace:*",
-    "@raceiq/game-sdk": "workspace:*"
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/db": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

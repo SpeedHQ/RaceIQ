@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 
 const E5_CHILD = String.raw`
 import { createHash } from "node:crypto";
-const { initDb, closeDb } = await import("@raceiq/backend-core/db/index");
+const { initDb, closeDb } = await import("@raceiq/db");
 await initDb();
 let runtime;
 let channel;

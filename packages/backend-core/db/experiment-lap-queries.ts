@@ -1,9 +1,9 @@
 import { eq, desc, and, inArray, isNull } from "drizzle-orm";
-import { db, readDb } from "./index"
-import { withDatabaseWrite } from "./write-coordination";
-import { toLapMeta } from "./lap-meta";
+import { db, readDb } from "@raceiq/db"
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { toLapMeta } from "@raceiq/db/lap-meta";
 import { withLapProcessingMetadata } from "./lap-read-queries";
-import { sessions, laps, tunes, experiments, experimentActions, sessionCaptureSplitJobs } from "./schema";
+import { sessions, laps, tunes, experiments, experimentActions, sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 
@@ -49,7 +49,7 @@ export async function setLapExperimentExcluded(
 }
 
 /**
- * Read the scope laps `reconcileAutoExclusions` (packages/backend-core/experiments/auto-exclude.ts)
+ * Read the scope laps `reconcileAutoExclusions` (packages/experiments/auto-exclude.ts)
  * ranks over: every lap sharing `(experiment_id, tune_id)`, with just the
  * columns the fastest-5 rule needs.
  */

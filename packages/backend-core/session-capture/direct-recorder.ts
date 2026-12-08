@@ -11,15 +11,15 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { materializeParserInitializationPlan, type ParserReplayLocator } from "../games/packet-dispatch";
-import { db } from "../db";
-import { laps, sessions } from "../db/schema";
-import { withDatabaseWrite } from "../db/write-coordination";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { and, eq } from "drizzle-orm";
-import { resolveRecordingGameDirectory } from "../runtime/config/recording-directory";
+import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import type { PersistedLapBinding } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
-import { loadSettings } from "../runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
 
 export interface DirectCaptureRecordingOptions {

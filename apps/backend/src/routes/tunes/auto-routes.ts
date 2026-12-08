@@ -12,7 +12,7 @@ import { detectCorners } from "@raceiq/backend-core/lap-analysis/corners";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getSetupsBaseDir } from "../../setups/file-guard";
 import { applyIntents } from "@raceiq/backend-core/setups/rules/engine";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { resolveAi, selectedAiSettings } from "@raceiq/assistant/ai/ai-runtime";
 
 const AutoTuneSchema = z.object({

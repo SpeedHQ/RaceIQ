@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { createExperiment, getExperiment, setSessionHead } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion, resolveActiveTestId } from "@raceiq/backend-core/db/experiment-version-queries";
-import { setSessionHead as _setHead } from "@raceiq/backend-core/db/experiment-queries";
+import { createExperiment, getExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion, resolveActiveTestId } from "@raceiq/db/experiment-version-queries";
+import { setSessionHead as _setHead } from "@raceiq/db/experiment-queries";
 import { loadActiveExperimentContext } from "../../../src/experiments/setup-lineage";
 
 describe("head + active-test resolution", () => {

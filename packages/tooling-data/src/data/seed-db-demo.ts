@@ -1,8 +1,8 @@
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps, tunes, tuneAssignments, experiments, experimentVersions, experimentFocusEvents, lapAnalyses, compareAnalyses } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, laps, tunes, tuneAssignments, experiments, experimentVersions, experimentFocusEvents, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { chatThreadId, compareChatThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 
 export function markOnboardingComplete(): void {

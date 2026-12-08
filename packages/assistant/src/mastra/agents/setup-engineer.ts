@@ -19,7 +19,7 @@ import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 
 export interface SetupEngineerSessionContext {

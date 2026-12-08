@@ -8,12 +8,12 @@ import { zipSync, strToU8 } from "fflate";
 
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { IS_COMPILED, ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { IS_COMPILED, ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { udpListener } from "../../runtime/udp-listener";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { client as dbClient, DB_PATH } from "@raceiq/backend-core/db/index";
+import { loadSettings } from "@raceiq/runtime-config/settings";
+import { client as dbClient, DB_PATH } from "@raceiq/db";
 import { collectDiagnosticChatContext, type DiagnosticChatSnapshot } from "@raceiq/assistant/ai/chat-agent";
 import { formatDiagnosticRecord, log, readRecentLogText } from "@raceiq/backend-core/runtime/logger";
 import { normalizeDiagnostic } from "@raceiq/assistant/ai/diagnostic-logging";

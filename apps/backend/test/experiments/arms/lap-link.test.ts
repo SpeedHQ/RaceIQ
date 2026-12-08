@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions, experiments } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions, experiments } from "@raceiq/db/schema";
 import { getLapsForExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { insertLap, setLapMetrics } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { insertSession } from "@raceiq/backend-core/db/session-queries";
-import { createExperiment } from "@raceiq/backend-core/db/experiment-queries";
-import { getActiveExperiment, setActiveExperiment } from "@raceiq/backend-core/experiments/active"
+import { createExperiment } from "@raceiq/db/experiment-queries";
+import { getActiveExperiment, setActiveExperiment } from "@raceiq/db/active-experiment"
 import { experimentLapAnalysisRoutes } from "../../../src/routes/experiments/lap-routes";
 
 /**

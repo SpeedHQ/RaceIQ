@@ -5,8 +5,8 @@ import { spawn } from "node:child_process";
 import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
 import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
-import { IS_WINDOWS } from "../platform/shell";
-import { ROOT_DIR } from "../config/paths";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 export { isNewer };
 
 const VERSION = APP_VERSION;

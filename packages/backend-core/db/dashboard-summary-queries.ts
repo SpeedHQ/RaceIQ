@@ -1,5 +1,5 @@
-import { client, readClient } from "./index";
-import { withDatabaseTransaction } from "./write-coordination";
+import { client, readClient } from "@raceiq/db";
+import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
 import { dashboardCarIdentity, dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import type { TrackConditions } from "../ai/track-conditions";
 import type { GameId } from "@raceiq/shared/games/ids";

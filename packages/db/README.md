@@ -2,15 +2,18 @@
 
 ## Purpose
 
-Owns RaceIQ's SQLite persistence boundary: connection startup, schema evolution, domain queries, and telemetry replay storage. Callers use focused query modules rather than issuing SQL outside this folder.
+Owns RaceIQ's SQLite persistence boundary: connection startup, schema evolution, and domain queries. Callers use focused query modules rather than issuing SQL outside the database modules.
+
+`@raceiq/db` holds the connection, schema, migrations, and query modules that depend only on persistence. Query modules that also drive session capture, lap analysis, or live state (`lap-read-queries.ts`, `lap-mutation-queries.ts`, `session-queries.ts`, `telemetry-replay-storage.ts`, dashboard queries) live in `@raceiq/backend-core/db/*`.
 
 ## Structure
 
 - `index.ts` creates the libSQL/Drizzle client and exposes idempotent `initDb()` startup.
 - `schema.ts` describes current tables; `migrations.ts` preserves ordered upgrades for existing databases.
 - `*-queries.ts` modules group reads and mutations by stored aggregate. Lap operations are split between read, mutation, reprocessing, and experiment-link concerns.
-- `telemetry-codec.ts` serializes compressed CSV telemetry fixtures; `telemetry-replay-storage.ts` replays indexed frames from session capture files and owns replay caches.
+- `telemetry-codec.ts` serializes compressed CSV telemetry fixtures; `telemetry-replay-storage.ts` in `@raceiq/backend-core` replays indexed frames from session capture files and owns replay caches.
 - `discovered-*.ts` persists game-provided identities that are not yet in static catalogs.
+- `active-experiment.ts` holds the process-local active experiment id that newly inserted laps are stamped with.
 
 ## Boundaries and invariants
 

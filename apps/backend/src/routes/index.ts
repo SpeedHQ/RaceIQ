@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorLogger } from "@raceiq/backend-core/runtime/logger";
-import { IS_DEV, IS_E2E } from "@raceiq/backend-core/runtime/config/env";
+import { IS_DEV, IS_E2E } from "@raceiq/runtime-config/env";
 import { httpAccess, isTrustedLocalRequest } from "../runtime/http-access";
 import { chatGptAccounts } from "../runtime/chatgpt-subscription-runtime";
 import { readCodexUsage } from "@raceiq/assistant/ai/codex-usage";

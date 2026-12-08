@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull, lte, notExists, or, sql } from "drizzle-orm";
-import { readDb as db } from "../db/index";
-import { classificationMigrationMeta, classificationMigrationRecordings, sessions } from "../db/schema";
+import { readDb as db } from "@raceiq/db";
+import { classificationMigrationMeta, classificationMigrationRecordings, sessions } from "@raceiq/db/schema";
 import { MOTEC_SESSION_SOURCE } from "@raceiq/shared/integrations/motec";
 import { SessionRawFileMissingError, reprocessSession } from "./reprocess";
 import type { ReprocessResult } from "./reprocess";

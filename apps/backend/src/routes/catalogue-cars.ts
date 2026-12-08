@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
-import { getDiscoveredCarName, listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
+import { getDiscoveredCarName, listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
-import { USER_DATA_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { createCarRoutes } from "@raceiq/cars-catalogue/server";
 
 export const carRoutes = createCarRoutes({

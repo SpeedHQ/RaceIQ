@@ -31,6 +31,8 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/test-support": "workspace:*",
-    "@raceiq/game-sdk": "workspace:*"
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*"
   }
 }

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
-import { SHARED_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { SHARED_DIR } from "@raceiq/runtime-config/paths";
 import { accRecorder } from "@raceiq/game-kunos/recorder";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { replayRecording } from "@raceiq/game-acc/replay";

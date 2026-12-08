@@ -9,8 +9,8 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { OpponentIndexState, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { WorkerMessage, WorkerRequest } from "./lmu-opponent-index-worker";
-import { readDb } from "../db/index";
-import { liveCaptures, sessions, laps } from "../db/schema";
+import { readDb } from "@raceiq/db";
+import { liveCaptures, sessions, laps } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import type { SessionCaptureSource } from "./source-loader";
 import { isSessionActive } from "./session-activity";
@@ -41,7 +41,7 @@ import type {
   LmuOpponentIndexSourceDependency,
   LmuOpponentIndexStagedPublication,
 } from "../lap-analysis/lmu-opponent-index";
-import { IS_COMPILED } from "../runtime/config/paths";
+import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { wsManager } from "../runtime/websocket-manager";
 function logTestDiagnostic(location: string, error: unknown, sourcePath?: string): void {
   if (process.env.RACEIQ_TEST_MODE !== "1" && !process.env.RACEIQ_LMU_OPPONENT_INDEX_TEST_METRICS_FILE) return;

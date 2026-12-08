@@ -2,14 +2,14 @@
  * Test preload that owns the data directory and database for a `bun test` process.
  *
  * `./test-data-dir` MUST be imported first: it assigns DATA_DIR synchronously, and
- * packages/backend-core/db/index.ts resolves its data directory at import time. ES module
+ * packages/db/index.ts resolves its data directory at import time. ES module
  * evaluation follows import order.
  *
  * Bun awaits the preload, so suites only start once the DB is ready.
  */
 import { afterAll } from "bun:test";
 import "./test-data-dir";
-import { closeDb, initDb } from "../db/index";
+import { closeDb, initDb } from "@raceiq/db";
 import { disposeProcessResources } from "./process-disposers";
 
 if (process.env.RACEIQ_UNIT_TESTS !== "1") {

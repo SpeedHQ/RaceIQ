@@ -2,10 +2,10 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
-import { getExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
+import { getExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { loadArmComparison } from "../../experiments/comparison/load";
-import { OUTCOME_METRIC_IDS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { serializeComparison } from "@raceiq/backend-core/experiments/comparison/presentation";
+import { OUTCOME_METRIC_IDS } from "@raceiq/experiments/comparison/metrics";
+import { serializeComparison } from "@raceiq/experiments/comparison/presentation";
 
 const ArmComparisonQuerySchema = z.object({
   a: z.coerce.number().int().positive(),
@@ -24,7 +24,7 @@ export const experimentComparisonRoutes = new Hono()
   //
   // Lap curation is the metric's policy, not the session's: lap time gets the
   // fastest-N pool, the variance metrics get every eligible lap (see
-  // packages/backend-core/experiments/comparison/metrics.ts).
+  // packages/experiments/comparison/metrics.ts).
   .get("/api/experiments/:id/arm-comparison",
     zValidator("param", IdParamSchema),
     zValidator("query", ArmComparisonQuerySchema),

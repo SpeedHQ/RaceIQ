@@ -15,7 +15,7 @@ import { decompressIfGzipSync, iterateSessionCaptureRecords, SESSION_SEGMENT_BOU
 import { seedReleaseDatabase } from "./support/release-database";
 const ROOT = resolve(import.meta.dir, "../../../..");
 const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
-import { migrations } from "@raceiq/backend-core/db/migrations";
+import { migrations } from "@raceiq/db/migrations";
 const COMPLETE = "[SessionRepair] Historical session reconciliation complete:";
 const DEFERRED = "[StartupWorker] Deferred until recording layout migration completes";
 const temporaryDirectories: string[] = [];
@@ -456,7 +456,7 @@ test("current ambiguous and nonrace results remain terminal across real backend 
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, closeDb } from "./packages/backend-core/db/index";
+      import { initDb, closeDb } from "./packages/db/index";
       await initDb();
       closeDb();
     `], ROOT, environment(dataDir));
@@ -501,7 +501,7 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
     let backend: StartupBackend | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./packages/backend-core/db/index";
+        import { initDb, client } from "./packages/db/index";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -658,7 +658,7 @@ for (const failure of ["lmu", "lmu-numeric", "race"] as const) {
     let database: InstanceType<typeof Database> | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./packages/backend-core/db/index";
+        import { initDb, client } from "./packages/db/index";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -755,7 +755,7 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       database.close();
       database = undefined;
       const initializeArgs = [process.execPath, "--eval", `
-        import { initDb, client } from "./packages/backend-core/db";
+        import { initDb, client } from "./packages/db/index";
         try { await initDb(); } finally { client.close(); }
       `];
       if (history === "conflicting-v81") {

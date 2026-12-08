@@ -4,9 +4,9 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { Schema } from "effect";
 import { LiveArchiveMemberSchema } from "@raceiq/capture-splitting";
 import { syncDirectory } from "@raceiq/capture-formats/session/durable-directory";
-import { db, client, readDb } from "../db/index";
-import { laps, sessions, liveCaptures, liveCaptureMembers } from "../db/schema";
-import { withDatabaseWrite } from "../db/write-coordination";
+import { db, client, readDb } from "@raceiq/db";
+import { laps, sessions, liveCaptures, liveCaptureMembers } from "@raceiq/db/schema";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { LiveCaptureIdentity } from "../db/live-capture-queries";
 
 /** Stream final metadata once; never reopen source records or recompress archive members. */

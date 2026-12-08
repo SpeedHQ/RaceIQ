@@ -18,8 +18,8 @@ import { RealDbAdapter, SparseSessionRecorderAdapter } from "@raceiq/backend-cor
 import { NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { reconcileSessionResult } from "../race-results/reconcile";
 import { getAMS2DiscoveredCarName, getAMS2DiscoveredTrackName } from "@raceiq/game-ams2-metadata/index";
-import { registerDiscoveredCar } from "../db/discovered-cars";
-import { registerDiscoveredTrack } from "../db/discovered-tracks";
+import { registerDiscoveredCar } from "@raceiq/db/discovered-cars";
+import { registerDiscoveredTrack } from "@raceiq/db/discovered-tracks";
 
 import { countIndexSampleMaterialized, countSourceFrameScanned } from "./test-instrumentation";
 import { enqueueLmuOpponentIndex } from "./lmu-opponent-index-runtime";

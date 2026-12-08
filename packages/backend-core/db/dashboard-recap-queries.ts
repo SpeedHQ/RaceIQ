@@ -8,7 +8,7 @@ import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { DASHBOARD_PROCESSOR_VERSION } from "./dashboard-summary-queries";
-import { readClient } from "./index";
+import { readClient } from "@raceiq/db";
 
 const asNumber = (value: unknown): number => Number(value);
 const maybeNumber = (value: unknown): number | null => value == null ? null : asNumber(value);
