@@ -9,7 +9,7 @@ import { getStrategyBaseline } from "./strategy-baseline-queries";
 import { getServerGame } from "@raceiq/backend-core/games/registry";
 import { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 import { StintMetricAccumulator } from "./stint-accumulator";
-import { strategyContext, strategyBoundaryReason, strategyContinuousWear, StrategyBoundary, StrategyBoundaryTracker } from "./strategy-context";
+import { strategyContext, strategyBoundaryReason, strategyContinuousWear, strategyPitState, StrategyBoundary, StrategyBoundaryTracker } from "./strategy-context";
 import { getPacketTireCompound, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { getTireThresholdOverrides } from "@raceiq/backend-core/runtime/config/settings";
 import { subscribeStrategyHistory } from "./history-events";
@@ -19,6 +19,7 @@ interface StintState {
   accumulator: StintMetricAccumulator; baseline: HistoricalBaseline | null; live: LiveStrategy;
   generation: number; expectedHistoryRevision: number; refreshing: boolean;
   sourceEpoch: string; lastPacket: TelemetryPacket; lastObservedAt: number; cancelled: boolean;
+  preEntryPacket?: TelemetryPacket;
 }
 interface PendingLap { state: StintState; resolve: (event: LapSavedEvent) => void; reject: (error: Error) => void }
 interface WriteJob { state: StintState; run: () => Promise<void> }
@@ -67,6 +68,10 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   async start(session: SessionState, packet: TelemetryPacket, captureEpoch: string): Promise<void> {
     if (this.session?.sessionId === session.sessionId && this.active) return;
     await this.finish();
+    for (const [key, admission] of this.admissions) {
+      if (admission.order && admission.sessionId !== session.sessionId) this.admissions.delete(key);
+    }
+    this.processedLaps.clear();
     this.session = session; this.previous = null; this.ordinal = 0;
     this.captureEpoch = captureEpoch; this.epoch = 0; this.boundaryTracker.reset();
     this.crossedLaps.clear(); this.lastLimiter = null;
@@ -148,9 +153,16 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   observe(packet: TelemetryPacket): void {
     const state = this.active;
     if (!state || !this.session || packet.gameId !== this.session.gameId) return;
-    if (this.previous) this.applyBoundary(state, this.previous, packet);
+    const previous = this.previous;
+    if (previous) this.applyBoundary(state, previous, packet);
     this.previous = packet;
-    if (this.active) { this.active.lastPacket = packet; this.active.lastObservedAt = Date.now(); }
+    const current = this.active;
+    if (current) {
+      if (previous && strategyPitState(previous) === false && strategyPitState(packet) === true) {
+        current.preEntryPacket = previous;
+      }
+      current.lastPacket = packet; current.lastObservedAt = Date.now();
+    }
   }
   private applyBoundary(state: StintState, previous: TelemetryPacket, packet: TelemetryPacket): void {
     const boundary = this.boundaryTracker.observe(previous, packet);
@@ -313,9 +325,9 @@ export class DurableStrategyTracker implements DurableStrategyPort {
       compatibility: summary.compatibility, baseline: state.baseline ? structuredClone(state.baseline) : null, algorithmVersion: STRATEGY_ALGORITHM_VERSION };
   }
   private close(state: StintState, reason: string, confidence: StintSummary["boundary"]["confidence"]): void {
-    const packet = state.lastPacket;
+    const packet = state.preEntryPacket ?? state.lastPacket;
     const observedAt = new Date(state.lastObservedAt).toISOString();
-    const order = this.admission(state, packet);
+    const order = this.admission(state, state.lastPacket);
     void order().catch(() => {});
     let summary: StintSummary | null = null;
     this.enqueue(state, async () => {
@@ -398,6 +410,8 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     if (!state) return pit;
     this.project(packet, pit, state);
     if (pit.limitedBy !== this.lastLimiter) {
+      const switching = pit.limitedBy !== null && this.lastLimiter !== null;
+      if (switching && pit.fuelLapsRemaining != null && pit.tireLapsToBad != null && Math.abs(pit.fuelLapsRemaining - pit.tireLapsToBad) < 0.25) return pit;
       this.lastLimiter = pit.limitedBy;
       const observedAt = new Date().toISOString();
       const order = this.admission(state, packet);

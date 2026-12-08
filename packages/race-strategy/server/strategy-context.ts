@@ -5,6 +5,7 @@ import { TELEMETRY_PARSER_VERSIONS, TELEMETRY_RESOLVER_VERSION } from "@raceiq/s
 import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/derivations/builtins";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { forzaPitTransitionEvidence } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { fuelRefillThreshold } from "./lap-metrics";
 import { getServerGame } from "@raceiq/backend-core/games/registry";
 import type { StintIdentity } from "./stint-accumulator";
 
@@ -57,9 +58,10 @@ export function strategyContext(packet: TelemetryPacket): Pick<StintIdentity, "g
       conditions: { weather: contextWeather(packet),
         airTemperatureC: finiteOrNull(packet.f1?.airTemperature), trackTemperatureC: finiteOrNull(packet.f1?.trackTemperature) } } };
 }
-export const StrategyBoundary = { Rewind: 1, Configuration: 2, Tires: 4, Fuel: 8, Pit: 16, Gap: 32, Energy: 64, Weather: 128 } as const;
+export const StrategyBoundary = { Rewind: 1, Configuration: 2, Tires: 4, Fuel: 8, Pit: 16, Gap: 32, Energy: 64, Weather: 128, Compound: 256 } as const;
 const wearChannels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
 const RESET_BOUNDARIES = StrategyBoundary.Rewind | StrategyBoundary.Gap | StrategyBoundary.Configuration | StrategyBoundary.Weather;
+const DEFERRABLE_BOUNDARIES = StrategyBoundary.Tires | StrategyBoundary.Fuel | StrategyBoundary.Energy | StrategyBoundary.Compound;
 
 function sourceGap(before: TelemetryPacket, after: TelemetryPacket): boolean {
   return after.TimestampMS - before.TimestampMS > 5_000 || after.LapNumber > before.LapNumber + 1 || after.LapNumber < before.LapNumber;
@@ -114,10 +116,10 @@ export function strategyBoundary(before: TelemetryPacket, after: TelemetryPacket
   const flags: [boolean, number][] = [
     [after.TimestampMS < before.TimestampMS, StrategyBoundary.Rewind],
     [sourceGap(before, after), StrategyBoundary.Gap],
-    [identityChanged(before, after) || compoundChanged(before, after), StrategyBoundary.Configuration],
+    [identityChanged(before, after), StrategyBoundary.Configuration],
+    [compoundChanged(before, after), StrategyBoundary.Compound],
     [weatherChanged(before, after), StrategyBoundary.Weather],
     [tiresReplaced(before, after), StrategyBoundary.Tires],
-    [Number.isFinite(after.Fuel) && before.Fuel >= 0 && after.Fuel - before.Fuel >= 0.005, StrategyBoundary.Fuel],
     [energyRefilled(before, after), StrategyBoundary.Energy],
     [pitTransition(before, after), StrategyBoundary.Pit],
   ];
@@ -130,54 +132,87 @@ export function strategyBoundaryReason(boundary: number): string {
   if (boundary & StrategyBoundary.Configuration) return "configuration-change";
   if (boundary & StrategyBoundary.Tires) return "tire-replacement";
   if (boundary & StrategyBoundary.Fuel) return "refill";
+  if (boundary & StrategyBoundary.Pit) return "pit-visit";
+  if (boundary & StrategyBoundary.Compound) return "configuration-change";
   return "pit-visit";
 }
 
-/** Coalesces frame-level fuel increases and the entry/exit signals for one pit visit. */
+/** Coalesces refills and defers everything inside one pit-lane visit to its exit frame. */
 export class StrategyBoundaryTracker {
-  private inPit = false;
+  private pending = 0;
   private refueling = false;
   private energyRefilling = false;
+  private fuelFloor: number | null = null;
 
   observe(before: TelemetryPacket, after: TelemetryPacket): number {
-    const boundary = this.trackPitVisit(before, after, strategyBoundary(before, after));
-    if (!this.inPit && resumedDriving(before, after)) this.refueling = false;
+    const wasPit = strategyPitState(before);
+    const pit = strategyPitState(after);
+    const signalled = wasPit != null && pit != null;
+    const inLane = signalled && (wasPit || pit);
+    const exiting = signalled && wasPit && !pit;
+    let flags = strategyBoundary(before, after);
+    if (signalled) flags &= ~StrategyBoundary.Pit;
+    if (this.fuelRaised(before, after)) flags |= StrategyBoundary.Fuel;
     if (energyDropped(before, after)) this.energyRefilling = false;
-    const coalesced = this.coalesceEnergy(this.coalesceFuel(boundary));
-    if (coalesced & RESET_BOUNDARIES) this.reset();
+    return inLane ? this.observeLane(flags, exiting) : this.observeTrack(before, after, flags);
+  }
+
+  private observeLane(flags: number, exiting: boolean): number {
+    const immediate = flags & RESET_BOUNDARIES;
+    const deferred = flags & DEFERRABLE_BOUNDARIES;
+    if (immediate) {
+      this.reset();
+      return immediate | deferred | (exiting ? StrategyBoundary.Pit : 0);
+    }
+    this.pending |= deferred;
+    if (!exiting) return 0;
+    const result = StrategyBoundary.Pit | this.pending;
+    this.pending = 0;
+    this.refueling = false;
+    this.energyRefilling = false;
+    return result;
+  }
+
+  private observeTrack(before: TelemetryPacket, after: TelemetryPacket, flags: number): number {
+    if (resumedDriving(before, after)) this.refueling = false;
+    const coalesced = this.coalesceEnergy(this.coalesceFuel(flags));
+    if (coalesced & (RESET_BOUNDARIES | StrategyBoundary.Compound)) this.reset();
     return coalesced;
   }
 
-  private trackPitVisit(before: TelemetryPacket, after: TelemetryPacket, boundary: number): number {
-    const wasPit = strategyPitState(before);
-    const pit = strategyPitState(after);
-    if (wasPit === false && pit === true) this.inPit = true;
-    else if (wasPit === true && pit === false) {
-      this.inPit = false;
-      this.energyRefilling = false;
-      return boundary & ~StrategyBoundary.Pit;
+  private fuelRaised(before: TelemetryPacket, after: TelemetryPacket): boolean {
+    const next = after.Fuel;
+    if (!finiteNonNegative(next)) return false;
+    const start = finiteNonNegative(before.Fuel) ? before.Fuel : next;
+    const floor = Math.min(this.fuelFloor ?? start, start, next);
+    const unit = getServerGame(after.gameId).telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L";
+    if (next - floor < fuelRefillThreshold(unit)) {
+      this.fuelFloor = floor;
+      return false;
     }
-    return boundary;
+    this.fuelFloor = next;
+    return true;
   }
 
   private coalesceFuel(boundary: number): number {
     if (!(boundary & StrategyBoundary.Fuel)) return boundary;
-    if (this.inPit || this.refueling) return boundary & ~StrategyBoundary.Fuel;
+    if (this.refueling) return boundary & ~StrategyBoundary.Fuel;
     this.refueling = true;
     return boundary;
   }
 
   private coalesceEnergy(boundary: number): number {
     if (!(boundary & StrategyBoundary.Energy)) return boundary;
-    if (this.inPit || this.energyRefilling) return boundary & ~StrategyBoundary.Energy;
+    if (this.energyRefilling) return boundary & ~StrategyBoundary.Energy;
     this.energyRefilling = true;
     return boundary;
   }
 
   reset(): void {
-    this.inPit = false;
+    this.pending = 0;
     this.refueling = false;
     this.energyRefilling = false;
+    this.fuelFloor = null;
   }
 }
 

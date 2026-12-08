@@ -144,7 +144,7 @@ describe("durable stint strategy contract", () => {
     source.fuel.value = 0.02;
     const thresholds = () => ({ cliffPct: 80, deadPct: 20 });
     const fuelLimited = generateRacePlanStints(source, 12, 0.115, 0.01, thresholds)!;
-    expect(fuelLimited.map((stint) => stint.endLap)).toEqual([5, 10, 12]);
+    expect(fuelLimited.map((stint) => stint.endLap)).toEqual([4, 8, 12]);
     expect(fuelLimited.map((stint) => stint.sourceStintId)).toEqual([source.id, source.id, source.id]);
     expect(generateRacePlanStints(source, 3, 0.03, 0.01, thresholds)?.map((stint) => stint.endLap)).toEqual([1, 2, 3]);
     expect(generateRacePlanStints(source, 6, 1, 0, () => ({ cliffPct: 98, deadPct: 20 }))?.map((stint) => stint.endLap)).toEqual([2, 4, 6]);

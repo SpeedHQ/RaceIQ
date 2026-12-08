@@ -42,11 +42,17 @@ function thermalState(packets: readonly TelemetryPacket[]): LapMetricContributio
   return meanCore < coldCutoffC ? "cold" : "warm";
 }
 
+const FUEL_REFILL_THRESHOLD = { L: 0.25, tankFraction: 0.005 } as const;
+/** Smallest cumulative fuel rise treated as a refill rather than sensor jitter. */
+export function fuelRefillThreshold(fuelUnit: "L" | "tankFraction"): number {
+  return FUEL_REFILL_THRESHOLD[fuelUnit];
+}
+
 interface LapMetricOptions {
   valid: boolean; lapTimeSeconds: number; fuelUnit: "L" | "tankFraction";
   allowContinuousWear: boolean; serviceBoundary?: boolean;
 }
-interface IntervalTally { measured: number; reliable: number; complete: boolean; reason: string | null }
+interface IntervalTally { measured: number; reliable: number; rise: number; complete: boolean; reason: string | null }
 type FuelValidator = (value: number) => boolean;
 
 function initialExclusion(packets: readonly TelemetryPacket[], options: LapMetricOptions): string | null {
@@ -110,15 +116,23 @@ function tallyEnergy(tally: IntervalTally, previous: TelemetryPacket, current: T
   tally.reason = reason;
 }
 
-function tallyFuel(tally: IntervalTally, previous: TelemetryPacket, current: TelemetryPacket, continuous: boolean, fuelValid: FuelValidator): void {
+function tallyFuel(tally: IntervalTally, previous: TelemetryPacket, current: TelemetryPacket, continuous: boolean, fuelValid: FuelValidator, fuelUnit: LapMetricOptions["fuelUnit"]): void {
   const bothValid = fuelValid(previous.Fuel) && fuelValid(current.Fuel);
-  if (continuous && bothValid && current.Fuel <= previous.Fuel) {
-    tally.measured += previous.Fuel - current.Fuel;
-    tally.reliable++;
-    return;
+  const rising = bothValid && current.Fuel > previous.Fuel;
+  if (continuous && bothValid) {
+    if (!rising) {
+      tally.measured += previous.Fuel - current.Fuel;
+      tally.reliable++;
+      return;
+    }
+    tally.rise += current.Fuel - previous.Fuel;
+    if (tally.rise < fuelRefillThreshold(fuelUnit)) {
+      tally.reliable++;
+      return;
+    }
   }
   tally.complete = false;
-  tally.reason = bothValid && current.Fuel > previous.Fuel ? "fuel-reset-or-refill" : "fuel-unavailable";
+  tally.reason = rising ? "fuel-reset-or-refill" : "fuel-unavailable";
 }
 
 function tallyWear(reasons: FourWheels<string | null>, previous: TelemetryPacket, current: TelemetryPacket): void {
@@ -175,8 +189,8 @@ export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options
   const first: TelemetryPacket | undefined = packets[0];
   const last = packets.at(-1);
   const fuelValid: FuelValidator = (value) => Number.isFinite(value) && value >= 0 && (options.fuelUnit === "L" || value <= 1);
-  const fuel: IntervalTally = { measured: 0, reliable: 0, complete: packets.length > 1, reason: first && fuelValid(first.Fuel) ? null : "fuel-unavailable" };
-  const energy: IntervalTally = { measured: 0, reliable: 0, complete: packets.length > 1, reason: null };
+  const fuel: IntervalTally = { measured: 0, reliable: 0, rise: 0, complete: packets.length > 1, reason: first && fuelValid(first.Fuel) ? null : "fuel-unavailable" };
+  const energy: IntervalTally = { measured: 0, reliable: 0, rise: 0, complete: packets.length > 1, reason: null };
   const tireReasons = [0, 1, 2, 3].map((wheel) => initialTireReason(first, wheel, options.allowContinuousWear)) as FourWheels<string | null>;
   let discontinuous = false;
   for (let index = 1; index < packets.length; index++) {
@@ -185,7 +199,7 @@ export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options
     const continuous = isContinuousInterval(packets, index, packets[0]);
     if (!continuous) discontinuous = true;
     tallyEnergy(energy, previous, current, continuous);
-    tallyFuel(fuel, previous, current, continuous, fuelValid);
+    tallyFuel(fuel, previous, current, continuous, fuelValid, options.fuelUnit);
     tallyWear(tireReasons, previous, current);
   }
   const exclusion = discontinuous ? "discontinuous-lap" : initialExclusion(packets, options);

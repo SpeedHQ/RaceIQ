@@ -49,12 +49,17 @@ function sourceReferences(source: PlanSource): Pick<RacePlanStintInput, "sourceS
 function splitStints(source: PlanSource, fuelRate: number, totalLaps: number, stintLaps: number, capacity: number, reserve: number): RacePlanStintInput[] {
   const supportsRefueling = supportsRaceRefueling(source.gameId);
   const stints: RacePlanStintInput[] = [];
+  const count = Math.ceil(totalLaps / stintLaps);
+  const shortest = Math.floor(totalLaps / count);
+  const longer = totalLaps % count;
+  let start = 0;
   let cumulativeFuel = 0;
-  for (let start = 0; start < totalLaps; start += stintLaps) {
-    const endLap = Math.min(totalLaps, start + stintLaps);
+  for (let index = 0; index < count; index++) {
+    const endLap = start + shortest + (index < longer ? 1 : 0);
     stints.push({ endLap, startFuel: supportsRefueling ? Math.min(capacity, (endLap - start) * fuelRate + reserve) : capacity - cumulativeFuel,
       compounds: [...source.compounds], ...sourceReferences(source) });
     cumulativeFuel += (endLap - start) * fuelRate;
+    start = endLap;
   }
   return stints;
 }
