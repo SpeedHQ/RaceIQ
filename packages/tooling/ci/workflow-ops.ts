@@ -71,7 +71,7 @@ switch (operation) {
     run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
     const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
-    run(["bun", "run", "../scripts/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "playwright", {
+    run(["bun", "run", "../../packages/tooling/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "apps/e2e", {
       RACEIQ_APP_ROOT: root,
       PW_COMPILED_BINARY: join(root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq"),
       PW_SEEDED_DATABASE: join(env.RUNNER_TEMP!, "test-data-responsive-seed", "app.db"),
@@ -109,10 +109,10 @@ switch (operation) {
     break;
   }
   case "release-client":
-    run(["bun", "install"], "client");
-    run(["bun", "run", "build"], "client");
+    run(["bun", "install"], "apps/client");
+    run(["bun", "run", "build"], "apps/client");
     // `client` build no longer typechecks; releases keep the gate.
-    run(["bun", "check", "--build"], "client");
+    run(["bun", "check", "--build"], "apps/client");
     break;
   case "prepare-dist":
     mkdirSync("dist", { recursive: true });
