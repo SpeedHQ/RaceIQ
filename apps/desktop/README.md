@@ -15,12 +15,59 @@ bun run desktop:build
 
 Output: `apps/desktop/src-tauri/target/release/bundle/macos/RaceIQ.app`.
 The app bundles `dist/` as its backend resources, including native addons,
-workers, catalogs and client assets. The local artifact is ad-hoc signed; it is
-not Developer ID-signed or notarized for public distribution.
+workers, catalogs and client assets. Without `APPLE_SIGNING_IDENTITY` the app is
+ad-hoc signed. With it, the build signs every backend Mach-O file with Hardened
+Runtime (the Bun server also gets `src-tauri/entitlements/backend.plist`) before
+Tauri signs the app; `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID` also
+notarize and staple it. `APPLE_CERTIFICATE` (base64 `.p12`) and
+`APPLE_CERTIFICATE_PASSWORD` import the certificate into a temporary keychain
+for CI. The release workflow publishes the notarized app as
+`RaceIQ-v<version>-macos-arm64.zip`.
 
 After a backend build, `bun run --cwd apps/desktop native:dev` runs the native
 debug host. Backend sources are compiled by `bun run build:browser`; the host
 does not depend on an externally installed Bun at runtime.
+
+## Navigation
+
+The webview has no browser chrome, so the macOS window gets a compact native
+toolbar (`src/titlebar.rs`) in a transparent title bar: borderless Back and
+Forward (disabled when there is no history), Dashboard Home (the backend URL the
+host opened at launch) and Reload Page beside the traffic lights, and the page
+title centred. The app menu's Navigate submenu offers the same actions as ⌘[, ⌘],
+⇧⌘H and ⌘R.
+
+## Updates
+
+Updates use the dashboard's existing update dialog. The backend's GitHub release
+check shows the update badge in the app bar, and its Install button calls
+`POST /api/update/apply`. In desktop mode the backend does not install anything
+itself: it asks the host over JSON lines on stdout/stdin.
+
+| Direction | Message |
+| --- | --- |
+| backend → host | `{"type":"raceiq-update-install","protocolVersion":1,"version":"X"}` |
+| host → backend | `{"type":"raceiq-update-progress","stage":"downloading","percent":N}`, then `"installing"`, or `{"stage":"error","message":"…"}` |
+| host → backend | `{"type":"raceiq-update-check"}` from the tray's "Check for updates…" |
+| backend → host | `{"type":"raceiq-update-status","updateAvailable":bool,"error"?:"…"}` |
+
+The host's Tauri updater reads `latest.json` from the latest published GitHub
+release, refuses a version other than the one the dashboard offered, downloads
+and verifies it against `plugins.updater.pubkey` in `tauri.conf.json`, and
+reports progress, which the backend relays as `update-progress` WebSocket
+notifications. Apply returns once the host starts installing, or returns the
+host's error to the dialog. The host then stops the backend the same way quitting
+does, replaces the app and relaunches it. A tray check reloads the current page
+with `?update` when an update exists, which opens the dashboard dialog, and
+otherwise shows a native message. An app still running from Gatekeeper's
+translocated copy is asked to move to Applications first.
+
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` make
+`desktop:build` emit the signed `RaceIQ.app.tar.gz` update archive; without them
+no archive is built. The release workflow publishes it with `latest.json`
+(`scripts/desktop/updater-manifest.ts`). Extra `desktop:build` arguments are
+passed to `tauri build`, for example `-- --config updater-test.json` to point a
+test build at a local endpoint.
 
 ## Runtime contract
 

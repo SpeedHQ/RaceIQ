@@ -1,8 +1,8 @@
 use serde::Deserialize;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{atomic::AtomicBool, mpsc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Url};
@@ -11,6 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct Backend {
     child: Mutex<Option<Child>>,
+    stdin: Mutex<Option<ChildStdin>>,
     pub shutdown: crate::shutdown::Shutdown,
     pub keep_running_when_closed: AtomicBool,
 }
@@ -61,12 +62,20 @@ fn reserve_server_port(preferred: Option<u16>) -> Result<(TcpListener, u16), Str
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Ready {
-    #[serde(rename = "type")]
-    kind: String,
-    protocol_version: u32,
-    url: String,
+#[serde(tag = "type")]
+enum BackendMessage {
+    #[serde(rename = "raceiq-ready", rename_all = "camelCase")]
+    Ready { protocol_version: u32, url: String },
+    #[serde(rename = "raceiq-update-install", rename_all = "camelCase")]
+    UpdateInstall {
+        protocol_version: u32,
+        version: String,
+    },
+    #[serde(rename = "raceiq-update-status", rename_all = "camelCase")]
+    UpdateStatus {
+        update_available: bool,
+        error: Option<String>,
+    },
 }
 
 fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
@@ -120,26 +129,41 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .env("RACEIQ_DESKTOP", "1")
         .env("DATA_DIR", directory)
         .env("SERVER_PORT", server_port.to_string())
-        .env("RACEIQ_DISABLE_IN_APP_UPDATE", "1")
+        .env_remove("RACEIQ_DISABLE_IN_APP_UPDATE")
         .env_remove("RACEIQ_TEST_MODE")
         .env_remove("RACEIQ_E2E")
         .env_remove("RACEIQ_DEV_UDP_PORT")
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("Unable to start bundled RaceIQ backend: {error}"))?;
+    let stdin = child.stdin.take().ok_or("Backend stdin unavailable")?;
     let stdout = child.stdout.take().ok_or("Backend stdout unavailable")?;
     let stderr = child.stderr.take().ok_or("Backend stderr unavailable")?;
     *owned_child = Some(child);
     drop(owned_child);
+    *state.stdin.lock().map_err(|_| "Backend lock poisoned")? = Some(stdin);
     let (send, receive) = mpsc::channel();
+    let handle = app.clone();
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Ok(ready) = serde_json::from_str::<Ready>(&line) {
-                if ready.kind == "raceiq-ready" {
-                    let _ = send.send(ready);
+            match serde_json::from_str::<BackendMessage>(&line) {
+                Ok(BackendMessage::Ready {
+                    protocol_version,
+                    url,
+                }) => {
+                    let _ = send.send((protocol_version, url));
                 }
+                Ok(BackendMessage::UpdateInstall {
+                    protocol_version,
+                    version,
+                }) => crate::updater::install_requested(&handle, protocol_version, version),
+                Ok(BackendMessage::UpdateStatus {
+                    update_available,
+                    error,
+                }) => crate::updater::check_finished(&handle, update_available, error),
+                Err(_) => {}
             }
             eprintln!("{line}");
         }
@@ -149,15 +173,28 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
             eprintln!("{line}");
         }
     });
-    let ready = receive
-        .recv_timeout(Duration::from_secs(60))
-        .map_err(|error| {
-            format!("Backend did not become ready: {error}. See raceiq.log in your data directory.")
-        })?;
-    if ready.protocol_version != 1 {
+    let (protocol_version, url) =
+        receive
+            .recv_timeout(Duration::from_secs(60))
+            .map_err(|error| {
+                format!(
+                    "Backend did not become ready: {error}. See raceiq.log in your data directory."
+                )
+            })?;
+    if protocol_version != 1 {
         return Err("Incompatible backend readiness protocol".into());
     }
-    validate_url(&ready.url)
+    validate_url(&url)
+}
+
+/// Writes one JSON line to the backend's stdin, the host-to-backend half of the update protocol.
+pub fn send(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> {
+    let state = app.state::<Backend>();
+    let mut stdin = state.stdin.lock().map_err(|_| "Backend lock poisoned")?;
+    let stdin = stdin.as_mut().ok_or("RaceIQ's backend is not running")?;
+    writeln!(stdin, "{message}")
+        .and_then(|()| stdin.flush())
+        .map_err(|error| error.to_string())
 }
 
 fn validate_url(value: &str) -> Result<Url, String> {
@@ -207,6 +244,11 @@ pub fn report_failure(app: &AppHandle, message: &str) {
 }
 
 pub fn stop(app: &AppHandle) -> Result<(), String> {
+    app.state::<Backend>()
+        .stdin
+        .lock()
+        .map_err(|_| "Backend lock poisoned")?
+        .take();
     let child = app
         .state::<Backend>()
         .child

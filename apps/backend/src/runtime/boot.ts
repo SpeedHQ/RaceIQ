@@ -37,6 +37,7 @@ import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { DashboardAuth, setDashboardAuth } from "./dashboard-auth";
 import { configureHttpAccess, httpAccess } from "./http-access";
 import { readDesktopHostOptions } from "./desktop-host";
+import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/check";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 
@@ -205,6 +206,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
+    startDesktopUpdateChannel();
   }
   process.send?.({ type: "shutdown-ready" });
 

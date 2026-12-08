@@ -1,7 +1,11 @@
 mod backend;
+mod navigation;
 mod shutdown;
 #[cfg(any(target_os = "macos", test))]
 mod startup;
+#[cfg(target_os = "macos")]
+mod titlebar;
+mod updater;
 
 use std::sync::atomic::Ordering;
 use tauri::menu::{Menu, MenuItem};
@@ -73,10 +77,25 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         true,
         None::<&str>,
     )?;
+    let check_updates = MenuItem::with_id(
+        app,
+        "check-updates",
+        "Check for updates…",
+        true,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", "Quit RaceIQ", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&show, &keep_open, &close_app, &startup, &no_startup, &quit],
+        &[
+            &show,
+            &keep_open,
+            &close_app,
+            &startup,
+            &no_startup,
+            &check_updates,
+            &quit,
+        ],
     )?;
     TrayIconBuilder::new()
         .menu(&menu)
@@ -123,16 +142,47 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             "quit" => app.exit(0),
+            "check-updates" => updater::check_from_tray(app),
             _ => {}
         })
         .build(app)?;
     Ok(())
 }
 
+fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .expect("tauri.conf.json defines the main window")
+        .clone();
+    let window = tauri::WebviewWindowBuilder::from_config(app, &config)?
+        .on_document_title_changed(|window, title| {
+            let title = title.trim();
+            let title = if title.is_empty() { "RaceIQ" } else { title };
+            let _ = window.set_title(title);
+            #[cfg(target_os = "macos")]
+            titlebar::set_title(&window, title);
+        })
+        .build()?;
+    #[cfg(target_os = "macos")]
+    titlebar::install(&window)?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(backend::Backend::default())
+        .manage(updater::UpdateState::default())
+        .manage(navigation::Home::default())
+        .menu(navigation::app_menu)
+        .on_menu_event(navigation::handle_menu_event)
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
@@ -144,11 +194,13 @@ fn main() {
                 backend::load_keep_running(app.handle()).unwrap_or(false),
                 Ordering::SeqCst,
             );
+            create_main_window(app.handle())?;
             add_tray(app.handle())?;
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 match backend::start(&handle) {
                     Ok(url) => {
+                        navigation::set_home(&handle, url.clone());
                         if let Some(window) = handle.get_webview_window("main") {
                             if let Err(error) = window.navigate(url) {
                                 backend::report_failure(&handle, &error.to_string());

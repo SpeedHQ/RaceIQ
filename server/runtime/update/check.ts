@@ -7,12 +7,16 @@ import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
 import { IS_WINDOWS } from "../platform/shell";
 import { ROOT_DIR } from "../config/paths";
+import { createDesktopUpdateChannel } from "./desktop-channel";
 export { isNewer };
 
 const VERSION = APP_VERSION;
 const GITHUB_REPO = "SpeedHQ/RaceIQ";
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
-const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1" || process.env.RACEIQ_DESKTOP === "1";
+const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1";
+// The native desktop host installs updates itself; the backend asks it over stdout.
+const DESKTOP_HOST = process.env.RACEIQ_DESKTOP === "1";
+const desktopChannel = DESKTOP_HOST ? createDesktopUpdateChannel(process.stdout, (progress) => wsManager.broadcastNotification(progress)) : null;
 
 // Dev/test overrides:
 // LOCAL_INSTALLER=path/to/RaceIQ-Setup.exe — skip download, use local installer
@@ -58,10 +62,10 @@ interface UpdateState {
 }
 
 const EXTERNAL_UPDATE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";
-const UPDATES_DISABLED = !IS_WINDOWS || IN_APP_UPDATE_DISABLED;
+const UPDATES_DISABLED = IN_APP_UPDATE_DISABLED || (!IS_WINDOWS && !DESKTOP_HOST);
 
 function getExternalUpdateUrl(): string | null {
-  return !IS_WINDOWS && !IN_APP_UPDATE_DISABLED ? EXTERNAL_UPDATE_URL : null;
+  return !IS_WINDOWS && !DESKTOP_HOST && !IN_APP_UPDATE_DISABLED ? EXTERNAL_UPDATE_URL : null;
 }
 
 let state: UpdateState = {
@@ -239,16 +243,32 @@ export function startUpdateCheckSchedule(): void {
   i.unref?.();
 }
 
+/** Listens for update requests from the native desktop host on stdin. */
+export function startDesktopUpdateChannel(): void {
+  desktopChannel?.listen(process.stdin, async () => {
+    const previousCheck = state.lastChecked;
+    const result = await checkForUpdate();
+    // checkForUpdate keeps the previous state when GitHub is unreachable; only a new timestamp means it checked.
+    return result.lastChecked === previousCheck
+      ? { updateAvailable: result.updateAvailable, error: "RaceIQ could not reach GitHub to check for updates." }
+      : { updateAvailable: result.updateAvailable };
+  });
+}
+
 /** Downloads the Inno Setup installer and runs it silently. Inno handles process kill, file swap, registry update, and relaunch. */
 export async function applyUpdate(): Promise<void> {
   if (IN_APP_UPDATE_DISABLED) {
     throw new Error("Updates are managed by Docker. Pull the latest image and recreate the container.");
   }
-  if (!IS_WINDOWS) {
+  if (!IS_WINDOWS && !desktopChannel) {
     throw new Error("Auto-update is only supported on Windows");
   }
   if (!state.updateAvailable || !state.latest) {
     throw new Error("No update available");
+  }
+  if (desktopChannel) {
+    await desktopChannel.requestInstall(state.latest);
+    return;
   }
 
   const version = state.latest;

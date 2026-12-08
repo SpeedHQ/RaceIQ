@@ -121,6 +121,7 @@
     "./runtime/platform/tray": "./runtime/platform/tray.ts",
     "./runtime/source-supervisor": "./runtime/source-supervisor.ts",
     "./runtime/update/check": "./runtime/update/check.ts",
+    "./runtime/update/desktop-channel": "./runtime/update/desktop-channel.ts",
     "./session-capture/relocate-recordings": "./session-capture/relocate-recordings.ts",
     "./session-capture/storage-activity": "./session-capture/storage-activity.ts",
     "./runtime/websocket-manager": "./runtime/websocket-manager.ts",
