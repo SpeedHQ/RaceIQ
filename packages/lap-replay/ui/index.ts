@@ -11,5 +11,6 @@ export { hasTelemetryGap } from "./telemetry-gap";
 export { buildSpectateChannels, channelValue, type SpectateChannel } from "./spectate-channels";
 export { CATEGORY_LABELS, classify, type Category } from "./SpectateTelemetryPanel";
 export { SpectateInputs } from "./SpectateInputs";
+export { SpectateAnalytics } from "./SpectateAnalytics";
 export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";

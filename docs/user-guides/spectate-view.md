@@ -91,3 +91,24 @@ Drag the panel separator or focus it and use Left/Right arrows to resize. Its wi
 The enlarged circuit overview shows both laps in the selected focus colors. Smaller, sequentially numbered markers sit outside the track with leader lines and spacing to avoid overlaps. Their **A − B** section split colors remain separate: green means A is faster, red means A is slower, and neutral means equal at millisecond precision or timing is unavailable. These are section indices, not corner numbers. Hover a section for its split in seconds, or focus it to hear the split with a screen reader. Splits use elapsed times at each section's physical start and end, not the cumulative lap delta. Select a numbered section to seek to its start.
 
 The gain/loss bar beside the time delta compares the current delta with one replay second earlier. It remains unavailable during the first replay second or when either sample is unavailable.
+
+## Data panel analysis
+
+The top of the **Data** panel analyses the section under lap A's cursor, or the whole lap when the track has no sections or the lap has no recorded distance. When comparing, it shows A, B, and **A − B** for the same section. Each value comes from the recorded samples inside that section; recording gaps add no time.
+
+| Tool | What it shows |
+|---|---|
+| Grip | Peak combined g and the average share of the lap's peak used while above 0.3 g |
+| Braking | Brake point from section start (first sample above 10% brake), peak pressure, and time from peak to release below 5% |
+| Throttle | Time from minimum speed to 95% throttle, and share of section time on 10–95% throttle |
+| Corner phases | Time before, within, and after the band within 5% of minimum speed |
+| Apex | Minimum speed and its position from section start |
+| Delta movement | Change in the A − B time delta over the last 100 m and across the section; negative means A gained |
+| Coasting | Time and distance with both pedals below 5% above 9 m/s |
+| Shifts | Upshifts, average shift RPM as a share of the recorded limit, shifts below 90%, and shifts at 99% or above |
+| Handling | Share of samples above 0.3 g lateral classified as understeer, neutral, or oversteer |
+| Wheel slip | Lock-ups (slip ratio below −0.15 while braking) and wheelspin (above 0.15 on throttle), with recorded brake bias |
+| ERS | Energy deployed and harvested in the section, and battery change |
+| Tires | Average surface temperature per axle and inner − outer spread |
+
+Tools whose recorded channels are missing for both laps are hidden; a missing value for one lap shows **—**. These are recorded-sample summaries, not game-reported measurements.

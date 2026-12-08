@@ -102,8 +102,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
-    "@storybook/react": "10.6.9",
-    "@storybook/react-vite": "10.6.9",
+    "@storybook/react": "11.0.3",
     "@types/node": "^26.6.10",
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",
@@ -111,7 +110,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
-    "storybook": "10.6.9",
+    "storybook": "11.0.3",
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "@tanstack/react-devtools": "0.10.15",
@@ -126,6 +125,7 @@
     "@raceiq/game-fm-2023": "workspace:*",
     "@raceiq/game-f1-2025": "workspace:*",
     "@raceiq/game-acc": "workspace:*",
-    "@raceiq/game-iracing": "workspace:*"
+    "@raceiq/game-iracing": "workspace:*",
+    "@storybook/tanstack-react": "11.0.3"
   }
 }
