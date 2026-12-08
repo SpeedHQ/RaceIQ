@@ -155,7 +155,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
-  installShutdown({
+  const requestShutdown = installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
@@ -206,7 +206,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
-    startDesktopUpdateChannel();
+    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"));
   }
   process.send?.({ type: "shutdown-ready" });
 

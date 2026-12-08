@@ -17,6 +17,8 @@ const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1";
 // The native desktop host installs updates itself; the backend asks it over stdout.
 const DESKTOP_HOST = process.env.RACEIQ_DESKTOP === "1";
 const desktopChannel = DESKTOP_HOST ? createDesktopUpdateChannel(process.stdout, (progress) => wsManager.broadcastNotification(progress)) : null;
+// The desktop host owns installation on every platform; the Inno download path is only for the browser-hosted Windows binary.
+const INNO_UPDATES = IS_WINDOWS && !DESKTOP_HOST;
 
 // Dev/test overrides:
 // LOCAL_INSTALLER=path/to/RaceIQ-Setup.exe — skip download, use local installer
@@ -182,7 +184,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const fakeVersion = "99.0.0";
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = await fetchReleases(VERSION).catch(() => ({ newReleases: [] as ReleaseInfo[], fullReleaseNotes: null, currentReleaseNotes: null, currentReleaseDate: null }));
     const lastChecked = new Date().toISOString();
-    state = { ...state, current: VERSION, latest: fakeVersion, updateAvailable: true, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl: IS_WINDOWS ? LOCAL_INSTALLER ?? null : null, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { ...state, current: VERSION, latest: fakeVersion, updateAvailable: true, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl: INNO_UPDATES ? LOCAL_INSTALLER ?? null : null, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
     notifyUpdateAvailable(fakeVersion);
     console.log(`[Update] DEV_FORCE_UPDATE: faking update to v${fakeVersion}${LOCAL_INSTALLER ? ` (local: ${LOCAL_INSTALLER})` : ""}`);
     return state;
@@ -199,7 +201,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const latest = data.tag_name.replace(/^v/, "");
     const updateAvailable = isNewer(latest, VERSION);
 
-    const installerAsset = IS_WINDOWS ? data.assets.find((a) => a.name.match(/RaceIQ-Setup-v.*\.exe$/)) : undefined;
+    const installerAsset = INNO_UPDATES ? data.assets.find((a) => a.name.match(/RaceIQ-Setup-v.*\.exe$/)) : undefined;
     const downloadUrl = installerAsset?.browser_download_url ?? null;
 
     let releaseData = {
@@ -243,8 +245,8 @@ export function startUpdateCheckSchedule(): void {
   i.unref?.();
 }
 
-/** Listens for update requests from the native desktop host on stdin. */
-export function startDesktopUpdateChannel(): void {
+/** Listens for update requests from the native desktop host on stdin; `onHostClosed` fires when the host closes stdin. */
+export function startDesktopUpdateChannel(onHostClosed: () => void): void {
   desktopChannel?.listen(process.stdin, async () => {
     const previousCheck = state.lastChecked;
     const result = await checkForUpdate();
@@ -252,7 +254,7 @@ export function startDesktopUpdateChannel(): void {
     return result.lastChecked === previousCheck
       ? { updateAvailable: result.updateAvailable, error: "RaceIQ could not reach GitHub to check for updates." }
       : { updateAvailable: result.updateAvailable };
-  });
+  }, onHostClosed);
 }
 
 /** Downloads the Inno Setup installer and runs it silently. Inno handles process kill, file swap, registry update, and relaunch. */

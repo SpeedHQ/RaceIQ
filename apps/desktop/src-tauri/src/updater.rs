@@ -96,6 +96,7 @@ pub fn install_requested(app: &AppHandle, protocol_version: u32, version: String
 
 /// Returns only errors the dashboard can still show; once the backend stops, it never returns.
 async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
     if let Some(reason) = install_location_problem() {
         return Err(reason.into());
     }
@@ -161,6 +162,7 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
 }
 
 // Gatekeeper runs quarantined apps from a read-only translocated copy, so in-place replacement fails.
+#[cfg(target_os = "macos")]
 fn install_location_problem() -> Option<&'static str> {
     let executable = std::env::current_exe().ok()?;
     executable

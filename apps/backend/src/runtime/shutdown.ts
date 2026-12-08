@@ -21,7 +21,7 @@ export function installShutdown({
   getStartupWorker,
   stopClassificationMigrationWorker,
   clearDashboardPublicationNotifications,
-}: ShutdownOptions): void {
+}: ShutdownOptions): (signal: NodeJS.Signals) => void {
   let shutdownPromise: Promise<void> | null = null;
   const gracefulShutdown = (signal: NodeJS.Signals): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
@@ -66,4 +66,5 @@ export function installShutdown({
   process.on("message", (message: unknown) => {
     if (message && typeof message === "object" && "type" in message && message.type === "shutdown") onSignal("SIGINT");
   });
+  return onSignal;
 }

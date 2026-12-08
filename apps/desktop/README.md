@@ -1,4 +1,4 @@
-# RaceIQ macOS host
+# RaceIQ desktop host
 
 This workspace owns the native Tauri window and its supervised compiled Bun
 backend. It does not run telemetry or database logic in Rust. See the
@@ -24,8 +24,40 @@ notarize and staple it. `APPLE_CERTIFICATE` (base64 `.p12`) and
 for CI. The release workflow publishes the notarized app as
 `RaceIQ-v<version>-macos-arm64.zip`.
 
+### Windows and Linux
+
+`bun run desktop:build` builds an NSIS installer on Windows x64
+(`bundle/nsis/RaceIQ_<version>_x64-setup.exe`, needs Rust and the MSVC toolchain)
+and an AppImage on Linux x64 (`bundle/appimage/RaceIQ_<version>_amd64.AppImage`;
+needs Rust plus `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+patchelf`). Set `TAURI_SIGNING_PRIVATE_KEY` (and its password) to also emit the
+updater `.sig` files. `bun scripts/desktop/collect-artifacts.ts <version>` copies
+the current platform's outputs to the release names (`RaceIQ-Setup-v<version>.exe`,
+`RaceIQ-v<version>-linux-x86_64.AppImage` plus `.zsync` via `zsyncmake`,
+`RaceIQ-v<version>-macos-arm64.zip`) and `bun scripts/desktop/updater-manifest.ts
+<version> <download-base-url> <artifacts-dir>` writes one `latest.json` covering
+`darwin-aarch64`, `windows-x86_64` and `linux-x86_64`; it fails if any platform's
+asset or signature is missing. Windows installers are not Authenticode-signed, so
+SmartScreen warns as before.
+
+Migration notes:
+
+- Inno-era Windows clients download `RaceIQ-Setup-v*.exe` and pass Inno-only flags,
+  so the first upgrade to the NSIS installer shows the installer window once. The
+  installer removes the Inno uninstall entry and files without running the Inno
+  uninstaller, so `%APPDATA%\RaceIQ` data and the stored AI key survive.
+- Existing AppImage users keep `$HOME/RaceIQ` data; AppImageUpdate finds the new
+  AppImage through the `.zsync` file, and later updates use the in-app updater.
+- Without FUSE, run the AppImage with `--appimage-extract-and-run`.
+
+CI checks these on the real artifacts (`scripts/ci/desktop-smoke.ts`: fresh
+launch and graceful quit, Inno to NSIS migration, zsync; and
+`scripts/ci/desktop-update-smoke.ts`: in-app update from a lower-version build
+against a local update server). The update smoke does not cover macOS, which would
+need a notarized old build.
+
 After a backend build, `bun run --cwd apps/desktop native:dev` runs the native
-debug host. Backend sources are compiled by `bun run build:browser`; the host
+debug host. Backend sources are compiled by `bun run build`; the host
 does not depend on an externally installed Bun at runtime.
 
 ## Navigation

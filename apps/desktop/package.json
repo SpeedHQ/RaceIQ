@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "native:build": "tauri build --bundles app",
+    "native:build": "tauri build",
     "native:dev": "tauri dev"
   },
   "devDependencies": {

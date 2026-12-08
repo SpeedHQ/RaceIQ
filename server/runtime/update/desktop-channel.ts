@@ -38,8 +38,10 @@ export function createDesktopUpdateChannel(output: Writable, broadcast: (progres
       return install.promise;
     },
 
-    listen(input: Readable, check: () => Promise<DesktopUpdateStatus>) {
-      createInterface({ input }).on("line", (line) => {
+    listen(input: Readable, check: () => Promise<DesktopUpdateStatus>, onClose?: () => void) {
+      const lines = createInterface({ input });
+      lines.on("close", () => onClose?.());
+      lines.on("line", (line) => {
         let message: HostMessage;
         try {
           message = JSON.parse(line) as HostMessage;

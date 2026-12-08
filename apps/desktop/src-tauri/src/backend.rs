@@ -2,6 +2,8 @@ use serde::Deserialize;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{atomic::AtomicBool, mpsc, Mutex};
 use std::time::Duration;
@@ -78,12 +80,17 @@ enum BackendMessage {
     },
 }
 
+fn legacy_data_directory(app: &AppHandle) -> Result<PathBuf, String> {
+    let root = if cfg!(windows) {
+        app.path().data_dir()
+    } else {
+        app.path().home_dir()
+    };
+    Ok(root.map_err(|error| error.to_string())?.join("RaceIQ"))
+}
+
 fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
-    let legacy = app
-        .path()
-        .home_dir()
-        .map_err(|error| error.to_string())?
-        .join("RaceIQ");
+    let legacy = legacy_data_directory(app)?;
     let path = match std::env::var_os("RACEIQ_DESKTOP_DATA_DIR") {
         Some(value) => PathBuf::from(value),
         None if legacy.join("app.db").exists() => legacy,
@@ -108,7 +115,8 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .map_err(|error| error.to_string())?
         .join("backend");
     // Tauri dev can use the existing compiled output. Packaged apps use resources only.
-    let resources = if cfg!(debug_assertions) && !resources.join("raceiq").exists() {
+    let backend_name = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
+    let resources = if cfg!(debug_assertions) && !resources.join(backend_name).exists() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
     } else {
         resources
@@ -124,7 +132,8 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .filter(|port| *port != 0);
     let (reserved_port, server_port) = reserve_server_port(preferred_port)?;
     drop(reserved_port);
-    let mut child = Command::new(resources.join("raceiq"))
+    let mut command = Command::new(resources.join(backend_name));
+    command
         .current_dir(&resources)
         .env("RACEIQ_DESKTOP", "1")
         .env("DATA_DIR", directory)
@@ -135,7 +144,10 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .env_remove("RACEIQ_DEV_UDP_PORT")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    let mut child = command
         .spawn()
         .map_err(|error| format!("Unable to start bundled RaceIQ backend: {error}"))?;
     let stdin = child.stdin.take().ok_or("Backend stdin unavailable")?;
@@ -148,6 +160,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     let handle = app.clone();
     std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            eprintln!("{line}");
             match serde_json::from_str::<BackendMessage>(&line) {
                 Ok(BackendMessage::Ready {
                     protocol_version,
@@ -261,10 +274,29 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             .map_err(|error| error.to_string())?
             .is_none()
         {
-            // SIGTERM lets Bun flush captures and drain workers. Never hard-kill recording work.
-            let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
-            if result != 0 {
-                return Err(std::io::Error::last_os_error().to_string());
+            // Graceful stop lets Bun flush captures and drain workers. Never hard-kill recording work early.
+            #[cfg(unix)]
+            {
+                let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+                if result != 0 {
+                    return Err(std::io::Error::last_os_error().to_string());
+                }
+            }
+            // Windows has no SIGTERM: the stdin drop above makes the backend shut down.
+            #[cfg(windows)]
+            {
+                let deadline = std::time::Instant::now() + Duration::from_secs(30);
+                while child
+                    .try_wait()
+                    .map_err(|error| error.to_string())?
+                    .is_none()
+                {
+                    if std::time::Instant::now() >= deadline {
+                        child.kill().map_err(|error| error.to_string())?;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             }
         }
         let status = child.wait().map_err(|error| error.to_string())?;

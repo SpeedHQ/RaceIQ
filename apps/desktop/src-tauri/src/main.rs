@@ -8,7 +8,7 @@ mod titlebar;
 mod updater;
 
 use std::sync::atomic::Ordering;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{IsMenuItem, Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
@@ -69,7 +69,9 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         true,
         None::<&str>,
     )?;
+    #[cfg(target_os = "macos")]
     let startup = MenuItem::with_id(app, "startup", "Start RaceIQ at login", true, None::<&str>)?;
+    #[cfg(target_os = "macos")]
     let no_startup = MenuItem::with_id(
         app,
         "no-startup",
@@ -85,18 +87,11 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, "quit", "Quit RaceIQ", true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[
-            &show,
-            &keep_open,
-            &close_app,
-            &startup,
-            &no_startup,
-            &check_updates,
-            &quit,
-        ],
-    )?;
+    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&show, &keep_open, &close_app];
+    #[cfg(target_os = "macos")]
+    items.extend([&startup as &dyn IsMenuItem<tauri::Wry>, &no_startup]);
+    items.extend([&check_updates as &dyn IsMenuItem<tauri::Wry>, &quit]);
+    let menu = Menu::with_items(app, &items)?;
     TrayIconBuilder::new()
         .menu(&menu)
         .icon(

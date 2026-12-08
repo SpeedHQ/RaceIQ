@@ -86,4 +86,17 @@ describe("desktop update channel", () => {
     expect(progress).toEqual([]);
     expect(sent).toEqual([{ type: "raceiq-update-status", updateAvailable: false }]);
   });
+
+  test("calls onClose when the host closes stdin", async () => {
+    const channel = createDesktopUpdateChannel(new PassThrough(), () => {});
+    const fromHost = new PassThrough();
+    let closed = 0;
+    channel.listen(fromHost, async () => ({ updateAvailable: false }), () => { closed += 1; });
+    fromHost.write(`${JSON.stringify({ type: "raceiq-update-check" })}\n`);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(closed).toBe(0);
+    fromHost.end();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(closed).toBe(1);
+  });
 });
