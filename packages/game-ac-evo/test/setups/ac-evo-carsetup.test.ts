@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { readCarSetupFile, summarizeCarSetup } from "../../src/carsetup";
 import { parseCarSetup } from "../../src/carsetup-wire";
 
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 
 describe("ac-evo carsetup parser", () => {
   it("extracts preset id from field #9", () => {
@@ -100,7 +100,7 @@ describe("ac-evo carsetup parser", () => {
   it("ARB clicks map to stiffness (Audi front click 1 = 16 kN/m)", async () => {
     // Grounded: user set front ARB to click 1 (min) in game, rear stayed at
     // default 3, and saved as "default 3". Front must render click + kN/m.
-    const setup = await readCarSetupFile(join(ROOT_DIR, "test/artifacts/carsetup/audi-default-3.carsetup"));
+    const setup = await readCarSetupFile(join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/audi-default-3.carsetup"));
     expect(setup).not.toBeNull();
     const sections = summarizeCarSetup(setup!);
     const rowsOf = (title: string) =>

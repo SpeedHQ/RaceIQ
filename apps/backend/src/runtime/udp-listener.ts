@@ -62,7 +62,7 @@ class UdpListener {
 
   /**
    * Pin a recording gameId. When set, `start()` opens a timestamped .bin file
-   * under test/artifacts/sessions/ and every incoming datagram is appended to it
+   * under packages/test-fixtures/artifacts/sessions/ and every incoming datagram is appended to it
    * with live-only WebSocket publication in dump mode, or normal processing otherwise.
    * AccSharedMemoryReader/AcEvoSharedMemoryReader constructors create their
    * .bin files when `recordingEnabled=true`. Used by `dev:dump:fm` / `dev:dump:f1`.
@@ -81,7 +81,7 @@ class UdpListener {
     console.log(`[UDP] Starting listener on ${hostname}:${port}...`);
 
     if (this._recordingGameId && !this._recorder) {
-      const dir = resolve(process.cwd(), "test", "artifacts", "sessions");
+      const dir = resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "sessions");
       const timestamp = timestampForFilename();
       const filePath = resolve(dir, `${this._recordingGameId}-${timestamp}.bin`);
       this._recorder = new WorkerSessionRecorder(this._recordingGameId, { exclusiveFile: true, patchCountOnClose: true });

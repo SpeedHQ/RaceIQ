@@ -5,7 +5,7 @@ import { requiredSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/test-support/telemetry/catalog-e2e";
 registerGame(f1RecordingSupport.adapter);
 
-const FIXTURE = "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";
 
 const DYNAMIC_UI_FIELDS = [
   "CurrentEngineRpm",

@@ -61,7 +61,7 @@ beforeAll(() => {
 describeIf("AI quality — Lap Analyst", () => {
   const fixtures = listLapFixtures();
   if (fixtures.length === 0) {
-    test.skip("no fixtures registered in test/ai-fixtures/laps/", () => {});
+    test.skip("no fixtures registered in packages/test-fixtures/ai-fixtures/laps/", () => {});
     return;
   }
 
@@ -112,7 +112,7 @@ describeIf("AI quality — Lap Analyst", () => {
 describeIf("AI quality — Compare Engineer", () => {
   const fixtures = listComparePairFixtures();
   if (fixtures.length === 0) {
-    test.skip("no fixtures registered in test/ai-fixtures/compare-pairs/", () => {});
+    test.skip("no fixtures registered in packages/test-fixtures/ai-fixtures/compare-pairs/", () => {});
     return;
   }
 

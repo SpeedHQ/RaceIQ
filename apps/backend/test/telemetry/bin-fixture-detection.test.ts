@@ -34,7 +34,7 @@ initServerGameAdapters();
 
 afterAll(() => stopMaintenanceTasks());
 
-const DIR = "test/artifacts/sessions";
+const DIR = "packages/test-fixtures/artifacts/sessions";
 
 function gunzip(path: string): Buffer {
   return Buffer.from(gunzipSync(readFileSync(path)));

@@ -30,7 +30,7 @@ const HEADER_SIZE = 16;
 const RECORDER_VERSION = 3;
 
 function defaultRecordingDir(): string {
-  return resolve(process.cwd(), "test", "artifacts", "laps");
+  return resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "laps");
 }
 
 export class KunosRecorder {

@@ -113,7 +113,7 @@ stay on the road:
 
 ### How the signs were derived
 
-From committed real recordings in `test/artifacts/sessions/` (and the iRacing
+From committed real recordings in `packages/test-fixtures/artifacts/sessions/` (and the iRacing
 Daytona dump), parsed through each game's server adapter with the same packet
 normalisation the replay store applies (ACC yaw negation), resampled to 20 Hz,
 samples above 15 m/s only. Scene heading was checked against travel direction

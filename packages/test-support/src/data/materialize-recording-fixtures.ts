@@ -11,7 +11,7 @@ export async function materializeRawFixture(relativeIndex: string): Promise<stri
   const indexPath = resolve(root, relativeIndex);
   const { rawSha256 } = await readRecordingFixtureIndex(indexPath);
   const name = basename(dirname(indexPath));
-  const destination = join(root, "test/artifacts/.raw", rawSha256, `${name}.bin.gz`);
+  const destination = join(root, "packages/test-fixtures/artifacts/.raw", rawSha256, `${name}.bin.gz`);
   if (existsSync(destination)) return destination;
   await mkdir(dirname(destination), { recursive: true });
   const temporary = `${destination}.${randomUUID()}`;
@@ -33,7 +33,7 @@ export async function prepareSessionTestFixtures(): Promise<void> {
     for (const index of indexes) {
       if (basename(index) !== "fixture.json") continue;
       const cached = await materializeRawFixture(index);
-      const target = join(root, "test/artifacts/sessions", basename(cached));
+      const target = join(root, "packages/test-fixtures/artifacts/sessions", basename(cached));
       if ((await stat(target).catch(() => null))?.ino === (await stat(cached)).ino) continue;
       const temporary = `${target}.${randomUUID()}`;
       await link(cached, temporary);

@@ -327,7 +327,7 @@ bun run tracks:coverage --verify segments:f1-2025/spa --by "svg render vs circui
 bun run tracks:coverage --write
 ```
 
-1. Check the roster against a real turn-by-turn guide, or check the committed FM render at `test/e2e/output/track-segments/<slug>-fm-2023.svg` against a circuit map.
+1. Check the roster against a real turn-by-turn guide, or check the committed FM render at `packages/test-fixtures/e2e/output/track-segments/<slug>-fm-2023.svg` against a circuit map.
 2. Run `--verify` for that file, with what you checked it against.
 3. Run `--write` to refresh the table.
 4. Say the same thing in the PR ("official Suzuka circuit map", "IMSA 17-turn numbering") — that sentence is the evidence.

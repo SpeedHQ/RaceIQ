@@ -1,7 +1,8 @@
-# Test layout
+# Test layout and fixtures
 
-`test/` is executable coverage plus test-only support and data. Keep each test in
-owning domain directory; keep reusable code under `test/support/<domain>/`.
+`@raceiq/test-fixtures` holds shared test-only data: committed fixtures, AI-eval
+inputs, recording artifacts, and rendered E2E outputs. Tests live in their owning
+workspace under `test/`; keep reusable code in `@raceiq/test-support`.
 
 ## Discovery and commands
 
@@ -30,7 +31,7 @@ Keep manifests and shared test dependencies accurate: they determine affected
 selection and cache invalidation as well as execution. Use
 `bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected`
 for an affected run; omit `--affected` for full selection. Range defaults and
-fallback behavior are documented in [`packages/tooling/README.md`](../packages/tooling/README.md).
+fallback behavior are documented in [`packages/tooling/README.md`](../tooling/README.md).
 
 `bun run test:unit` runs `packages/tooling/test/unit-files.txt`. It has no DB preload and
 Bun may run workers in parallel. `bun run test:tooling` runs deterministic

@@ -15,7 +15,7 @@ import { importSessionBin } from "@raceiq/backend-core/session-capture/import-ca
 
 describe("FM running-start lap replay", () => {
   test("imported first lap replays trimmed across single, buffer, and batched paths", async () => {
-    const recording = new URL("../../../../test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz", import.meta.url);
+    const recording = new URL("../../../../packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz", import.meta.url);
     registerGame(forzaServerAdapter);
     registerServerGame(forzaServerAdapter);
     const source = decompressIfGzipSync(readFileSync(recording));

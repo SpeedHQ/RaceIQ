@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 export const SEED_MARKER = "raceiq-demo-seed-v1";
 export const PROFILE_NAME = "RaceIQ Demo Driver";
 export const DEFAULT_GAMES: GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "ams2", "lmu"];
-const sparse = (name: string) => `test/artifacts/sessions/${name}/fixture.json`;
+const sparse = (name: string) => `packages/test-fixtures/artifacts/sessions/${name}/fixture.json`;
 
 export const LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS = [sparse("lmu-2026-09-22T21-18-23-218Z")] as const;
 export const FIXTURES: Record<GameId, string[]> = {
@@ -13,8 +13,8 @@ export const FIXTURES: Record<GameId, string[]> = {
   "ac-evo": [sparse("session-ac-evo-mid-2026-04-21T20-24-34-810Z")],
   iracing: [
     sparse("iracing-road-america-gt3"),
-    "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
-    "test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt",
+    "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
+    "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt",
   ],
   ams2: [sparse("ams2-race-pit-stop")],
   lmu: [sparse("lmu-2026-10-22T21-59-41-929Z")],

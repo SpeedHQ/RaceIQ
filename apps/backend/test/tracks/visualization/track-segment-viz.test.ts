@@ -2,7 +2,7 @@ import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
 /**
  * Renders every curated track's named segments to SVG on the FM centerline —
  * same convention as the lap-detection visualizations: artifacts live in
- * test/e2e/output/track-segments/ and are committed, so any change to the
+ * packages/test-fixtures/e2e/output/track-segments/ and are committed, so any change to the
  * detector, alignment, or name lists shows up as a reviewable diff. Other
  * games' centerlines are still checked for alignment but not rendered.
  */
@@ -27,8 +27,8 @@ import { ALIGNED_GAME } from "@raceiq/test-support/tracks/known-gaps";
 // registration.
 initGameAdapters();
 
-const OUTPUT_DIR = resolve(ROOT_DIR, "test/e2e/output/track-segments");
-const AUTO_OUTPUT_DIR = resolve(ROOT_DIR, "test/e2e/output/track-segments-auto");
+const OUTPUT_DIR = resolve(ROOT_DIR, "packages/test-fixtures/e2e/output/track-segments");
+const AUTO_OUTPUT_DIR = resolve(ROOT_DIR, "packages/test-fixtures/e2e/output/track-segments-auto");
 
 const slugs = listCuratedSlugs().filter((slug) => findCenterlines(slug, ALIGNED_GAME).length > 0);
 

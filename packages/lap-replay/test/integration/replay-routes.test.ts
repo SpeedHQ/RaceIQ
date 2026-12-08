@@ -97,7 +97,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
     }
   });
   test("AC Evo replay carries bumpstops from the lap's linked setup, else its experiment version", async () => {
-    const setupPath = join(ROOT_DIR, "test/artifacts/carsetup/Tourist.carsetup");
+    const setupPath = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Tourist.carsetup");
     const tuneId = await insertTune({ gameId: "ac-evo", name: "Tourist", author: "test", carId: "0", category: "custom", description: "",
       settings: JSON.stringify({ carSetupBase64: readFileSync(setupPath).toString("base64") }) });
     const forzaTuneId = await insertTune({ gameId: "fm-2023", name: "Other game", author: "test", carId: "0", category: "custom", description: "", settings: "{}" });

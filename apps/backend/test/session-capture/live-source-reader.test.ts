@@ -9,7 +9,7 @@ import { LiveCanonicalSourceReader } from "../../src/session-capture/live-source
 async function recording() {
   const root = await mkdtemp(join(tmpdir(), "raceiq-live-source-reader-"));
   const path = join(root, "capture.bin");
-  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
+  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
   const frames: Buffer[] = [];
   for (const record of iterateSessionCaptureRecords(fixture)) {
     if (record.kind === "frame") frames.push(record.frame);

@@ -22,7 +22,7 @@ import { summarizeCarSetup } from "@raceiq/game-ac-evo/carsetup";
  * car can be read from it).
  */
 
-const FIXTURES = resolve(ROOT_DIR, "test/artifacts/carsetup");
+const FIXTURES = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup");
 const read = (name: string) => readFileSync(resolve(FIXTURES, name));
 
 async function inspect(bytes: Buffer) {

@@ -6,7 +6,7 @@ import { RecordingFilesSchema } from "./helpers";
 
 test("developer recording APIs isolate empty artifacts and report invalid recordings", async ({ request }, testInfo) => {
   const recordingName = `fm-2023-e2e-empty-${testInfo.workerIndex}-${Date.now()}`;
-  const artifactPath = resolve(import.meta.dirname, "../../../../../test/artifacts/sessions", `${recordingName}.bin`);
+  const artifactPath = resolve(import.meta.dirname, "../../../../../packages/test-fixtures/artifacts/sessions", `${recordingName}.bin`);
   await writeFile(artifactPath, Buffer.alloc(0));
 
   try {

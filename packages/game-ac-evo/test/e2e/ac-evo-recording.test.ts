@@ -6,7 +6,7 @@ import { acEvoRecordingSupport } from "../support/recordings";
 /**
  * AC Evo v0.6 shared memory recording smoke test.
  *
- * Globs the latest ac-evo-*.bin in test/artifacts/sessions and validates the v0.6
+ * Globs the latest ac-evo-*.bin in packages/test-fixtures/artifacts/sessions and validates the v0.6
  * parser against it. Skipped if no recording exists.
  *
  * v0.6 confirmed working (via `Local\acevo_pmf_*` mappings, not ACC's acpmf_*):
@@ -40,7 +40,7 @@ function longestNativeInvalidRun(packets: readonly TelemetryPacket[]): number {
 }
 
 const AC_EVO_RECORDING =
-	"test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
+	"packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
 const recording = existsSync(AC_EVO_RECORDING) ? AC_EVO_RECORDING : null;
 
 let packets: TelemetryPacket[] = [];

@@ -25,7 +25,7 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { installDatabaseWriteTestHooks, withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
 import { fixtureFrames } from "@raceiq/backend/test-support/fixture-frames";
 
-const sharedFixturePath = (name: string) => join(import.meta.dir, "../../../../test/artifacts/sessions", name);
+const sharedFixturePath = (name: string) => join(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", name);
 
 interface RepairRecording {
   session: typeof sessions.$inferSelect;

@@ -43,7 +43,7 @@ async function eligibleCapture(daysOld: number): Promise<{ id: number; path: str
   mkdirSync(directory, { recursive: true });
   paths.push(directory);
   const path = join(directory, "capture.bin");
-  const source = gunzipSync(readFileSync("test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"));
+  const source = gunzipSync(readFileSync("packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"));
   const recorder = new SparseSessionRecorder("fm-2023");
   recorder.start(path);
   recorder.writeMetaFrame();

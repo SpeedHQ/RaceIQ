@@ -194,7 +194,7 @@ test("Analyse session route rejects mixed session and lap selections", async ({ 
 });
 
 test("seeded iRacing IBT overview shows incident report below detected issues instead of end-of-lap tires", async ({ page, request }, testInfo) => {
-  // The seed imports test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt through the production preview/commit
+  // The seed imports packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt through the production preview/commit
   // workflow (import.spec.ts covers that path), so this read-only test reuses it instead of re-importing 57 MB.
   const lapsResponse = await request.get("/api/laps?gameId=iracing");
   expect(lapsResponse.ok()).toBe(true);

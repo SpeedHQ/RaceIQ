@@ -23,7 +23,7 @@ import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo
  * `parseCarSetup` validity gate, and a verbatim write.
  */
 
-const FIXTURE = resolve(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
+const FIXTURE = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 
 describe("place-setup: binary .carsetup round-trip", () => {
   test("base64 encode → decode is byte-identical", () => {
@@ -79,7 +79,7 @@ describe("place-setup: binary .carsetup round-trip", () => {
  * silently create a bogus directory under the driver's game install.
  */
 describe("carSlugFromPresetId", () => {
-  const FIXTURE_DIR = resolve(ROOT_DIR, "test/artifacts/carsetup");
+  const FIXTURE_DIR = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup");
 
   /**
    * Not every `.carsetup` names its car — `Tourist.carsetup` is a real file

@@ -14,7 +14,7 @@ registerGame(acEvoServerAdapter);
 registerServerGame(acEvoServerAdapter);
 afterAll(() => stopMaintenanceTasks());
 
-const FIXTURE = "test/artifacts/sessions/ac-evo-unknown-track-session17.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/ac-evo-unknown-track-session17.bin.gz";
 const extent = (values: ArrayLike<number>) => {
   const finite = Array.from(values).filter(Number.isFinite);
   return Math.max(...finite) - Math.min(...finite);

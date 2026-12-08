@@ -9,13 +9,13 @@ Use the game-specific development command:
 
 | Game | Command | Output directory |
 | --- | --- | --- |
-| Forza Motorsport 2023 | `bun run dev:dump:fm` | `test/artifacts/sessions/` |
-| F1 2025 | `bun run dev:dump:f1` | `test/artifacts/sessions/` |
-| Assetto Corsa Competizione | `bun run dev:dump:acc` | `test/artifacts/sessions/` |
-| Assetto Corsa Evo | `bun run dev:dump:ac-evo` | `test/artifacts/sessions/` |
-| iRacing | `bun run dev:dump:iracing` | `test/artifacts/sessions/` |
-| Automobilista 2 | `bun run dev:dump:ams2` | `test/artifacts/sessions/` |
-| Le Mans Ultimate (LMU) | `bun run dev:dump:lmu` | `test/artifacts/laps/` |
+| Forza Motorsport 2023 | `bun run dev:dump:fm` | `packages/test-fixtures/artifacts/sessions/` |
+| F1 2025 | `bun run dev:dump:f1` | `packages/test-fixtures/artifacts/sessions/` |
+| Assetto Corsa Competizione | `bun run dev:dump:acc` | `packages/test-fixtures/artifacts/sessions/` |
+| Assetto Corsa Evo | `bun run dev:dump:ac-evo` | `packages/test-fixtures/artifacts/sessions/` |
+| iRacing | `bun run dev:dump:iracing` | `packages/test-fixtures/artifacts/sessions/` |
+| Automobilista 2 | `bun run dev:dump:ams2` | `packages/test-fixtures/artifacts/sessions/` |
+| Le Mans Ultimate (LMU) | `bun run dev:dump:lmu` | `packages/test-fixtures/artifacts/laps/` |
 
 For AMS2, start dump mode before entering a session and leave the session before
 stopping capture. Follow [AMS2 fixture instructions](../development/ams2-dump-recording.md)
@@ -39,11 +39,11 @@ LMU diagnostic capture waits for bounded worker write acknowledgements when disk
 Examples:
 
 ```text
-test/artifacts/sessions/fm-2023-<timestamp>.bin
-test/artifacts/sessions/f1-2025-<timestamp>.bin
-test/artifacts/sessions/acc-<timestamp>.bin
-test/artifacts/sessions/ac-evo-<timestamp>.bin
-test/artifacts/sessions/iracing-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/fm-2023-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/f1-2025-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/acc-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/ac-evo-<timestamp>.bin
+packages/test-fixtures/artifacts/sessions/iracing-<timestamp>.bin
 packages/game-lmu/test/fixtures/laps/lmu-<timestamp>.bin
 ```
 
@@ -344,7 +344,7 @@ import { fmRecordingSupport } from "../support/recordings";
 
 const result = await parseDump(
   fmRecordingSupport,
-  "test/artifacts/sessions/fm-2023-<timestamp>.bin.gz",
+  "packages/test-fixtures/artifacts/sessions/fm-2023-<timestamp>.bin.gz",
 );
 ```
 
@@ -355,5 +355,5 @@ the expected lap or parser behavior in the test that consumes it.
 
 - Stop with `Ctrl+C` when possible. A hard kill can truncate the final frame.
 - Do not rename fixtures after capture without preserving the game identifier.
-- Stage developer-only recordings under `test/artifacts/`, not production
+- Stage developer-only recordings under `packages/test-fixtures/artifacts/`, not production
   session storage.

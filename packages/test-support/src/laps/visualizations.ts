@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { generateLapSvg, generateRawSvg } from "./svg";
 
-const OUTPUT_DIR = "test/e2e/output";
+const OUTPUT_DIR = "packages/test-fixtures/e2e/output";
 
 /** Minimal lap shape needed for visualization output. */
 export interface VisualizableLap {
@@ -17,7 +17,7 @@ export interface VisualizableLap {
 /**
  * Generate raw + per-lap SVG and GIF visualizations for a recording, in one call.
  *
- * Output goes to `test/e2e/output/<recording-basename>/`. Directory is created
+ * Output goes to `packages/test-fixtures/e2e/output/<recording-basename>/`. Directory is created
  * if missing. Lap GIFs/SVGs include lapTime and valid-status labels.
  */
 export function generateRecordingVisualizations(

@@ -34,7 +34,7 @@ const inlineCoilovers = block(2, Buffer.concat([
 describe("evoCarBumpstops", () => {
   test("uses the setup preset the car record names", () => {
     const presetPath = "content\\cars\\ks_test_car\\setups\\default.carsetup";
-    const preset = readFileSync(join(ROOT_DIR, "test/artifacts/carsetup/Tourist.carsetup"));
+    const preset = readFileSync(join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Tourist.carsetup"));
     const stops = evoCarBumpstops(archive({ [carPath]: block(19, presetPath), [presetPath]: preset }), "test_car");
     // Tourist.carsetup: no front bumpstop range, 10 mm rear.
     expect(stops?.map(value => Math.round(value * 1000))).toEqual([0, 0, 10, 10]);

@@ -26,7 +26,7 @@ import { eq } from "drizzle-orm";
 import { getAcEvoTrackByName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld";
-const MOTEC_ARCHIVE = "test/artifacts/motec/acc-barcelona-porsche-992.zip";
+const MOTEC_ARCHIVE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
 initGameAdapters();
 initServerGameAdapters();

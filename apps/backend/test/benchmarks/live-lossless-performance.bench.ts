@@ -157,7 +157,7 @@ async function main() {
   const failures: string[] = [];
   try {
     for (const item of selected) {
-      const bytes = await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions", item.fixture));
+      const bytes = await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", item.fixture));
       const frames = fixtureFrames(bytes, item.gameId);
       const trials = [];
       for (let run = 0; run < config.trials; run++) {

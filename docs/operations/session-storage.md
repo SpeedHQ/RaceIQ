@@ -112,8 +112,8 @@ Unreadable or concurrently removed files are skipped.
 - Active recordings are not compressed or deleted.
 - Background compression leaves recordings newer than 24 hours untouched.
 - User-triggered compression can process every uncompressed file immediately.
-- `test/artifacts/` is outside production session storage and is never scanned.
+- `packages/test-fixtures/artifacts/` is outside production session storage and is never scanned.
 - Manually placing a file under `<DATA_DIR>/sessions/` without a database row
-  makes it eligible for orphan removal. Use `test/artifacts/` for fixtures.
+  makes it eligible for orphan removal. Use `packages/test-fixtures/artifacts/` for fixtures.
 
 Intervals and age thresholds are code constants, not user settings.

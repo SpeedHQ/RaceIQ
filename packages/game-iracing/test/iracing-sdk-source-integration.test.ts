@@ -37,7 +37,7 @@ import { sampleFrame, } from "./support/games/iracing-sdk";
 import { ReplayedIRacingFrameReader } from "./support/recordings/replayed-iracing-frame-reader";
 
 const IRACING_FIXTURE =
-  "test/artifacts/sessions/iracing-road-america-gt3.bin.gz";
+  "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz";
 class CapturingIRacingRecorder extends IRacingRecorder {
   readonly frames: Buffer[] = [];
   stopped = false;

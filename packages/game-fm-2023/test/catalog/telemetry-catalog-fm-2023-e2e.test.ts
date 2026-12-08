@@ -80,7 +80,7 @@ describe("FM 2023 telemetry catalog coverage", () => {
       await assertRecordedCatalogCoverage({
         game: fmRecordingSupport,
         gameId: "fm-2023",
-        recording: "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz",
+        recording: "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz",
         requiredSemanticIds: requiredSemanticIds(getGame("fm-2023")),
         lapDynamics: changingPacketFields(DYNAMIC_UI_FIELDS),
         expectations: [

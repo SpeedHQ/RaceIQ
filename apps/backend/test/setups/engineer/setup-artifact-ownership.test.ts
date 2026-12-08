@@ -58,7 +58,7 @@ test("binary setup save preserves a competing file created at the write boundary
   const dir = fs.mkdtempSync(resolve(tmpdir(), "raceiq-binary-owner-"));
   const source = resolve(dir, "base.carsetup");
   const collision = resolve(dir, "owned.carsetup");
-  const bytes = fs.readFileSync(resolve(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup"));
+  const bytes = fs.readFileSync(resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup"));
   const knobs = carSetupToKnobValues(parseCarSetup(bytes)!);
   const userBytes = "pre-existing user binary setup";
   const realWrite = fs.writeFileSync;

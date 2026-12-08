@@ -30,7 +30,7 @@ class TrackedRecorder extends SparseSessionRecorderAdapter {
 
 test("queued native input is rebound to the new source epoch instead of retaining the old ordinal", async () => {
   initServerGameAdapters();
-  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
+  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
   const first = iterateSessionCaptureRecords(fixture).find((record) => record.kind === "frame");
   if (!first || first.kind !== "frame") throw new Error("Forza fixture has no native frame");
   const codec = createLiveGameParserCodec("fm-2023");

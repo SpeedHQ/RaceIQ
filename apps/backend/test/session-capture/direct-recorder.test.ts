@@ -35,7 +35,7 @@ afterEach(async () => {
 });
 
 function fixtureFrames(count = 4): Buffer[] {
-  const fixture = gunzipSync(readFileSync(join(ROOT_DIR, "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
+  const fixture = gunzipSync(readFileSync(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
   return [...iterateSessionFrames(fixture)].slice(0, count);
 }
 
@@ -216,7 +216,7 @@ describe("DirectCaptureRecording", () => {
     const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-abandoned-opening-"));
     directories.push(directory);
     const frames: Buffer[] = [];
-    for await (const frame of readAMS2DumpFrames(join(ROOT_DIR, "test/artifacts/sessions/ams2-time-trial.bin.gz"))) {
+    for await (const frame of readAMS2DumpFrames(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz"))) {
       frames.push(frame);
       if (frames.length === 4) break;
     }

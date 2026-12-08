@@ -21,7 +21,7 @@ import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/norma
 import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
 import { getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 
-const FIXTURE = "test/artifacts/motec/acc-barcelona-porsche-992.zip";
+const FIXTURE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
 type AccFixture = { ld: Buffer; ldx: Buffer };
 

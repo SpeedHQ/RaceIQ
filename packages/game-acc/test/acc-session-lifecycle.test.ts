@@ -28,7 +28,7 @@ registerServerGame(accServerAdapter);
 
 afterAll(() => stopMaintenanceTasks());
 
-const ACC_FIXTURE = "test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
+const ACC_FIXTURE = "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
 
 function graphicsBufferWithStatus(status: number): Buffer {
   const g = Buffer.alloc(GRAPHICS.SIZE);

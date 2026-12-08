@@ -31,7 +31,7 @@ const RECORDING_CASES: readonly {
 }[] = [
   {
     gameId: "fm-2023",
-    fixture: "test/artifacts/sessions/fm-2023-2026-04-09T21-53-00-102Z.bin.gz",
+    fixture: "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-53-00-102Z.bin.gz",
     startPacket: 5218, // First driving sample; preceding frames are race-off menus.
     packetCount: 80,
     serverPort: 3219,
@@ -39,7 +39,7 @@ const RECORDING_CASES: readonly {
   },
   {
     gameId: "f1-2025",
-    fixture: "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
+    fixture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
     startPacket: 0, // Keep the session/lap/telemetry prelude required before motion can publish.
     packetCount: 476,
     serverPort: 3220,
@@ -71,7 +71,7 @@ describe("UDP recording integration", () => {
         JSON.stringify({ udpPort: recordingCase.udpPort }),
       );
 
-      const recordingsDir = join(dataDir, "test", "artifacts", "sessions");
+      const recordingsDir = join(dataDir, "packages", "test-fixtures", "artifacts", "sessions");
       server = spawn(
         "bun",
         ["run", BACKEND_ENTRY, `--record=${recordingCase.gameId}`, "--dump-only"],

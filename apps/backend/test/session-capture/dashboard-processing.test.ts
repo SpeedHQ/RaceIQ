@@ -20,7 +20,7 @@ import {
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createRecording, drivenRows } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
-const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+const fixture = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
 const sessionIds: number[] = [];
 const tempDirs: string[] = [];
 

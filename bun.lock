@@ -687,6 +687,9 @@
         "@raceiq/test-support": "workspace:*",
       },
     },
+    "packages/test-fixtures": {
+      "name": "@raceiq/test-fixtures",
+    },
     "packages/test-support": {
       "name": "@raceiq/test-support",
       "dependencies": {
@@ -1539,6 +1542,8 @@
     "@raceiq/telemetry-core": ["@raceiq/telemetry-core@workspace:packages/telemetry-core"],
 
     "@raceiq/telemetry-processor": ["@raceiq/telemetry-processor@workspace:packages/telemetry-processor"],
+
+    "@raceiq/test-fixtures": ["@raceiq/test-fixtures@workspace:packages/test-fixtures"],
 
     "@raceiq/test-support": ["@raceiq/test-support@workspace:packages/test-support"],
 

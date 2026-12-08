@@ -29,7 +29,7 @@ registerServerGame(acEvoServerAdapter);
 
 afterAll(() => stopMaintenanceTasks());
 
-const FIXTURE = "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 test("direct AC Evo lap index coordinates match full parser", () => {
   const buf = Buffer.from(gunzipSync(readFileSync(FIXTURE)));
   const fullCache = createAcEvoParserCache();

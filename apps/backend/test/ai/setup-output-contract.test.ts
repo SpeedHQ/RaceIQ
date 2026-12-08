@@ -8,7 +8,7 @@ import { sanitizeAnalystOutput, validateSetupRecommendations } from "@raceiq/gam
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import type { GameAdapter } from "@raceiq/shared/games/types";
 
-const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/carsetup/Default-12312.carsetup");
+const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 const gameId = "ac-evo" as const;
 const carModel = "audi_r8_lms_gt3_evo_2";
 const item = (component: string, target: string, direction: "increase" | "decrease" = "increase") => ({

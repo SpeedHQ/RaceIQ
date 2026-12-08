@@ -18,8 +18,8 @@ import { combineRecordingParts } from "@raceiq/backend-core/session-capture/comb
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 
 const RECORDING_PARTS = [
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
 ];
 
 type Finish = { time: number; valid: boolean | null | undefined; segment: number };

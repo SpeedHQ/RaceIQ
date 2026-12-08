@@ -68,7 +68,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
         const recorder = new SparseSessionRecorder("iracing");
         recorder.start(sparsePath);
         recorder.writeMetaFrame();
-        for (const frame of readIRacingFrames("test/artifacts/sessions/iracing-road-america-gt3.bin.gz")) {
+        for (const frame of readIRacingFrames("packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")) {
           recorder.writeRecord(frame);
         }
         await recorder.stop();
@@ -264,7 +264,7 @@ describe("production database path", () => {
       const ibtSessions = seeded.filter((row) => row.source === "ibt");
       expect(ibtSessions).toHaveLength(1);
       expect(seeded.filter((row) => row.source !== "ibt").every((row) => row.raw_file.endsWith(".bin"))).toBe(true);
-      const originalIbt = readFileSync(join(REPO_ROOT, "test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt"));
+      const originalIbt = readFileSync(join(REPO_ROOT, "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt"));
       expect(ibtSessions.every((row) => readFileSync(row.raw_file).equals(originalIbt))).toBe(true);
     } finally {
       fresh.close();

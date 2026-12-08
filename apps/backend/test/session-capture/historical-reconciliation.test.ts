@@ -73,8 +73,8 @@ describe("historical session reconciliation", () => {
     const version = await db.insert(experimentVersions).values({ experimentId: experiment.id, version: 1, label: "original setup" }).returning().get();
 
     const sources = [
-      { gameId: "ac-evo" as const, file: "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", carId: "Porsche 992 GT3 R Rennsport", trackId: '["Brands Hatch","GP"]' },
-      { gameId: "acc" as const, file: "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", carId: "34", trackId: "2" },
+      { gameId: "ac-evo" as const, file: "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", carId: "Porsche 992 GT3 R Rennsport", trackId: '["Brands Hatch","GP"]' },
+      { gameId: "acc" as const, file: "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", carId: "34", trackId: "2" },
     ];
     const historical: { sessionId: number; lapId: number; lapNumber: number; carId: string; trackId: string }[] = [];
     for (const source of sources) {

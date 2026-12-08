@@ -129,7 +129,7 @@ test("session importer handles dropped files, sidecars and busy states through p
 
 test("session importer previews and confirms a dropped original IBT with selected ownership", async ({ page, request }, testInfo) => {
   test.setTimeout(80_000);
-  const original = resolve(import.meta.dirname, "../../../../test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
+  const original = resolve(import.meta.dirname, "../../../../packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
   let importedIds: number[] = [];
   try {
     await page.goto("/iracing/sessions?tab=mine", { waitUntil: "domcontentloaded" });
@@ -220,7 +220,7 @@ test("session lap context action rechecks disposable imported lap", async ({ pag
 const MOTEC_FIXTURES = ["test/fixtures/motec.ld", "test/fixtures/motec.ldx", "test-data-seeded/motec/example.ld"] as const;
 const motecLd = MOTEC_FIXTURES.find((path) => path.endsWith(".ld") && existsSync(path));
 const motecLdx = MOTEC_FIXTURES.find((path) => path.endsWith(".ldx") && existsSync(path));
-const motecZip = resolve(import.meta.dirname, "../../../../test/artifacts/motec/acc-barcelona-porsche-992.zip");
+const motecZip = resolve(import.meta.dirname, "../../../../packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip");
 
 test("session importer sends a dropped MoTeC ZIP directly to configuration", async ({ page }) => {
   test.skip(!existsSync(motecZip), "No repository MoTeC ZIP fixture available");

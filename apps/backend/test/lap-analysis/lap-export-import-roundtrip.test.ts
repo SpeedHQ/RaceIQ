@@ -61,15 +61,15 @@ registerDriverProfileLapNotifier(() => {});
 /** Complete laps from committed capture with valid raw windows. */
 const MIN_FRAMES = 0;
 
-const CAPTURE = "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
-const IRACING_CAPTURE = "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
+const CAPTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+const IRACING_CAPTURE = "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
 const GAME_CAPTURES: Record<GameId, { capture: string; label: string }> = {
   "fm-2023": { capture: CAPTURE, label: "Forza Motorsport" },
-  "f1-2025": { capture: "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
-  acc: { capture: "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
-  "ac-evo": { capture: "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", label: "Assetto Corsa Evo" },
+  "f1-2025": { capture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
+  acc: { capture: "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
+  "ac-evo": { capture: "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", label: "Assetto Corsa Evo" },
   iracing: { capture: IRACING_CAPTURE, label: "iRacing" },
-  ams2: { capture: "test/artifacts/sessions/ams2-time-trial.bin.gz", label: "Automobilista 2" },
+  ams2: { capture: "packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz", label: "Automobilista 2" },
   lmu: { capture: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz", label: "Le Mans Ultimate" },
 };
 function captureSource(session: {
@@ -252,7 +252,7 @@ describe("lap export → import round-trip (real capture)", () => {
   }, 120000);
 
   test("AMS2 native invalid finish and pit timer clear preserve saved timing and replay", async () => {
-    const capture = await materializeRawFixture("test/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/fixture.json");
+    const capture = await materializeRawFixture("packages/test-fixtures/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/fixture.json");
     const { rows } = await seedSession({ gameId: "ams2", capture, minimumLaps: 4 });
     expect(rows.map(row => row.lapTime.toFixed(3))).toEqual(["53.881", "53.682", "54.957", "52.909"]);
     expect(rows[2]).toMatchObject({ isValid: false, invalidReason: "game-invalidated" });
@@ -271,7 +271,7 @@ describe("lap export → import round-trip (real capture)", () => {
 
   test("AMS2 race cooldown has unavailable timing and survives capture and ZIP round-trip", async () => {
     const { sid, rows } = await seedSession({
-      gameId: "ams2", capture: "test/artifacts/sessions/ams2-race-pit-stop.bin.gz", minimumLaps: 6,
+      gameId: "ams2", capture: "packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop.bin.gz", minimumLaps: 6,
     });
     const finish = rows.find(row => row.lapNumber === 5)!;
     const cooldown = rows.find(row => row.lapNumber === 6)!;

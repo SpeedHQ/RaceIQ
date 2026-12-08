@@ -30,7 +30,7 @@ Keep names specific enough to describe boundary
 A helper belongs here when at least two tests share it or when it defines a stable
 fixture/adapter boundary. Keep one-consumer setup in its test file.
 Do not move immutable fixture data into support, and do not treat generated
-`test/artifacts/` output as fixture source.
+`packages/test-fixtures/artifacts/` output as fixture source.
 Immutable recordings, fixtures, and generated artifacts retain their root
 `test/` paths regardless of test ownership.
 

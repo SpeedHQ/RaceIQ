@@ -28,7 +28,7 @@ import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename"
 
 
 function defaultRecordingDir(): string {
-  return resolve(process.cwd(), "test", "artifacts", "laps");
+  return resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "laps");
 }
 
 

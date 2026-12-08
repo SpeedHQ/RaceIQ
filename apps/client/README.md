@@ -10,7 +10,7 @@
 - Route files under `src/routes/` own URL matching, params/search validation, capability guards, and route composition. Feature pages own rendered behavior; see [`src/routes/README.md`](src/routes/README.md).
 - `src/routeTree.gen.ts` and `src/paraglide/` are generated. Never edit them by hand; regenerate through existing tooling when their sources change.
 
-Keep CSS tokens and visual contracts aligned with [`DESIGN.md`](DESIGN.md). Frontend state, routing, accessibility, and UI composition guidance lives in [`docs/contributing/frontend.md`](../../docs/contributing/frontend.md). Repository test boundaries and fixture policy live in [`test/README.md`](../../test/README.md); browser evidence and Storybook snapshot boundaries live in [`docs/contributing/e2e-testing.md`](../../docs/contributing/e2e-testing.md).
+Keep CSS tokens and visual contracts aligned with [`DESIGN.md`](DESIGN.md). Frontend state, routing, accessibility, and UI composition guidance lives in [`docs/contributing/frontend.md`](../../docs/contributing/frontend.md). Repository test boundaries and fixture policy live in [`packages/test-fixtures/README.md`](../../packages/test-fixtures/README.md); browser evidence and Storybook snapshot boundaries live in [`docs/contributing/e2e-testing.md`](../../docs/contributing/e2e-testing.md).
 
 ## Commands
 

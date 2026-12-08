@@ -18,7 +18,7 @@ Dump-only mode skips ordinary session processing and recording maintenance.
 The launcher waits for cooperative recorder finalization before exiting.
 The native recorder starts even before AMS2 is running.
 Wait for `[AMS2] Recording mode: <path>` before entering a session. Dumps are
-written to `test/artifacts/sessions/ams2-<UTC timestamp>-<unique suffix>.bin`.
+written to `packages/test-fixtures/artifacts/sessions/ams2-<UTC timestamp>-<unique suffix>.bin`.
 The output header is created immediately, even before any source frames arrive.
 Keep the filename, which identifies the game.
 
@@ -47,7 +47,7 @@ dump path and notes about session entry and exit.
 The `.bin` stays local and is ignored by Git. Compress using the existing tool:
 
 ```powershell
-bun run gzip:recording "test/artifacts/sessions/ams2-<capture filename>.bin"
+bun run gzip:recording "packages/test-fixtures/artifacts/sessions/ams2-<capture filename>.bin"
 ```
 
 Only reviewed gzip fixtures (or ordered parts made by the existing splitting

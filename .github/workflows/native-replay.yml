@@ -55,6 +55,6 @@ jobs:
           name: native-replay-${{ inputs.game }}
           path: |
             test-results/
-            test/artifacts/sessions/
+            packages/test-fixtures/artifacts/sessions/
           if-no-files-found: ignore
           retention-days: 7

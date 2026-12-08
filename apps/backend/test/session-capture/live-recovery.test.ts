@@ -26,7 +26,7 @@ afterAll(async () => {
 });
 
 async function sourcePrefix(count = 16) {
-  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
+  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
   const frames: Buffer[] = [];
   for (const record of iterateSessionCaptureRecords(fixture)) {
     if (record.kind === "frame") frames.push(record.frame);

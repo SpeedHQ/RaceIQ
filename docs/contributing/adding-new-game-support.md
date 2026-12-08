@@ -76,7 +76,7 @@ bun run telemetry:catalog:check
 
 ## Fixture preparation
 
-Store recorded fixtures under `test/artifacts/sessions/`, the destination for new committed fixtures. Include game ID and scenario in filenames, for example `game-id-lap-coverage.bin`. Existing LMU capture defaults to `test/artifacts/laps/`; preserve the game ID if moving a capture. Keep capture notes with the fixture's consuming tests.
+Store recorded fixtures under `packages/test-fixtures/artifacts/sessions/`, the destination for new committed fixtures. Include game ID and scenario in filenames, for example `game-id-lap-coverage.bin`. Existing LMU capture defaults to `packages/test-fixtures/artifacts/laps/`; preserve the game ID if moving a capture. Keep capture notes with the fixture's consuming tests.
 
 ### Gzip and size limit
 
@@ -85,7 +85,7 @@ Store recorded fixtures under `test/artifacts/sessions/`, the destination for ne
 Replace the example path below with the actual game ID and capture filename:
 
 ```sh
-capture=test/artifacts/sessions/game-id-lap-coverage.bin.gz
+capture=packages/test-fixtures/artifacts/sessions/game-id-lap-coverage.bin.gz
 bun run gzip:recording "${capture%.gz}"
 gzip -t "$capture"
 wc -c < "$capture"

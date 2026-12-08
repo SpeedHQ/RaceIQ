@@ -88,7 +88,7 @@
         "tests/setup/**",
         "$TURBO_ROOT$/packages/tooling-data/src/data/**",
         "$TURBO_ROOT$/apps/backend/scripts/data/**",
-        "$TURBO_ROOT$/test/artifacts/**"
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/**"
       ]
     },
     "browser:ui-shared:impact": {

@@ -8,7 +8,7 @@ import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 
 const ROOT = resolve(import.meta.dir, "../../../../");
 const CHILD = resolve(import.meta.dir, "dashboard-contention-child.ts");
-const DEFAULT_FIXTURE = "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+const DEFAULT_FIXTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
 const MiB = 1024 * 1024;
 type Mode = "small" | "baseline" | "enabled" | "finalization";
 type ChildEvent = Record<string, unknown> & { event: string };

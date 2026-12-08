@@ -9,7 +9,7 @@ import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
  *
  * If path is omitted, uses the latest recording for that game:
  *   bun apps/backend/scripts/telemetry/recordings/probe-recording.ts acc
- *   bun apps/backend/scripts/telemetry/recordings/probe-recording.ts f1-2025 test/artifacts/sessions/dump.bin
+ *   bun apps/backend/scripts/telemetry/recordings/probe-recording.ts f1-2025 packages/test-fixtures/artifacts/sessions/dump.bin
  */
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
@@ -36,12 +36,12 @@ if (!gameId) {
 
 function latestForGame(gameId: string): string | null {
   if (gameId === "acc") {
-    const dir = "test/artifacts/sessions";
+    const dir = "packages/test-fixtures/artifacts/sessions";
     if (!existsSync(dir)) return null;
     const files = readdirSync(dir).filter((f) => f.endsWith(".bin")).sort().reverse();
     return files.length > 0 ? join(dir, files[0]) : null;
   }
-  const dir = "test/artifacts/sessions";
+  const dir = "packages/test-fixtures/artifacts/sessions";
   if (!existsSync(dir)) return null;
   const sessions = readdirSync(dir).sort().reverse();
   for (const session of sessions) {

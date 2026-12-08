@@ -37,7 +37,7 @@ registerServerGame(acEvoServerAdapter);
 
 afterAll(() => stopMaintenanceTasks());
 
-const FIXTURE = "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 
 // Gunzip the 109MB fixture once — re-decompressing it per test starved the
 // 60s test timeout under CI/agent contention (flaky "timed out" reports).
@@ -203,7 +203,7 @@ describe("AC Evo lap detector — session lifecycle", () => {
  *     arriving (menu exit → parser null → stale timer finalises).
  */
 const MENU_EXIT_FIXTURE =
-  "test/artifacts/sessions/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz";
+  "packages/test-fixtures/artifacts/sessions/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz";
 
 describe("AC Evo menu-exit recording — e2e", () => {
   test("parser gates all AC_OFF frames, keeps LIVE/PAUSE", async () => {

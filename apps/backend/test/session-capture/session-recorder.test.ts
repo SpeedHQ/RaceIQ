@@ -52,8 +52,8 @@ describe("SessionRecorder + readUdpDump", () => {
   });
 
   test.each([
-    ["fm-2023", "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"],
-    ["f1-2025", "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz"],
+    ["fm-2023", "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"],
+    ["f1-2025", "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz"],
   ] as const)("matches %s recorder output with fixture packet output", async (gameId, fixturePath) => {
     tmpDir = mkdtempSync(join(tmpdir(), "raceiq-recorder-test-"));
     const fixtureFrames = readCaptureFrames(fixturePath);

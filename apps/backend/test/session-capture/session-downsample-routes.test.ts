@@ -32,7 +32,7 @@ const app = new Hono().route("/", storageRoutes);
 const insertedSessions: number[] = [];
 const insertedLaps: number[] = [];
 const ownedDirs: string[] = [];
-const fixturePath = resolve("test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz");
+const fixturePath = resolve("packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz");
 const BASE_TIMESTAMP = 1_800_000_000_000;
 
 function createOwnedDirectory(): string {

@@ -8,15 +8,15 @@
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/test/artifacts/sessions/ams2-time-trial.bin.gz",
-        "$TURBO_ROOT$/test/artifacts/sessions/ams2-race-pit-stop/**"
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**"
       ]
     },
     "test:unit": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/test/artifacts/sessions/ams2-time-trial.bin.gz",
-        "$TURBO_ROOT$/test/artifacts/sessions/ams2-race-pit-stop/**"
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**"
       ]
     }
   }

@@ -124,7 +124,7 @@ test("paused ingress rejects excess packets before release and drains accepted p
 test("direct recording retains queued native input across a delayed lap binding and exports without a monolith", async () => {
   initServerGameAdapters(); resetParserState("fm-2023");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")), "fm-2023");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")), "fm-2023");
   const adapter = new HeldTuneDb({ notifyDriverProfile: false });
   const finalSyncStarted = Promise.withResolvers<void>();
   const releaseFinalSync = Promise.withResolvers<void>();
@@ -203,7 +203,7 @@ test("direct recording retains queued native input across a delayed lap binding 
 test("direct iRacing pipeline promotes only confirmed lap changes and conserves native source", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
@@ -287,7 +287,7 @@ test("direct iRacing pipeline promotes only confirmed lap changes and conserves 
 test("direct iRacing pipeline rejects transient lap candidate without a false lap or split", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
@@ -345,7 +345,7 @@ test("direct iRacing pipeline rejects transient lap candidate without a false la
 test("direct iRacing session stop keeps unresolved deferred frames auxiliary to prior lap", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
@@ -444,7 +444,7 @@ test("direct iRacing session stop keeps unresolved deferred frames auxiliary to 
 test("direct ACC pipeline retains replacement start and exports completed lap artifacts", async () => {
   initServerGameAdapters(); resetParserState("acc");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")), "acc");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")), "acc");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {

@@ -4,7 +4,7 @@ import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
  * Capture a baseline snapshot of AI quality scores for the current git SHA.
  *
  * Runs every analyst + compare fixture through the eval agent, scores each,
- * and writes the aggregate to `test/ai-fixtures/baselines/<sha>-<model>.json`.
+ * and writes the aggregate to `packages/test-fixtures/ai-fixtures/baselines/<sha>-<model>.json`.
  * Commit the baseline when you deliberately accept a prompt/model change as
  * the new normal — the regression test then measures relative drift against
  * the most recent committed baseline.
@@ -49,7 +49,7 @@ const sha = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"]).stdout
   .toString()
   .trim() || "nosha";
 const model = resolveEvalModelId().replace("/", "-");
-const outDir = resolve(ROOT_DIR, "test/ai-fixtures/baselines");
+const outDir = resolve(ROOT_DIR, "packages/test-fixtures/ai-fixtures/baselines");
 if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
 const outPath = `${outDir}/${sha}-${model}.json`;
 

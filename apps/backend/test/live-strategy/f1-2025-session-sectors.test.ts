@@ -2,7 +2,7 @@
  * Replay a real F1 2025 session through the full pipeline and assert that
  * the emitted laps match the game's own lap timing and sector splits.
  *
- * Fixture: test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz
+ * Fixture: packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz
  *   Track 19 (Las Vegas), car 41, five laps. Recorded 2026-04-22 11:42:43.
  *
  * Expected values come straight from the F1 SessionHistory packet captured in
@@ -28,7 +28,7 @@ initServerGameAdapters();
 
 afterAll(() => stopMaintenanceTasks());
 
-const FIXTURE = "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz";
 
 interface ReplayedLap {
   lapNumber: number;

@@ -31,7 +31,7 @@ Scope excludes fabricated live coordinates, moving/deleting native originals, wh
 
 ### Non-GPS enrichment inventory
 
-The channel headers in [`iracing-navarra-mx5-2026-10-19.ibt`](../../test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt) contain the following additional data. Comparison with [`iracing-all-vars-2026-07-29T02-06-39-162Z.json`](../../data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json) identifies candidate additions, not universal disk-only guarantees: these sources are different dates/cars, not a paired recording. Actual per-segment dictionaries remain authoritative.
+The channel headers in [`iracing-navarra-mx5-2026-10-19.ibt`](../../packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt) contain the following additional data. Comparison with [`iracing-all-vars-2026-07-29T02-06-39-162Z.json`](../../data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json) identifies candidate additions, not universal disk-only guarantees: these sources are different dates/cars, not a paired recording. Actual per-segment dictionaries remain authoritative.
 
 | Data family | Observed native channels | Reconciliation treatment |
 | --- | --- | --- |

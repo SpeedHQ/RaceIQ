@@ -145,11 +145,11 @@ if (judgeEnabled) {
   console.log(`Correctness experiment ${correctnessSummary.experimentId}: ${correctnessSummary.status}`);
 }
 const report = await buildModelRecommendation(mastra, experimentSetId, definitions.reduce((count, definition) => count + definition.items.length, 0), compareToExperimentSetId);
-const outDir = resolve(process.cwd(), "test/artifacts/model-evals"); await mkdir(outDir, { recursive: true });
+const outDir = resolve(process.cwd(), "packages/test-fixtures/artifacts/model-evals"); await mkdir(outDir, { recursive: true });
 const stem = `${modelIds.map(m => m.replace(/[^A-Za-z0-9._-]+/g, "-")).join("__")}__${experimentSetId}`;
 await Bun.write(`${outDir}/${stem}.json`, JSON.stringify(report, null, 2));
 await Bun.write(`${outDir}/${stem}.md`, renderModelRecommendationMarkdown(report));
-console.log(`JSON: test/artifacts/model-evals/${stem}.json`); console.log(`Markdown: test/artifacts/model-evals/${stem}.md`);
+console.log(`JSON: packages/test-fixtures/artifacts/model-evals/${stem}.json`); console.log(`Markdown: packages/test-fixtures/artifacts/model-evals/${stem}.md`);
 if (experiments.some(e => e.status !== "completed")) process.exitCode = 1;
 if (!judgeEnabled) console.log("No recommendation made: correctness judge disabled (set EVAL_LOCAL_JUDGE=1 to grade correctness and recommend a model).");
 else if (!report.summaries.some(summary => summary.eligible)) process.exitCode = 1;

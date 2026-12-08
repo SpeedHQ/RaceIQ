@@ -130,8 +130,8 @@ for (const game of ["acc", "ac-evo"] as const) {
   test(`${game} dump writes original shared-memory pages and live WebSocket values without DB calls`, async () => {
     initServerGameAdapters();
     const fixture = game === "acc"
-      ? "test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz"
-      : "test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
+      ? "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz"
+      : "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
     const input = readKunosFrames(fixture).filter(frame => game === "acc"
       ? frame.graphics.readInt32LE(GRAPHICS.status.offset) === AC_STATUS.AC_LIVE
       : frame.graphics.readInt32LE(GRAPHICS_EVO.status.offset) === ACEVO_STATUS.AC_LIVE).slice(0, 5);

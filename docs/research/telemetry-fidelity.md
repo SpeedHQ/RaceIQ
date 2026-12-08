@@ -14,7 +14,7 @@ event counting**, not for traces (section 3 vs 4), and our current format is
 carrying an easy **~29% of raw bytes** in repeated graphics pages plus a
 further curated per-channel-rate saving that we are not taking (section 6).
 
-Measured against `test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`
+Measured against `packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`
 (AC Evo, Porsche 992 GT3 R Rennsport at Brands Hatch, two complete laps) and
 `2.16.967_Spa_AMGEVO_MoTeC` (Mercedes AMG GT3 Evo at Spa, 137.2 s stint,
 55 channels). Locked in by `apps/backend/test/telemetry/telemetry-fidelity.test.ts`.

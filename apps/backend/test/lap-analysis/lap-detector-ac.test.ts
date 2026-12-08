@@ -680,12 +680,12 @@ describe("AC Evo pit classification preserves native track-limit evidence", () =
 });
 
 test("parseDump runs against the problem recording without throwing", async () => {
-  const result = await parseDump(accRecordingSupport, "test/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz");
+  const result = await parseDump(accRecordingSupport, "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz");
   expect(result.laps.length).toBeGreaterThan(0);
 }, { timeout: 30000 });
 
 test("V3 recording persists ACC source validity for completed laps", async () => {
-  const result = await parseDump(accRecordingSupport, "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+  const result = await parseDump(accRecordingSupport, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
   const byLap = new Map(result.laps.map((lap) => [lap.lapNumber, lap]));
   expect(byLap.get(2)).toMatchObject({ isValid: true, invalidReason: null });
   expect(byLap.get(3)).toMatchObject({ isValid: false, invalidReason: "game reported invalid" });

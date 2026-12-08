@@ -148,7 +148,7 @@ async function measureIsolatedMemory(testCase: typeof GAMES[number]): Promise<Me
 
 const ROOT = resolve(import.meta.dir, "../../../../");
 function fixturePath(fixture: string, gameId: string) {
-  return gameId === "lmu" ? `packages/game-lmu/test/fixtures/sessions/${fixture}` : `test/artifacts/sessions/${fixture}`;
+  return gameId === "lmu" ? `packages/game-lmu/test/fixtures/sessions/${fixture}` : `packages/test-fixtures/artifacts/sessions/${fixture}`;
 }
 const memoryDataDir = await mkdtemp(join(tmpdir(), "raceiq-memory-bench-"));
 process.env.DATA_DIR = memoryDataDir;

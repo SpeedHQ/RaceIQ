@@ -16,7 +16,7 @@ const trackedSessions: number[] = [];
 const trackedLaps: number[] = [];
 const trackedExperiments: number[] = [];
 const path = resolve("recording-publication-test.bin");
-const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+const fixture = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
 const tempDirs: string[] = [];
 
 beforeAll(() => initServerGameAdapters());

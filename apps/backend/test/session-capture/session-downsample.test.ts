@@ -31,8 +31,8 @@ function ownedPath(name: string): string {
 
 async function writeSparseFixture(path: string, gameId: GameId, frameIntervalMs?: number): Promise<void> {
   const fixture = gameId === "fm-2023"
-    ? "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"
-    : "test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
+    ? "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"
+    : "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
   const recorder = new SparseSessionRecorder(gameId);
   recorder.start(path);
   recorder.writeMetaFrame();

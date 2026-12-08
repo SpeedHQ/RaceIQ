@@ -16,7 +16,7 @@ import os from "node:os";
 registerGame(accServerAdapter);
 registerServerGame(accServerAdapter);
 
-const ACC_CAPTURE_FIXTURE = "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
+const ACC_CAPTURE_FIXTURE = "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
 
 describe("readKunosFrames", () => {
   test("emits one triplet per [physics, graphics, static] group", async () => {

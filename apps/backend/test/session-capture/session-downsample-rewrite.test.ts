@@ -27,7 +27,7 @@ initGameAdapters();
 initServerGameAdapters();
 const createdIds: number[] = [];
 const directories: string[] = [];
-const fixture = readKunosFrames("test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz")[100]!;
+const fixture = readKunosFrames("packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz")[100]!;
 const request = { mode: "all", targetHz: 50 } as const;
 
 async function recording(gzip = false, filename = "source.bin", delayedFinishAt?: number) {

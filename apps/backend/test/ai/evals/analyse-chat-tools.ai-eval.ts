@@ -18,7 +18,7 @@ const LIVE = process.env.LM_STUDIO_E2E === "1" && !process.env.CI;
 const describeLive = LIVE ? describe : describe.skip;
 const BASE_URL = process.env.LM_STUDIO_BASE_URL ?? "http://localhost:1234/v1";
 const MODEL = process.env.LM_STUDIO_MODEL ?? "qwen/qwen3.5-9b";
-const FIXTURE = "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
 let lapId = 0;
 let sessionIds: number[] = [];
 let originalSettings: string | undefined;

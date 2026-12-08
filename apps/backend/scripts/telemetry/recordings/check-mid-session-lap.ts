@@ -15,7 +15,7 @@ import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeli
 
 initGameAdapters();
 initServerGameAdapters();
-const raw = readFileSync("test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz");
+const raw = readFileSync("packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz");
 const buf = Buffer.from(gunzipSync(raw));
 let offset = 0;
 if (buf.readUInt32LE(0) === META_FRAME_MAGIC) {

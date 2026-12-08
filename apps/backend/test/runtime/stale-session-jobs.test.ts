@@ -137,7 +137,7 @@ describe("startup stale-session notifications", () => {
     expect(staleResultsSpy).not.toHaveBeenCalled();
   });
   test("counts sessions with non-null outdated detector versions as remaining stale", async () => {
-    const old = await insertDetectorSession("test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz", "obsolete-detector");
+    const old = await insertDetectorSession("packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz", "obsolete-detector");
     sessionIds.push(old.id);
     await db.update(sessions)
       .set({ captureFormatVersion: 1 })

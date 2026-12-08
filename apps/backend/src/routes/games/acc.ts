@@ -416,7 +416,7 @@ export const accRoutes = new Hono()
   })
 
   .get("/api/acc/recordings", (c) => {
-    const dir = resolve(process.cwd(), "test", "artifacts", "laps");
+    const dir = resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "laps");
     if (!existsSync(dir)) return c.json([]);
     const files = readdirSync(dir)
       .filter((f) => f.endsWith(".bin"))

@@ -382,7 +382,7 @@ test("startup discovers Tourist in already-processed AC Evo recordings and does 
   try {
     const fixture = join(temporary, "ac-evo-tourist.bin.gz");
     writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
     )));
     await command([process.execPath, "run", "db:seed", "--games=ac-evo", `--fixtures=${fixture}`], ROOT, environment(dataDir));
     database = new Database(join(dataDir, "app.db"));
@@ -607,7 +607,7 @@ test(`${captureFailure} historical capture preserves pending repairs while HTTP 
   try {
     const fixture = join(temporary, "ac-evo-tourist.bin.gz");
     writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
     )));
     await command([process.execPath, "run", "db:seed", "--games=ac-evo", `--fixtures=${fixture}`], ROOT, environment(dataDir));
     const corruptCapture = join(temporary, "broken-sparse.bin");

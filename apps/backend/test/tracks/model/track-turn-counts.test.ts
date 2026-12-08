@@ -89,7 +89,7 @@ describe("turn counts match real-world circuit data", () => {
           missing,
           `${a.gameId}/${slug} (${facts.name}): official turns ${missing.join(", ")} not detected — ` +
             `real turn count is ${turnCount} per ${facts.source}. Check the SVG in ` +
-            `test/e2e/output/track-segments; fix the detector or mark the turn optional in detect-hints.json if the game's centerline genuinely omits it.`,
+            `packages/test-fixtures/e2e/output/track-segments; fix the detector or mark the turn optional in detect-hints.json if the game's centerline genuinely omits it.`,
         ).toEqual([]);
         expect(extra, `${a.gameId}/${slug}: aligned turn numbers outside 1..${turnCount}`).toEqual([]);
       });

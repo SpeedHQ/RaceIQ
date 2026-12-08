@@ -469,12 +469,12 @@ Lap Analyst and Compare Engineer outputs are gated by deterministic scorers unde
 **Running evals:**
 ```
 bun run test:ai                  # runs test/ai-quality.test.ts
-bun run ai:baseline              # snapshots scores to test/ai-fixtures/baselines/<sha>-<model>.json
+bun run ai:baseline              # snapshots scores to packages/test-fixtures/ai-fixtures/baselines/<sha>-<model>.json
 ```
 
 Both commands require `GEMINI_API_KEY` (or `GOOGLE_GENERATIVE_AI_API_KEY`); they skip cleanly when absent so forks and fresh clones don't flake.
 
-**Adding a fixture:** see `test/ai-fixtures/README.md`. In short: export a real lap via `bun run laps:export --ids <id> -o test/ai-fixtures/packets/<id>.zip`, then add a matching JSON under `test/ai-fixtures/laps/` with an `expected` block pinning _signals_ (corner names, faster lap, setup direction) — not a reference answer. Signals survive prompt iteration; reference answers do not.
+**Adding a fixture:** see `packages/test-fixtures/ai-fixtures/README.md`. In short: export a real lap via `bun run laps:export --ids <id> -o packages/test-fixtures/ai-fixtures/packets/<id>.zip`, then add a matching JSON under `packages/test-fixtures/ai-fixtures/laps/` with an `expected` block pinning _signals_ (corner names, faster lap, setup direction) — not a reference answer. Signals survive prompt iteration; reference answers do not.
 
 **CI:** AI evals are local-dev only. Not gated in CI and not required before shipping.
 

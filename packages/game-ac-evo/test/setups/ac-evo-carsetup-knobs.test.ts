@@ -5,7 +5,7 @@ import { getAllKnobStates } from "@raceiq/backend-core/setups/rules/engine";
 import { readCarSetupFile, carSetupToKnobValues } from "../../src/carsetup";
 
 
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 
 
 describe("carSetupToKnobValues", () => {

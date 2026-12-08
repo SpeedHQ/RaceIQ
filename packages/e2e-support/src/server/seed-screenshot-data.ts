@@ -12,7 +12,7 @@ export function seedE2ESetupData(repoDir: string, dataDir: string): void {
   mkdirSync(accDir, { recursive: true });
   mkdirSync(acEvoDir, { recursive: true });
   writeFileSync(resolve(accDir, "e2e.json"), JSON.stringify({ carName: "E2E ACC Fixture", basicSetup: {} }));
-  copyFileSync(resolve(repoDir, "test", "artifacts", "carsetup", "Default-12312.carsetup"), resolve(acEvoDir, "e2e.carsetup"));
+  copyFileSync(resolve(repoDir, "packages", "test-fixtures", "artifacts", "carsetup", "Default-12312.carsetup"), resolve(acEvoDir, "e2e.carsetup"));
 }
 
 export function seedScreenshotData(repoDir: string, dataDir: string): void {

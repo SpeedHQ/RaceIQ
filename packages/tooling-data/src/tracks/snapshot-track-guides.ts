@@ -8,7 +8,7 @@
  * that the AI eval baselines are pinned to.
  *
  * Usage:
- *   bun packages/tooling-data/src/tracks/snapshot-track-guides.ts > test/fixtures/track-guide-context.golden.json
+ *   bun packages/tooling-data/src/tracks/snapshot-track-guides.ts > packages/test-fixtures/fixtures/track-guide-context.golden.json
  */
 
 import {

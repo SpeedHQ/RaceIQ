@@ -15,7 +15,7 @@ const WorkerMessageSchema = Schema.Record(Schema.String, Schema.Unknown);
 const ReplayVerificationSchema = Schema.Struct({ parserReplayVerified: Schema.optional(Schema.Boolean) });
 
 const ROOT = resolve(import.meta.dir, "../../../../");
-const FIXTURE_ROOT = join(ROOT, "test/artifacts/sessions");
+const FIXTURE_ROOT = join(ROOT, "packages/test-fixtures/artifacts/sessions");
 const fixturePath = (fixture: string) => fixture.startsWith("lmu-")
   ? join(ROOT, "packages/game-lmu/test/fixtures/sessions", fixture)
   : join(FIXTURE_ROOT, fixture);

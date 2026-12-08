@@ -31,7 +31,7 @@ import {
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 
 const FIXTURE =
-  "test/artifacts/sessions/iracing-road-america-gt3.bin.gz";
+  "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz";
 
 registerGame(iracingServerAdapter);
 registerServerGame(iracingServerAdapter);

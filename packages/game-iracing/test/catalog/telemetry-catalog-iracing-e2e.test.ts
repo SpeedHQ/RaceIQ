@@ -8,7 +8,7 @@ import { requiredSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { assertRecordedCatalogCoverage, changingPacketFields } from "@raceiq/test-support/telemetry/catalog-e2e";
 registerGame(iracingServerAdapter);
 
-const RECORDING = "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
+const RECORDING = "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);

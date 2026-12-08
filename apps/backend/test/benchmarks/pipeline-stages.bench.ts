@@ -212,7 +212,7 @@ try {
     try {
       const path = fixture.gameId === "lmu"
         ? join(ROOT, "packages/game-lmu/test/fixtures/sessions", fixture.fixture)
-        : join(ROOT, "test/artifacts/sessions", fixture.fixture);
+        : join(ROOT, "packages/test-fixtures/artifacts/sessions", fixture.fixture);
       if (!existsSync(path)) {
         throw Error(`Missing fixture: ${path}`);
       }
