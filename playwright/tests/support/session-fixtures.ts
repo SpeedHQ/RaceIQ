@@ -36,18 +36,7 @@ async function waitForDisposableSplits(request: APIRequestContext, sessionIds: n
     .toEqual(sessionIds.map(() => "settled"));
 }
 
-export async function importDisposableLap(request: APIRequestContext, gameId: GameId, label: string, sourceLapId?: number, transformCapture?: (source: Buffer) => Buffer): Promise<DisposableImport> {
-  const sessionsBefore = await sessionsFor(request, gameId);
-  const available = await lapsFor(request, gameId);
-  const source = sourceLapId == null
-    ? available.find((lap) => lap.isValid && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0)
-    : available.find((lap) => lap.id === sourceLapId && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
-  expect(source, `${gameId} needs a valid lap with an available raw capture for disposable import`).toBeDefined();
-
-  const exportResponse = await request.get(`/api/laps/${source!.id}/export-bin`, { timeout: 30_000 });
-  expect(exportResponse.ok(), "seeded lap export for disposable import").toBe(true);
-  const exported = await exportResponse.body();
-  const buffer = transformCapture ? transformCapture(exported) : exported;
+async function postImportWithAdmissionRetry(request: APIRequestContext, label: string, buffer: Buffer): Promise<APIResponse> {
   const result: { response?: APIResponse } = {};
   await expect.poll(async () => {
     const importResponse = await request.post("/api/laps/import", {
@@ -75,54 +64,103 @@ export async function importDisposableLap(request: APIRequestContext, gameId: Ga
     }
     throw new Error(`disposable lap import failed: status ${importResponse.status()}, body: ${body}`);
   }, { message: "wait for recording storage admission before disposable import", timeout: 120_000, intervals: [250, 500, 1_000] }).toBe(true);
-  const importResponse = result.response;
-  expect(importResponse?.ok(), "disposable lap import").toBe(true);
-  if (!importResponse) throw new Error("Disposable lap import did not return a response");
-  const imported = (await importResponse.json()) as { laps?: { lapId: number; sessionId: number }[] };
-  const lapIds = imported.laps?.map((lap) => lap.lapId) ?? [];
-  expect(lapIds.length, "disposable import lap ids").toBeGreaterThan(0);
+  if (!result.response) throw new Error("Disposable lap import did not return a response");
+  return result.response;
+}
 
-  // Other tests can import concurrently: a before/after list difference can
-  // capture their sessions and overwrite the note they are searching for.
-  const sessionIds = [...new Set(imported.laps!.map((lap) => lap.sessionId))];
+/**
+ * Imports `count` copies of one capture: the source is listed and exported once,
+ * imports run with bounded concurrency, and notes plus split readiness are
+ * checked with one list call each. Pass `waitForSplits: false` when the test does not need lap artifacts; cleanDisposables retries deletion while a split is active. Returns one DisposableImport per copy.
+ */
+export async function importDisposableLaps(request: APIRequestContext, gameId: GameId, label: string, count: number, sourceLapId?: number, transformCapture?: (source: Buffer) => Buffer, options: { concurrency?: number; waitForSplits?: boolean } = {}): Promise<DisposableImport[]> {
+  const { concurrency = 4, waitForSplits = true } = options;
+  const [sessionsBefore, available] = await Promise.all([sessionsFor(request, gameId), lapsFor(request, gameId)]);
+  const source = sourceLapId == null
+    ? available.find((lap) => lap.isValid && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0)
+    : available.find((lap) => lap.id === sourceLapId && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
+  expect(source, `${gameId} needs a valid lap with an available raw capture for disposable import`).toBeDefined();
+
+  const exportResponse = await request.get(`/api/laps/${source!.id}/export-bin`, { timeout: 30_000 });
+  expect(exportResponse.ok(), "seeded lap export for disposable import").toBe(true);
+  const exported = await exportResponse.body();
+  const buffer = transformCapture ? transformCapture(exported) : exported;
   const beforeIds = new Set(sessionsBefore.map((session) => session.id));
-  expect(sessionIds.length, "disposable import session ids").toBeGreaterThan(0);
-  for (const sessionId of sessionIds) {
-    expect(Number.isInteger(sessionId), "import returns a session id").toBe(true);
-    expect(beforeIds.has(sessionId), "import must not reuse a preexisting session").toBe(false);
-  }
-  const note = `seeded-e2e-disposable-${label}-${crypto.randomUUID()}`;
-  const disposable = { sessionIds, lapIds, note };
+
+  const disposables: DisposableImport[] = [];
+  const importOne = async (): Promise<void> => {
+    const importResponse = await postImportWithAdmissionRetry(request, label, buffer);
+    expect(importResponse.ok(), "disposable lap import").toBe(true);
+    const imported = (await importResponse.json()) as { laps?: { lapId: number; sessionId: number }[] };
+    const lapIds = imported.laps?.map((lap) => lap.lapId) ?? [];
+    expect(lapIds.length, "disposable import lap ids").toBeGreaterThan(0);
+    // Other tests can import concurrently: a before/after list difference can
+    // capture their sessions and overwrite the note they are searching for.
+    const sessionIds = [...new Set(imported.laps!.map((lap) => lap.sessionId))];
+    expect(sessionIds.length, "disposable import session ids").toBeGreaterThan(0);
+    for (const sessionId of sessionIds) {
+      expect(Number.isInteger(sessionId), "import returns a session id").toBe(true);
+      expect(beforeIds.has(sessionId), "import must not reuse a preexisting session").toBe(false);
+    }
+    // Registered before any await that can fail so the catch below owns it.
+    disposables.push({ sessionIds, lapIds, note: `seeded-e2e-disposable-${label}-${crypto.randomUUID()}` });
+  };
+
   try {
-    for (const sessionId of sessionIds) {
-      const noteResponse = await request.patch(`/api/sessions/${sessionId}/notes`, { data: { notes: note } });
+    let remaining = count;
+    await Promise.all(Array.from({ length: Math.min(concurrency, count) }, async () => {
+      while (remaining > 0) {
+        remaining--;
+        await importOne();
+      }
+    }));
+    await Promise.all(disposables.flatMap((disposable) => disposable.sessionIds.map(async (sessionId) => {
+      const noteResponse = await request.patch(`/api/sessions/${sessionId}/notes`, { data: { notes: disposable.note } });
       expect(noteResponse.ok(), `label disposable session ${sessionId}`).toBe(true);
-    }
+    })));
     const sessionsAfter = await sessionsFor(request, gameId);
-    for (const sessionId of sessionIds) {
-      expect(sessionsAfter.find((session) => session.id === sessionId)?.notes, `persisted note for disposable session ${sessionId}`).toBe(note);
+    for (const disposable of disposables) {
+      for (const sessionId of disposable.sessionIds) {
+        expect(sessionsAfter.find((session) => session.id === sessionId)?.notes, `persisted note for disposable session ${sessionId}`).toBe(disposable.note);
+      }
     }
-    await waitForDisposableSplits(request, sessionIds, gameId, true);
-    return disposable;
+    if (waitForSplits) await waitForDisposableSplits(request, disposables.flatMap((disposable) => disposable.sessionIds), gameId, true);
+    return disposables;
   } catch (error) {
     // The caller cannot clean up until this helper returns its owned IDs.
-    await cleanDisposable(request, disposable, gameId);
+    await cleanDisposables(request, disposables, gameId);
     throw error;
   }
 }
 
+export async function importDisposableLap(request: APIRequestContext, gameId: GameId, label: string, sourceLapId?: number, transformCapture?: (source: Buffer) => Buffer): Promise<DisposableImport> {
+  return (await importDisposableLaps(request, gameId, label, 1, sourceLapId, transformCapture))[0]!;
+}
+
+/** Bulk-deletes every disposable's sessions, retrying while a capture split is active (409), and verifies nothing remains. Queued splits are dropped by the delete. */
+export async function cleanDisposables(request: APIRequestContext, disposables: readonly DisposableImport[], gameId: GameId = "fm-2023"): Promise<void> {
+  const sessionIds = disposables.flatMap((disposable) => disposable.sessionIds);
+  if (sessionIds.length === 0) return;
+  await expect.poll(async () => {
+    const present = new Set((await sessionsFor(request, gameId)).map((session) => session.id));
+    const ids = sessionIds.filter((id) => present.has(id));
+    if (ids.length === 0) return "deleted";
+    const sessionsCleanup = await request.post("/api/sessions/bulk-delete", { data: { ids } });
+    if (sessionsCleanup.ok()) return "deleted";
+    const body = await sessionsCleanup.text();
+    if (sessionsCleanup.status() === 409) return "capture-active";
+    throw new Error(`cleanup disposable sessions: status ${sessionsCleanup.status()}, body: ${body}`);
+  }, { message: "disposable sessions delete once no capture split is active", timeout: 60_000, intervals: [100, 250, 500] }).toBe("deleted");
+  const [remaining, remainingLaps] = await Promise.all([sessionsFor(request, gameId), lapsFor(request, gameId)]);
+  const remainingSessionIds = new Set(remaining.map((session) => session.id));
+  const remainingLapIds = new Set(remainingLaps.map((lap) => lap.id));
+  for (const id of sessionIds) expect(remainingSessionIds.has(id), `disposable session ${id} should be absent after cleanup`).toBe(false);
+  for (const id of disposables.flatMap((disposable) => disposable.lapIds)) expect(remainingLapIds.has(id), `disposable lap ${id} should be absent after cleanup`).toBe(false);
+}
+
 export async function cleanDisposable(request: APIRequestContext, disposable: DisposableImport | undefined, gameId: GameId = "fm-2023"): Promise<void> {
   if (!disposable) return;
-  await waitForDisposableSplits(request, disposable.sessionIds, gameId, false);
-  const sessionsCleanup = await request.post("/api/sessions/bulk-delete", { data: { ids: disposable.sessionIds } });
-  if (!sessionsCleanup.ok()) {
-    const body = await sessionsCleanup.text();
-    expect(sessionsCleanup.ok(), `cleanup disposable sessions: status ${sessionsCleanup.status()}, body: ${body}`).toBe(true);
-  }
-  const remaining = await sessionsFor(request, gameId);
-  const remainingLaps = await lapsFor(request, gameId);
-  for (const id of disposable.sessionIds) expect(remaining.some((session) => session.id === id), `disposable session ${id} should be absent after cleanup`).toBe(false);
-  for (const id of disposable.lapIds) expect(remainingLaps.some((lap) => lap.id === id), `disposable lap ${id} should be absent after cleanup`).toBe(false);
+  await cleanDisposables(request, [disposable], gameId);
 }
 
 export function sessionRows(page: Page) {

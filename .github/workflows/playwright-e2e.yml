@@ -138,6 +138,7 @@ jobs:
       server-set: ${{ matrix.serverSet }}
       projects: ${{ format('--project={0}', join(matrix.projects, ' --project=')) }}
       shard: ${{ matrix.shard }}
+      workers: ${{ matrix.workers || 1 }}
       runs-on: ${{ inputs.runner-labels }}
       artifact-name: playwright-${{ matrix.name }}
       diagnostic-artifact-name: server-diagnostics-${{ matrix.name }}

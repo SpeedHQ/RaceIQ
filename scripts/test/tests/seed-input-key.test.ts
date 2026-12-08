@@ -86,6 +86,15 @@ describe("seed input key", () => {
     expect(files).not.toContain("packages/lib/test/thing.test.ts");
   });
 
+  test("ignores gitignored run output inside a touched package", () => {
+    const root = workspace({ ".gitignore": "packages/lib/out/\n" });
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd: root }).exitCode).toBe(0);
+    const before = key(root);
+    mkdirSync(resolve(root, "packages/lib/out"), { recursive: true });
+    writeFileSync(resolve(root, "packages/lib/out/settings.json"), `{"run":1}\n`);
+    expect(key(root)).toBe(before);
+  });
+
   test("real seeder graph covers migrations and importers but not client code or tests", () => {
     const { files, unresolved } = scan("seed-fixture-key.ts", ["--files"]);
     expect(unresolved).toEqual([]);

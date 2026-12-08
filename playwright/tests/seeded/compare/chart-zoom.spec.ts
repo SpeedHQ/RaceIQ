@@ -112,38 +112,29 @@ async function hoverAndAssertCursorMarkers(chart: Locator, fraction: number): Pr
 }
 
 
-test("Compare chart supports consecutive narrower zooms", async ({ page, request }) => {
-  test.setTimeout(60_000);
+test("Compare chart zoom: consecutive zooms, double-click steps back, click keeps range, hover markers stay aligned", async ({ page, request }) => {
+  test.setTimeout(90_000);
   const chart = await openComparison(page, request);
-
   const fullSpan = await visibleDistanceSpan(chart);
+
+  // Consecutive narrower zooms.
   await dragChart(page, chart, 0.2, 0.55);
   await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
   const first = { start: await cursorDistance(chart, 0.1), end: await cursorDistance(chart, 0.9) };
-
-  await dragChart(page, chart, 0.3, 0.65);
-  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan((first.end - first.start) * 0.6);
-  const second = { start: await cursorDistance(chart, 0.1), end: await cursorDistance(chart, 0.9) };
-
-  expect(second.start).toBeGreaterThan(first.start);
-  expect(second.end).toBeLessThan(first.end);
-});
-
-test("Compare chart double-click steps back one zoom level", async ({ page, request }) => {
-  test.setTimeout(70_000);
-  const chart = await openComparison(page, request);
-  const fullSpan = await visibleDistanceSpan(chart);
-
-  await dragChart(page, chart, 0.2, 0.55);
-  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
   const firstSpan = await visibleDistanceSpan(chart);
 
   await dragChart(page, chart, 0.3, 0.65);
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan((first.end - first.start) * 0.6);
   await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(firstSpan * 0.6);
+  const second = { start: await cursorDistance(chart, 0.1), end: await cursorDistance(chart, 0.9) };
   const secondSpan = await visibleDistanceSpan(chart);
+
+  expect(second.start).toBeGreaterThan(first.start);
+  expect(second.end).toBeLessThan(first.end);
   expect(secondSpan).toBeLessThan(firstSpan);
   expect(firstSpan).toBeLessThan(fullSpan);
 
+  // Double-click steps back one zoom level at a time.
   await chart.locator(".u-over").dblclick({ position: { x: 300, y: 60 } });
   await expect.poll(() => visibleDistanceSpan(chart)).toBeGreaterThanOrEqual(firstSpan * 0.9);
   await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThanOrEqual(firstSpan * 1.1);
@@ -158,28 +149,19 @@ test("Compare chart double-click steps back one zoom level", async ({ page, requ
   const afterThirdDoubleClick = await visibleDistanceSpan(chart);
   expect(afterThirdDoubleClick).toBeGreaterThanOrEqual(fullSpan * 0.9);
   expect(afterThirdDoubleClick).toBeLessThanOrEqual(fullSpan * 1.1);
-});
 
-test("Compare chart click preserves the visible zoom range", async ({ page, request }) => {
-  test.setTimeout(60_000);
-  const chart = await openComparison(page, request);
-
-  const fullSpan = await visibleDistanceSpan(chart);
+  // A click keeps the visible zoom range.
   await dragChart(page, chart, 0.2, 0.55);
   await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
-  const span = await visibleDistanceSpan(chart);
+  const clickedSpan = await visibleDistanceSpan(chart);
   await chart.locator(".u-over").click({ position: { x: 300, y: 60 } });
-  expect(await visibleDistanceSpan(chart)).toBeCloseTo(span, 0);
-});
+  expect(await visibleDistanceSpan(chart)).toBeCloseTo(clickedSpan, 0);
+  await chart.locator(".u-over").dblclick({ position: { x: 300, y: 60 } });
+  await expect.poll(() => visibleDistanceSpan(chart)).toBeGreaterThanOrEqual(fullSpan * 0.9);
 
-test("Compare zoom keeps hover markers aligned with zoomed chart", async ({ page, request }) => {
-  test.setTimeout(60_000);
-  const chart = await openComparison(page, request);
-
-  const fullSpan = await visibleDistanceSpan(chart);
+  // Hover markers stay aligned with the zoomed chart.
   await dragChart(page, chart, 0.24, 0.68);
   await expect.poll(() => visibleDistanceSpan(chart)).toBeLessThan(fullSpan * 0.6);
-
   const legendValues = [];
   for (const fraction of [0.2, 0.5, 0.8]) {
     legendValues.push(await hoverAndAssertCursorMarkers(chart, fraction));

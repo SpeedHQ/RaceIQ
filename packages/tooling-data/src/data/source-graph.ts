@@ -77,12 +77,29 @@ function exportTargets(value: unknown): string[] {
   return [];
 }
 
+// Run outputs live inside package directories (playwright/test-results, seeded data dirs, caches),
+// so directory listings keep only files git would track; outside a repository nothing is filtered.
+const unignoredByRoot = new Map<string, Set<string> | null>();
+function unignoredFiles(root: string): Set<string> | null {
+  let files = unignoredByRoot.get(root);
+  if (files === undefined) {
+    const result = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    files = result.exitCode === 0 ? new Set(result.stdout.toString().split("\0").filter(Boolean)) : null;
+    unignoredByRoot.set(root, files);
+  }
+  return files;
+}
+
 function listFiles(directory: string, root: string, files: string[] = []): string[] {
+  const allowed = unignoredFiles(root);
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) listFiles(path, root, files);
-    else files.push(toPosix(relative(root, path)));
+    else {
+      const file = toPosix(relative(root, path));
+      if (!allowed || allowed.has(file)) files.push(file);
+    }
   }
   return files;
 }

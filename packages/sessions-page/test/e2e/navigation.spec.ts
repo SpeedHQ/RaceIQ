@@ -221,7 +221,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     let importResponse = await importCapture();
     // A pre-seeded database leaves startup storage maintenance running; imports are rejected until it idles.
     for (let attempt = 0; attempt < 240 && !importResponse.ok() && (await importResponse.text()).includes("Recording storage operation is active"); attempt++) {
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(100);
       importResponse = await importCapture();
     }
     expect(importResponse.ok(), `controlled LMU import: ${await importResponse.text()}`).toBe(true);
@@ -257,14 +257,16 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     expect(queuedDiscovery.sourcePath).toBe(sourcePath);
     await expect.poll(async () => (await getSessions()).find((session) => session.id === sessionId)?.processing.state, {
       timeout: 30_000,
-      intervals: [250],
+      intervals: [100],
     }).toBe("queued");
     await expect.poll(async () => (await getLaps()).find((lap) => lap.id === lapId)?.processing.state, {
       timeout: 30_000,
-      intervals: [250],
+      intervals: [100],
     }).toBe("queued");
-    expect((await getSessions()).find((session) => session.id === seededIdentity.sessionId)?.processing.state)
-      .toBe("ready");
+    await expect.poll(async () => (await getSessions()).find((session) => session.id === seededIdentity.sessionId)?.processing.state, {
+      timeout: 30_000,
+      intervals: [100],
+    }).toBe("ready");
 
     listPage = await page.context().newPage();
     const listBrowserErrors = collectBrowserErrors(listPage);
@@ -305,7 +307,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     expect(processingAdmission.sourcePath).toBe(sourcePath);
     await expect.poll(async () => (await getSessions()).find((session) => session.id === sessionId)?.processing.state, {
       timeout: 30_000,
-      intervals: [250],
+      intervals: [100],
     }).toBe("processing");
     await expect(page.getByText("Processing…", { exact: true })).toBeVisible();
     expect(mainFrameNavigations).toBe(transitionNavigationCount);
@@ -315,7 +317,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     await server.failBarrier(failedPublication.id);
     await expect.poll(async () => (await getSessions()).find((session) => session.id === sessionId)?.processing.state, {
       timeout: 30_000,
-      intervals: [250],
+      intervals: [100],
     }).toBe("failed");
     const failedMetadata = (await getSessions()).find((session) => session.id === sessionId);
     expect(failedMetadata?.processing.state).toBe("failed");
@@ -335,7 +337,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     const publicationBarrier = await server.waitForBarrier("before-publication-fence", { sourcePath });
     await expect.poll(async () => (await getSessions()).find((session) => session.id === sessionId)?.processing.state, {
       timeout: 30_000,
-      intervals: [250],
+      intervals: [100],
     }).toBe("processing");
     // Failed states remain terminal until the user explicitly refreshes status.
     if (await classificationNotice.isVisible()) {
@@ -352,7 +354,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     await recovery;
     await expect.poll(async () => (await getSessions()).find((session) => session.id === sessionId)?.processing.state, {
       timeout: 60_000,
-      intervals: [500],
+      intervals: [100],
     }).toBe("ready");
     await expect(page.getByText("Processing…", { exact: true })).toHaveCount(0);
     await expect(page.getByText("No valid laps are available for review.", { exact: true })).toBeVisible();
@@ -361,7 +363,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     await page.goto(`${baseURL}${comparisonPath}`, { waitUntil: "domcontentloaded" });
     await expect.poll(() => heavyReads.filter((path) => path === "/api/laps/aligned-telemetry").length, {
       timeout: 30_000,
-      intervals: [250],
+      intervals: [100],
     }).toBeGreaterThan(0);
 
     await page.goto(`${baseURL}${replayPath}`, { waitUntil: "domcontentloaded" });
@@ -392,7 +394,7 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 60_000 });
     await expect.poll(() => heavyReads.some((path) => path.endsWith("/semantic-telemetry")), {
       timeout: 30_000,
-      intervals: [250],
+      intervals: [100],
     }).toBe(true);
     expect(browserErrors.errors).toEqual([]);
     expect(listBrowserErrors.errors).toEqual([]);

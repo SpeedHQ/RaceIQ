@@ -65,8 +65,9 @@ const screenshotOnly = process.env.PW_SCREENSHOT_ONLY === "1";
 const seededScreenshots = process.env.PW_SEED_SCREENSHOTS === "1";
 
 // Every worker slot owns its own seeded server (see `seededLanes`), so specs never share mutable
-// server state and workers scale with the machine. CI pins PW_WORKERS=1.
-const defaultTestWorkers = process.env.CI ? 2 : Math.max(2, Math.floor(availableParallelism() / 4));
+// server state and workers scale with the machine. CI sets PW_WORKERS per job (see playwright.yml);
+// the fallback only applies when PW_WORKERS is unset or invalid.
+const defaultTestWorkers = Math.max(2, Math.floor(availableParallelism() / 4));
 const requestedTestWorkers = Number.parseInt(process.env.PW_WORKERS ?? String(defaultTestWorkers), 10);
 const testWorkers = Number.isFinite(requestedTestWorkers) && requestedTestWorkers > 0 ? requestedTestWorkers : defaultTestWorkers;
 

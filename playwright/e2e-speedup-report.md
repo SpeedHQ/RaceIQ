@@ -1,7 +1,7 @@
 # Local Playwright E2E speed-up report
 
 Scope: local `env -u CI bun run test:e2e` (`bun scripts/run-browser-verification.ts e2e`).
-Host: Windows, 32 threads, 63 GB RAM. CI keeps `PW_WORKERS=1` and trace `retain-on-failure`.
+Host: Windows, 32 threads, 63 GB RAM. CI sets `PW_WORKERS` per shard row (planner constant `CI_E2E_WORKERS_PER_SHARD`, 1) and keeps trace `retain-on-failure`.
 
 ## Wall-clock timeline
 
@@ -11,7 +11,38 @@ Host: Windows, 32 threads, 63 GB RAM. CI keeps `PW_WORKERS=1` and trace `retain-
 | Per-worker seeded servers, `fullyParallel`, no game-process monitor in E2E | 452s |
 | Local seed cache, concurrent server boot, webgpu project ordering | 327s |
 | `fresh-install` / `tunes-unseeded` depend on `seeded-setup` | 314s |
-| Traces off locally by default | **280s** (test phase 217s, summed test time 1524s) |
+| Traces off locally by default | 280s (test phase 217s, summed test time 1524s) |
+| Seed key ignores run output (seed was rebuilt every run, ~28s), build-stamp skip | 271s (test phase 228s, summed 1515s) |
+| Per-test surgery on the slowest tests (below) | **194–199s** (test phase 3.2m, summed 1240s) |
+
+## Per-test surgery (full 8-worker runs, before → after)
+
+| Test | Before | After | Cut |
+|---|---|---|---|
+| sessions pagination `catalogue.spec.ts:85` | 51s | ~6s (run alone) | 26 imports export once, run 4 at a time; cleanup bulk-deletes at once and retries on 409 instead of waiting for 26 splits |
+| MoTeC ZIP drop `import.spec.ts:220` | 21s | ~1s | file sent to the page as base64, not a JSON number array |
+| LMU keyboard desktop/mobile | 27s / 28s | ~10s / 14s | one `beforeAll` imports both fixtures in parallel and runs the shared API/ZIP checks once |
+| OS-E3 desktop/mobile, scroll, OS-E2 | 27s ×2 | 14s | one import per describe (`mode: "default"` keeps it on one worker) |
+| [E7] U4, replay picker | 35s ×2 | 32s / 34s | `waitForTimeout(1000)` → WS-frame poll; 250/500 ms polls; session-filtered lap fetch |
+| Analyse shared controls `cross-game.spec.ts:9` | 19s | 8s | per-game pages (at most 2 at once) |
+| chart-zoom (4 tests) | 43s | 21s | merged into one test with every assertion |
+| live channels (5 games) | 89s | ~57s (run alone) | replay interval 50→30 ms (F1), 12→6 ms (others), same 240 packets |
+| raw catalog (5 games) | 24s | ~11s | 80 replay packets instead of 240 |
+| Compare interactions (5 games) | 48s | ~40s | one reload per game dropped |
+
+Checked and left alone (time is product work or the behaviour under test): IBT preview/commit, [E9] (LMU import ~10s
+server-side), spectate-preferences/focus, workspace, mobile, cars, settings.
+
+## CI shard parallelism (2-CPU affinity emulation, seeded projects)
+
+| Shard | Workers | Tests | Wall |
+|---|---|---|---|
+| 1/7 | 1 | 34 | 234s |
+| 1/7 | 2 | 34 | 225s |
+| 1/4 | 2 | 57 | 294s |
+
+Two workers on 2 vCPU are CPU-bound: 4% faster per shard, peak memory 2.5 GB. Kept at 1 worker and 7 shards (lowest
+wall). Flip `CI_E2E_WORKERS_PER_SHARD` to 2 on runners with 4+ vCPU; shard count then halves.
 
 ## What changed
 
@@ -53,7 +84,10 @@ Host: Windows, 32 threads, 63 GB RAM. CI keeps `PW_WORKERS=1` and trace `retain-
 
 ### Tried and dropped
 - GPU flags (`--use-angle=d3d11 --ignore-gpu-blocklist`): faster summed time but 4 failures vs 2.
-- Batched imports in pagination test: 39.7s → 36.3s, within noise (server serializes split publication).
+- Batched imports alone in the pagination test: 39.7s → 36.3s, within noise. The real cost was cleanup waiting for 26 splits (fixed above).
+- 12 local workers: test phase 228s → 204s but every test ~24% slower and 4 contention failures.
+- Five concurrent game pages in `cross-game.spec.ts:9`: starved the CPU at 8 workers (capped at 2).
+- Halving the ERS-band frame loop and the F1 motion sample window: gains within noise, weaker checks; reverted.
 
 ## Changed-test timings since the last full run
 
@@ -72,9 +106,10 @@ The E2E rerun with the report cache is still pending: the latest attempt stalled
 - Intermittent: `cross-game.spec.ts:9` `net::ERR_INSUFFICIENT_RESOURCES`; lap-replay `mobile.spec.ts:5` only when run as a subset.
 
 ## Remaining big costs (app-side)
-- LMU import (15-opponent 23 MB fixture): context JSON parse/validate/freeze per frame, zlib, recorder writes.
-- IBT commit (~25s under load) and split processing / publication.
-- F1 live channels: 240 packets at 50 ms by design (~32s).
+- LMU import: ~10s server-side per opponent capture ([E9], LMU compare tests); opponent indexing ~8s for 15 opponents (replay picker).
+- LMU status/list work scales with LMU session count (seeding LMU sessions slowed every LMU request; reverted).
+- IBT commit (~7s) plus ~2s per preview; iRacing incidents report ~6s on first request per session.
+- Capture split processing (~1s per fm-2023 session).
 
 ## Time per project (last full run)
 

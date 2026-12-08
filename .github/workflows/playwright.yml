@@ -23,6 +23,11 @@ on:
         required: false
         type: string
         default: ""
+      workers:
+        description: "Playwright workers per job (PW_WORKERS); each worker owns a seeded server lane"
+        required: false
+        type: number
+        default: 1
       server-set:
         description: "Playwright server set: all, fresh, tunes, tunes-unseeded, or seeded"
         required: false
@@ -163,7 +168,7 @@ jobs:
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
           PW_SERVER_SET: ${{ inputs.server-set }}
-          PW_WORKERS: "1"
+          PW_WORKERS: ${{ inputs.workers }}
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
         run: bun run ../scripts/playwright-ci.ts test --list ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
 
@@ -175,7 +180,7 @@ jobs:
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
           RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
           PW_SERVER_SET: ${{ inputs.server-set }}
-          PW_WORKERS: "1"
+          PW_WORKERS: ${{ inputs.workers }}
           RACEIQ_DISABLE_TRAY: "1"
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
           PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'playwright/test-data-seed-artifact/app.db' || '' }}

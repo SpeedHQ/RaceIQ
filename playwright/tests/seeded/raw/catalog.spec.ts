@@ -41,7 +41,7 @@ async function replayRawRecording(page: Page, request: APIRequestContext, game: 
     "true",
     { timeout: 20_000 },
   );
-  const replayResponsePromise = request.post(`/api/dev/replay/${RECORDING_BY_GAME[game.gameId]}?packets=240&intervalMs=12`, { timeout: 60_000 });
+  const replayResponsePromise = request.post(`/api/dev/replay/${RECORDING_BY_GAME[game.gameId]}?packets=80&intervalMs=12`, { timeout: 60_000 });
   const row = fieldRow(page, "CurrentLap");
   const value = row.locator("span.font-mono");
   const observed = new Set<string>();

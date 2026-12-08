@@ -246,6 +246,7 @@ test("seeded iRacing IBT overview shows incident report below detected issues in
   await expect.poll(async () => Number(await timeline.getAttribute("max"))).toBeGreaterThan(120);
   const playback = page.getByRole("region", { name: "Replay playback", exact: true });
   await expect(playback).toBeVisible();
+  await page.getByRole("combobox", { name: "Playback speed", exact: true }).selectOption("4");
   await page.screenshot({ path: testInfo.outputPath("original-ibt-replay.png") });
   await playback.getByRole("button", { name: "Play replay", exact: true }).click();
   await expect.poll(async () => Number(await playback.getAttribute("data-time"))).toBeGreaterThan(2);

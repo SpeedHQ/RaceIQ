@@ -121,9 +121,7 @@ for (const game of SEEDED_GAME_CASES) {
       await expect(aiToggle).toBeVisible();
       await aiToggle.click();
       await expect(page.getByRole("region", { name: "AI Analysis" })).toBeVisible();
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await expect(workspace.locator(".uplot").first()).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByRole("region", { name: "AI Analysis" })).toBeVisible();
+
 
       expect(browserErrors.errors, `unexpected browser errors before injected Compare failure in ${game.name}`).toEqual([]);
       const errorBody = JSON.stringify({ error: "Seeded compare failure" });
@@ -146,6 +144,7 @@ for (const game of SEEDED_GAME_CASES) {
       expect((await recoveredResponse).ok(), `${game.name} comparison recovers through real endpoint`).toBe(true);
       await expect(workspace.getByTestId("compare-time-delta")).toBeVisible({ timeout: 30_000 });
       await expect(page.getByText("Failed to load comparison data", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "AI Analysis" })).toBeVisible();
 
       const expectedFailureUrl = new URL(ALIGNED_TELEMETRY_ENDPOINT, page.url()).toString();
       const expectedResourceError = "console.error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)";

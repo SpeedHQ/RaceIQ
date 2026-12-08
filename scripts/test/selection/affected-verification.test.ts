@@ -77,8 +77,15 @@ describe("affected verification selector", () => {
     expect(process.exitCode).toBe(0);
     const selection = JSON.parse(process.stdout.toString());
     expect(selection.mode).toBe("full");
-    expect(selection.browserMatrix).toHaveLength(10);
-    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(7);
+    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(3);
+    const seededRows = selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded");
+    const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "scripts/ci/e2e-project-timings.json"), "utf8"));
+    const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
+    const workers = seededRows[0].workers;
+    expect(workers).toBeGreaterThanOrEqual(1);
+    expect(seededRows.every((row: { workers: number }) => row.workers === workers)).toBe(true);
+    expect(seededRows).toHaveLength(Math.min(maxShards, Math.max(1, Math.ceil(total / workers / targetSecondsPerShard))));
+    for (const row of selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")) expect(row.workers).toBe(1);
     expect(selection.seedDatabase).toBe(true);
     expect(selection.nativeWebgpu).toBe(true);
     expect(selection.responsive).toBe(true);
@@ -329,7 +336,7 @@ describe("affected verification selector", () => {
       const area = select("playwright/tests/seeded/setups/catalogue.spec.ts");
       assertAffected(area);
       expect([...projects(area)]).toEqual(["seeded-setups"]);
-      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-setups"], shard: "" }]);
+      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-setups"], shard: "", workers: 1 }]);
       expect(area.build).toBe(true);
       expect(area.expected.build).toBe(true);
     });
@@ -337,7 +344,7 @@ describe("affected verification selector", () => {
     scenario("a small feature project selects one shard", () => {
       const cars = select("packages/cars-catalogue/test/e2e/lmu-cars.spec.ts");
       assertAffected(cars);
-      expect(cars.browserMatrix.map((row: { name: string; shard: string }) => [row.name, row.shard])).toEqual([["seeded-shard-1", ""]]);
+      expect(cars.browserMatrix.map((row: { name: string; shard: string; workers: number }) => [row.name, row.shard, row.workers])).toEqual([["seeded-shard-1", "", 1]]);
       expect([...projects(cars)]).toEqual(["cars-catalogue"]);
     });
 
@@ -532,7 +539,7 @@ describe("Playwright project ownership", () => {
     expect(owners("seeded/routes/health.spec.ts")).toEqual(["seeded-routes"]);
   });
 
-  test("the timing table makes a full run use every shard", () => {
+  test("the timing table makes a full run use every shard at one worker per shard", () => {
     const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "scripts/ci/e2e-project-timings.json"), "utf8"));
     const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
     expect(Math.ceil(total / targetSecondsPerShard)).toBeGreaterThanOrEqual(maxShards);

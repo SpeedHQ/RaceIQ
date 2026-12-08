@@ -6,17 +6,31 @@ import { getSeededLapMeta, getSeededLapTarget } from "../../support/seeded/laps"
 import { exerciseCrossGameControls } from "./controls";
 import { openAnalyseLap } from "./fixtures";
 
-test("Analyse shared controls work across seeded game recordings", async ({ page, request }) => {
+test("Analyse shared controls work across seeded game recordings", async ({ context, request }) => {
   test.setTimeout(70_000);
-  const browserErrors = collectBrowserErrors(page);
 
-  for (const game of SEEDED_GAME_CASES) {
-    const target = await getSeededLapMeta(request, game.gameId);
-    await openAnalyseLap(page, target, game.prefix);
-    await exerciseCrossGameControls(page, game.gameId === "f1-2025" && Boolean(target.carSetup), target.lapNumber);
-  }
+  const targets = await Promise.all(SEEDED_GAME_CASES.map((game) => getSeededLapMeta(request, game.gameId)));
+  const errors: string[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < SEEDED_GAME_CASES.length) {
+      const index = next++;
+      const game = SEEDED_GAME_CASES[index]!;
+      const target = targets[index]!;
+      const page = await context.newPage();
+      try {
+        const browserErrors = collectBrowserErrors(page);
+        await openAnalyseLap(page, target, game.prefix);
+        await exerciseCrossGameControls(page, game.gameId === "f1-2025" && Boolean(target.carSetup), target.lapNumber);
+        errors.push(...browserErrors.errors);
+      } finally {
+        await page.close();
+      }
+    }
+  };
+  await Promise.all([worker(), worker()]);
 
-  expect(browserErrors.errors, "unexpected browser errors in seeded Analyse matrix").toEqual([]);
+  expect(errors.flat(), "unexpected browser errors in seeded Analyse matrix").toEqual([]);
 });
 test("Session MoTeC import locks current game selection", async ({ page }) => {
   test.setTimeout(60_000);
@@ -148,11 +162,15 @@ test("Replay model modes preserve wheels and racing-line overlays follow seeded 
     const path = new URL(request.url()).pathname;
     if (path.startsWith("/api/replay/evo-scene/") && !path.endsWith("/car.glb")) nativeSceneRequests.push(path);
   });
-  for (const [gameId, prefix] of [["acc", "acc"], ["ac-evo", "ac-evo"], ["fm-2023", "fm23"]] as const) {
-    const target = await getSeededLapTarget(request, gameId);
+  const games = [["acc", "acc"], ["ac-evo", "ac-evo"], ["fm-2023", "fm23"]] as const;
+  const lookups = await Promise.all(games.map(async ([gameId]) => {
+    const target = await getSeededLapMeta(request, gameId);
     const response = await request.get(`/api/track-boundaries/${encodeURIComponent(target.trackId)}?gameId=${gameId}`);
     expect(response.ok()).toBe(true);
-    const boundaries = await response.json() as { raceLine?: unknown[] } | null;
+    return { target, boundaries: await response.json() as { raceLine?: unknown[] } | null };
+  }));
+  for (const [index, [gameId, prefix]] of games.entries()) {
+    const { target, boundaries } = lookups[index]!;
     const hasRacingLine = Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1;
     await openAnalyseLap(page, target, prefix);
     const scene = page.locator("[data-replay-scene]");
@@ -216,9 +234,9 @@ test("Replay remembers the scenery switch wherever available", async ({ page, re
   const scene = page.locator("[data-replay-scene]");
   const toggle = scene.locator("[data-replay-scenery-toggle]");
   let tested = 0;
-  for (const game of SEEDED_GAME_CASES) {
-    const target = await getSeededLapTarget(request, game.gameId);
-    await openAnalyseLap(page, target, game.prefix);
+  const targets = await Promise.all(SEEDED_GAME_CASES.map((game) => getSeededLapMeta(request, game.gameId)));
+  for (const [index, game] of SEEDED_GAME_CASES.entries()) {
+    await openAnalyseLap(page, targets[index]!, game.prefix);
     await expect(scene).toBeVisible();
     if (!(await toggle.count())) continue;
     await expect(toggle).toHaveAttribute("aria-checked", "false");

@@ -26,10 +26,12 @@ function readTimings(cwd = root): Timings {
   }
   return { targetSecondsPerShard: targetSecondsPerShard!, maxShards: maxShards!, seconds };
 }
-// Shards follow summed measured seconds so a small selection does not pay for a full fan-out.
+// Playwright workers per seeded shard (PW_WORKERS in CI). Each worker owns a seeded server lane.
+export const CI_E2E_WORKERS_PER_SHARD = 1;
+// Shards follow summed measured seconds divided by workers per shard, so a small selection does not pay for a full fan-out.
 function seededShardCount(projects: string[], { targetSecondsPerShard, maxShards, seconds }: Timings) {
   const total = projects.reduce((sum, project) => sum + seconds[project]!, 0);
-  return Math.min(maxShards, Math.max(1, Math.ceil(total / targetSecondsPerShard)));
+  return Math.min(maxShards, Math.max(1, Math.ceil(total / CI_E2E_WORKERS_PER_SHARD / targetSecondsPerShard)));
 }
 const utilities = {
   shards: "ci:check-shards",
@@ -56,7 +58,7 @@ const benchmarkTask = "@raceiq/backend#bench:replay";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
 const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings", "lint", "typecheck"];
-type Row = { name: string; serverSet: string; projects: string[]; shard: string };
+type Row = { name: string; serverSet: string; projects: string[]; shard: string; workers: number };
 type Scope = "all" | "pr" | "non-pr";
 function validateProjects(cwd = root) {
   readTimings(cwd);
@@ -77,13 +79,16 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
   const includes = (project: string) => selected.has(projectTasks.get(project)!);
   if (scope !== "non-pr") {
     for (const [project, serverSet] of independent) {
-      if (includes(project)) browserMatrix.push({ name: serverSet, serverSet, projects: [project], shard: "" });
+      if (includes(project)) browserMatrix.push({ name: serverSet, serverSet, projects: [project], shard: "", workers: 1 });
     }
     const selectedSeeded = seeded.filter(includes);
     if (selectedSeeded.length) {
       const shards = seededShardCount(selectedSeeded, readTimings());
       for (let i = 1; i <= shards; i++) {
-        browserMatrix.push({ name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, shard: shards === 1 ? "" : `${i}/${shards}` });
+        browserMatrix.push({
+          name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, shard: shards === 1 ? "" : `${i}/${shards}`,
+          workers: CI_E2E_WORKERS_PER_SHARD,
+        });
       }
     }
   }

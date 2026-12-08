@@ -60,10 +60,12 @@ test("LMU opponent removal previews without mutation, confirms whole-session rem
   let playerLapIdsBefore: number[] = [];
   let playerExportIds: number[] = [];
   try {
-    const first = await importOpponentSession(request, `${identity}-one`);
-    ids.push(first.sessionId);
-    const second = await importOpponentSession(request, `${identity}-two`);
-    ids.push(second.sessionId);
+    const imports = await Promise.allSettled([
+      importOpponentSession(request, `${identity}-one`),
+      importOpponentSession(request, `${identity}-two`),
+    ]);
+    for (const result of imports) if (result.status === "fulfilled") ids.push(result.value.sessionId);
+    for (const result of imports) if (result.status === "rejected") throw result.reason;
     const lapsBefore = await request.get("/api/laps?gameId=lmu");
     expect(lapsBefore.ok()).toBe(true);
     playerLapIdsBefore = ((await lapsBefore.json()) as { id: number; sessionId: number }[])
