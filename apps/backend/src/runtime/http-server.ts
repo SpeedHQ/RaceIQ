@@ -126,6 +126,8 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const pathname = decodeURIComponent(url.pathname);
       const gameAsset = pathname.startsWith("/car-images/f1/")
         ? { game: "f1-2025", relative: pathname.slice(1) }
+        : pathname.startsWith("/car-images/ac-evo-")
+          ? { game: "ac-evo", relative: pathname.slice(1) }
         : pathname.startsWith("/car-images/acc-")
           ? { game: "acc", relative: pathname.slice(1) }
           : pathname.startsWith("/car-images/")
