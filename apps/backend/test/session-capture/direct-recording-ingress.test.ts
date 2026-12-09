@@ -443,6 +443,55 @@ test("direct iRacing session stop keeps unresolved deferred frames auxiliary to 
   }
 }, 60_000);
 
+type IRacingSample = { lap: number; currentLap: number; lastLap: number; fraction: number; sessionTime: number };
+
+/** Re-encode fixture frames with scripted lap timing so the live pipeline sees a known lap sequence. */
+function encodeIRacingSamples(frames: Array<{ bytes: Uint8Array; timestampMs?: number }>, samples: IRacingSample[]) {
+  const sourceDecoder = createIRacingSourceDecoderState();
+  const sourceEncoder = new IRacingSourceFrameEncoder();
+  const encoded: Array<{ bytes: Buffer; timestampMs: number | undefined }> = [];
+  for (const input of frames) {
+    const sample = samples[encoded.length];
+    if (!sample) break;
+    const decoded = decodeIRacingSourceFrame(Buffer.from(input.bytes), sourceDecoder);
+    if (!decoded) continue;
+    const values: Record<string, IRacingValue> = {
+      ...decoded.values,
+      Lap: sample.lap,
+      LapCurrentLapTime: sample.currentLap,
+      LapLastLapTime: sample.lastLap,
+      SessionTime: sample.sessionTime,
+      SessionTick: Math.round(sample.sessionTime * 60),
+      LapDistPct: sample.fraction,
+      LapDist: sample.fraction * decoded.session.trackLengthM,
+    };
+    encoded.push({ bytes: sourceEncoder.encode({ ...decoded, values }), timestampMs: input.timestampMs });
+  }
+  if (encoded.length !== samples.length) throw new Error(`iRacing fixture yielded ${encoded.length} source frames; expected ${samples.length}`);
+  return encoded;
+}
+
+async function waitForStandbyCapture(recorder: ObservedDirectRecorder): Promise<void> {
+  const capture = recorder.capture;
+  if (!capture) throw new Error("Direct iRacing pipeline did not start capture");
+  while (!capture.standbyReady) {
+    if (capture.hasFailed) throw capture.error ?? new Error("Direct iRacing capture failed");
+    await nextTurn();
+  }
+}
+
+async function removeSessionsCreatedSince(before: Set<number>): Promise<void> {
+  const created = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
+  if (created.length === 0) return;
+  await db.delete(laps).where(inArray(laps.sessionId, created.map(row => row.id))).run();
+  await db.delete(sessions).where(inArray(sessions.id, created.map(row => row.id))).run();
+  for (const row of created) {
+    if (!row.rawFile) continue;
+    const bundled = row.rawFile.endsWith("manifest.json");
+    await rm(bundled ? dirname(row.rawFile) : row.rawFile, { recursive: bundled, force: true });
+  }
+}
+
 test("live iRacing lap exports keep the delayed native lap time", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
@@ -458,57 +507,24 @@ test("live iRacing lap exports keep the delayed native lap time", async () => {
     recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
   });
   const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
-  const sourceDecoder = createIRacingSourceDecoderState();
-  const sourceEncoder = new IRacingSourceFrameEncoder();
   // iRacing keeps the previous lap's LapLastLapTime for several frames after the line.
   const lapTime = 31.4;
-  const samples: Array<{ lap: number; currentLap: number; lastLap: number; fraction: number; sessionTime: number }> = [
-    { lap: 4, currentLap: 0.5, lastLap: 0, fraction: 0.98, sessionTime: 100.5 },
-    ...Array.from({ length: 31 }, (_, index) => {
-      const currentLap = index + 1;
-      return { lap: 5, currentLap, lastLap: index === 0 ? 0 : 60, fraction: currentLap / 32, sessionTime: 101 + currentLap };
-    }),
-    ...Array.from({ length: 20 }, (_, index) => {
-      const currentLap = index < 5 ? 31.1 + index * 0.1 : index - 4;
-      return { lap: 6, currentLap, lastLap: index < 5 ? 60 : lapTime, fraction: index / 32, sessionTime: 132.1 + index };
-    }),
-  ];
-  const recordingFrames: Array<{ bytes: Buffer; timestampMs: number | undefined }> = [];
-  for (const input of frames) {
-    const decoded = decodeIRacingSourceFrame(Buffer.from(input.bytes), sourceDecoder);
-    if (!decoded) continue;
-    const sample = samples[recordingFrames.length];
-    if (!sample) break;
-    const values: Record<string, IRacingValue> = {
-      ...decoded.values,
-      Lap: sample.lap,
-      LapCurrentLapTime: sample.currentLap,
-      LapLastLapTime: sample.lastLap,
-      SessionTime: sample.sessionTime,
-      SessionTick: Math.round(sample.sessionTime * 60),
-      LapDistPct: sample.fraction,
-      LapDist: sample.fraction * decoded.session.trackLengthM,
-    };
-    recordingFrames.push({ bytes: sourceEncoder.encode({ ...decoded, values }), timestampMs: input.timestampMs });
-  }
-  if (recordingFrames.length !== samples.length) throw new Error(`iRacing fixture yielded ${recordingFrames.length} source frames; expected ${samples.length}`);
-  const importedSessions: number[] = [];
+  const lap5 = Array.from({ length: 31 }, (_, index) => ({
+    lap: 5, currentLap: index + 1, lastLap: index === 0 ? 0 : 60, fraction: (index + 1) / 32, sessionTime: 102 + index,
+  }));
+  const lap6 = Array.from({ length: 20 }, (_, index) => ({
+    lap: 6, currentLap: index < 5 ? 31.1 + index * 0.1 : index - 4, lastLap: index < 5 ? 60 : lapTime,
+    fraction: index / 32, sessionTime: 132.1 + index,
+  }));
+  const recordingFrames = encodeIRacingSamples(frames, [
+    { lap: 4, currentLap: 0.5, lastLap: 0, fraction: 0.98, sessionTime: 100.5 }, ...lap5, ...lap6,
+  ]);
   try {
-    let processed = 0;
-    for (const input of recordingFrames) {
-      if (processed === 32) {
-        const capture = recorder.capture;
-        if (!capture) throw new Error("Direct iRacing pipeline did not start capture");
-        while (!capture.standbyReady) {
-          if (capture.hasFailed) throw capture.error ?? new Error("Direct iRacing capture failed");
-          await nextTurn();
-        }
-      }
+    for (const [index, input] of recordingFrames.entries()) {
+      if (index === 32) await waitForStandbyCapture(recorder);
       const bytes = Buffer.from(input.bytes);
-      const packet = parsePacket(bytes, input.timestampMs);
-      if (!packet) continue;
+      const packet = parsePacket(bytes, input.timestampMs)!;
       await pipeline.processPacket(packet, bytes, input.timestampMs);
-      processed++;
     }
     await pipeline.finalizeCurrentSession();
     unsubscribe();
@@ -518,24 +534,18 @@ test("live iRacing lap exports keep the delayed native lap time", async () => {
     const recorded = (await db.select().from(laps).where(eq(laps.sessionId, rows[0]!.id)).all()).find(lap => lap.lapNumber === 5)!;
     expect(recorded.lapTime).toBeCloseTo(lapTime, 3);
 
-    const { bytes: zip } = await buildLapsZip([recorded.id]);
-    const fromZip = await importLapsZip(zip);
-    importedSessions.push(...fromZip.laps.map(lap => lap.sessionId));
+    const fromZip = await importLapsZip((await buildLapsZip([recorded.id])).bytes);
     expect(fromZip.errors).toEqual([]);
     expect(fromZip.laps.map(lap => [lap.lapNumber, Number(lap.lapTime.toFixed(3))])).toEqual([[5, lapTime]]);
 
     const response = await resourceRoutes.request(`/api/laps/${recorded.id}/export-bin`);
     expect(response.status).toBe(200);
     const fromBin = await importSessionBin(Buffer.from(await response.arrayBuffer()), "iracing");
-    importedSessions.push(...fromBin.laps.map(lap => lap.sessionId));
     expect(fromBin.laps.map(lap => [lap.lapNumber, Number(lap.lapTime.toFixed(3))])).toEqual([[5, lapTime]]);
   } finally {
     unsubscribe();
     await pipeline.finalizeCurrentSession().catch(() => {});
-    const created = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
-    if (created.length) await db.delete(laps).where(inArray(laps.sessionId, created.map(row => row.id))).run();
-    if (created.length) await db.delete(sessions).where(inArray(sessions.id, created.map(row => row.id))).run();
-    for (const row of created) if (row.rawFile) await rm(row.rawFile.endsWith("manifest.json") ? dirname(row.rawFile) : row.rawFile, { recursive: row.rawFile.endsWith("manifest.json"), force: true });
+    await removeSessionsCreatedSince(before);
   }
 }, 60_000);
 

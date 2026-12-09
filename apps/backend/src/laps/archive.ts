@@ -409,13 +409,7 @@ interface IRacingSegmentEnd {
   trailingFrames: Buffer[];
 }
 function iracingSegmentEnd(buf: Buffer, start: number, frameCount: number): IRacingSegmentEnd {
-  let state = createIRacingSourceDecoderState();
-  for (const record of iterateSessionCaptureRecords(buf)) {
-    if (record.offset >= start) break;
-    if (record.kind === "segment-boundary") state = createIRacingSourceDecoderState();
-    else if (record.kind === "parser-bootstrap") state = restoreIRacingSourceState(record.payload);
-    else if (record.kind === "frame") decodeIRacingSourceFrame(record.frame, state);
-  }
+  const state = iracingDecoderStateAt(buf, start);
   let end = start;
   let seen = 0;
   let staleLastLap: number | undefined;
@@ -430,7 +424,7 @@ function iracingSegmentEnd(buf: Buffer, start: number, frameCount: number): IRac
     if (seen <= frameCount && typeof lastLap === "number") staleLastLap = lastLap;
     if (seen <= frameCount) continue;
     trailingFrames.push(record.frame);
-    if (typeof lastLap === "number" && lastLap > 0 && staleLastLap !== undefined && Math.abs(lastLap - staleLastLap) > 0.000_1) {
+    if (publishesNewLastLap(lastLap, staleLastLap)) {
       return { end, rolled: true, staleLastLap, trailingFrames };
     }
   }
@@ -444,41 +438,57 @@ const IRACING_FINISH_SEARCH_FRAMES = 1_200;
  * inside the next lap's capture. Returns those next-lap frames up to the update.
  */
 async function iracingNextLapFinishRecords(row: RawLapRow, own: IRacingSegmentEnd): Promise<Buffer[]> {
-  if (own.rolled || own.staleLastLap === undefined || own.trailingFrames.length === 0 || row.captureLayoutVersion == null) return [];
+  if (own.rolled || own.staleLastLap === undefined || own.trailingFrames.length === 0) return [];
+  const capture = await loadNextLapCapture(row);
+  if (!capture?.buf) return [];
+  const range = findIRacingFinishRange(capture.buf, capture.start, own.trailingFrames, own.staleLastLap);
+  return range ? sparseLapRecords(capture.buf, range.start, range.end, "iracing", false) : [];
+}
+
+async function loadNextLapCapture(row: RawLapRow) {
+  if (row.captureLayoutVersion == null) return null;
   const next = await db.select({ id: storedLaps.id }).from(storedLaps)
     .where(and(eq(storedLaps.sessionId, row.sessionId), eq(storedLaps.lapNumber, row.lapNumber + 1))).get();
-  if (!next) return [];
+  if (!next) return null;
   const [nextRow] = await getLapsRaw([next.id]);
-  if (!nextRow || nextRow.captureLayoutVersion == null) return [];
-  const capture = await loadLapCapture(nextRow);
-  if (!capture.buf) return [];
-  let state = createIRacingSourceDecoderState();
-  let shared = 0;
-  let searched = 0;
+  return nextRow?.captureLayoutVersion == null ? null : loadLapCapture(nextRow);
+}
+
+/** Skips the frames the lap already carries, then ends at the frame publishing a new LastLap. */
+function findIRacingFinishRange(buf: Buffer, start: number, carried: Buffer[], staleLastLap: number): { start: number; end: number } | null {
+  const state = iracingDecoderStateAt(buf, start);
+  let index = 0;
   let extensionStart: number | null = null;
-  for (const record of iterateSessionCaptureRecords(capture.buf)) {
-    if (record.kind === "parser-bootstrap") { state = restoreIRacingSourceState(record.payload); continue; }
-    if (record.kind === "segment-boundary") {
-      if (record.offset >= capture.start) return [];
-      state = createIRacingSourceDecoderState();
-      continue;
-    }
+  for (const record of iterateSessionCaptureRecords(buf, start)) {
+    if (record.kind === "segment-boundary") return null;
     if (record.kind !== "frame") continue;
     const decoded = decodeIRacingSourceFrame(record.frame, state);
-    if (record.offset < capture.start) continue;
-    if (shared < own.trailingFrames.length) {
-      if (!record.frame.equals(own.trailingFrames[shared]!)) return [];
-      shared++;
+    const carriedFrame = carried[index++];
+    if (carriedFrame) {
+      if (!record.frame.equals(carriedFrame)) return null;
       continue;
     }
+    if (index - carried.length > IRACING_FINISH_SEARCH_FRAMES) return null;
     extensionStart ??= record.offset;
-    if (++searched > IRACING_FINISH_SEARCH_FRAMES) return [];
-    const lastLap = decoded?.values.LapLastLapTime;
-    if (typeof lastLap === "number" && lastLap > 0 && Math.abs(lastLap - own.staleLastLap) > 0.000_1) {
-      return sparseLapRecords(capture.buf, extensionStart, record.endOffset, "iracing", false);
-    }
+    if (publishesNewLastLap(decoded?.values.LapLastLapTime, staleLastLap)) return { start: extensionStart, end: record.endOffset };
   }
-  return [];
+  return null;
+}
+
+/** iRacing republishes float times; treat sub-0.1ms differences as the same LastLap. */
+function publishesNewLastLap(lastLap: unknown, staleLastLap: number | undefined): boolean {
+  return typeof lastLap === "number" && lastLap > 0 && staleLastLap !== undefined && Math.abs(lastLap - staleLastLap) > 0.000_1;
+}
+
+function iracingDecoderStateAt(buf: Buffer, offset: number): IRacingSourceDecoderState {
+  let state = createIRacingSourceDecoderState();
+  for (const record of iterateSessionCaptureRecords(buf)) {
+    if (record.offset >= offset) break;
+    if (record.kind === "segment-boundary") state = createIRacingSourceDecoderState();
+    else if (record.kind === "parser-bootstrap") state = restoreIRacingSourceState(record.payload);
+    else if (record.kind === "frame") decodeIRacingSourceFrame(record.frame, state);
+  }
+  return state;
 }
 
 /** Finish-timing context to append after a published iRacing lap capture exported on its own. */
