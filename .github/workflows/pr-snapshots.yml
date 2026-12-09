@@ -91,6 +91,15 @@ jobs:
           BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
           BASE_SHA: ${{ steps.pull-request.outputs.base-sha }}
         run: bun packages/tooling-ui/src/ui/prepare-pr-snapshot.ts
+      - name: Locate base client
+        id: base-client
+        shell: bash
+        env:
+          BASE_ROOT: ${{ runner.temp }}/raceiq-base
+        # Bases before the apps/ workspace move keep the client at client/.
+        run: |
+          if [ -d "$BASE_ROOT/apps/client" ]; then root="$BASE_ROOT/apps/client"; else root="$BASE_ROOT/client"; fi
+          echo "root=$root" >> "$GITHUB_OUTPUT"
       - name: Install current dependencies
         run: bun install --frozen-lockfile
       - name: Install current client dependencies
@@ -101,7 +110,7 @@ jobs:
         run: bun install --frozen-lockfile
         continue-on-error: true
       - name: Install base client dependencies
-        working-directory: ${{ runner.temp }}/raceiq-base/apps/client
+        working-directory: ${{ steps.base-client.outputs.root }}
         run: bun install --frozen-lockfile
         continue-on-error: true
       - name: Pin Playwright Chromium
@@ -111,17 +120,17 @@ jobs:
       - name: Calculate static cache keys
         id: cache-keys
         run: |
-          echo "base=$(bun packages/tooling-ui/src/ui/build-storybook.ts --client-root '${{ runner.temp }}/raceiq-base/client' --key)" >> "$GITHUB_OUTPUT"
-          echo "pr=$(bun packages/tooling-ui/src/ui/build-storybook.ts --client-root client --key)" >> "$GITHUB_OUTPUT"
-          echo "locale=$(bun packages/tooling/dev/paraglide-build.ts --client-root client --key)" >> "$GITHUB_OUTPUT"
+          echo "base=$(bun packages/tooling-ui/src/ui/build-storybook.ts --client-root '${{ steps.base-client.outputs.root }}' --key)" >> "$GITHUB_OUTPUT"
+          echo "pr=$(bun packages/tooling-ui/src/ui/build-storybook.ts --client-root apps/client --key)" >> "$GITHUB_OUTPUT"
+          echo "locale=$(bun packages/tooling/dev/paraglide-build.ts --client-root apps/client --key)" >> "$GITHUB_OUTPUT"
 
       - name: Restore base Storybook
         id: base-cache
         uses: actions/cache/restore@v4
         with:
           path: |
-            ${{ runner.temp }}/raceiq-base/client/storybook-static
-            ${{ runner.temp }}/raceiq-base/client/project.inlang/.cache/raceiq-storybook-build.json
+            ${{ steps.base-client.outputs.root }}/storybook-static
+            ${{ steps.base-client.outputs.root }}/project.inlang/.cache/raceiq-storybook-build.json
           key: storybook-base-${{ steps.cache-keys.outputs.base }}
         continue-on-error: true
       - name: Restore PR Storybook
@@ -153,7 +162,7 @@ jobs:
         continue-on-error: true
       - name: Build PR locales
         id: locale-build
-        run: bun packages/tooling/dev/paraglide-build.ts --client-root client
+        run: bun packages/tooling/dev/paraglide-build.ts --client-root apps/client
         continue-on-error: true
       - name: Save PR Paraglide
         if: steps.locale-build.outcome == 'success' && steps.locale-cache.outputs.cache-hit != 'true'
@@ -168,20 +177,20 @@ jobs:
       - name: Build base Storybook
         id: base-storybook-build
         working-directory: ${{ github.workspace }}
-        run: bun packages/tooling-ui/src/ui/build-storybook.ts --client-root "${{ runner.temp }}/raceiq-base/client"
+        run: bun packages/tooling-ui/src/ui/build-storybook.ts --client-root "${{ steps.base-client.outputs.root }}"
         continue-on-error: true
       - name: Build PR Storybook
         id: pr-storybook-build
         working-directory: ${{ github.workspace }}
-        run: bun packages/tooling-ui/src/ui/build-storybook.ts --client-root client
+        run: bun packages/tooling-ui/src/ui/build-storybook.ts --client-root apps/client
         continue-on-error: true
       - name: Save base Storybook
         if: steps.base-storybook-build.outcome == 'success' && steps.base-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
-            ${{ runner.temp }}/raceiq-base/client/storybook-static
-            ${{ runner.temp }}/raceiq-base/client/project.inlang/.cache/raceiq-storybook-build.json
+            ${{ steps.base-client.outputs.root }}/storybook-static
+            ${{ steps.base-client.outputs.root }}/project.inlang/.cache/raceiq-storybook-build.json
           key: storybook-base-${{ steps.cache-keys.outputs.base }}
         continue-on-error: true
       - name: Save PR Storybook
@@ -200,7 +209,7 @@ jobs:
         working-directory: apps/client
         env:
           RACEIQ_STORYBOOK_PREBUILT: "1"
-          RACEIQ_STORYBOOK_ROOT: ${{ runner.temp }}/raceiq-base/client
+          RACEIQ_STORYBOOK_ROOT: ${{ steps.base-client.outputs.root }}
           RACEIQ_UI_DIFF_CAPTURE: "1"
           RACEIQ_SNAPSHOT_DIR: ${{ runner.temp }}/base-snapshots
           RACEIQ_SNAPSHOT_RESULTS_DIR: ${{ runner.temp }}/base-snapshot-results

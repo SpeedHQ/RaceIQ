@@ -22,13 +22,15 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
   ];
 
   const startupSpec = "setup/seeded-startup.spec.ts";
+  // Not a data dependency: Playwright starts dependent projects only after every root project
+  // finishes, so a root serial project idles the other workers. Rows without a seeded server
+  // (CI fresh/tunes-unseeded rows) cannot run seeded-setup, so they stay root projects.
+  const afterSeededSetup = runtime.needsSeededServer ? ["seeded-setup"] : [];
 
   return [
     {
       name: "fresh-install",
-      // Not a data dependency: Playwright starts dependent projects only after every
-      // root project finishes, so a root serial project idles the other workers.
-      dependencies: ["seeded-setup"],
+      dependencies: afterSeededSetup,
       testMatch: "fresh-install/**/*.spec.ts",
       workers: 1,
       use: { baseURL: freshBaseURL, viewport: { width: 1280, height: 900 } },
@@ -49,7 +51,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     },
     {
       name: "tunes-unseeded",
-      dependencies: ["seeded-setup"],
+      dependencies: afterSeededSetup,
       testMatch: ["tunes/ac-evo.spec.ts", "tunes/acc.spec.ts"],
       grep: /import page renders empty state when Documents folder absent/,
       workers: 1,

@@ -60,7 +60,10 @@ switch (operation) {
     // Seed with the base revision: the PR build migrates the older schema forward, but the base build cannot open a database carrying the PR's newer migrations.
     const root = join(env.RUNNER_TEMP!, "raceiq-base");
     run(["bun", "install"], root);
-    run(["bun", "apps/e2e/support/server/prepare-seeded-database.ts"], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
+    // Bases before the apps/e2e move keep the seed script under playwright/.
+    const seedScript = ["apps/e2e/support/server/prepare-seeded-database.ts", "playwright/support/server/prepare-seeded-database.ts"].find((candidate) => existsSync(join(root, candidate)));
+    if (!seedScript) throw new Error("Base revision has no prepare-seeded-database.ts");
+    run(["bun", seedScript], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
     break;
   }
   case "screenshot-current":
