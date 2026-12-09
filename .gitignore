@@ -93,3 +93,5 @@ test/e2e/output/
 /artifacts/ScribeDecrypt.cs.txt
 /apps/desktop/src-tauri/target/
 /apps/desktop/src-tauri/gen/
+__pycache__/
+*.pyc
