@@ -16,12 +16,7 @@ The first screen asks whether to protect the dashboard with a password. Pick one
 
 ## Connect your sim
 
-| Game | What to do |
-| --- | --- |
-| Forza Motorsport, F1 25 | In the game's telemetry settings, turn on UDP output and send it to `127.0.0.1`, port `5301`. |
-| ACC, AC EVO, iRacing | Nothing to set up. Keep RaceIQ running on the same PC and start driving. |
-| Le Mans Ultimate | Turn on **Gameplay → Enable Plugins** in the game. |
-| Automobilista 2 | Set the game's **Shared Memory** option to **Project CARS 2**. |
+See [Connect your sim](../getting-started.md#2-connect-your-sim) for each game's settings.
 
 Nothing showing up? See [No telemetry in RaceIQ](../troubleshooting/no-telemetry.md).
 
