@@ -1,6 +1,6 @@
 import { env } from "node:process";
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 
 const installed = "/api/replay/f1-scene/car.glb";
 const bundled = "/models/f1_2025_mclaren_mcl39_optimised.glb";

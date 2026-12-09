@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { resetPanelLayouts } from "../../support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));

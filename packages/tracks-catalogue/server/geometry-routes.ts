@@ -12,7 +12,7 @@ import {
 } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { loadSharedBoundary } from "@raceiq/shared/racing/tracks/geometry/shared";
 import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { getSharedTrackName, recordingProcessingHttpError, requireGameId, resolveTrackOutline } from "./support";
 
 export const trackCalibrationRoutes = new Hono()

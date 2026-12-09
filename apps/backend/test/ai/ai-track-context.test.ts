@@ -3,7 +3,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 

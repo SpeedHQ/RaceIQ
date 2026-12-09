@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { runtime } from "../../../../playwright/config/runtime";
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../../../playwright/tests/support/seeded/cases";
-import { cleanDisposable, importDisposableLap } from "../../../../playwright/tests/support/session-fixtures";
+import { runtime } from "@raceiq/e2e-support/config/runtime";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
+import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
 type TrackCapability = {
   guides: readonly string[];
@@ -72,6 +72,8 @@ test("track lap actions refresh after capture readiness without navigation", asy
 for (const game of SEEDED_GAME_CASES) {
   if (game.gameId === "acc") continue;
   test(`${game.name} tracks support search, sorting, map, and capability routes`, async ({ page, request }) => {
+    // Guide videos embed YouTube; CI runners reach it only through a proxy, so stub it to keep the check about RaceIQ.
+    await page.route(/^https:\/\/www\.youtube\.com\//, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "" }));
     const browserErrors = collectBrowserErrors(page);
     await page.goto(`/${game.prefix}/tracks`, { waitUntil: "domcontentloaded" });
     const search = page.getByPlaceholder("Search tracks...");
@@ -165,7 +167,7 @@ for (const game of SEEDED_GAME_CASES) {
 }
 
 test("track lap deletion uses imported disposable data and cleans imported session", async ({ page, request }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
   const lapsResponse = await request.get("/api/laps?gameId=fm-2023");
   expect(lapsResponse.ok()).toBe(true);

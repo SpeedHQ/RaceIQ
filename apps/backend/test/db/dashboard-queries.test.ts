@@ -16,12 +16,12 @@ import {
   type DashboardResponse,
   type DashboardSessionType,
 } from "@raceiq/shared/racing/sessions/dashboard";
-import { dashboardSummaryState, dashboardSessionSummaries, laps, sessions } from "@raceiq/backend-core/db/schema";
+import { dashboardSummaryState, dashboardSessionSummaries, laps, sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import type { LapMeta, SessionMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { DASHBOARD_PROCESSOR_VERSION, prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { getDashboard } from "@raceiq/backend-core/db/dashboard-queries";
-import { client, db } from "@raceiq/backend-core/db/index";
+import { client, db } from "@raceiq/db";
 import { dashboardRoutes } from "../../src/routes/dashboard-routes";
 import { sourceDashboardReference } from "../benchmarks/dashboard-read-model-reference";
 

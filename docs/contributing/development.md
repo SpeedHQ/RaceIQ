@@ -70,10 +70,10 @@ Direct owner-runner selection uses `--package @raceiq/game-lmu-tests`.
 
 ## Database changes
 
-`server/db/schema.ts` is the typed schema reference. Runtime migrations come from the embedded SQL list in `server/db/migrations.ts`.
+`packages/db/schema.ts` is the typed schema reference. Runtime migrations come from the embedded SQL list in `packages/db/migrations.ts`.
 
-1. Update `server/db/schema.ts`.
-2. Append the next migration to `server/db/migrations.ts`.
+1. Update `packages/db/schema.ts`.
+2. Append the next migration to `packages/db/migrations.ts`.
 3. Keep schema and migration behavior aligned.
 
 `bun run db:push` and `bun run db:generate` are development/introspection tools; production startup uses the custom migration runner.
@@ -118,7 +118,7 @@ bun run effect:check
 bun run typecheck
 ```
 
-The compiler patch integration was not retained: patched TypeScript 7 build mode produced TS2589. `effect:check` uses standalone `effect-tsgo diagnostics --project server/tsconfig.json`; native typecheck remains enabled. Root `postinstall` continues to run `lefthook install`.
+The compiler patch integration was not retained: patched TypeScript 7 build mode produced TS2589. `effect:check` uses standalone `effect-tsgo diagnostics --project packages/backend-core/tsconfig.json`; native typecheck remains enabled. Root `postinstall` continues to run `lefthook install`.
 
 Do not treat the old Effect language-service compiler patcher or the local v4-beta reference checkout as installed API authority. Check examples against dependencies resolved by this repository. Optional editor integration is documented in the [official tsgo guide](https://github.com/Effect-TS/tsgo); no editor-specific configuration is required here.
 

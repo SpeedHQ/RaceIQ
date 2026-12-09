@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
 import { zipSync, unzipSync } from "fflate";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { decodeMotecSourceArchive } from "@raceiq/backend-core/motec/source-archive";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { decompressIfGzipSync, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
@@ -20,7 +20,7 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 const importedSessionIds: number[] = [];
 const temporaryDirectories: string[] = [];
 
-const MOTEC_ARCHIVE = "test/artifacts/motec/acc-barcelona-porsche-992.zip";
+const MOTEC_ARCHIVE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -92,7 +92,7 @@ test("rejects malformed gzip imports as bad requests", async () => {
 
 test.each(["mine", "others"] as const)("imports sparse RaceIQ captures as %s into its ownership folder", async (ownership) => {
   const name = "fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
-  const source = decompressIfGzipSync(readFileSync(`test/artifacts/sessions/${name}`));
+  const source = decompressIfGzipSync(readFileSync(`packages/test-fixtures/artifacts/sessions/${name}`));
   const directory = mkdtempSync(join(tmpdir(), "raceiq-sparse-upload-"));
   temporaryDirectories.push(directory);
   const sparsePath = join(directory, "capture.bin");
@@ -127,7 +127,7 @@ test.each(["mine", "others"] as const)("imports sparse RaceIQ captures as %s int
 
 test("rejects legacy full-frame recordings", async () => {
   const name = "fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
-  const bytes = readFileSync(`test/artifacts/sessions/${name}`);
+  const bytes = readFileSync(`packages/test-fixtures/artifacts/sessions/${name}`);
   const detectForm = new FormData();
   detectForm.append("file", new File([bytes], name));
   const detection = await transferRoutes.request("/api/laps/detect-import", { method: "POST", body: detectForm });

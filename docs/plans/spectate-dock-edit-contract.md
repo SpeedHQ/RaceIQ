@@ -8,7 +8,7 @@ Spectate and Replay desktop panel layouts gain a list of the panels that are in 
 
 ## Data: `ReplayPanelLayout`
 
-Defined in `packages/lap-replay/contracts/host.ts` and validated on the server by `PanelLayoutSchema` in `server/runtime/config/settings.ts`. Stored in `settings.json` under `panelLayouts[<key>]`, where the key is `spectate-panel-width` or `replay-panel-width`.
+Defined in `packages/lap-replay/contracts/host.ts` and validated on the server by `PanelLayoutSchema` in `packages/runtime-config/settings.ts`. Stored in `settings.json` under `panelLayouts[<key>]`, where the key is `spectate-panel-width` or `replay-panel-width`.
 
 |Field|Type|Required|Meaning|
 |---|---|---|---|

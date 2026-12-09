@@ -16,8 +16,8 @@ import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/a
 import { getAcEvoTracks, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getLMUTrack, getLMUTrackByAssetName, lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
-import { listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
+import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { computeOutlineLength, resolveTrackOutline } from "./support";
 import { getIRacingTrack, getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 

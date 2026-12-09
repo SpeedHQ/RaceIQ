@@ -16,14 +16,14 @@ import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { identityFromLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   ACC_PACKED_MAGIC,
   ACEVO_PACKED_MAGIC,
   packTriplet,
 } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { detectGameIdFromFilename } from "@raceiq/backend-core/session-capture/import-capture";
 import { ImportCaptureAdapter } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { OwnershipSchema } from "../laps/support";

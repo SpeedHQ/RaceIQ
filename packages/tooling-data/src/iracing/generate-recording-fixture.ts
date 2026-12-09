@@ -24,7 +24,7 @@ import {
 } from "@raceiq/capture-formats/iracing/source-frame";
 
 const TRACK_LENGTH_M = 6_515;
-const OUTPUT = resolve(ROOT_DIR, "test/artifacts/sessions/iracing-road-america-gt3.bin.gz");
+const OUTPUT = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz");
 
 const session: IRacingSessionSnapshot = {
   sessionId: 123,

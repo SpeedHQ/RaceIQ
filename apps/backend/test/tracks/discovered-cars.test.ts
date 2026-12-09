@@ -1,8 +1,8 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredCars } from "@raceiq/backend-core/db/schema";
-import { registerAcEvoCar, registerDiscoveredCar, listDiscoveredCars, hydrateDiscoveredAcEvoCars } from "@raceiq/backend-core/db/discovered-cars";
+import { db } from "@raceiq/db";
+import { discoveredCars } from "@raceiq/db/schema";
+import { registerAcEvoCar, registerDiscoveredCar, listDiscoveredCars, hydrateDiscoveredAcEvoCars } from "@raceiq/db/discovered-cars";
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 
 const TEST_CAR = "RaceIQ Car Identity Test";

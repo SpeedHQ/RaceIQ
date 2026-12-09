@@ -90,7 +90,7 @@ jobs:
           PREVIEW_BASE: ${{ inputs.base-ref }}
           PREVIEW_RESPONSIVE: ${{ github.event_name == 'workflow_dispatch' || inputs.responsive }}
           PREVIEW_STORYBOOK: ${{ github.event_name == 'workflow_dispatch' || inputs.storybook }}
-        run: bun scripts/ci/combine-pr-visual-previews.ts
+        run: bun packages/tooling/ci/combine-pr-visual-previews.ts
       - name: Upload combined comparison preview
         uses: actions/upload-artifact@v7
         with:

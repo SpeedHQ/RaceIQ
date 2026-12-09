@@ -42,8 +42,8 @@ Repair the observed candidate-SHA failures without weakening behavioral assertio
 - **E6 / R6:** complete uncached suite commands and report all counts/skips; exact-SHA Windows/Linux release jobs and live simulator exercise remain explicit external scenarios if no local runner/device exists.
 
 ## Constraints and risks
-- Verification run previously modified `test/e2e/output` SVGs. Those generated outputs were saved to `%TEMP%/raceiq-verify-2BUIe9/generated-test-output` and restored. Avoid repeating writes in the user worktree; run in disposable SHA worktree.
-- Existing `playwright/test-results` and user `data/` are protected; use isolated checkout/data directories.
+- Verification run previously modified `packages/test-fixtures/e2e/output` SVGs. Those generated outputs were saved to `%TEMP%/raceiq-verify-2BUIe9/generated-test-output` and restored. Avoid repeating writes in the user worktree; run in disposable SHA worktree.
+- Existing `apps/e2e/test-results` and user `data/` are protected; use isolated checkout/data directories.
 - Disabled owner `@raceiq/game-lmu` remains excluded by repository runner policy; its enabled `@raceiq/game-lmu-tests` failures still count.
 - Available runtime accepted by user: Bun 1.4.4 and Node 24.20.0.
 

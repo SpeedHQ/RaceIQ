@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import Database from "libsql";
-import { migrations } from "@raceiq/backend-core/db/migrations";
-import * as schema from "@raceiq/backend-core/db/schema";
+import { migrations } from "@raceiq/db/migrations";
+import * as schema from "@raceiq/db/schema";
 
 /**
  * Validates that migrations.ts produces a DB schema matching the Drizzle schema.

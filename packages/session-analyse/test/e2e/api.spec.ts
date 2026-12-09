@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
-import { getSeededLapMeta } from "../../../../playwright/tests/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 
 // These requests use Playwright's compiled application fixture and its real seeded DB.
 test("review APIs validate boundaries, preserve ordering, and isolate sessions", async ({ request }) => {

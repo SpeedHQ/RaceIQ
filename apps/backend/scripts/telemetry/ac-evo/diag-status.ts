@@ -13,12 +13,13 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { ACEVO_STATUS, GRAPHICS_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { logger } from "@raceiq/backend-core/runtime/logger";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -53,7 +54,7 @@ const statusName = (s: number) => {
 };
 
 const db = new CapturingDbAdapter();
-const detector = new LapDetectorAcEvo({ db });
+const detector = new LapDetectorAcEvo({ db, logger });
 
 let frameCount = 0;
 let parsedCount = 0;

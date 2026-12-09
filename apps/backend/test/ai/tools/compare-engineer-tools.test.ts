@@ -9,7 +9,7 @@ import { driverCoachAgent } from "../../../src/mastra/agents/driver-coach";
 import { setupEngineerAgent } from "../../../src/mastra/agents/setup-engineer";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 type ToolInspectionAgent = {
   getToolsForExecution(options: {

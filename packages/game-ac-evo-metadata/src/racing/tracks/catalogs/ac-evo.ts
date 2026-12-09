@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 import {
-  loadKunosTrackCatalog,
   normalizeKunosCatalogName,
+  parseKunosTrackCatalog,
   type KunosTrack,
 } from "@raceiq/shared/racing/tracks/catalogs/kunos";
 import { acEvoTrackId, parseAcEvoTrackId } from "../../../identity";
@@ -14,8 +17,13 @@ const discoveredTracksById = new Map<string, AcEvoTrack>();
 const discoveredTracksBySource = new Map<string, AcEvoTrack>();
 
 function getTracks(): Map<number, KunosTrack> {
-  tracks ??= loadKunosTrackCatalog("ac-evo");
+  tracks ??= parseKunosTrackCatalog(readFileSync(resolve(gameCatalogDir("ac-evo"), "tracks.csv"), "utf-8"));
   return tracks;
+}
+
+/** Legacy ordinal-keyed catalog rows, used to migrate pre-native recorded outline filenames. */
+export function getAcEvoLegacyOrdinalTracks(): Map<number, KunosTrack> {
+  return getTracks();
 }
 
 function curatedTrackName(name: string): string {

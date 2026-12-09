@@ -1,0 +1,237 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { z } from "zod";
+import { normalizeHudHostname } from "@raceiq/shared/platform/network/hud-hostname";
+import { resolveDataDir } from "./data-dir";
+import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch-on-login";
+import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
+import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
+const SETTINGS_DIR = resolveDataDir();
+const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
+
+// `""` retained in the enum only for backwards compatibility with previously
+// stored settings files where the user hadn't picked a provider yet. Fresh
+// installs and defaults resolve to "" (no provider selected) — the user must
+// explicitly pick a provider in Settings before any AI feature runs.
+const AiProviderSchema = z.enum(["", "gemini", "openai", "anthropic", "deepseek", "openai-compatible", "chatgpt-subscription"]).default("");
+
+const PanelPageSchema = z.object({
+  widths: z.record(z.string(), z.number().positive()).default({}),
+  railWidth: z.number().positive().nullable().default(null),
+  railPanels: z.array(z.string()).optional(),
+  order: z.array(z.string()).optional(),
+  stacks: z.array(z.array(z.string())).optional(),
+  heights: z.record(z.string(), z.number().positive()).optional(),
+  docked: z.array(z.string()).optional(),
+  preset: z.string().optional(),
+  edited: z.boolean().optional(),
+});
+// Truncated rather than rejected: a failed parse would reset every panel layout through `.catch({})`.
+const MAX_EXTRA_PANEL_PAGES = 9;
+/** Desktop Replay/Spectate right-panel arrangement: page 1 at the top level, extra dock pages in `pages`. */
+export const PanelLayoutSchema = PanelPageSchema.extend({
+  pages: z.array(PanelPageSchema).transform((pages) => pages.slice(0, MAX_EXTRA_PANEL_PAGES)).optional(),
+  activePage: z.number().int().min(0).optional(),
+  knownPresets: z.array(z.string()).optional(),
+});
+export type PanelLayoutSetting = z.infer<typeof PanelLayoutSchema>;
+export const PanelLayoutKeySchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
+
+const AppSettingsSchema = z.object({
+  onboardingComplete: z.boolean().default(false),
+  driverName: z.string().default(""),
+  hudHostname: z.string().trim().toLowerCase().refine(value => normalizeHudHostname(value) !== null).default(""),
+  udpPort: z.number().int().min(1024).max(65535).default(5301),
+  unit: z.enum(["metric", "imperial"]).default("metric"),
+  temperatureUnit: z.enum(["C", "F"]).default("C"),
+  // UI + AI output language (ISO code). Drives Paraglide client locale and the
+  // AI "respond in <language>" instruction. Keep in sync with packages/shared/platform/i18n/locales.ts
+  // and apps/client/project.inlang/settings.json.
+  language: z.enum(LOCALE_CODES as [string, ...string[]]).default("en"),
+  aiProvider: AiProviderSchema.default(""),
+  aiModel: z.string().default(""),
+  aiThinkingBudget: z.number().int().min(0).nullable().default(null),
+  aiReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
+  chatProvider: AiProviderSchema.default(""),
+  chatModel: z.string().default(""),
+  chatThinkingBudget: z.number().int().min(0).nullable().default(null),
+  chatReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).default("medium"),
+  chatSubscriptionReasoningLevel: z.enum(OPENAI_REASONING_LEVELS).nullable().default(null),
+  // Auto-tune analyst provider/model. Independent of the lap-analysis
+  // provider (aiProvider) so the user can point auto-tune at a different
+  // model. Reuses the same stored API keys as the analysis section.
+  autoTuneProvider: AiProviderSchema.default(""),
+  autoTuneModel: z.string().default(""),
+  // Driver profiling keeps its provider/model independent from other AI
+  // features. Background coaching is opt-in and disabled on fresh installs.
+  driverProfileBackgroundEnabled: z.boolean().default(false),
+  driverProfileProvider: AiProviderSchema.default(""),
+  driverProfileModel: z.string().default(""),
+  driverProfileThinkingBudget: z.number().int().min(0).nullable().default(null),
+  driverProfileMaxOutputTokens: z.number().int().min(512).max(32768).default(5000),
+  localEndpoint: z.string().default("http://localhost:1234/v1"),
+  wsRefreshRate: z.enum(["60", "50", "40", "30"]).default("60"),
+  // Max render rate for the 3D wireframe Canvas. Throttles gl.render
+  // calls to cap GPU/CPU work when the scene is idle or when the user
+  // wants to trade smoothness for battery/thermal headroom. 15–120 fps.
+  renderFpsCap: z.number().int().min(15).max(120).default(60),
+  // Max in-memory cache for parsed lap telemetry, in megabytes. Bounds the
+  // size of the per-lap TelemetryPacket[] cache used by analyse/compare/chat
+  // workflows. LRU eviction kicks in once the budget is exceeded.
+  cacheMaxMB: z.number().int().min(16).max(2048).default(256),
+  recordingDirectory: z.string().nullable().default(null),
+  recordingFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(DEFAULT_RECORDING_FREQUENCY_HZ),
+  recordLmuOpponents: z.boolean().default(true),
+  sessionCleanupEnabled: z.boolean().default(false),
+  sessionCleanupAgeDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).default(90),
+  sessionDownsampleEnabled: z.boolean().default(false),
+  sessionDownsampleAgeDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).default(30),
+  sessionDownsampleFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(50),
+  iracingCaptureEnabled: z.boolean().default(false),
+  hiddenGames: z.array(z.string()).default([]),
+  launchOnLogin: z.boolean().default(false),
+  // Community-tunes CDN sync bookkeeping. Not user-facing; written by the
+  // sync job (packages/backend-core/tunes/community-sync.ts) to skip unchanged manifests.
+  communityTunesVersion: z.string().nullable().default(null),
+  communityTunesSyncedAt: z.string().nullable().default(null),
+  // Keyed by workspace (`replay-panel-width`, `spectate-panel-width`). A malformed
+  // entry resets layouts instead of failing the whole settings file.
+  panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
+});
+
+export type AppSettings = z.infer<typeof AppSettingsSchema>;
+
+const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
+
+function ensureSettingsDir(): void {
+  if (!existsSync(SETTINGS_DIR)) {
+    mkdirSync(SETTINGS_DIR, { recursive: true });
+  }
+}
+
+/** A fresh install has no settings file yet. Check before loadSettings creates it. */
+export function isFirstRun(): boolean {
+  return !existsSync(SETTINGS_PATH);
+}
+
+export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): AppSettings {
+  ensureSettingsDir();
+  if (!existsSync(SETTINGS_PATH)) {
+    saveSettings(DEFAULTS);
+    return { ...DEFAULTS };
+  }
+  try {
+    const raw = readFileSync(SETTINGS_PATH, "utf-8");
+    const parsed = JSON.parse(raw);
+    if (parsed.aiReasoningLevel === undefined && typeof parsed.aiReasoningEnabled === "boolean") {
+      parsed.aiReasoningLevel = parsed.aiReasoningEnabled ? "medium" : "none";
+    }
+    if (parsed.chatReasoningLevel === undefined && typeof parsed.chatReasoningEnabled === "boolean") {
+      parsed.chatReasoningLevel = parsed.chatReasoningEnabled ? "medium" : "none";
+    }
+
+    // Migrate legacy speedUnit/temperatureUnit → unit + temperatureUnit
+    if (!parsed.unit && parsed.speedUnit) {
+      parsed.unit = parsed.speedUnit === "mph" ? "imperial" : "metric";
+    }
+    if (parsed.temperatureUnit !== "C" && parsed.temperatureUnit !== "F") {
+      parsed.temperatureUnit = parsed.unit === "imperial" ? "F" : "C";
+    }
+    // Migrate legacy claude-cli provider → gemini
+    if (parsed.aiProvider === "claude-cli") {
+      parsed.aiProvider = "gemini";
+    }
+    if (parsed.autoTuneProvider === "claude-cli") {
+      parsed.autoTuneProvider = "gemini";
+    }
+    // Migrate the shipped Local provider ID to OpenAI-compatible.
+    for (const providerKey of ["aiProvider", "chatProvider", "autoTuneProvider", "driverProfileProvider"]) {
+      if (parsed[providerKey] === "local") parsed[providerKey] = "openai-compatible";
+    }
+    // Seed auto-tune provider/model from the legacy shared analysis provider
+    // for settings written before auto-tune had its own entry.
+    if (parsed.autoTuneProvider === undefined && parsed.aiProvider !== undefined) {
+      parsed.autoTuneProvider = parsed.aiProvider;
+    }
+    if (parsed.autoTuneModel === undefined && parsed.aiModel !== undefined) {
+      parsed.autoTuneModel = parsed.aiModel;
+    }
+    // Strip legacy color-threshold fields — now owned by game adapters
+    delete parsed.tireTempCelsiusThresholds;
+    delete parsed.tireTemperatureThresholds;
+    delete parsed.tireHealthThresholds;
+    delete parsed.suspensionThresholds;
+    // Migrate removed Codex provider selections to an unconfigured state.
+    for (const [providerKey, modelKey] of [
+      ["aiProvider", "aiModel"],
+      ["chatProvider", "chatModel"],
+      ["autoTuneProvider", "autoTuneModel"],
+      ["driverProfileProvider", "driverProfileModel"],
+    ] as const) {
+      if (parsed[providerKey] === "codex") {
+        parsed[providerKey] = "";
+        parsed[modelKey] = "";
+      }
+    }
+
+    const result = AppSettingsSchema.parse(parsed);
+    if (!isRecordingRetentionPolicyValid(result)) {
+      console.error("[Settings] Conflicting retention policies; automatic deletion disabled");
+      result.sessionCleanupEnabled = false;
+    }
+    // Never mirror or mutate the shell's startup entry from backend settings.
+    if (isDesktopStartupOwned()) {
+      if (result.launchOnLogin) {
+        result.launchOnLogin = false;
+        try {
+          saveSettings(result);
+        } catch (err) {
+          console.error("[Settings] Failed to reconcile desktop startup setting:", err instanceof Error ? err.message : err);
+        }
+      }
+    } else if (options.syncLaunchOnLogin !== false) {
+      result.launchOnLogin = isLaunchOnLoginEnabled();
+    }
+    return result;
+  } catch (err) {
+    console.error(`[Settings] Failed to load ${SETTINGS_PATH}:`, err instanceof Error ? err.message : err);
+    console.warn(`[Settings] Falling back to defaults`);
+    return { ...DEFAULTS };
+  }
+}
+
+export function saveSettings(settings: AppSettings): void {
+  ensureSettingsDir();
+  // Validate before writing
+  const validated = AppSettingsSchema.parse(isDesktopStartupOwned() ? { ...settings, launchOnLogin: false } : settings);
+  if (!isRecordingRetentionPolicyValid(validated)) {
+    throw new Error("Automatic deletion must be scheduled after automatic downsampling.");
+  }
+  const tmpPath = `${SETTINGS_PATH}.tmp`;
+  writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
+  renameSync(tmpPath, SETTINGS_PATH);
+}
+
+/** Persisted community-tunes sync state (manifest version + last sync time). */
+export function getCommunityTunesSyncState(): {
+  version: string | null;
+  syncedAt: string | null;
+} {
+  const s = loadSettings();
+  return {
+    version: s.communityTunesVersion,
+    syncedAt: s.communityTunesSyncedAt,
+  };
+}
+
+/** Persist the manifest version and sync timestamp after a successful sync. */
+export function setCommunityTunesSyncState(version: string): void {
+  const s = loadSettings();
+  s.communityTunesVersion = version;
+  s.communityTunesSyncedAt = new Date().toISOString();
+  saveSettings(s);
+}
+
+/** Schema for partial updates from the API */
+export const PartialSettingsSchema = AppSettingsSchema.partial();
+export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

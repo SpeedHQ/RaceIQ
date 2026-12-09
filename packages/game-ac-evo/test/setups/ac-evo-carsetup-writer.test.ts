@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,14 +6,14 @@ import { carSetupToKnobValues } from "../../src/carsetup";
 import { patchCarSetup, rebuildFields, WRITABLE_CARSETUP_KNOBS, } from "../../src/carsetup-writer";
 import { parseCarSetup, type WireField } from "../../src/carsetup-wire";
 
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 const fixtureBuf = () => readFileSync(FIXTURE);
 
 // Default-12312's front wing (aero field #4) is proto3-omitted (value 0 in
 // game), so it isn't present as bytes in that file — patching a field that
 // doesn't exist yet is out of scope (design covers overwrite, not insert).
 // "F1 default.carsetup" has both wing fields present; use it for wing edits.
-const WING_FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/F1 default.carsetup");
+const WING_FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/F1 default.carsetup");
 const wingFixtureBuf = () => readFileSync(WING_FIXTURE);
 
 describe("patchCarSetup — round trip on real fixtures", () => {

@@ -5,15 +5,15 @@ import { availableParallelism, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredCars, discoveredTracks, laps, sessions } from "@raceiq/backend-core/db/schema";
-import { hydrateDiscoveredAcEvoCars } from "@raceiq/backend-core/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/discovered-tracks";
-import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
+import { db } from "@raceiq/db";
+import { discoveredCars, discoveredTracks, laps, sessions } from "@raceiq/db/schema";
+import { hydrateDiscoveredAcEvoCars } from "@raceiq/db/discovered-cars";
+import { hydrateDiscoveredAcEvoTracks } from "@raceiq/db/discovered-tracks";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
-import { resolveRecordingGameDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import { processDashboardSession } from "@raceiq/backend-core/session-capture/dashboard-processor";
-import { SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
+import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import type { PreparedSeedFixture } from "./prepare-seed-splits";
 
 // Preparation workers are isolated processes with their own scratch DATA_DIR, so they run concurrently.

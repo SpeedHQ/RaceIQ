@@ -4,7 +4,7 @@ Implements the server side of the [shared contract](spectate-dock-edit-contract.
 
 ## Scope
 
-- Owned file: `server/runtime/config/settings.ts`.
+- Owned file: `packages/runtime-config/settings.ts`.
 - Out of scope: new endpoints, database migrations, and any change to how the client is told about settings.
 
 ## Tasks

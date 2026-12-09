@@ -1,14 +1,14 @@
-import type { LdLog } from "@raceiq/backend-core/motec/ld";
+import type { LdLog } from "@raceiq/game-sdk/motec/ld";
 import {
   convertPreparedKunosMotecPackets,
   type KunosMotecPacketProfile,
-} from "@raceiq/backend-core/motec/kunos-packets";
-import { prepareKunosMotecCapture } from "@raceiq/backend-core/motec/kunos-synthesis";
+} from "@raceiq/game-kunos/motec-packets";
+import { prepareKunosMotecCapture } from "@raceiq/game-kunos/motec-synthesis";
 import type {
   MotecCarTrack,
   MotecCarTrackOverride,
   MotecConversionResult,
-} from "@raceiq/backend-core/motec/types";
+} from "@raceiq/game-sdk/motec/types";
 import { getAcEvoCarByModel, getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoTrackByName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";

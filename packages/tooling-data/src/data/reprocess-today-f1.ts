@@ -4,8 +4,8 @@
  * rawByteOffset/rawFrameCount rows written before the session-reset fix.
  * Usage: SERVER=http://localhost:3117 bun run packages/tooling-data/src/data/reprocess-today-f1.ts
  */
-import { db, initDb } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { db, initDb } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { and, eq, gte, sql } from "drizzle-orm";
 
 // DB setup is no longer implicit in the import — it must be awaited explicitly.

@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -55,7 +55,7 @@ describe("setup source catalog", () => {
   });
 
   test("AC Evo imported values populate form fields and edits round-trip through the binary writer", () => {
-    const bytes = readFileSync(resolve(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup"));
+    const bytes = readFileSync(resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup"));
     const parsed = parseCarSetup(bytes)!;
     const original = carSetupToKnobValues(parsed);
     const settings: Record<string, unknown> = { ...original };

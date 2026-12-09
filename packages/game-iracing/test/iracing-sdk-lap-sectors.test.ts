@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
 import { computeIRacingSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import {
@@ -9,7 +9,7 @@ import {
   primeIRacingFrameState,
 } from "../src/normalizer";
 import { LapDetectorIRacing } from "../src/lap-detector";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";

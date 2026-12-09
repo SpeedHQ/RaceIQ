@@ -7,8 +7,13 @@ on:
         description: "Branch or ref to test"
         required: false
         type: string
-      dist-artifact:
-        description: "Optional prebuilt dist artifact from the upstream build"
+      dist-artifact-prefix:
+        description: "Prefix of prebuilt dist artifacts named <prefix>-<os>-<arch> (lowercase runner.os/runner.arch)"
+        required: false
+        type: string
+        default: ""
+      dist-platforms:
+        description: "Comma-separated <os>-<arch> platforms that have a prebuilt dist artifact"
         required: false
         type: string
         default: ""
@@ -53,7 +58,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - id: select
-        run: bun scripts/ci/affected-verification.ts --mode full
+        run: bun packages/tooling/ci/affected-verification.ts --mode full
 
   seed-database:
     name: Seed database
@@ -69,10 +74,12 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      # The seed is a pure function of the importer/parser code, the migrations and the fixtures the seeder imports.
-      # UI-only, test-only and unrelated-recording changes leave the key alone and skip the ~4 minute seed.
-      # Bump the v1 prefix to force a rebuild.
-      - name: Hash seeder fixtures
+      # The seed is a pure function of the files the seeder can execute or read (import graph of
+      # prepare-seeded-database.ts and the scripts it spawns), the migrations, bun.lock and the fixtures it imports.
+      # UI-only, test-only and unrelated-source changes leave the key alone and skip the ~4 minute seed.
+      # The local seed cache (packages/tooling/test/seeded-database.ts) uses the same script.
+      # Bump the v2 prefix to force a rebuild.
+      - name: Hash seeder inputs
         id: seed-fixtures
         run: echo "hash=$(bun packages/tooling-data/src/data/seed-fixture-key.ts)" >> "$GITHUB_OUTPUT"
 
@@ -81,29 +88,29 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            playwright/test-data-seed-producer/app.db
-            playwright/test-data-seed-producer/chat-memory.db
-            playwright/test-data-seed-producer/sessions/
-          key: playwright-seeded-database-v1-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}-${{ hashFiles('apps/backend/**', 'server/**', 'shared/**', 'packages/**', '!packages/**/test/**', '!packages/**/ui/**', '!**/node_modules/**', '!**/.turbo/**', 'playwright/support/**', 'bun.lock') }}
+            apps/e2e/test-data-seed-producer/app.db
+            apps/e2e/test-data-seed-producer/chat-memory.db
+            apps/e2e/test-data-seed-producer/sessions/
+          key: playwright-seeded-database-v2-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}
 
       - name: Install workspace dependencies
         if: steps.seed-cache.outputs.cache-hit != 'true'
-        run: bun scripts/ci/workflow-ops.ts install-retry
+        run: bun packages/tooling/ci/workflow-ops.ts install-retry
 
       - name: Prepare seeded database
         if: steps.seed-cache.outputs.cache-hit != 'true'
         env:
-          DATA_DIR: playwright/test-data-seed-producer
-        run: bun playwright/support/server/prepare-seeded-database.ts
+          DATA_DIR: apps/e2e/test-data-seed-producer
+        run: bun apps/e2e/support/server/prepare-seeded-database.ts
 
       - name: Save seeded database cache
         if: steps.seed-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
-            playwright/test-data-seed-producer/app.db
-            playwright/test-data-seed-producer/chat-memory.db
-            playwright/test-data-seed-producer/sessions/
+            apps/e2e/test-data-seed-producer/app.db
+            apps/e2e/test-data-seed-producer/chat-memory.db
+            apps/e2e/test-data-seed-producer/sessions/
           key: ${{ steps.seed-cache.outputs.cache-primary-key }}
 
       - name: Upload seeded database
@@ -111,9 +118,9 @@ jobs:
         with:
           name: playwright-seeded-database
           path: |
-            playwright/test-data-seed-producer/app.db
-            playwright/test-data-seed-producer/chat-memory.db
-            playwright/test-data-seed-producer/sessions/
+            apps/e2e/test-data-seed-producer/app.db
+            apps/e2e/test-data-seed-producer/chat-memory.db
+            apps/e2e/test-data-seed-producer/sessions/
           if-no-files-found: error
           retention-days: 1
 
@@ -131,6 +138,7 @@ jobs:
       server-set: ${{ matrix.serverSet }}
       projects: ${{ format('--project={0}', join(matrix.projects, ' --project=')) }}
       shard: ${{ matrix.shard }}
+      workers: ${{ matrix.workers || 1 }}
       runs-on: ${{ inputs.runner-labels }}
       artifact-name: playwright-${{ matrix.name }}
       diagnostic-artifact-name: server-diagnostics-${{ matrix.name }}
@@ -139,7 +147,8 @@ jobs:
       seed-ready: ${{ (matrix.serverSet != 'seeded' && matrix.serverSet != 'tunes') || needs.seed-database.result == 'success' }}
       verification-receipt: ${{ matrix.name }}
       paraglide-artifact: ${{ inputs.paraglide-artifact }}
-      dist-artifact: ${{ inputs.dist-artifact }}
+      dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
+      dist-platforms: ${{ inputs.dist-platforms }}
 
   playwright-webgpu:
     name: WebGPU (software allowed; hardware not guaranteed)
@@ -156,6 +165,8 @@ jobs:
       target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
       seed-database-artifact: playwright-seeded-database
       paraglide-artifact: ${{ inputs.paraglide-artifact }}
+      dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
+      dist-platforms: ${{ inputs.dist-platforms }}
 
   browser-results:
     name: Browser verification results

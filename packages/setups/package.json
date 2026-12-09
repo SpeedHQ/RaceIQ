@@ -1,0 +1,62 @@
+{
+  "name": "@raceiq/setups",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tailwind.css": "./tailwind.css",
+    "./ui": "./ui/index.ts",
+    "./contracts": "./contracts/index.ts",
+    "./server": "./server/index.ts",
+    "./test-support/host": "./test/fixtures/host.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts setups",
+    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts setups",
+    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3168 PW_SEEDED_E2E_CLIENT_PORT=4168 PW_SEEDED_E2E_UDP_PORT=15368 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-setups RACEIQ_FEATURE_F1_EXPERIMENTS=true bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=setups --output=test-results/setups"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "@base-ui/react": "^1.9.0",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-router": "^1.170.46",
+    "lucide-react": "^1.80.0",
+    "hono": "4.13.22",
+    "@hono/zod-validator": "0.9.1",
+    "zod": "^4.6.7",
+    "drizzle-orm": "^0.45.4",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/frontend-pure": "workspace:*",
+    "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "ai": "7.0.181",
+    "uplot": "^1.6.32",
+    "@raceiq/session-analyse": "workspace:*",
+    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/tracks-catalogue": "workspace:*",
+    "@raceiq/assistant": "workspace:*",
+    "@raceiq/experiments": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/game-ac-evo": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-acc-metadata": "workspace:*",
+    "@raceiq/game-ac-evo-metadata": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/e2e-support": "workspace:*",
+    "@types/react": "^19.3.2",
+    "@playwright/test": "1.65.1",
+    "@raceiq/telemetry-core": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
+  }
+}

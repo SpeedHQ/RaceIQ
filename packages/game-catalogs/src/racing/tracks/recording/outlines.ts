@@ -12,7 +12,7 @@ import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared"
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { ttlCache } from "@raceiq/shared/racing/tracks/storage/cache";
 
-import { loadKunosTrackCatalog, type KunosTrack } from "@raceiq/shared/racing/tracks/catalogs/kunos";
+import { getAcEvoLegacyOrdinalTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { listDataFiles, readDataFile, userDir, userGameDir, validateGameId } from "@raceiq/shared/racing/tracks/storage/files";
 /** Resolve curated centerline by native string identity. */
@@ -86,12 +86,10 @@ function recordedFileName(gameId: string, identity: number | string): string {
 }
 
 let _recordedScanned = false;
-let legacyAcEvoCatalog: Map<number, KunosTrack> | undefined;
 
 function migrateLegacyAcEvoOutline(ordinal: number, sourcePath: string): string | undefined {
   try {
-    legacyAcEvoCatalog ??= loadKunosTrackCatalog("ac-evo");
-    const track = legacyAcEvoCatalog.get(ordinal);
+    const track = getAcEvoLegacyOrdinalTracks().get(ordinal);
     if (!track) return undefined;
     const id = acEvoTrackId(track.name, track.variant);
     const targetPath = resolve(userGameDir("ac-evo"), `${recordedFileName("ac-evo", id)}.csv`);
@@ -122,8 +120,7 @@ export function scanRecordedFiles(): void {
       const legacy = filename.match(/(?:^|-)(\d+)-computed-average\.csv$/);
       if (!legacy) {
         if (gid === "ac-evo") {
-          legacyAcEvoCatalog ??= loadKunosTrackCatalog("ac-evo");
-          for (const [ordinal, track] of legacyAcEvoCatalog) {
+          for (const [ordinal, track] of getAcEvoLegacyOrdinalTracks()) {
             if (`${track.commonTrackName}-computed-average.csv` !== filename) continue;
             const id = migrateLegacyAcEvoOutline(ordinal, filePath);
             if (id) recordedKeys.add(gk(gid, id));

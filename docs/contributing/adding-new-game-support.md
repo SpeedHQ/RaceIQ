@@ -6,12 +6,12 @@ This guide covers implementation, recording fixtures, fixture preparation, and v
 
 ### Add and register the game
 
-- Add the stable game ID in `shared/games/ids.ts`.
-- Add `packages/game-<id>/` for the telemetry source, parser, backend adapter, lap detector, and recording/replay support. Implement `ServerGameAdapter` from `server/games/types.ts`, including full parsing, lap-index parsing, and parser-state priming.
-- Add `packages/game-<id>-metadata/` for the browser-safe `GameAdapter` from `shared/games/types.ts`, car/track metadata, coordinate conventions, and telemetry capabilities. Keep Node catalog leaves separate from browser-safe exports.
+- Add the stable game ID in `packages/shared/games/ids.ts`.
+- Add `packages/game-<id>/` for the telemetry source, parser, backend adapter, lap detector, and recording/replay support. Implement `ServerGameAdapter` from `packages/backend-core/games/types.ts`, including full parsing, lap-index parsing, and parser-state priming.
+- Add `packages/game-<id>-metadata/` for the browser-safe `GameAdapter` from `packages/shared/games/types.ts`, car/track metadata, coordinate conventions, and telemetry capabilities. Keep Node catalog leaves separate from browser-safe exports.
 - Register metadata in `packages/game-catalogs/src/games/init.ts` and the backend adapter in `apps/backend/src/games/init.ts`; wire workspace dependencies/exports using existing game packages as examples. Respect release flags when registering or exposing the game.
-- Wire native sources in `apps/backend/src/runtime/native-sources.ts` and `apps/backend/src/runtime/live-readers.ts`. For UDP sources, integrate with `apps/backend/src/runtime/udp-listener.ts` and registered parser dispatch in `server/games/packet-dispatch.ts`.
-- Connect the source to the existing live pipeline in `server/telemetry/live-pipeline.ts`. Keep game-specific behavior in the adapter; do not add another game's fallback.
+- Wire native sources in `apps/backend/src/runtime/native-sources.ts` and `apps/backend/src/runtime/live-readers.ts`. For UDP sources, integrate with `apps/backend/src/runtime/udp-listener.ts` and registered parser dispatch in `packages/backend-core/games/packet-dispatch.ts`.
+- Connect the source to the existing live pipeline in `packages/backend-core/telemetry/live-pipeline.ts`. Keep game-specific behavior in the adapter; do not add another game's fallback.
 
 ### Extract and map telemetry
 
@@ -19,7 +19,7 @@ This guide covers implementation, recording fixtures, fixture preparation, and v
 - Commit the telemetry documentation used to implement the integration under `docs/reference/external/<game-id>/` in the same PR: protocol specifications, SDK field/layout definitions, and relevant units, timing, validity, and sector semantics. Record the source URL, document/SDK version, and applicable game build; link these references from the game's documentation. Preserve attribution and confirm redistribution permission before committing vendor materials.
 - Preserve original source frames before parsing. Capture acquisition UTC as `frameTimeMs` at source receipt/poll, before parsing or queuing; keep simulator time separate.
 - Extract session identity/state, car/track IDs, lap number, lap progress/distance, valid-lap channel, pit state, sector index/splits, current/previous/best lap times, and delta to best lap. Document native versus derived values and delta sign/reference semantics.
-- Extract available driving/analysis channels: position, speed, throttle, brake, steering, gear, RPM, fuel, tyre, suspension, and other supported measurements. Map into `shared/telemetry/types.ts` and the semantic catalog; use correct units, coordinates, availability, and freshness. Missing channels/features remain explicitly unavailable, not valid zeroes.
+- Extract available driving/analysis channels: position, speed, throttle, brake, steering, gear, RPM, fuel, tyre, suspension, and other supported measurements. Map into `packages/shared/telemetry/types.ts` and the semantic catalog; use correct units, coordinates, availability, and freshness. Missing channels/features remain explicitly unavailable, not valid zeroes.
 - Resolve car/track names and configure lap/session transitions, validity, sectors, and pits through the adapter and existing pipeline.
 
 ### Map game tracks to common names in `tracks.csv`
@@ -27,7 +27,7 @@ This guide covers implementation, recording fixtures, fixture preparation, and v
 `commonTrackName` links each game's track identity to a shared circuit identity so **track facts and guides can be shared across games**, rather than duplicated for each game's naming convention. Geometry and layout alignment remain game-specific.
 
 - Add the game's track catalog at `packages/game-<id>-metadata/src/tracks.csv`, following the appropriate existing catalog schema. Map each game-specific track ID/name/layout to the shared canonical slug in `commonTrackName`; this is not the display name or setup-folder key.
-- Reuse an existing common slug for the same circuit, even when the game uses another name. For example, ACC maps `Barcelona` to `catalunya` and `Spa-Francorchamps` to `spa`. Check existing `shared/data/tracks/meta/<slug>.json` entries before introducing a new common name; coordinate new names with the maintainer.
+- Reuse an existing common slug for the same circuit, even when the game uses another name. For example, ACC maps `Barcelona` to `catalunya` and `Spa-Francorchamps` to `spa`. Check existing `packages/shared/data/tracks/meta/<slug>.json` entries before introducing a new common name; coordinate new names with the maintainer.
 - Preserve game-specific IDs and layout/variant distinctions. Different game IDs may share a common circuit name, but must still resolve to the correct layout geometry.
 - Wire the catalog's `commonTrackName` through the adapter's `getSharedTrackName()` resolver. Existing ACC implementation: `packages/game-acc-metadata/src/racing/tracks/catalogs/acc.ts`. Keep unknown mappings explicit rather than substituting another circuit.
 - Use the resolved common slug to look up shared track facts, guides, and metadata. For example, games mapping their Barcelona circuit to `catalunya` share the same circuit facts and guides. Resolve SVG geometry separately for the correct game and layout; a common name does not make different games' geometry interchangeable.
@@ -48,7 +48,7 @@ id,name,variant,commonTrackName,setupFolder
 
 ### Catalog data and generated outputs
 
-Update catalog source inputs and discovery/mappings in `packages/tooling-catalog/src/catalog/`, including the explicit game list in `model.ts` and per-game inventories in `builder.ts`. Never hand-edit outputs under `shared/telemetry/catalog/generated/`.
+Update catalog source inputs and discovery/mappings in `packages/tooling-catalog/src/catalog/`, including the explicit game list in `model.ts` and per-game inventories in `builder.ts`. Never hand-edit outputs under `packages/shared/telemetry/catalog/generated/`.
 
 ```sh
 bun run telemetry:catalog
@@ -57,8 +57,8 @@ bun run telemetry:catalog:check
 
 ### Reuse sparse recording
 
-- Use the existing `SparseSessionRecorderAdapter` in `server/telemetry/pipeline-ports.ts` and `SparseSessionRecorder`/`SparseCaptureEncoder` in `server/session-capture/sparse-recorder.ts`; do not introduce a parallel recording format.
-- Extend sparse dispatch and source-frame identity for the new game. Reuse the existing generic `RQSD` codec in `server/session-capture/generic-sparse.ts` where appropriate. Merely selecting the sparse recorder is insufficient: unrecognized games currently fall back to raw frames.
+- Use the existing `SparseSessionRecorderAdapter` in `packages/backend-core/telemetry/pipeline-ports.ts` and `SparseSessionRecorder`/`SparseCaptureEncoder` in `packages/backend-core/session-capture/sparse-recorder.ts`; do not introduce a parallel recording format.
+- Extend sparse dispatch and source-frame identity for the new game. Reuse the existing generic `RQSD` codec in `packages/backend-core/session-capture/generic-sparse.ts` where appropriate. Merely selecting the sparse recorder is insufficient: unrecognized games currently fall back to raw frames.
 - Preserve stable frame identity/version/length checks, full checkpoints at session/context boundaries and at most every 128 frames, and raw-frame fallback when a delta is not smaller. Sparse encoding must restore source bytes exactly; do not discard unparsed fields or downsample to reduce storage.
 - Integrate recording readers, import/reprocess, lap-offset seeks, and standalone lap export with existing sparse decoding. Verify byte-for-byte frame restoration and preservation of acquisition timestamps, including seeks and exported lap windows.
 - Provide a game-specific raw-dump command in root `package.json`, following existing `dev:dump:*` commands and the backend's `--record=<game-id>` wiring. Document the command and output directory. Implement session saving, `.bin.gz` import, and replay. Development dump containers and production canonical recordings are distinct; use the matching reader rather than decoding either ad hoc.
@@ -76,7 +76,7 @@ bun run telemetry:catalog:check
 
 ## Fixture preparation
 
-Store recorded fixtures under `test/artifacts/sessions/`, the destination for new committed fixtures. Include game ID and scenario in filenames, for example `game-id-lap-coverage.bin`. Existing LMU capture defaults to `test/artifacts/laps/`; preserve the game ID if moving a capture. Keep capture notes with the fixture's consuming tests.
+Store recorded fixtures under `packages/test-fixtures/artifacts/sessions/`, the destination for new committed fixtures. Include game ID and scenario in filenames, for example `game-id-lap-coverage.bin`. Existing LMU capture defaults to `packages/test-fixtures/artifacts/laps/`; preserve the game ID if moving a capture. Keep capture notes with the fixture's consuming tests.
 
 ### Gzip and size limit
 
@@ -85,7 +85,7 @@ Store recorded fixtures under `test/artifacts/sessions/`, the destination for ne
 Replace the example path below with the actual game ID and capture filename:
 
 ```sh
-capture=test/artifacts/sessions/game-id-lap-coverage.bin.gz
+capture=packages/test-fixtures/artifacts/sessions/game-id-lap-coverage.bin.gz
 bun run gzip:recording "${capture%.gz}"
 gzip -t "$capture"
 wc -c < "$capture"
@@ -101,7 +101,7 @@ git add "$capture"
 
 If gzip is 100,000,000 bytes or larger, run the existing recording-splitting utility rather than writing a new splitter. Confirm every output part is **strictly below 100,000,000 bytes**, retains the game's identifier, and has an unambiguous order. Stage only the parts, not the oversized original.
 
-Use the existing `combineRecordingParts()` in `server/session-capture/combine-recording-parts.ts` for reassembly of consecutive `.part1`, `.part2`, … files; it sorts numerically. Verify the reassembled recording matches the original and passes gzip integrity checks before replay.
+Use the existing `combineRecordingParts()` in `packages/backend-core/session-capture/combine-recording-parts.ts` for reassembly of consecutive `.part1`, `.part2`, … files; it sorts numerically. Verify the reassembled recording matches the original and passes gzip integrity checks before replay.
 
 Keep oversized original and assembled gzip files local; never stage them. Parts are chunks of one gzip stream, not independent gzip files. Preserve the game ID in the assembled filename. **No Git LFS.**
 
@@ -111,7 +111,7 @@ Keep oversized original and assembled gzip files local; never stage them. Parts 
 
 Use the new game's recording support to replay fixtures through production parsing and lap detection. Reassemble split recordings first and retain the game ID in the filename. Check game, packet count, car, track, and saved laps against capture notes; verify reprocessing through the same integration.
 
-Fixture tests can use `parseDump` from `@raceiq/backend-core/test-support/recordings/parse-dump` with the new game's `RecordingGameSupport`; implement its reader for the new dump format and gzip inputs.
+Fixture tests can use `parseDump` from `@raceiq/test-support/recordings/parse-dump` with the new game's `RecordingGameSupport`; implement its reader for the new dump format and gzip inputs.
 
 ### Correctness and completion
 
@@ -152,7 +152,7 @@ Fixture tests can use `parseDump` from `@raceiq/backend-core/test-support/record
 - [ ] Replay the capture through production parser, pipeline, lap detector, and persistence; verify the lap/timing/validity/pit/sector/delta outcomes listed in the recording fixture checklist below.
 - [ ] **Session lifecycle:** replay pre-session, session-entry, driving, and session-end frames through production parsing and pipeline processing. Assert the session starts at the correct source transition, laps belong to that session, and the end transition finalises it with correct final lap/timing results and no duplicate saves. Verify finalisation before replay EOF or forced test cleanup; an explicit EOF flush alone does not prove session-end detection.
 - [ ] Verify recording import/reprocessing and exported-lap replay preserve identity, source bytes, timestamps, and saved lap results.
-- [ ] Add browser coverage through the existing `playwright/` suite for game selection, populated Tracks/Cars pages, correctly mapped facts/guides, saved sessions, Analyse, Compare, and supported live telemetry. Use comparable fixture laps; unavailable data is not proof a feature is unsupported.
+- [ ] Add browser coverage through the existing `apps/e2e/` suite for game selection, populated Tracks/Cars pages, correctly mapped facts/guides, saved sessions, Analyse, Compare, and supported live telemetry. Use comparable fixture laps; unavailable data is not proof a feature is unsupported.
 - [ ] **Page reachability:** navigate to the new game's pages through application links and open their URLs directly, then reload. Cover game landing, Tracks, Cars, saved sessions, and fixture-backed lap/detail, Analyse, and Compare routes where supported. Verify the intended game/content loads—not a 404, error screen, redirect to another game, or empty shell.
 - [ ] **Export/import round trip:** use supported user-facing export controls to download a real fixture-backed lap and complete session where available, then import the downloaded files through the corresponding supported import flow in isolated state. Verify imported content appears on the new game's pages and preserves game, car/track, lap numbers, validity, sector/lap times, and available telemetry/source timestamps. Cover supported export formats; backend-only replay or a successful download without inspecting imported results is insufficient.
 - [ ] Check capability-dependent UI for supported versus unavailable channels/features and exercise relevant source disconnect/reconnect transitions. Verify real native acquisition separately from replay.

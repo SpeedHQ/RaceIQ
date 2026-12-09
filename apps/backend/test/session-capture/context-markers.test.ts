@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullDbAdapter, NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullDbAdapter, NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 
 class RecordingRecorder implements SessionRecorderAdapter {

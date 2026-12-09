@@ -1,10 +1,10 @@
 import type { LapMetrics } from "@raceiq/backend-core/lap-analysis/metrics";
 import { LAP_METRICS_ALGO_VERSION } from "@raceiq/backend-core/lap-analysis/metrics";
 import { STATIC_LAP_ANALYSIS_VERSION } from "@raceiq/backend-core/lap-analysis/insights";
-import type { AnalystOutput } from "@raceiq/backend-core/ai/output-schema";
+import type { AnalystOutput } from "@raceiq/game-sdk/ai/output-schema";
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import type { PromptSectors } from "./analyst-prompt";
-import type { SetupValidationContext } from "@raceiq/backend-core/ai/schemas";
+import type { SetupValidationContext } from "@raceiq/game-sdk/ai/schemas";
 
 export const lapEvidenceVersion = `5:${STATIC_LAP_ANALYSIS_VERSION}:${LAP_METRICS_ALGO_VERSION}`;
 

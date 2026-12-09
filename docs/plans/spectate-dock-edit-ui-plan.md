@@ -24,10 +24,10 @@ The dock is the existing custom `SpectateWorkspace`, extended. No layout package
 - `packages/lap-replay/ui/SpectateDockCatalog.tsx` (new)
 - `packages/lap-replay/contracts/host.ts`
 - `packages/lap-replay/contracts/messages.ts`
-- `client/messages/*.json`
+- `apps/client/messages/*.json`
 - `packages/lap-replay/test/unit/panel-dock.test.ts` (new)
 - `packages/lap-replay/test/e2e/analyse/dock-edit.spec.ts` (new)
-- `client/src/stories/SpectateDockCatalog.stories.tsx` (new)
+- `apps/client/src/stories/SpectateDockCatalog.stories.tsx` (new)
 - `UNRELEASED.md`
 - `docs/user-guides/spectate-view.md`
 

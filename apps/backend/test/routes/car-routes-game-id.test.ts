@@ -1,11 +1,11 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { registerAcEvoCar, registerDiscoveredCar } from "@raceiq/backend-core/db/discovered-cars";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredCars } from "@raceiq/backend-core/db/schema";
+import { registerAcEvoCar, registerDiscoveredCar } from "@raceiq/db/discovered-cars";
+import { db } from "@raceiq/db";
+import { discoveredCars } from "@raceiq/db/schema";
 import { CarModelConfigUpdateSchema } from "@raceiq/cars-catalogue/server";
 import { carRoutes } from "../../src/routes/catalogue-cars";
 

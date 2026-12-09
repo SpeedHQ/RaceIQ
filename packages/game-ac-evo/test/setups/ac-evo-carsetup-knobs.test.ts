@@ -1,11 +1,11 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { getAllKnobStates } from "@raceiq/backend-core/setups/rules/engine";
 import { readCarSetupFile, carSetupToKnobValues } from "../../src/carsetup";
 
 
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 
 
 describe("carSetupToKnobValues", () => {

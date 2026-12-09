@@ -24,11 +24,11 @@ import {
 } from "@raceiq/capture-formats/iracing/dump-decoder";
 import { IRACING_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/iracing/source-frame";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 
 
 function defaultRecordingDir(): string {
-  return resolve(process.cwd(), "test", "artifacts", "laps");
+  return resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "laps");
 }
 
 
