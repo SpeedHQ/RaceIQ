@@ -419,6 +419,7 @@ export function createFrameReplay(gameId: GameId): ImportItemHandler<SessionFram
         return false;
       }
       if (sourceFrame === SESSION_SEGMENT_CONTEXT) {
+        if (lastOwnedPacket === null) pipeline.expectCompleteLapStart();
         inParserContext = true;
         return false;
       }

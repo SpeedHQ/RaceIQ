@@ -18,6 +18,8 @@ import { createIRacingSourceDecoderState, decodeIRacingSourceFrame, IRacingSourc
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initServerGameAdapters } from "../../src/games/init";
 import { buildLapsZip, importLapsZip } from "../../src/laps/archive";
+import { resourceRoutes } from "../../src/routes/laps/resource-routes";
+import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { fixtureFrames } from "../benchmarks/live-lossless-release.bench";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { applyFrameTime } from "@raceiq/backend-core/session-capture/frame-time";
@@ -436,6 +438,102 @@ test("direct iRacing session stop keeps unresolved deferred frames auxiliary to 
     unsubscribe();
     await pipeline.finalizeCurrentSession().catch(() => {});
     const created = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
+    if (created.length) await db.delete(sessions).where(inArray(sessions.id, created.map(row => row.id))).run();
+    for (const row of created) if (row.rawFile) await rm(row.rawFile.endsWith("manifest.json") ? dirname(row.rawFile) : row.rawFile, { recursive: row.rawFile.endsWith("manifest.json"), force: true });
+  }
+}, 60_000);
+
+test("live iRacing lap exports keep the delayed native lap time", async () => {
+  initServerGameAdapters(); resetParserState("iracing");
+  const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const recorder = new ObservedDirectRecorder("others");
+  const failures: unknown[] = [];
+  const ws = new class extends NullWsAdapter {
+    override broadcastNotification(event: Record<string, unknown>) {
+      if (event.type === "recording-failed") failures.push(event.error);
+    }
+  }();
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), ws, {
+    recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
+  });
+  const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
+  const sourceDecoder = createIRacingSourceDecoderState();
+  const sourceEncoder = new IRacingSourceFrameEncoder();
+  // iRacing keeps the previous lap's LapLastLapTime for several frames after the line.
+  const lapTime = 31.4;
+  const samples: Array<{ lap: number; currentLap: number; lastLap: number; fraction: number; sessionTime: number }> = [
+    { lap: 4, currentLap: 0.5, lastLap: 0, fraction: 0.98, sessionTime: 100.5 },
+    ...Array.from({ length: 31 }, (_, index) => {
+      const currentLap = index + 1;
+      return { lap: 5, currentLap, lastLap: index === 0 ? 0 : 60, fraction: currentLap / 32, sessionTime: 101 + currentLap };
+    }),
+    ...Array.from({ length: 20 }, (_, index) => {
+      const currentLap = index < 5 ? 31.1 + index * 0.1 : index - 4;
+      return { lap: 6, currentLap, lastLap: index < 5 ? 60 : lapTime, fraction: index / 32, sessionTime: 132.1 + index };
+    }),
+  ];
+  const recordingFrames: Array<{ bytes: Buffer; timestampMs: number | undefined }> = [];
+  for (const input of frames) {
+    const decoded = decodeIRacingSourceFrame(Buffer.from(input.bytes), sourceDecoder);
+    if (!decoded) continue;
+    const sample = samples[recordingFrames.length];
+    if (!sample) break;
+    const values: Record<string, IRacingValue> = {
+      ...decoded.values,
+      Lap: sample.lap,
+      LapCurrentLapTime: sample.currentLap,
+      LapLastLapTime: sample.lastLap,
+      SessionTime: sample.sessionTime,
+      SessionTick: Math.round(sample.sessionTime * 60),
+      LapDistPct: sample.fraction,
+      LapDist: sample.fraction * decoded.session.trackLengthM,
+    };
+    recordingFrames.push({ bytes: sourceEncoder.encode({ ...decoded, values }), timestampMs: input.timestampMs });
+  }
+  if (recordingFrames.length !== samples.length) throw new Error(`iRacing fixture yielded ${recordingFrames.length} source frames; expected ${samples.length}`);
+  const importedSessions: number[] = [];
+  try {
+    let processed = 0;
+    for (const input of recordingFrames) {
+      if (processed === 32) {
+        const capture = recorder.capture;
+        if (!capture) throw new Error("Direct iRacing pipeline did not start capture");
+        while (!capture.standbyReady) {
+          if (capture.hasFailed) throw capture.error ?? new Error("Direct iRacing capture failed");
+          await nextTurn();
+        }
+      }
+      const bytes = Buffer.from(input.bytes);
+      const packet = parsePacket(bytes, input.timestampMs);
+      if (!packet) continue;
+      await pipeline.processPacket(packet, bytes, input.timestampMs);
+      processed++;
+    }
+    await pipeline.finalizeCurrentSession();
+    unsubscribe();
+    expect(failures).toEqual([]);
+    const rows = await db.select().from(sessions).where(inArray(sessions.rawFile, [...recorder.accepted.keys()])).all();
+    expect(rows).toHaveLength(1);
+    const recorded = (await db.select().from(laps).where(eq(laps.sessionId, rows[0]!.id)).all()).find(lap => lap.lapNumber === 5)!;
+    expect(recorded.lapTime).toBeCloseTo(lapTime, 3);
+
+    const { bytes: zip } = await buildLapsZip([recorded.id]);
+    const fromZip = await importLapsZip(zip);
+    importedSessions.push(...fromZip.laps.map(lap => lap.sessionId));
+    expect(fromZip.errors).toEqual([]);
+    expect(fromZip.laps.map(lap => [lap.lapNumber, Number(lap.lapTime.toFixed(3))])).toEqual([[5, lapTime]]);
+
+    const response = await resourceRoutes.request(`/api/laps/${recorded.id}/export-bin`);
+    expect(response.status).toBe(200);
+    const fromBin = await importSessionBin(Buffer.from(await response.arrayBuffer()), "iracing");
+    importedSessions.push(...fromBin.laps.map(lap => lap.sessionId));
+    expect(fromBin.laps.map(lap => [lap.lapNumber, Number(lap.lapTime.toFixed(3))])).toEqual([[5, lapTime]]);
+  } finally {
+    unsubscribe();
+    await pipeline.finalizeCurrentSession().catch(() => {});
+    const created = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
+    if (created.length) await db.delete(laps).where(inArray(laps.sessionId, created.map(row => row.id))).run();
     if (created.length) await db.delete(sessions).where(inArray(sessions.id, created.map(row => row.id))).run();
     for (const row of created) if (row.rawFile) await rm(row.rawFile.endsWith("manifest.json") ? dirname(row.rawFile) : row.rawFile, { recursive: row.rawFile.endsWith("manifest.json"), force: true });
   }

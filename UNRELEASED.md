@@ -3,6 +3,7 @@
 ### Fixes
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 - Track pages and Compare no longer fail to load corner sections for tracks with a very short or broken recorded outline.
+- Exported iRacing laps now import with their lap and correct lap time, instead of 0 laps or the previous lap's time.
 
 ### Internal
 - Recording E2E suites run game packages in parallel. Local browser E2E gives each worker its own seeded server, boots all servers concurrently, reuses the seeded snapshot until seed inputs change (run output no longer counts as a seed input), skips the production build when its inputs are unchanged, and skips traces unless `PW_TRACE` is set; E2E servers no longer poll for running games. CI sizes seeded browser shards from measured project times, can set Playwright workers per shard, and the slowest browser tests share imports, batch cleanup and drop redundant reloads and waits.
