@@ -5,7 +5,7 @@ export function actionsMenu(page: Page) {
   return page.locator("[data-dock-actions], [data-lap-actions]").first();
 }
 
-export async function dockAction(page: Page, name: "Edit dock" | "Duplicate page" | "Delete page") {
+export async function dockAction(page: Page, name: "Edit dock" | "New page" | "Duplicate page" | "Delete page") {
   await actionsMenu(page).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
 }

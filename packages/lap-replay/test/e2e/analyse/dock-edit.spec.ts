@@ -290,6 +290,12 @@ test("Built-in pages offer only Duplicate; copies are renamed, edited alone, and
   await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "My corners", "Car", "Braking", "Traction", "Page 10"]);
   await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(presetsSaved).toEqual(["basics", "current", "segment", "corners", undefined, "car", "braking", "traction", undefined]);
+  // A full dock disables New page and says why on hover.
+  await actionsMenu(page).click();
+  const newPage = page.getByRole("menuitem", { name: "New page", exact: true });
+  await expect(newPage).toHaveAttribute("aria-disabled", "true");
+  await expect(newPage).toHaveAttribute("title", "The dock holds up to 10 pages. Delete a page to add another.");
+  await page.keyboard.press("Escape");
 });
 
 test("Pages API caps at 9 and keeps legacy layouts unchanged", async ({ request }) => {
@@ -491,4 +497,30 @@ test("E7: AI toggle is the rightmost header control, closed AI adds no width, op
   expect((await box(section(page, ai))).x).toBeGreaterThanOrEqual(await right(rail) - 1);
   const look = (selector: string) => page.locator(selector).evaluate((el) => { const style = getComputedStyle(el); return `${style.borderColor}|${style.backgroundColor}`; });
   expect(await look(`[data-panel-toggle="${ai}"]`)).not.toBe(await look('[data-dock-page="0"]'));
+});
+
+test("Hiding the dock gives the scene the full width and survives reload", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const pair = await getDistinctPair(request, "fm-2023");
+  await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
+  const workspace = page.locator("[data-spectate-workspace]");
+  const scene = workspace.locator(":scope > div > main");
+  const toggle = page.locator("[data-dock-toggle]");
+  await expectDocked(page, telemetry);
+  const workspaceWidth = (await box(workspace)).width;
+  expect((await box(scene)).width).toBeLessThan(workspaceWidth - 100);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(section(page, telemetry)).toHaveCount(0);
+  await expect.poll(async () => workspaceWidth - (await box(scene)).width).toBeLessThanOrEqual(1);
+
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(section(page, telemetry)).toHaveCount(0);
+  await expect.poll(async () => workspaceWidth - (await box(scene)).width).toBeLessThanOrEqual(1);
+
+  await pageButton(page, 0).click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expectDocked(page, telemetry);
 });

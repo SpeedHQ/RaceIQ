@@ -149,6 +149,8 @@ export interface ReplayMessages {
   spectate_resize_column: (input: { panel: string }) => string;
   spectate_dock_edit: () => string;
   spectate_dock_done: () => string;
+  spectate_dock_hide: () => string;
+  spectate_dock_show: () => string;
   spectate_dock_cancel: () => string;
   spectate_dock_catalog_title: () => string;
   spectate_dock_catalog_hint: () => string;
@@ -183,6 +185,7 @@ export interface ReplayMessages {
   spectate_dock_page_duplicate: () => string;
   spectate_dock_page_restore: (input: { page: string }) => string;
   spectate_dock_page_locked: () => string;
+  spectate_dock_page_limit: (input: { max: number }) => string;
   spectate_dock_preset_corners: () => string;
   spectate_dock_preset_car: () => string;
   spectate_dock_preset_hybrid: () => string;

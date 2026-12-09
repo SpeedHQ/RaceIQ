@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { ChevronDown, PanelRightClose, PanelRightOpen, Sparkles } from "lucide-react";
 import { Button, DropdownMenu, useMessages, usePanelLayout } from "./host";
 import type { ReplayPanelLayout, ReplayPanelPage } from "../contracts/host";
 import { SpectateDockCatalog } from "./SpectateDockCatalog";
@@ -177,7 +177,15 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const layout: ReplayPanelPage = pageLayout(desktopLayout, pagePresets);
   const available = workspaceWidth || viewport;
   const dockable = panels.filter((panel) => !panel.pinned);
-  const dockedIds = new Set(dockedPanelIds(layout, dockable));
+  const dockHiddenKey = `${storageKey}-dock-hidden`;
+  const [dockHidden, setDockHiddenState] = useState(() => readLocalLayout(dockHiddenKey) === true);
+  const setDockHidden = (hidden: boolean) => {
+    setDockHiddenState(hidden);
+    try { localStorage.setItem(dockHiddenKey, JSON.stringify(hidden)); } catch { /* Storage may be unavailable. */ }
+  };
+  // Hiding the dock closes its panels so the scene takes the full width; editing always shows it.
+  const dockShown = narrow || editing || !dockHidden;
+  const dockedIds = new Set(dockShown ? dockedPanelIds(layout, dockable) : []);
   const pinnedColumns = narrow ? [] : panels.filter((panel) => panel.pinned && panel.open)
     .map((panel) => ({ ...panel, width: clampWidth(desktopLayout.widths[panel.id] ?? panel.width ?? DEFAULT_WIDTH, available) }));
   // Pinned panels narrow the scene and rail together, like a narrower page, instead of taking width from the scene alone.
@@ -527,9 +535,11 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   };
   const beginEdit = () => {
     editSnapshot.current = { layout: desktopRef.current };
+    setDockHidden(false);
     setEditing(true);
   };
   const goToPage = (index: number) => {
+    if (!editSnapshot.current && dockHidden) setDockHidden(false);
     if (editSnapshot.current || !visiblePageIndexes(desktopRef.current, pagePresets).includes(index) || index === activePageIndex(desktopRef.current, pagePresets)) return;
     const next = setActivePage(desktopRef.current, pagePresets, index);
     applyDesktop(next);
@@ -623,10 +633,12 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
       </div>)}
     </div>,
   }))];
+  const pagesFull = pages.length >= MAX_DOCK_PAGES;
+  const pageLimit = m.spectate_dock_page_limit({ max: MAX_DOCK_PAGES });
   const dockActions: DockAction[] = narrow || editing ? [] : [
     ...(pageLocked ? [] : [{ key: "dock-edit", label: m.spectate_dock_edit(), onClick: beginEdit }]),
-    { key: "dock-page-add", label: m.spectate_dock_page_add(), disabled: pages.length >= MAX_DOCK_PAGES, onClick: () => { applyDesktop(addPage(desktopRef.current, pagePresets)); beginEdit(); } },
-    { key: "dock-page-duplicate", label: m.spectate_dock_page_duplicate(), title: pageLocked ? m.spectate_dock_page_locked() : undefined, disabled: pages.length >= MAX_DOCK_PAGES, onClick: () => applyDesktop(duplicatePage(desktopRef.current, pagePresets, activeIndex)) },
+    { key: "dock-page-add", label: m.spectate_dock_page_add(), title: pagesFull ? pageLimit : undefined, disabled: pagesFull, onClick: () => { applyDesktop(addPage(desktopRef.current, pagePresets)); beginEdit(); } },
+    { key: "dock-page-duplicate", label: m.spectate_dock_page_duplicate(), title: pagesFull ? pageLimit : pageLocked ? m.spectate_dock_page_locked() : undefined, disabled: pagesFull, onClick: () => applyDesktop(duplicatePage(desktopRef.current, pagePresets, activeIndex)) },
     { key: "dock-page-separator", type: "separator" },
     { key: "dock-page-delete", label: m.spectate_dock_page_delete(), disabled: pageTabs.length <= 1, onClick: () => applyDesktop(deletePage(desktopRef.current, pagePresets, activeIndex)) },
   ];
@@ -658,6 +670,11 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
         {m.label_actions()}<ChevronDown size={14} aria-hidden="true" />
       </button>}
       items={dockActions} />}
+    {!narrow && !editActive && <button data-dock-toggle="" type="button" aria-pressed={!dockHidden} aria-label={dockHidden ? m.spectate_dock_show() : m.spectate_dock_hide()} title={dockHidden ? m.spectate_dock_show() : m.spectate_dock_hide()}
+      onClick={() => setDockHidden(!dockHidden)}
+      className="flex size-8 shrink-0 items-center justify-center rounded-md text-app-text-secondary hover:bg-app-surface-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">
+      {dockHidden ? <PanelRightOpen size={16} aria-hidden="true" /> : <PanelRightClose size={16} aria-hidden="true" />}
+    </button>}
     {!editActive && panels.filter((panel) => panel.pinned).map((panel) => <Button key={panel.id} data-panel-toggle={panel.id} variant="app-outline" aria-pressed={panel.open} aria-expanded={panel.open} aria-controls={panel.open ? panel.id : undefined}
       onClick={() => panel.toggle(!panel.open)}
       className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${panel.open ? "bg-app-accent text-app-bg hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
