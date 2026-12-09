@@ -53,6 +53,12 @@ const framingImport = existsSync(join(baseDir, "packages/capture-formats/src/ses
   : legacyBase
     ? "../../server/session-capture/framing"
     : "@raceiq/backend-core/session-capture/framing";
+// Harness modules that moved into their own packages after the base revision: import them from
+// where the base still keeps them. Legacy bases then rewrite those to relative server paths below.
+const packageFallbacks = [
+  { specifier: "@raceiq/runtime-config/paths", packageDir: "packages/runtime-config", fallback: "@raceiq/backend-core/runtime/config/paths" },
+  { specifier: "@raceiq/game-sdk/games/registry", packageDir: "packages/game-sdk", fallback: "@raceiq/backend-core/games/registry" },
+].filter(({ packageDir }) => !existsSync(join(baseDir, packageDir)));
 const legacyImportRewrites: Record<string, string> = {
   "@raceiq/backend-core/runtime/config/paths": "../../server/runtime/config/paths",
   "@raceiq/backend-core/db/telemetry-replay-storage": "../../server/db/telemetry-replay-storage",
@@ -76,6 +82,9 @@ async function syncHarness(): Promise<void> {
     if (!existsSync(source)) throw new Error(`Current checkout missing ${relativePath}`);
     mkdirSync(dirname(target), { recursive: true });
     let contents = await Bun.file(source).text();
+    for (const { specifier, fallback } of packageFallbacks) contents = contents.replaceAll(`"${specifier}"`, `"${fallback}"`);
+    // Bases before the packages/test-fixtures move keep recordings under test/artifacts.
+    if (!existsSync(join(baseDir, "packages/test-fixtures/artifacts"))) contents = contents.replaceAll('"packages/test-fixtures/artifacts/', '"test/artifacts/');
     if (legacyBase) {
       for (const [specifier, replacement] of Object.entries(legacyImportRewrites)) {
         contents = contents.replaceAll(`"${specifier}"`, `"${replacement}"`);
