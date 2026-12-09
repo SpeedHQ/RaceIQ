@@ -1,6 +1,6 @@
 # RaceIQ User Documentation
 
-Guides for installing, configuring, and using RaceIQ. These pages are also published on the RaceIQ website.
+Guides for installing, configuring, and using RaceIQ. Developer documentation lives in [docs](../docs/README.md).
 
 ## Installation
 
