@@ -6,7 +6,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { OnboardingModal, Settings } from "@raceiq/settings/ui";
-import { SettingsHostProvider } from "../features/settings-host";
+import { FeatureHostsProvider } from "../features/feature-hosts";
 import { DashboardAuthUnavailable, loadDashboardAuth } from "@/lib/dashboard-auth";
 import { useSettings } from "@/hooks/settings";
 import { applyLocale } from "@/lib/locale";
@@ -26,13 +26,7 @@ import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
 import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "../stores/game";
-import { CarsCatalogueHostProvider } from "../features/cars-catalogue-host";
-import { TracksCatalogueHostProvider } from "../features/tracks-catalogue-host";
-import { LapReplayHostProvider } from "../features/lap-replay-host";
-import { SetupsHostProvider } from "../features/setups-host";
-import { SessionsPageHostProvider } from "../features/sessions-page-host";
-import { SessionAnalyseHostProvider } from "../features/session-analyse-host";
-import { AssistantUiHostProvider } from "../features/assistant-ui-host";
+
 function OverlayShell() {
   useWebSocket();
   const { displaySettings, settingsLoaded } = useSettings();
@@ -257,26 +251,12 @@ function RootLayout() {
   }, [router]);
   return (
     <QueryClientProvider client={queryClient}>
-      <SettingsHostProvider>
-      <GameRouteProvider value={gameId}>
-        <TracksCatalogueHostProvider>
-          <CarsCatalogueHostProvider>
-            <LapReplayHostProvider>
-            <SetupsHostProvider>
-            <SessionsPageHostProvider>
-            <SessionAnalyseHostProvider>
-            <AssistantUiHostProvider>
-            {auth.authenticated && <DashboardConnection />}
-            {isOverlayPath(location.pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
-            </AssistantUiHostProvider>
-            </SessionAnalyseHostProvider>
-            </SessionsPageHostProvider>
-            </SetupsHostProvider>
-            </LapReplayHostProvider>
-          </CarsCatalogueHostProvider>
-        </TracksCatalogueHostProvider>
-      </GameRouteProvider>
-      </SettingsHostProvider>
+      <FeatureHostsProvider>
+        <GameRouteProvider value={gameId}>
+          {auth.authenticated && <DashboardConnection />}
+          {isOverlayPath(location.pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
+        </GameRouteProvider>
+      </FeatureHostsProvider>
     </QueryClientProvider>
   );
 }

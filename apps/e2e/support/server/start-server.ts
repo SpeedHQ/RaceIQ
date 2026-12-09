@@ -39,7 +39,10 @@ if (process.env.PW_SEED_SETUP_DATA === "1") seedE2ESetupData(repoDir, dir);
 seedScreenshotData(repoDir, dir);
 // Initialize with the same revision as the binary under test: a newer checkout would migrate the database past what an older (base) binary can open.
 const appRoot = process.env.RACEIQ_APP_ROOT ? resolve(process.env.RACEIQ_APP_ROOT) : repoDir;
-const access = spawnSync("bun", [resolve(appRoot, "apps/e2e/support/server/initialize-access.ts")], { cwd: appRoot, env: { ...process.env, DATA_DIR: dir }, stdio: "inherit" });
+// Revisions before the apps/e2e move keep the fixture under playwright/.
+const accessScript = ["apps/e2e", "playwright"].map((dir) => resolve(appRoot, dir, "support/server/initialize-access.ts")).find((path) => existsSync(path));
+if (!accessScript) throw new Error(`No initialize-access.ts under ${appRoot}`);
+const access = spawnSync("bun", [accessScript], { cwd: appRoot, env: { ...process.env, DATA_DIR: dir }, stdio: "inherit" });
 if (access.status !== 0) throw new Error("Failed to initialize dashboard access fixture");
 
 // cwd = dist/ so the binary resolves its native libsql addon from

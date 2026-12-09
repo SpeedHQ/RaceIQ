@@ -72,6 +72,8 @@ test("track lap actions refresh after capture readiness without navigation", asy
 for (const game of SEEDED_GAME_CASES) {
   if (game.gameId === "acc") continue;
   test(`${game.name} tracks support search, sorting, map, and capability routes`, async ({ page, request }) => {
+    // Guide videos embed YouTube; CI runners reach it only through a proxy, so stub it to keep the check about RaceIQ.
+    await page.route(/^https:\/\/www\.youtube\.com\//, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "" }));
     const browserErrors = collectBrowserErrors(page);
     await page.goto(`/${game.prefix}/tracks`, { waitUntil: "domcontentloaded" });
     const search = page.getByPlaceholder("Search tracks...");
