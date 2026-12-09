@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { DevStateViewer } from "../components/DevStateViewer";
 import { ModelComparison } from "../components/dev/ModelComparison";
+import { SplatComparison } from "../components/dev/SplatComparison";
 import { DevTelemetryPanel } from "../components/dev/DevTelemetryPanel";
 import { ImportDumpPanel } from "../components/dev/ImportDumpPanel";
 import { E2EViewer } from "../components/settings/E2EViewer";
@@ -12,14 +13,15 @@ const DEV_TABS = [
   { id: "e2e", label: "E2E Recordings" },
   { id: "import", label: "Import Dump" },
   { id: "model", label: "GT3 Model" },
+  { id: "splats", label: "Replay Splats" },
 ] as const;
 function DevPage() {
-  const [activeTab, setActiveTab] = useState<"state" | "e2e" | "import" | "telemetry" | "model">("state");
+  const [activeTab, setActiveTab] = useState<(typeof DEV_TABS)[number]["id"]>("state");
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-app-surface">
       {/* Tab navigation */}
-      <div className="flex gap-1 border-b border-app-border px-4 py-2 bg-app-surface-alt">
+      <div className="flex gap-1 overflow-x-auto border-b border-app-border px-4 py-2 bg-app-surface-alt">
         {DEV_TABS.map((tab) => (
           <Button
             key={tab.id}
@@ -42,6 +44,7 @@ function DevPage() {
         )}
         {activeTab === "import" && <ImportDumpPanel />}
         {activeTab === "model" && <ModelComparison />}
+        {activeTab === "splats" && <SplatComparison />}
       </div>
     </div>
   );

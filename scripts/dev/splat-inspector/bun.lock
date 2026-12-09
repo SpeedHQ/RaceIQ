@@ -1,0 +1,18 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 0,
+  "workspaces": {
+    "": {
+      "name": "raceiq-local-splat-inspector",
+      "dependencies": {
+        "@mkkellogg/gaussian-splats-3d": "0.4.7",
+        "three": "0.160.1",
+      },
+    },
+  },
+  "packages": {
+    "@mkkellogg/gaussian-splats-3d": ["@mkkellogg/gaussian-splats-3d@0.4.7", "", { "peerDependencies": { "three": ">=0.160.0" } }, "sha512-0vy9/i9sJLFH/v3WJZ4axCsqjkToe8UsV3xY7bvK5EUC0akiRsWZODoCiSzpxhTLNyzSKTsyQKozIFeNA5RWRA=="],
+
+    "three": ["three@0.160.1", "", {}, "sha512-Bgl2wPJypDOZ1stAxwfWAcJ0WQf7QzlptsxkjYiURPz+n5k4RBDLsq+6f9Y75TYxn6aHLcWz+JNmwTOXWrQTBQ=="],
+  }
+}

@@ -1,0 +1,43 @@
+:root {
+  color-scheme: dark;
+  font: 100%/1.5 system-ui, sans-serif;
+  background: #10151c;
+  color: #ecf1f5;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { max-width: 94rem; margin: auto; padding: clamp(1rem, 3vw, 3rem); }
+header { border-bottom: 1px solid #364452; padding-bottom: 1rem; margin-bottom: 1.25rem; }
+.snapshot-picker { float: right; max-width: 48%; }
+.snapshot-picker label { display: block; }
+header { display: flow-root; }
+p { margin: .5rem 0 0; color: #bdcbd7; overflow-wrap: anywhere; }
+h1, h2 { margin: 0; line-height: 1.2; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); }
+h2 { font-size: 1.15rem; margin-bottom: .75rem; }
+small, .eyebrow { color: #ffca70; font-size: .75rem; letter-spacing: .08em; }
+small { margin-left: .4rem; }
+.eyebrow { text-transform: uppercase; margin: 0 0 .4rem; font-weight: 650; }
+main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+section { min-width: 0; padding: 1rem; background: #1a222c; border: 1px solid #364452; border-radius: .65rem; }
+video, img, #map, #splat-view { display: block; width: 100%; background: #0c1117; border-radius: .35rem; }
+video, img { max-height: 65vh; object-fit: contain; }
+#map { margin-top: .75rem; }
+.map-panel { width: min(100%, 20rem); }
+.splat-panel { position: relative; overflow: hidden; height: clamp(16rem, 40vw, 35rem); }
+.readout { font-variant-numeric: tabular-nums; }
+.training-panel { grid-column: 1 / -1; }
+button, select { max-width: 100%; padding: .4rem .65rem; font: inherit; }
+#batch-seconds { width: 6rem; padding: .4rem .65rem; font: inherit; }
+#training-stages { padding-inline-start: 1.8rem; margin-bottom: 0; }
+#training-stages li { padding: .15rem 0; font-variant-numeric: tabular-nums; }
+#training-stages progress { display: block; width: min(100%, 32rem); }
+video, #checkpoint-view iframe { aspect-ratio: var(--recording-aspect, 16 / 9); max-height: 65vh; }
+#checkpoint-view iframe { display: block; width: 100%; border: 0; }
+.splat-surface { position: absolute; inset: 0; }
+.checkpoint-document { display: flex; flex-direction: column; height: 100vh; max-width: none; padding: 0; }
+.checkpoint-document #splat-status { position: absolute; top: 0; left: .5rem; }
+.checkpoint-document .splat-panel { flex: 1; min-height: 0; }
+.error { color: #ffb2a3; }
+@media (max-width: 48rem) { main { grid-template-columns: 1fr; } }
+@media (max-width: 48rem) { .snapshot-picker { float: none; max-width: 100%; margin-bottom: 1rem; } }

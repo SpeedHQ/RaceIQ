@@ -1,4 +1,6 @@
 ### Features
+- Prepare optional stereo depth, aligned monocular depth, and motion-compensated denoising for CUDA splat training without changing the source recording.
+- In Splat Studio’s inspector, train a preview of the first few seconds, then extend it one batch at a time without dropping frames.
 - Use your ChatGPT subscription with RaceIQ and choose from GPT-6 and newer models. AI Chat shows the selected model and its input limit when known.
 - AI Chat keeps Send beside the message field and puts Compact & New chat in the Chat actions menu.
 - Record and replay F1 2026 Season Pack telemetry, including its new cars and circuits, energy recovery, active aero, and overtake data.

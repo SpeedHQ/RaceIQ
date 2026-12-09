@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replay splat inspector</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">
+    {"imports":{"three":"/vendor/three.module.js","@mkkellogg/gaussian-splats-3d":"/vendor/gaussian-splats-3d.module.js"}}
+  </script>
+  <script type="module" src="/viewer.js"></script>
+</head>
+<body>
+  <header>
+    <div class="snapshot-picker">
+      <label for="checkpoint">Training snapshot</label>
+      <select id="checkpoint" disabled><option value="">Latest available</option></select>
+      <p id="checkpoint-count"></p>
+    </div>
+    <p class="eyebrow">RaceIQ · Local tools</p>
+    <h1>Replay splat inspector</h1>
+    <p id="session" role="status">Loading session…</p>
+  </header>
+  <main hidden>
+    <section class="training-panel" aria-labelledby="training-heading">
+      <h2 id="training-heading">Train this capture</h2>
+      <label for="batch-seconds">New preview duration (seconds)</label>
+      <input id="batch-seconds" type="number" min="1" step="1" value="20" required disabled>
+      <button type="button" id="start-preview" disabled>Start preview</button>
+      <button type="button" id="continue-preview" disabled>Continue preview</button>
+      <button type="button" id="start-training" disabled>Train full capture</button>
+      <button type="button" id="resume-training" disabled>Resume training</button>
+      <button type="button" id="stop-training" disabled>Stop training</button>
+      <p id="training-status" role="status">Checking training status…</p>
+      <div id="extension-progress" hidden>
+        <p id="extension-label" role="status"></p>
+        <progress id="extension-bar" aria-labelledby="extension-label"></progress>
+      </div>
+      <ol id="training-stages" aria-label="Training stages"></ol>
+      <a id="training-log" download="events.jsonl" hidden>Download stage log (JSONL)</a>
+      <p id="training-error" role="alert" hidden></p>
+    </section>
+    <section aria-labelledby="video-heading">
+      <h2 id="video-heading">Source video</h2>
+      <video id="video" controls playsinline preload="metadata" aria-labelledby="video-heading"></video>
+      <p id="video-status" role="status" hidden></p>
+    </section>
+    <section aria-labelledby="splat-heading">
+      <h2 id="splat-heading">Current frame splat</h2>
+      <div id="checkpoint-view"></div>
+      <p id="splat-status" role="status">No trained splat available yet.</p>
+      <button id="reset-camera" type="button" disabled>Reset camera</button>
+      <small>Drag to orbit · Right-drag to pan · Scroll to zoom</small>
+    </section>
+    <section class="map-panel" aria-labelledby="map-heading">
+      <h2 id="map-heading">Position map <small>X / Z</small></h2>
+      <p id="position-source"></p>
+      <svg id="map" viewBox="0 0 600 300" role="img" aria-label="Recorded X/Z path and current position" hidden>
+        <path id="path" fill="none" stroke="#6699bd" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
+        <circle id="marker" r="6" fill="#ffca70" stroke="#10151c" stroke-width="2" visibility="hidden"></circle>
+      </svg>
+      <p id="position" class="readout"></p>
+    </section>
+  </main>
+  <noscript>Enable JavaScript to inspect this session.</noscript>
+</body>
+</html>

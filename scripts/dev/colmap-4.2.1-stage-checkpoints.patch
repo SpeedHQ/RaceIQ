@@ -1,0 +1,789 @@
+diff --git a/cmake/FindDependencies.cmake b/cmake/FindDependencies.cmake
+index e26d5e9..5a4b6e8 100644
+--- a/cmake/FindDependencies.cmake
++++ b/cmake/FindDependencies.cmake
+@@ -14,6 +14,8 @@ else()
+ endif()
+ 
+ find_package(OpenMP REQUIRED COMPONENTS C CXX)
++# Stage checkpoint provenance uses streaming SHA-256 even without downloads.
++find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+ 
+ find_package(Boost ${COLMAP_FIND_TYPE} COMPONENTS
+              graph
+diff --git a/src/colmap/controllers/base_option_manager.cc b/src/colmap/controllers/base_option_manager.cc
+index bd14a60..0897136 100644
+--- a/src/colmap/controllers/base_option_manager.cc
++++ b/src/colmap/controllers/base_option_manager.cc
+@@ -324,6 +324,13 @@ bool BaseOptionManager::ReRead(const std::filesystem::path& path,
+ }
+ 
+ void BaseOptionManager::Write(const std::filesystem::path& path) const {
++  std::ofstream file(path);
++  THROW_CHECK_FILE_OPEN(file, path);
++  WriteIni(file);
++  file.close();
++}
++
++void BaseOptionManager::WriteIni(std::ostream& stream) const {
+   boost::property_tree::ptree pt;
+ 
+   // First, put all options without a section and then those with a section.
+@@ -391,11 +398,8 @@ void BaseOptionManager::Write(const std::filesystem::path& path) const {
+     }
+   }
+ 
+-  std::ofstream file(path);
+-  THROW_CHECK_FILE_OPEN(file, path);
+-  SetFullPrecTextStream(file);
+-  boost::property_tree::write_ini(file, pt);
+-  file.close();
++  SetFullPrecTextStream(stream);
++  boost::property_tree::write_ini(stream, pt);
+ }
+ 
+ }  // namespace colmap
+diff --git a/src/colmap/controllers/base_option_manager.h b/src/colmap/controllers/base_option_manager.h
+index 2d4334e..b3a3f75 100644
+--- a/src/colmap/controllers/base_option_manager.h
++++ b/src/colmap/controllers/base_option_manager.h
+@@ -100,6 +100,7 @@ class BaseOptionManager {
+               bool reset_logging = true,
+               bool allow_unregistered = true);
+   void Write(const std::filesystem::path& path) const;
++  void WriteIni(std::ostream& stream) const;
+ 
+   std::shared_ptr<std::filesystem::path> project_path;
+   std::shared_ptr<std::filesystem::path> database_path;
+diff --git a/src/colmap/controllers/global_pipeline.cc b/src/colmap/controllers/global_pipeline.cc
+index 4ccc93d..2182446 100644
+--- a/src/colmap/controllers/global_pipeline.cc
++++ b/src/colmap/controllers/global_pipeline.cc
+@@ -301,6 +301,10 @@ GlobalPipeline::ReconstructionStats GlobalPipeline::ReconstructMultiComponents(
+ 
+   LOG(INFO) << "Found " << components.size()
+             << " connected component(s) after rotation filtering";
++  if (mapper_options.checkpoint) {
++    THROW_CHECK_EQ(components.size(), 1)
++        << "Stage checkpoints support exactly one rotation-filtered component";
++  }
+ 
+   for (size_t component_idx = 0; component_idx < components.size();
+        ++component_idx) {
+diff --git a/src/colmap/exe/sfm.cc b/src/colmap/exe/sfm.cc
+index fe5a810..02eceb2 100644
+--- a/src/colmap/exe/sfm.cc
++++ b/src/colmap/exe/sfm.cc
+@@ -39,12 +39,15 @@
+ #include "colmap/estimators/solvers/similarity_transform.h"
+ #include "colmap/estimators/view_graph_calibration.h"
+ #include "colmap/exe/gui.h"
++#include "colmap/math/random.h"
++#include "colmap/scene/database_sqlite.h"
+ #include "colmap/scene/reconstruction.h"
+ #include "colmap/sfm/observation_manager.h"
+ #include "colmap/util/cancellation.h"
+ #include "colmap/util/file.h"
+ #include "colmap/util/misc.h"
+ #include "colmap/util/opengl_utils.h"
++#include "colmap/util/version.h"
+ 
+ #include <boost/property_tree/json_parser.hpp>
+ #include <boost/property_tree/ptree.hpp>
+@@ -400,9 +403,17 @@ bool RunGlobalMapperImpl(
+   GlobalPipelineOptions options = *mapper_options;
+   options.image_path = image_path;
+ 
+-  GlobalPipeline global_mapper(std::move(options),
+-                               Database::Open(database_path),
+-                               reconstruction_manager);
++  auto database = options.mapper.checkpoint ? OpenSqliteSnapshot(database_path)
++                                            : Database::Open(database_path);
++  if (auto& checkpoint = options.mapper.checkpoint) {
++    for (const char* suffix : {"-wal", "-journal"}) {
++      const auto sidecar = std::filesystem::path(database_path).concat(suffix);
++      THROW_CHECK(!std::filesystem::exists(sidecar) || std::filesystem::file_size(sidecar) == 0)
++          << "Checkpoint mode requires a closed database without pending transactions: " << sidecar;
++    }
++    checkpoint->provenance += "database_sha256=" + GlobalStageCheckpoint::FileHash(database_path) + "\n";
++  }
++  GlobalPipeline global_mapper(std::move(options), std::move(database), reconstruction_manager);
+   global_mapper.Run();
+ 
+   if (reconstruction_manager->Size() == 0) {
+@@ -416,11 +427,16 @@ bool RunGlobalMapperImpl(
+ 
+ int RunGlobalMapper(int argc, char** argv) {
+   std::filesystem::path output_path;
++  std::filesystem::path checkpoint_path, resume_path;
++  std::string resume_stage;
+ 
+   OptionManager options;
+   options.AddDatabaseOptions();
+   options.AddImageOptions();
+   options.AddRequiredOption("output_path", &output_path);
++  options.AddDefaultOption("checkpoint_path", &checkpoint_path, "Publish immutable stage directories under this root");
++  options.AddDefaultOption("resume_stage", &resume_stage, "Last completed stage: rotation, tracks, positioning, ba, refinement");
++  options.AddDefaultOption("resume_path", &resume_path, "Read stages from this root instead of checkpoint_path");
+   options.AddGlobalMapperOptions();
+   if (!options.Parse(argc, argv)) {
+     return EXIT_FAILURE;
+@@ -431,6 +447,30 @@ int RunGlobalMapper(int argc, char** argv) {
+     return EXIT_FAILURE;
+   }
+ 
++  if (!checkpoint_path.empty() || !resume_stage.empty() || !resume_path.empty()) {
++    THROW_CHECK(!checkpoint_path.empty()) << "--resume_stage requires --checkpoint_path";
++    THROW_CHECK(resume_path.empty() || !resume_stage.empty()) << "--resume_path requires --resume_stage";
++    auto& checkpoint = options.global_mapper->mapper.checkpoint.emplace();
++    checkpoint.destination = checkpoint_path;
++    checkpoint.source = resume_path.empty() ? checkpoint_path : resume_path;
++    checkpoint.resume = GlobalStageCheckpoint::Parse(resume_stage);
++    checkpoint.CheckDestinations();
++    std::ostringstream ini;
++    options.WriteIni(ini);
++    const std::string config = ini.str();
++    const auto section = config.find("\n[GlobalMapper]\n");
++    THROW_CHECK_NE(section, std::string::npos);
++    THROW_CHECK(std::filesystem::is_regular_file(argv[0]))
++        << "Invoke the checkpoint-enabled executable by path, not by a PATH alias";
++    checkpoint.provenance = "raceiq-global-checkpoint-v1\n" + GetBuildInfo() +
++        "\nexecutable_sha256=" + GlobalStageCheckpoint::FileHash(argv[0]) +
++        "\nimage_root=" + std::filesystem::canonical(*options.image_path).generic_string() +
++        "\ndefault_random_seed=" + std::to_string(kDefaultPRNGSeed) + config.substr(section);
++    for (const auto& name : options.global_mapper->image_names) {
++      checkpoint.provenance += "image_filter=" + name + "\n";
++    }
++  }
++
+   auto reconstruction_manager = std::make_shared<ReconstructionManager>();
+   if (!RunGlobalMapperImpl(*options.database_path,
+                            *options.image_path,
+diff --git a/src/colmap/scene/database_sqlite.cc b/src/colmap/scene/database_sqlite.cc
+index 23fea8b..8acea55 100644
+--- a/src/colmap/scene/database_sqlite.cc
++++ b/src/colmap/scene/database_sqlite.cc
+@@ -555,7 +555,8 @@ class SqliteDatabase : public Database {
+   // On Windows, the input path is converted from the local code page to UTF-8
+   // for compatibility with SQLite. On POSIX platforms, the path is assumed to
+   // be UTF-8.
+-  static std::shared_ptr<Database> Open(const std::filesystem::path& path) {
++  static std::shared_ptr<Database> Open(const std::filesystem::path& path,
++                                        const bool snapshot = false) {
+     auto database = std::make_shared<SqliteDatabase>(path);
+ 
+     // SQLITE_OPEN_NOMUTEX specifies that the connection should not have a
+@@ -566,13 +567,29 @@ class SqliteDatabase : public Database {
+       SQLITE3_CALL(sqlite3_open_v2(
+           PlatformToUTF8(path.string()).c_str(),
+           &database->database_,
+-          SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX,
++          (snapshot ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE) |
++              SQLITE_OPEN_NOMUTEX,
+           nullptr));
+     } catch (...) {
+       SQLITE3_CALL(sqlite3_close_v2(database->database_));
+       throw;
+     }
+ 
++    if (snapshot) {
++      // Pin a read transaction before hashing the closed input file and
++      // building its cache. Never create tables, migrate, or update user_version.
++      database->BeginTransaction();
++      sqlite3_stmt* stmt = nullptr;
++      SQLITE3_CALL(sqlite3_prepare_v2(
++          database->database_, "PRAGMA user_version", -1, &stmt, nullptr));
++      const int version = sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int(stmt, 0) : -1;
++      SQLITE3_CALL(sqlite3_finalize(stmt));
++      THROW_CHECK_EQ(version, GetDatabaseVersionNumber())
++          << "Checkpoint mode requires a closed, current-schema SQLite input";
++      database->PrepareSQLStatements();
++      return database;
++    }
++
+     // Don't wait for the operating system to write the changes to disk
+     SQLITE3_EXEC(database->database_, "PRAGMA synchronous=OFF", nullptr);
+ 
+@@ -2611,4 +2628,8 @@ std::shared_ptr<Database> OpenSqliteDatabase(
+   return SqliteDatabase::Open(path);
+ }
+ 
++std::shared_ptr<Database> OpenSqliteSnapshot(const std::filesystem::path& path) {
++  return SqliteDatabase::Open(path, true);
++}
++
+ }  // namespace colmap
+diff --git a/src/colmap/scene/database_sqlite.h b/src/colmap/scene/database_sqlite.h
+index 002fb28..112b4b1 100644
+--- a/src/colmap/scene/database_sqlite.h
++++ b/src/colmap/scene/database_sqlite.h
+@@ -40,5 +40,7 @@ namespace colmap {
+ constexpr inline char kInMemorySqliteDatabasePath[] = ":memory:";
+ 
+ std::shared_ptr<Database> OpenSqliteDatabase(const std::filesystem::path& path);
++// Open a current-schema input without running migrations or modifying its bytes.
++std::shared_ptr<Database> OpenSqliteSnapshot(const std::filesystem::path& path);
+ 
+ }  // namespace colmap
+diff --git a/src/colmap/scene/reconstruction.h b/src/colmap/scene/reconstruction.h
+index c2d3b1e..9c2aec6 100644
+--- a/src/colmap/scene/reconstruction.h
++++ b/src/colmap/scene/reconstruction.h
+@@ -286,6 +286,10 @@ class Reconstruction {
+   void CreateImageDirs(const std::filesystem::path& path) const;
+ 
+  private:
++  // Restore registration order and the point-ID high-water mark, which are
++  // intentionally not part of the sparse-model exchange format.
++  friend struct GlobalStageCheckpoint;
++
+   std::pair<Eigen::AlignedBox3d, Eigen::Vector3d> ComputeBBBoxAndCentroid(
+       double min_percentile, double max_percentile, bool use_images) const;
+ 
+diff --git a/src/colmap/scene/reconstruction_io_binary.cc b/src/colmap/scene/reconstruction_io_binary.cc
+index 965de86..1a2f6cc 100644
+--- a/src/colmap/scene/reconstruction_io_binary.cc
++++ b/src/colmap/scene/reconstruction_io_binary.cc
+@@ -33,6 +33,7 @@
+ #include "colmap/scene/point2d.h"
+ #include "colmap/scene/point3d.h"
+ #include "colmap/scene/reconstruction.h"
++#include "colmap/scene/reconstruction_io_binary.h"
+ #include "colmap/scene/reconstruction_io_utils.h"
+ #include "colmap/scene/track.h"
+ #include "colmap/util/endian.h"
+@@ -454,22 +454,23 @@ void WritePoints3DBinary(const Reconstruction& reconstruction,
+ 
+   for (const point3D_t point3D_id :
+        ExtractSortedIds(reconstruction.Points3D())) {
+-    const Point3D& point3D = reconstruction.Point3D(point3D_id);
+-
+-    WriteBinaryLittleEndian<point3D_t>(&stream, point3D_id);
+-    WriteBinaryLittleEndian<double>(&stream, point3D.xyz(0));
+-    WriteBinaryLittleEndian<double>(&stream, point3D.xyz(1));
+-    WriteBinaryLittleEndian<double>(&stream, point3D.xyz(2));
+-    WriteBinaryLittleEndian<uint8_t>(&stream, point3D.color(0));
+-    WriteBinaryLittleEndian<uint8_t>(&stream, point3D.color(1));
+-    WriteBinaryLittleEndian<uint8_t>(&stream, point3D.color(2));
+-    WriteBinaryLittleEndian<double>(&stream, point3D.error);
+-
+-    WriteBinaryLittleEndian<uint64_t>(&stream, point3D.track.Length());
+-    for (const TrackElement& track_el : point3D.track.Elements()) {
+-      WriteBinaryLittleEndian<image_t>(&stream, track_el.image_id);
+-      WriteBinaryLittleEndian<point2D_t>(&stream, track_el.point2D_idx);
+-    }
++    WritePoint3DBinary(point3D_id, reconstruction.Point3D(point3D_id), stream);
++  }
++}
++
++void WritePoint3DBinary(point3D_t id, const Point3D& point, std::ostream& stream) {
++  WriteBinaryLittleEndian(&stream, id);
++  WriteBinaryLittleEndian<double>(&stream, point.xyz(0));
++  WriteBinaryLittleEndian<double>(&stream, point.xyz(1));
++  WriteBinaryLittleEndian<double>(&stream, point.xyz(2));
++  WriteBinaryLittleEndian<uint8_t>(&stream, point.color(0));
++  WriteBinaryLittleEndian<uint8_t>(&stream, point.color(1));
++  WriteBinaryLittleEndian<uint8_t>(&stream, point.color(2));
++  WriteBinaryLittleEndian<double>(&stream, point.error);
++  WriteBinaryLittleEndian<uint64_t>(&stream, point.track.Length());
++  for (const TrackElement& el : point.track.Elements()) {
++    WriteBinaryLittleEndian(&stream, el.image_id);
++    WriteBinaryLittleEndian(&stream, el.point2D_idx);
+   }
+ }
+ 
+diff --git a/src/colmap/scene/reconstruction_io_binary.h b/src/colmap/scene/reconstruction_io_binary.h
+index a3d27b9..86adbed 100644
+--- a/src/colmap/scene/reconstruction_io_binary.h
++++ b/src/colmap/scene/reconstruction_io_binary.h
+@@ -78,6 +78,7 @@ void WriteImagesBinary(const Reconstruction& reconstruction,
+ void WriteImagesBinary(const Reconstruction& reconstruction,
+                        const std::filesystem::path& path);
+ 
++void WritePoint3DBinary(point3D_t id, const Point3D& point, std::ostream& stream);
+ void WritePoints3DBinary(const Reconstruction& reconstruction,
+                          std::ostream& stream);
+ void WritePoints3DBinary(const Reconstruction& reconstruction,
+diff --git a/src/colmap/sfm/CMakeLists.txt b/src/colmap/sfm/CMakeLists.txt
+index b1a9ada..677a47c 100644
+--- a/src/colmap/sfm/CMakeLists.txt
++++ b/src/colmap/sfm/CMakeLists.txt
+@@ -34,6 +34,7 @@ COLMAP_ADD_LIBRARY(
+     NAME colmap_sfm
+     SRCS
+         global_mapper.h global_mapper.cc
++        global_stage_checkpoint.h global_stage_checkpoint.cc
+         incremental_mapper_impl.h incremental_mapper_impl.cc
+         incremental_mapper.h incremental_mapper.cc
+         incremental_triangulator.h incremental_triangulator.cc
+@@ -43,6 +44,7 @@ COLMAP_ADD_LIBRARY(
+         colmap_estimators
+         colmap_util
+     PRIVATE_LINK_LIBS
++        OpenSSL::Crypto
+         colmap_geometry
+         colmap_image
+ )
+diff --git a/src/colmap/sfm/global_mapper.cc b/src/colmap/sfm/global_mapper.cc
+index cc8d346..bcd8664 100644
+--- a/src/colmap/sfm/global_mapper.cc
++++ b/src/colmap/sfm/global_mapper.cc
+@@ -601,6 +601,24 @@ bool GlobalMapper::Solve(const GlobalMapperOptions& options,
+     return false;
+   }
+ 
++  using Stage = GlobalStageCheckpoint::Stage;
++  Stage resume = Stage::None;
++  if (options.checkpoint) {
++    for (const auto& [_, rig] : reconstruction_->Rigs()) {
++      THROW_CHECK(rig.NumSensors() == 1 && rig.RefSensorId().type == SensorType::CAMERA)
++          << "Stage checkpoints support single-camera rigs only";
++    }
++    resume = options.checkpoint->resume;
++    if (resume != Stage::None) {
++      options.checkpoint->Restore(*database_cache_, *pose_graph_, *reconstruction_);
++    }
++  }
++  const auto save = [&](Stage stage) {
++    if (options.checkpoint) {
++      options.checkpoint->Save(stage, *database_cache_, *pose_graph_, *reconstruction_);
++    }
++  };
++
+   // Reports the current reconstruction and returns whether a stop was
+   // requested. Point errors are recomputed in pixels before reporting because
+   // the preceding filter passes leave point3D.error in normalized units, which
+@@ -615,7 +633,7 @@ bool GlobalMapper::Solve(const GlobalMapperOptions& options,
+   };
+ 
+   // Run rotation averaging
+-  if (!options.skip_rotation_averaging) {
++  if (resume < Stage::Rotation && !options.skip_rotation_averaging) {
+     LOG_HEADING1("Running rotation averaging");
+     Timer run_timer;
+     run_timer.Start();
+@@ -624,20 +642,22 @@ bool GlobalMapper::Solve(const GlobalMapperOptions& options,
+     }
+     LOG(INFO) << "Rotation averaging done in " << run_timer.ElapsedSeconds()
+               << " seconds";
++    save(Stage::Rotation);
+   }
+ 
+   // Track establishment and selection
+-  if (!options.skip_track_establishment) {
++  if (resume < Stage::Tracks && !options.skip_track_establishment) {
+     LOG_HEADING1("Running track establishment");
+     Timer run_timer;
+     run_timer.Start();
+     EstablishTracks(options);
+     LOG(INFO) << "Track establishment done in " << run_timer.ElapsedSeconds()
+               << " seconds";
++    save(Stage::Tracks);
+   }
+ 
+   // Global positioning
+-  if (!options.skip_global_positioning) {
++  if (resume < Stage::Positioning && !options.skip_global_positioning) {
+     LOG_HEADING1("Running global positioning");
+     Timer run_timer;
+     run_timer.Start();
+@@ -652,31 +672,40 @@ bool GlobalMapper::Solve(const GlobalMapperOptions& options,
+ 
+     // Report the first 3D view after global positioning and stop early if
+     // requested.
+-    if (report_and_check_stop()) {
++    const bool stop = report_and_check_stop();
++    save(Stage::Positioning);
++    if (stop) {
+       return true;
+     }
+   }
+ 
+   // Bundle adjustment
+-  if (!options.skip_bundle_adjustment) {
++  if (resume < Stage::BA && !options.skip_bundle_adjustment) {
+     LOG_HEADING1("Running iterative bundle adjustment");
+     Timer run_timer;
+     run_timer.Start();
++    bool interrupted = false;
++    std::function<bool()> checkpoint_progress;
++    if (options.checkpoint && on_progress) {
++      checkpoint_progress = [&]() { return interrupted = on_progress(); };
++    }
+     if (!IterativeBundleAdjustment(options.BundleAdjustment(),
+                                    options.max_normalized_reproj_error,
+                                    options.min_tri_angle_deg,
+                                    options.ba_num_iterations,
+                                    options.ba_skip_fixed_rotation_stage,
+                                    options.ba_skip_joint_optimization_stage,
+-                                   on_progress)) {
++                                   checkpoint_progress ? checkpoint_progress : on_progress)) {
+       return false;
+     }
+     LOG(INFO) << "Iterative bundle adjustment done in "
+               << run_timer.ElapsedSeconds() << " seconds";
++    if (interrupted) return true;  // Never publish a partially completed BA loop.
++    save(Stage::BA);
+   }
+ 
+   // Retriangulation
+-  if (!options.skip_retriangulation) {
++  if (resume < Stage::Refinement && !options.skip_retriangulation) {
+     LOG_HEADING1("Running iterative retriangulation and refinement");
+     Timer run_timer;
+     run_timer.Start();
+@@ -690,7 +719,9 @@ bool GlobalMapper::Solve(const GlobalMapperOptions& options,
+               << run_timer.ElapsedSeconds() << " seconds";
+ 
+     // Report the result after retriangulation and stop early if requested.
+-    if (report_and_check_stop()) {
++    const bool stop = report_and_check_stop();
++    save(Stage::Refinement);
++    if (stop) {
+       return true;
+     }
+   }
+diff --git a/src/colmap/sfm/global_mapper.h b/src/colmap/sfm/global_mapper.h
+index 4179a28..4f5daa4 100644
+--- a/src/colmap/sfm/global_mapper.h
++++ b/src/colmap/sfm/global_mapper.h
+@@ -6,6 +6,7 @@
+ #include "colmap/scene/database_cache.h"
+ #include "colmap/scene/pose_graph.h"
+ #include "colmap/scene/reconstruction.h"
++#include "colmap/sfm/global_stage_checkpoint.h"
+ #include "colmap/sfm/incremental_triangulator.h"
+ 
+ #include <filesystem>
+@@ -15,6 +16,8 @@
+ namespace colmap {
+ 
+ struct GlobalMapperOptions {
++  std::optional<GlobalStageCheckpoint> checkpoint;
++
+   // Number of threads.
+   int num_threads = -1;
+ 
+diff --git a/src/colmap/sfm/global_stage_checkpoint.h b/src/colmap/sfm/global_stage_checkpoint.h
+new file mode 100644
+index 0000000..c2632fa
+--- /dev/null
++++ b/src/colmap/sfm/global_stage_checkpoint.h
+@@ -0,0 +1,29 @@
++#pragma once
++
++#include <filesystem>
++#include <string>
++
++namespace colmap {
++
++class DatabaseCache;
++class PoseGraph;
++class Reconstruction;
++
++// CLI-only checkpoint contract for one global mapper component. Every
++// published stage contains a standard sparse model and solver-only sidecar.
++struct GlobalStageCheckpoint {
++  enum class Stage { None, Rotation, Tracks, Positioning, BA, Refinement };
++  std::filesystem::path destination;
++  std::filesystem::path source;
++  Stage resume = Stage::None;
++  std::string provenance;
++
++  static Stage Parse(const std::string& name);
++  static std::string FileHash(const std::filesystem::path& path);
++  void CheckDestinations() const;
++  void Save(Stage stage, const DatabaseCache& cache, const PoseGraph& graph,
++            const Reconstruction& model) const;
++  void Restore(const DatabaseCache& cache, PoseGraph& graph, Reconstruction& model) const;
++};
++
++}  // namespace colmap
+diff --git a/src/colmap/sfm/global_stage_checkpoint.cc b/src/colmap/sfm/global_stage_checkpoint.cc
+new file mode 100644
+index 0000000..5932d38
+--- /dev/null
++++ b/src/colmap/sfm/global_stage_checkpoint.cc
+@@ -0,0 +1,282 @@
++#include "colmap/sfm/global_stage_checkpoint.h"
++
++#include "colmap/math/random.h"
++#include "colmap/scene/database_cache.h"
++#include "colmap/scene/pose_graph.h"
++#include "colmap/scene/reconstruction_io_binary.h"
++#include "colmap/scene/reconstruction_io_utils.h"
++#include "colmap/util/endian.h"
++#include "colmap/util/file.h"
++#include "colmap/util/logging.h"
++
++#include <openssl/evp.h>
++
++#include <algorithm>
++#include <array>
++#include <fstream>
++#include <iomanip>
++#include <iterator>
++#include <memory>
++#include <sstream>
++#include <stdexcept>
++
++namespace colmap {
++namespace {
++namespace fs = std::filesystem;
++using Stage = GlobalStageCheckpoint::Stage;
++constexpr const char* kNames[] = {"", "rotation", "tracks", "positioning", "ba", "refinement"};
++const char* Name(Stage stage) { return kNames[static_cast<size_t>(stage)]; }
++
++struct ModelFile {
++  const char* name;
++  void (*write)(const Reconstruction&, std::ostream&);
++  void (*read)(Reconstruction&, std::istream&);
++};
++constexpr ModelFile kModelFiles[] = {
++    {"cameras.bin", WriteCamerasBinary, ReadCamerasBinary},
++    {"rigs.bin", WriteRigsBinary, ReadRigsBinary},
++    {"frames.bin", WriteFramesBinary, ReadFramesBinary},
++    {"images.bin", WriteImagesBinary, ReadImagesBinary},
++    {"points3D.bin", WritePoints3DBinary, ReadPoints3DBinary},
++};
++
++std::ofstream Output(const fs::path& path) {
++  std::ofstream out(path, std::ios::binary);
++  THROW_CHECK_FILE_OPEN(out, path);
++  out.exceptions(std::ios::badbit | std::ios::failbit);
++  return out;
++}
++
++std::ifstream Input(const fs::path& path) {
++  std::ifstream in(path, std::ios::binary);
++  THROW_CHECK_FILE_OPEN(in, path);
++  in.exceptions(std::ios::badbit | std::ios::failbit);
++  return in;
++}
++
++void ExpectEnd(std::istream& in) {
++  THROW_CHECK_EQ(in.rdbuf()->sgetc(), std::char_traits<char>::eof())
++      << "Trailing bytes in checkpoint";
++}
++
++std::string Header(const GlobalStageCheckpoint& options, Stage stage) {
++  return options.provenance + "stage=" + Name(stage) + "\n";
++}
++
++std::string DigestLine(const fs::path& dir, const char* file) {
++  return GlobalStageCheckpoint::FileHash(dir / file) + "  " + file;
++}
++
++}  // namespace
++
++GlobalStageCheckpoint::Stage GlobalStageCheckpoint::Parse(const std::string& name) {
++  for (size_t i = 0; i < std::size(kNames); ++i) {
++    if (name == kNames[i]) return static_cast<Stage>(i);
++  }
++  throw std::invalid_argument("Unknown global mapper resume stage: " + name);
++}
++
++std::string GlobalStageCheckpoint::FileHash(const fs::path& path) {
++  std::ifstream in(path, std::ios::binary);
++  THROW_CHECK_FILE_OPEN(in, path);
++  std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
++  THROW_CHECK(ctx && EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr) == 1);
++  std::array<char, 65536> buffer;
++  do {
++    in.read(buffer.data(), buffer.size());
++    THROW_CHECK_EQ(EVP_DigestUpdate(ctx.get(), buffer.data(), in.gcount()), 1);
++  } while (in.good());
++  THROW_CHECK(in.eof() && !in.bad()) << "Cannot hash " << path;
++  unsigned char digest[EVP_MAX_MD_SIZE];
++  unsigned int size = 0;
++  THROW_CHECK_EQ(EVP_DigestFinal_ex(ctx.get(), digest, &size), 1);
++  std::ostringstream hex;
++  hex << std::hex << std::setfill('0');
++  for (unsigned int i = 0; i < size; ++i) hex << std::setw(2) << static_cast<int>(digest[i]);
++  return hex.str();
++}
++
++void GlobalStageCheckpoint::CheckDestinations() const {
++  if (resume != Stage::None) {
++    THROW_CHECK(fs::is_regular_file(source / Name(resume) / "manifest.txt"))
++        << "Missing published checkpoint: " << source / Name(resume);
++  }
++  fs::create_directories(destination);
++  const bool continuing = resume != Stage::None && fs::equivalent(source, destination);
++  for (size_t i = 1; i < std::size(kNames); ++i) {
++    if (continuing && static_cast<Stage>(i) <= resume) continue;
++    THROW_CHECK(!fs::exists(destination / kNames[i]))
++        << "Refusing to overwrite a checkpoint. Use a new --checkpoint_path: " << destination / kNames[i];
++  }
++}
++
++void GlobalStageCheckpoint::Save(Stage stage, const DatabaseCache& cache,
++                                 const PoseGraph& graph, const Reconstruction& model) const {
++  const auto final = destination / Name(stage);
++  THROW_CHECK(!fs::exists(final)) << "Refusing to overwrite " << final;
++  // A killed process can leave partial directories. Never reuse, delete, or
++  // select them for resume. Rename on the same filesystem is the commit point.
++  fs::path partial;
++  for (uint64_t i = 0;; ++i) {
++    partial = destination / (std::string(Name(stage)) + ".partial." + std::to_string(i));
++    if (fs::create_directory(partial)) break;
++  }
++  auto manifest = Output(partial / "manifest.txt");
++  manifest << Header(*this, stage);
++  for (const auto& file : kModelFiles) {
++    auto out = Output(partial / file.name);
++    if (stage == Stage::Tracks && file.write == static_cast<void (*)(const Reconstruction&, std::ostream&)>(WritePoints3DBinary)) {
++      // Recreate the exact insertion sequence used by EstablishTracks. The
++      // global positioner assigns random XYZ and its first scale gauge in
++      // hash traversal order, not numeric point-ID order.
++      std::vector<std::pair<size_t, point3D_t>> order;
++      order.reserve(model.NumPoints3D());
++      for (const auto& [id, point] : model.Points3D()) {
++        order.emplace_back(point.track.Length(), id);
++      }
++      std::sort(order.begin(), order.end(), std::greater<>());
++      WriteBinaryLittleEndian<uint64_t>(&out, order.size());
++      for (const auto& [_, id] : order) WritePoint3DBinary(id, model.Point3D(id), out);
++    } else {
++      file.write(model, out);
++    }
++    out.close();  // Enforce late disk-full/flush errors before publication.
++    manifest << DigestLine(partial, file.name) << '\n';
++  }
++
++  auto state = Output(partial / "state.bin");
++  // Stable identity of the database-cache component, not its transient index
++  // or the (potentially smaller) registered subset exported in images.bin.
++  WriteBinaryLittleEndian<uint64_t>(&state, cache.NumImages());
++  for (auto id : ExtractSortedIds(cache.Images())) WriteBinaryLittleEndian(&state, id);
++  if (stage < Stage::Refinement) {
++    for (const auto& [id, _] : model.Frames()) WriteBinaryLittleEndian(&state, id);
++    for (const auto& [id, _] : model.Images()) WriteBinaryLittleEndian(&state, id);
++  }
++  if (stage == Stage::Tracks) {
++    WriteBinaryLittleEndian<uint64_t>(&state, model.NumPoints3D());
++    for (const auto& [id, _] : model.Points3D()) WriteBinaryLittleEndian(&state, id);
++  }
++  WriteBinaryLittleEndian(&state, model.max_point3D_id_);
++  WriteBinaryLittleEndian<uint64_t>(&state, model.NumRegFrames());
++  for (auto id : model.RegFrameIds()) WriteBinaryLittleEndian(&state, id);
++  WriteBinaryLittleEndian<uint64_t>(&state, model.NumCameras());
++  for (auto id : ExtractSortedIds(model.Cameras())) {
++    WriteBinaryLittleEndian(&state, id);
++    WriteBinaryLittleEndian<uint8_t>(&state, model.Camera(id).has_prior_focal_length);
++  }
++  // Rotation averaging changes edge validity. Downstream track construction
++  // and position initialization consume valid pair IDs; raw matches, poses and
++  // match counts still come from the fingerprinted database.
++  WriteBinaryLittleEndian<uint64_t>(&state, graph.NumEdges());
++  for (auto id : ExtractSortedIds(graph.Edges())) {
++    WriteBinaryLittleEndian(&state, id);
++    WriteBinaryLittleEndian<uint8_t>(&state, graph.IsValid(id));
++  }
++  WriteBinaryLittleEndian<uint8_t>(&state, PRNG != nullptr);
++  if (PRNG) state << *PRNG;
++  state.close();
++  manifest << DigestLine(partial, "state.bin") << '\n';
++  manifest.close();
++  fs::rename(partial, final);
++  LOG(INFO) << "Published stage checkpoint: " << final;
++}
++
++void GlobalStageCheckpoint::Restore(const DatabaseCache& cache, PoseGraph& graph,
++                                    Reconstruction& model) const {
++  const auto dir = source / Name(resume);
++  auto manifest = Input(dir / "manifest.txt");
++  const auto expected = Header(*this, resume);
++  std::string actual(expected.size(), '\0');
++  manifest.read(actual.data(), actual.size());
++  THROW_CHECK(actual == expected) << "Checkpoint provenance mismatch (version, executable, mapper options, image root, database or stage): " << dir;
++  auto verify = [&](const char* file) {
++    std::string line;
++    std::getline(manifest, line);
++    THROW_CHECK(line == DigestLine(dir, file)) << "Checkpoint checksum mismatch: " << dir / file;
++  };
++  for (const auto& file : kModelFiles) verify(file.name);
++  verify("state.bin");
++  ExpectEnd(manifest);
++
++  auto state = Input(dir / "state.bin");
++  THROW_CHECK_EQ(ReadBinaryLittleEndian<uint64_t>(&state), cache.NumImages());
++  for (auto id : ExtractSortedIds(cache.Images())) {
++    THROW_CHECK_EQ(ReadBinaryLittleEndian<image_t>(&state), id) << "Checkpoint component mismatch";
++  }
++  const auto load = [&](const ModelFile& file, Reconstruction& target) {
++    auto in = Input(dir / file.name);
++    file.read(target, in);
++    ExpectEnd(in);
++  };
++  if (resume == Stage::Refinement) {
++    // IncrementalMapper::EndReconstruction called TearDown; retain exactly
++    // its surviving cameras, rigs, frames, images and observations.
++    model = Reconstruction();
++    for (const auto& file : kModelFiles) load(file, model);
++  } else {
++    // Frames, images and keypoint XY are still those loaded by BeginReconstruction.
++    // Overlay the solver's changes without rebuilding these hash tables from
++    // sorted sparse-model records (that changes RNG and BA gauge assignment).
++    for (const auto& [id, _] : model.Frames()) {
++      THROW_CHECK_EQ(ReadBinaryLittleEndian<frame_t>(&state), id) << "Frame traversal mismatch";
++    }
++    for (const auto& [id, _] : model.Images()) {
++      THROW_CHECK_EQ(ReadBinaryLittleEndian<image_t>(&state), id) << "Image traversal mismatch";
++    }
++    THROW_CHECK_EQ(model.NumRegFrames(), 0);
++    THROW_CHECK_EQ(model.NumPoints3D(), 0);
++    Reconstruction poses;
++    load(kModelFiles[0], poses);  // cameras
++    load(kModelFiles[1], poses);  // rigs
++    load(kModelFiles[2], poses);  // frames
++    for (const auto& [id, camera] : poses.Cameras()) model.Camera(id).params = camera.params;
++    for (auto id : poses.RegFrameIds()) {
++      model.Frame(id).SetRigFromWorld(poses.Frame(id).RigFromWorld());
++      model.RegisterFrame(id);
++    }
++    load(kModelFiles[4], model);  // also recreates all 2D-to-3D associations
++    if (resume == Stage::Tracks) {
++      THROW_CHECK_EQ(ReadBinaryLittleEndian<uint64_t>(&state), model.NumPoints3D());
++      for (const auto& [id, _] : model.Points3D()) {
++        THROW_CHECK_EQ(ReadBinaryLittleEndian<point3D_t>(&state), id) << "Track traversal mismatch";
++      }
++    }
++  }
++  const auto high_water = ReadBinaryLittleEndian<point3D_t>(&state);
++  THROW_CHECK_GE(high_water, model.max_point3D_id_);
++  model.max_point3D_id_ = high_water;
++  THROW_CHECK_EQ(ReadBinaryLittleEndian<uint64_t>(&state), model.NumRegFrames());
++  FlatHashSet<frame_t> registered(model.reg_frame_ids_.begin(), model.reg_frame_ids_.end());
++  for (auto& id : model.reg_frame_ids_) {
++    id = ReadBinaryLittleEndian<frame_t>(&state);
++    THROW_CHECK_EQ(registered.erase(id), 1);
++  }
++  THROW_CHECK_EQ(ReadBinaryLittleEndian<uint64_t>(&state), model.NumCameras());
++  for (auto id : ExtractSortedIds(model.Cameras())) {
++    THROW_CHECK_EQ(ReadBinaryLittleEndian<camera_t>(&state), id);
++    const auto prior = ReadBinaryLittleEndian<uint8_t>(&state);
++    THROW_CHECK_LE(prior, 1);
++    model.Camera(id).has_prior_focal_length = prior != 0;
++  }
++  THROW_CHECK_EQ(ReadBinaryLittleEndian<uint64_t>(&state), graph.NumEdges());
++  for (auto id : ExtractSortedIds(graph.Edges())) {
++    THROW_CHECK_EQ(ReadBinaryLittleEndian<image_pair_t>(&state), id);
++    const auto valid = ReadBinaryLittleEndian<uint8_t>(&state);
++    THROW_CHECK_LE(valid, 1);
++    graph.Edges().at(id).valid = valid != 0;
++  }
++  const auto has_rng = ReadBinaryLittleEndian<uint8_t>(&state);
++  THROW_CHECK_LE(has_rng, 1);
++  if (has_rng) {
++    PRNG = std::make_unique<std::mt19937>();
++    state >> *PRNG;
++  } else {
++    PRNG.reset();
++  }
++  ExpectEnd(state);
++  THROW_CHECK(model.IsValid()) << "Invalid restored reconstruction";
++  LOG(INFO) << "Restored stage checkpoint: " << dir;
++}
++
++}  // namespace colmap
