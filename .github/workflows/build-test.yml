@@ -203,11 +203,11 @@ jobs:
 
       - name: Check test shard coverage
         if: fromJSON(needs.plan.outputs.verification).checks.shards
-        run: bun run --cwd playwright ci:check-shards
+        run: bun run --cwd apps/e2e ci:check-shards
 
       - name: Check locale message keys
         if: fromJSON(needs.plan.outputs.verification).checks.locales
-        run: bun run --cwd playwright ci:check-locales
+        run: bun run --cwd apps/e2e ci:check-locales
 
       - name: Lint server, shared, scripts, tests, and client
         run: |
@@ -232,12 +232,12 @@ jobs:
         if: fromJSON(needs.plan.outputs.verification).checks.dbUpgrade
         env:
           UPGRADE_DATA_DIR: ${{ runner.temp }}/raceiq-upgrade-data
-        run: bun run --cwd playwright ci:check-db-upgrade
+        run: bun run --cwd apps/e2e ci:check-db-upgrade
 
 
       - name: Check generated telemetry catalog
         if: fromJSON(needs.plan.outputs.verification).checks.telemetry
-        run: bun run --cwd playwright ci:check-telemetry
+        run: bun run --cwd apps/e2e ci:check-telemetry
       - name: Run affected unit tests
         run: bun packages/tooling/test/run-turbo.ts test:unit --affected --log-order=stream --concurrency=2
         if: github.event_name == 'pull_request'

@@ -1,5 +1,5 @@
 /** Claude model suggested for RaceIQ: fast and token-efficient. */
-export const RECOMMENDED_CLAUDE_MODEL = "claude-haiku-5-5";
+const RECOMMENDED_CLAUDE_MODEL = "claude-haiku-5-5";
 
 /** True for the recommended model and its dated snapshots (e.g. claude-haiku-5-5-20260901). */
 export function isRecommendedModel(modelId: string): boolean {
@@ -12,7 +12,7 @@ export function recommendedFirst<T extends { id: string }>(models: T[]): T[] {
 }
 
 /** DeepSeek model suggested for RaceIQ: the fast chat model. */
-export const RECOMMENDED_DEEPSEEK_MODEL = "deepseek-flash";
+const RECOMMENDED_DEEPSEEK_MODEL = "deepseek-flash";
 
 /** Model to preselect after switching provider: a recommended model when the provider has one. */
 export function defaultModelForProvider(provider: string): string {
@@ -22,7 +22,7 @@ export function defaultModelForProvider(provider: string): string {
 }
 
 /** Shown for Claude until (or if) the live model list loads, so selection never waits on the fetch. */
-export const FALLBACK_CLAUDE_MODELS: { id: string; name: string }[] = [
+const FALLBACK_CLAUDE_MODELS: { id: string; name: string }[] = [
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
   { id: "claude-opus-5-5", name: "Claude Opus 5.5" },

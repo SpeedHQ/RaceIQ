@@ -12,7 +12,7 @@ const COLOR_BRAKE = "var(--ch-brake)";
 const COLOR_THROTTLE = "var(--ch-throttle)";
 const COLOR_COAST = "var(--app-text-dim)";
 
-export type InputState = "brake" | "throttle" | "coast";
+type InputState = "brake" | "throttle" | "coast";
 
 /** Classify a point's input state from its brake/throttle activation. Brake
  *  wins ties — trail-braking reads as braking, not coasting. */
@@ -26,7 +26,7 @@ function stateColor(s: InputState): string {
   return s === "brake" ? COLOR_BRAKE : s === "throttle" ? COLOR_THROTTLE : COLOR_COAST;
 }
 
-export interface ZoomPoint {
+interface ZoomPoint {
   x: number;
   z: number;
   /** 0..1 input activation carried through for state coloring (edges omit these). */
@@ -34,12 +34,12 @@ export interface ZoomPoint {
   throttle?: number;
 }
 
-export interface ZoomLapWindow {
+interface ZoomLapWindow {
   lapId: number;
   points: ZoomPoint[];
 }
 
-export interface ZoomViewport {
+interface ZoomViewport {
   /** Mean position of every lap at the cursor — used to FRAME the window so the
    *  whole bundle stays in view. */
   center: ZoomPoint;

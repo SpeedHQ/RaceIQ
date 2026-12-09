@@ -34,7 +34,7 @@ export function useDeleteVersion() {
   });
 }
 
-export interface ExperimentActionRow {
+interface ExperimentActionRow {
   id: number;
   experimentId: number;
   kind: string;

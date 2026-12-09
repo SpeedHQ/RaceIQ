@@ -57,7 +57,7 @@ let cachedAnthropicModels: { key: string; models: { id: string; name: string }[]
 let cachedDeepseekModels: { key: string; models: { id: string; name: string }[]; at: number } | null = null;
 let cachedLocalModels: { endpoint: string; key: string; models: { id: string; name: string; contextLength?: number }[]; at: number } | null = null;
 let cachedLocalEmpty: { endpoint: string; key: string; at: number } | null = null;
-export type AiProviderDiscovery = {
+type AiProviderDiscovery = {
   id: string;
   name: string;
   ready?: boolean;
@@ -65,11 +65,11 @@ export type AiProviderDiscovery = {
 };
 
 
-export async function getAiProviderDiscovery(): Promise<AiProviderDiscovery[]> {
+async function getAiProviderDiscovery(): Promise<AiProviderDiscovery[]> {
   return getProviders().filter(({ id }) => id !== CHATGPT_SUBSCRIPTION_PROVIDER);
 }
 
-export function shouldCheckCredentialStatus(env: NodeJS.ProcessEnv = process.env): boolean {
+function shouldCheckCredentialStatus(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.RACEIQ_E2E !== "1";
 }
 

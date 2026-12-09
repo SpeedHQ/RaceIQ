@@ -1,6 +1,6 @@
 import type { RaceStrategy, TuneSettings } from "@raceiq/shared/racing/tuning/types";
 
-export type { RaceStrategy, TuneSettings } from "@raceiq/shared/racing/tuning/types";
+export type { RaceStrategy } from "@raceiq/shared/racing/tuning/types";
 
 export interface CatalogTune {
   id: string;

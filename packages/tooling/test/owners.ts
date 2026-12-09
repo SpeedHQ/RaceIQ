@@ -4,7 +4,7 @@ import { relative, resolve, sep } from "node:path";
 export const SUITES = ["unit", "tooling", "integration", "e2e"] as const;
 export type Suite = (typeof SUITES)[number];
 
-export interface TestPreloads {
+interface TestPreloads {
   /** Preloaded for every suite, including unit. */
   all: string[];
   /** Preloaded for tooling, integration and e2e suites only. */

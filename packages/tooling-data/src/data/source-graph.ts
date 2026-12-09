@@ -24,7 +24,7 @@ const DATA_EXTENSIONS = /\.(?:json|csv|sql|svg|md|txt|ps1)$/;
 
 type WorkspacePackage = { name: string; dir: string; exports: unknown };
 
-export interface SourceGraph {
+interface SourceGraph {
   /** Repository-relative, forward-slash, sorted. */
   files: string[];
   /** Specifiers that no rule could resolve; their package directory (if any) is already included. */

@@ -1,6 +1,6 @@
 import type { AlignedLapSet, AlignedLapTrace, WheelTrace } from "@raceiq/analysis-core/racing/laps/alignment/types";
 
-export const HIGH_FIDELITY_STEP = 0.1 as const;
+const HIGH_FIDELITY_STEP = 0.1 as const;
 export function shouldLoadHighFidelity(selectedSpan: number, currentSpan: number): boolean {
   return selectedSpan > 0 && currentSpan > 0 && selectedSpan < currentSpan * 0.98;
 }
@@ -71,9 +71,6 @@ export function trackFractionRange(set: AlignedLapSet): { start: number; end: nu
   return { start, end };
 }
 
-export function rangeAlignedLapSet(_base: AlignedLapSet, range: AlignedLapSet): AlignedLapSet {
-  return range;
-}
 export function mergeAlignedLapRange(base: AlignedLapSet, detail: AlignedLapSet): AlignedLapSet {
   return detail.distanceMeters.length ? { ...base, ...detail, laps: detail.laps } : base;
 }

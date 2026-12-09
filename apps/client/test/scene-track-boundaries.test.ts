@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three/webgpu";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { SceneOverlays } from "../src/components/wireframe/SceneOverlays";
-import type { SceneRuntimeConfig } from "../src/components/wireframe/SceneRuntime";
-import { DEFAULT_TOGGLES } from "../src/lib/wireframe-data";
+import { SceneOverlays } from "@raceiq/scene-3d/wireframe/SceneOverlays";
+import type { SceneRuntimeConfig } from "@raceiq/scene-3d/wireframe/SceneRuntime";
+import { DEFAULT_TOGGLES } from "@raceiq/scene-3d/wireframe-data";
 
 initGameAdapters({ f1Experiments: false, iracingAdapter: true });
 

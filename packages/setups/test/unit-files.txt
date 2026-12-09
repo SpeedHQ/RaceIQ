@@ -4,3 +4,4 @@ packages/setups/test/unit/track-focus-ledgers.test.ts
 packages/setups/test/unit/track-focus-zoom.test.ts
 packages/setups/test/unit/tune-browser-model.test.ts
 packages/setups/test/unit/aligned-telemetry-fidelity.test.ts
+packages/setups/test/unit/experiment-laps.test.ts

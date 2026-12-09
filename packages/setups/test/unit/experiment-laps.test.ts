@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { groupExperimentLaps, mergeExperimentLaps } from "../src/lib/experiment-laps";
+import { groupExperimentLaps, mergeExperimentLaps } from "../../ui/tunes/experiment-laps";
 import { selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 
 const tests = [

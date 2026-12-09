@@ -36,7 +36,7 @@ export interface ExperimentFocusEvent {
   createdAt: string;
 }
 
-export type ExperimentGameId = "acc" | "ac-evo" | "f1-2025";
+type ExperimentGameId = "acc" | "ac-evo" | "f1-2025";
 
 export function useExperiments(gameId: ExperimentGameId) {
   return useQuery({
@@ -242,7 +242,7 @@ export function useAddBase() {
   });
 }
 
-export type ImportableLap = LapMeta & { setupFingerprint?: string | null; setupSummary?: string | null };
+type ImportableLap = LapMeta & { setupFingerprint?: string | null; setupSummary?: string | null };
 
 export function useImportableLaps(sessionId: number | null | undefined) {
   return useQuery({
