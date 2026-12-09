@@ -1,17 +1,6 @@
 # RaceIQ Documentation
 
-Documentation is organized by audience. Start with a user guide; use contributor and architecture pages when changing RaceIQ.
-
-## Users
-
-- [OpenAI-compatible AI setup](user-guides/openai-compatible-ai.md) — connect RaceIQ to LM Studio, Ollama, OpenRouter, LiteLLM, or another compatible provider.
-- [Spectate View](user-guides/spectate-view.md) — replay compared laps with synchronized cars, driver inputs, circuit findings, and time-window telemetry.
-
-## Installation
-
-- [Windows](installation/windows.md) — install the desktop application and configure native or UDP telemetry.
-- [Docker on Linux](installation/docker.md) — run the published non-root container with persistent storage.
-- [Dashboard access and security](installation/network-access.md) — choose password protection, share dashboard/HUD links, manage the opt-in browser-origin whitelist and environment overrides, authenticate API clients, recover forgotten passwords, and disable password protection from the terminal.
+Documentation is organized by audience. Users start with the [user documentation](../user-docs/README.md) (installation, guides, operations); use contributor and architecture pages when changing RaceIQ.
 
 ## Contributors
 
@@ -56,11 +45,6 @@ Documentation is organized by audience. Start with a user guide; use contributor
   - [ACC shared-memory specification](reference/external/acc/acc-shared-memory-v1.8.12.pdf)
   - [AC Evo shared-memory specification](reference/external/ac-evo/ac-evo-shared-memory-v1.pdf)
   - [F1 25 UDP specification](reference/external/f1-25/f1-25-udp-specification-v3.pdf)
-
-## Operations
-
-- [Session storage](operations/session-storage.md) — compression, cleanup, and orphan handling.
-- [Diagnostic export](operations/diagnostic-export.md) — archive contents, retention, error coverage, hardware limitations, privacy, and verification.
 
 ## Research
 

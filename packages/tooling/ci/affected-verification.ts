@@ -290,7 +290,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     for (let i = 0; i < diff.length - 1; i += 2) {
       const [status, path] = [diff[i], diff[i + 1]];
       if (!path || !status || !["A", "D", "M", "T"].includes(status)) throw new Error("invalid Git change inventory");
-      if (path === "UNRELEASED.md" || (path.startsWith("docs/") && path.endsWith(".md"))) continue;
+      if (path === "UNRELEASED.md" || ((path.startsWith("docs/") || path.startsWith("user-docs/")) && path.endsWith(".md"))) continue;
       if (path.startsWith(".github/") || path.startsWith("packages/tooling/ci/affected-verification") ||
           path === "turbo.json" || path === "bun.lock") throw new Error(`verification contract changed: ${path}`);
       if (status !== "D") current.push(path);

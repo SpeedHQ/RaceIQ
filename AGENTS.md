@@ -501,7 +501,7 @@ initServerGameAdapters();
 
 ### Documentation
 
-Use [docs landing page](docs/README.md) for maintained documentation, [architecture overview](docs/architecture/overview.md) for current service, adapter, and data-flow boundaries, and [track curation](docs/contributing/track-curation.md) before changing track metadata or segment geometry.
+User-facing guides live in [user-docs](user-docs/README.md) and are published at getraceiq.com/docs; keep `user-docs/README.md` as their index. Use [docs landing page](docs/README.md) for maintained developer documentation, [architecture overview](docs/architecture/overview.md) for current service, adapter, and data-flow boundaries, and [track curation](docs/contributing/track-curation.md) before changing track metadata or segment geometry.
 
 <!-- effect-solutions:start -->
 ## Effect Best Practices

@@ -7,7 +7,7 @@
 
 ## Install and run
 
-Development retains its existing network listeners, including Vite and the configured Portless proxy mode. See [network access](../installation/network-access.md) for browser origin restrictions and optional passwords. UDP telemetry is unaffected.
+Development retains its existing network listeners, including Vite and the configured Portless proxy mode. See [network access](../../user-docs/installation/network-access.md) for browser origin restrictions and optional passwords. UDP telemetry is unaffected.
 
 ```bash
 bun install

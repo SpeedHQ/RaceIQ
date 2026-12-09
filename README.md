@@ -102,7 +102,7 @@ Browser-origin whitelisting is **off by default**. Turn it on explicitly in Acce
 
 Recover a forgotten password with `raceiq auth reset`, or remove password protection with `raceiq auth disable --confirm-exposure`. Use the same data directory as the server. Disabling protection lets anyone who can reach the dashboard read and edit its data and settings; remove `SERVER_PASSWORD` from both server and command environments first.
 
-See [dashboard access and security](docs/installation/network-access.md) for platform-specific commands, session-authenticated API clients, external access, and environment overrides.
+See [dashboard access and security](user-docs/installation/network-access.md) for platform-specific commands, session-authenticated API clients, external access, and environment overrides.
 
 ## Updates
 
@@ -132,7 +132,7 @@ The database is created automatically on first run. No cloud account or external
 
 AI analysis is optional. Add your API key in the RaceIQ settings panel — multiple providers are supported. Analysis is sent directly to the provider's API, no intermediary server.
 
-Want to run AI entirely on your own PC? See the [Local AI setup guide](docs/user-guides/openai-compatible-ai.md).
+Want to run AI entirely on your own PC? See the [Local AI setup guide](user-docs/guides/openai-compatible-ai.md).
 
 ## Sponsorship
 
