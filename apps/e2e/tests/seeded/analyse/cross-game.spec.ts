@@ -6,7 +6,7 @@ import { getSeededLapMeta, getSeededLapTarget } from "@raceiq/e2e-support/suppor
 import { exerciseCrossGameControls } from "./controls";
 import { openAnalyseLap } from "./fixtures";
 
-test("Analyse shared controls work across seeded game recordings", async ({ context, request }) => {
+test("Analyse shared controls work across seeded game recordings", async ({ browser, baseURL, viewport, request }) => {
   test.setTimeout(70_000);
 
   const targets = await Promise.all(SEEDED_GAME_CASES.map((game) => getSeededLapMeta(request, game.gameId)));
@@ -17,14 +17,17 @@ test("Analyse shared controls work across seeded game recordings", async ({ cont
       const index = next++;
       const game = SEEDED_GAME_CASES[index]!;
       const target = targets[index]!;
-      const page = await context.newPage();
+      // One context per page: replay panels persist open state in localStorage, so a
+      // shared context lets one game's panel toggle flip the other's mid-assertion.
+      const isolated = await browser.newContext({ baseURL, viewport });
       try {
+        const page = await isolated.newPage();
         const browserErrors = collectBrowserErrors(page);
         await openAnalyseLap(page, target, game.prefix);
         await exerciseCrossGameControls(page, game.gameId === "f1-2025" && Boolean(target.carSetup), target.lapNumber);
         errors.push(...browserErrors.errors);
       } finally {
-        await page.close();
+        await isolated.close();
       }
     }
   };
