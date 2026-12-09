@@ -5,7 +5,8 @@ import type { ReplaySession, SpectateLap, SpectateSample, SpectateSegment, Spect
 import type { ReplayMessages } from "../../contracts/messages";
 import { lapDistanceOrigin, PEDAL_SCALE, type AnalyticsWindow } from "../spectate-analytics";
 import type { SegmentPlot, SegmentTrace } from "./catalog";
-import { drawAxes, LAP_COLORS, LayeredCanvas, Legend, linearScale, padded, plotFrame, SINGLE_COLOR, WHEEL_LABELS, ScopeHeading, type Draw } from "./charts";
+import { ChartArea, drawAxes, LAP_COLORS, LapLegend, LayeredCanvas, Legend, linearScale, padded, plotFrame, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, ScopeHeading, type Draw } from "./charts";
+import { sharedReadings } from "./readings";
 import {
   evenEdges, extentOf, PLOT_SERIES, RAD_TO_DEG, plotPoints, plotPointsAt, readNumber, replayWindows, segmentIndexAt, segmentOffset, segmentSamples, segmentSpan, timeHistogram,
   type Extent, type Values,
@@ -13,7 +14,7 @@ import {
 
 type Side = "a" | "b";
 interface SegmentLap { side: Side; lap: SpectateLap; samples: readonly SpectateSample[]; origin: number; color: string }
-interface Segment { window: AnalyticsWindow | null; laps: readonly SegmentLap[]; scope: string }
+interface Segment { windows: AnalyticsWindow[]; index: number; window: AnalyticsWindow | null; laps: readonly SegmentLap[]; scope: string }
 
 const sideLaps = (pair: ReplaySession) => pair.b ? [["a", pair.a], ["b", pair.b]] as const : [["a", pair.a]] as const;
 
@@ -26,12 +27,9 @@ function useSegment(pair: ReplaySession, segments: readonly SpectateSegment[], s
     side, lap, samples: segmentSamples(lap, windows)[index]!, origin: lapDistanceOrigin(lap), color: pair.b ? LAP_COLORS[side] : SINGLE_COLOR,
   })), [pair, windows, index]);
   const window = index < 0 ? null : windows[index]!;
-  return { window, laps, scope: window ? window.name || m.label_lap() : m.spectate_analytics_outside() };
+  return { windows, index, window, laps, scope: window ? window.name || m.label_lap() : m.spectate_analytics_outside() };
 }
 
-function lapLegend(pair: ReplaySession) {
-  return pair.b ? [{ label: "A", color: LAP_COLORS.a }, { label: "B", color: LAP_COLORS.b }] : [];
-}
 const unitLabel = (label: string, unit: string | null | undefined) => unit ? `${label} (${unit})` : label;
 
 interface PlotAxes { x: string; y: string; mapX: (value: number) => number; symmetric: boolean }
@@ -103,16 +101,15 @@ export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { p
     }
   }, [segment.window, extents, axes, plot, wheelSeries, valuesA, valuesB, pair.b]);
 
-  const legend = wheelSeries ? WHEEL_LABELS.map((label, wheel) => ({ label, color: WHEEL_COLOR_VARS[wheel]! })) : lapLegend(pair);
-  return <section data-dock-segment-widget={plot} data-segment-points={segment.laps.reduce((sum, lap) => sum + plotPoints(lap.samples, plot).length, 0)} className="pb-2">
+  return <section data-dock-segment-widget={plot} data-segment-points={segment.laps.reduce((sum, lap) => sum + plotPoints(lap.samples, plot).length, 0)} className={WIDGET_ROOT}>
     <ScopeHeading scope={segment.scope} />
-    {legend.length > 0 && <Legend items={legend} />}
-    <div className="px-2 pt-1"><LayeredCanvas height={220} base={base} overlay={overlay} label={`${title}: ${axes.x} / ${axes.y}`} /></div>
+    {wheelSeries ? <Legend items={WHEEL_LABELS.map((label, wheel) => ({ label, color: WHEEL_COLOR_VARS[wheel]! }))} /> : <LapLegend compare={!!pair.b} />}
+    <ChartArea minHeight={140} className="-mx-1.5"><LayeredCanvas base={base} overlay={overlay} label={`${title}: ${axes.x} / ${axes.y}`} /></ChartArea>
   </section>;
 }
 
 interface Lane { id: string; label: string; color: string; extent: Extent; read: (values: Values) => number | null }
-const LANE_HEIGHT = 46;
+const LANE_LABEL = 14, LANE_PAD = 4;
 
 function lapExtent(pair: ReplaySession, read: (values: Values) => number | null): Extent | null {
   let min = Infinity, max = -Infinity;
@@ -145,25 +142,31 @@ function useInputLanes(pair: ReplaySession): Lane[] {
   }, [pair, m, units]);
 }
 
-/** Speed and driver inputs across the cursor's segment, with the cursor marked. */
+/** Speed and driver inputs across the cursor's segment, with each lap's brake point and apex marked and the cursor drawn. */
 export function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot; title: string }) {
+  const units = useUnits(pair.gameId);
   const segment = useSegment(pair, segments, snapshot);
   const lanes = useInputLanes(pair);
-  const height = lanes.length * LANE_HEIGHT;
   const span = segment.window ? segmentSpan(segment.window, segment.laps[0]?.samples ?? []) : 0;
+  // Brake point and apex per lap, from the same section stats the stat widgets print.
+  const marks = useMemo(() => segment.index < 0 ? [] : segment.laps.map((lap) => {
+    const stats = sharedReadings(lap.lap, segment.windows, pair.gameId).stats[segment.index];
+    return { color: lap.color, brakePoint: stats?.braking?.point ?? null, apex: stats?.apex ?? null };
+  }), [segment, pair.gameId]);
 
-  const base = useCallback<Draw>((ctx, width) => {
-    if (!segment.window || span <= 0) return;
+  const base = useCallback<Draw>((ctx, width, height) => {
+    if (!segment.window || span <= 0 || !lanes.length) return;
+    const laneHeight = height / lanes.length;
     ctx.font = "10px sans-serif";
     ctx.textBaseline = "top";
     lanes.forEach((lane, row) => {
-      const top = row * LANE_HEIGHT;
+      const top = row * laneHeight;
       ctx.strokeStyle = "var(--app-border)";
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(0, top + LANE_HEIGHT - 0.5); ctx.lineTo(width, top + LANE_HEIGHT - 0.5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, Math.round(top + laneHeight) - 0.5); ctx.lineTo(width, Math.round(top + laneHeight) - 0.5); ctx.stroke();
       ctx.fillStyle = "var(--app-text-muted)";
-      ctx.fillText(lane.label, 4, top + 2);
-      const scale = linearScale({ x: 0, y: top + 14, width, height: LANE_HEIGHT - 18 }, { min: 0, max: span }, lane.extent);
+      ctx.fillText(lane.label, 0, top + 2);
+      const scale = linearScale({ x: 0, y: top + LANE_LABEL + LANE_PAD, width, height: Math.max(1, laneHeight - LANE_LABEL - LANE_PAD * 2) }, { min: 0, max: span }, lane.extent);
       for (const lap of segment.laps) {
         ctx.strokeStyle = pair.b ? lap.color : lane.color;
         ctx.lineWidth = 1.5;
@@ -178,8 +181,23 @@ export function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair:
         }
         ctx.stroke();
       }
+      for (const mark of marks) {
+        ctx.strokeStyle = pair.b ? mark.color : "var(--app-text)";
+        if (lane.id === "brake" && mark.brakePoint !== null) {
+          const x = Math.round(scale.toX(mark.brakePoint)) + 0.5;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath(); ctx.moveTo(x, top + LANE_LABEL); ctx.lineTo(x, top + laneHeight - 1); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (lane.id === "speed" && mark.apex) {
+          ctx.lineWidth = 1.75;
+          ctx.fillStyle = "var(--app-bg)";
+          ctx.beginPath(); ctx.arc(scale.toX(mark.apex.at), scale.toY(units.speed(mark.apex.speed)), 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+      }
     });
-  }, [segment, lanes, span, pair.b]);
+  }, [segment, lanes, span, pair.b, marks, units]);
 
   const distanceA = snapshot.a?.distance, distanceB = snapshot.b?.distance;
   const overlay = useCallback<Draw>((ctx, width, chartHeight) => {
@@ -194,10 +212,10 @@ export function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair:
     }
   }, [segment, span, distanceA, distanceB, pair.b]);
 
-  return <section data-dock-segment-widget="traces" className="pb-2">
+  return <section data-dock-segment-widget="traces" className={WIDGET_ROOT}>
     <ScopeHeading scope={segment.scope} />
-    <Legend items={lapLegend(pair)} />
-    {height > 0 && <div className="px-2 pt-1"><LayeredCanvas height={height} base={base} overlay={overlay} label={`${title}: ${segment.scope}`} /></div>}
+    <LapLegend compare={!!pair.b} />
+    {lanes.length > 0 && <ChartArea minHeight={lanes.length * 40}><LayeredCanvas base={base} overlay={overlay} label={`${title}: ${segment.scope}`} /></ChartArea>}
   </section>;
 }
 
@@ -212,22 +230,22 @@ export function SegmentHistogramsWidget({ pair, segments, snapshot }: { pair: Re
     return { lane, laps: segment.laps.map((lap) => ({ lap, shares: timeHistogram(lap.samples, lane.read, edges) })) };
   }), [lanes, segment.laps]);
   const edgeText = (lane: Lane, value: number) => lane.extent.max === PEDAL_SCALE ? `${Math.round(value / PEDAL_SCALE * 100)}%` : String(Math.round(value));
-  return <section data-dock-segment-widget="histograms" className="pb-2">
+  return <section data-dock-segment-widget="histograms" className={WIDGET_ROOT}>
     <ScopeHeading scope={segment.scope} />
-    <Legend items={lapLegend(pair)} />
-    <p className="px-3 pt-1 text-app-caption text-app-text-muted">{m.spectate_widget_time_share()}</p>
-    <div className="grid gap-2 px-3 pt-1">
+    <LapLegend compare={!!pair.b} />
+    <p className="shrink-0 pb-1 text-app-caption text-app-text-muted">{m.spectate_widget_time_share()}</p>
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       {histograms.map(({ lane, laps }) => {
         const peak = Math.max(0.0001, ...laps.flatMap(({ shares }) => shares));
-        return <div key={lane.id} data-histogram={lane.id}>
-          <div className="text-app-caption text-app-text-secondary">{lane.label}</div>
-          <div className="flex h-10 items-end gap-px border-b border-app-border">
+        return <div key={lane.id} data-histogram={lane.id} className="flex min-h-12 flex-1 flex-col">
+          <div className="shrink-0 text-app-caption text-app-text-secondary">{lane.label}</div>
+          <div className="flex min-h-0 flex-1 items-end gap-px border-b border-app-border">
             {Array.from({ length: HISTOGRAM_BINS }, (_, bin) => <div key={bin} className="flex h-full flex-1 items-end gap-px">
               {laps.map(({ lap, shares }) => <div key={lap.side} className="flex-1 rounded-t-sm" title={`${lap.side.toUpperCase()} ${Math.round(shares[bin]! * 100)}%`}
                 style={{ height: `${shares[bin]! / peak * 100}%`, background: pair.b ? lap.color : lane.color }} />)}
             </div>)}
           </div>
-          <div className="flex justify-between text-app-caption tabular-nums text-app-text-muted"><span>{edgeText(lane, lane.extent.min)}</span><span>{edgeText(lane, lane.extent.max)}</span></div>
+          <div className="flex shrink-0 justify-between text-app-caption tabular-nums text-app-text-muted"><span>{edgeText(lane, lane.extent.min)}</span><span>{edgeText(lane, lane.extent.max)}</span></div>
         </div>;
       })}
     </div>

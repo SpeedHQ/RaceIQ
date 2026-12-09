@@ -19,13 +19,17 @@ export const SEGMENT_TRACES = ["traces", "histograms"] as const;
 export type SegmentTrace = (typeof SEGMENT_TRACES)[number];
 
 /** Catalog groups, in the order the catalog lists them. Base panels without a widget kind belong to `panels`. */
-export const DOCK_CATEGORIES = ["live", "plots", "traces", "stats", "panels"] as const;
+/** Picture-first widgets for a quick read of the car and driver. */
+export const BASICS_WIDGETS = ["coach", "pedals", "gain-loss", "grip-gauge", "tire-picture"] as const;
+export type BasicsWidget = (typeof BASICS_WIDGETS)[number];
+export const DOCK_CATEGORIES = ["basics", "live", "plots", "traces", "stats", "panels"] as const;
 export type DockCategory = (typeof DOCK_CATEGORIES)[number];
 
-export type DockWidgetKey = `stats:${AnalyticsWidget}` | `live:${LiveWidget}` | `plots:${SegmentPlot}` | `traces:${SegmentTrace}`;
-export type DockWidgetKind = "stats" | "live" | "plots" | "traces";
-const PANEL_GROUP: Record<DockWidgetKind, string> = { stats: "analytics", live: "live", plots: "segment", traces: "segment" };
+export type DockWidgetKey = `basics:${BasicsWidget}` | `stats:${AnalyticsWidget}` | `live:${LiveWidget}` | `plots:${SegmentPlot}` | `traces:${SegmentTrace}`;
+export type DockWidgetKind = "basics" | "stats" | "live" | "plots" | "traces";
+const PANEL_GROUP: Record<DockWidgetKind, string> = { basics: "basics", stats: "analytics", live: "live", plots: "segment", traces: "segment" };
 export const dockWidgetKeys: readonly DockWidgetKey[] = [
+  ...BASICS_WIDGETS.map((widget) => `basics:${widget}` as const),
   ...LIVE_WIDGETS.map((widget) => `live:${widget}` as const),
   ...SEGMENT_PLOTS.map((widget) => `plots:${widget}` as const),
   ...SEGMENT_TRACES.map((widget) => `traces:${widget}` as const),
@@ -57,16 +61,20 @@ export function dockWidgetTitles(m: ReplayMessages): Record<DockWidgetKey, strin
     "plots:gg": m.spectate_widget_gg(), "plots:steer-lateral": m.spectate_widget_steer_lateral(), "plots:rpm-speed": m.spectate_widget_rpm_speed(),
     "plots:brake-longitudinal": m.spectate_widget_brake_longitudinal(), "plots:slip-lateral": m.spectate_widget_slip_lateral(),
     "traces:traces": m.spectate_widget_traces(), "traces:histograms": m.spectate_widget_histograms(),
+    "basics:coach": m.spectate_widget_coach(), "basics:pedals": m.spectate_widget_pedals(),
+    "basics:gain-loss": m.spectate_widget_gain_loss(), "basics:grip-gauge": m.spectate_widget_grip_gauge(), "basics:tire-picture": m.spectate_widget_tire_picture(),
   };
 }
 export function dockCategoryLabels(m: ReplayMessages): Record<DockCategory, string> {
   return {
+    basics: m.spectate_dock_category_basics(),
     live: m.spectate_dock_category_live(), plots: m.spectate_dock_category_plots(), traces: m.spectate_dock_category_traces(),
     stats: m.spectate_dock_category_stats(), panels: m.spectate_dock_category_panels(),
   };
 }
 export function dockCategoryHints(m: ReplayMessages): Record<DockCategory, string> {
   return {
+    basics: m.spectate_dock_category_basics_hint(),
     live: m.spectate_dock_category_live_hint(), plots: m.spectate_dock_category_plots_hint(), traces: m.spectate_dock_category_traces_hint(),
     stats: m.spectate_dock_category_stats_hint(), panels: m.spectate_dock_category_panels_hint(),
   };
@@ -135,6 +143,11 @@ export function availableDockWidgets(pair: ReplaySession): ReadonlySet<DockWidge
   const lateral = has("motion.acceleration-x"), longitudinal = has("motion.acceleration-z");
   const widgets = new Set<DockWidgetKey>();
   const add = (widget: DockWidgetKey, ok: boolean) => { if (ok) widgets.add(widget); };
+  add("basics:coach", pair.b !== null && has("inputs.brake", "inputs.accel", "motion.speed"));
+  add("basics:pedals", has("inputs.accel", "inputs.brake", "inputs.steer"));
+  add("basics:gain-loss", pair.b !== null);
+  add("basics:grip-gauge", lateral && longitudinal);
+  add("basics:tire-picture", has("tire.temperature.surface.representative") || recordedChannels(pair).balance);
   add("live:g-circle", lateral && longitudinal);
   add("live:inputs", has("inputs.accel", "inputs.brake", "inputs.steer", "inputs.clutch"));
   add("live:engine", has("inputs.gear", ...RPM_CHANNELS));
@@ -153,21 +166,79 @@ export function availableDockWidgets(pair: ReplaySession): ReadonlySet<DockWidge
   return widgets;
 }
 
-export type DockPresetId = "current" | "segment" | "corners" | "car" | "hybrid";
-/** Each inner list is one dock column, stacked top to bottom, so preset pages fill the rail's height instead of scrolling sideways. */
+export type DockPresetId = "basics" | "current" | "segment" | "corners" | "car" | "braking" | "traction" | "hybrid";
+/**
+ * Share of its column's height a widget takes (`grow`) and the least it needs to stay readable (`minHeight`, px).
+ * A column shorter than its widgets' minimums scrolls as one; otherwise the widgets fill it.
+ */
+export interface DockWidgetSize { grow: number; minHeight: number }
+const BASICS_SIZES: Record<BasicsWidget, DockWidgetSize> = {
+  coach: { grow: 1.1, minHeight: 200 }, pedals: { grow: 1.3, minHeight: 200 }, "gain-loss": { grow: 1, minHeight: 190 },
+  "grip-gauge": { grow: 0.9, minHeight: 170 }, "tire-picture": { grow: 1.5, minHeight: 250 },
+};
+const LIVE_SIZES: Record<LiveWidget, DockWidgetSize> = {
+  "g-circle": { grow: 1.2, minHeight: 160 }, inputs: { grow: 1, minHeight: 140 }, engine: { grow: 1, minHeight: 170 },
+  tires: { grow: 1, minHeight: 150 }, suspension: { grow: 0.8, minHeight: 110 }, "wheel-slip": { grow: 1, minHeight: 150 },
+};
+const STATS_SIZES: Record<AnalyticsWidget, DockWidgetSize> = {
+  delta: { grow: 0.6, minHeight: 100 }, grip: { grow: 1, minHeight: 200 }, braking: { grow: 1.1, minHeight: 228 }, throttle: { grow: 0.9, minHeight: 172 },
+  phases: { grow: 1.2, minHeight: 250 }, apex: { grow: 1, minHeight: 200 }, coasting: { grow: 0.9, minHeight: 172 }, shifts: { grow: 1.2, minHeight: 250 },
+  handling: { grow: 1.2, minHeight: 250 }, slip: { grow: 1.1, minHeight: 190 }, ers: { grow: 1.1, minHeight: 230 }, tires: { grow: 1.2, minHeight: 230 },
+};
+export function dockWidgetSize(key: DockWidgetKey): DockWidgetSize {
+  const { kind, name } = splitDockWidgetKey(key);
+  switch (kind) {
+    case "basics": return BASICS_SIZES[name as BasicsWidget];
+    case "live": return LIVE_SIZES[name as LiveWidget];
+    case "stats": return STATS_SIZES[name as AnalyticsWidget];
+    case "plots": return { grow: 1.4, minHeight: 210 };
+    case "traces": return name === "histograms" ? { grow: 1.5, minHeight: 280 } : { grow: 1.5, minHeight: 210 };
+  }
+}
+
+/**
+ * Each inner list is one dock column, stacked top to bottom; a column's widgets share its height.
+ * A page leads with a chart of the section and backs it with the numbers, so both columns are kept full.
+ */
 export interface GameDockPreset { id: DockPresetId; columns: readonly (readonly DockWidgetKey[])[] }
-const CURRENT_PRESET: GameDockPreset = { id: "current", columns: [["live:g-circle", "live:inputs"], ["live:engine", "live:tires", "live:suspension"]] };
-const SEGMENT_PRESET: GameDockPreset = { id: "segment", columns: [["plots:gg", "traces:traces"], ["plots:steer-lateral", "traces:histograms"]] };
-const CORNERS_PRESET: GameDockPreset = { id: "corners", columns: [["stats:delta", "stats:braking", "stats:throttle"], ["stats:phases", "stats:apex", "stats:coasting"]] };
-const CAR_PRESET: GameDockPreset = { id: "car", columns: [["stats:grip", "stats:handling"], ["stats:slip", "stats:tires", "stats:shifts"]] };
-const DEFAULT_DOCK_PRESETS: readonly GameDockPreset[] = [CURRENT_PRESET, SEGMENT_PRESET, CORNERS_PRESET, CAR_PRESET];
+/** What to change and how the inputs looked on the left; where the lap was won, grip and tires on the right. */
+const BASICS_PRESET: GameDockPreset = {
+  id: "basics", columns: [["basics:coach", "basics:pedals"], ["basics:gain-loss", "basics:grip-gauge", "basics:tire-picture"]],
+};
+/** What the driver is doing on the left, what each wheel is doing on the right. */
+const CURRENT_PRESET: GameDockPreset = {
+  id: "current", columns: [["live:g-circle", "live:inputs", "live:engine"], ["live:tires", "live:suspension", "live:wheel-slip"]],
+};
+/** What the driver did across the section on the left, the grip it produced on the right. */
+const SEGMENT_PRESET: GameDockPreset = {
+  id: "segment", columns: [["traces:traces", "traces:histograms"], ["plots:gg", "plots:steer-lateral"]],
+};
+/** The corner as traces and the time it cost on the left; entry, apex and exit numbers on the right. */
+const CORNERS_PRESET: GameDockPreset = {
+  id: "corners", columns: [["traces:traces", "stats:delta"], ["stats:braking", "stats:apex", "stats:throttle"]],
+};
+/** The g the car produced and its balance on the left; the grip left over, the tires and the suspension carrying it on the right. */
+const CAR_PRESET: GameDockPreset = {
+  id: "car", columns: [["plots:gg", "stats:handling"], ["stats:grip", "stats:tires", "live:suspension"]],
+};
+/** The stop as traces and its numbers on the left; the deceleration it bought and where the corner's time went on the right. */
+const BRAKING_PRESET: GameDockPreset = {
+  id: "braking", columns: [["traces:traces", "stats:braking", "stats:coasting"], ["plots:brake-longitudinal", "stats:phases"]],
+};
+/** Throttle as traces, pickup and the slip it caused on the left; slip against cornering load and each wheel right now on the right. */
+const TRACTION_PRESET: GameDockPreset = {
+  id: "traction", columns: [["traces:traces", "stats:throttle", "stats:slip"], ["plots:slip-lateral", "plots:gg", "live:wheel-slip"]],
+};
+const DEFAULT_DOCK_PRESETS: readonly GameDockPreset[] = [BASICS_PRESET, CURRENT_PRESET, SEGMENT_PRESET, CORNERS_PRESET, CAR_PRESET, BRAKING_PRESET, TRACTION_PRESET];
 export const DOCK_PRESETS_BY_GAME: Partial<Record<GameId, readonly GameDockPreset[]>> = {
-  "f1-2025": [...DEFAULT_DOCK_PRESETS, { id: "hybrid", columns: [["stats:ers", "stats:delta"], ["stats:throttle", "stats:shifts"]] }],
+  // Energy against lap time on the left, the throttle and gears that spend it on the right.
+  "f1-2025": [...DEFAULT_DOCK_PRESETS, { id: "hybrid", columns: [["stats:ers", "stats:delta"], ["stats:throttle", "live:engine"]] }],
 };
 export const dockPresetsForGame = (gameId: GameId): readonly GameDockPreset[] => DOCK_PRESETS_BY_GAME[gameId] ?? DEFAULT_DOCK_PRESETS;
 
 export function dockPresetLabels(m: ReplayMessages): Record<DockPresetId, string> {
   return {
+    basics: m.spectate_dock_category_basics(), braking: m.label_braking(), traction: m.analyse_dynamics_traction(),
     current: m.spectate_dock_preset_current(), segment: m.spectate_dock_preset_segment(),
     corners: m.spectate_dock_preset_corners(), car: m.spectate_dock_preset_car(), hybrid: m.spectate_dock_preset_hybrid(),
   };

@@ -164,13 +164,13 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
 
   await page.goto(url);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Current", "Segment", "Corners", "Car"]);
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
   await expect(pageButton(page, 0)).toHaveAttribute("aria-pressed", "true");
 
   // 1
   await page.locator("[data-dock-edit]").click();
   await page.locator("[data-dock-page-add]").click();
-  await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await expect(pageButton(page, 8)).toHaveAttribute("aria-pressed", "true");
   await expect(catalog(page)).toBeVisible();
   await cardAdd(page, braking).click();
   await expectDocked(page, braking);
@@ -178,7 +178,7 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   await expect(catalog(page)).toHaveCount(0);
 
   // 2
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(5);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(8);
   const saved = await savedPanelLayout(request, KEY) as Paged;
   expect(saved.pages!.at(-1)!.docked).toContain(braking);
   expect(saved.activePage).toBe(saved.pages!.length);
@@ -190,9 +190,9 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   await expect(section(page, braking)).toHaveCount(0);
   await expect(aiToggle(page)).toBeVisible();
   await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).activePage).toBe(0);
-  await pageButton(page, 5).click();
+  await pageButton(page, 8).click();
   await expectDocked(page, braking);
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).activePage).toBe(5);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).activePage).toBe(8);
 
   // 4
   const fresh = await browser.newContext({ baseURL, viewport: { width: 1600, height: 1000 } });
@@ -200,8 +200,8 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
     const other = await fresh.newPage();
     await other.goto(url);
     await expect(other.locator("[data-spectate-workspace]")).toBeVisible();
-    await expect(other.locator("[data-dock-pages] [data-dock-page]")).toHaveCount(6);
-    await expect(pageButton(other, 5)).toHaveAttribute("aria-pressed", "true");
+    await expect(other.locator("[data-dock-pages] [data-dock-page]")).toHaveCount(9);
+    await expect(pageButton(other, 8)).toHaveAttribute("aria-pressed", "true");
     await expectDocked(other, braking);
   } finally {
     await fresh.close();
@@ -212,10 +212,10 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   settingsWrites.length = 0;
   await page.locator("[data-dock-edit]").click();
   await page.locator("[data-dock-page-delete]").click();
-  await expect(pageButton(page, 5)).toHaveCount(0);
+  await expect(pageButton(page, 8)).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(pageButton(page, 5)).toBeVisible();
-  await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await expect(pageButton(page, 8)).toBeVisible();
+  await expect(pageButton(page, 8)).toHaveAttribute("aria-pressed", "true");
   expect(await savedPanelLayout(request, KEY)).toEqual(committed);
   expect(settingsWrites).toEqual([]);
 
@@ -230,12 +230,12 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   await page.keyboard.press("Escape");
 });
 
-test("Pages API caps at 7 and keeps legacy layouts unchanged", async ({ request }) => {
+test("Pages API caps at 9 and keeps legacy layouts unchanged", async ({ request }) => {
   const put = (key: string, data: unknown) => request.put(`/api/settings/panel-layouts/${key}`, { data });
-  const nine = Array.from({ length: 9 }, (_, index) => ({ widths: {}, railWidth: null, docked: [`p${index}`] }));
-  expect((await put(KEY, { widths: {}, railWidth: null, pages: nine, activePage: 2 })).ok()).toBe(true);
+  const eleven = Array.from({ length: 11 }, (_, index) => ({ widths: {}, railWidth: null, docked: [`p${index}`] }));
+  expect((await put(KEY, { widths: {}, railWidth: null, pages: eleven, activePage: 2 })).ok()).toBe(true);
   const saved = await savedPanelLayout(request, KEY) as Paged;
-  expect(saved.pages).toHaveLength(7);
+  expect(saved.pages).toHaveLength(9);
   expect((await savedPanelLayout(request, "replay-panel-width"))).toEqual({ widths: {}, railWidth: null });
 
   const legacy = { widths: { [telemetry]: 420 }, railWidth: 600 };
@@ -279,7 +279,7 @@ test("Segment plots hold still inside a segment while current-packet widgets fol
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await pageButton(page, 2).click();
+  await pageButton(page, 3).click();
   await expectDocked(page, ggPlot);
   await page.locator("[data-dock-edit]").click();
   await cardAdd(page, liveInputs).click();
@@ -322,7 +322,7 @@ test("Catalog groups widgets by category, filters by category and searches by na
   await expect(catalog(page).locator("[data-dock-category=\"plots\"]")).toBeVisible();
   const sections = catalog(page).locator("[data-dock-category-section]");
   const order = await sections.evaluateAll((items) => items.map((item) => item.getAttribute("data-dock-category-section")));
-  expect(order).toEqual(["live", "plots", "traces", "stats", "panels"].filter((category) => order.includes(category)));
+  expect(order).toEqual(["basics", "live", "plots", "traces", "stats", "panels"].filter((category) => order.includes(category)));
   expect(order).toEqual(expect.arrayContaining(["live", "plots", "stats"]));
 
   await catalog(page).locator("[data-dock-category=\"plots\"]").click();
@@ -351,12 +351,12 @@ test("Edit dock button is absent on narrow viewports", async ({ page, request })
 
 const ers = "spectate-analytics-ers";
 
-test("E6a: Forza strip has Page 1, Current, Segment, Corners, Car and no ERS widget", async ({ page, request }) => {
+test("E6a: Forza strip has Page 1 and the six shared pages, and no ERS widget", async ({ page, request }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Current", "Segment", "Corners", "Car"]);
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
   await page.locator("[data-dock-edit]").click();
   await expect(catalog(page)).toBeVisible();
   await expect(card(page, ers)).toHaveCount(0);
@@ -369,7 +369,7 @@ test("E6b: F1 strip adds Hybrid, which docks the ERS widget", async ({ page, req
   test.skip(!pair, "seeded data has no F1 25 lap pair");
   await page.goto(`/f125/compare?${compareQuery(pair!)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Current", "Segment", "Corners", "Car", "Hybrid"]);
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction", "Hybrid"]);
   await page.getByRole("button", { name: "Hybrid", exact: true }).click();
   await expectDocked(page, ers);
 });
@@ -377,7 +377,7 @@ test("E6b: F1 strip adds Hybrid, which docks the ERS widget", async ({ page, req
 test("E6c: a saved Hybrid page is hidden on Forza but survives a save", async ({ page, request }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const put = await request.put(`/api/settings/panel-layouts/${KEY}`, {
-    data: { widths: {}, railWidth: null, pages: [{ preset: "hybrid", docked: [ers], widths: {}, railWidth: null }] },
+    data: { widths: {}, railWidth: null, knownPresets: ["basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"], pages: [{ preset: "hybrid", docked: [ers], widths: {}, railWidth: null, edited: true }] },
   });
   expect(put.ok()).toBe(true);
   const pair = await getDistinctPair(request, "fm-2023");

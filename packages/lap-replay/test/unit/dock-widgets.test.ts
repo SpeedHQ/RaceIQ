@@ -174,9 +174,9 @@ describe("availableAnalyticsWidgets", () => {
 });
 
 describe("dock pages and ids", () => {
-  test("every game opens on Current and Segment; F1 adds Hybrid", () => {
-    expect(dockPresetsForGame("ams2").map((preset) => preset.id)).toEqual(["current", "segment", "corners", "car"]);
-    expect(dockPresetsForGame("f1-2025").map((preset) => preset.id)).toEqual(["current", "segment", "corners", "car", "hybrid"]);
+  test("every game opens on Basics; F1 adds Hybrid", () => {
+    expect(dockPresetsForGame("ams2").map((preset) => preset.id)).toEqual(["basics", "current", "segment", "corners", "car", "braking", "traction"]);
+    expect(dockPresetsForGame("f1-2025").map((preset) => preset.id)).toEqual(["basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"]);
   });
   test("section stats keep their saved panel ids", () => {
     expect(dockWidgetPanelId("spectate", "stats:braking")).toBe("spectate-analytics-braking");

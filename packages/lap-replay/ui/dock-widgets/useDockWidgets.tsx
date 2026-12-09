@@ -3,9 +3,11 @@ import { useLocalStorage, useMessages } from "../host";
 import type { DockPagePreset } from "../panel-dock";
 import type { ReplaySession, SpectateController, SpectateSegment } from "../../contracts/spectate";
 import {
-  availableDockWidgets, dockPresetLabels, dockPresetsForGame, dockWidgetKeys, dockWidgetPanelId, dockWidgetTitles, splitDockWidgetKey,
-  type AnalyticsWidget, type DockCategory, type DockWidgetKey, type LiveWidget as LiveWidgetId, type SegmentPlot, type SegmentTrace,
+  availableDockWidgets, dockPresetLabels, dockPresetsForGame, dockWidgetKeys, dockWidgetPanelId, dockWidgetSize, dockWidgetTitles, splitDockWidgetKey,
+  type AnalyticsWidget, type BasicsWidget as BasicsWidgetId, type DockCategory, type DockWidgetKey, type LiveWidget as LiveWidgetId, type SegmentPlot, type SegmentTrace,
 } from "./catalog";
+import { BasicsWidget } from "./BasicsWidgets";
+import { DockScope } from "./DockScope";
 import { DockWidget } from "./DockWidget";
 import { LiveWidget } from "./LiveWidgets";
 import { SegmentWidget } from "./SegmentWidgets";
@@ -24,6 +26,10 @@ export interface DockWidgetPanelEntry {
   width: number;
   toggle: (open: boolean) => void;
   content: ReactNode;
+  grow: number;
+  minHeight: number;
+  /** Describes the section under the cursor, so a page showing it carries the section header. */
+  scoped: boolean;
   defaultDocked: false;
 }
 
@@ -38,15 +44,14 @@ const NO_PRESETS: readonly DockWidgetPreset[] = [];
 export function DockWidgetPanel({ pair, controller, segments, widget, title }: DockWidgetsInput & { widget: DockWidgetKey; title: string }) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { kind, name } = splitDockWidgetKey(widget);
-  return <div className="h-full overflow-y-auto">
-    {kind === "stats" ? <DockWidget pair={pair} segments={segments} snapshot={snapshot} widget={name as AnalyticsWidget} />
-      : kind === "live" ? <LiveWidget pair={pair} controller={controller} snapshot={snapshot} widget={name as LiveWidgetId} title={title} />
-      : <SegmentWidget pair={pair} segments={segments} snapshot={snapshot} widget={name as SegmentPlot | SegmentTrace} title={title} />}
-  </div>;
+  return kind === "basics" ? <BasicsWidget pair={pair} controller={controller} segments={segments} snapshot={snapshot} widget={name as BasicsWidgetId} />
+    : kind === "stats" ? <DockWidget pair={pair} segments={segments} snapshot={snapshot} widget={name as AnalyticsWidget} />
+    : kind === "live" ? <LiveWidget pair={pair} controller={controller} snapshot={snapshot} widget={name as LiveWidgetId} title={title} />
+    : <SegmentWidget pair={pair} segments={segments} snapshot={snapshot} widget={name as SegmentPlot | SegmentTrace} title={title} />;
 }
 
-/** Panels for the dock widgets the session recorded channels for, and the per-game page presets built from them. */
-export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: readonly DockWidgetPanelEntry[]; presets: readonly DockWidgetPreset[] } {
+/** Panels for the dock widgets the session recorded channels for, the per-game page presets built from them, and the section header their pages share. */
+export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: readonly DockWidgetPanelEntry[]; presets: readonly DockWidgetPreset[]; scope: ReactNode } {
   const m = useMessages();
   const single = dock ? dock.pair.b === null : false;
   const prefix = single ? "replay" : "spectate";
@@ -61,15 +66,16 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
       return { id: presetId, label: labels[presetId], docked: shown.flat(), stacks: shown.filter((column) => column.length > 1) };
     });
   }, [prefix, m, pair, available]);
-  if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets };
+  if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null };
   const titles = dockWidgetTitles(m);
   const panels = dockWidgetKeys.filter((widget) => available.has(widget)).map((widget): DockWidgetPanelEntry => {
     const id = dockWidgetPanelId(prefix, widget);
+    const kind = splitDockWidgetKey(widget).kind;
     return {
-      id, label: titles[widget], category: splitDockWidgetKey(widget).kind, defaultDocked: false, open: open.includes(id), width: 384,
+      id, label: titles[widget], category: kind, defaultDocked: false, ...dockWidgetSize(widget), scoped: kind !== "live", open: open.includes(id), width: 384,
       toggle: (next) => setOpen((current) => next ? [...current.filter((item) => item !== id), id] : current.filter((item) => item !== id)),
       content: <DockWidgetPanel pair={pair} controller={controller} segments={segments} widget={widget} title={titles[widget]} />,
     };
   });
-  return { panels, presets };
+  return { panels, presets, scope: <DockScope pair={pair} controller={controller} segments={segments} /> };
 }

@@ -180,9 +180,9 @@ describe("settings with unit system", () => {
     expect(await read()).toEqual(paged);
     expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(paged);
 
-    const nine = { ...paged, pages: Array.from({ length: 9 }, (_, index) => page(undefined, [`p${index}`])) };
-    expect((await put(nine)).status).toBe(200);
-    expect((await read() as { pages: unknown[] }).pages).toEqual(nine.pages.slice(0, 7));
+    const eleven = { ...paged, pages: Array.from({ length: 11 }, (_, index) => page(undefined, [`p${index}`])) };
+    expect((await put(eleven)).status).toBe(200);
+    expect((await read() as { pages: unknown[] }).pages).toEqual(eleven.pages.slice(0, 9));
 
     const legacy = { widths: { "spectate-telemetry-panel": 420 }, railWidth: null };
     expect((await put(legacy)).status).toBe(200);

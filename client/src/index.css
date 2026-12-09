@@ -89,6 +89,47 @@ html.overlay-source #root {
   overflow: hidden;
 }
 
+/* Replay time bar: thin track filled to the cursor. The thumb keeps the native 16px travel so sector markers stay aligned. */
+.spectate-seek {
+  appearance: none;
+  background: transparent;
+}
+
+.spectate-seek::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--app-accent) var(--seek-progress, 0%), var(--app-surface-hover) var(--seek-progress, 0%));
+}
+
+.spectate-seek::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--app-accent) var(--seek-progress, 0%), var(--app-surface-hover) var(--seek-progress, 0%));
+}
+
+.spectate-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6.5px;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: var(--app-text) padding-box;
+}
+
+.spectate-seek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: var(--app-text) padding-box;
+}
+
+.spectate-seek:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
 /* Compact markdown for AI chat messages */
 .prose-chat {
   font-size: var(--text-app-compact);

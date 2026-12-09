@@ -24,13 +24,15 @@ const PanelPageSchema = z.object({
   heights: z.record(z.string(), z.number().positive()).optional(),
   docked: z.array(z.string()).optional(),
   preset: z.string().optional(),
+  edited: z.boolean().optional(),
 });
 // Truncated rather than rejected: a failed parse would reset every panel layout through `.catch({})`.
-const MAX_EXTRA_PANEL_PAGES = 7;
+const MAX_EXTRA_PANEL_PAGES = 9;
 /** Desktop Replay/Spectate right-panel arrangement: page 1 at the top level, extra dock pages in `pages`. */
 export const PanelLayoutSchema = PanelPageSchema.extend({
   pages: z.array(PanelPageSchema).transform((pages) => pages.slice(0, MAX_EXTRA_PANEL_PAGES)).optional(),
   activePage: z.number().int().min(0).optional(),
+  knownPresets: z.array(z.string()).optional(),
 });
 export type PanelLayoutSetting = z.infer<typeof PanelLayoutSchema>;
 export const PanelLayoutKeySchema = z.string().regex(/^[a-z0-9-]{1,64}$/);

@@ -55,12 +55,16 @@ export interface ReplayPanelLayout {
   docked?: string[];
   /** Built-in page this page started from; user pages have none. */
   preset?: string;
+  /** The user rearranged this premade page, so it keeps its own panels instead of following the preset. */
+  edited?: boolean;
   /** Pages 2…n; the top-level fields are always page 1. */
   pages?: ReplayPanelPage[];
   /** 0 is page 1, 1 is `pages[0]`; out of range means page 1. */
   activePage?: number;
+  /** Premade pages this layout has already been offered, so a deleted one is not added back. */
+  knownPresets?: string[];
 }
-export type ReplayPanelPage = Omit<ReplayPanelLayout, "pages" | "activePage">;
+export type ReplayPanelPage = Omit<ReplayPanelLayout, "pages" | "activePage" | "knownPresets">;
 export type ReplayButtonProps = BaseButton.Props & { variant?: "plain" | "app-outline" | "app-ghost"; size?: "content" | "icon-xs" };
 export type ReplayTabsProps = Omit<BaseTabs.Root.Props, "value" | "defaultValue" | "onValueChange"> & {
   value?: string | null;

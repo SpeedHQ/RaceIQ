@@ -94,7 +94,17 @@ The gain/loss bar beside the time delta compares the current delta with one repl
 
 ## Dock widgets
 
-Dock widgets come in three kinds. **Current packet** widgets show the recorded values at the replay position. **Segment** plots and traces show every sample in the section under lap A's cursor. **Section stats** summarise that section. When comparing, lap A and lap B are shown side by side.
+Dock widgets come in four kinds. **Basics** widgets show the car and driver as pictures for a quick read. **Current packet** widgets show the recorded values at the replay position. **Segment** plots and traces show every sample in the section under lap A's cursor. **Section stats** summarise that section. When comparing, lap A and lap B are shown side by side.
+
+| Basics widget | What it shows |
+|---|---|
+| Corner coach | Which lap is faster through the section under the cursor and what it did differently, each with both laps' values and the size of the difference: braked later or earlier, more or less apex speed, back on full throttle sooner or later, coasted less or more. Compare only |
+| Pedals & wheel | Throttle, brake, and steering over the last four seconds before the cursor, with the current values beside each trace. Steering is drawn in proportion to the largest steering input of the lap, not as a measured wheel angle |
+| Gain and loss by section | One bar per section, sized by the time gap: green up where lap A is faster, red down where it is slower, with the current section and the biggest gain and loss. Compare only |
+| Grip gauge | Share of the lap's peak grip in use through the section and right now: grip to spare, near the limit (70% and above), or on the limit (95% and above) |
+| Tires & balance | A car per lap with each tire coloured cold, optimal, or hot from its surface temperature and the game's thresholds, the sliding axle outlined while cornering (front for understeer, rear for oversteer), and the balance in words |
+
+The corner coach reports a difference only above 3 m of brake point, 0.5 m/s of apex speed, or 0.05 s of throttle pickup or coasting; smaller differences are within recording noise.
 
 | Current packet widget | What it shows |
 |---|---|
@@ -134,12 +144,12 @@ Section stats analyse the section under lap A's cursor, or the whole lap when th
 | ERS | Energy deployed and harvested in the section, and battery change |
 | Tires | Average surface temperature per axle and inner − outer spread |
 
-Widgets whose recorded channels are missing for both laps are not offered; a missing value for one lap shows **—**. These are recorded-sample summaries, not game-reported measurements.
+Widgets whose recorded channels are missing for both laps are not offered; a missing value for one lap shows **—**. These are recorded-sample summaries, not game-reported measurements. Widgets in a column share its height, so a column fills the dock from top to bottom and no widget scrolls on its own. On a screen too short for a column, that column scrolls as a whole.
 
 ## Edit the dock
 
-On desktop, select **Edit dock** in the panel header to choose which panels the dock shows. A catalog lists panels that are not docked, grouped by category (**Current packet**, **Segment plots**, **Segment traces**, **Section stats**, **Panels**), each with a live preview of the current laps. Select a category to show only that group, or type in the search field to find a widget by name. Select **Add** or drag a card onto the dock to place it. Select **X** on a panel's title bar to remove it. Panels are added and removed only this way. Every docked panel is always shown with a title bar; in edit mode, drag title bars to reorder or stack panels. The **AI Analysis** button is always at the right of the header and cannot be removed; the AI panel takes no room while closed.
+On desktop, select **Edit dock** in the panel header to choose which panels the dock shows. A catalog lists panels that are not docked, grouped by category (**Basics**, **Current packet**, **Segment plots**, **Segment traces**, **Section stats**, **Panels**), each with a live preview of the current laps. Select a category to show only that group, or type in the search field to find a widget by name. Select **Add** or drag a card onto the dock to place it. Select **X** on a panel's title bar to remove it. Panels are added and removed only this way. Every docked panel is always shown with a title bar; in edit mode, drag title bars to reorder or stack panels. The **AI Analysis** button is always at the right of the header and cannot be removed; the AI panel takes no room while closed.
 
-Docked section stats show **Now** (values at the current position) and **So far** (the section up to that position, plus the section total). The dock has pages: use the page buttons or **Alt+1** to **Alt+8** to switch. **Current** and **Segment** start with the current-packet and segment widgets, **Corners** and **Car** start with matching section stats, and F1 25 adds a **Hybrid** page for ERS. Widgets only appear when the game records their data. AI Analysis is not part of any page: it always sits at the right of the dock. In edit mode, select **New page** to add a page or the delete button to remove one. The first page cannot be deleted.
+Docked section stats show **Now** (values at the current position) and **So far** (the section up to that position); hover a row for the section total. A header above the columns names the section under the cursor, with the lap colors and its **A − B** time. The dock has pages: use the page buttons, **Alt+1** to **Alt+9**, or **Alt+0** for the tenth page. Page 1 is the classic layout. Each premade page after it has one focus, with its widgets stacked in two columns: **Basics** shows the corner coach, pedal traces, gain and loss, grip, and tires, **Current** the car at the replay position, **Segment** the inputs and grip across the section, **Corners** the traces with braking, apex, and throttle numbers, **Car** the G-G plot with balance, grip, tires, and suspension, **Braking** the stop, the coasting around it, and the corner phases, and **Traction** throttle pickup and wheel slip. F1 25 adds a **Hybrid** page for ERS. Widgets only appear when the game records their data. AI Analysis is not part of any page: it always sits at the right of the dock. In edit mode, select **New page** to add a page or the delete button to remove one. The dock holds up to ten pages, so delete one before adding another when it is full. The first page cannot be deleted.
 
 Select **Done** to save the dock. Press **Esc** or **Cancel** to discard your changes. Narrow screens do not offer dock editing. On phones, the page's panels stack vertically, each with its title bar, and a page switcher at the top changes pages.

@@ -3,11 +3,11 @@ import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { expect } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { availableDockWidgets, dockWidgetKeys, dockWidgetPanelId, ReplayProvider, SpectateWorkspace, useReplayHost } from "@raceiq/lap-replay/ui";
-import type { ReplaySession, ReplayPanelLayout, SpectateController, SpectateSnapshot } from "@raceiq/lap-replay/contracts";
+import type { ReplaySession, ReplayPanelLayout, SpectateController } from "@raceiq/lap-replay/contracts";
 import { LapReplayHostProvider } from "../features/lap-replay-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { queryKeys } from "../hooks/query-keys";
-import { ERS_CHANNELS, lapA, lapB, lapWithout, segments, session, snapshotAt, TRACK_LENGTH } from "./fixtures/spectate-laps";
+import { createStoryController, ERS_CHANNELS, lapA, lapB, lapWithout, segments, session, TRACK_LENGTH } from "./fixtures/spectate-laps";
 
 const STORAGE_KEY = "spectate-dock-story";
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -32,27 +32,6 @@ function useStoryPanelLayout(key: string) {
   return { layout: layouts[key], loaded: true, save };
 }
 
-function createStoryController(): SpectateController & { seek: (distance: number) => void } {
-  const listeners = new Set<() => void>();
-  let snapshot: SpectateSnapshot = snapshotAt(300);
-  return {
-    getSnapshot: () => snapshot,
-    getFrameSnapshot: () => snapshot,
-    getPlaybackUpdate: () => ({ snapshot, frameAnchor: null, transition: null, selectedFrame: null }),
-    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    seek: (distance) => { snapshot = snapshotAt(distance); for (const listener of listeners) listener(); },
-    play: () => {},
-    pause: () => {},
-    scrub: () => {},
-    seekDistance: () => {},
-    seekFrame: () => {},
-    setSpeed: () => {},
-    setPositionLock: () => {},
-    setActive: () => {},
-    dispose: () => {},
-    sample: () => ({ a: snapshot.a, b: snapshot.b }),
-  };
-}
 
 function StoryHost({ children }: { children: ReactNode }) {
   const base = useReplayHost();

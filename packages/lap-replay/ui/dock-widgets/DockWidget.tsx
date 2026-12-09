@@ -3,6 +3,7 @@ import { useMessages, useUnits } from "../host";
 import { deltaMovement, lapDistanceOrigin, windowIndexAt, type WindowStats } from "../spectate-analytics";
 import type { ReplaySession, SpectateSegment, SpectateSnapshot } from "../../contracts/spectate";
 import { analyticsWidgetTitles, type AnalyticsWidget } from "./catalog";
+import { ScopeHeading, WIDGET_ROOT } from "./charts";
 import { liveReading, runningWindowStats, sharedReadings, sharedWindows, type LiveReading } from "./readings";
 
 type Format = (value: number) => string;
@@ -41,21 +42,21 @@ function Bar({ value, max, color, centered, marker }: { value: number | null; ma
   const left = centered ? (value !== null && value < 0 ? 50 - width : 50) : 0;
   const markerAt = marker === null || marker === undefined || max <= 0 ? null : centered ? 50 + Math.sign(marker) * Math.min(1, Math.abs(marker) / max) * 50 : Math.min(1, Math.abs(marker) / max) * 100;
   return (
-    <div aria-hidden className="relative h-1.5 overflow-hidden rounded-full bg-app-border/40">
-      {centered && <span className="absolute inset-y-0 left-1/2 w-px bg-app-text-muted/60" />}
+    <div aria-hidden className="relative h-[3px] rounded-full bg-app-border/50">
+      {centered && <span className="absolute -inset-y-0.5 left-1/2 w-px bg-app-text-muted/60" />}
       {width > 0 && <span className="absolute inset-y-0 rounded-full" style={{ left: `${left}%`, width: `${width}%`, background: color }} />}
-      {markerAt !== null && <span aria-hidden className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-app-text/70" style={{ left: `${markerAt}%` }} />}
+      {markerAt !== null && <span aria-hidden className="absolute -inset-y-0.5 w-px -translate-x-1/2 bg-app-text/80" style={{ left: `${markerAt}%` }} />}
     </div>
   );
 }
 
 function StackBar({ values, colors, scale, lap }: { values: (number | null)[]; colors: string[]; scale: number; lap?: { label: string; color: string } }) {
   return (
-    <div aria-hidden className="flex items-center gap-1.5">
-      {lap && <span className="w-2 text-app-detail font-semibold" style={{ color: lap.color }}>{lap.label}</span>}
-      <div className="flex h-2.5 flex-1 gap-px overflow-hidden rounded-sm bg-app-border/40">
+    <div aria-hidden className="flex max-h-7 min-h-4 flex-1 items-stretch gap-2">
+      {lap && <span className="w-2 self-center text-app-label font-semibold" style={{ color: lap.color }}>{lap.label}</span>}
+      <div className="flex flex-1 gap-0.5">
         {values.map((value, index) => value !== null && value > 0 && scale > 0 && (
-          <span key={index} style={{ width: `${Math.min(100, value / scale * 100)}%`, background: colors[index] }} />
+          <span key={index} className="rounded-sm" style={{ width: `${Math.min(100, value / scale * 100)}%`, background: colors[index] }} />
         ))}
       </div>
     </div>
@@ -169,13 +170,19 @@ export function DockWidget({ pair, segments, snapshot, widget }: { pair: ReplayS
     return result;
   }, [groups, analyticsA, analyticsB]);
 
-  const visible = groups.filter((group) => group.id === widget && group.rows.some((row) => finite(docked ? runA : statsA, row) !== null || finite(docked ? runB : statsB, row) !== null || (docked && (finite(statsA, row) !== null || finite(statsB, row) !== null))));
+  // A row is drawn whenever either lap recorded it anywhere, with "—" where the section has no value, so a docked widget keeps one height as the cursor moves between sections.
+  const visible = useMemo(() => {
+    const all = analyticsB ? [...analyticsA.stats, ...analyticsB.stats] : analyticsA.stats;
+    return groups.filter((group) => group.id === widget)
+      .map((group) => ({ ...group, rows: group.rows.filter((row) => all.some((stats) => finite(stats, row) !== null)) }))
+      .filter((group) => group.rows.length > 0);
+  }, [groups, widget, analyticsA, analyticsB]);
   const deltaVisible = widget === "delta";
   const shownA = docked ? runA : statsA, shownB = docked ? runB : statsB;
   const laps = comparing ? [{ stats: shownA, label: "A", color: LAP_A }, { stats: shownB, label: "B", color: LAP_B }] : [{ stats: shownA, label: "A", color: LAP_A }];
-  const subheading = (title: string) => <h4 className="px-3 pb-0.5 pt-2 text-app-detail font-semibold uppercase tracking-wide text-app-text-muted">{title}</h4>;
+  const subheading = (title: string) => <h4 className="shrink-0 pb-1 pt-2.5 text-app-caption font-semibold uppercase tracking-[0.08em] text-app-text-muted first:pt-0">{title}</h4>;
 
-  const live = ((): { id: string; label: string; read: (reading: LiveReading) => ReactNode }[] => {
+  const live = ((): { id: string; label: string; read: (reading: LiveReading) => ReactNode; wide?: boolean }[] => {
     if (!docked) return [];
     const speed = (value: number) => `${Math.round(units.speed(value))} ${units.speedLabel}`;
     const temperature = (value: number) => `${Math.round(units.temp(value))} ${units.tempLabel}`;
@@ -206,8 +213,8 @@ export function DockWidget({ pair, segments, snapshot, widget }: { pair: ReplayS
         { id: "rpm", label: m.spectate_live_rpm(), read: (r) => map(r.rpmFraction, percent) },
       ];
       case "handling": return [{ id: "balance", label: m.spectate_live_balance(), read: (r) => map(r.balance, (v) => balances[v]) }];
-      case "slip": return [{ id: "slip", label: m.spectate_live_slip(), read: (r) => r.slip === null ? null : (
-        <span className="flex gap-1.5">{r.slip.map((value, wheel) => <span key={wheel}><span className="text-app-text-muted">{slipLabels[wheel]}</span> {value.toFixed(2)}</span>)}</span>
+      case "slip": return [{ id: "slip", label: m.spectate_live_slip(), wide: true, read: (r) => r.slip === null ? null : (
+        <span className="flex gap-1.5 whitespace-nowrap">{r.slip.map((value, wheel) => <span key={wheel}><span className="text-app-text-muted">{slipLabels[wheel]}</span> {value.toFixed(2)}</span>)}</span>
       ) }];
       case "ers": return [
         { id: "store", label: m.spectate_analytics_store(), read: (r) => map(r.ersStore, kilojoules) },
@@ -220,118 +227,127 @@ export function DockWidget({ pair, segments, snapshot, widget }: { pair: ReplayS
       default: return [];
     }
   })();
-  const liveHasData = live.some((row) => (liveA && row.read(liveA) !== null) || (liveB && row.read(liveB) !== null));
-  const total = (row: Row) => {
-    if (!docked) return null;
+  // The whole-section value rides on each row as its tooltip and as the tick on its bar.
+  const totalText = (row: Row) => {
+    if (!docked) return undefined;
     const a = finite(statsA, row), b = comparing ? finite(statsB, row) : null;
-    if (a === null && b === null) return null;
-    const text = [a, ...(comparing ? [b] : [])].map((value) => value === null ? "—" : row.format(value)).join(" / ");
-    return <span data-analytics-total className="tabular-nums text-app-text-muted">{m.spectate_analytics_section_total({ value: text })}</span>;
+    return m.spectate_analytics_section_total({ value: [a, ...(comparing ? [b] : [])].map((value) => value === null ? "—" : row.format(value)).join(" / ") });
   };
-  const activeClass = "rounded bg-app-border/30";
-
-  const values = (row: Row, a: number | null, b: number | null) => (
-    <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
-      <span data-analytics-value="a" style={comparing ? { color: LAP_A } : undefined}>{a === null ? "—" : row.format(a)}</span>
-      {comparing && <span data-analytics-value="b" style={{ color: LAP_B }}>{b === null ? "—" : row.format(b)}</span>}
-      {comparing && <span data-analytics-value="difference" className="text-app-text-muted">{a === null || b === null || !row.difference ? "" : row.difference(a - b)}</span>}
-    </span>
+  // Fixed value columns, so the header, the live rows and every stat row line up; the label keeps the rest of the width.
+  const columns = `grid items-center gap-x-2 @[20rem]:gap-x-2.5 ${comparing ? "grid-cols-[minmax(0,1fr)_4rem_4rem] @[20rem]:grid-cols-[minmax(0,1fr)_4rem_4rem_4.25rem]" : "grid-cols-[minmax(0,1fr)_5.5rem]"}`;
+  const line = `${columns} max-h-12 min-h-7 flex-1 border-t border-app-border/60`;
+  const cell = (side: "a" | "b" | "difference", text: ReactNode, strong = false) => (
+    <span data-analytics-value={side} className={`justify-end whitespace-nowrap tabular-nums ${side === "difference" ? "hidden @[20rem]:flex" : "flex"} ${text === null ? "text-app-text-muted" : strong ? "font-semibold" : ""}`}>{text ?? "—"}</span>
   );
 
   return (
-    <section data-spectate-analytics data-analytics-widget={widget} data-analytics-window={window?.name ?? ""} aria-label={analyticsWidgetTitles(m)[widget]} className="pb-2 text-app-detail">
-      <h3 className="flex items-baseline justify-between gap-2 px-3 pt-2 text-app-label font-semibold">
-        <span className="truncate text-app-detail font-normal text-app-text-muted">{scope}</span>
-      </h3>
-      {comparing && (
-        <div data-analytics-legend className="flex items-center gap-3 px-3 pt-1 text-app-text-muted">
-          <span className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: LAP_A }} />A</span>
-          <span className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: LAP_B }} />B</span>
-          <span className="ml-auto">A − B</span>
+    <section data-spectate-analytics data-analytics-widget={widget} data-analytics-window={window?.name ?? ""} aria-label={analyticsWidgetTitles(m)[widget]} className={WIDGET_ROOT}>
+      <ScopeHeading scope={scope} />
+      {comparing && docked && (
+        <div data-analytics-legend className={`${columns} shrink-0 pb-1 text-app-caption font-semibold`}>
+          <span />
+          <span className="text-right" style={{ color: LAP_A }}>A</span>
+          <span className="text-right" style={{ color: LAP_B }}>B</span>
+          <span className="hidden text-right font-normal text-app-text-muted @[20rem]:block">A − B</span>
         </div>
       )}
-      {deltaVisible && delta && (
-        <div data-analytics-group="delta">
-          {(() => {
-            const rows = [["last-100", m.spectate_analytics_last_100(), delta.rate], ["window", window?.name ? m.spectate_analytics_this_section() : m.label_lap(), delta.window]] as const;
-            const max = Math.max(0.05, ...rows.map(([, , movement]) => Math.abs(movement ?? 0)));
-            return rows.map(([id, label, movement]) => {
-              const color = movement === null || movement === 0 ? undefined : movement < 0 ? "var(--delta-gain)" : "var(--delta-loss)";
-              return (
-                <div key={id} data-analytics-row={id} className="grid gap-1 px-3 py-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-app-text-muted">{label}</span>
-                    <span data-analytics-value="movement" className="tabular-nums font-semibold" style={{ color }}>{movement === null ? "—" : signedSeconds(movement)}</span>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {deltaVisible && delta && (
+          <div data-analytics-group="delta" className="contents">
+            {(() => {
+              const rows = [["window", window?.name ? m.spectate_analytics_this_section() : m.label_lap(), delta.window], ["last-100", m.spectate_analytics_last_100(), delta.rate]] as const;
+              const max = Math.max(0.05, ...rows.map(([, , movement]) => Math.abs(movement ?? 0)));
+              return rows.map(([id, label, movement], at) => {
+                const color = movement === null || movement === 0 ? undefined : movement < 0 ? "var(--delta-gain)" : "var(--delta-loss)";
+                return (
+                  <div key={id} data-analytics-row={id} className={`flex max-h-20 min-h-11 flex-1 flex-col justify-center gap-2 ${at ? "border-t border-app-border/60" : ""}`}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-app-text-secondary">{label}</span>
+                      <span data-analytics-value="movement" className={`tabular-nums font-semibold ${at ? "" : "text-app-heading"}`} style={{ color }}>{movement === null ? "—" : signedSeconds(movement)}</span>
+                    </div>
+                    <Bar value={movement} max={max} color={color ?? "transparent"} centered />
                   </div>
-                  <Bar value={movement} max={max} color={color ?? "transparent"} centered />
+                );
+              });
+            })()}
+          </div>
+        )}
+        {docked && live.length > 0 && (
+          <div data-analytics-live className="contents">
+            {subheading(m.spectate_analytics_now())}
+            {live.map((row) => {
+              const a = (liveA && row.read(liveA)) ?? null, b = (liveB && row.read(liveB)) ?? null;
+              // Four wheels per lap do not fit a value column: the laps stack at the row's end instead.
+              if (row.wide) return (
+                <div key={row.id} data-live-row={row.id} className="flex min-h-7 flex-1 items-center justify-between gap-2 border-t border-app-border/60 py-1">
+                  <span className="shrink-0 text-app-text-secondary">{row.label}</span>
+                  <span className="grid justify-items-end gap-0.5 tabular-nums">
+                    <span data-analytics-value="a" style={comparing ? { color: LAP_A } : undefined}>{a ?? "—"}</span>
+                    {comparing && <span data-analytics-value="b" style={{ color: LAP_B }}>{b ?? "—"}</span>}
+                  </span>
                 </div>
               );
-            });
-          })()}
-        </div>
-      )}
-      {docked && liveHasData && (
-        <div data-analytics-live>
-          {subheading(m.spectate_analytics_now())}
-          <div className="grid gap-0.5 px-3">
-            {live.map((row) => (
-              <div key={row.id} data-live-row={row.id} className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-app-text-muted">{row.label}</span>
-                <span className="flex shrink-0 items-baseline gap-2 tabular-nums font-semibold">
-                  <span data-analytics-value="a" style={comparing ? { color: LAP_A } : undefined}>{(liveA && row.read(liveA)) ?? "—"}</span>
-                  {comparing && <span data-analytics-value="b" style={{ color: LAP_B }}>{(liveB && row.read(liveB)) ?? "—"}</span>}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {docked && visible.length > 0 && subheading(m.spectate_analytics_so_far())}
-      {visible.map((group) => {
-        const colors = group.colors;
-        if (colors) {
-          const scale = scales.get(group.id) ?? 0;
-          return (
-            <div key={group.id} data-analytics-group={group.id}>
-              <div className="grid gap-1 px-3">
-                {laps.map((lap) => <StackBar key={lap.label} values={group.rows.map((row) => finite(lap.stats, row))} colors={group.rows.map((row) => colors[row.id]!)} scale={scale} lap={comparing ? lap : undefined} />)}
-              </div>
-              <div className={comparing ? "grid gap-1 px-3 pt-1.5" : "grid grid-cols-3 gap-2 px-3 pt-1.5"}>
-                {group.rows.map((row) => {
-                  const active = (widget === "phases" && liveA?.phase === row.id) || (widget === "handling" && liveA?.balance === row.id);
-                  return (
-                    <div key={row.id} data-analytics-row={row.id} {...(widget === "phases" && active ? { "data-phase-active": "" } : {})} {...(widget === "handling" && active ? { "data-balance-active": "" } : {})} className={`${comparing ? "flex min-w-0 items-baseline justify-between gap-2" : "grid min-w-0 gap-0.5"} ${active ? `${activeClass} px-1 -mx-1` : ""}`}>
-                      <span className="flex items-center gap-1 truncate text-app-text-muted"><span aria-hidden className="size-2 shrink-0 rounded-sm" style={{ background: colors[row.id] }} />{row.label}</span>
-                      {values(row, finite(shownA, row), finite(shownB, row))}
-                      {total(row)}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        }
-        return (
-          <div key={group.id} data-analytics-group={group.id}>
-            {group.rows.map((row) => {
-              const a = finite(shownA, row), b = finite(shownB, row);
-              const max = scales.get(row.id) ?? 0;
               return (
-                <div key={row.id} data-analytics-row={row.id} className="grid gap-1 px-3 py-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-app-text-muted">{row.label}</span>
-                    {values(row, a, b)}
-                  </div>
-                  <Bar value={a} max={max} color={LAP_A} centered={row.signed} marker={docked ? finite(statsA, row) : null} />
-                  {comparing && <Bar value={b} max={max} color={LAP_B} centered={row.signed} marker={docked ? finite(statsB, row) : null} />}
-                  {total(row)}
+                <div key={row.id} data-live-row={row.id} className={line}>
+                  <span className="truncate text-app-text-secondary">{row.label}</span>
+                  {cell("a", a, true)}
+                  {comparing && cell("b", b, true)}
                 </div>
               );
             })}
           </div>
-        );
-      })}
-      {!(deltaVisible && delta) && visible.length === 0 && !liveHasData && <p role="status" className="px-3 pt-2 text-app-text-muted">{m.spectate_dock_no_data()}</p>}
+        )}
+        {docked && visible.length > 0 && subheading(m.spectate_analytics_so_far())}
+        {visible.map((group) => {
+          const colors = group.colors;
+          if (colors) {
+            const scale = scales.get(group.id) ?? 0;
+            return (
+              <div key={group.id} data-analytics-group={group.id} className="contents">
+                <div className="flex shrink-0 grow-[2] flex-col gap-1.5 border-t border-app-border/60 py-2">
+                  {laps.map((lap) => <StackBar key={lap.label} values={group.rows.map((row) => finite(lap.stats, row))} colors={group.rows.map((row) => colors[row.id]!)} scale={scale} lap={comparing ? lap : undefined} />)}
+                </div>
+                {group.rows.map((row) => {
+                  const active = (widget === "phases" && liveA?.phase === row.id) || (widget === "handling" && liveA?.balance === row.id);
+                  const a = finite(shownA, row), b = finite(shownB, row);
+                  return (
+                    <div key={row.id} data-analytics-row={row.id} title={totalText(row)} {...(widget === "phases" && active ? { "data-phase-active": "" } : {})} {...(widget === "handling" && active ? { "data-balance-active": "" } : {})}
+                      className={`${line} ${active ? "bg-app-border/30" : ""}`}>
+                      <span className="flex min-w-0 items-center gap-1.5 text-app-text-secondary"><span aria-hidden className="size-2 shrink-0 rounded-sm" style={{ background: colors[row.id] }} /><span className="truncate">{row.label}</span></span>
+                      {cell("a", a === null ? null : row.format(a))}
+                      {comparing && cell("b", b === null ? null : row.format(b))}
+                      {comparing && cell("difference", a === null || b === null || !row.difference ? "" : row.difference(a - b), true)}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          }
+          return (
+            <div key={group.id} data-analytics-group={group.id} className="contents">
+              {group.rows.map((row) => {
+                const a = finite(shownA, row), b = finite(shownB, row);
+                const max = scales.get(row.id) ?? 0;
+                return (
+                  <div key={row.id} data-analytics-row={row.id} title={totalText(row)} className={line}>
+                    <div className="grid min-w-0 gap-1">
+                      <span className="truncate text-app-text-secondary">{row.label}</span>
+                      <div className="grid gap-[3px]">
+                        <Bar value={a} max={max} color={LAP_A} centered={row.signed} marker={docked ? finite(statsA, row) : null} />
+                        {comparing && <Bar value={b} max={max} color={LAP_B} centered={row.signed} marker={docked ? finite(statsB, row) : null} />}
+                      </div>
+                    </div>
+                    {cell("a", a === null ? null : row.format(a))}
+                    {comparing && cell("b", b === null ? null : row.format(b))}
+                    {comparing && cell("difference", a === null || b === null || !row.difference ? "" : row.difference(a - b), true)}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+        {!(deltaVisible && delta) && visible.length === 0 && live.length === 0 && <p role="status" className="pt-1 text-app-text-muted">{m.spectate_dock_no_data()}</p>}
+      </div>
     </section>
   );
 }

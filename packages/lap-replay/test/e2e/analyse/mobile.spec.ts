@@ -14,6 +14,8 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       railWidth: null,
       docked: [dataId, telemetryId],
       order: [dataId, telemetryId],
+      // The premade pages were already offered, so this layout keeps exactly the pages it saved.
+      knownPresets: ["basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"],
       pages: [{ widths: {}, railWidth: null, docked: [segmentsId], order: [segmentsId] }],
     };
     expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seeded })).ok()).toBe(true);
@@ -52,7 +54,8 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       // AC24: the top bar holds the page strip and the AI button only; no panel tabs.
       await expectOnlyAiToggle();
       await expect(page.locator("[data-dock-edit]")).toHaveCount(0);
-      expect(await pages.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      // The strip scrolls sideways inside itself when the pages outnumber the screen; it never widens the page.
+      expect(await pages.evaluate((element) => element.getBoundingClientRect().right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       // AC25, AC28: docked panels stack vertically in page order, each with a labelled title bar.
       expect(await stackedPanelIds()).toEqual([dataId, telemetryId]);
       for (const id of [dataId, telemetryId]) {

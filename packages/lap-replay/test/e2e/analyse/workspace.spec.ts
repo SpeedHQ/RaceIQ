@@ -362,7 +362,7 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       const columnIds = await workspace.locator("[data-panel-column]").evaluateAll((columns) => columns.map((column) => column.getAttribute("data-panel-column")!));
       expect(columnIds.slice().sort()).toEqual([ids[0], ids[2]].sort());
       const left = page.locator(`#${columnIds[0]}`), right = page.locator(`#${columnIds[1]}`);
-      const inner = workspace.locator(`[data-panel-column="${columnIds[1]}"] > [role="separator"]`);
+      const inner = workspace.locator(`[data-column-resize="${columnIds[1]}"]`);
       const leftBefore = await width(left), rightBefore = await width(right), railBefore = await width(rail);
       await dragBy(outer, 20);
       await expect.poll(() => width(rail)).toBeCloseTo(railBefore - 20, 0);

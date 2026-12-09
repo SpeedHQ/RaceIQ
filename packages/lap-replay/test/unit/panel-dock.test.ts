@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { activePageIndex, addPage, visiblePageIndexes, addToDock, deletePage, dockedPanelIds, dockPages, pageLayout, removeFromDock, setActivePage, withActivePage, type DockablePanel, type DockPagePreset } from "../../ui/panel-dock";
+import { activePageIndex, addPage, adoptNewPresets, visiblePageIndexes, addToDock, deletePage, dockedPanelIds, dockPages, pageLayout, removeFromDock, setActivePage, withActivePage, type DockablePanel, type DockPagePreset } from "../../ui/panel-dock";
 import type { ReplayPanelLayout } from "../../contracts/host";
 
 const panels: DockablePanel[] = [{ id: "a" }, { id: "b" }, { id: "c", defaultDocked: false }];
@@ -14,6 +14,34 @@ describe("dockedPanelIds", () => {
   });
   test("D3: empty docked is empty", () => {
     expect(dockedPanelIds({ ...base, docked: [] }, panels)).toEqual([]);
+  });
+});
+
+describe("adoptNewPresets", () => {
+  const offered: DockPagePreset[] = ["basics", "corners", "car", "braking"].map((id) => ({ id, docked: [id] }));
+  const saved = (...ids: (string | undefined)[]) => ids.map((preset) => ({ widths: {}, railWidth: null, docked: [], preset }));
+  test("a layout with no saved pages is left to follow the presets", () => {
+    expect(adoptNewPresets(base, offered)).toBe(base);
+  });
+  test("premade pages added since the save are inserted in preset order, keeping the open page open", () => {
+    const next = adoptNewPresets({ ...base, pages: saved("corners", undefined, "car"), activePage: 3 }, offered);
+    expect(next.pages?.map((page) => page.preset)).toEqual(["basics", "corners", undefined, "car", "braking"]);
+    expect(dockPages(next, offered)[1]?.docked).toEqual(["basics"]);
+    expect(next.activePage).toBe(4);
+  });
+  test("a premade page the user deleted is not added back", () => {
+    const adopted = adoptNewPresets({ ...base, pages: saved("corners", "car") }, offered);
+    const deleted = deletePage(adopted, offered, 1);
+    expect(deleted.pages?.map((page) => page.preset)).toEqual(["corners", "car", "braking"]);
+    expect(adoptNewPresets(deleted, offered)).toBe(deleted);
+  });
+  test("pages deleted from a layout that never saved a page list stay deleted", () => {
+    const deleted = deletePage(base, offered, 1);
+    expect(adoptNewPresets(deleted, offered)).toBe(deleted);
+  });
+  test("a full dock takes no more pages", () => {
+    const full = { ...base, pages: saved(...Array.from({ length: 9 }, () => undefined)) };
+    expect(adoptNewPresets(full, offered)).toBe(full);
   });
 });
 
@@ -87,11 +115,15 @@ describe("dock pages", () => {
     expect(next.pages).toBe(layout.pages);
     expect(next.activePage).toBe(0);
   });
-  test("withActivePage on page N materialises presets and writes that page", () => {
-    const next = withActivePage({ ...base, activePage: 2 }, presets, page(["z"]));
-    expect(next.pages?.map((p) => p.docked)).toEqual([["a"], ["z"]]);
-    expect(next.pages?.[0]?.preset).toBe("corners");
+  test("withActivePage on page N saves that page as edited and leaves the other premade pages following their presets", () => {
+    const next = withActivePage({ ...base, activePage: 2 }, presets, { widths: {}, railWidth: null, docked: ["z"], preset: "car" });
+    expect(next.pages?.map((p) => [p.preset, p.docked, p.edited])).toEqual([["corners", undefined, undefined], ["car", ["z"], true]]);
     expect(next.activePage).toBe(2);
+    const changed: DockPagePreset[] = [{ id: "corners", docked: ["b", "c"], stacks: [["b", "c"]] }, { id: "car", docked: ["a"] }];
+    const shown = dockPages(next, changed);
+    expect(shown[1]?.docked).toEqual(["b", "c"]);
+    expect(shown[1]?.stacks).toEqual([["b", "c"]]);
+    expect(shown[2]?.docked).toEqual(["z"]);
   });
   test("addPage appends an empty page and activates it", () => {
     const next = addPage(base, presets);
@@ -99,8 +131,8 @@ describe("dock pages", () => {
     expect(next.pages?.[2]?.docked).toEqual([]);
     expect(next.activePage).toBe(3);
   });
-  test("addPage is a no-op at 8 pages", () => {
-    const full = { ...base, pages: Array.from({ length: 7 }, () => page([])) };
+  test("addPage is a no-op at 10 pages", () => {
+    const full = { ...base, pages: Array.from({ length: 9 }, () => page([])) };
     expect(addPage(full, presets)).toBe(full);
   });
   test("deletePage(0) is a no-op", () => {

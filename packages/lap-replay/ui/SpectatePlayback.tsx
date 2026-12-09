@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore, type CSSProperties } from "react";
 import { Pause, Play } from "lucide-react";
 import { useMessages } from "./host"
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
@@ -24,7 +24,7 @@ const sectors = useMemo(() => {
 }, [pair]);
 return (
   <section
-    className="relative z-10 flex shrink-0 flex-col gap-2 border-t border-app-border bg-app-bg px-3 pb-3 pt-2"
+    className="relative z-10 flex shrink-0 flex-col gap-1 border-t border-app-border bg-app-bg px-3 pb-2 pt-2"
     aria-label={m.spectate_playback()}
     data-spectate-playback=""
     data-time={time}
@@ -73,7 +73,8 @@ return (
       ))}
     <input
       aria-label={m.spectate_seek()}
-      className="h-11 w-full cursor-pointer accent-app-accent sm:h-1.5"
+      className="spectate-seek h-11 w-full cursor-pointer sm:h-4"
+      style={{ "--seek-progress": `calc(8px + (100% - 16px) * ${duration > 0 ? time / duration : 0})` } as CSSProperties}
       type="range"
       min={0}
       max={duration}
@@ -85,20 +86,20 @@ return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-app-label">
       <button
         type="button"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-app-border-input text-app-text hover:text-app-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:h-8 sm:w-8"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-app-text text-app-bg hover:bg-app-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent sm:h-8 sm:w-8"
         aria-label={snapshot.playing ? m.spectate_pause() : m.spectate_play()}
         onClick={() => (snapshot.playing ? controller.pause() : controller.play())}
       >
         {snapshot.playing ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
       </button>
-      <output className="tabular-nums text-app-text" aria-live="off">
+      <output className="text-app-body font-medium tabular-nums text-app-text" aria-live="off">
         {stamp(time)}
       </output>
       <span className="text-app-text-secondary">/ {stamp(duration)}</span>
       <label className="ml-auto flex items-center gap-2 text-app-text-secondary">
         {m.spectate_playback_speed()}
         <select
-          className="min-h-11 rounded-sm border border-app-border-input bg-app-surface px-1.5 py-1 text-base text-app-text sm:min-h-0 sm:text-app-label"
+          className="min-h-11 rounded-md border border-app-border-input bg-app-bg px-1.5 py-1 text-base text-app-text sm:min-h-0 sm:text-app-label"
           aria-label={m.spectate_playback_speed()}
           value={snapshot.speed}
           onChange={(event) => controller.setSpeed(Number(event.currentTarget.value))}
