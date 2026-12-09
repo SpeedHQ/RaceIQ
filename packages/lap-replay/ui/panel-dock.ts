@@ -41,6 +41,9 @@ export interface DockPagePreset {
   stacks?: readonly (readonly string[])[];
 }
 
+/** The dock as it shipped before pages: the session's default panels. */
+export const CLASSIC_PRESET = "classic";
+
 function firstPage(layout: ReplayPanelLayout): ReplayPanelPage {
   const { pages: _pages, activePage: _activePage, knownPresets: _knownPresets, ...page } = layout;
   return page;
@@ -50,15 +53,44 @@ function firstPage(layout: ReplayPanelLayout): ReplayPanelPage {
 function presetPage(preset: DockPagePreset): ReplayPanelPage {
   return { widths: {}, railWidth: null, preset: preset.id };
 }
-function extraPages(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): ReplayPanelPage[] {
-  return layout.pages ?? presets.map(presetPage);
+/** A premade page keeps only how it is sized; its panels always come from the preset. */
+function presetSizing(page: ReplayPanelPage): ReplayPanelPage {
+  return { widths: page.widths, railWidth: page.railWidth, ...(page.heights ? { heights: page.heights } : {}), preset: page.preset };
+}
+/** Premade pages once could be rearranged in place; such a page is the user's own now, so it keeps its panels. */
+function withoutLegacyEdit(page: ReplayPanelPage): ReplayPanelPage {
+  if (!page.edited) return page;
+  const { preset: _preset, edited: _edited, ...own } = page;
+  return own;
 }
 /**
- * A premade page the user has not rearranged shows its preset's panels as they are now, not as they were when it was saved:
+ * A layout saved before the Classic page existed has page 1 as the user's own page. Left as it shipped, that page is Classic;
+ * rearranged, it stays the user's page, right after Classic. Read this way until the layout is next changed, so loading writes nothing.
+ */
+function predatesClassic(layout: ReplayPanelLayout): boolean {
+  return !layout.preset && !layout.knownPresets?.includes(CLASSIC_PRESET);
+}
+function customizedFirstPage(layout: ReplayPanelLayout): boolean {
+  return predatesClassic(layout) && !!(layout.docked || layout.order || layout.stacks);
+}
+/** Every saved page, page 1 first; a layout that never saved a page list has one page per remaining preset after page 1. */
+function storedPages(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): ReplayPanelPage[] {
+  const first = withoutLegacyEdit(firstPage(layout));
+  const rest = layout.pages?.map(withoutLegacyEdit) ?? presets.filter((preset) => preset.id !== first.preset && preset.id !== CLASSIC_PRESET).map(presetPage);
+  if (!predatesClassic(layout)) return [first, ...rest];
+  const classic = presetSizing({ ...first, preset: CLASSIC_PRESET });
+  return customizedFirstPage(layout) ? [{ ...classic, widths: {} }, first, ...rest] : [classic, ...rest];
+}
+function fromPages(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], pages: readonly ReplayPanelPage[], activePage: number): ReplayPanelLayout {
+  const [first, ...rest] = pages;
+  return { ...first!, pages: rest, activePage, knownPresets: knownPresets(layout, presets) };
+}
+/**
+ * A premade page is read-only and shows its preset's panels as they are now, not as they were when it was saved:
  * widgets appear as the session's channels load, and a preset that changes reaches layouts saved before it did.
  */
 function withPresetPanels(page: ReplayPanelPage, presets: readonly DockPagePreset[]): ReplayPanelPage {
-  if (!page.preset || page.edited) return page;
+  if (!page.preset) return page;
   const preset = presets.find((item) => item.id === page.preset);
   if (!preset) return page;
   const { stacks: _stacks, ...rest } = page;
@@ -67,7 +99,7 @@ function withPresetPanels(page: ReplayPanelPage, presets: readonly DockPagePrese
 
 /** Page 1 is the top-level layout; absent `pages` means one page per preset after it. */
 export function dockPages(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): ReplayPanelPage[] {
-  return [firstPage(layout), ...extraPages(layout, presets).slice(0, MAX_DOCK_PAGES - 1).map((page) => withPresetPanels(page, presets))];
+  return storedPages(layout, presets).slice(0, MAX_DOCK_PAGES).map((page) => withPresetPanels(page, presets));
 }
 
 /** Page 1, user pages, and preset pages the current game offers; presets of other games stay saved but hidden. */
@@ -77,7 +109,7 @@ export function visiblePageIndexes(layout: ReplayPanelLayout, presets: readonly 
 }
 
 export function activePageIndex(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): number {
-  const index = layout.activePage;
+  const index = customizedFirstPage(layout) ? (layout.activePage ?? 0) + 1 : layout.activePage;
   return index !== undefined && visiblePageIndexes(layout, presets).includes(index) ? index : 0;
 }
 
@@ -87,34 +119,71 @@ export function pageLayout(layout: ReplayPanelLayout, presets: readonly DockPage
 
 export function withActivePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], page: ReplayPanelPage): ReplayPanelLayout {
   const index = activePageIndex(layout, presets);
-  if (index === 0) {
-    const next: ReplayPanelLayout = { ...page };
+  const saved = page.preset ? presetSizing(page) : page;
+  if (index === 0 && !customizedFirstPage(layout)) {
+    const next: ReplayPanelLayout = { ...saved };
     if (layout.pages) next.pages = layout.pages;
     if (layout.activePage !== undefined) next.activePage = layout.activePage;
     if (layout.knownPresets) next.knownPresets = layout.knownPresets;
     return next;
   }
-  const pages = [...extraPages(layout, presets)];
-  pages[index - 1] = page.preset ? { ...page, edited: true } : page;
-  return { ...layout, pages, knownPresets: knownPresets(layout, presets) };
+  const pages = storedPages(layout, presets);
+  pages[index] = saved;
+  return fromPages(layout, presets, pages, index);
 }
 
-export function setActivePage(layout: ReplayPanelLayout, index: number): ReplayPanelLayout {
-  return { ...layout, activePage: index };
+export function setActivePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], index: number): ReplayPanelLayout {
+  return customizedFirstPage(layout) ? fromPages(layout, presets, storedPages(layout, presets), index) : { ...layout, activePage: index };
 }
 
 export function addPage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): ReplayPanelLayout {
-  const pages = extraPages(layout, presets);
-  if (pages.length >= MAX_DOCK_PAGES - 1) return layout;
-  return { ...layout, pages: [...pages, { widths: {}, railWidth: null, docked: [] }], activePage: pages.length + 1, knownPresets: knownPresets(layout, presets) };
+  const pages = storedPages(layout, presets);
+  if (pages.length >= MAX_DOCK_PAGES) return layout;
+  return fromPages(layout, presets, [...pages, { widths: {}, railWidth: null, docked: [] }], pages.length);
 }
 
+/** Removes any page but the last one left. */
 export function deletePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], index: number): ReplayPanelLayout {
-  const pages = extraPages(layout, presets);
-  if (index <= 0 || index > pages.length) return layout;
+  const pages = storedPages(layout, presets);
+  if (pages.length <= 1 || index < 0 || index >= pages.length) return layout;
   const active = activePageIndex(layout, presets);
-  const activePage = active === index ? index - 1 : active > index ? active - 1 : active;
-  return { ...layout, pages: pages.filter((_, i) => i + 1 !== index), activePage, knownPresets: knownPresets(layout, presets) };
+  const activePage = active === index ? Math.max(0, index - 1) : active > index ? active - 1 : active;
+  return fromPages(layout, presets, pages.toSpliced(index, 1), activePage);
+}
+
+/** Inserts a copy of page `index` after it as the user's own editable page, and opens the copy. */
+function insertCopy(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], source: ReplayPanelPage, at: number): ReplayPanelLayout {
+  const pages = storedPages(layout, presets);
+  if (pages.length >= MAX_DOCK_PAGES) return layout;
+  const { preset: _preset, edited: _edited, ...copy } = withPresetPanels(source, presets);
+  return fromPages(layout, presets, pages.toSpliced(at, 0, { ...copy, docked: copy.docked ?? [] }), at);
+}
+
+export function duplicatePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], index: number): ReplayPanelLayout {
+  const source = dockPages(layout, presets)[index];
+  return source ? insertCopy(layout, presets, source, index + 1) : layout;
+}
+
+/** Premade pages the current game offers that the user has deleted, in preset order. */
+export function removedPresets<P extends DockPagePreset>(layout: ReplayPanelLayout, presets: readonly P[]): P[] {
+  const present = new Set(storedPages(layout, presets).flatMap((page) => page.preset ? [page.preset] : []));
+  return presets.filter((preset) => !present.has(preset.id));
+}
+
+/** Puts a deleted premade page back after the premade pages that precede it, and opens it. */
+export function restorePreset(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], id: string): ReplayPanelLayout {
+  const pages = storedPages(layout, presets);
+  const preset = presets.find((item) => item.id === id);
+  if (!preset || pages.length >= MAX_DOCK_PAGES || pages.some((page) => page.preset === id)) return layout;
+  const at = presetSlot(pages, presets, id);
+  return fromPages(layout, presets, pages.toSpliced(at, 0, presetPage(preset)), at);
+}
+
+function presetSlot(pages: readonly ReplayPanelPage[], presets: readonly DockPagePreset[], id: string): number {
+  const earlier = new Set(presets.slice(0, presets.findIndex((preset) => preset.id === id)).map((preset) => preset.id));
+  let at = 0;
+  pages.forEach((page, index) => { if (page.preset && earlier.has(page.preset)) at = index + 1; });
+  return at;
 }
 
 function knownPresets(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): string[] {
@@ -127,18 +196,19 @@ function knownPresets(layout: ReplayPanelLayout, presets: readonly DockPagePrese
  */
 export function adoptNewPresets(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): ReplayPanelLayout {
   if (!layout.pages) return layout;
-  const known = new Set(layout.knownPresets ?? layout.pages.flatMap((page) => page.preset ? [page.preset] : []));
-  const pages = [...layout.pages];
-  let activePage = layout.activePage;
-  presets.forEach((preset, order) => {
-    if (known.has(preset.id) || pages.length >= MAX_DOCK_PAGES - 1) return;
-    const earlier = new Set(presets.slice(0, order).map((item) => item.id));
-    let at = 0;
-    pages.forEach((page, index) => { if (page.preset && earlier.has(page.preset)) at = index + 1; });
+  const pages = storedPages(layout, presets);
+  const known = new Set(layout.knownPresets ?? pages.flatMap((page) => page.preset ? [page.preset] : []));
+  if (predatesClassic(layout)) known.add(CLASSIC_PRESET);
+  const count = pages.length;
+  let activePage = customizedFirstPage(layout) ? (layout.activePage ?? 0) + 1 : layout.activePage;
+  presets.forEach((preset) => {
+    if (known.has(preset.id) || pages.length >= MAX_DOCK_PAGES) return;
+    const at = presetSlot(pages, presets, preset.id);
     pages.splice(at, 0, presetPage(preset));
-    if (activePage !== undefined && activePage > at) activePage += 1;
+    if (activePage !== undefined && activePage >= at) activePage += 1;
     known.add(preset.id);
   });
-  if (pages.length === layout.pages.length) return layout;
-  return { ...layout, pages, knownPresets: [...known], ...(activePage === undefined ? {} : { activePage }) };
+  if (pages.length === count) return layout;
+  const [first, ...rest] = pages;
+  return { ...first!, pages: rest, knownPresets: [...known], ...(activePage === undefined ? {} : { activePage }) };
 }

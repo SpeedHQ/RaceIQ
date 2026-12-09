@@ -34,3 +34,4 @@ export function LoadingIndicator(props: ComponentProps<ReplayHost["LoadingIndica
 export function TireDiagram(props: ComponentProps<ReplayHost["TireDiagram"]>) { const Component = useReplayHost().TireDiagram; return <Component {...props} />; }
 export function AnalyseDataContent(props: ComponentProps<ReplayHost["DataContent"]>) { const Component = useReplayHost().DataContent; return <Component {...props} />; }
 export function CompareAiPanel(props: ComponentProps<ReplayHost["CompareAiPanel"]>) { const Component = useReplayHost().CompareAiPanel; return <Component {...props} />; }
+export function DropdownMenu(props: ComponentProps<ReplayHost["DropdownMenu"]>) { const Component = useReplayHost().DropdownMenu; return <Component {...props} />; }

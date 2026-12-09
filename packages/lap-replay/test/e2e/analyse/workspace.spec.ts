@@ -5,6 +5,7 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../../contracts";
 import { resetPanelLayouts } from "../../support/panel-layouts";
+import { actionsMenu, toggleEdit } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
@@ -54,7 +55,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     };
     // Removing a panel in the edit-dock draft hides it; Esc restores the saved dock.
     const removeInDraft = async (id: string) => {
-      await edit.click();
+      await toggleEdit(page);
       await page.locator(`[data-dock-remove="${id}"]`).click();
       await expect(page.locator(`#${id}`)).toHaveCount(0);
     };
@@ -242,7 +243,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       await page.setViewportSize(viewport);
       await expect(page.locator("[data-panel-rail]")).toHaveCSS("position", "relative");
       // The rail is relative at every width; the desktop-only Edit dock button proves the wide layout rendered before narrowing again.
-      await expect(edit).toBeVisible();
+      await actionsMenu(page).click();
+      await expect(page.getByRole("menuitem", { name: "Duplicate page", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(page.locator("#replay-telemetry-panel")).toBeVisible();
     }
@@ -267,17 +270,16 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
         : `/fm23/compare?${compareQuery(pair)}&view=spectate`);
       const workspace = page.locator("[data-spectate-workspace]");
       await expect(workspace).toBeVisible();
-      const edit = page.locator("[data-dock-edit]");
       const catalog = page.locator("[data-dock-catalog]");
       // Panels are docked and removed through the edit dock; docked means shown.
       const toggle = async (index: number, open: boolean) => {
         const id = ids[index]!;
         if ((await page.locator(`#${id}`).count() > 0) === open) return;
-        await edit.click();
+        await toggleEdit(page);
         await expect(catalog).toBeVisible();
         if (open) await page.locator(`[data-dock-card="${id}"]`).locator(":scope > div:first-child").getByRole("button", { name: /^Add /, exact: false }).click();
         else await page.locator(`[data-dock-remove="${id}"]`).click();
-        await edit.click();
+        await toggleEdit(page);
         await expect(catalog).toHaveCount(0);
         await expect(page.locator(`#${id}`)).toHaveCount(open ? 1 : 0);
       };

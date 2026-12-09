@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
+import { actionsMenu, dockAction, toggleEdit } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
@@ -53,8 +54,7 @@ test("Edit dock adds, removes, saves on Done and discards on Esc", async ({ page
   // 1-2
   await page.goto(url);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  const edit = page.locator("[data-dock-edit]");
-  await expect(edit).toBeVisible();
+  await expect(actionsMenu(page)).toBeVisible();
   const initial = await savedPanelLayout(request, KEY);
   expect(initial).not.toHaveProperty("docked");
   for (const id of [braking, throttle, grip]) await expect(section(page, id)).toHaveCount(0);
@@ -72,8 +72,14 @@ test("Edit dock adds, removes, saves on Done and discards on Esc", async ({ page
   expect(await columns(page)).toEqual(stillColumns);
   expect(settingsWrites).toEqual([]);
 
-  // 3
-  await edit.click();
+  // 3: Classic is read-only; its Actions menu offers Duplicate but not Edit, and the copy is editable.
+  await actionsMenu(page).click();
+  await expect(page.getByRole("menuitem", { name: "Edit dock", exact: true })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Duplicate page", exact: true }).click();
+  await expect(pageButton(page, 1)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Paged).activePage).toBe(1);
+  const duplicated = await savedPanelLayout(request, KEY);
+  await toggleEdit(page);
   await expect(catalog(page)).toBeVisible();
   await expect(card(page, braking)).toBeVisible();
   await expect(card(page, telemetry)).toHaveCount(0);
@@ -110,14 +116,15 @@ test("Edit dock adds, removes, saves on Done and discards on Esc", async ({ page
   await expect(card(page, insights)).toBeVisible();
 
   // 8
-  expect(await savedPanelLayout(request, KEY)).toEqual(initial);
+  expect(await savedPanelLayout(request, KEY)).toEqual(duplicated);
 
   // 9
-  await page.locator("[data-dock-edit]").click();
+  await toggleEdit(page);
   await expect(catalog(page)).toHaveCount(0);
-  await expect.poll(async () => (await savedPanelLayout(request, KEY) as { docked?: string[] }).docked).toEqual(expect.arrayContaining([braking, throttle]));
-  const saved = (await savedPanelLayout(request, KEY)) as { docked: string[] };
-  expect(saved.docked).not.toContain(insights);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.[0]?.docked).toEqual(expect.arrayContaining([braking, throttle]));
+  const saved = (await savedPanelLayout(request, KEY)) as Paged;
+  expect(saved.pages![0]!.docked).not.toContain(insights);
+  expect(saved.activePage).toBe(1);
 
   // 10
   const fresh = await browser.newContext({ baseURL, viewport: { width: 1600, height: 1000 } });
@@ -135,7 +142,7 @@ test("Edit dock adds, removes, saves on Done and discards on Esc", async ({ page
   // 11
   const committed = await savedPanelLayout(request, KEY);
   settingsWrites.length = 0;
-  await page.locator("[data-dock-edit]").click();
+  await toggleEdit(page);
   await cardAdd(page, grip).click();
   await expectDocked(page, grip);
   await page.keyboard.press("Escape");
@@ -145,10 +152,10 @@ test("Edit dock adds, removes, saves on Done and discards on Esc", async ({ page
   expect(settingsWrites).toEqual([]);
 
   // 12
-  await page.locator("[data-dock-edit]").click();
+  await toggleEdit(page);
   await expect(card(page, ai)).toHaveCount(0);
   await expect(page.locator(`[data-dock-remove="${ai}"]`)).toHaveCount(0);
-  await expect(aiToggle(page)).toBeVisible();
+  await expect(aiToggle(page)).toHaveCount(0);
   expect(aiRequests).toEqual([]);
 });
 
@@ -159,22 +166,19 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
   await page.setViewportSize({ width: 1600, height: 1000 });
   const pair = await getDistinctPair(request, "fm-2023");
   const url = `/fm23/compare?${compareQuery(pair)}&view=spectate`;
-  const settingsWrites: string[] = [];
-  page.on("request", (req) => { if (req.method() === "PUT" && req.url().includes("/api/settings")) settingsWrites.push(req.url()); });
 
   await page.goto(url);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
   await expect(pageButton(page, 0)).toHaveAttribute("aria-pressed", "true");
 
   // 1
-  await page.locator("[data-dock-edit]").click();
-  await page.locator("[data-dock-page-add]").click();
-  await expect(pageButton(page, 8)).toHaveAttribute("aria-pressed", "true");
+  await dockAction(page, "New page");
+  await expect(page.locator("[data-dock-page-name]")).toHaveAttribute("placeholder", "Page 9");
   await expect(catalog(page)).toBeVisible();
   await cardAdd(page, braking).click();
   await expectDocked(page, braking);
-  await page.locator("[data-dock-edit]").click();
+  await toggleEdit(page);
   await expect(catalog(page)).toHaveCount(0);
 
   // 2
@@ -207,17 +211,14 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
     await fresh.close();
   }
 
-  // 5
-  const committed = await savedPanelLayout(request, KEY);
-  settingsWrites.length = 0;
-  await page.locator("[data-dock-edit]").click();
-  await page.locator("[data-dock-page-delete]").click();
-  await expect(pageButton(page, 8)).toHaveCount(0);
+  // 5: the catalog never offers AI; Delete in the Actions menu removes the open page and saves.
+  await toggleEdit(page);
+  await expect(card(page, ai)).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(pageButton(page, 8)).toBeVisible();
-  await expect(pageButton(page, 8)).toHaveAttribute("aria-pressed", "true");
-  expect(await savedPanelLayout(request, KEY)).toEqual(committed);
-  expect(settingsWrites).toEqual([]);
+  await expect(catalog(page)).toHaveCount(0);
+  await dockAction(page, "Delete page");
+  await expect(pageButton(page, 8)).toHaveCount(0);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(7);
 
   // 6
   for (let index = 0; index < 6; index++) {
@@ -225,9 +226,70 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
     await expect(aiToggle(page)).toBeVisible();
     await expect(page.locator(`[data-dock-remove="${ai}"]`)).toHaveCount(0);
   }
-  await page.locator("[data-dock-edit]").click();
-  await expect(card(page, ai)).toHaveCount(0);
+});
+
+test("Built-in pages offer only Duplicate; copies are renamed, edited alone, and built-ins deleted and added back", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const pair = await getDistinctPair(request, "fm-2023");
+  await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
+  await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
+  const tabs = page.locator("[data-dock-pages] [data-dock-page]");
+  type Saved = { pages?: { preset?: string; docked?: string[]; name?: string }[] };
+  const presetsSaved = async () => ((await savedPanelLayout(request, KEY)) as Saved).pages?.map((entry) => entry.preset);
+
+  await pageButton(page, 4).click();
+  await actionsMenu(page).click();
+  await expect(page.getByRole("menuitem", { name: "Duplicate page", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Edit dock", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-dock-edit], [data-dock-remove]")).toHaveCount(0);
+  const cornersPanels = await page.locator("[data-spectate-workspace] [data-panel-header]").evaluateAll((items) => items.map((item) => item.getAttribute("data-panel-header")));
+  expect(cornersPanels.length).toBeGreaterThan(1);
+
+  await dockAction(page, "Duplicate page");
+  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Page 6", "Car", "Braking", "Traction"]);
+  await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await toggleEdit(page);
+  // Edit mode works on the open page only: the other pages and the AI analysis button step aside.
+  await expect(tabs).toHaveCount(0);
+  await expect(aiToggle(page)).toHaveCount(0);
+  await page.keyboard.press("Alt+1");
+  await expect(catalog(page)).toBeVisible();
+  await page.locator("[data-dock-page-name]").fill("My corners");
+  await page.locator(`[data-dock-remove="${cornersPanels[0]}"]`).click();
+  await expect(section(page, cornersPanels[0]!)).toHaveCount(0);
+  await toggleEdit(page);
+  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "My corners", "Car", "Braking", "Traction"]);
+  await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
+  await expect(aiToggle(page)).toBeVisible();
+  await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Saved).pages?.[4]?.name).toBe("My corners");
+  const copy = ((await savedPanelLayout(request, KEY)) as Saved).pages![4]!;
+  expect(copy.preset).toBeUndefined();
+  expect(copy.docked).toEqual(expect.arrayContaining(cornersPanels.slice(1)));
+  expect(copy.docked).not.toContain(cornersPanels[0]);
+  await pageButton(page, 4).click();
+  await expect(section(page, cornersPanels[0]!)).toBeVisible();
+
+  await dockAction(page, "Delete page");
+  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "My corners", "Car", "Braking", "Traction"]);
+  await expect.poll(async () => (await presetsSaved())?.includes("corners")).toBe(false);
+
+  await page.reload();
+  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "My corners", "Car", "Braking", "Traction"]);
+  await pageButton(page, 4).click();
+  await toggleEdit(page);
+  // Pages offers a blank page plus the premade pages that were deleted; a premade one comes back as itself, read-only.
+  await page.locator('[data-dock-category="pages"]').click();
+  await expect(card(page, "page:car")).toHaveCount(0);
+  await cardAdd(page, "page:blank").click();
+  await expect(page.locator("[data-dock-page-name]")).toHaveAttribute("placeholder", "Page 9");
+  await expect(page.locator("[data-spectate-workspace] [data-panel-header]")).toHaveCount(0);
+  await cardAdd(page, "page:corners").click();
+  await expect(catalog(page)).toHaveCount(0);
+  await expect(page.locator("[data-dock-page-name]")).toHaveCount(0);
+  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "My corners", "Car", "Braking", "Traction", "Page 10"]);
+  await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(presetsSaved).toEqual(["basics", "current", "segment", "corners", undefined, "car", "braking", "traction", undefined]);
 });
 
 test("Pages API caps at 9 and keeps legacy layouts unchanged", async ({ request }) => {
@@ -250,9 +312,10 @@ test("Docked widget shows live Now values and running So far values", async ({ p
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await page.locator("[data-dock-edit]").click();
+  await dockAction(page, "Duplicate page");
+  await toggleEdit(page);
   await cardAdd(page, grip).click();
-  await page.locator("[data-dock-edit]").click();
+  await toggleEdit(page);
   await expect(catalog(page)).toHaveCount(0);
 
   const widget = page.locator(`section#${grip}`);
@@ -281,9 +344,11 @@ test("Segment plots hold still inside a segment while current-packet widgets fol
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
   await pageButton(page, 3).click();
   await expectDocked(page, ggPlot);
-  await page.locator("[data-dock-edit]").click();
+  await dockAction(page, "Duplicate page");
+  await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
+  await toggleEdit(page);
   await cardAdd(page, liveInputs).click();
-  await page.locator("[data-dock-edit]").click();
+  await toggleEdit(page);
   await expect(catalog(page)).toHaveCount(0);
   await expectDocked(page, liveInputs);
 
@@ -316,13 +381,14 @@ test("Catalog groups widgets by category, filters by category and searches by na
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await page.locator("[data-dock-edit]").click();
+  await dockAction(page, "Duplicate page");
+  await toggleEdit(page);
   await expect(catalog(page)).toBeVisible();
   // Motion-only telemetry loads first; plots join the catalog once the full recording arrives.
   await expect(catalog(page).locator("[data-dock-category=\"plots\"]")).toBeVisible();
   const sections = catalog(page).locator("[data-dock-category-section]");
   const order = await sections.evaluateAll((items) => items.map((item) => item.getAttribute("data-dock-category-section")));
-  expect(order).toEqual(["basics", "live", "plots", "traces", "stats", "panels"].filter((category) => order.includes(category)));
+  expect(order).toEqual(["pages", "basics", "live", "plots", "traces", "stats", "panels"].filter((category) => order.includes(category)));
   expect(order).toEqual(expect.arrayContaining(["live", "plots", "stats"]));
 
   await catalog(page).locator("[data-dock-category=\"plots\"]").click();
@@ -351,13 +417,14 @@ test("Edit dock button is absent on narrow viewports", async ({ page, request })
 
 const ers = "spectate-analytics-ers";
 
-test("E6a: Forza strip has Page 1 and the six shared pages, and no ERS widget", async ({ page, request }) => {
+test("E6a: Forza strip has Classic and the six shared pages, and no ERS widget", async ({ page, request }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
-  await page.locator("[data-dock-edit]").click();
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
+  await dockAction(page, "Duplicate page");
+  await toggleEdit(page);
   await expect(catalog(page)).toBeVisible();
   await expect(card(page, ers)).toHaveCount(0);
   await expect(card(page, grip)).toBeVisible();
@@ -369,7 +436,7 @@ test("E6b: F1 strip adds Hybrid, which docks the ERS widget", async ({ page, req
   test.skip(!pair, "seeded data has no F1 25 lap pair");
   await page.goto(`/f125/compare?${compareQuery(pair!)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Page 1", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction", "Hybrid"]);
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction", "Hybrid"]);
   await page.getByRole("button", { name: "Hybrid", exact: true }).click();
   await expectDocked(page, ers);
 });
@@ -377,7 +444,7 @@ test("E6b: F1 strip adds Hybrid, which docks the ERS widget", async ({ page, req
 test("E6c: a saved Hybrid page is hidden on Forza but survives a save", async ({ page, request }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const put = await request.put(`/api/settings/panel-layouts/${KEY}`, {
-    data: { widths: {}, railWidth: null, knownPresets: ["basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"], pages: [{ preset: "hybrid", docked: [ers], widths: {}, railWidth: null, edited: true }] },
+    data: { widths: {}, railWidth: null, knownPresets: ["basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"], pages: [{ preset: "hybrid", docked: [ers], widths: {}, railWidth: null }] },
   });
   expect(put.ok()).toBe(true);
   const pair = await getDistinctPair(request, "fm-2023");
@@ -386,11 +453,12 @@ test("E6c: a saved Hybrid page is hidden on Forza but survives a save", async ({
   await expect(page.getByRole("button", { name: "Hybrid", exact: true })).toHaveCount(0);
   await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveCount(1);
 
-  await page.locator("[data-dock-edit]").click();
+  await dockAction(page, "Duplicate page");
+  await toggleEdit(page);
   await cardAdd(page, grip).click();
-  await page.locator("[data-dock-edit]").click();
+  await toggleEdit(page);
   await expect(catalog(page)).toHaveCount(0);
-  await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as { docked?: string[] }).docked ?? []).toContain(grip);
+  await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Paged).pages?.[0]?.docked ?? []).toContain(grip);
   const saved = await savedPanelLayout(request, KEY) as { pages?: { preset?: string; docked?: string[] }[] };
   expect(saved.pages?.some((entry) => entry.preset === "hybrid" && entry.docked?.includes(ers))).toBe(true);
 });
@@ -404,7 +472,7 @@ test("E7: AI toggle is the rightmost header control, closed AI adds no width, op
   const rail = workspace.locator("[data-panel-rail]");
   const right = async (locator: Locator) => { const b = await box(locator); return b.x + b.width; };
   const rightmost = async () => {
-    const rights = await page.locator("[data-dock-edit], [data-dock-pages] [data-dock-page]").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().right));
+    const rights = await page.locator("[data-dock-actions], [data-dock-pages] [data-dock-page]").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().right));
     const aiRight = await right(aiToggle(page));
     for (const value of rights) expect(aiRight).toBeGreaterThanOrEqual(value - 1);
   };

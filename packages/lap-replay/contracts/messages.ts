@@ -175,7 +175,14 @@ export interface ReplayMessages {
   spectate_dock_pages: () => string;
   spectate_dock_page: (input: { number: number }) => string;
   spectate_dock_page_add: () => string;
+  spectate_dock_page_blank: () => string;
   spectate_dock_page_delete: () => string;
+  spectate_dock_page_classic: () => string;
+  spectate_dock_page_name: () => string;
+  label_actions: () => string;
+  spectate_dock_page_duplicate: () => string;
+  spectate_dock_page_restore: (input: { page: string }) => string;
+  spectate_dock_page_locked: () => string;
   spectate_dock_preset_corners: () => string;
   spectate_dock_preset_car: () => string;
   spectate_dock_preset_hybrid: () => string;
@@ -195,6 +202,8 @@ export interface ReplayMessages {
   spectate_dock_category_stats_hint: () => string;
   spectate_dock_category_panels: () => string;
   spectate_dock_category_panels_hint: () => string;
+  spectate_dock_category_pages: () => string;
+  spectate_dock_category_pages_hint: () => string;
   spectate_dock_category_basics: () => string;
   spectate_dock_category_basics_hint: () => string;
   spectate_widget_g_circle: () => string;

@@ -7,6 +7,7 @@ export { AnalyseSegmentList } from "./AnalyseSegmentList";
 export { chassisAttitude, replaySpringTravel, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "./replay-suspension";
 export { windowLineSpread } from "./spectate-line-spread";
 export { ReplayProvider, useReplayHost } from "./host";
+export { DockActionsContext, type DockAction } from "./dock-actions";
 export { hasTelemetryGap } from "./telemetry-gap";
 export { buildSpectateChannels, channelValue, type SpectateChannel } from "./spectate-channels";
 export { CATEGORY_LABELS, classify, type Category } from "./SpectateTelemetryPanel";

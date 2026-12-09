@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
+import { toggleEdit } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
@@ -17,7 +18,7 @@ for (const single of [true, false]) {
       const dataId = `${prefix}-data-panel`, telemetryId = `${prefix}-telemetry-panel`, aiId = `${prefix}-ai-panel`;
       const carId = `${prefix}-${single ? "car" : "2d"}-panel`, insightsId = `${prefix}-insights-panel`;
       const seed = async (docked: string[]) => {
-        const layout = { widths: {}, railWidth: null, docked, order: docked };
+        const layout = { widths: {}, railWidth: null, docked, order: docked, knownPresets: ["classic"] };
         expect((await request.put(`/api/settings/panel-layouts/${key}`, { data: layout })).ok()).toBe(true);
         return layout;
       };
@@ -90,11 +91,11 @@ for (const single of [true, false]) {
       expect(await columnOrder()).toEqual([telemetryId, dataId]);
 
       // AC26: in edit mode the drag reorders, and Done persists it.
-      await edit.click();
+      await toggleEdit(page);
       await expect(catalog).toBeVisible();
       await mouseDrag(dataId, telemetryId);
       await expect.poll(columnOrder).toEqual([dataId, telemetryId]);
-      await edit.click();
+      await toggleEdit(page);
       await expect(catalog).toHaveCount(0);
       await expect.poll(async () => (await savedPanelLayout(request, key) as { order?: string[] }).order?.slice(0, 2)).toEqual([dataId, telemetryId]);
       await page.reload();
@@ -103,11 +104,11 @@ for (const single of [true, false]) {
       for (const id of [dataId, telemetryId]) await expectTitlebarInsideSection(id);
 
       // A drag cancelled with Escape keeps the committed order.
-      await edit.click();
+      await toggleEdit(page);
       await expect(catalog).toBeVisible();
       await mouseDrag(telemetryId, dataId, true);
       expect(await columnOrder()).toEqual([dataId, telemetryId]);
-      if (await catalog.isVisible()) await edit.click();
+      if (await catalog.isVisible()) await toggleEdit(page);
       await expect(catalog).toHaveCount(0);
       expect(await columnOrder()).toEqual([dataId, telemetryId]);
 
@@ -116,11 +117,11 @@ for (const single of [true, false]) {
       await page.reload();
       await expect(workspace).toBeVisible();
       await expect.poll(columnOrder).toEqual([carId, insightsId]);
-      await edit.click();
+      await toggleEdit(page);
       await expect(catalog).toBeVisible();
       await mouseDrag(insightsId, carId);
       await expect.poll(columnOrder).toEqual([insightsId, carId]);
-      await edit.click();
+      await toggleEdit(page);
       await expect(catalog).toHaveCount(0);
       await page.reload();
       await expect(workspace).toBeVisible();

@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { activePageIndex, addPage, adoptNewPresets, visiblePageIndexes, addToDock, deletePage, dockedPanelIds, dockPages, pageLayout, removeFromDock, setActivePage, withActivePage, type DockablePanel, type DockPagePreset } from "../../ui/panel-dock";
+import { CLASSIC_PRESET, activePageIndex, addPage, adoptNewPresets, visiblePageIndexes, addToDock, deletePage, dockedPanelIds, dockPages, duplicatePage, pageLayout, removeFromDock, removedPresets, restorePreset, setActivePage, withActivePage, type DockablePanel, type DockPagePreset } from "../../ui/panel-dock";
 import type { ReplayPanelLayout } from "../../contracts/host";
 
 const panels: DockablePanel[] = [{ id: "a" }, { id: "b" }, { id: "c", defaultDocked: false }];
 const base: ReplayPanelLayout = { widths: {}, railWidth: null };
+/** A layout saved since the Classic page existed, whose page 1 is the user's own. */
+const current: ReplayPanelLayout = { ...base, knownPresets: [CLASSIC_PRESET] };
 
 describe("dockedPanelIds", () => {
   test("D1: absent docked yields the default set", () => {
@@ -18,20 +20,20 @@ describe("dockedPanelIds", () => {
 });
 
 describe("adoptNewPresets", () => {
-  const offered: DockPagePreset[] = ["basics", "corners", "car", "braking"].map((id) => ({ id, docked: [id] }));
+  const offered: DockPagePreset[] = [CLASSIC_PRESET, "basics", "corners", "car", "braking"].map((id) => ({ id, docked: [id] }));
   const saved = (...ids: (string | undefined)[]) => ids.map((preset) => ({ widths: {}, railWidth: null, docked: [], preset }));
   test("a layout with no saved pages is left to follow the presets", () => {
     expect(adoptNewPresets(base, offered)).toBe(base);
   });
   test("premade pages added since the save are inserted in preset order, keeping the open page open", () => {
     const next = adoptNewPresets({ ...base, pages: saved("corners", undefined, "car"), activePage: 3 }, offered);
-    expect(next.pages?.map((page) => page.preset)).toEqual(["basics", "corners", undefined, "car", "braking"]);
+    expect([next.preset, ...next.pages!.map((page) => page.preset)]).toEqual([CLASSIC_PRESET, "basics", "corners", undefined, "car", "braking"]);
     expect(dockPages(next, offered)[1]?.docked).toEqual(["basics"]);
     expect(next.activePage).toBe(4);
   });
   test("a premade page the user deleted is not added back", () => {
     const adopted = adoptNewPresets({ ...base, pages: saved("corners", "car") }, offered);
-    const deleted = deletePage(adopted, offered, 1);
+    const deleted = deletePage(adopted, offered, 0);
     expect(deleted.pages?.map((page) => page.preset)).toEqual(["corners", "car", "braking"]);
     expect(adoptNewPresets(deleted, offered)).toBe(deleted);
   });
@@ -85,7 +87,7 @@ const page = (docked: string[]) => ({ widths: {}, railWidth: null, docked });
 
 describe("dock pages", () => {
   test("D6: absent pages yields page 1 plus preset pages", () => {
-    const pages = dockPages({ ...base, docked: ["c"] }, presets);
+    const pages = dockPages({ ...current, docked: ["c"] }, presets);
     expect(pages.map((p) => p.preset)).toEqual([undefined, "corners", "car"]);
     expect(pages[0]!.docked).toEqual(["c"]);
     expect(pages[2]!.docked).toEqual(["b"]);
@@ -115,15 +117,49 @@ describe("dock pages", () => {
     expect(next.pages).toBe(layout.pages);
     expect(next.activePage).toBe(0);
   });
-  test("withActivePage on page N saves that page as edited and leaves the other premade pages following their presets", () => {
-    const next = withActivePage({ ...base, activePage: 2 }, presets, { widths: {}, railWidth: null, docked: ["z"], preset: "car" });
-    expect(next.pages?.map((p) => [p.preset, p.docked, p.edited])).toEqual([["corners", undefined, undefined], ["car", ["z"], true]]);
-    expect(next.activePage).toBe(2);
+  test("withActivePage on a premade page keeps only its sizing, so it keeps following its preset", () => {
+    const next = withActivePage({ ...base, activePage: 2 }, presets, { widths: { b: 400 }, railWidth: 500, docked: ["z"], stacks: [["z", "b"]], preset: "car" });
+    expect(next.pages?.[1]).toEqual({ widths: { b: 400 }, railWidth: 500, heights: undefined, preset: "car" });
     const changed: DockPagePreset[] = [{ id: "corners", docked: ["b", "c"], stacks: [["b", "c"]] }, { id: "car", docked: ["a"] }];
     const shown = dockPages(next, changed);
-    expect(shown[1]?.docked).toEqual(["b", "c"]);
     expect(shown[1]?.stacks).toEqual([["b", "c"]]);
-    expect(shown[2]?.docked).toEqual(["z"]);
+    expect(shown[2]?.docked).toEqual(["a"]);
+    expect(shown[2]?.widths).toEqual({ b: 400 });
+  });
+  test("a premade page rearranged before pages were read-only becomes the user's own page", () => {
+    const legacy = { ...base, pages: [{ widths: {}, railWidth: null, docked: ["z"], preset: "car", edited: true }] };
+    const shown = dockPages(legacy, presets)[1]!;
+    expect(shown.preset).toBeUndefined();
+    expect(shown.docked).toEqual(["z"]);
+    expect(removedPresets(legacy, presets).map((preset) => preset.id)).toEqual(["corners", "car"]);
+  });
+  test("duplicatePage copies a premade page's current panels as an editable page after it and opens it", () => {
+    const stacked: DockPagePreset[] = [{ id: "corners", docked: ["a", "b"], stacks: [["a", "b"]] }, { id: "car", docked: ["b"] }];
+    const next = duplicatePage({ ...base, activePage: 1 }, stacked, 1);
+    expect(next.pages?.map((p) => p.preset)).toEqual(["corners", undefined, "car"]);
+    expect(next.activePage).toBe(2);
+    const copy = pageLayout(next, stacked);
+    expect(copy.docked).toEqual(["a", "b"]);
+    expect(copy.stacks).toEqual([["a", "b"]]);
+    const edited = withActivePage(next, stacked, { ...copy, docked: ["a"] });
+    expect(dockPages(edited, stacked)[2]?.docked).toEqual(["a"]);
+    expect(dockPages(edited, stacked)[1]?.docked).toEqual(["a", "b"]);
+  });
+  test("duplicatePage copies page 1 and is a no-op at 10 pages", () => {
+    const next = duplicatePage({ ...current, docked: ["c"] }, presets, 0);
+    expect(next.pages?.map((p) => [p.preset, p.docked])).toEqual([[undefined, ["c"]], ["corners", undefined], ["car", undefined]]);
+    const full = { ...base, pages: Array.from({ length: 9 }, () => page([])) };
+    expect(duplicatePage(full, presets, 0)).toBe(full);
+  });
+  test("a deleted premade page can be restored in preset order and stays deleted until then", () => {
+    const deleted = deletePage(current, presets, 1);
+    expect(removedPresets(deleted, presets).map((preset) => preset.id)).toEqual(["corners"]);
+    const restored = restorePreset({ ...deleted, pages: [page([]), ...deleted.pages!] }, presets, "corners");
+    expect([restored.preset, ...restored.pages!.map((p) => p.preset)]).toEqual(["corners", undefined, undefined, "car"]);
+    expect(restored.activePage).toBe(0);
+    expect(removedPresets(restored, presets)).toEqual([]);
+    expect(restorePreset(restored, presets, "corners")).toBe(restored);
+    expect(restorePreset(deleted, presets, "hybrid")).toBe(deleted);
   });
   test("addPage appends an empty page and activates it", () => {
     const next = addPage(base, presets);
@@ -135,8 +171,30 @@ describe("dock pages", () => {
     const full = { ...base, pages: Array.from({ length: 9 }, () => page([])) };
     expect(addPage(full, presets)).toBe(full);
   });
-  test("deletePage(0) is a no-op", () => {
-    expect(deletePage(base, presets, 0)).toBe(base);
+  test("deletePage removes page 1 too, but never the last page", () => {
+    const next = deletePage({ ...base, preset: "corners" }, presets, 0);
+    expect([next.preset, ...next.pages!.map((p) => p.preset)]).toEqual(["car"]);
+    expect(next.activePage).toBe(0);
+    expect(deletePage(next, presets, 0)).toBe(next);
+    expect(restorePreset(next, presets, "corners").preset).toBe("corners");
+  });
+  test("a layout saved before Classic reads its untouched page 1 as Classic and keeps a rearranged one open after it", () => {
+    const withClassic: DockPagePreset[] = [{ id: CLASSIC_PRESET, docked: ["a", "b"] }, ...presets];
+    const untouched: ReplayPanelLayout = { widths: { a: 300 }, railWidth: 400 };
+    expect(dockPages(untouched, withClassic).map((p) => p.preset)).toEqual([CLASSIC_PRESET, "corners", "car"]);
+    expect(dockPages(untouched, withClassic)[0]).toMatchObject({ widths: { a: 300 }, railWidth: 400, docked: ["a", "b"] });
+
+    const custom: ReplayPanelLayout = { widths: {}, railWidth: null, docked: ["c"], pages: [page(["x"])], knownPresets: ["corners", "car"] };
+    expect(dockPages(custom, withClassic).map((p) => p.docked)).toEqual([["a", "b"], ["c"], ["x"]]);
+    expect(activePageIndex(custom, withClassic)).toBe(1);
+    expect(adoptNewPresets(custom, withClassic)).toBe(custom);
+    const switched = setActivePage(custom, withClassic, 0);
+    expect(switched).toMatchObject({ preset: CLASSIC_PRESET, activePage: 0 });
+    expect(switched.pages?.map((p) => p.docked)).toEqual([["c"], ["x"]]);
+    expect(switched.knownPresets).toContain(CLASSIC_PRESET);
+
+    const classicDeleted: ReplayPanelLayout = { widths: {}, railWidth: null, docked: ["c"], knownPresets: [CLASSIC_PRESET] };
+    expect(dockPages(classicDeleted, withClassic).map((p) => p.docked)).toEqual([["c"], ["a"], ["b"]]);
   });
   test("deleting the active page activates the previous one", () => {
     const next = deletePage({ ...base, activePage: 2 }, presets, 2);
@@ -149,7 +207,7 @@ describe("dock pages", () => {
     expect(next.activePage).toBe(1);
   });
   test("setActivePage persists the index", () => {
-    expect(setActivePage(base, 2).activePage).toBe(2);
+    expect(setActivePage(base, presets, 2).activePage).toBe(2);
   });
 });
 

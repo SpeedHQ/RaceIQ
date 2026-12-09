@@ -22,7 +22,13 @@ export interface DropdownMenuCheckboxItem extends DropdownMenuItemBase {
   onCheckedChange: (checked: boolean) => void;
 }
 
-export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuCheckboxItem;
+/** A rule between groups of items. */
+export interface DropdownMenuSeparator {
+  key: string;
+  type: "separator";
+}
+
+export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuCheckboxItem | DropdownMenuSeparator;
 
 interface DropdownMenuProps {
   trigger: ReactNode;
@@ -43,7 +49,9 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
           <Menu.Popup className={OVERLAY_SURFACE_CLASS}>
             <Menu.Group>
               {items.map((item) =>
-                item.type === "checkbox" ? (
+                item.type === "separator" ? (
+                  <Menu.Separator key={item.key} className="my-1 h-px bg-app-border" />
+                ) : item.type === "checkbox" ? (
                   <Menu.CheckboxItem
                     key={item.key}
                     checked={item.checked}

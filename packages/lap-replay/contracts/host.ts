@@ -1,5 +1,5 @@
 import type { OpponentLapReference, OpponentSemanticLapTelemetry } from "./opponents";
-import type { ComponentType, Dispatch, SetStateAction } from "react";
+import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
@@ -53,10 +53,12 @@ export interface ReplayPanelLayout {
   heights?: Record<string, number>;
   /** Panels in the dock, docked or collapsed to a tab. Absent on layouts saved before the dock was editable. */
   docked?: string[];
-  /** Built-in page this page started from; user pages have none. */
+  /** Built-in page this page shows; such a page is read-only and takes its preset's panels. User pages have none. */
   preset?: string;
-  /** The user rearranged this premade page, so it keeps its own panels instead of following the preset. */
+  /** Legacy: a built-in page rearranged before built-in pages became read-only; it is read as a user page. */
   edited?: boolean;
+  /** The driver's name for a page of their own; unnamed pages read "Page n". */
+  name?: string;
   /** Pages 2…n; the top-level fields are always page 1. */
   pages?: ReplayPanelPage[];
   /** 0 is page 1, 1 is `pages[0]`; out of range means page 1. */
@@ -86,6 +88,7 @@ export interface ReplayHost {
   TooltipProvider: ComponentType<BaseTooltip.Provider.Props>;
   TooltipContent: ComponentType<BaseTooltip.Popup.Props & Pick<BaseTooltip.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">>;
   LoadingIndicator: ComponentType<{ label: string }>;
+  DropdownMenu: ComponentType<{ trigger: ReactNode; items: ({ key: string; type?: "action"; label: string; disabled?: boolean; title?: string; onClick: () => void } | { key: string; type: "separator" })[]; align?: "left" | "right" }>;
   TireDiagram: ComponentType<{ frame: SemanticAnalysisFrame; gameId: GameId; readable?: boolean; estimatedSlipAngles?: readonly [number | null, number | null, number | null, number | null] }>;
   SteeringWheel: ComponentType<{ steer: number; size?: number }>;
   DataContent: ComponentType<ReplayDataProps>;

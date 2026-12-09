@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { TireDiagram } from "@/components/telemetry/TireDiagram";
 import { SteeringWheel } from "@/components/SteeringWheel";
 import { AnalyseDataContent } from "@/components/analyse/AnalyseDataPanel";
@@ -31,7 +32,7 @@ function ReplayDataContent(props: ReplayDataProps) {
 const host: ReplayHost = {
   m, Button, Tabs, TabsContent, TabsList, TabsTrigger,
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
-  LoadingIndicator, TireDiagram, SteeringWheel, DataContent: ReplayDataContent, CompareAiPanel,
+  LoadingIndicator, TireDiagram, SteeringWheel, DataContent: ReplayDataContent, CompareAiPanel, DropdownMenu,
   useSettings, useUnits, useLocalStorage, usePanelLayout, useLapSemanticTelemetry, useOpponentLapSemanticTelemetry, useCompareLineSpread, useTrackBoundaries, useTirePressureOptimal,
   spectateWorker: {
     create: () => new Worker(new URL("./lap-replay-scene.worker.ts", import.meta.url), { type: "module", name: "raceiq-replay-renderer" }),

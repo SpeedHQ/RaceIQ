@@ -15,6 +15,7 @@ const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 // explicitly pick a provider in Settings before any AI feature runs.
 const AiProviderSchema = z.enum(["", "gemini", "openai", "anthropic", "deepseek", "openai-compatible", "chatgpt-subscription"]).default("");
 
+const MAX_PAGE_NAME = 40;
 const PanelPageSchema = z.object({
   widths: z.record(z.string(), z.number().positive()).default({}),
   railWidth: z.number().positive().nullable().default(null),
@@ -25,6 +26,7 @@ const PanelPageSchema = z.object({
   docked: z.array(z.string()).optional(),
   preset: z.string().optional(),
   edited: z.boolean().optional(),
+  name: z.string().transform((name) => name.slice(0, MAX_PAGE_NAME)).optional(),
 });
 // Truncated rather than rejected: a failed parse would reset every panel layout through `.catch({})`.
 const MAX_EXTRA_PANEL_PAGES = 9;

@@ -1,14 +1,18 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Sparkles } from "lucide-react";
-import { Button, useMessages, usePanelLayout } from "./host";
+import { ChevronDown, Sparkles } from "lucide-react";
+import { Button, DropdownMenu, useMessages, usePanelLayout } from "./host";
 import type { ReplayPanelLayout, ReplayPanelPage } from "../contracts/host";
 import { SpectateDockCatalog } from "./SpectateDockCatalog";
 import { useDockWidgets, type DockWidgetsInput } from "./dock-widgets/useDockWidgets";
 import type { DockCategory } from "./dock-widgets/catalog";
-import { MAX_DOCK_PAGES, activePageIndex, addPage, addToDock, adoptNewPresets, deletePage, dockPages, dockedPanelIds, pageLayout, removeFromDock, setActivePage, visiblePageIndexes, withActivePage, type DockPagePreset } from "./panel-dock";
+import { CLASSIC_PRESET, MAX_DOCK_PAGES, activePageIndex, addPage, addToDock, adoptNewPresets, deletePage, dockPages, dockedPanelIds, duplicatePage, pageLayout, removeFromDock, removedPresets, restorePreset, setActivePage, visiblePageIndexes, withActivePage, type DockPagePreset } from "./panel-dock";
+import { DockActionsContext, type DockAction } from "./dock-actions";
 
 const DEFAULT_WIDTH = 310;
+/** Catalog card ids for premade pages, kept apart from panel ids. */
+const PAGE_CARD = "page:";
+const BLANK_CARD = `${PAGE_CARD}blank`;
 /** Height of a panel title bar (`h-9`), added to a panel's `minHeight` for its whole box. */
 const TITLE_BAR_HEIGHT = 36;
 const MIN_WIDTH = 270;
@@ -43,7 +47,7 @@ export interface SpectateWorkspacePanel {
   scoped?: boolean;
 }
 type PanelLayout = ReplayPanelLayout;
-const EMPTY_LAYOUT: PanelLayout = { widths: {}, railWidth: null };
+const EMPTY_LAYOUT: PanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };
 export interface WorkspacePagePreset extends DockPagePreset {
   label: string;
 }
@@ -108,6 +112,7 @@ function parsePage(saved: Partial<Record<keyof PanelLayout, unknown>>, panels: r
     railPanels: stringList(saved.railPanels) ?? panels.filter((panel) => panel.open && !panel.pinned).map((panel) => panel.id),
     order: stringList(saved.order), stacks: parseStacks(saved.stacks), heights: positiveNumbers(saved.heights), docked: stringList(saved.docked),
     preset: typeof saved.preset === "string" ? saved.preset : undefined, edited: saved.edited === true ? true : undefined,
+    name: typeof saved.name === "string" && saved.name ? saved.name : undefined,
   };
 }
 /** Accepts the current layout shape and the legacy single telemetry width. */
@@ -122,7 +127,7 @@ function parseLayout(stored: unknown, panels: readonly SpectateWorkspacePanel[])
     ? saved.pages.filter((page): page is Record<string, unknown> => !!page && typeof page === "object").slice(0, MAX_DOCK_PAGES - 1).map((page) => parsePage(page, panels))
     : undefined;
   return {
-    ...parsePage(saved, panels), preset: undefined, pages, knownPresets: stringList(saved.knownPresets),
+    ...parsePage(saved, panels), pages, knownPresets: stringList(saved.knownPresets),
     activePage: typeof saved.activePage === "number" && Number.isInteger(saved.activePage) && saved.activePage >= 0 ? saved.activePage : undefined,
   };
 }
@@ -141,7 +146,11 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const m = useMessages();
   const dockWidgets = useDockWidgets(dock);
   const panels: readonly SpectateWorkspacePanel[] = dockWidgets.panels.length ? [...basePanels, ...dockWidgets.panels] : basePanels;
-  const pagePresets: readonly WorkspacePagePreset[] = dockWidgets.presets;
+  const classicDocked = dockedPanelIds({ widths: {}, railWidth: null }, basePanels.filter((panel) => !panel.pinned)).join("\n");
+  const pagePresets: readonly WorkspacePagePreset[] = useMemo(() => [
+    { id: CLASSIC_PRESET, label: m.spectate_dock_page_classic(), docked: classicDocked ? classicDocked.split("\n") : [] },
+    ...dockWidgets.presets,
+  ], [m, classicDocked, dockWidgets.presets]);
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<ResizeDrag | null>(null);
   const stackDrag = useRef<StackResize | null>(null);
@@ -151,6 +160,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const [editing, setEditing] = useState(false);
   const editSnapshot = useRef<{ layout: PanelLayout } | null>(null);
   const cardDrag = useRef<{ pointer: number; x: number; y: number; moved: boolean; stop: () => void } | null>(null);
+  const publishActions = useContext(DockActionsContext);
   const dockApi = useRef<{ cardDropAt: (id: string, x: number, y: number) => { target: string | null; position?: StackPosition } | null; dockPanel: (id: string, target: string | null, position?: StackPosition) => void; finishEdit: () => void; cancelEdit: () => void; commit: () => void; cancelCardDrag: () => void; goToPage: (index: number) => void }>(null!);
   // Desktop layout lives in host settings, mirrored in a browser cache so first paint already has it.
   const { layout: savedLayout, loaded: savedLoaded, save: saveLayout } = usePanelLayout(storageKey);
@@ -422,7 +432,9 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     return canStack(source, id, position) ? { source, target: id, position } : { source, target: null };
   };
   const cancelTabDrag = () => { tabDrag.current = null; setTabDrop(null); };
-  const editActive = editing && !narrow;
+  // Premade pages always show their preset and cannot enter edit mode; the driver duplicates one to rearrange it.
+  const pageLocked = !!layout.preset;
+  const editActive = editing && !narrow && !pageLocked;
   const cardDropAt = (id: string, x: number, y: number): { target: string | null; position?: StackPosition } | null => {
     let inRail = false;
     for (const element of document.elementsFromPoint(x, y)) {
@@ -518,14 +530,14 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     setEditing(true);
   };
   const goToPage = (index: number) => {
-    if (!visiblePageIndexes(desktopRef.current, pagePresets).includes(index) || index === activePageIndex(desktopRef.current, pagePresets)) return;
-    const next = setActivePage(desktopRef.current, index);
+    if (editSnapshot.current || !visiblePageIndexes(desktopRef.current, pagePresets).includes(index) || index === activePageIndex(desktopRef.current, pagePresets)) return;
+    const next = setActivePage(desktopRef.current, pagePresets, index);
     applyDesktop(next);
   };
   dockApi.current = { cardDropAt, dockPanel, finishEdit, cancelEdit, commit: () => commitDesktop(desktopRef.current), cancelCardDrag, goToPage };
   useEffect(() => {
-    if (narrow && editing) dockApi.current.finishEdit();
-  }, [narrow, editing]);
+    if ((narrow || pageLocked) && editing) dockApi.current.finishEdit();
+  }, [narrow, pageLocked, editing]);
   useEffect(() => {
     if (narrow) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -596,21 +608,57 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   };
   const activeIndex = activePageIndex(desktopLayout, pagePresets);
   const pages = dockPages(desktopLayout, pagePresets);
-  const pageTabs = visiblePageIndexes(desktopLayout, pagePresets).map((index, position) => ({ index, label: pagePresets.find((preset) => preset.id === pages[index]!.preset)?.label ?? m.spectate_dock_page({ number: position + 1 }) }));
+  const pageTabs = visiblePageIndexes(desktopLayout, pagePresets).map((index, position) => ({ index, label: pagePresets.find((preset) => preset.id === pages[index]!.preset)?.label ?? (pages[index]!.name?.trim() || m.spectate_dock_page({ number: position + 1 })) }));
+  const panelLabel = (id: string) => panels.find((panel) => panel.id === id)?.label ?? id;
+  const pageCards = !editActive || pages.length >= MAX_DOCK_PAGES ? [] : [
+    { id: BLANK_CARD, label: m.spectate_dock_page_blank(), category: "pages" as const, preview: <div className="size-full bg-app-bg" /> },
+    ...removedPresets(desktopLayout, pagePresets).map((preset) => ({
+    id: `${PAGE_CARD}${preset.id}`, label: preset.label, category: "pages" as const,
+    preview: <div className="flex size-full gap-2 bg-app-bg p-3">
+      {preset.docked.flatMap((id) => {
+        const stack = preset.stacks?.find((column) => column.includes(id));
+        return stack && stack[0] !== id ? [] : [stack ?? [id]];
+      }).map((column) => <div key={column.join()} className="flex min-w-0 flex-1 flex-col gap-2">
+        {column.map((id) => <div key={id} className="flex min-h-0 flex-1 items-start rounded border border-app-border bg-app-surface p-2 text-sm text-app-text-secondary">{panelLabel(id)}</div>)}
+      </div>)}
+    </div>,
+  }))];
+  const dockActions: DockAction[] = narrow || editing ? [] : [
+    ...(pageLocked ? [] : [{ key: "dock-edit", label: m.spectate_dock_edit(), onClick: beginEdit }]),
+    { key: "dock-page-add", label: m.spectate_dock_page_add(), disabled: pages.length >= MAX_DOCK_PAGES, onClick: () => { applyDesktop(addPage(desktopRef.current, pagePresets)); beginEdit(); } },
+    { key: "dock-page-duplicate", label: m.spectate_dock_page_duplicate(), title: pageLocked ? m.spectate_dock_page_locked() : undefined, disabled: pages.length >= MAX_DOCK_PAGES, onClick: () => applyDesktop(duplicatePage(desktopRef.current, pagePresets, activeIndex)) },
+    { key: "dock-page-separator", type: "separator" },
+    { key: "dock-page-delete", label: m.spectate_dock_page_delete(), disabled: pageTabs.length <= 1, onClick: () => applyDesktop(deletePage(desktopRef.current, pagePresets, activeIndex)) },
+  ];
+  const dockActionsRef = useRef(dockActions);
+  dockActionsRef.current = dockActions;
+  const dockActionsKey = dockActions.map((action) => action.type === "separator" ? action.key : `${action.key}:${action.label}:${action.disabled ? 1 : 0}:${action.title ?? ""}`).join("|");
+  useEffect(() => {
+    publishActions?.(dockActionsRef.current.map((action) => action.type === "separator" ? action : {
+      ...action,
+      onClick: () => { const current = dockActionsRef.current.find((item) => item.key === action.key); if (current && current.type !== "separator") current.onClick(); },
+    }));
+  }, [publishActions, dockActionsKey]);
+  useEffect(() => () => publishActions?.([]), [publishActions]);
   const headers = <div className="flex h-10 min-w-0 items-center justify-end gap-1 px-1">
     <div role="group" aria-label={m.spectate_dock_pages()} data-dock-pages="" className="flex h-8 min-w-0 gap-0.5 overflow-x-auto whitespace-nowrap rounded-lg bg-app-surface-alt p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {pageTabs.map(({ index, label }) => <button key={index} data-dock-page={index} type="button" aria-pressed={index === activeIndex} onClick={() => goToPage(index)}
-        className={`flex shrink-0 items-center rounded-md px-3 text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${index === activeIndex ? "bg-app-surface-hover font-medium text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>{label}</button>)}
-      {editActive && <button data-dock-page-add="" type="button" disabled={pages.length >= MAX_DOCK_PAGES} onClick={() => applyDesktop(addPage(desktopRef.current, pagePresets))}
-        className="flex shrink-0 items-center rounded-md px-3 text-app-label text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent disabled:opacity-40">+ {m.spectate_dock_page_add()}</button>}
-      {editActive && activeIndex > 0 && <button data-dock-page-delete="" type="button" onClick={() => applyDesktop(deletePage(desktopRef.current, pagePresets, activeIndex))}
-        className="flex shrink-0 items-center rounded-md px-3 text-app-label text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent">{m.spectate_dock_page_delete()}</button>}
+      {editActive
+        ? <input data-dock-page-name="" type="text" aria-label={m.spectate_dock_page_name()} value={layout.name ?? ""} placeholder={pageTabs.find(({ index }) => index === activeIndex)?.label} maxLength={40}
+          onChange={(event) => persistLayout({ ...layout, name: event.target.value || undefined })}
+          className="w-40 min-w-0 rounded-md bg-app-surface-hover px-3 text-app-label font-medium text-app-text placeholder:text-app-text-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent" />
+        : pageTabs.map(({ index, label }) => <button key={index} data-dock-page={index} type="button" aria-pressed={index === activeIndex} onClick={() => goToPage(index)}
+          className={`flex shrink-0 items-center rounded-md px-3 text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${index === activeIndex ? "bg-app-surface-hover font-medium text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>{label}</button>)}
     </div>
-    {!narrow && <button data-dock-edit="" type="button" aria-pressed={editing} onClick={editing ? finishEdit : beginEdit}
-      className={`flex h-8 shrink-0 items-center rounded-md px-3 text-app-label focus-visible:outline-2 focus-visible:outline-app-accent ${editing ? "bg-app-accent/10 text-app-accent" : "text-app-text-secondary hover:bg-app-surface-hover hover:text-app-text"}`}>
-      {editing ? m.spectate_dock_done() : m.spectate_dock_edit()}
+    {editActive && <button data-dock-edit="" type="button" aria-pressed="true" onClick={finishEdit}
+      className="flex h-8 shrink-0 items-center rounded-md bg-app-accent/10 px-3 text-app-label text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent">
+      {m.spectate_dock_done()}
     </button>}
-    {panels.filter((panel) => panel.pinned).map((panel) => <Button key={panel.id} data-panel-toggle={panel.id} variant="app-outline" aria-pressed={panel.open} aria-expanded={panel.open} aria-controls={panel.open ? panel.id : undefined}
+    {!narrow && !editing && !publishActions && <DropdownMenu align="right"
+      trigger={<button data-dock-actions="" type="button" className="flex h-8 shrink-0 items-center gap-1 rounded-md px-3 text-app-label text-app-text-secondary hover:bg-app-surface-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">
+        {m.label_actions()}<ChevronDown size={14} aria-hidden="true" />
+      </button>}
+      items={dockActions} />}
+    {!editActive && panels.filter((panel) => panel.pinned).map((panel) => <Button key={panel.id} data-panel-toggle={panel.id} variant="app-outline" aria-pressed={panel.open} aria-expanded={panel.open} aria-controls={panel.open ? panel.id : undefined}
       onClick={() => panel.toggle(!panel.open)}
       className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${panel.open ? "bg-app-accent text-app-bg hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
       <Sparkles size={14} aria-hidden="true" /><span className="truncate">{panel.label}</span>
@@ -630,8 +678,11 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
         {children}
         {editActive && <div className="absolute inset-0 z-[70]">
           <SpectateDockCatalog
-            entries={panels.filter((panel) => !dockedIds.has(panel.id) && !panel.pinned).map((panel) => ({ id: panel.id, label: panel.label, category: panel.category ?? "panels", preview: panel.content }))}
-            onAdd={(id) => dockPanel(id, null)} onCancel={cancelEdit} onDone={finishEdit} onCardPointerDown={beginCardDrag} />
+            entries={[...pageCards, ...panels.filter((panel) => !dockedIds.has(panel.id) && !panel.pinned).map((panel) => ({ id: panel.id, label: panel.label, category: panel.category ?? "panels", preview: panel.content }))]}
+            onAdd={(id) => !id.startsWith(PAGE_CARD) ? dockPanel(id, null)
+              : id === BLANK_CARD ? applyDesktop(addPage(desktopRef.current, pagePresets))
+              : applyDesktop(restorePreset(desktopRef.current, pagePresets, id.slice(PAGE_CARD.length)))}
+            onCancel={cancelEdit} onDone={finishEdit} onCardPointerDown={(id, event) => { if (!id.startsWith(PAGE_CARD)) beginCardDrag(id, event); }} />
         </div>}
       </main>
       {narrow ? <div data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="flex shrink-0 flex-col" aria-label={m.spectate_telemetry()}>

@@ -15,7 +15,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       docked: [dataId, telemetryId],
       order: [dataId, telemetryId],
       // The premade pages were already offered, so this layout keeps exactly the pages it saved.
-      knownPresets: ["basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"],
+      knownPresets: ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"],
       pages: [{ widths: {}, railWidth: null, docked: [segmentsId], order: [segmentsId] }],
     };
     expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seeded })).ok()).toBe(true);

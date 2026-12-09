@@ -22,7 +22,7 @@ export type SegmentTrace = (typeof SEGMENT_TRACES)[number];
 /** Picture-first widgets for a quick read of the car and driver. */
 export const BASICS_WIDGETS = ["coach", "pedals", "gain-loss", "grip-gauge", "tire-picture"] as const;
 export type BasicsWidget = (typeof BASICS_WIDGETS)[number];
-export const DOCK_CATEGORIES = ["basics", "live", "plots", "traces", "stats", "panels"] as const;
+export const DOCK_CATEGORIES = ["pages", "basics", "live", "plots", "traces", "stats", "panels"] as const;
 export type DockCategory = (typeof DOCK_CATEGORIES)[number];
 
 export type DockWidgetKey = `basics:${BasicsWidget}` | `stats:${AnalyticsWidget}` | `live:${LiveWidget}` | `plots:${SegmentPlot}` | `traces:${SegmentTrace}`;
@@ -67,14 +67,14 @@ export function dockWidgetTitles(m: ReplayMessages): Record<DockWidgetKey, strin
 }
 export function dockCategoryLabels(m: ReplayMessages): Record<DockCategory, string> {
   return {
-    basics: m.spectate_dock_category_basics(),
+    pages: m.spectate_dock_category_pages(), basics: m.spectate_dock_category_basics(),
     live: m.spectate_dock_category_live(), plots: m.spectate_dock_category_plots(), traces: m.spectate_dock_category_traces(),
     stats: m.spectate_dock_category_stats(), panels: m.spectate_dock_category_panels(),
   };
 }
 export function dockCategoryHints(m: ReplayMessages): Record<DockCategory, string> {
   return {
-    basics: m.spectate_dock_category_basics_hint(),
+    pages: m.spectate_dock_category_pages_hint(), basics: m.spectate_dock_category_basics_hint(),
     live: m.spectate_dock_category_live_hint(), plots: m.spectate_dock_category_plots_hint(), traces: m.spectate_dock_category_traces_hint(),
     stats: m.spectate_dock_category_stats_hint(), panels: m.spectate_dock_category_panels_hint(),
   };
