@@ -57,19 +57,16 @@ jobs:
         run: bun packages/tooling/ci/affected-verification.ts --mode "$MODE" --scope "$SCOPE" --base "$BASE" --head "$HEAD"
 
   build:
-    name: ${{ matrix.name == 'linux' && 'build' || format('build ({0})', matrix.name) }}
+    name: build
     timeout-minutes: 30
     needs: plan
     if: fromJSON(needs.plan.outputs.verification).build
-    strategy:
-      fail-fast: false
-      matrix:
-        # The macOS dist is only consumed by the WebGPU E2E row.
-        include: ${{ fromJSON(fromJSON(needs.plan.outputs.verification).browser.nativeWebgpu && '[{"name":"linux","runs-on":["mars-ubuntu-2vcpu-4gmem","mars-retry-3"]},{"name":"macos","runs-on":["mars-macos-2vcpu-6g"]}]' || '[{"name":"linux","runs-on":["mars-ubuntu-2vcpu-4gmem","mars-retry-3"]}]') }}
-    runs-on: ${{ matrix.runs-on }}
+    # Linux only: E2E must not wait on the scarce macOS runner. The macOS WebGPU row builds its own dist.
+    runs-on:
+      - mars-ubuntu-2vcpu-4gmem
+      - mars-retry-3
     outputs:
-      linux: ${{ steps.platform.outputs.linux }}
-      macos: ${{ steps.platform.outputs.macos }}
+      linux: ${{ steps.platform.outputs.platform }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,7 +95,7 @@ jobs:
         run: bunx turbo run build
 
       - name: Save Turbo task cache
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.name == 'linux' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/cache/save@v4
         with:
           path: .turbo/cache
@@ -107,12 +104,9 @@ jobs:
       - name: Name dist artifact
         id: platform
         shell: bash
-        env:
-          LEG: ${{ matrix.name }}
         run: |
           platform=$(printf '%s-%s' "$RUNNER_OS" "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
           echo "platform=$platform" >> "$GITHUB_OUTPUT"
-          echo "$LEG=$platform" >> "$GITHUB_OUTPUT"
 
       - name: Upload compiled dist artifact
         uses: actions/upload-artifact@v7
@@ -125,7 +119,7 @@ jobs:
           overwrite: true
 
       - name: Upload compiled Paraglide artifact
-        if: github.event_name == 'pull_request' && matrix.name == 'linux'
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: raceiq-paraglide
@@ -333,7 +327,7 @@ jobs:
       target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
       paraglide-artifact: ${{ fromJSON(needs.plan.outputs.verification).artifacts.paraglide }}
       dist-artifact-prefix: ${{ needs.build.result == 'success' && 'raceiq-dist' || '' }}
-      dist-platforms: ${{ needs.build.result == 'success' && format('{0},{1}', needs.build.outputs.linux, needs.build.outputs.macos) || '' }}
+      dist-platforms: ${{ needs.build.result == 'success' && needs.build.outputs.linux || '' }}
       verification-plan: ${{ toJSON(fromJSON(needs.plan.outputs.verification).browser) }}
 
   visual-regression:
