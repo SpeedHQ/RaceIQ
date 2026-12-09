@@ -168,7 +168,7 @@ jobs:
     timeout-minutes: 30
     needs: plan
     runs-on:
-      - mars-ubuntu-3vcpu-9gmem
+      - mars-ubuntu-4vcpu-16gmem
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
@@ -233,20 +233,20 @@ jobs:
         if: fromJSON(needs.plan.outputs.verification).checks.telemetry
         run: bun run --cwd apps/e2e ci:check-telemetry
       - name: Run affected unit tests
-        run: bun packages/tooling/test/run-turbo.ts test:unit --affected --log-order=stream --concurrency=2
+        run: bun packages/tooling/test/run-turbo.ts test:unit --affected --log-order=stream --concurrency=100%
         if: github.event_name == 'pull_request'
       - name: Run affected tooling tests
-        run: bun packages/tooling/test/run-turbo.ts test:tooling --affected --log-order=stream --concurrency=2
+        run: bun packages/tooling/test/run-turbo.ts test:tooling --affected --log-order=stream --concurrency=100%
         if: github.event_name == 'pull_request'
       - name: Run affected integration tests
-        run: bun packages/tooling/test/run-turbo.ts test:integration --affected --log-order=stream --concurrency=2
+        run: bun packages/tooling/test/run-turbo.ts test:integration --affected --log-order=stream --concurrency=100%
         if: github.event_name == 'pull_request'
       - name: Run full test suites
-        run: bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --concurrency=2
+        run: bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --concurrency=100%
         if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.verification_mode != 'affected')
       - name: Run manually selected affected test suites
         if: github.event_name == 'workflow_dispatch' && inputs.verification_mode == 'affected'
-        run: bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected --concurrency=2
+        run: bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected --concurrency=100%
       - name: Save Turbo task cache
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/cache/save@v4
