@@ -169,7 +169,7 @@ test("Dock pages: add, persist, switch, delete and discard", async ({ page, requ
 
   await page.goto(url);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Time loss", "Car now", "Section", "Corner phases", "Balance", "Braking", "Traction"]);
   await expect(pageButton(page, 0)).toHaveAttribute("aria-pressed", "true");
 
   // 1
@@ -247,7 +247,7 @@ test("Built-in pages offer only Duplicate; copies are renamed, edited alone, and
   expect(cornersPanels.length).toBeGreaterThan(1);
 
   await dockAction(page, "Duplicate page");
-  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Page 6", "Car", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Classic", "Time loss", "Car now", "Section", "Corner phases", "Page 6", "Balance", "Braking", "Traction"]);
   await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
   await toggleEdit(page);
   // Edit mode works on the open page only: the other pages and the AI analysis button step aside.
@@ -259,7 +259,7 @@ test("Built-in pages offer only Duplicate; copies are renamed, edited alone, and
   await page.locator(`[data-dock-remove="${cornersPanels[0]}"]`).click();
   await expect(section(page, cornersPanels[0]!)).toHaveCount(0);
   await toggleEdit(page);
-  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "My corners", "Car", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Classic", "Time loss", "Car now", "Section", "Corner phases", "My corners", "Balance", "Braking", "Traction"]);
   await expect(pageButton(page, 5)).toHaveAttribute("aria-pressed", "true");
   await expect(aiToggle(page)).toBeVisible();
   await expect.poll(async () => ((await savedPanelLayout(request, KEY)) as Saved).pages?.[4]?.name).toBe("My corners");
@@ -271,11 +271,11 @@ test("Built-in pages offer only Duplicate; copies are renamed, edited alone, and
   await expect(section(page, cornersPanels[0]!)).toBeVisible();
 
   await dockAction(page, "Delete page");
-  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "My corners", "Car", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Classic", "Time loss", "Car now", "Section", "My corners", "Balance", "Braking", "Traction"]);
   await expect.poll(async () => (await presetsSaved())?.includes("corners")).toBe(false);
 
   await page.reload();
-  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "My corners", "Car", "Braking", "Traction"]);
+  await expect(tabs).toHaveText(["Classic", "Time loss", "Car now", "Section", "My corners", "Balance", "Braking", "Traction"]);
   await pageButton(page, 4).click();
   await toggleEdit(page);
   // Pages offers a blank page plus the premade pages that were deleted; a premade one comes back as itself, read-only.
@@ -287,7 +287,7 @@ test("Built-in pages offer only Duplicate; copies are renamed, edited alone, and
   await cardAdd(page, "page:corners").click();
   await expect(catalog(page)).toHaveCount(0);
   await expect(page.locator("[data-dock-page-name]")).toHaveCount(0);
-  await expect(tabs).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "My corners", "Car", "Braking", "Traction", "Page 10"]);
+  await expect(tabs).toHaveText(["Classic", "Time loss", "Car now", "Section", "Corner phases", "My corners", "Balance", "Braking", "Traction", "Page 10"]);
   await expect(pageButton(page, 4)).toHaveAttribute("aria-pressed", "true");
   await expect.poll(presetsSaved).toEqual(["basics", "current", "segment", "corners", undefined, "car", "braking", "traction", undefined]);
   // A full dock disables New page and says why on hover.
@@ -428,7 +428,7 @@ test("E6a: Forza strip has Classic and the six shared pages, and no ERS widget",
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction"]);
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Time loss", "Car now", "Section", "Corner phases", "Balance", "Braking", "Traction"]);
   await dockAction(page, "Duplicate page");
   await toggleEdit(page);
   await expect(catalog(page)).toBeVisible();
@@ -442,8 +442,8 @@ test("E6b: F1 strip adds Hybrid, which docks the ERS widget", async ({ page, req
   test.skip(!pair, "seeded data has no F1 25 lap pair");
   await page.goto(`/f125/compare?${compareQuery(pair!)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Basics", "Current", "Segment", "Corners", "Car", "Braking", "Traction", "Hybrid"]);
-  await page.getByRole("button", { name: "Hybrid", exact: true }).click();
+  await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveText(["Classic", "Time loss", "Car now", "Section", "Corner phases", "Balance", "Braking", "Traction", "Energy"]);
+  await page.getByRole("button", { name: "Energy", exact: true }).click();
   await expectDocked(page, ers);
 });
 
@@ -456,7 +456,7 @@ test("E6c: a saved Hybrid page is hidden on Forza but survives a save", async ({
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hybrid", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Energy", exact: true })).toHaveCount(0);
   await expect(page.locator("[data-dock-pages] [data-dock-page]")).toHaveCount(1);
 
   await dockAction(page, "Duplicate page");

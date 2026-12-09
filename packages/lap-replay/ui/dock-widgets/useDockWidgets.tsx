@@ -3,7 +3,7 @@ import { useLocalStorage, useMessages } from "../host";
 import type { DockPagePreset } from "../panel-dock";
 import type { ReplaySession, SpectateController, SpectateSegment } from "../../contracts/spectate";
 import {
-  availableDockWidgets, dockPresetLabels, dockPresetsForGame, dockWidgetKeys, dockWidgetPanelId, dockWidgetSize, dockWidgetTitles, splitDockWidgetKey,
+  availableDockWidgets, dockPresetBriefs, dockPresetLabels, dockPresetsForGame, dockWidgetKeys, dockWidgetPanelId, dockWidgetSize, dockWidgetTitles, splitDockWidgetKey,
   type AnalyticsWidget, type BasicsWidget as BasicsWidgetId, type DockCategory, type DockWidgetKey, type LiveWidget as LiveWidgetId, type SegmentPlot, type SegmentTrace,
 } from "./catalog";
 import { BasicsWidget } from "./BasicsWidgets";
@@ -35,6 +35,9 @@ export interface DockWidgetPanelEntry {
 
 export interface DockWidgetPreset extends DockPagePreset {
   label: string;
+  /** The driving problem the page answers, and what on it shows the answer. */
+  question: string;
+  lookFor: string;
 }
 
 const NO_PANELS: readonly DockWidgetPanelEntry[] = [];
@@ -60,10 +63,10 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
   const available = useMemo(() => pair ? availableDockWidgets(pair) : null, [pair]);
   const presets = useMemo(() => {
     if (!pair || !available) return NO_PRESETS;
-    const labels = dockPresetLabels(m);
+    const labels = dockPresetLabels(m), briefs = dockPresetBriefs(m);
     return dockPresetsForGame(pair.gameId).map(({ id: presetId, columns }): DockWidgetPreset => {
       const shown = columns.map((column) => column.filter((widget) => available.has(widget)).map((widget) => dockWidgetPanelId(prefix, widget))).filter((column) => column.length > 0);
-      return { id: presetId, label: labels[presetId], docked: shown.flat(), stacks: shown.filter((column) => column.length > 1) };
+      return { id: presetId, label: labels[presetId], ...briefs[presetId], docked: shown.flat(), stacks: shown.filter((column) => column.length > 1) };
     });
   }, [prefix, m, pair, available]);
   if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null };

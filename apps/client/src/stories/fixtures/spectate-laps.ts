@@ -7,6 +7,7 @@ const CORNER_RADIUS = 45;
 const STEP_S = 0.05;
 const GEAR_TOP_SPEEDS = [0, 22, 33, 44, 55, 66, 80];
 const MAX_RPM = 8000;
+const WHEEL_RADIUS = 0.33;
 
 /** One synthetic driver: where they brake, how slow they go, and how they leave the corner. */
 interface DriverStyle {
@@ -58,6 +59,7 @@ function buildLap(style: DriverStyle): SpectateLap {
     const rpm = previousGear < gear ? MAX_RPM * style.shiftRpmFraction : MAX_RPM * Math.min(1, speed / GEAR_TOP_SPEEDS[gear]!);
     const lockedFront = style.lockUp && braking && brakeProgress > 0.1 && brakeProgress < 0.18;
     const spinningRear = style.wheelspin && exitPhase && sinceApex > 0.4 && sinceApex < 0.7;
+    const slipRatios = [lockedFront ? -0.25 : -0.02, lockedFront ? -0.22 : -0.02, spinningRear ? 0.3 : 0.03, spinningRear ? 0.28 : 0.03];
     if (throttle > 200) { deployed += 120_000 * STEP_S; store -= 120_000 * STEP_S; }
     if (brake > 0) { harvested += 90_000 * STEP_S; store += 90_000 * STEP_S; }
     const cornerHeat = inCorner ? 8 : 0;
@@ -75,7 +77,9 @@ function buildLap(style: DriverStyle): SpectateLap {
         "motion.acceleration-x": -lateralG * G,
         "motion.acceleration-z": longitudinalG * G,
         "motion.angular-velocity-y": yawRate,
-        "tires.tire-slip-ratio": [lockedFront ? -0.25 : -0.02, lockedFront ? -0.22 : -0.02, spinningRear ? 0.3 : 0.03, spinningRear ? 0.28 : 0.03],
+        "tires.tire-slip-ratio": slipRatios,
+        "tires.tire-radius": [WHEEL_RADIUS, WHEEL_RADIUS, WHEEL_RADIUS, WHEEL_RADIUS],
+        "tires.wheel-rotation-speed": slipRatios.map((ratio) => (speed / WHEEL_RADIUS) * (1 + ratio)),
         "brakes.brake-bias": 56.5,
         "fuel.ers-deployed": deployed,
         "fuel.ers-harvested": harvested,

@@ -9,7 +9,7 @@ import { AMS2_BALANCE_METRIC } from "../spectate-analytics";
 export const ANALYTICS_WIDGETS = ["delta", "grip", "braking", "throttle", "phases", "apex", "coasting", "shifts", "handling", "slip", "ers", "tires"] as const;
 export type AnalyticsWidget = (typeof ANALYTICS_WIDGETS)[number];
 /** Widgets that show the packet at the playback cursor. */
-export const LIVE_WIDGETS = ["g-circle", "inputs", "engine", "tires", "suspension", "wheel-slip"] as const;
+export const LIVE_WIDGETS = ["chassis", "g-circle", "inputs", "engine", "tires", "suspension", "wheel-slip"] as const;
 export type LiveWidget = (typeof LIVE_WIDGETS)[number];
 /** Scatter plots of every sample in the cursor's segment. */
 export const SEGMENT_PLOTS = ["gg", "steer-lateral", "rpm-speed", "brake-longitudinal", "slip-lateral"] as const;
@@ -56,7 +56,7 @@ export function dockWidgetTitles(m: ReplayMessages): Record<DockWidgetKey, strin
   const stats = analyticsWidgetTitles(m);
   return {
     ...Object.fromEntries(ANALYTICS_WIDGETS.map((widget) => [`stats:${widget}`, stats[widget]])) as Record<`stats:${AnalyticsWidget}`, string>,
-    "live:g-circle": m.spectate_widget_g_circle(), "live:inputs": m.spectate_widget_inputs(), "live:engine": m.spectate_widget_engine(),
+    "live:chassis": m.spectate_widget_chassis(), "live:g-circle": m.spectate_widget_g_circle(), "live:inputs": m.spectate_widget_inputs(), "live:engine": m.spectate_widget_engine(),
     "live:tires": m.spectate_widget_tire_temps(), "live:suspension": m.spectate_widget_suspension(), "live:wheel-slip": m.spectate_widget_wheel_slip(),
     "plots:gg": m.spectate_widget_gg(), "plots:steer-lateral": m.spectate_widget_steer_lateral(), "plots:rpm-speed": m.spectate_widget_rpm_speed(),
     "plots:brake-longitudinal": m.spectate_widget_brake_longitudinal(), "plots:slip-lateral": m.spectate_widget_slip_lateral(),
@@ -148,6 +148,7 @@ export function availableDockWidgets(pair: ReplaySession): ReadonlySet<DockWidge
   add("basics:gain-loss", pair.b !== null);
   add("basics:grip-gauge", lateral && longitudinal);
   add("basics:tire-picture", has("tire.temperature.surface.representative") || recordedChannels(pair).balance);
+  add("live:chassis", has("suspension.suspension-travel-m", "tire.temperature.surface.representative", "tires.tire-slip-ratio"));
   add("live:g-circle", lateral && longitudinal);
   add("live:inputs", has("inputs.accel", "inputs.brake", "inputs.steer", "inputs.clutch"));
   add("live:engine", has("inputs.gear", ...RPM_CHANNELS));
@@ -177,7 +178,7 @@ const BASICS_SIZES: Record<BasicsWidget, DockWidgetSize> = {
   "grip-gauge": { grow: 0.9, minHeight: 170 }, "tire-picture": { grow: 1.5, minHeight: 250 },
 };
 const LIVE_SIZES: Record<LiveWidget, DockWidgetSize> = {
-  "g-circle": { grow: 1.2, minHeight: 160 }, inputs: { grow: 1, minHeight: 140 }, engine: { grow: 1, minHeight: 170 },
+  chassis: { grow: 1.6, minHeight: 300 }, "g-circle": { grow: 1.2, minHeight: 160 }, inputs: { grow: 1, minHeight: 140 }, engine: { grow: 1, minHeight: 170 },
   tires: { grow: 1, minHeight: 150 }, suspension: { grow: 0.8, minHeight: 110 }, "wheel-slip": { grow: 1, minHeight: 150 },
 };
 const STATS_SIZES: Record<AnalyticsWidget, DockWidgetSize> = {
@@ -198,48 +199,63 @@ export function dockWidgetSize(key: DockWidgetKey): DockWidgetSize {
 
 /**
  * Each inner list is one dock column, stacked top to bottom; a column's widgets share its height.
- * A page leads with a chart of the section and backs it with the numbers, so both columns are kept full.
+ * Every page answers one driving problem: the widget that answers it leads, the numbers that back it follow.
  */
 export interface GameDockPreset { id: DockPresetId; columns: readonly (readonly DockWidgetKey[])[] }
-/** What to change and how the inputs looked on the left; where the lap was won, grip and tires on the right. */
+/** Where am I losing time: the coach's call and the pedals behind it; where the gap grew, grip and tires on the right. */
 const BASICS_PRESET: GameDockPreset = {
   id: "basics", columns: [["basics:coach", "basics:pedals"], ["basics:gain-loss", "basics:grip-gauge", "basics:tire-picture"]],
 };
-/** What the driver is doing on the left, what each wheel is doing on the right. */
+/** What is the car doing now: springs, tires and slip as one picture; the g and the inputs causing it on the right. */
 const CURRENT_PRESET: GameDockPreset = {
-  id: "current", columns: [["live:g-circle", "live:inputs", "live:engine"], ["live:tires", "live:suspension", "live:wheel-slip"]],
+  id: "current", columns: [["live:chassis"], ["live:g-circle", "live:inputs", "live:engine"]],
 };
-/** What the driver did across the section on the left, the grip it produced on the right. */
+/** Why was this section slower: what the driver did across it on the left, the grip it produced on the right. */
 const SEGMENT_PRESET: GameDockPreset = {
   id: "segment", columns: [["traces:traces", "traces:histograms"], ["plots:gg", "plots:steer-lateral"]],
 };
-/** The corner as traces and the time it cost on the left; entry, apex and exit numbers on the right. */
+/** Entry, apex or exit: the corner as traces and the time it cost on the left; each phase's numbers on the right. */
 const CORNERS_PRESET: GameDockPreset = {
   id: "corners", columns: [["traces:traces", "stats:delta"], ["stats:braking", "stats:apex", "stats:throttle"]],
 };
-/** The g the car produced and its balance on the left; the grip left over, the tires and the suspension carrying it on the right. */
+/** Understeer or oversteer: the g and the balance verdict on the left; which axle carries the load and slides on the right. */
 const CAR_PRESET: GameDockPreset = {
-  id: "car", columns: [["plots:gg", "stats:handling"], ["stats:grip", "stats:tires", "live:suspension"]],
+  id: "car", columns: [["plots:gg", "stats:handling"], ["live:chassis", "stats:grip"]],
 };
-/** The stop as traces and its numbers on the left; the deceleration it bought and where the corner's time went on the right. */
+/** Braking too early or too gently: the stop as traces and numbers on the left; nose dive, lockups and deceleration on the right. */
 const BRAKING_PRESET: GameDockPreset = {
-  id: "braking", columns: [["traces:traces", "stats:braking", "stats:coasting"], ["plots:brake-longitudinal", "stats:phases"]],
+  id: "braking", columns: [["traces:traces", "stats:braking", "stats:coasting"], ["live:chassis", "plots:brake-longitudinal"]],
 };
-/** Throttle as traces, pickup and the slip it caused on the left; slip against cornering load and each wheel right now on the right. */
+/** Losing drive on exit: throttle pickup and the slip it caused on the left; squat and wheelspin on the right. */
 const TRACTION_PRESET: GameDockPreset = {
-  id: "traction", columns: [["traces:traces", "stats:throttle", "stats:slip"], ["plots:slip-lateral", "plots:gg", "live:wheel-slip"]],
+  id: "traction", columns: [["traces:traces", "stats:throttle", "stats:slip"], ["live:chassis", "plots:slip-lateral"]],
 };
 const DEFAULT_DOCK_PRESETS: readonly GameDockPreset[] = [BASICS_PRESET, CURRENT_PRESET, SEGMENT_PRESET, CORNERS_PRESET, CAR_PRESET, BRAKING_PRESET, TRACTION_PRESET];
 export const DOCK_PRESETS_BY_GAME: Partial<Record<GameId, readonly GameDockPreset[]>> = {
-  // Energy against lap time on the left, the throttle and gears that spend it on the right.
+  // Is energy deployed where it pays: energy against lap time on the left, the throttle and gears that spend it on the right.
   "f1-2025": [...DEFAULT_DOCK_PRESETS, { id: "hybrid", columns: [["stats:ers", "stats:delta"], ["stats:throttle", "live:engine"]] }],
 };
 export const dockPresetsForGame = (gameId: GameId): readonly GameDockPreset[] => DOCK_PRESETS_BY_GAME[gameId] ?? DEFAULT_DOCK_PRESETS;
 
 export function dockPresetLabels(m: ReplayMessages): Record<DockPresetId, string> {
   return {
-    basics: m.spectate_dock_category_basics(), braking: m.label_braking(), traction: m.analyse_dynamics_traction(),
+    basics: m.spectate_dock_preset_basics(), braking: m.label_braking(), traction: m.analyse_dynamics_traction(),
     current: m.spectate_dock_preset_current(), segment: m.spectate_dock_preset_segment(),
     corners: m.spectate_dock_preset_corners(), car: m.spectate_dock_preset_car(), hybrid: m.spectate_dock_preset_hybrid(),
+  };
+}
+
+/** The driving problem each page answers, and what on the page tells the driver the answer. */
+interface DockPresetBrief { question: string; lookFor: string }
+export function dockPresetBriefs(m: ReplayMessages): Record<DockPresetId, DockPresetBrief> {
+  return {
+    basics: { question: m.spectate_dock_question_basics(), lookFor: m.spectate_dock_look_for_basics() },
+    current: { question: m.spectate_dock_question_current(), lookFor: m.spectate_dock_look_for_current() },
+    segment: { question: m.spectate_dock_question_segment(), lookFor: m.spectate_dock_look_for_segment() },
+    corners: { question: m.spectate_dock_question_corners(), lookFor: m.spectate_dock_look_for_corners() },
+    car: { question: m.spectate_dock_question_car(), lookFor: m.spectate_dock_look_for_car() },
+    braking: { question: m.spectate_dock_question_braking(), lookFor: m.spectate_dock_look_for_braking() },
+    traction: { question: m.spectate_dock_question_traction(), lookFor: m.spectate_dock_look_for_traction() },
+    hybrid: { question: m.spectate_dock_question_hybrid(), lookFor: m.spectate_dock_look_for_hybrid() },
   };
 }

@@ -6,6 +6,7 @@ import { G } from "../spectate-analytics";
 import { SUSPENSION_CHANNELS, type LiveWidget as LiveWidgetId } from "./catalog";
 import { ChartArea, LAP_COLORS, LayeredCanvas, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, type Draw } from "./charts";
 import { plotPoints, plotPointsAt, RAD_TO_DEG, readNumber, rpmOf, type Values } from "./segment-data";
+import { Chassis } from "./ChassisWidget";
 
 type Side = "a" | "b";
 interface Props { pair: ReplaySession; controller: SpectateController; snapshot: SpectateSnapshot; title: string }
@@ -246,7 +247,7 @@ function WheelSlip({ pair, snapshot }: Props) {
 }
 
 const LIVE_COMPONENTS: Record<LiveWidgetId, (props: Props) => ReactNode> = {
-  "g-circle": GCircle, inputs: Inputs, engine: Engine, tires: Tires, suspension: Suspension, "wheel-slip": WheelSlip,
+  chassis: Chassis, "g-circle": GCircle, inputs: Inputs, engine: Engine, tires: Tires, suspension: Suspension, "wheel-slip": WheelSlip,
 };
 /** Readings of the packet at the playback cursor, for lap A and lap B side by side. */
 export function LiveWidget({ widget, ...props }: Props & { widget: LiveWidgetId }) {

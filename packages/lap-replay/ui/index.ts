@@ -16,6 +16,7 @@ export { SpectatePlayback } from "./SpectatePlayback";
 export { DockWidget } from "./dock-widgets/DockWidget";
 export { ANALYTICS_WIDGETS, BASICS_WIDGETS, analyticsWidgetTitles, availableAnalyticsWidgets, availableDockWidgets, dockWidgetKeys, dockWidgetPanelId } from "./dock-widgets/catalog";
 export { BasicsWidget } from "./dock-widgets/BasicsWidgets";
+export { Chassis } from "./dock-widgets/ChassisWidget";
 export { DockWidgetPanel } from "./dock-widgets/useDockWidgets";
 export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";

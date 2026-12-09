@@ -50,6 +50,17 @@ type PanelLayout = ReplayPanelLayout;
 const EMPTY_LAYOUT: PanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };
 export interface WorkspacePagePreset extends DockPagePreset {
   label: string;
+  /** The driving problem a premade page answers, and what on it shows the answer. */
+  question?: string;
+  lookFor?: string;
+}
+
+function DockBrief({ preset, border }: { preset: WorkspacePagePreset | undefined; border: string }) {
+  if (!preset?.question) return null;
+  return <div data-dock-brief={preset.id} className={`shrink-0 border-app-border bg-app-bg px-3.5 py-2 ${border}`}>
+    <p className="text-app-label font-semibold text-app-text">{preset.question}</p>
+    {preset.lookFor && <p className="text-app-caption leading-4 text-app-text-muted">{preset.lookFor}</p>}
+  </div>;
 }
 interface ResizeDrag {
   pointer: number;
@@ -618,7 +629,11 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   };
   const activeIndex = activePageIndex(desktopLayout, pagePresets);
   const pages = dockPages(desktopLayout, pagePresets);
-  const pageTabs = visiblePageIndexes(desktopLayout, pagePresets).map((index, position) => ({ index, label: pagePresets.find((preset) => preset.id === pages[index]!.preset)?.label ?? (pages[index]!.name?.trim() || m.spectate_dock_page({ number: position + 1 })) }));
+  const pageTabs = visiblePageIndexes(desktopLayout, pagePresets).map((index, position) => {
+    const preset = pagePresets.find((item) => item.id === pages[index]!.preset);
+    return { index, question: preset?.question, label: preset?.label ?? (pages[index]!.name?.trim() || m.spectate_dock_page({ number: position + 1 })) };
+  });
+  const activePreset = pagePresets.find((preset) => preset.id === pages[activeIndex]?.preset);
   const panelLabel = (id: string) => panels.find((panel) => panel.id === id)?.label ?? id;
   const pageCards = !editActive || pages.length >= MAX_DOCK_PAGES ? [] : [
     { id: BLANK_CARD, label: m.spectate_dock_page_blank(), category: "pages" as const, preview: <div className="size-full bg-app-bg" /> },
@@ -658,7 +673,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
         ? <input data-dock-page-name="" type="text" aria-label={m.spectate_dock_page_name()} value={layout.name ?? ""} placeholder={pageTabs.find(({ index }) => index === activeIndex)?.label} maxLength={40}
           onChange={(event) => persistLayout({ ...layout, name: event.target.value || undefined })}
           className="w-40 min-w-0 rounded-md bg-app-surface-hover px-3 text-app-label font-medium text-app-text placeholder:text-app-text-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent" />
-        : pageTabs.map(({ index, label }) => <button key={index} data-dock-page={index} type="button" aria-pressed={index === activeIndex} onClick={() => goToPage(index)}
+        : pageTabs.map(({ index, label, question }) => <button key={index} data-dock-page={index} type="button" title={question} aria-pressed={index === activeIndex} onClick={() => goToPage(index)}
           className={`flex shrink-0 items-center rounded-md px-3 text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${index === activeIndex ? "bg-app-surface-hover font-medium text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>{label}</button>)}
     </div>
     {editActive && <button data-dock-edit="" type="button" aria-pressed="true" onClick={finishEdit}
@@ -703,6 +718,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
         </div>}
       </main>
       {narrow ? <div data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="flex shrink-0 flex-col" aria-label={m.spectate_telemetry()}>
+        <DockBrief preset={activePreset} border="border-t" />
         {scope && <div className="sticky top-0 z-20 border-y border-app-border bg-app-bg">{scope}</div>}
         {[...panelTabs, ...panels.filter((panel) => panel.pinned && panel.open)].map((panel) => <div key={panel.id} className="flex flex-col border-t border-app-border" style={{ height: panel.minHeight ? panel.minHeight + TITLE_BAR_HEIGHT : undefined }}>
           {panelSection(panel, `relative flex flex-col overflow-hidden border-l border-app-border bg-app-bg ${panel.minHeight ? "min-h-0 flex-1" : "h-[28rem]"}`)}
@@ -713,6 +729,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
           aria-valuemin={railMinimum} aria-valuemax={railMaximum} aria-valuenow={railWidth}
           className="absolute inset-y-0 -left-1.5 z-50 w-3 cursor-col-resize touch-none outline-none focus-visible:bg-app-accent/30"
           onPointerDown={(event) => beginResize(event)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize} onKeyDown={(event) => keyboardResize(event)} />}
+        <DockBrief preset={activePreset} border="border-b border-l" />
         {scope && <div className="shrink-0 border-b border-l border-app-border bg-app-bg">{scope}</div>}
         <aside className="flex min-h-0 min-w-0 flex-1 overflow-y-hidden overflow-x-auto border-l border-app-border bg-app-bg" aria-label={m.spectate_telemetry()}>
           {columns.map((column, index) => <Fragment key={column.id}>

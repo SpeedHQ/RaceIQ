@@ -165,7 +165,7 @@ describe("availableAnalyticsWidgets", () => {
 
   test("dock widgets follow recorded channels; plots need both axes", () => {
     const widgets = availableDockWidgets(pair(lap));
-    for (const shown of ["live:g-circle", "live:inputs", "live:engine", "live:tires", "live:wheel-slip", "plots:gg", "plots:rpm-speed", "plots:brake-longitudinal", "traces:traces", "traces:histograms", "stats:braking"] as const) expect(widgets.has(shown)).toBe(true);
+    for (const shown of ["live:chassis", "live:g-circle", "live:inputs", "live:engine", "live:tires", "live:wheel-slip", "plots:gg", "plots:rpm-speed", "plots:brake-longitudinal", "traces:traces", "traces:histograms", "stats:braking"] as const) expect(widgets.has(shown)).toBe(true);
     for (const hidden of ["live:suspension", "plots:steer-lateral", "plots:slip-lateral", "stats:delta"] as const) expect(widgets.has(hidden)).toBe(false);
     const flat = availableDockWidgets(pair(without("motion.acceleration-x")));
     for (const hidden of ["live:g-circle", "plots:gg"] as const) expect(flat.has(hidden)).toBe(false);

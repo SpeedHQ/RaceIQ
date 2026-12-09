@@ -136,7 +136,7 @@ export const EveryPanelDocked: Story = {
 
 export const PagesSwitch: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const corners = await canvas.findByRole("button", { name: "Corners" });
+    const corners = await canvas.findByRole("button", { name: "Corner phases" });
     await userEvent.click(corners);
     await expect(corners).toHaveAttribute("aria-pressed", "true");
     await expect(await canvas.findByRole("region", { name: /^Braking/ })).toBeVisible();
@@ -171,8 +171,10 @@ export const NoErsGame: Story = {
 
 export const CurrentPage: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Current" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Car now" }));
     await expect(await canvas.findByRole("region", { name: /^G-force circle/ })).toBeVisible();
+    await expect(canvas.getByText("What is the car doing right now?")).toBeVisible();
+    await expect(await canvas.findByRole("region", { name: /^Springs & tires/ })).toBeVisible();
     const throttle = canvasElement.querySelector("section#spectate-live-inputs [data-live-value=\"a\"]")!;
     const before = throttle.textContent;
     const slider = canvasElement.querySelector<HTMLInputElement>("input[type=range]")!;
@@ -184,7 +186,7 @@ export const CurrentPage: Story = {
 
 export const SegmentPage: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Segment" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Section" }));
     await expect(await canvas.findByRole("region", { name: /^G-G plot/ })).toBeVisible();
     await expect(canvasElement.querySelector("section#spectate-segment-gg [data-segment-points]")?.getAttribute("data-segment-points")).not.toBe("0");
     await expect(canvasElement.querySelector("section#spectate-segment-histograms [data-histogram=\"throttle\"]")).not.toBeNull();
