@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { StrategyRuntime } from "./runtime";
 
 type Settings = Record<string, unknown> & {

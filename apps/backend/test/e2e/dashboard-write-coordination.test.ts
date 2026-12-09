@@ -58,7 +58,7 @@ beforeAll(async () => {
   const duckdb = join(fixtureDirectory, "import.duckdb");
   await createLMUDuckDB(duckdb);
   duckdbBytes = Uint8Array.from(readFileSync(duckdb));
-  motecBytes = Uint8Array.from(readFileSync(join(ROOT, "test/artifacts/motec/acc-barcelona-porsche-992.zip")));
+  motecBytes = Uint8Array.from(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip")));
 }, 180_000);
 afterAll(() => { if (fixtureDirectory) rmSync(fixtureDirectory, { recursive: true, force: true }); });
 
@@ -87,10 +87,10 @@ function startBackend(dataDir: string, pauseDashboard = false): Backend {
   const child = Bun.spawn([process.execPath, "--eval", `
     import { MessageChannel } from "node:worker_threads";
     import { bootServer } from "./apps/backend/src/runtime/boot";
-    import { withDatabaseWrite } from "./server/db/write-coordination";
-    import { client } from "./server/db/index";
-    import { markDashboardCaptureCheckpoint } from "./server/session-capture/dashboard-processor";
-    import { prepareDashboardPublicationCandidate, publishDashboardSession } from "./server/db/dashboard-summary-queries";
+    import { withDatabaseWrite } from "./packages/db/write-coordination";
+    import { client } from "./packages/db/index";
+    import { markDashboardCaptureCheckpoint } from "./packages/backend-core/session-capture/dashboard-processor";
+    import { prepareDashboardPublicationCandidate, publishDashboardSession } from "./packages/backend-core/db/dashboard-summary-queries";
     const { port1, port2 } = new MessageChannel();
     const events = [], waiters = [];
     let selected = null, selectedSession = null, selectedStage = process.env.RACEIQ_E2E_PAUSE_DASHBOARD === "true" ? "dashboard" : null, permitRelease = null, permitTask = null;
@@ -640,7 +640,7 @@ test("IBT E1–E5: separate imports retain measured geography and optional brake
     };
     for (const lap of biasedLaps) assertBias(await replay(f.backend, lap.lapId), lap.middle);
 
-    const realPath = join(ROOT, "test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
+    const realPath = join(ROOT, "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
     const reader = new IRacingIbtReader(realPath);
     let native: { values: Readonly<Record<string, unknown>> } | null = null;
     try {

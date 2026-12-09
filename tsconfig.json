@@ -2,9 +2,9 @@
   "$schema": "./node_modules/@effect/tsgo/schema.json",
   "files": [],
   "references": [
-    { "path": "./shared" },
-    { "path": "./server" },
-    { "path": "./scripts" },
+    { "path": "./packages/shared" },
+    { "path": "./packages/backend-core" },
+    { "path": "./packages/tooling" },
     { "path": "./apps/backend" },
     { "path": "./packages/capture-formats" },
     { "path": "./packages/game-ac-evo" },

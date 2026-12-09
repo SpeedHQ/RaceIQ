@@ -4,16 +4,16 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { migrations } from "@raceiq/backend-core/db/migrations";
-import { DashboardAuth, setDashboardAuth, validateNetwork } from "../../src/runtime/dashboard-auth";
+import { migrations } from "@raceiq/db/migrations";
+import { DashboardAuth, setDashboardAuth, validateNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { createHttpAccess } from "../../src/runtime/http-access";
 import { Hono } from "hono";
 import { authRoutes } from "../../src/routes/auth-routes";
 import { startHttpServer } from "../../src/runtime/http-server";
-import { dashboardAccessMarkerPath } from "@raceiq/backend-core/runtime/config/dashboard-access-state";
-import { client as applicationDb } from "@raceiq/backend-core/db/index";
+import { dashboardAccessMarkerPath } from "@raceiq/runtime-config/dashboard-access-state";
+import { client as applicationDb } from "@raceiq/db";
 import type { WSData } from "@raceiq/backend-core/runtime/websocket-manager";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 
 // The parent owns fixture files; only child processes open their databases.
 // libSQL close() can leave native handles alive until process exit on Windows.

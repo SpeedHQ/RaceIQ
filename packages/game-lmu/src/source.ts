@@ -1,11 +1,9 @@
 import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
 import { randomUUID } from "node:crypto";
-import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
-import { processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { getRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
-import { NativeCaptureRateLimiter } from "@raceiq/backend-core/games/shared/native-capture-rate-limiter";
-import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+import { requireHostPort, type GameHostPorts, type GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
+import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
+import { NativeCaptureRateLimiter } from "@raceiq/game-sdk/games/shared/native-capture-rate-limiter";
+import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 import { LMUSharedMemoryReader } from "./memory-reader";
 import { identityFromLMUSourceFrame } from "./normalizer";
 import { lmuRecorder, type LMURecorderContract } from "./recorder";
@@ -20,16 +18,30 @@ export interface LMUTelemetrySourceOptions {
   dispatchRawFrame?: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
   publishUnavailable?: (context: LmuLiveContext) => void;
   publishScoringContext?: (context: LmuLiveContext) => void;
+  /** Host-owned ingest and LMU context publication; required for any default not overridden above. */
+  ports?: LmuHostPorts;
   pollIntervalMs?: number;
   recordingEnabled?: boolean;
   recordingDir?: string;
   recorder?: LMURecorderContract;
   rest?: LmuRestOptions | false;
 }
+/** LMU-specific live-context publication supplied by the host alongside the shared ports. */
+export interface LmuContextPublisher {
+  invalidateLmuTelemetry(context: LmuLiveContext): void;
+  publishLmuContext(context: LmuLiveContext): void;
+}
+export interface LmuHostPorts extends GameHostPorts {
+  lmuContext: LmuContextPublisher;
+}
 interface QueuedLMUFrame { rawFrame: Buffer; frameTimeMs: number; identity: LMUIdentity | null; scoringContext?: LmuLiveContext; resolve: (accepted: boolean) => void; }
-async function dispatchThroughParser(rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
-  const packet = parsePacket(rawFrame, frameTimeMs);
-  if (packet?.IsRaceOn) await processPacket(packet, rawFrame, frameTimeMs);
+async function dispatchThroughParser(ingest: GameIngestPort, rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
+  const packet = ingest.parsePacket(rawFrame, frameTimeMs);
+  if (packet?.IsRaceOn) await ingest.processPacket(packet, rawFrame, frameTimeMs);
+}
+function requireLmuContext(ports: LmuHostPorts | undefined): LmuContextPublisher {
+  if (!ports?.lmuContext) throw new Error("LMUTelemetrySource requires host ports.lmuContext");
+  return ports.lmuContext;
 }
 function opponentGeneration(memory: Buffer, runKey: string): string {
   return `${runKey}:${memory.readUInt32LE(LMU_SESSION_EVENT_OFFSET)}:${memory.readInt32LE(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.session)}:${memory.subarray(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.trackName, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.trackName + 64).toString("hex")}`;
@@ -72,9 +84,13 @@ export class LMUTelemetrySource {
 
   constructor(options: LMUTelemetrySourceOptions = {}) {
     this.reader = options.reader ?? new LMUSharedMemoryReader();
-    this.dispatchRawFrame = options.dispatchRawFrame ?? dispatchThroughParser;
-    this.publishUnavailable = options.publishUnavailable ?? ((context) => wsManager.invalidateLmuTelemetry(context));
-    this.publishScoringContext = options.publishScoringContext ?? ((context) => wsManager.publishLmuContext(context));
+    const ports = options.ports;
+    this.dispatchRawFrame = options.dispatchRawFrame ??
+      ((rawFrame, frameTimeMs) => dispatchThroughParser(requireHostPort(ports, "ingest", "LMUTelemetrySource"), rawFrame, frameTimeMs));
+    this.publishUnavailable = options.publishUnavailable ??
+      ((context) => requireLmuContext(ports).invalidateLmuTelemetry(context));
+    this.publishScoringContext = options.publishScoringContext ??
+      ((context) => requireLmuContext(ports).publishLmuContext(context));
     this.pollIntervalMs = options.pollIntervalMs ?? 10;
     this.recordingEnabled = options.recordingEnabled ?? false;
     this.recordingDir = options.recordingDir;

@@ -1,11 +1,11 @@
 import { describe, test, expect } from "bun:test";
-import { migrations } from "@raceiq/backend-core/db/migrations";
+import { migrations } from "@raceiq/db/migrations";
 import {
   bootstrap,
   getAppliedVersions,
   newClient,
   runMigrations,
-} from "@raceiq/backend-core/test-support/db/migrations";
+} from "@raceiq/test-support/db/migrations";
 
 describe("migration runner e2e", () => {
   test("fresh DB advances to latest in one pass", async () => {

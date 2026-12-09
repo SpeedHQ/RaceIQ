@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compressTelemetry, decompressTelemetry } from "@raceiq/backend-core/db/telemetry-codec";
+import { compressTelemetry, decompressTelemetry } from "@raceiq/db/telemetry-codec";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 describe("detailed telemetry storage", () => {

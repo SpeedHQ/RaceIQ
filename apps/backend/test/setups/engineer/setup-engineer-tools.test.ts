@@ -15,7 +15,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { applyIntents, describeKnobs } from "@raceiq/backend-core/setups/rules/engine";
-import { knownComponents } from "@raceiq/backend-core/setups/rules/catalog";
+import { knownComponents } from "@raceiq/game-sdk/setups/rules/catalog";
 import { EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, readSetupEngineerContext } from "../../../src/mastra/tools/setup-engineer-request-context";
 
 function baseAccSetup() {

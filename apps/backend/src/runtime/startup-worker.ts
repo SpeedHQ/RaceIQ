@@ -1,10 +1,10 @@
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { MessageChannel, Worker, type MessagePort } from "node:worker_threads";
 import { Effect, Fiber, Layer, ManagedRuntime } from "effect";
-import { IS_COMPILED } from "@raceiq/backend-core/runtime/config/paths";
+import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import type { ReprocessResult } from "@raceiq/backend-core/session-capture/reprocess";
-import { createDatabaseWriteLeaseAuthority, installDatabaseWriteTestHooks, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/backend-core/db/write-coordination";
-import { client } from "@raceiq/backend-core/db/index";
+import { createDatabaseWriteLeaseAuthority, installDatabaseWriteTestHooks, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
+import { client } from "@raceiq/db";
 import { isLayoutMigrationReadyForStartup, subscribeLayoutMigrationComplete } from "@raceiq/backend-core/session-capture/layout-migration";
 import { createStartupReadiness } from "./startup-readiness";
 

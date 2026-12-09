@@ -3,12 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./data/materialize-recording-fixtures": "./src/data/materialize-recording-fixtures.ts",
-    "./data/recording-fixture": "./src/data/recording-fixture.ts",
     "./data/seed-db-demo": "./src/data/seed-db-demo.ts",
     "./data/seed-db-iracing": "./src/data/seed-db-iracing.ts",
     "./data/seed-capture-conversion": "./src/data/seed-capture-conversion.ts",
-    "./data/seed-db-options": "./src/data/seed-db-options.ts",
     "./data/seed-db-reset": "./src/data/seed-db-reset.ts",
     "./data/seed-db-safety": "./src/data/seed-db-safety.ts",
     "./lib/compression": "./src/lib/compression.ts",
@@ -16,7 +13,7 @@
     "./telemetry/generate-demo-fixture": "./src/telemetry/generate-demo-fixture.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json"
   },
   "dependencies": {
@@ -32,6 +29,10 @@
     "drizzle-orm": "^0.45.4",
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/analysis-core": "workspace:*"
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*"
   }
 }

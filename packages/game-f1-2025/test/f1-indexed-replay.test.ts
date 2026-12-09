@@ -1,19 +1,19 @@
 import { f1ServerAdapter } from "../src/index";
 import { registerGame } from "@raceiq/shared/games/registry";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-loader";
 import { META_FRAME_MAGIC, iterateSessionFrameRecords, iterateSessionFrames, readFrameStreamStart } from "@raceiq/capture-formats/session/framing";
-import { getRecordingFixture } from "@raceiq/backend-core/test-support/recordings/fixtures";
+import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 
 import { F1StateAccumulator } from "../src/f1-state";

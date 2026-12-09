@@ -4,7 +4,7 @@ What each game gives RaceIQ for simulating car tilt and motion (pitch, roll, yaw
 suspension, chassis loads), and how Lap Replay turns it into scene rotation.
 
 Source of truth for per-channel availability is the generated
-[telemetry compatibility matrix](../../shared/telemetry/catalog/generated/telemetry-catalog-matrix.md);
+[telemetry compatibility matrix](../../packages/shared/telemetry/catalog/generated/telemetry-catalog-matrix.md);
 regenerate with `bun run telemetry:catalog`. This page summarises the motion slice
 and records the attitude sign conventions that the matrix does not carry.
 
@@ -113,7 +113,7 @@ stay on the road:
 
 ### How the signs were derived
 
-From committed real recordings in `test/artifacts/sessions/` (and the iRacing
+From committed real recordings in `packages/test-fixtures/artifacts/sessions/` (and the iRacing
 Daytona dump), parsed through each game's server adapter with the same packet
 normalisation the replay store applies (ACC yaw negation), resampled to 20 Hz,
 samples above 15 m/s only. Scene heading was checked against travel direction

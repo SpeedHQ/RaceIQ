@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 
 for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as const) {
   test(`Replay keeps mobile controls and compact dashboard usable for ${gameId}`, async ({ page, request }) => {

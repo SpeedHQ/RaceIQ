@@ -1,5 +1,5 @@
 import { createScorer } from "@mastra/core/evals";
-import { parseAnalystOutput } from "@raceiq/backend-core/ai/schemas";
+import { parseAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
 
 /**
  * Binary scorer: does the analyst output parse into AnalystOutputSchema?

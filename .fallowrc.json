@@ -4,17 +4,19 @@
   "entry": [
     "src/index.{ts,tsx,js,jsx}",
     "src/main.{ts,tsx,js,jsx}",
+    // Playwright loads these by path string (reporter flag, webServer command).
+    "apps/e2e/support/receipt-reporter.ts",
+    "apps/e2e/support/server/start-servers.ts",
     // Spawned by path from Playwright specs, so no module imports them.
-    "packages/race-strategy/test/e2e/lmu-live-entry.ts",
-    "packages/race-strategy/test/e2e/convert-lmu-fixture.ts"
+    "apps/backend/test/support/lmu-live-entry.ts",
+    "apps/backend/test/support/convert-lmu-fixture.ts",
+    // Run as `bun packages/tooling-build/src/build/<script>.ts` from package scripts.
+    "packages/tooling-build/src/build/*.ts"
   ],
+  // Fallow skips **/build/** by default; tooling-build keeps first-party build scripts there.
+  "ignorePatterns": ["!packages/tooling-build/src/build/**"],
   "workspaces": {
     "patterns": [
-      "client",
-      "playwright",
-      "shared",
-      "server",
-      "scripts",
       "apps/*",
       "packages/*",
       "packages/game-lmu/test"

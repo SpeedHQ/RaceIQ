@@ -13,5 +13,8 @@
   "dependencies": {
     "@raceiq/shared": "workspace:*"
   },
-  "scripts": {"lint":"node ../../client/node_modules/oxlint/bin/oxlint .","typecheck":"bun check --project tsconfig.json"}
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
 }

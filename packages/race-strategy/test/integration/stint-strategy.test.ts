@@ -12,8 +12,8 @@ import { PitTracker } from "@raceiq/race-strategy/server";
 import { getStrategyBaseline } from "@raceiq/race-strategy/server";
 import { activateStrategyRebuild, admitStrategyObservation, clearPitEstimates, closeStrategyStint, getPitEstimatePage, getStrategyHistoryRevision, getStrategyStints, interruptActiveStrategyStints, persistStrategyLapMetrics, savePitEstimate, saveStrategyStint, StaleStrategyIdentityError } from "@raceiq/race-strategy/server";
 import { insertSession, deleteSession, deleteEmptySessions, updateSessionCarTrack } from "@raceiq/backend-core/db/session-queries";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { laps } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { laps } from "@raceiq/db/schema";
 import { generateRacePlanStints } from "../../contracts/generate-race-plan";
 
 initStrategyTestAdapters();

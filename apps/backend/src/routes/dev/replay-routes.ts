@@ -7,13 +7,13 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { encodeLiveFrame, encodeLiveSchema } from "@raceiq/telemetry-core/telemetry/live-wire";
 import { readRecordedTelemetry } from "../../session-capture/replay-packets";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
 import { PitTracker } from "@raceiq/race-strategy/server";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { getPacketTireCompound, getTireThresholds, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { getTireThresholdOverrides, loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { resolveRecordingGameId, resolveRecordingPath } from "./recording-support";
 

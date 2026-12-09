@@ -11,9 +11,9 @@ import type { GameId, LiveParserPlan } from "@raceiq/capture-splitting";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
-import { db, readDb } from "@raceiq/backend-core/db/index"
-import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
-import { liveCaptures, liveCaptureJournal, liveCaptureMembers, laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db, readDb } from "@raceiq/db"
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { liveCaptures, liveCaptureJournal, liveCaptureMembers, laps, sessions } from "@raceiq/db/schema";
 import { commitLiveCaptureMember, persistLiveCaptureProgress, type LiveCaptureIdentity, type LiveMemberVerification } from "@raceiq/backend-core/db/live-capture-queries";
 import { sealLiveCaptureMetadata } from "@raceiq/backend-core/session-capture/live-seal";
 import { findReplayCheckpoint, MAX_CHECKPOINT_FRAMES, readSourceRange } from "./live-source-reader";

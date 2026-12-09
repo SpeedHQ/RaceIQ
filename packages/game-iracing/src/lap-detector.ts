@@ -5,11 +5,11 @@ import {
   type LapFuelData,
   type LapTireWearData,
   type SessionState,
-} from "@raceiq/backend-core/lap-detection/detector";
+} from "@raceiq/game-sdk/lap-detection/detector";
 import type {
   ILapDetector,
   LapDetectorOptions,
-} from "@raceiq/backend-core/lap-detection/types";
+} from "@raceiq/game-sdk/lap-detection/types";
 
 export const LAP_DETECTOR_IRACING_ID = "iracing_lapdetector_v4";
 

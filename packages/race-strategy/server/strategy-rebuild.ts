@@ -1,12 +1,12 @@
 import type { StrategyRebuildPort } from "@raceiq/backend-core/telemetry/race-strategy-ports";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
-import type { LapCompleteEvent, LapSavedEvent } from "@raceiq/backend-core/lap-detection/types";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import type { LapCompleteEvent, LapSavedEvent } from "@raceiq/game-sdk/lap-detection/types";
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { strategyBoundaryReason, strategyContext, strategyContinuousWear, StrategyBoundaryTracker } from "./strategy-context";
 import { StintMetricAccumulator } from "./stint-accumulator";
 import { aggregateLapMetrics, type LapMetricContribution } from "./lap-metrics";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { Row, Transaction } from "@libsql/client";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { randomUUID } from "node:crypto";

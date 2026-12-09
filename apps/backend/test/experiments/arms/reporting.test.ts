@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { compareArms, describeComparison, serializeComparison } from "@raceiq/backend-core/experiments/comparison/compare";
-import { OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { metadataArm, normals, telemetryArm } from "@raceiq/backend-core/test-support/experiments/arms";
+import { compareArms, describeComparison, serializeComparison } from "@raceiq/experiments/comparison/compare";
+import { OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
+import { metadataArm, normals, telemetryArm } from "@raceiq/test-support/experiments/arms";
 
 // ── frame-based metrics ─────────────────────────────────────────────────────
 

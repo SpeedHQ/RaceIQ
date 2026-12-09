@@ -11,7 +11,7 @@ import { compareEngineerPersona } from "@raceiq/assistant/ai/compare-engineer";
 import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";

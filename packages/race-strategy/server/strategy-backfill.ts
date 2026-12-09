@@ -1,6 +1,6 @@
 import { and, eq, exists, gt, inArray, isNotNull, lte, notExists, or, sql } from "drizzle-orm";
-import { readDb } from "@raceiq/backend-core/db/index";
-import { laps, liveCaptures, sessions, strategySessionState, strategyStints } from "@raceiq/backend-core/db/schema";
+import { readDb } from "@raceiq/db";
+import { laps, liveCaptures, sessions, strategySessionState, strategyStints } from "@raceiq/db/schema";
 import { backfillSessionStrategy, SessionRawFileMissingError, type ReprocessResult } from "@raceiq/backend-core/session-capture/reprocess";
 import { STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 

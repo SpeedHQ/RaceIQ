@@ -14,10 +14,10 @@ import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
 
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
-import { deleteTune, insertTune } from "@raceiq/backend-core/db/tune-queries";
-import { createExperiment } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
+import { deleteTune, insertTune } from "@raceiq/db/tune-queries";
+import { createExperiment } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { importLapsToExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 initGameAdapters();
 test("semantic replay requests F1 Analyse dependencies", () => {
@@ -97,7 +97,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
     }
   });
   test("AC Evo replay carries bumpstops from the lap's linked setup, else its experiment version", async () => {
-    const setupPath = join(ROOT_DIR, "test/artifacts/carsetup/Tourist.carsetup");
+    const setupPath = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Tourist.carsetup");
     const tuneId = await insertTune({ gameId: "ac-evo", name: "Tourist", author: "test", carId: "0", category: "custom", description: "",
       settings: JSON.stringify({ carSetupBase64: readFileSync(setupPath).toString("base64") }) });
     const forzaTuneId = await insertTune({ gameId: "fm-2023", name: "Other game", author: "test", carId: "0", category: "custom", description: "", settings: "{}" });

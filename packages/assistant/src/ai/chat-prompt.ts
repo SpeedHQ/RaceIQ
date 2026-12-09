@@ -11,7 +11,7 @@ import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { buildCornerData } from "./corner-data";
 import { formatTuneForPrompt } from "./format-tune";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import { ADJUSTMENT_FORMAT_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 interface CornerDef {

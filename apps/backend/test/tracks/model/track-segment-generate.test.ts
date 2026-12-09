@@ -19,7 +19,7 @@ import { loadTrackFacts, loadTrackGeometry } from "@raceiq/shared/racing/tracks/
 import type { TrackGeometry } from "@raceiq/shared/racing/tracks/geometry";
 import { officialTurnCount, validateFacts } from "@raceiq/shared/racing/tracks/curation/segment-align-validate";
 import { loadDetectHints } from "@raceiq/shared/racing/tracks/detect-hints";
-import { ALIGNED_GAME, KNOWN_ALIGNMENT_GAPS, KNOWN_FUZZY_ALIGNMENTS } from "@raceiq/backend-core/test-support/tracks/known-gaps";
+import { ALIGNED_GAME, KNOWN_ALIGNMENT_GAPS, KNOWN_FUZZY_ALIGNMENTS } from "@raceiq/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
 

@@ -1,0 +1,42 @@
+{
+  "name": "@raceiq/game-sdk",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-iracing-metadata": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  },
+  "exports": {
+    "./ai/output-schema": "./src/ai/output-schema.ts",
+    "./ai/schemas": "./src/ai/schemas.ts",
+    "./experiments/auto-exclude": "./src/experiments/auto-exclude.ts",
+    "./games/host-ports": "./src/games/host-ports.ts",
+    "./games/registry": "./src/games/registry.ts",
+    "./games/shared/native-capture-rate-limiter": "./src/games/shared/native-capture-rate-limiter.ts",
+    "./games/shared/pipeline": "./src/games/shared/pipeline.ts",
+    "./games/shared/win-timer-resolution": "./src/games/shared/win-timer-resolution.ts",
+    "./games/types": "./src/games/types.ts",
+    "./lap-analysis/lap-fuel-tyre": "./src/lap-analysis/lap-fuel-tyre.ts",
+    "./lap-detection/detector": "./src/lap-detection/detector.ts",
+    "./lap-detection/types": "./src/lap-detection/types.ts",
+    "./motec/ld": "./src/motec/ld.ts",
+    "./motec/types": "./src/motec/types.ts",
+    "./runtime/config/recording-frequency": "./src/runtime/config/recording-frequency.ts",
+    "./runtime/trace-logger": "./src/runtime/trace-logger.ts",
+    "./session-capture/filename": "./src/session-capture/filename.ts",
+    "./setups/rules/catalog": "./src/setups/rules/catalog.ts",
+    "./telemetry/pipeline-ports": "./src/telemetry/pipeline-ports.ts",
+    "./tracks/calibration": "./src/tracks/calibration.ts",
+    "./tracks/sectors": "./src/tracks/sectors.ts",
+    "./ai/tire-temp-guide": "./src/ai/tire-temp-guide.ts"
+  }
+}

@@ -7,14 +7,14 @@ import { createInterface } from "node:readline";
 
 const E5_CHILD = String.raw`
 import { createHash } from "node:crypto";
-const { initDb, closeDb } = await import("@raceiq/backend-core/db/index");
+const { initDb, closeDb } = await import("@raceiq/db");
 await initDb();
 let runtime;
 let channel;
 let intentionalPause = false;
 try {
   const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
-  const { registerServerGame } = await import("@raceiq/backend-core/games/registry");
+  const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
   const { lmuServerAdapter } = await import("@raceiq/game-lmu");
   // Load the feature after database initialization in this isolated child.
   const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy/server");

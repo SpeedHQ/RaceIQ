@@ -8,7 +8,7 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { formatTireTempGuide } from "@raceiq/backend-core/ai/tire-temp-guide";
+import { formatTireTempGuide } from "@raceiq/game-sdk/ai/tire-temp-guide";
 
 type RequestContextLike = { get?: (key: string) => unknown } | undefined;
 

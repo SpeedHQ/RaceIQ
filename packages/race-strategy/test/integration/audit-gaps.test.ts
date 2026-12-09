@@ -5,8 +5,8 @@ import { parseForzaPacket } from "@raceiq/game-fm-2023/parser";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { insertSession, deleteSession } from "@raceiq/backend-core/db/session-queries";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { laps } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { laps } from "@raceiq/db/schema";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import {
   admitStrategyObservation,

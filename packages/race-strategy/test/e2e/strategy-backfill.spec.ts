@@ -17,8 +17,8 @@ test("A1-A3 startup backfills missing LMU stints from their recording without ch
   try {
     await runtime.waitForStrategyBackfill();
     const fixture = testInfo.outputPath("lmu-history.bin");
-    await promisify(execFile)("bun", [resolve(runtime.root, "packages/race-strategy/test/e2e/convert-lmu-fixture.ts"),
-      resolve(runtime.root, "test/artifacts/sessions/lmu-spa-iron-lynx-gte.bin.gz"), fixture]);
+    await promisify(execFile)("bun", [resolve(runtime.root, "apps/backend/test/support/convert-lmu-fixture.ts"),
+      resolve(runtime.root, "packages/test-fixtures/artifacts/sessions/lmu-spa-iron-lynx-gte.bin.gz"), fixture]);
     const bytes = await readFile(fixture);
     const imported = await api.post("/api/laps/import", { multipart: {
       ownership: "mine", file: { name: "lmu-history.bin", mimeType: "application/octet-stream", buffer: bytes },

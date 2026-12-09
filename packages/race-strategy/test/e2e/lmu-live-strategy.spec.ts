@@ -19,7 +19,7 @@ test.beforeAll(async () => {
   await promisify(execFile)("bun", ["build", "--compile", "--root", ".", "--external", "@duckdb/node-bindings-*",
     "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
     "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
-    "packages/race-strategy/test/e2e/lmu-live-entry.ts", "server/experiments/lap-issues-worker.ts",
+    "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
     "apps/backend/src/runtime/startup-worker-entry.ts", "packages/capture-splitting/src/worker.ts", "--outfile", binary], { cwd: root });
 });
 test.afterAll(async () => { await rm(binary, { force: true }); });

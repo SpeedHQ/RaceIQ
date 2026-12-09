@@ -21,17 +21,17 @@ import { initServerGameAdapters } from "../../src/games/init";
 import { initMotecTargets } from "../../src/games/motec-init";
 import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { getAcEvoTrackByLegacyName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { parseLd } from "@raceiq/backend-core/motec/ld";
+import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
-import { MOTEC_SYNTH_HZ } from "@raceiq/backend-core/motec/kunos-synthesis";
+import { MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { buildLd } from "@raceiq/backend-core/test-support/motec/ld";
+import { buildLd } from "@raceiq/test-support/motec/ld";
 import {
   centerlineToStint,
   normalizeToOriginHeading,
   signedArea,
   type Point,
-} from "@raceiq/backend-core/test-support/motec/from-centerline";
+} from "@raceiq/test-support/motec/from-centerline";
 
 initGameAdapters();
 initServerGameAdapters();

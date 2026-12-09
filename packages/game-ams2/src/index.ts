@@ -1,7 +1,7 @@
 import { ams2Adapter } from "@raceiq/game-ams2-metadata/index";
-import { LapDetector } from "@raceiq/backend-core/lap-detection/detector";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { isAMS2SessionEndFrame } from "./frame";
 import { ams2Parser } from "./game-parser";
 import { AMS2_LAP_DETECTOR_POLICY } from "./lap-policy";

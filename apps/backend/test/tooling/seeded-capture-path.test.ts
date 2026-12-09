@@ -5,8 +5,8 @@ function checkPaths(assertions: string) {
   // Playwright support is a separate workspace; check its contract through Bun.
   const source = `
     import assert from "node:assert/strict";
-    import { DEFAULT_GAMES, FIXTURES, LMU_MULTIPLAYER_FIXTURE_PARTS, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "./packages/tooling-data/src/data/seed-db-options";
-    import { portableCapturePath } from "./playwright/support/server/seeded-database";
+    import { DEFAULT_GAMES, FIXTURES, LMU_MULTIPLAYER_FIXTURE_PARTS, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "./packages/test-support/src/data/seed-db-options";
+    import { portableCapturePath } from "./packages/e2e-support/src/server/seeded-database";
     ${assertions}
   `;
   const result = Bun.spawnSync([process.execPath, "--eval", source], {
@@ -64,7 +64,7 @@ test("normalized LMU bundle paths survive seed artifact restoration", () => {
     const { tmpdir } = await import("node:os");
     const { join, dirname } = await import("node:path");
     const { default: Database } = await import("libsql");
-    const { normalizeSeededCapturePaths, restoreSeededDatabase } = await import("./playwright/support/server/seeded-database");
+    const { normalizeSeededCapturePaths, restoreSeededDatabase } = await import("./packages/e2e-support/src/server/seeded-database");
     const root = mkdtempSync(join(tmpdir(), "raceiq-seed-roundtrip-"));
     try {
       const source = join(root, "source");

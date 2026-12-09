@@ -3,9 +3,9 @@ import { getIRacingSharedTrackName,
 getIRacingTrackName,
 getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing"
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { LapDetectorIRacing } from "./lap-detector";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { iracingParser } from "./game-parser";
 import {
   captureIRacingParserCheckpoint,

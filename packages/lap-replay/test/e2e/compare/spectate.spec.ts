@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { getTelemetryVariable, isTelemetryVariableId } from "@raceiq/shared/telemetry/catalog/query";
-import { collectBrowserErrors } from "../../../../../playwright/tests/support/browser-errors"
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { resetPanelLayouts } from "../../support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
@@ -30,22 +30,21 @@ for (const gameId of requiredGames) {
   if (!game) throw new Error(`Spectate acceptance prerequisite missing: seeded compare case for ${gameId}`);
 
   test(`${game.name} Spectate uses recorded replay and keeps controls/layout coherent`, async ({ page, request }, testInfo) => {
-    test.setTimeout(200_000);
+    test.setTimeout(70_000);
     const browserErrors = collectBrowserErrors(page);
-    const laps = await getSeededLaps(request, game.gameId);
-    const pair = await getDistinctPair(request, game.gameId);
-    const replays: Array<{ requestedSemanticIds: string[]; envelopes: Array<{ values: Array<{ semanticId: string; value: unknown; state?: string; freshness?: string }> }> }> = [];
-    for (const lap of [pair.lapA, pair.lapB]) {
-      const found = laps.find((candidate) => candidate.id === lap.id);
-      if (!found) throw new Error(`${game.gameId} seeded lap ${lap.id} disappeared from live API`);
-      const replay = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { headers: { "X-Game-Id": game.gameId } });
-      expect(replay.ok(), `${game.gameId} recorded semantic replay for lap ${lap.id}`).toBe(true);
-      const recorded = (await replay.json()) as (typeof replays)[number];
-      expect(recorded.envelopes.length, `${game.gameId} native replay envelopes for lap ${lap.id}`).toBeGreaterThan(2);
-      replays.push(recorded);
-    }
-
-    await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
+    const [laps, pair] = await Promise.all([getSeededLaps(request, game.gameId), getDistinctPair(request, game.gameId)]);
+    const [replays] = await Promise.all([
+      Promise.all([pair.lapA, pair.lapB].map(async (lap) => {
+        const found = laps.find((candidate) => candidate.id === lap.id);
+        if (!found) throw new Error(`${game.gameId} seeded lap ${lap.id} disappeared from live API`);
+        const replay = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { headers: { "X-Game-Id": game.gameId } });
+        expect(replay.ok(), `${game.gameId} recorded semantic replay for lap ${lap.id}`).toBe(true);
+        const recorded = (await replay.json()) as { requestedSemanticIds: string[]; envelopes: Array<{ values: Array<{ semanticId: string; value: unknown; state?: string; freshness?: string }> }> };
+        expect(recorded.envelopes.length, `${game.gameId} native replay envelopes for lap ${lap.id}`).toBeGreaterThan(2);
+        return recorded;
+      })),
+      page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" }),
+    ]);
     await expect(page.locator("#compare-tab-spectate")).toHaveAttribute("aria-selected", "true");
     const body = page.locator("[data-spectate-view]");
     await expect(body).toBeVisible();

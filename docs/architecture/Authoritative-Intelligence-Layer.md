@@ -47,13 +47,13 @@ The immediate follow-on should be **PR #202: executable semantic resolution**, f
 
 ### Confirmed PR artifacts
 
-The PR head inspected for this report was commit `b057f1da62af7f3320e343f5acf9bf9de966ab8e`. The following semantic-catalog artifacts were confirmed under `shared/`:
+The PR head inspected for this report was commit `b057f1da62af7f3320e343f5acf9bf9de966ab8e`. The following semantic-catalog artifacts were confirmed under `packages/shared/telemetry/catalog/`:
 
 | Repository path | Format | Intended role | Recommended runtime treatment |
 |---|---|---|---|
-| `shared/TELEMETRY_CATALOG.md` | Generated Markdown | Human-readable review and documentation artifact | Never load at runtime; generate and publish in CI |
-| `shared/telemetry-catalog.ts` | TypeScript module | Typed catalog API, compile-time types, or exported catalog representation | Import in build tools and tests; avoid traversing large objects on each frame |
-| `shared/telemetry-catalog.generated.json` | Generated JSON | Language-neutral machine-readable catalog | Input to code generation, schema validation, external tooling, and non-TypeScript consumers |
+| `packages/shared/telemetry/catalog/generated/TELEMETRY_CATALOG.md` | Generated Markdown | Human-readable review and documentation artifact | Never load at runtime; generate and publish in CI |
+| `packages/shared/telemetry/catalog/generated/telemetry-catalog.generated.ts` | TypeScript module | Typed catalog API, compile-time types, or exported catalog representation | Import in build tools and tests; avoid traversing large objects on each frame |
+| `packages/shared/telemetry/catalog/generated/telemetry-catalog.generated.json` | Generated JSON | Language-neutral machine-readable catalog | Input to code generation, schema validation, external tooling, and non-TypeScript consumers |
 
 These artifacts embody the central PR #201 contract: stable semantic concepts, canonical units, source mappings, availability or equivalence states, and source-operational metadata. fileciteturn4file0L3-L14
 
@@ -1495,7 +1495,7 @@ The program should use explicit gates rather than advancing because a component 
 
 | Priority | Action | Rationale |
 |---:|---|---|
-| Immediate | Declare `shared/telemetry-catalog.generated.json` the machine contract and add schema, generator version, and content hash | Prevent generated artifacts from drifting or becoming ambiguous |
+| Immediate | Declare `packages/shared/telemetry/catalog/generated/telemetry-catalog.generated.json` the machine contract and add schema, generator version, and content hash | Prevent generated artifacts from drifting or becoming ambiguous |
 | Immediate | Generate a parser-to-semantic conformance matrix in CI | Converts PR #201 mappings into enforceable integration tests |
 | Immediate | Design PR #202 around compiled numeric slots and separate hot/diagnostic APIs | Preserves semantic richness without imposing object-allocation overhead |
 | Immediate | Define mapping fidelity separately from runtime state and model confidence | Avoids treating `direct`, freshness, and probability as one number |

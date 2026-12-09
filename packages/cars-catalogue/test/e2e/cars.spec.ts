@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
-import { SEEDED_GAME_CASES } from "../../../../playwright/tests/support/seeded/cases";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 
 
 const CAR_CAPABILITY = {

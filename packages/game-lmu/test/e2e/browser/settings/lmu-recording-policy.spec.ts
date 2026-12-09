@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { collectBrowserErrors } from "raceiq-e2e/test-support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 async function openOpponentSettings(page: Page, request: APIRequestContext) {
   await page.goto("/", { waitUntil: "domcontentloaded" });

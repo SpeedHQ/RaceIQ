@@ -1,9 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps } from "@raceiq/backend-core/db/schema";
-import { countStaleRaceResults, getSessionResult, getStaleRaceResultSessionIds, replacePitEvents, upsertSessionResult, type SessionResultInput } from "@raceiq/backend-core/db/session-result-queries";
+import { db } from "@raceiq/db";
+import { laps } from "@raceiq/db/schema";
+import { countStaleRaceResults, getSessionResult, getStaleRaceResultSessionIds, replacePitEvents, upsertSessionResult, type SessionResultInput } from "@raceiq/db/session-result-queries";
 import { getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
 import { initServerGameAdapters } from "../../src/games/init";
 import { RACE_RESULT_PROCESSOR_ID, backfillRaceResults, backfillStaleRaceResults } from "@raceiq/backend-core/race-results/reconcile";

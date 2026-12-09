@@ -246,7 +246,7 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
       sources: [frameTimeSource],
       freshness: "continuous",
       description: "RaceIQ records frame acquisition UTC for new captures; historical captures may lack it.",
-      provenance: { origin: "parser", artifact: "server/session-capture/frame-time.ts" },
+      provenance: { origin: "parser", artifact: "packages/backend-core/session-capture/frame-time.ts" },
     }])) as Record<GameId, GameLink>,
   );
   for (const gameId of GAME_IDS) {
@@ -759,11 +759,11 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
     generatedFrom: [
       ...CATALOG_GENERATOR_SOURCE_FILES,
       ...TELEMETRY_TYPE_SOURCE_FILES,
-      "shared/racing/setups/schema.ts",
-      "shared/racing/setups/catalog/groups.ts",
-      "shared/racing/setups/catalog/concepts.ts",
-      "shared/racing/setups/catalog/parser-source-mappings.ts",
-      "shared/racing/setups/catalog/file-source-mappings.ts",
+      "packages/shared/racing/setups/schema.ts",
+      "packages/shared/racing/setups/catalog/groups.ts",
+      "packages/shared/racing/setups/catalog/concepts.ts",
+      "packages/shared/racing/setups/catalog/parser-source-mappings.ts",
+      "packages/shared/racing/setups/catalog/file-source-mappings.ts",
       ...IRACING_SESSION_INFO_SOURCE_FILES,
       ...Object.values(PARSER_FILES),
       "data/diagnostics/iracing-all-vars-2026-07-29T02-06-39-162Z.json",

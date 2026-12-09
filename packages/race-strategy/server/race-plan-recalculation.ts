@@ -1,7 +1,7 @@
 import type { Row, Transaction } from "@libsql/client";
 import { supportsRaceRefueling } from "../contracts/race-rules";
-import { client } from "@raceiq/backend-core/db/index";
-import { getTireThresholdOverrides } from "@raceiq/backend-core/runtime/config/settings";
+import { client } from "@raceiq/db";
+import { getTireThresholdOverrides } from "@raceiq/runtime-config/settings";
 import { isRecordingSession } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { RacePlanRecalculationInputSchema, RacePlanInputSchema, RacePlanSchema, type RacePlan, type RacePlanGeneration, type RacePlanInput, estimateRaceLaps } from "@raceiq/shared/racing/live/race-plan";

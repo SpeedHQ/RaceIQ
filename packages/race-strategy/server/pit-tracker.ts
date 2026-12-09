@@ -1,6 +1,6 @@
 import type { PitTrackerPort } from "@raceiq/backend-core/telemetry/race-strategy-ports";
 import { getLapById, getLaps } from "@raceiq/backend-core/db/lap-read-queries";
-import type { ServerGameRuntimePolicy } from "@raceiq/backend-core/games/types";
+import type { ServerGameRuntimePolicy } from "@raceiq/game-sdk/games/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";

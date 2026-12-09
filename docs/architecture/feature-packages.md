@@ -2,11 +2,11 @@
 
 ## Status and purpose
 
-Agreed convention for new and extracted product features. `@raceiq/tracks-catalogue`, `@raceiq/cars-catalogue`, `@raceiq/lap-replay`, `@raceiq/sessions-page`, and `@raceiq/session-analyse` use this layout; unrelated features are not automatically migrated.
+Agreed convention for new and extracted product features. `@raceiq/tracks-catalogue`, `@raceiq/cars-catalogue`, `@raceiq/lap-replay`, `@raceiq/sessions-page`, `@raceiq/session-analyse`, `@raceiq/assistant-ui`, and `@raceiq/settings`, and `@raceiq/setups` use this layout; unrelated features are not automatically migrated.
 
 A feature owns its UI, server behavior, feature-local contracts and tests in **one workspace**. The application composes features; it does not own their implementations. This boundary supports feature-level Turbo impact selection without splitting every feature into separate UI/server/test packages.
 
-Decision: [Feature-owned E2E boundaries](../adr/0015-e2e-aware-package-extraction.md). Implemented extractions include catalogues, lap replay, Sessions page, and Session Analyse. Dashboard extraction and broader selective-CI rollout remain deferred.
+Decision: [Feature-owned E2E boundaries](../adr/0015-e2e-aware-package-extraction.md). Implemented extractions include catalogues, lap replay, Sessions page, Session Analyse, Settings, and Setups (tunes, setup files and experiments; host adapter `apps/client/src/features/setups-host.tsx`, routes take app-owned file-guard, corner and comparison services as factory parameters) (Settings modal, onboarding wizard and the settings routes; its host adapter is `apps/client/src/features/settings-host.tsx`, and the routes take app-owned UDP, ChatGPT-account and access services as factory parameters). Dashboard extraction and broader selective-CI rollout remain deferred.
 
 ## Layout
 
@@ -34,6 +34,8 @@ packages/tracks-catalogue/
 - `test/`: tests owned by the feature, including browser E2Es against the real application. Keep suite manifests required by the existing test-owner runner at the feature's `test/` root when introducing Bun suites.
 
 Do not add an intermediate `src/` directory or nested workspace manifests for `ui/`, `server/` or `contracts/`. Do not create packages per page by default. Foundation packages shared by independent features remain appropriate when they have a coherent responsibility.
+
+A feature without server behavior of its own is UI-only: it has no `server/` directory or `./server` export. `@raceiq/assistant-ui` (analysis and chat panels, the assistant thread renderer) is UI-only, because its routes live in `@raceiq/assistant` and the backend. It exposes `AssistantUiProvider` and the entry components through `./ui`; the app supplies everything it owns (design-system primitives, messages, RPC calls, settings) through the `AssistantUiHost` contract in `contracts/`, bound in `apps/client/src/features/assistant-ui-host.tsx`. Its seeded E2Es stay central because every chat spec also exercises Setups, Chats or Compare; it registers no Playwright project, while `browser:ui-shared:impact` includes its `ui` and `contracts` files.
 
 ## Public entry points
 
@@ -131,7 +133,7 @@ Turbo discovers workspace dependencies and uses package files as default inputs;
       "inputs": ["$TURBO_DEFAULT$", "!test/**"]
     },
     "e2e:impact": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/client/src/features/tracks-catalogue-host.tsx"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/client/src/features/tracks-catalogue-host.tsx"]
     }
   }
 }

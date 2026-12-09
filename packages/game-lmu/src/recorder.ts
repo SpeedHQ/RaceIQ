@@ -12,7 +12,7 @@ import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-fr
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 
 function defaultRecordingDir(): string {
-  return resolve(process.cwd(), "test", "artifacts", "laps");
+  return resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "laps");
 }
 
 export interface LMURecorderContract {

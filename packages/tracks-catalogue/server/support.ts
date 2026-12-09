@@ -10,7 +10,7 @@ import {
 } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";

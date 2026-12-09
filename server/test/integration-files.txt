@@ -1,2 +1,0 @@
-server/test/session-capture/source-loader-stream.test.ts
-server/test/telemetry/pipeline-lifecycle.test.ts

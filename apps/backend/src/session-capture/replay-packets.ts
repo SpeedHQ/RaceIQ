@@ -10,7 +10,7 @@ import { createAcEvoParserCache, parseAcEvoBuffers } from "@raceiq/game-ac-evo/p
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { hasLMUDumpMagic, readLMUFramesFromBuffer } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { hasKunosDumpMagic, readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   containsSparseCaptureFrames,
   decompressIfGzipSync,

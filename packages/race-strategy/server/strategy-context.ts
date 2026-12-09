@@ -6,7 +6,7 @@ import { TELEMETRY_DERIVATION_VERSION } from "@raceiq/telemetry-core/telemetry/d
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { forzaPitTransitionEvidence } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { fuelRefillThreshold } from "./lap-metrics";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { StintIdentity } from "./stint-accumulator";
 
 type WeatherCategory = "dry" | "wet";

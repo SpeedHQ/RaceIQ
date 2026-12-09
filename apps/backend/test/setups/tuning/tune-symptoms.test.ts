@@ -4,9 +4,9 @@ import type { Corner } from "@raceiq/backend-core/lap-analysis/corners"
 import { formatTireTempSymptoms, tireTempSymptoms } from "@raceiq/backend-core/ai/tune-tire-symptoms";
 import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { formatTireTempGuide } from "@raceiq/backend-core/ai/tire-temp-guide";
+import { formatTireTempGuide } from "@raceiq/game-sdk/ai/tire-temp-guide";
 import { getTireTempGuide } from "@raceiq/shared/racing/live/tire-thresholds";
-import { buildKunosAiContext } from "@raceiq/backend-core/games/kunos/ai-context";
+import { buildKunosAiContext } from "@raceiq/game-kunos/ai-context";
 
 initGameAdapters();
 

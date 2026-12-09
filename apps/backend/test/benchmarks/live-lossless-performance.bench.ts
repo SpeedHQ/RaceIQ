@@ -25,9 +25,9 @@ async function legacyTrial(gameId: GameId, frames: Frames, root: string, run: nu
   process.env.RACEIQ_TEST_MODE = "1";
   process.env.RACEIQ_FEATURE_F1_EXPERIMENTS = "true";
   await mkdir(process.env.DATA_DIR, { recursive: true });
-  const [{ initDb, db }, schema, ports, pipelines, dispatch, games, drizzle, split, replayStorage] = await Promise.all([
-    import("@raceiq/backend-core/db/index"), import("@raceiq/backend-core/db/schema"),
-    import("@raceiq/backend-core/telemetry/pipeline-ports"), import("@raceiq/backend-core/telemetry/live-pipeline"),
+  const [{ initDb, db }, schema, ports, sdkPorts, pipelines, dispatch, games, drizzle, split, replayStorage] = await Promise.all([
+    import("@raceiq/db"), import("@raceiq/db/schema"),
+    import("@raceiq/backend-core/telemetry/pipeline-ports"), import("@raceiq/game-sdk/telemetry/pipeline-ports"), import("@raceiq/backend-core/telemetry/live-pipeline"),
     import("@raceiq/backend-core/games/packet-dispatch"), import("../../src/games/init"), import("drizzle-orm"),
     import("../../src/session-capture/split-runner"),
     import("@raceiq/backend-core/db/telemetry-replay-storage"),
@@ -45,7 +45,7 @@ async function legacyTrial(gameId: GameId, frames: Frames, root: string, run: nu
     }
   }
   const recorder = new LegacyRecorder();
-  const pipeline = new pipelines.LiveTelemetryPipeline(new ports.RealDbAdapter({ notifyDriverProfile: false }), new ports.NullWsAdapter(), {
+  const pipeline = new pipelines.LiveTelemetryPipeline(new ports.RealDbAdapter({ notifyDriverProfile: false }), new sdkPorts.NullWsAdapter(), {
     recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, enqueueSessionCaptureSplits: false,
   });
   const unsubscribe = dispatch.subscribeParserSource((input) => pipeline.captureParserSource(input));
@@ -157,7 +157,7 @@ async function main() {
   const failures: string[] = [];
   try {
     for (const item of selected) {
-      const bytes = await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions", item.fixture));
+      const bytes = await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", item.fixture));
       const frames = fixtureFrames(bytes, item.gameId);
       const trials = [];
       for (let run = 0; run < config.trials; run++) {

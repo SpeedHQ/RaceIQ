@@ -2,10 +2,10 @@ import { bench, group, do_not_optimize } from "mitata";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullDbAdapter, NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { readUdpDump } from "@raceiq/backend-core/test-support/recordings/udp";
+import { NullDbAdapter, NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { parseAccBuffers } from "@raceiq/game-acc/parser";
 import { readWString } from "@raceiq/game-acc/utils";
 import { STATIC } from "@raceiq/capture-formats/acc/structs";
@@ -27,7 +27,7 @@ console.log(`[bench] adapters init ${elapsed()}`);
 const N_FRAMES = 5000;
 
 // --- Load and extract FM data ---
-const FM_DUMP = "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+const FM_DUMP = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
 const fmAdapter = getAllServerGames().find((a) => a.canHandle(readUdpDump(FM_DUMP, 1)[0]))!;
 const fmPackets: ReturnType<typeof fmAdapter.tryParse>[] = [];
 const fmBuffers: Buffer[] = [];
@@ -42,7 +42,7 @@ for (const buf of readUdpDump(FM_DUMP)) {
 console.log(`[bench] fm loaded  — ${fmPackets.length} packets (${fmBuffers.length} bufs) ${elapsed()}`);
 
 // --- Load and extract F1 data (read until 1k parsed packets) ---
-const F1_DUMP = "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";
+const F1_DUMP = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";
 const f1AllBuffers = readUdpDump(F1_DUMP);
 const f1Adapter = getAllServerGames().find((a) => a.canHandle(f1AllBuffers[0]))!;
 const f1Packets: ReturnType<typeof f1Adapter.tryParse>[] = [];
@@ -59,7 +59,7 @@ const f1Buffers: Buffer[] = [];
 console.log(`[bench] f1 loaded  — ${f1Packets.length} packets (${f1Buffers.length} bufs) ${elapsed()}`);
 
 // --- Load and extract ACC data ---
-const ACC_DUMP = "test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
+const ACC_DUMP = "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
 const accFrames = readKunosFrames(ACC_DUMP, N_FRAMES);
 if (accFrames.length === 0) throw new Error("No ACC frames found in dump");
 const accCm = readWString(accFrames[0].staticData, STATIC.carModel.offset, STATIC.carModel.size);
@@ -72,7 +72,7 @@ const accPackets = accFrames.map((f) => parseAccBuffers(f.physics, f.graphics, f
 console.log(`[bench] acc loaded — ${accPackets.length} packets, car: ${accCm ?? "?"} track: ${accTn ?? "?"} ${elapsed()}`);
 
 // --- Load and extract AC Evo data (same recorder format as ACC) ---
-const ACEVO_DUMP = "test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
+const ACEVO_DUMP = "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
 const acEvoFrames = readKunosFrames(ACEVO_DUMP, N_FRAMES);
 if (acEvoFrames.length === 0) throw new Error("No AC Evo frames found in dump");
 const acEvoCache = createAcEvoParserCache();

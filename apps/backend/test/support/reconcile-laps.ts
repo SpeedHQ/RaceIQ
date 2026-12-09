@@ -1,4 +1,4 @@
-import { client } from "@raceiq/backend-core/db/index";
+import { client } from "@raceiq/db";
 import { replaceLapsForSession } from "@raceiq/backend-core/db/lap-reprocessing-queries";
 
 export async function commitLapReconciliation(

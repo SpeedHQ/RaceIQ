@@ -15,8 +15,8 @@ import { StintSummarySchema } from "@raceiq/shared/racing/live/strategy-schemas"
 import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline } from "@raceiq/shared/racing/live/race-plan";
 import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "@raceiq/shared/racing/live/race-plan-evidence";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { client } from "@raceiq/backend-core/db/index";
-import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
+import { client } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { isRecordingSession } from "@raceiq/backend-core/telemetry/live-pipeline";
 import type { GameId } from "@raceiq/shared/games/ids";
 

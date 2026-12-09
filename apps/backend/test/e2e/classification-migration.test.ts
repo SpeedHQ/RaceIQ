@@ -1,26 +1,26 @@
 import { encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentBoundaryFrame, encodeSegmentContextFrame, encodeSegmentContextEndFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, iterateSessionFrames, PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import { openCaptureArchive, prepareSplitWindows, splitCapturePromise, type DetectedLapWindow } from "@raceiq/capture-splitting";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { initServerGameAdapters } from "../../src/games/init";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { createClient } from "@libsql/client/sqlite3";
-import { bootstrap, runMigrations } from "@raceiq/backend-core/test-support/db/migrations";
+import { bootstrap, runMigrations } from "@raceiq/test-support/db/migrations";
 import Database from "libsql";
 import { cp, mkdir, mkdtemp, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import dgram from "node:dgram";
-import { ReplayedUdpDataSource } from "@raceiq/backend-core/test-support/recordings/replayed-udp-data-source";
+import { ReplayedUdpDataSource } from "@raceiq/test-support/recordings/replayed-udp-data-source";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { createAccMigrationFixture, prepareOrganizedReleaseData, seedReleaseDatabase } from "./support/release-database";
 import { gunzipSync } from "node:zlib";
 import { cloneReleaseData } from "./support/clone-release-data";
 import { ROOT, command, startUpgradeServer, upgradeEnvironment, type UpgradeServer } from "./support/upgrade-server";
 import { F1_HEADER_SIZE } from "@raceiq/capture-formats/f1-2025/f1-wire";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { unzipSync } from "fflate";
 import { encodeMotecSourceArchive } from "@raceiq/backend-core/motec/source-archive";
 import { openUpgrade, prepareCurrentSchema, settled, status } from "./support/classification-migration";
@@ -66,7 +66,7 @@ beforeAll(async () => {
   baseline = seeded.dataDir;
   await prepareOrganizedReleaseData(baseline);
   f1Baseline = join(temporary, "f1-data");
-  await command([process.execPath, "run", "db:seed", "--games=f1-2025", `--fixtures=${join(ROOT, "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz")}`], seeded.releaseDir, upgradeEnvironment(f1Baseline));
+  await command([process.execPath, "run", "db:seed", "--games=f1-2025", `--fixtures=${join(ROOT, "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz")}`], seeded.releaseDir, upgradeEnvironment(f1Baseline));
   await prepareOrganizedReleaseData(f1Baseline);
   // Assign a driver explicitly; ordinary startup separately backfills legacy NULL profiles.
   for (const dataDir of [baseline, f1Baseline]) {
@@ -114,7 +114,7 @@ test("historical MoTeC imports remain unchanged and outside classification inven
   let database: InstanceType<typeof Database> | undefined;
   try {
     await cloneReleaseData(baseline, dataDir);
-    const members = unzipSync(await Bun.file(join(ROOT, "test/artifacts/motec/acc-barcelona-porsche-992.zip")).bytes());
+    const members = unzipSync(await Bun.file(join(ROOT, "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip")).bytes());
     const ld = Object.entries(members).find(([name]) => name.endsWith(".ld"))?.[1];
     const ldx = Object.entries(members).find(([name]) => name.endsWith(".ldx"))?.[1];
     if (!ld || !ldx) throw new Error("Missing approved MoTeC fixture members");
@@ -173,8 +173,8 @@ test("an obsolete terminal failure requeues a newer source revision before repor
       await Bun.sleep(20);
     }
     await command([process.execPath, "--eval", `
-      import { client, initDb } from "./server/db/index";
-      import { invalidateClassificationMigrationSource } from "./server/session-capture/classification-migration";
+      import { client, initDb } from "./packages/db/index";
+      import { invalidateClassificationMigrationSource } from "./packages/backend-core/session-capture/classification-migration";
       await initDb();
       await invalidateClassificationMigrationSource(process.argv[1]);
       client.close();
@@ -385,7 +385,7 @@ for (const defect of ["ambiguous_match", "corrupt_source"] as const) {
       if (defect === "ambiguous_match") {
         const seeded = await seedReleaseDatabase(directory, {
           gameId: "acc",
-          paths: [join(ROOT, "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")],
+          paths: [join(ROOT, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")],
         });
         await prepareOrganizedReleaseData(seeded.dataDir);
         database = new Database(join(seeded.dataDir, "app.db"));
@@ -543,7 +543,7 @@ test("live UDP capture starts before paused historical decoding is released", as
       if (Date.now() >= deadline) throw new Error(`Decode barrier not reached:\n${server.output}`);
       await Bun.sleep(20);
     }
-    const source = new ReplayedUdpDataSource(join(ROOT, "test/artifacts/sessions/fm-2023-2026-04-09T21-53-00-102Z.bin.gz"));
+    const source = new ReplayedUdpDataSource(join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-53-00-102Z.bin.gz"));
     // This real recording starts in menus; only race-on native packets can create a session.
     const active = source.packets.filter((packet) => packet.readInt32LE(0) === 1).slice(0, 80);
     expect(active).toHaveLength(80);
@@ -831,7 +831,7 @@ test("production migration replays selected ACC trailing context without extendi
   let sparse: { path: string; cleanup(): void } | undefined;
   try {
     initServerGameAdapters();
-    const sourcePath = join(ROOT, "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+    const sourcePath = join(ROOT, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
     const sourceBytes = gunzipSync(Buffer.from(await Bun.file(sourcePath).arrayBuffer()));
     sparse = await convertSeedFramesToSparse("acc", iterateSessionFrames(sourceBytes));
     const seeded = await seedReleaseDatabase(directory, { gameId: "acc", paths: [sparse.path] });

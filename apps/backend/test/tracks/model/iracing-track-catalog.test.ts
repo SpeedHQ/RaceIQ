@@ -14,9 +14,9 @@ import {
   getIRacingTrackOrdinalByName,
 } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 import { getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { registerDiscoveredTrack } from "@raceiq/backend-core/db/discovered-tracks";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredTracks } from "@raceiq/backend-core/db/schema";
+import { registerDiscoveredTrack } from "@raceiq/db/discovered-tracks";
+import { db } from "@raceiq/db";
+import { discoveredTracks } from "@raceiq/db/schema";
 import { trackRoutes } from "@raceiq/tracks-catalogue/server"
 
 const FUTURE_TRACK_ID = "future-test-circuit";

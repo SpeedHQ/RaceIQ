@@ -8,15 +8,15 @@ import { MeshoptDecoder } from "meshoptimizer";
 const MODELS = {
   gt3: {
     sourcePath: resolve("assets/models/source/aston_martin_vantage_gt3.glb"),
-    optimizedPath: resolve("client/public/models/aston_martin_vantage_gt3_optimised.glb"),
+    optimizedPath: resolve("apps/client/public/models/aston_martin_vantage_gt3_optimised.glb"),
   },
   f1: {
     sourcePath: resolve("assets/models/source/f1_2025_mclaren_mcl39.glb"),
-    optimizedPath: resolve("client/public/models/f1_2025_mclaren_mcl39_optimised.glb"),
+    optimizedPath: resolve("apps/client/public/models/f1_2025_mclaren_mcl39_optimised.glb"),
   },
   peugeot: {
     sourcePath: resolve("assets/models/source/peugeot_9x8_evo_2024.glb"),
-    optimizedPath: resolve("client/public/models/peugeot_9x8_evo_2024_optimised.glb"),
+    optimizedPath: resolve("apps/client/public/models/peugeot_9x8_evo_2024_optimised.glb"),
   },
 } as const;
 

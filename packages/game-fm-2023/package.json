@@ -2,19 +2,37 @@
   "name": "@raceiq/game-fm-2023",
   "private": true,
   "type": "module",
-  "exports": {".":"./src/index.ts","./parser":"./src/parser.ts","./game-parser":"./src/game-parser.ts","./test-support/recordings":"./test/support/recordings.ts"},
+  "exports": {
+    ".": "./src/index.ts",
+    "./parser": "./src/parser.ts",
+    "./game-parser": "./src/game-parser.ts",
+    "./test-support/recordings": "./test/support/recordings.ts"
+  },
   "dependencies": {
-    "@raceiq/backend-core": "workspace:*",
-    "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-fm-2023-metadata": "workspace:*",
-    "@raceiq/game-catalogs": "workspace:*"
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/game-fm-2023",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/game-fm-2023",
-    "test:e2e:recordings": "bun ../../scripts/test/run-suite.ts e2e --package @raceiq/game-fm-2023"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-fm-2023",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-fm-2023",
+    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-fm-2023"
+  },
+  "devDependencies": {
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/test-support": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "all": [
+        "@raceiq/test-support/data/preload-recording-fixtures"
+      ],
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
   }
 }

@@ -183,7 +183,7 @@ test("E1 native LMU energy independently limits stops and missing energy refuses
   await page.addLocatorHandler(splitComplete, () => splitComplete.click());
   const importEnergy = async (mode: string) => {
     const target = testInfo.outputPath(`${mode}.bin`);
-    await promisify(execFile)("bun", [resolve(runtime.root, "packages/race-strategy/test/e2e/convert-lmu-fixture.ts"), resolve(runtime.root, "test/artifacts/sessions/lmu-spa-iron-lynx-gte.bin.gz"), target, mode]);
+    await promisify(execFile)("bun", [resolve(runtime.root, "apps/backend/test/support/convert-lmu-fixture.ts"), resolve(runtime.root, "packages/test-fixtures/artifacts/sessions/lmu-spa-iron-lynx-gte.bin.gz"), target, mode]);
     const response = await api.post("/api/laps/import", { multipart: { ownership: "mine", file: { name: `${mode}.bin`, mimeType: "application/octet-stream", buffer: await readFile(target) } }, timeout: 120_000 });
     expect(response.ok(), await response.text()).toBe(true);
     const result = z.object({ laps: z.array(z.object({ sessionId: z.number().int() })).min(1) }).parse(await response.json());
@@ -279,7 +279,7 @@ test.describe("AF live LMU generator", () => {
     await promisify(execFile)("bun", ["build", "--compile", "--root", ".", "--external", "@duckdb/node-bindings-*",
       "--define", 'process.env.NODE_ENV="production"', "--define", 'process.env.RACEIQ_FEATURE_F1_EXPERIMENTS="true"',
       "--define", 'process.env.RACEIQ_FEATURE_IRACING_ADAPTER="true"',
-      "packages/race-strategy/test/e2e/lmu-live-entry.ts", "server/experiments/lap-issues-worker.ts",
+      "apps/backend/test/support/lmu-live-entry.ts", "packages/experiments/lap-issues-worker.ts",
       "apps/backend/src/runtime/startup-worker-entry.ts", "packages/capture-splitting/src/worker.ts", "--outfile", liveBinary], { cwd: root });
   });
   test.afterAll(async () => { await rm(liveBinary, { force: true }); });

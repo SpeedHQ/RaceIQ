@@ -1,7 +1,7 @@
 /**
  * Raw driving observations for a pool of laps, rendered for a prompt.
  *
- * This is the *presentation* half of `server/lap-analysis/metrics.ts` and inherits its
+ * This is the *presentation* half of `packages/backend-core/lap-analysis/metrics.ts` and inherits its
  * central rule (issue #120): an observation is a concrete fact about how a lap
  * was driven, and nothing more.
  *

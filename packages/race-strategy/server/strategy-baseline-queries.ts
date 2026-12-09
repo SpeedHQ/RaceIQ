@@ -1,7 +1,7 @@
 import type { InValue } from "@libsql/client";
 import { StintSummarySchema } from "@raceiq/shared/racing/live/strategy-schemas";
 import type { HistoricalBaseline, MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { client } from "@raceiq/backend-core/db/index";
+import { client } from "@raceiq/db";
 import { z } from "zod";
 
 const TotalsSchema = z.record(z.string(), z.unknown());

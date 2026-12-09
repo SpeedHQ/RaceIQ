@@ -1,4 +1,4 @@
-import { client } from "@raceiq/backend-core/db/index";
+import { client } from "@raceiq/db";
 import type { GameId } from "@raceiq/shared/games/ids";
 
 export interface ActivePlanFuelReserve { fuelReserve: number; fuelUnit: "L" | "tankFraction" }

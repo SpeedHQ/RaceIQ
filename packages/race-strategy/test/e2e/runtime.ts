@@ -58,7 +58,7 @@ export class StrategyRuntime {
     const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availablePort(), binaryPath);
     await mkdir(dataDir, { recursive: true });
     await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true, udpPort: runtime.udpPort }));
-    const initialize = runtime.launch(["playwright/support/server/initialize-access.ts"]);
+    const initialize = runtime.launch(["apps/e2e/support/server/initialize-access.ts"]);
     const code = await new Promise<number | null>((accept) => initialize.once("exit", accept));
     if (code !== 0) throw new Error(`Access initialization failed: ${runtime.logs.join("")}`);
     try {
