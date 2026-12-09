@@ -90,34 +90,40 @@ console.log(JSON.stringify(createProjects(runtime).map((project) => project.name
     throw new Error("Playwright project inventory does not match selector");
   }
 }
-function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
-  const browserMatrix: Row[] = [];
-  const includes = (project: string) => selected.has(projectTasks.get(project)!);
-  if (scope !== "non-pr") {
-    for (const [project, serverSet] of independent) {
-      if (includes(project)) browserMatrix.push({ name: serverSet, serverSet, projects: [project], shard: "", workers: 1 });
-    }
-    const selectedSeeded = seeded.filter(includes);
-    if (selectedSeeded.length) {
-      const shards = seededShardCount(selectedSeeded, readTimings());
-      for (let i = 1; i <= shards; i++) {
-        browserMatrix.push({
-          name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, shard: shards === 1 ? "" : `${i}/${shards}`,
-          workers: CI_E2E_WORKERS_PER_SHARD,
-        });
-      }
-    }
+function browserRows(includes: (project: string) => boolean): Row[] {
+  const rows: Row[] = independent.filter(([project]) => includes(project))
+    .map(([project, serverSet]) => ({ name: serverSet, serverSet, projects: [project], shard: "", workers: 1 }));
+  const selectedSeeded = seeded.filter(includes);
+  if (!selectedSeeded.length) return rows;
+  const shards = seededShardCount(selectedSeeded, readTimings());
+  for (let i = 1; i <= shards; i++) {
+    rows.push({
+      name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, shard: shards === 1 ? "" : `${i}/${shards}`,
+      workers: CI_E2E_WORKERS_PER_SHARD,
+    });
   }
-  const nativeWebgpu = scope !== "non-pr" && includes(webgpuProject);
+  return rows;
+}
+// Browser rows, previews, the replay benchmark and the seeded upgrade check run only for pull request and full scopes.
+function scopedJobs(selected: Set<string>, scope: Scope) {
+  const pr = scope !== "non-pr";
+  const includes = (project: string) => selected.has(projectTasks.get(project)!);
+  return {
+    browserMatrix: pr ? browserRows(includes) : [],
+    nativeWebgpu: pr && includes(webgpuProject),
+    responsive: pr && selected.has(jobs.responsive),
+    storybook: pr && selected.has(jobs.storybook),
+    benchmark: pr && selected.has(benchmarkTask),
+    checks: Object.fromEntries(Object.entries(utilities).map(([key, task]) => [
+      key, (key !== "dbUpgrade" || pr) && selected.has(browserTask(task)),
+    ])),
+  };
+}
+function plan(mode: "full" | "affected", reason: string, selected: Set<string>, scope: Scope, head: string, base = "", desktop = selected.has(jobs.desktop)) {
+  const { browserMatrix, nativeWebgpu, responsive, storybook, benchmark, checks } = scopedJobs(selected, scope);
   const seedDatabase = nativeWebgpu || browserMatrix.some((row) => row.serverSet === "seeded" || row.serverSet === "tunes");
   // CI builds dist once in the build job; browser rows download it, so any selected browser row needs that job.
   const build = selected.has(jobs.build) || browserMatrix.length > 0 || nativeWebgpu;
-  const responsive = scope !== "non-pr" && selected.has(jobs.responsive);
-  const storybook = scope !== "non-pr" && selected.has(jobs.storybook);
-  const benchmark = scope !== "non-pr" && selected.has(benchmarkTask);
-  const checks = Object.fromEntries(Object.entries(utilities).map(([key, task]) => [
-    key, (key !== "dbUpgrade" || scope !== "non-pr") && selected.has(browserTask(task)),
-  ]));
   const expected = {
     build,
     "macos-desktop": desktop,
@@ -307,36 +313,42 @@ function defaultBranch() {
   throw new Error("cannot resolve the default branch; pass --base <ref>");
 }
 
-// Local selection compares the working tree (tracked edits and untracked files) with the merge base.
-// Deletions and workspace-graph edits cannot be replayed against the base here, so they select everything.
-// The CI path in select() keeps refusing dirty checkouts.
-function localSelection(baseRef: string | undefined) {
-  const baseCommit = baseRef ? command(["git", "rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`]).trim() : defaultBranch();
-  const mergeBase = command(["git", "merge-base", baseCommit, "HEAD"]).trim();
+const localSkipped = (path: string) => path === "UNRELEASED.md" || (path.startsWith("docs/") && path.endsWith(".md"));
+const graphFile = /(?:^|\/)(?:package|turbo)\.json$/;
+// Deletions, retypes and workspace-graph edits cannot be replayed against the base, so they mark the change structural.
+function workingTreeChanges(mergeBase: string) {
   const diff = command(["git", "diff", "--name-status", "--no-renames", "-z", mergeBase]).split("\0");
   const untracked = command(["git", "ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
-  const skipped = (path: string) => path === "UNRELEASED.md" || (path.startsWith("docs/") && path.endsWith(".md"));
-  const graphFile = /(?:^|\/)(?:package|turbo)\.json$/;
-  const current = untracked.filter((path) => !skipped(path));
+  const current = untracked.filter((path) => !localSkipped(path));
   let structural = untracked.some((path) => graphFile.test(path));
   for (let i = 0; i < diff.length - 1; i += 2) {
     const [status, path] = [diff[i], diff[i + 1]];
     if (!path || !status || !["A", "D", "M", "T"].includes(status)) throw new Error("invalid Git change inventory");
-    if (skipped(path)) continue;
-    if (status === "D" || status === "T" || (status === "M" && graphFile.test(path))) structural = true;
+    if (localSkipped(path)) continue;
+    structural ||= status === "D" || status === "T" || (status === "M" && graphFile.test(path));
     if (status !== "D") current.push(path);
   }
-  const hashes = new Map<string, string>();
-  let selected: Set<string>;
-  let reason = "validated affected task query";
+  return { current, structural };
+}
+function localTasks(mergeBase: string, current: string[], structural: boolean, hashes: Map<string, string>) {
   try {
     if (structural) throw new Error("deleted, retyped or workspace-graph changes need the full inventory");
-    selected = current.length ? revisionInventory(root, mergeBase, undefined, current, hashes) : new Set<string>();
+    const selected = current.length ? revisionInventory(root, mergeBase, undefined, current, hashes) : new Set<string>();
+    return { selected, reason: "validated affected task query" };
   } catch (error) {
-    reason = error instanceof Error ? error.message : String(error);
+    const reason = error instanceof Error ? error.message : String(error);
     console.error(`Local affected selection: ${reason}; selecting every project`);
-    selected = new Set(projectTasks.values());
+    return { selected: new Set(projectTasks.values()), reason };
   }
+}
+// Local selection compares the working tree (tracked edits and untracked files) with the merge base.
+// Structural changes select everything. The CI path in select() keeps refusing dirty checkouts.
+function localSelection(baseRef: string | undefined) {
+  const baseCommit = baseRef ? command(["git", "rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`]).trim() : defaultBranch();
+  const mergeBase = command(["git", "merge-base", baseCommit, "HEAD"]).trim();
+  const { current, structural } = workingTreeChanges(mergeBase);
+  const hashes = new Map<string, string>();
+  const { selected, reason } = localTasks(mergeBase, current, structural, hashes);
   if (!hashes.size && selected.size) {
     const dry = JSON.parse(command(["bunx", "--no-install", "turbo", "run", ...taskNames, "--dry=json"]));
     for (const task of dry.tasks) if (typeof task.taskId === "string" && typeof task.hash === "string") hashes.set(task.taskId, task.hash);

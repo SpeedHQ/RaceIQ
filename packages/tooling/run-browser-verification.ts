@@ -42,37 +42,49 @@ function selectAffected() {
   return { run: pending };
 }
 
-function verify(): number {
-  const affectedRun = affected ? selectAffected() : undefined;
-  if (affectedRun && affectedRun.run.length === 0) {
-    console.log("No affected E2E projects need a run.");
-    return 0;
-  }
-  let exitCode = run(["bun", "run", "build:browser"], flags);
-  if (exitCode !== 0) return exitCode;
-  if (seed) {
-    exitCode = seed.prepare();
-    if (exitCode !== 0) return exitCode;
-  }
-  if (kind === "screenshots") {
-    return run(["bunx", "playwright", "test", "--config=apps/e2e/responsive-screenshots.config.ts", ...args], {
-      E2E_SERVER_MODE: "compiled", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", ...seed?.env,
-    });
-  }
-  // build:browser above already ran the only build; --only keeps turbo from re-running the test task's @raceiq/tooling-build#build dependency.
-  const recording = affectedRun !== undefined && !ci && args.length === 0;
+function prepare(): number {
+  const exitCode = run(["bun", "run", "build:browser"], flags);
+  return exitCode !== 0 || !seed ? exitCode : seed.prepare();
+}
+
+function runScreenshots(): number {
+  return run(["bunx", "playwright", "test", "--config=apps/e2e/responsive-screenshots.config.ts", ...args], {
+    E2E_SERVER_MODE: "compiled", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", ...seed?.env,
+  });
+}
+
+function serverSet(affectedRun: { run: ProjectHash[] } | undefined): string {
+  if (!affectedRun) return kind === "e2e" ? "all" : kind!;
+  const seededOnly = affectedRun.run.every((entry) => (seededProjects as readonly string[]).includes(entry.project) || entry.project === webgpuProject);
+  return seededOnly ? "seeded" : "all";
+}
+
+function runPlaywright(affectedRun: { run: ProjectHash[] } | undefined): number {
+  // build:browser already ran the only build; --only keeps turbo from re-running the test task's @raceiq/tooling-build#build dependency.
+  const recordingRun = affectedRun && !ci && args.length === 0 ? affectedRun : undefined;
   const resultsFile = join(receiptDirectory(root), "last-run.json");
-  if (recording) {
+  if (recordingRun) {
     mkdirSync(receiptDirectory(root), { recursive: true });
     rmSync(resultsFile, { force: true });
   }
   const projectFlags = affectedRun ? projectArgs(affectedRun.run.map((entry) => entry.project)) : projects[kind!]!;
-  const seededOnly = affectedRun?.run.every((entry) => (seededProjects as readonly string[]).includes(entry.project) || entry.project === webgpuProject);
-  exitCode = run(["bunx", "turbo", "run", "test", "--filter=raceiq-e2e", "--only", "--", ...projectFlags, ...(recording ? ["--reporter=list,./support/receipt-reporter.ts"] : []), ...args], {
-    E2E_SERVER_MODE: "compiled", PW_SERVER_SET: affectedRun ? (seededOnly ? "seeded" : "all") : kind === "e2e" ? "all" : kind!, ...(recording ? { PW_RECEIPT_FILE: resultsFile } : {}), ...seed?.env,
+  const reporter = recordingRun ? ["--reporter=list,./support/receipt-reporter.ts"] : [];
+  const exitCode = run(["bunx", "turbo", "run", "test", "--filter=raceiq-e2e", "--only", "--", ...projectFlags, ...reporter, ...args], {
+    E2E_SERVER_MODE: "compiled", PW_SERVER_SET: serverSet(affectedRun), ...(recordingRun ? { PW_RECEIPT_FILE: resultsFile } : {}), ...seed?.env,
   });
-  if (affectedRun && recording && existsSync(resultsFile)) recordReceipts(root, affectedRun.run, JSON.parse(readFileSync(resultsFile, "utf8")));
+  if (recordingRun && existsSync(resultsFile)) recordReceipts(root, recordingRun.run, JSON.parse(readFileSync(resultsFile, "utf8")));
   return exitCode;
+}
+
+function verify(): number {
+  const affectedRun = affected ? selectAffected() : undefined;
+  if (affectedRun?.run.length === 0) {
+    console.log("No affected E2E projects need a run.");
+    return 0;
+  }
+  const prepared = prepare();
+  if (prepared !== 0) return prepared;
+  return kind === "screenshots" ? runScreenshots() : runPlaywright(affectedRun);
 }
 
 let exitCode = 1;
