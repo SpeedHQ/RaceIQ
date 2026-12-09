@@ -1,36 +1,41 @@
-# Docker installation (Linux)
+# Run with Docker on Linux
 
-RaceIQ publishes a `linux/amd64` image to GHCR. The image runs as unprivileged user `bun` and stores application state in `/data`.
+Run RaceIQ as a container on a Linux machine or home server. You get the full dashboard, UDP telemetry, imports and analysis. Live capture from ACC, AC EVO, iRacing, Le Mans Ultimate and Automobilista 2 needs [Windows](windows.md).
 
-## Install and run
+## Before you start
 
-Requirements: Docker Engine with support for `linux/amd64` images.
+- Docker Engine that can run `linux/amd64` images.
 
-The image binds to `0.0.0.0` inside the container. Choose optional password protection during dashboard setup; application APIs remain unavailable until you make that choice. Restrict the published dashboard port to localhost until setup is complete. Anyone reaching a remotely exposed, unconfigured instance can claim it. See [access and security](network-access.md).
+## Install
 
-```bash
-docker run --detach --name raceiq --restart unless-stopped \
-  --publish 127.0.0.1:3117:3117/tcp \
-  --publish 5301:5301/udp \
-  --volume raceiq-data:/data \
-  ghcr.io/speedhq/raceiq:latest
-```
+1. Start the container:
 
-Open <http://localhost:3117> and choose password protection or explicitly confirm unprotected access. To allow other devices afterward, recreate the container with the dashboard port published on the intended host address, retaining the same volume. Sign in using the password alone. Optional `--env-file .env` overrides are identified in Settings → Access & security.
+   ```bash
+   docker run --detach --name raceiq --restart unless-stopped \
+     --publish 127.0.0.1:3117:3117/tcp \
+     --publish 5301:5301/udp \
+     --volume raceiq-data:/data \
+     ghcr.io/speedhq/raceiq:latest
+   ```
 
-Browser-origin whitelisting is off by default and independent of password protection. Enable it in **Settings → Access & security**, or provide a nonempty `SERVER_ALLOWED_ORIGINS` through `--env-file .env`; that environment list applies even when the saved UI toggle is off. Environment origins replace the UI-managed list, so include every browser-facing origin you use, with its published port or public HTTPS domain. Recreate the container with the same volume after changing environment overrides. See [browser-origin whitelisting](network-access.md#browser-origin-whitelist).
+2. Open <http://localhost:3117> on the same machine.
+3. Choose whether to protect the dashboard with a password.
 
-Do not add `--privileged`, `--user root`, or `sudo`. Named volume `raceiq-data` preserves database, settings, recordings, and other application state across container replacement.
+The dashboard is only reachable from the machine itself until you finish step 3. Someone else who opens an unconfigured dashboard could claim it.
 
-## Telemetry
+Your recordings and settings live in the `raceiq-data` volume. Keep it when you replace the container. You do not need `--privileged`, `--user root` or `sudo`.
 
-For Forza Motorsport and F1, configure the game to send UDP telemetry to the Docker host address on port `5301`. Do not use the container's loopback address.
+## Connect your sim
 
-The Linux image supports browser UI, UDP telemetry, imports, analysis, catalogue features, and persisted history. ACC, Assetto Corsa Evo, and iRacing live shared-memory capture require Windows.
+In Forza Motorsport or F1 25, send UDP telemetry to the **Docker host's IP address**, port `5301`. Do not use `127.0.0.1` unless the game runs on that same machine.
+
+## Open the dashboard from other devices
+
+Recreate the container with the dashboard port published on your LAN address instead of `127.0.0.1`, for example `--publish 192.168.1.20:3117:3117/tcp`. Keep the same `--volume`. Turn on password protection first. See [Dashboard access and security](network-access.md).
 
 ## Update
 
-Pull the new image, replace the container, and keep the same named volume:
+Pull the new image and recreate the container with the same volume:
 
 ```bash
 docker pull ghcr.io/speedhq/raceiq:latest
@@ -42,27 +47,11 @@ docker run --detach --name raceiq --restart unless-stopped \
   ghcr.io/speedhq/raceiq:latest
 ```
 
-Use a version tag instead of `latest` when pinning deployments, for example `ghcr.io/speedhq/raceiq:0.17.1`.
+To stay on one version, use a version tag instead of `latest`, for example `ghcr.io/speedhq/raceiq:0.17.1`.
 
-## Roll back `latest`
+## Change ports
 
-To restore a previous published image, open **Actions → Roll Back Docker Image → Run workflow**. Enter either the version (`0.17.0`) or release tag (`v0.17.0`). Workflow retargets `latest` to existing immutable version image; it does not rebuild image or change version tag.
-
-Then recreate container using same update commands above. Named volume remains intact.
-
-## Publish a branch image
-
-To run image publication manually, open **Actions → Publish Docker Image → Run workflow**. Set:
-
-- **Image version tag:** `0.0.1`
-- **Branch or ref:** `Snazzie/docker`
-- **Also move latest tag:** disabled for isolated testing
-
-Workflow publishes `ghcr.io/speedhq/raceiq:0.0.1` from selected ref. Enable `latest` only when intentionally promoting test image.
-
-## Configuration
-
-Override published ports while preserving the server's internal ports through Docker mappings. For example:
+Change only the host side of each mapping. This serves the dashboard on `8080` and listens for telemetry on `6301`:
 
 ```bash
 docker run --detach --name raceiq \
@@ -72,24 +61,8 @@ docker run --detach --name raceiq \
   ghcr.io/speedhq/raceiq:latest
 ```
 
-The image defaults are `SERVER_HOST=0.0.0.0`, `SERVER_PORT=3117`, `UDP_PORT=5301`, and `DATA_DIR=/data`. The bind override controls interfaces inside the container; Docker's published address controls host exposure. Keep port mappings and browser origins aligned when changing ports. The health check probes the public login/setup shell and does not require a browser session. Keep optional `--env-file .env` arguments when replacing the container.
+Point your game at the new UDP port. If you use an `--env-file`, keep it when you recreate the container.
 
-Password hashes, explicit disabled protection, and sessions persist in the database on `/data`.
+## Forgot your password?
 
-## Manage password protection
-
-Recover a forgotten UI-managed password with an interactive prompt:
-
-```sh
-docker exec -it raceiq ./raceiq auth reset
-```
-
-Input is hidden. To remove password protection instead, without knowing the current password:
-
-```sh
-docker exec raceiq ./raceiq auth disable --confirm-exposure
-```
-
-The disable command does not require an interactive terminal. **Warning:** Anyone who can reach the dashboard can read and edit its data and settings and use configured AI chat after protection is disabled. The required `--confirm-exposure` flag acknowledges that exposure.
-
-Both commands invalidate stored sessions and preserve recordings, settings, and network choices. Run them inside the existing container so they use its `/data` volume. If `SERVER_PASSWORD` is set, recreate the container without it, retaining the same volume, before running either command. See [password recovery](network-access.md#password-recovery) and [terminal auth removal](network-access.md#disable-password-protection-from-the-terminal) for details.
+See [Forgot dashboard password](../troubleshooting/forgot-password.md#docker).

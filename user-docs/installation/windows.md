@@ -1,47 +1,34 @@
-# Windows installation
+# Install on Windows
 
-Windows is recommended for full RaceIQ support, including live shared-memory telemetry from ACC, Assetto Corsa Evo, and iRacing.
+Windows gets every RaceIQ feature, including live telemetry from ACC, Assetto Corsa EVO, iRacing, Le Mans Ultimate and Automobilista 2.
 
-## Install and run
+## Install
 
-1. Download latest `RaceIQ-Setup` installer from the [releases page](https://github.com/SpeedHQ/RaceIQ/releases/latest).
-2. Run installer and follow setup wizard. Select **Create a desktop icon** to add an optional desktop shortcut.
-3. Double-click the desktop shortcut or start RaceIQ from the Start menu. The shortcut starts the server if it is not already running, waits for the dashboard to respond, then opens it in your default browser.
+1. Download the latest **RaceIQ-Setup** installer from the [releases page](https://github.com/SpeedHQ/RaceIQ/releases/latest).
+2. Run it and follow the wizard. Tick **Create a desktop icon** if you want a shortcut.
+3. Start RaceIQ from the desktop icon or the Start menu. Your browser opens the dashboard once it is ready.
 
-You can also open <http://127.0.0.1:3117> directly or reopen the dashboard from the RaceIQ tray icon. Use the numeric loopback address to access installed game folders and replay scenery.
+You can reopen the dashboard any time from the RaceIQ tray icon, or by going to <http://127.0.0.1:3117>.
 
-New installations listen only on localhost and ask you to choose password protection during setup. Protected dashboards use password-only sign-in; no username is required. Select LAN or Tailscale interfaces in **Settings → Access & security**, save, and restart before using another device. Existing all-interface listeners are preserved during upgrades until you change them.
+## First run
 
-Browser-origin whitelisting is off by default. Enable it in Access & security, or supply a nonempty `SERVER_ALLOWED_ORIGINS` environment setting. If enabled, include the exact external origin for MagicDNS, tunnel, or HUD hostname links. See [dashboard access and security](network-access.md) for configuration.
+The first screen asks whether to protect the dashboard with a password. Pick one. You can change it later in **Settings → Access & security**. See [Dashboard access and security](network-access.md).
 
-## Manage password protection from the terminal
+## Connect your sim
 
-From the directory containing `raceiq.exe`, recover a forgotten dashboard password:
+| Game | What to do |
+| --- | --- |
+| Forza Motorsport, F1 25 | In the game's telemetry settings, turn on UDP output and send it to `127.0.0.1`, port `5301`. |
+| ACC, AC EVO, iRacing | Nothing to set up. Keep RaceIQ running on the same PC and start driving. |
+| Le Mans Ultimate | Turn on **Gameplay → Enable Plugins** in the game. |
+| Automobilista 2 | Set the game's **Shared Memory** option to **Project CARS 2**. |
 
-```powershell
-.\raceiq.exe auth reset
-```
-
-The command prompts for a new password and confirmation without echoing input. To remove password protection instead, without knowing the current password:
-
-```powershell
-.\raceiq.exe auth disable --confirm-exposure
-```
-
-**Warning:** After disabling protection, anyone who can reach the dashboard can read and edit its data and settings and use configured AI chat. The required `--confirm-exposure` flag acknowledges that exposure.
-
-Both commands invalidate stored sessions and preserve recordings, settings, and network choices. Use the same data directory as the running server; if you use a custom location, set `$env:DATA_DIR` to that directory before running the command. Remove `SERVER_PASSWORD` from both the running server and command environment first, and restart after removing that override. See [password recovery](network-access.md#password-recovery) and [terminal auth removal](network-access.md#disable-password-protection-from-the-terminal) for details.
-
-## Telemetry
-
-For Forza Motorsport and F1, configure game telemetry to send UDP data to `127.0.0.1:5301`.
-
-ACC, Assetto Corsa Evo, and iRacing use native Windows shared-memory telemetry. Run RaceIQ on same Windows machine as game for live capture.
+Nothing showing up? See [No telemetry in RaceIQ](../troubleshooting/no-telemetry.md).
 
 ## Updates
 
-RaceIQ checks for releases automatically. Force check from **Settings → About → Check for updates**. When update is available, install it from RaceIQ update prompt.
+RaceIQ checks for updates itself and prompts you to install them. To check now, open **Settings → About → Check for updates**.
 
-## Data storage
+## Where your data lives
 
-Application data is stored at `%APPDATA%/raceiq`, including database, settings, recordings, and imported state.
+Everything RaceIQ stores (database, settings and recordings) is in `%APPDATA%\RaceIQ`. Back up that folder to keep your history.

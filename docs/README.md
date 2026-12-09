@@ -1,11 +1,12 @@
 # RaceIQ Documentation
 
-Documentation is organized by audience. Users start with the [user documentation](../user-docs/README.md) (installation, guides, operations); use contributor and architecture pages when changing RaceIQ.
+Documentation is organized by audience. Users start with the [user documentation](../user-docs/README.md) (installation, guides, troubleshooting); use contributor, operations and architecture pages when changing or self-hosting RaceIQ.
 
 ## Contributors
 
 - [Contributing](../CONTRIBUTING.md) — repository entry point and contribution workflow.
 - [Development](contributing/development.md) — install, run, seed data, and manage schema changes.
+- [AI provider testing](contributing/ai-provider-testing.md) — DeepSeek provider internals, AI quality evaluations, and the LM Studio smoke test.
 - [macOS desktop build](../apps/desktop/README.md) — build the local Tauri app and verify its Bun backend lifecycle.
 - [Frontend development](contributing/frontend.md) — component ownership, live-state boundaries, and routing contracts.
 - [Background operation flow](contributing/background-operation-flow.md) — reuse sparse recording conversion's confirmation dialog, non-modal bottom-right progress, result/retry, and inline maintenance pattern.
@@ -28,7 +29,14 @@ Documentation is organized by audience. Users start with the [user documentation
 - [Telemetry recording](architecture/telemetry-recording.md) — raw capture, replay, and reprocessing formats.
 - [Lap telemetry cache](architecture/lap-cache.md) — in-memory cache policy and invalidation.
 - [Lap detection](architecture/lap-detection.md) — per-game detector behavior and lifecycle.
+- [Spectate View behaviour](architecture/spectate-view.md) — alignment, estimates, focus modes, installed scenery, and rendering rules.
 
+## Operations
+
+- [Dashboard access and security reference](operations/dashboard-access.md) — authentication storage, API clients, first-run ownership, origin whitelist, and environment overrides.
+- [Diagnostic export](operations/diagnostic-export.md) — archive contents, log retention, hardware probes, privacy boundary, and source map.
+- [Session storage maintenance](operations/session-storage.md) — compression, empty-session deletion, and orphan cleanup.
+- [Docker image publishing](operations/docker-images.md) — rolling back `latest` and publishing branch images.
 
 ## Reference
 

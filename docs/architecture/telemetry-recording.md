@@ -195,7 +195,7 @@ Semantic artifact hashes cover selected capture bytes; new physical lap files us
 
 Unmarked legacy canonical `.bin` and `.bin.gz` uploads are unsupported. Seed scripts convert checked-in source fixtures into new sparse captures. `sessions.capture_format_version = 1` marks converted sparse recordings; persisted checkpoint-only converted captures use that provenance consistently in streaming and buffered replay, while untrusted uploads still require sparse markers/codecs. Source-frame schema versions remain unchanged.
 
-See [Session storage](../../user-docs/operations/session-storage.md) for lifecycle, orphan handling, and operational constraints.
+See [Session storage](../operations/session-storage.md) for lifecycle, orphan handling, and operational constraints.
 
 ## Raw capture versus exported channels
 

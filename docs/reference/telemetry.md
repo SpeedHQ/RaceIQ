@@ -23,5 +23,5 @@ Regenerate with `bun run telemetry:catalog` when parser coverage changes.
 ## Related architecture
 
 - [Telemetry recording](../architecture/telemetry-recording.md)
-- [Session storage](../../user-docs/operations/session-storage.md)
+- [Session storage](../operations/session-storage.md)
 - [Lap detection](../architecture/lap-detection.md)
