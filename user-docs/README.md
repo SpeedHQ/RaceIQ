@@ -16,6 +16,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 
 - [Spectate View](guides/spectate-view.md) — replay two laps side by side in 3D.
 - [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.
+- [Stream overlays in OBS](guides/streaming-overlays.md) — add live speed, inputs, timing and standings widgets to your stream.
 - [OpenAI-compatible AI setup](guides/openai-compatible-ai.md) — run AI locally with LM Studio or Ollama, or use OpenRouter.
 - [DeepSeek AI setup](guides/deepseek-ai.md) — use DeepSeek for analysis and chat.
 
