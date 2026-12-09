@@ -2,6 +2,10 @@
 
 How to install, set up and use RaceIQ. Developer documentation lives in [docs](../docs/README.md).
 
+## Start here
+
+- [Getting started](getting-started.md) — install RaceIQ, connect your sim and record your first laps.
+
 ## Installation
 
 - [Windows](installation/windows.md) — install RaceIQ and connect your sim.
