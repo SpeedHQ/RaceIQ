@@ -4,8 +4,8 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
-import { dedup, meshopt, prune } from "@gltf-transform/functions";
-import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { dedup, meshopt, prune, simplify, weld } from "@gltf-transform/functions";
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 export const F1_SOURCE_SHA256 = "51485dc78941018ff6ee9211aed3e609a70513615c12762835d43271e81abf19";
 
@@ -24,7 +24,7 @@ export async function optimizeF1Model(inputPath: string, outputPath: string): Pr
   if (input === output) throw new Error("Input and output paths must differ");
   const sourceBytes = await readFile(input);
   if (createHash("sha256").update(sourceBytes).digest("hex") !== F1_SOURCE_SHA256) throw new Error(`Unexpected F1 source SHA-256 for ${input}`);
-  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
+  await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready, MeshoptSimplifier.ready]);
   const io = new NodeIO()
     .registerExtensions([...KHRONOS_EXTENSIONS, EXTMeshoptCompression])
     .registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
@@ -37,7 +37,13 @@ export async function optimizeF1Model(inputPath: string, outputPath: string): Pr
       primitive.setAttribute(semantic, null);
     }
   }
-  await document.transform(dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: "medium", quantizePosition: 16 }));
+  await document.transform(
+    dedup(),
+    prune(),
+    weld(),
+    simplify({ simplifier: MeshoptSimplifier, ratio: 0.25, error: 0.002 }),
+    meshopt({ encoder: MeshoptEncoder, level: "high", quantizePosition: 14, quantizeNormal: 8 }),
+  );
   document.createExtension(EXTMeshoptCompression).setRequired(true);
   await mkdir(dirname(output), { recursive: true });
   const encoded = await io.writeBinary(document);

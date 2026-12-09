@@ -30,7 +30,7 @@ describe("F1 optimised derivative", () => {
     const document = await io.readBinary(output);
     const root = document.getRoot();
     expect(createHash("sha256").update(source).digest("hex")).toBe(F1_SOURCE_SHA256);
-    expect(output.byteLength).toBeLessThan(source.byteLength * 0.3);
+    expect(output.byteLength).toBeLessThan(1_250_000);
     expect(root.listMaterials()).toHaveLength(0);
     expect(root.listTextures()).toHaveLength(0);
     expect(root.listExtensionsRequired().some((extension) => extension.extensionName === EXTMeshoptCompression.EXTENSION_NAME)).toBe(true);
