@@ -105,12 +105,13 @@ function browserRows(includes: (project: string) => boolean): Row[] {
   return rows;
 }
 // Browser rows, previews, the replay benchmark and the seeded upgrade check run only for pull request and full scopes.
+// The macOS WebGPU row runs only for full scope: pull requests test on Linux, and macOS desktop covers Tauri changes.
 function scopedJobs(selected: Set<string>, scope: Scope) {
   const pr = scope !== "non-pr";
   const includes = (project: string) => selected.has(projectTasks.get(project)!);
   return {
     browserMatrix: pr ? browserRows(includes) : [],
-    nativeWebgpu: pr && includes(webgpuProject),
+    nativeWebgpu: scope === "all" && includes(webgpuProject),
     responsive: pr && selected.has(jobs.responsive),
     storybook: pr && selected.has(jobs.storybook),
     benchmark: pr && selected.has(benchmarkTask),

@@ -94,6 +94,9 @@ describe("affected verification selector", () => {
     const nonPr = JSON.parse(run("--mode", "full", "--scope", "non-pr").stdout.toString());
     expect(nonPr.benchmark).toBe(false);
     expect(nonPr.expected.test).toBe(true);
+    const pr = JSON.parse(run("--mode", "full", "--scope", "pr").stdout.toString());
+    expect(pr.nativeWebgpu).toBe(false);
+    expect(pr.browserMatrix.length).toBeGreaterThan(0);
   });
 
   test("missing and invalid ranges fall back to full with diagnostics", () => {
