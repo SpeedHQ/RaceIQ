@@ -5,7 +5,8 @@ import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { iracingCaptureManager } from "./iracing-capture";
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
-import { isGameRunning } from "@raceiq/backend-core/games/registry";
+import { isGameRunning } from "@raceiq/backend-core/games/running-game";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import {
   getAccReader,
   getAcEvoReader,
@@ -19,7 +20,7 @@ import {
   setLmuSource,
 } from "./live-readers";
 import { superviseSource } from "@raceiq/backend-core/runtime/source-supervisor";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 
 const SOURCE_POLL_MS = 2000;
 
@@ -31,10 +32,6 @@ export function startNativeSourceSupervisor(
   recordingGameId: string | null,
   dumpMode = false,
 ): NativeSourceSupervisor {
-  if (!IS_WINDOWS || process.env.RACEIQ_E2E === "1") {
-    return { stop: async () => {} };
-  }
-
   const pendingStops = new Set<Promise<void>>();
   const trackStop = (stop: Promise<void> | null): void => {
     if (!stop) return;
@@ -45,19 +42,21 @@ export function startNativeSourceSupervisor(
     );
   };
 
-  if (IS_WINDOWS) console.log(`[Supervisor] Watching for native telemetry games (acc, ac-evo, iracing, lmu, ams2) — 2s poll`);
-  const pollTimer = IS_WINDOWS ? setInterval(() => {
+  // E2E harnesses inject their own sources; they must still be stopped on shutdown.
+  const pollingEnabled = IS_WINDOWS && process.env.RACEIQ_E2E !== "1";
+  if (pollingEnabled) console.log(`[Supervisor] Watching for native telemetry games (acc, ac-evo, iracing, lmu, ams2) — 2s poll`);
+  const pollTimer = pollingEnabled ? setInterval(() => {
     trackStop(superviseSource(
       isGameRunning("acc") || (dumpMode && recordingGameId === "acc"),
       "ACC",
-      () => new AccSharedMemoryReader(recordingGameId === "acc"),
+      () => new AccSharedMemoryReader({ recordingEnabled: recordingGameId === "acc", ports: backendGameHostPorts }),
       getAccReader,
       setAccReader,
     ));
     trackStop(superviseSource(
       isGameRunning("ac-evo") || (dumpMode && recordingGameId === "ac-evo"),
       "AC Evo",
-      () => new AcEvoSharedMemoryReader(recordingGameId === "ac-evo"),
+      () => new AcEvoSharedMemoryReader({ recordingEnabled: recordingGameId === "ac-evo", ports: backendGameHostPorts }),
       getAcEvoReader,
       setAcEvoReader,
     ));
@@ -66,7 +65,8 @@ export function startNativeSourceSupervisor(
       "iRacing",
       () => new IRacingTelemetrySource({
         recordingEnabled: recordingGameId === "iracing",
-        registerIdentity: dumpMode ? undefined : registerLiveIRacingIdentity,
+        ports: backendGameHostPorts,
+        registerIdentity: dumpMode ? undefined : (session) => registerLiveIRacingIdentity(backendGameHostPorts.identities, session),
         onSnapshot: dumpMode ? undefined : (snapshot, frameTimeMs) => iracingCaptureManager.observe(snapshot, frameTimeMs),
       }),
       getIracingSource,
@@ -74,7 +74,7 @@ export function startNativeSourceSupervisor(
     ));
     trackStop(superviseSource(
       isGameRunning("ams2") || recordingGameId === "ams2", "AMS2",
-      () => new AMS2TelemetrySource({ recordingEnabled: recordingGameId === "ams2" }),
+      () => new AMS2TelemetrySource({ recordingEnabled: recordingGameId === "ams2", ports: backendGameHostPorts }),
       getAms2Source, setAms2Source,
     ));
     trackStop(superviseSource(
@@ -82,6 +82,7 @@ export function startNativeSourceSupervisor(
       recordingGameId === "lmu" && !isGameRunning("lmu") ? "LMU recording" : "LMU",
       () => new LMUTelemetrySource({
         recordingEnabled: recordingGameId === "lmu",
+        ports: backendGameHostPorts,
       }),
       getLmuSource,
       setLmuSource,

@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/frontend-contract-tests",
-    "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/frontend-contract-tests",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/frontend-contract-tests",
-    "test:tooling": "bun ../../scripts/test/run-suite.ts tooling --package @raceiq/frontend-contract-tests",
-    "test:e2e:recordings": "bun ../../scripts/test/run-suite.ts e2e --package @raceiq/frontend-contract-tests"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/frontend-contract-tests",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/frontend-contract-tests",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/frontend-contract-tests",
+    "test:tooling": "bun ../tooling/test/run-suite.ts tooling --package @raceiq/frontend-contract-tests",
+    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/frontend-contract-tests"
   },
   "dependencies": {
     "client": "workspace:*",
@@ -19,13 +19,26 @@
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/backend": "workspace:*",
-    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/setups": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
     "@raceiq/tooling-ui": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/scene-3d": "workspace:*"
+    "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/backend-core": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/backend/test-support/setup-app"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/db": "workspace:*"
   }
 }

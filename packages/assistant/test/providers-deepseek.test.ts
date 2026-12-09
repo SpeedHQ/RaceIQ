@@ -5,7 +5,7 @@ import { AI_PROVIDERS } from "@raceiq/assistant/ai/ai-features";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { getMastraModelId } from "@raceiq/assistant/mastra/model";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 
 describe("provider registry — DeepSeek", () => {
   test("includes DeepSeek", () => {

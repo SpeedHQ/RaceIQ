@@ -19,7 +19,7 @@ const captureCache = new Map<string, Buffer>();
 
 function readGridFirstFrame(): Buffer {
   if (gridFirstFrame) return gridFirstFrame;
-  const fixture = gunzipSync(readFileSync(resolve(__dirname, "../../test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")));
+  const fixture = gunzipSync(readFileSync(resolve(import.meta.dirname, "../../test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")));
   for (const record of iterateSessionCaptureRecords(fixture, 0, { strict: true })) {
     if (record.kind === "frame") {
       gridFirstFrame = Buffer.from(record.frame);

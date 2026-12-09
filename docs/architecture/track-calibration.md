@@ -1,6 +1,6 @@
 # Track calibration
 
-Forza Motorsport aligns external track outlines with simulator coordinates. Its adapter owns calibration in `packages/game-fm-2023/src/track-calibration.ts`. MoTeC import uses only the stateless fit math in `server/tracks/calibration.ts`.
+Forza Motorsport aligns external track outlines with simulator coordinates. Its adapter owns calibration in `packages/game-fm-2023/src/track-calibration.ts`. MoTeC import uses only the stateless fit math in `packages/backend-core/tracks/calibration.ts`.
 
 ## State and lifecycle
 

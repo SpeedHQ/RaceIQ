@@ -38,4 +38,4 @@ export type SrsData = { setups: SetupRecord[]; videoUrl: string; guideUrl: strin
 
 export const F1LAPS = "https://www.f1laps.com";
 export const SRS = "https://simracingsetup.com";
-export const OUT_DIR = "shared/data/tunes/f1-25";
+export const OUT_DIR = "packages/shared/data/tunes/f1-25";

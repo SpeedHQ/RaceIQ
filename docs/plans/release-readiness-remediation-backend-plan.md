@@ -22,7 +22,7 @@ Repair backend/shared behavior and broken tests identified by candidate verifica
 6. Coordinate contract changes before the UI work continues.
 
 ## Verification and E2E
-- Focused package/backend tests for each repaired invariant; `bun scripts/ci/check-telemetry-catalog.ts`.
+- Focused package/backend tests for each repaired invariant; `bun packages/tooling/ci/check-telemetry-catalog.ts`.
 - Database path, candidate database upgrade, recording and integration suites uncached.
 - Shared production integration E2E defined in the [contract](./release-readiness-remediation-contract.md): isolated candidate server + released DB for upgrade; real seeded/app-imported IBT for IC3; real API requests and visible Compare/replay result for IC1–IC4. Unit/mocked tests supplement only.
 - Final integration owner runs full suite and compiled application E2E; record totals, skips, every failure and artifact location. Required edge cases must pass in E2E before declaring complete.

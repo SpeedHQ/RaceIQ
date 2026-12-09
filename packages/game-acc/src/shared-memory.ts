@@ -13,16 +13,17 @@
  * Uses kernel32.dll via Bun FFI to open and map shared memory.
  */
 
-import { BufferedKunosMemoryReader } from "@raceiq/backend-core/games/kunos/buffered-memory-reader";
-import type { IRealtimeKunosMemoryReader } from "@raceiq/backend-core/games/kunos/memory-reader";
-import { accRecorder, KunosRecorder } from "@raceiq/backend-core/games/kunos/recorder";
-import { TripletAssembler } from "@raceiq/backend-core/games/kunos/triplet-assembler";
+import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-reader";
+import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
+import { accRecorder, KunosRecorder } from "@raceiq/game-kunos/recorder";
+import { TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
 import {
   createKunosTripletPipeline,
   TripletPipeline,
   type TripletProcessor,
-} from "@raceiq/backend-core/games/kunos/triplet-pipeline";
-import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+} from "@raceiq/game-kunos/triplet-pipeline";
+import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
+import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
 import { ParsingProcessor, StatusCheckProcessor } from "./processors";
 import { GRAPHICS, PHYSICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 
@@ -33,6 +34,8 @@ export interface AccSharedMemoryReaderOptions {
   recordingDir?: string;
   parser?: TripletProcessor;
   enableMetrics?: boolean;
+  /** Host-owned ingest and diagnostics; required unless `parser` is supplied. */
+  ports?: GameHostPorts;
 }
 
 export class AccSharedMemoryReader {
@@ -72,12 +75,18 @@ export class AccSharedMemoryReader {
     });
     const enableMetrics = config.enableMetrics ??
       (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
-    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "ACC");
+    this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "ACC", config.ports?.logger);
     this._pipeline = new TripletPipeline();
     this._recorder = config.recorder ?? accRecorder;
     this._recordingDir = config.recordingDir;
+    const ports = config.ports;
     this._parser = config.parser ??
-      new ParsingProcessor(this._carId, this._trackId);
+      new ParsingProcessor(
+        this._carId,
+        this._trackId,
+        (packet, rawFrame, frameTimeMs) => requireHostPort(ports, "ingest", "ACC ParsingProcessor").processPacket(packet, rawFrame, frameTimeMs),
+        (gameId, frame, timestampMs) => ports?.ingest.trackFrameLocalParserInput(gameId, frame, timestampMs) ?? null,
+      );
 
     if (this._recordingEnabled) {
       const recordPath = this._recorder.start(this._recordingDir);
@@ -103,7 +112,7 @@ export class AccSharedMemoryReader {
     this._running = true;
     console.log("[ACC] Starting shared memory reader...");
 
-    // Process detection is handled by the central supervisor in server/runtime/native-sources.ts.
+    // Process detection is handled by the central supervisor in packages/backend-core/runtime/native-sources.ts.
     // This reader is only instantiated once the ACC process is already running,
     // so connect immediately instead of polling for the process ourselves.
     this._onAccDetected();

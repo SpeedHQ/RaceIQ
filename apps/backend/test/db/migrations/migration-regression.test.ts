@@ -4,7 +4,7 @@ import {
   newClient,
   newMigratedClient,
   runMigrations,
-} from "@raceiq/backend-core/test-support/db/migrations";
+} from "@raceiq/test-support/db/migrations";
 
 describe("migration regressions", () => {
   test("AC Evo layout backfill queues every stored layout once without invalidating other games", async () => {

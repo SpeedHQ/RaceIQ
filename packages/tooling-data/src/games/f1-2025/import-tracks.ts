@@ -2,7 +2,7 @@ import { ROOT_DIR } from "../../root";
 /**
  * Import F1 track outlines from TUMFTM/racetrack-database.
  * Downloads centerline + widths, normalizes orientation, computes edges,
- * saves to shared/data/tracks/tumftm/.
+ * saves to packages/shared/data/tracks/tumftm/.
  *
  * Run: bun run packages/tooling-data/src/games/f1-2025/import-tracks.ts
  */
@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 const REPO_ROOT = resolve(ROOT_DIR);
-const OUT_DIR = resolve(REPO_ROOT, "shared/data/tracks/tumftm");
+const OUT_DIR = resolve(REPO_ROOT, "packages/shared/data/tracks/tumftm");
 
 if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR, { recursive: true });
 

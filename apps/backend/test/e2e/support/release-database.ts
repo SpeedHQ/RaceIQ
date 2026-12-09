@@ -34,7 +34,7 @@ export async function seedReleaseDatabase(temporary: string, source?: ReleaseFix
   if (!paths) {
     const fixture = join(temporary, "ac-evo-tourist.bin.gz");
     writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
     )));
     paths = [fixture];
   }
@@ -44,7 +44,7 @@ export async function seedReleaseDatabase(temporary: string, source?: ReleaseFix
 
 /** Create captured ACC data ending after third-lap trigger; avoids post-reset detector drift. */
 export function createAccMigrationFixture(temporary: string): string {
-  const source = gunzipSync(readFileSync(join(ROOT, "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")));
+  const source = gunzipSync(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")));
   const triggerOffset = 63_967_244;
   const triggerLength = source.readUInt32LE(triggerOffset);
   const endOffset = triggerOffset + 4 + triggerLength;

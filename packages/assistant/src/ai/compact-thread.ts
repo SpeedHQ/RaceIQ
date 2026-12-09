@@ -11,7 +11,7 @@ import {
   parseThreadGeneration,
   generationThreadId,
 } from "./chat-agent";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { getAiProviderApiKey, requireAiProviderApiKey } from "./openai-compatible-provider";
 import { getMastraModelId } from "../mastra/model";
 import { baseUrlFor } from "./provider-endpoints";

@@ -1,5 +1,5 @@
-import carsJson from "./cars.json";
-import tracksJson from "./tracks.json";
+import carsJson from "./cars.json" with { type: "json" };
+import tracksJson from "./tracks.json" with { type: "json" };
 
 export interface LMUCarVariant {
   id: string;

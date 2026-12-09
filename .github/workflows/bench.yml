@@ -37,7 +37,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bun scripts/ci/affected-verification.ts --mode affected --scope pr --base "$BASE" --head "$HEAD"
+        run: bun packages/tooling/ci/affected-verification.ts --mode affected --scope pr --base "$BASE" --head "$HEAD"
 
   bench:
     needs: plan
@@ -60,9 +60,9 @@ jobs:
         with:
           bun-version: 1.4.4
       - name: Install benchmark dependencies
-        run: bun pr/scripts/ci/workflow-ops.ts bench-install
+        run: bun pr/packages/tooling/ci/workflow-ops.ts bench-install
       - name: Run counterbalanced benchmark rounds
-        run: bun pr/scripts/ci/workflow-ops.ts bench-run
+        run: bun pr/packages/tooling/ci/workflow-ops.ts bench-run
       - name: Upload benchmark comment
         uses: actions/upload-artifact@v7
         with:

@@ -1,4 +1,4 @@
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { forzaServerAdapter } from "@raceiq/game-fm-2023";
 import { f1ServerAdapter } from "@raceiq/game-f1-2025";

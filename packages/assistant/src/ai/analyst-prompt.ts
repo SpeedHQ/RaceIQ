@@ -8,14 +8,14 @@ import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-na
 import { buildCornerData } from "./corner-data";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { formatTuneForPrompt } from "./format-tune";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { buildTrackGuideContext, guideCornerLabels } from "./track-guides";
 import { telemetryToTrackConditions, formatTrackConditions } from "@raceiq/backend-core/ai/track-conditions";
 import { segmentPromptLabels } from "@raceiq/shared/racing/tracks/segment-label";
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import { ADJUSTMENT_FORMAT_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
-import { getRuleTable, renderSetupCapabilityBlock } from "@raceiq/backend-core/setups/rules/catalog";
+import { getRuleTable, renderSetupCapabilityBlock } from "@raceiq/game-sdk/setups/rules/catalog";
 
 function valueAtPath(source: unknown, path: string): unknown {
   let value = source;

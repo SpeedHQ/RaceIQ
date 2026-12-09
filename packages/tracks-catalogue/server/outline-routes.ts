@@ -14,7 +14,7 @@ import {
   normalizeToFixedPoints,
   averageOutlines,
   smoothOutline,
-} from "@raceiq/backend-core/lap-detection/detector";
+} from "@raceiq/game-sdk/lap-detection/detector";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";

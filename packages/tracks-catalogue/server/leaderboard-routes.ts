@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { getLapSummariesByTrack } from "@raceiq/backend-core/db/lap-read-queries";
 import { fmCarSpecsCatalog } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { TrackIdParamSchema, requireGameId } from "./support";
 
 export const trackLeaderboardRoutes = new Hono()

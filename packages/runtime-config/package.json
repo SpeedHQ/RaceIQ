@@ -1,0 +1,25 @@
+{
+  "name": "@raceiq/runtime-config",
+  "private": true,
+  "type": "module",
+  "description": "Runtime paths, data directory, environment, settings and OS integration shared by backend packages.",
+  "exports": {
+    "./dashboard-access-state": "./dashboard-access-state.ts",
+    "./data-dir": "./data-dir.ts",
+    "./env": "./env.ts",
+    "./paths": "./paths.ts",
+    "./platform/launch-on-login": "./platform/launch-on-login.ts",
+    "./platform/shell": "./platform/shell.ts",
+    "./recording-directory": "./recording-directory.ts",
+    "./release-features": "./release-features.ts",
+    "./settings": "./settings.ts"
+  },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
+}

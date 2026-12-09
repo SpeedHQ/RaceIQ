@@ -7,11 +7,11 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { encodeMetaFrame, encodeFrameLength, encodeParserBootstrapFrame, iterateSessionCaptureRecords, iterateSessionFrames, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { parsePacket, resetParserState, subscribeParserSource, type ParserReplayLocator } from "@raceiq/backend-core/games/packet-dispatch";
 import type { DetectorOwnershipTransition, DetectorOwnershipWindow } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
@@ -35,7 +35,7 @@ afterEach(async () => {
 });
 
 function fixtureFrames(count = 4): Buffer[] {
-  const fixture = gunzipSync(readFileSync(join(ROOT_DIR, "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
+  const fixture = gunzipSync(readFileSync(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
   return [...iterateSessionFrames(fixture)].slice(0, count);
 }
 
@@ -216,7 +216,7 @@ describe("DirectCaptureRecording", () => {
     const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-abandoned-opening-"));
     directories.push(directory);
     const frames: Buffer[] = [];
-    for await (const frame of readAMS2DumpFrames(join(ROOT_DIR, "test/artifacts/sessions/ams2-time-trial.bin.gz"))) {
+    for await (const frame of readAMS2DumpFrames(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz"))) {
       frames.push(frame);
       if (frames.length === 4) break;
     }

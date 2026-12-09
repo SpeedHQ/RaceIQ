@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { z } from "zod";
 import { getLapMetaById, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
-import { getExperiment } from "@raceiq/backend-core/db/experiment-queries";
+import { getExperiment } from "@raceiq/db/experiment-queries";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import {
@@ -16,7 +16,7 @@ import {
 } from "@raceiq/assistant/ai/chat-agent";
 import { forkThreadWithSummary, NothingToCompactError } from "@raceiq/assistant/ai/compact-thread";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 

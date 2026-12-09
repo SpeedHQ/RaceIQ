@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test, vi } from "bun:test";
 import type { AccSharedMemoryReader } from "@raceiq/game-acc/shared-memory";
 import type { LMUTelemetrySource } from "@raceiq/game-lmu/source";
-import * as registry from "@raceiq/backend-core/games/registry";
+import * as registry from "@raceiq/backend-core/games/running-game";
 import {
   getAccReader,
   getAcEvoReader,
@@ -13,7 +13,7 @@ import {
   setLmuSource,
 } from "../../src/runtime/live-readers";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "../../src/runtime/native-sources";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 
 function deferred() {
   let resolve!: () => void;

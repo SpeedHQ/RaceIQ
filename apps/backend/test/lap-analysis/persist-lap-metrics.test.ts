@@ -5,8 +5,8 @@
  * when no channel is usable.
  */
 import { describe, test, expect } from "bun:test";
-import { persistLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { persistLapMetrics } from "@raceiq/game-sdk/lap-analysis/lap-fuel-tyre";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 

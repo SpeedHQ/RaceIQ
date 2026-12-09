@@ -1,10 +1,10 @@
-import { saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
+import { saveCompareAnalysis } from "@raceiq/db/analysis-queries";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
-import { db } from "@raceiq/backend-core/db/index";
-import { lapAnalyses } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { lapAnalyses } from "@raceiq/db/schema";
 
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -18,7 +18,7 @@ import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { lapRoutes } from "../../src/routes/laps/index";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 
 initGameAdapters();
 

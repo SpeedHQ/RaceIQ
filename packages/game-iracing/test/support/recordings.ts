@@ -1,4 +1,4 @@
-import type { RecordingGameSupport } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { RecordingGameSupport } from "@raceiq/test-support/recordings/parse-dump";
 import { iracingServerAdapter } from "../../src/index";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 

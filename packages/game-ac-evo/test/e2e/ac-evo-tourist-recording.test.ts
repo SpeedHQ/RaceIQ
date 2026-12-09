@@ -6,20 +6,20 @@ import { createAcEvoParserCache, parseAcEvoBuffers } from "../../src/parser";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { isAcEvoTouristLayout } from "../../src/layout-policy";
-import { registerAcEvoTrack } from "@raceiq/backend-core/db/discovered-tracks";
+import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
 import { getRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 
 const RECORDING_PARTS = [
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
 ];
 
 type Finish = { time: number; valid: boolean | null | undefined; segment: number };

@@ -1,0 +1,30 @@
+name: Restore Turbo task cache
+description: Restore .turbo/cache keyed on OS, arch, and the bun and turbo versions pinned in package.json. Callers save with the returned key.
+
+outputs:
+  key:
+    description: Primary key for saving the cache after the job
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read pinned bun and turbo versions
+      id: versions
+      shell: bash
+      run: |
+        bun -e '
+          const pkg = await Bun.file("package.json").json();
+          const bun = String(pkg.packageManager).replace(/^bun@/, "");
+          const turbo = pkg.devDependencies.turbo;
+          if (!bun || !turbo) throw new Error("package.json must pin packageManager and devDependencies.turbo");
+          require("node:fs").appendFileSync(Bun.env.GITHUB_OUTPUT, `bun=${bun}\nturbo=${turbo}\n`);
+        '
+    - name: Restore Turbo task cache
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.versions.outputs.bun }}-turbo-${{ steps.versions.outputs.turbo }}-${{ github.sha }}-${{ github.run_attempt }}
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ runner.arch }}-bun-${{ steps.versions.outputs.bun }}-turbo-${{ steps.versions.outputs.turbo }}-

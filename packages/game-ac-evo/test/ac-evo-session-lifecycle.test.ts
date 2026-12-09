@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { acEvoServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 /**
  * AC Evo session lifecycle tests.
  *
@@ -16,8 +16,8 @@ import { registerServerGame } from "@raceiq/backend-core/games/registry";
 import { describe, test, expect, afterAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcEvo } from "../src/lap-detector"
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -30,14 +30,14 @@ import { AcEvoStatusCheckProcessor } from "../src/shared-memory";
 import { ACEVO_STATUS, GRAPHICS_EVO, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { parseAcEvoLapIndex } from "../src/lap-index";
-import { TripletPipeline } from "@raceiq/backend-core/games/kunos/triplet-pipeline";
+import { TripletPipeline } from "@raceiq/game-kunos/triplet-pipeline";
 
 registerGame(acEvoServerAdapter);
 registerServerGame(acEvoServerAdapter);
 
 afterAll(() => stopMaintenanceTasks());
 
-const FIXTURE = "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 
 // Gunzip the 109MB fixture once — re-decompressing it per test starved the
 // 60s test timeout under CI/agent contention (flaky "timed out" reports).
@@ -203,7 +203,7 @@ describe("AC Evo lap detector — session lifecycle", () => {
  *     arriving (menu exit → parser null → stale timer finalises).
  */
 const MENU_EXIT_FIXTURE =
-  "test/artifacts/sessions/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz";
+  "packages/test-fixtures/artifacts/sessions/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz";
 
 describe("AC Evo menu-exit recording — e2e", () => {
   test("parser gates all AC_OFF frames, keeps LIVE/PAUSE", async () => {

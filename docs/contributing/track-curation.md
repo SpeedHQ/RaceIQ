@@ -10,10 +10,10 @@ Four layers, highest wins. Each one may be partial; lower layers fill the gaps.
 
 | Rank | Layer | File | Authored by |
 |------|-------|------|-------------|
-| 1 | **Curated geometry** | `shared/data/tracks/<gameId>/<slug>-segments.json` | human, per game |
-| 2 | **Curated roster** (names, numbers, direction, groups) | `shared/data/tracks/meta/<slug>.json` | human, shared across games |
-| 3 | **Detect hints** (nudges for the fallback detector) | `shared/data/tracks/detect-hints.json` | human |
-| 4 | **Fallback detector** | `detectCornerRegions()` in `shared/racing/tracks/curation/segment-align-detect.ts` | code |
+| 1 | **Curated geometry** | `packages/shared/data/tracks/<gameId>/<slug>-segments.json` | human, per game |
+| 2 | **Curated roster** (names, numbers, direction, groups) | `packages/shared/data/tracks/meta/<slug>.json` | human, shared across games |
+| 3 | **Detect hints** (nudges for the fallback detector) | `packages/shared/data/tracks/detect-hints.json` | human |
+| 4 | **Fallback detector** | `detectCornerRegions()` in `packages/shared/racing/tracks/curation/segment-align-detect.ts` | code |
 
 ### Why the roster is shared but geometry is not
 
@@ -35,7 +35,7 @@ Consequences, all deliberate:
 
 ### Sanctioned gaps
 
-Accepted detector misses are recorded in `server/test-support/tracks/known-gaps.ts` —
+Accepted detector misses are recorded in `packages/test-support/src/tracks/known-gaps.ts` —
 `KNOWN_ALIGNMENT_GAPS`, `KNOWN_FUZZY_ALIGNMENTS`, `KNOWN_TURN_GAPS`.
 
 These are **shrink-only**: every entry is asserted to *still* be broken, so fixing one forces its deletion. Adding an entry is legitimate when the miss is genuinely a centerline-quality problem, and each entry needs a reason comment. It is not a way to silence a regression in curated data.
@@ -52,24 +52,24 @@ Three claims, weakest to strongest. They are tracked separately because each say
 
 | Claim | Means | Proof |
 |-------|-------|-------|
-| **Curated roster** | someone hand-authored a non-empty `corners` array | `shared/data/tracks/meta/<slug>.json` exists with corners |
+| **Curated roster** | someone hand-authored a non-empty `corners` array | `packages/shared/data/tracks/meta/<slug>.json` exists with corners |
 | **Meta human-verified** | someone checked that roster against a real turn-by-turn guide | ledger entry for that file |
 | **Segments human-verified** | someone checked that game's rendered geometry | ledger entry for that file |
 
 ### The ledger
 
-Sign-offs live in one file, `shared/data/tracks/verified.json`, keyed by the **path of
+Sign-offs live in one file, `packages/shared/data/tracks/verified.json`, keyed by the **path of
 the file signed**:
 
 ```json
 {
-  "shared/data/tracks/meta/suzuka.json": {
+  "packages/shared/data/tracks/meta/suzuka.json": {
     "hash": "95778f6106d2",
     "date": "2026-07-27",
     "by": "aaronc",
     "note": "official Suzuka circuit map"
   },
-  "shared/data/tracks/f1-2025/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
+  "packages/shared/data/tracks/f1-2025/spa-segments.json": { "hash": "…", "date": "…", "by": "…" }
 }
 ```
 
@@ -327,7 +327,7 @@ bun run tracks:coverage --verify segments:f1-2025/spa --by "svg render vs circui
 bun run tracks:coverage --write
 ```
 
-1. Check the roster against a real turn-by-turn guide, or check the committed FM render at `test/e2e/output/track-segments/<slug>-fm-2023.svg` against a circuit map.
+1. Check the roster against a real turn-by-turn guide, or check the committed FM render at `packages/test-fixtures/e2e/output/track-segments/<slug>-fm-2023.svg` against a circuit map.
 2. Run `--verify` for that file, with what you checked it against.
 3. Run `--write` to refresh the table.
 4. Say the same thing in the PR ("official Suzuka circuit map", "IMSA 17-turn numbering") — that sentence is the evidence.
@@ -349,10 +349,10 @@ If a track looks wrong in the app: fix that track's curated data.
 
 | Concern | File |
 |---------|------|
-| Fallback detection + generation | `shared/racing/tracks/curation/segment-align-detect.ts`, `shared/racing/tracks/curation/generate.ts` |
-| Coverage stats | `shared/racing/tracks/curation/coverage.ts` |
-| Verification ledger | `shared/racing/tracks/curation/verified.ts` → `shared/data/tracks/verified.json` |
+| Fallback detection + generation | `packages/shared/racing/tracks/curation/segment-align-detect.ts`, `packages/shared/racing/tracks/curation/generate.ts` |
+| Coverage stats | `packages/shared/racing/tracks/curation/coverage.ts` |
+| Verification ledger | `packages/shared/racing/tracks/curation/verified.ts` → `packages/shared/data/tracks/verified.json` |
 | CLI | `packages/tooling-data/src/tracks/track-coverage.ts` |
-| Guards | `apps/backend/test/tracks/track-coverage.test.ts`, `server/test-support/tracks/known-gaps.ts` |
+| Guards | `apps/backend/test/tracks/track-coverage.test.ts`, `packages/test-support/src/tracks/known-gaps.ts` |
 
 `apps/backend/test/tracks/track-coverage.test.ts` fails if the committed table drifts from the repo, so none of this can silently rot.

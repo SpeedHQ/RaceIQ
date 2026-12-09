@@ -20,7 +20,7 @@ export class AMS2DumpRecorder implements AMS2RecorderContract {
   get recording(): boolean {
     return this.sink !== null;
   }
-  start(directory = resolve(process.cwd(), "test/artifacts/sessions")): string {
+  start(directory = resolve(process.cwd(), "packages/test-fixtures/artifacts/sessions")): string {
     if (this.sink && this.path) return this.path;
     if (this.stopping) throw new Error("AMS2 dump is still flushing");
     mkdirSync(directory, { recursive: true });

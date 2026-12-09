@@ -1,11 +1,15 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { errorFromResponse } from "client/src/lib/rpc-error";
-import { tuneCrudRoutes } from "@raceiq/backend/routes/tunes/index";
+import { createSetupsRoutes } from "@raceiq/setups/server";
+import { getSetupsBaseDir, resolveGuardedSetupFile } from "@raceiq/backend/setups/file-guard";
+
+function unused(): never { throw new Error("service not used by tune routes"); }
+const tuneCrudRoutes = createSetupsRoutes({ getSetupsBaseDir, resolveGuardedSetupFile, captureF1SetupFromLaps: unused, loadArmComparison: unused, selectCleanLaps: unused, resolveLapCorners: unused });
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
-import { deleteTune, getTuneById } from "@raceiq/backend-core/db/tune-queries";
+import { deleteTune, getTuneById } from "@raceiq/db/tune-queries";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { summarizeCarSetup } from "@raceiq/game-ac-evo/carsetup";
 /**
@@ -22,7 +26,7 @@ import { summarizeCarSetup } from "@raceiq/game-ac-evo/carsetup";
  * car can be read from it).
  */
 
-const FIXTURES = resolve(ROOT_DIR, "test/artifacts/carsetup");
+const FIXTURES = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup");
 const read = (name: string) => readFileSync(resolve(FIXTURES, name));
 
 async function inspect(bytes: Buffer) {

@@ -18,15 +18,15 @@ graph LR
   Query --> UI
 ```
 
-- `shared/` holds neutral telemetry types, game identities, adapter contracts, and mutable registries, with no concrete metadata dependency.
-- `server/` (`@raceiq/backend-core`) owns neutral telemetry pipelines, authoritative session computation, persistence, and shared runtime services.
+- `packages/shared/` holds neutral telemetry types, game identities, adapter contracts, and mutable registries, with no concrete metadata dependency.
+- `packages/backend-core/` (`@raceiq/backend-core`) owns neutral telemetry pipelines, authoritative session computation, persistence, and shared runtime services.
 - `packages/capture-formats/` owns persisted capture layouts and codecs without live-reader dependencies.
 - Six `packages/game-<id>/` workspaces own backend adapters, parsers, native sources, recorders, and game-local replay helpers.
 - Six `packages/game-<id>-metadata/` workspaces own browser-safe adapters, static metadata, and separate Node car/track catalog leaves.
 - `packages/game-catalogs/` owns cross-game adapter registration, name/geometry composition, and assembled setup catalogs.
 - `packages/tracks-catalogue/` and `packages/cars-catalogue/` own catalogue UI, server routes, browser-safe contracts and feature E2Es, with explicit public subpaths.
 - `apps/backend/` composes adapters, API routes, boot orchestration, imports, MoTeC targets, and AI workflows.
-- `client/` owns navigation, presentation state, live telemetry rendering, and historical-data queries.
+- `apps/client/` owns navigation, presentation state, live telemetry rendering, and historical-data queries.
 - HTTP and WebSocket traffic uses port `3117` by default. Forza and F1 telemetry use UDP port `5301` by default.
 
 For new or extracted product features, follow the [feature package pattern](feature-packages.md): one workspace owns top-level `ui/`, `server/`, `contracts/` and feature tests. Tracks and cars implement this convention; dashboard and unrelated features have not been automatically migrated. The app supplies typed host bindings to existing shared controls, hooks, routing and authenticated RPC.
@@ -50,18 +50,18 @@ Each shared `GameAdapter` owns identity, route prefix, telemetry capabilities, c
 
 1. UDP sources enter through `apps/backend/src/runtime/udp-listener.ts`; native sources enter through their adapter-owned readers.
 2. Adapter parsing produces typed `TelemetryPacket` values using each source's coordinate conventions.
-3. `server/telemetry/live-pipeline.ts` applies coordinate normalization, lap detection, sector and pit tracking, track calibration, persistence callbacks, and live broadcast.
+3. `packages/backend-core/telemetry/live-pipeline.ts` applies coordinate normalization, lap detection, sector and pit tracking, track calibration, persistence callbacks, and live broadcast.
 4. Completed sessions and laps are stored in SQLite; raw telemetry is retained through game-specific recording paths for replay and reprocessing.
-5. `server/runtime/websocket-manager.ts` broadcasts live telemetry to `client/src/stores/telemetry.ts`.
+5. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live telemetry to `apps/client/src/stores/telemetry.ts`.
 6. React components render live state from the store. Historical and administrative data comes through typed Hono RPC and TanStack Query.
 
 ## Persistence and API
 
-`server/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `server/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses `client/src/lib/rpc.ts` rather than untyped fetch calls.
+`packages/db/schema.ts` is the typed schema reference. Runtime migrations are embedded in `packages/db/migrations.ts` and applied at startup. `apps/backend/src/routes/index.ts` composes feature route modules under `/api`; the client uses `apps/client/src/lib/rpc.ts` rather than untyped fetch calls.
 
 ## SQLite dashboard read model
 
-SQLite migration v64 persists capture-derived dashboard evidence and a `capture_ready` gate. The revision-checked publication model is implemented by `server/db/dashboard-summary-queries.ts`; `DASHBOARD_PROCESSOR_VERSION` is 5. Source mutations mark durable per-session work state, while publication replaces derived contributions only when the source revision observed by the candidate is still current.
+SQLite migration v64 persists capture-derived dashboard evidence and a `capture_ready` gate. The revision-checked publication model is implemented by `packages/backend-core/db/dashboard-summary-queries.ts`; `DASHBOARD_PROCESSOR_VERSION` is 5. Source mutations mark durable per-session work state, while publication replaces derived contributions only when the source revision observed by the candidate is still current.
 Migration v65 idempotently restores a missing `dashboard_backfill_cursor` table and its singleton row on existing databases, preserving any cursor already present.
 
 The backend starts `startDashboardProcessor()` during runtime boot and awaits its stop during graceful shutdown. Its resumable keyset backfill cursor, capture readiness, dirty flags, and retry schedule live in SQLite. The worker publishes metadata before expensive capture facts, streams one session capture through the game parser without constructing another lap detector, yields after each batch of 25 sessions, and persists retry timing/error codes after failures. Pending evidence remains distinct from unavailable evidence; incomplete capture work is not published as complete.
@@ -83,7 +83,7 @@ Phase 5 benchmark entrypoints use isolated fixtures and never target the applica
 - `bun apps/backend/test/benchmarks/dashboard-read-model.bench.ts` measures the active-user baseline: 120 stored laps and 12 sessions/week, approximately three driving hours at 90 seconds/lap, over two years (12,480 laps/1,248 sessions). Games are interleaved with skew; recurring car/track identities and excluded ownership remain present. Reports include each period's exact UTC bounds and source-counted stored/mine laps and sessions outside the timed samples. These assumptions are not observed production usage.
 - Add `bench-archive-100k` or `bench-archive-1m` to that command for archive stress. Those counts describe total stored history, not weekly activity; high-cardinality identities and a 500-lap recap session remain in the archive profiles. The default recap uses ten laps. Latency, memory, SQL and payload budgets are unchanged; failed scopes retain measurements and the runner exits nonzero.
 - `bun apps/backend/test/benchmarks/dashboard-read-model-smoke.ts` retains the original archive and adversarial-boundary correctness shapes.
-- `bun apps/backend/test/benchmarks/dashboard-contention.bench.ts --output=.omp/evidence/sqlite-dashboard/<unique-run>.json` measures actual recording/backfill; output is required. Default history is the active-user baseline, with a 120-lap/12-session small comparison. For archive stress, specify `--profile=archive-stress --laps=1000000 --sessions=100000`. The committed real recording fixture is `test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz`. Cadence or isolated finalization proof alone does not establish full recording/backfill acceptance.
+- `bun apps/backend/test/benchmarks/dashboard-contention.bench.ts --output=.omp/evidence/sqlite-dashboard/<unique-run>.json` measures actual recording/backfill; output is required. Default history is the active-user baseline, with a 120-lap/12-session small comparison. For archive stress, specify `--profile=archive-stress --laps=1000000 --sessions=100000`. The committed real recording fixture is `packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz`. Cadence or isolated finalization proof alone does not establish full recording/backfill acceptance.
 
 
 ## Boundaries

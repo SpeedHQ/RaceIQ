@@ -2,21 +2,11 @@ import { copyFile, lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { resolveIRacingTelemetryDirectory, setIRacingDiskLogging, isIRacingTelemetryFileClosed, publishIRacingTelemetryFile } from "@raceiq/game-iracing/disk-logging";
-
-export interface IRacingCaptureStatus {
-  supported: boolean;
-  connected: boolean;
-  state: "unavailable" | "disconnected" | "waiting-for-iracing" | "waiting-for-recording" | "recording" | "saving" | "error";
-  reason: "unsupported-platform" | "feature-disabled" | "documents-unavailable" | "sdk-command-failed" | "archive-failed" | null;
-  sourceDirectory: string | null;
-  archiveDirectory: string;
-  savedFiles: number;
-  lastSavedFile: string | null;
-}
 
 export interface IRacingCaptureOptions {
   availability?: () => IRacingCaptureStatus["reason"];

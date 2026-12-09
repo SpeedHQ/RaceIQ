@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { iracingRoutes } from "../../src/routes/games/iracing";
 import { createIRacingIncidentFixture, createIRacingIncidentMainFixture, type IRacingIncidentFixture, type IRacingIncidentFixtureRecord } from "../support/iracing-incident-fixture";
@@ -208,6 +208,18 @@ describe("iRacing incident report endpoint", () => {
     const independent = await (await report(surfaceOnly.sessionId)).json();
     expect(independent.observedIncidentPoints).toBeNull();
     expect(independent.offTrackSpans).toBe(1);
+  });
+
+  test("rebuilds a repeated report after a lap row changes", async () => {
+    const records: IRacingIncidentFixtureRecord[] = [];
+    for (let lap = 1; lap <= 4; lap++) for (let i = 0; i < 3; i++) records.push(sample(lap, (lap - 1) * 3 + i, { PlayerCarMyIncidentCount: 0, PlayerTrackSurface: 3 }));
+    const fixture = createIRacingIncidentFixture({ records });
+    const seeded = await seed(fixture);
+    const before = await (await report(seeded.sessionId)).json();
+    expect((await (await report(seeded.sessionId)).json())).toEqual(before);
+    await db.update(laps).set({ isValid: false }).where(eq(laps.id, seeded.lapIds[1]!)).run();
+    const after = await (await report(seeded.sessionId)).json();
+    expect(after.longestCleanLapStreak).toBeLessThan(before.longestCleanLapStreak);
   });
 
   test("decodes context, stops before malformed unowned tail and fails on malformed owned frames", async () => {
