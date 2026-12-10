@@ -2215,6 +2215,16 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     name: "drop orphaned direction-less inputs compare analyses",
     sql: [`DELETE FROM compare_analyses WHERE kind = 'inputs'`],
   },
+  {
+    version: 85,
+    name: "persist lap tyre compound",
+    sql: [`ALTER TABLE laps ADD COLUMN tyre_compound TEXT`],
+  },
+  {
+    version: 86,
+    name: "persist lap native sector times",
+    sql: [`ALTER TABLE laps ADD COLUMN native_sector_times TEXT`],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

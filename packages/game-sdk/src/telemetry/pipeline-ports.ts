@@ -57,6 +57,7 @@ export interface CapturedLap {
   invalidReason: string | null;
   classification: LapClassification | null;
   sectors: number[] | null;
+  nativeSectors?: number[] | null;
   /** Populated by parseDump helpers for test assertions only — not present in production. */
   packets?: TelemetryPacket[];
   versionIdentity?: TelemetryVersionIdentity;
@@ -93,12 +94,13 @@ export interface DbAdapter {
     sectors: number[] | null,
     classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
+    nativeSectors?: number[] | null,
   ): Promise<number>;
   deleteLap(lapId: number): Promise<void>;
   /** Persist precomputed per-lap fuel/tyre metrics (migration v32 columns).
    *  Called right after insertLap so /lap-metrics is a pure column read and
    *  never has to decode telemetry on first open. */
-  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void>;
+  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string): Promise<void>;
   updateLapCarSetup(lapId: number, carSetup: object | null): Promise<void>;
   getLaps(gameId: GameId, limit: number): Promise<LapMeta[]>;
   updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string, sparseCapture?: boolean): Promise<void>;
@@ -168,9 +170,9 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(++this._sessionId);
   }
 
-  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity): Promise<number> {
+  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity, nativeSectors?: number[] | null): Promise<number> {
     const id = ++this._lapId;
-    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, versionIdentity });
+    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity });
     this._lapIds.push(id);
     return Promise.resolve(id);
   }
@@ -182,9 +184,9 @@ export class CapturingDbAdapter implements DbAdapter {
     }
   }
 
-  readonly lapMetrics: { lapId: number; fuelPerLap: number | null; tyreWear: number | null }[] = [];
-  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void> {
-    this.lapMetrics.push({ lapId, fuelPerLap, tyreWear });
+  readonly lapMetrics: { lapId: number; fuelPerLap: number | null; tyreWear: number | null; tyreCompound: string }[] = [];
+  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string): Promise<void> {
+    this.lapMetrics.push({ lapId, fuelPerLap, tyreWear, tyreCompound });
     return Promise.resolve();
   }
   updateLapCarSetup(_lapId: number, _carSetup: object | null): Promise<void> {
@@ -249,10 +251,10 @@ export class NullDbAdapter implements DbAdapter {
   insertSession(_carId: string, _trackId: string, _gameId: GameId, _sessionType?: string, _versionIdentity?: TelemetryVersionIdentity, _ownership?: SessionOwnership): Promise<number> {
     return Promise.resolve(1);
   }
-  insertLap(_sessionId: number, _lapNumber: number, _lapTime: number, _isValid: boolean, _rawByteOffset: number | null, _rawFrameCount: number, _profileId: number | null, _tuneId: number | null, _invalidReason: string | null, _sectors: number[] | null, _classification: LapClassification | null, _versionIdentity?: TelemetryVersionIdentity): Promise<number> {
+  insertLap(_sessionId: number, _lapNumber: number, _lapTime: number, _isValid: boolean, _rawByteOffset: number | null, _rawFrameCount: number, _profileId: number | null, _tuneId: number | null, _invalidReason: string | null, _sectors: number[] | null, _classification: LapClassification | null, _versionIdentity?: TelemetryVersionIdentity, _nativeSectors?: number[] | null): Promise<number> {
     return Promise.resolve(1);
   }
-  setLapMetrics(_lapId: number, _fuelPerLap: number | null, _tyreWear: number | null): Promise<void> {
+  setLapMetrics(_lapId: number, _fuelPerLap: number | null, _tyreWear: number | null, _tyreCompound: string): Promise<void> {
     return Promise.resolve();
   }
   deleteLap(_lapId: number): Promise<void> {

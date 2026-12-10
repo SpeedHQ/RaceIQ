@@ -143,6 +143,7 @@ const experimentLapSelection = {
   experimentExcludedSource: laps.experimentExcludedSource,
   fuelPerLap: laps.fuelPerLap,
   tyreWear: laps.tyreWear,
+  tyreCompound: laps.tyreCompound,
 };
 
 /**

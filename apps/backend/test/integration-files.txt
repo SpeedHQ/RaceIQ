@@ -97,6 +97,7 @@ apps/backend/test/tracks/model/iracing-track-map.test.ts
 apps/backend/test/tracks/model/track-turn-counts.test.ts
 apps/backend/test/tracks/tourist-open-route.test.ts
 apps/backend/test/tracks/track-coverage.test.ts
+apps/backend/test/tracks/track-lap-tyre-compound.test.ts
 apps/backend/test/tracks/visualization/track-segment-viz.test.ts
 apps/backend/test/lap-analysis/telemetry-replay-running-start.test.ts
 apps/backend/test/lap-analysis/corner-resolution.test.ts

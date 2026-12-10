@@ -47,8 +47,9 @@ export function insertLap(
   sectors: number[] | null,
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
+  nativeSectors: number[] | null = null,
 ): Promise<number> {
-  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity), undefined, "lap.insert");
+  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors), undefined, "lap.insert");
 }
 
 async function doInsertLap(
@@ -64,6 +65,7 @@ async function doInsertLap(
   sectors: number[] | null,
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
+  nativeSectors: number[] | null = null,
 ): Promise<number> {
   // Stamp the lap with the active tuning session (if any). This is the single
   // choke point every live lap-detector funnels through (via the DbAdapter), so
@@ -84,6 +86,7 @@ async function doInsertLap(
       rawFrameCount,
       profileId,
       sectorTimes: sectors,
+      nativeSectorTimes: nativeSectors,
       classification,
       tuneId,
       invalidReason,
@@ -111,8 +114,14 @@ export async function updateLapCarSetup(lapId: number, carSetup: object | null):
  * channel stays null and simply isn't recomputed unless its telemetry changes).
  */
 
-export async function setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void> {
-  await withDatabaseWrite(() => db.update(laps).set({ fuelPerLap, tyreWear }).where(eq(laps.id, lapId)).run());
+export async function setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound?: string): Promise<void> {
+  // An omitted compound leaves the stored one alone: the experiment metrics fill derives fuel and wear only.
+  const values = tyreCompound === undefined ? { fuelPerLap, tyreWear } : { fuelPerLap, tyreWear, tyreCompound };
+  await withDatabaseWrite(() => db.update(laps).set(values).where(eq(laps.id, lapId)).run());
+}
+
+export async function setLapTyreCompound(lapId: number, tyreCompound: string): Promise<void> {
+  await withDatabaseWrite(() => db.update(laps).set({ tyreCompound }).where(eq(laps.id, lapId)).run());
 }
 
 

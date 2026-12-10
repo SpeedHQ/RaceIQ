@@ -1,5 +1,11 @@
-import type { GameId } from "@raceiq/shared/games/ids";
+import { Schema } from "effect";
+import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import type { LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
+
+/** Session rows store the game as text; decoding rejects ids no registered game owns. */
+const GameIdText = Schema.Literals(KNOWN_GAME_IDS);
+export const decodeGameId = Schema.decodeUnknownSync(GameIdText);
+const isKnownGameId = Schema.is(GameIdText);
 
 type StoredLapMetaRow = {
   processing: ProcessingMetadata;
@@ -27,6 +33,7 @@ type StoredLapMetaRow = {
   experimentExcludedSource: string | null;
   fuelPerLap: number | null;
   tyreWear: number | null;
+  tyreCompound: string | null;
   catalogVersion?: string | null;
   catalogHash?: string | null;
   catalogSchemaVersion?: string | null;
@@ -77,6 +84,7 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     experimentExcludedSource,
     fuelPerLap,
     tyreWear,
+    tyreCompound,
     catalogVersion,
     catalogHash,
     catalogSchemaVersion,
@@ -134,7 +142,8 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
     carSetup: carSetup ?? undefined,
     tuneId: tuneId ?? undefined,
     tuneName: tuneName ?? undefined,
-    gameId: gameId as GameId,
+    // List reads stay readable when a stored session names a game this build no longer ships.
+    gameId: isKnownGameId(gameId) ? gameId : undefined,
     sectorTimes: sectorTimes ?? undefined,
     source: source === "motec" || source === "ibt" ? source : null,
     ownership: ownership === "others" ? "others" : "mine",
@@ -147,6 +156,8 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
       (experimentExcludedSource as "auto" | "manual" | null) ?? null,
     fuelPerLap: fuelPerLap ?? null,
     tyreWear: tyreWear ?? null,
+    // An empty string marks a lap derived from a game that reports no compound.
+    tyreCompound: tyreCompound || null,
     isFavorite: Boolean(isFavorite),
     telemetryAvailable: lapTelemetryAvailable,
     standaloneCaptureReady: standaloneCaptureReady === undefined ? undefined : Boolean(standaloneCaptureReady),

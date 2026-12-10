@@ -11,8 +11,6 @@ export interface NativeSectorTimeline {
   sectorStarts: number[];
 }
 
-type IRacingSectorTimeline = NativeSectorTimeline;
-
 function computeDistanceSectorTimes(packets: TelemetryPacket[], lapTime: number, s1End: number, s2End: number): number[] | null {
   const startDist = packets[0].DistanceTraveled;
   const lapDist = packets[packets.length - 1].DistanceTraveled - startDist;
@@ -89,14 +87,6 @@ export function computeNativeSectorTimeline(
   return { sectorCount: starts.length, times, boundaryIndices, sectorStarts: [...starts] };
 }
 
-export function computeIRacingSectorTimeline(packets: TelemetryPacket[], lapTime: number): IRacingSectorTimeline | null {
-  return computeNativeSectorTimeline(packets, lapTime, (packet) => {
-    const starts = packet.iracing?.sectorStarts;
-    if (!starts?.length) return undefined;
-    return { starts, lapFraction: packet.iracing?.lapDistancePct };
-  });
-}
-
 export interface SectorComputationOptions {
   /** Optional host-resolved geometry sectors; otherwise packaged RaceIQ ordinal fallback. */
   sectors?: TrackSectors;
@@ -112,13 +102,14 @@ export function getPackagedTrackSectorsByOrdinal(ordinal: number): TrackSectors 
 /** Pure sector computation. Explicit host geometry sectors take precedence over packaged fallback. */
 export function computeLapSectors(trackId: string, gameId: GameId, packets: TelemetryPacket[], lapTime: number, options: SectorComputationOptions = {}): number[] | null {
   if (packets.length < 50) return null;
-  if (gameId === "iracing") {
-    const timeline = computeIRacingSectorTimeline(packets, lapTime);
-    return timeline?.times ?? null;
-  }
   const packagedSectors = /^\d+$/.test(trackId) ? getPackagedTrackSectorsByOrdinal(Number(trackId)) : DEFAULT_SECTORS;
   const { s1End, s2End } = options.sectors ?? packagedSectors;
   if (gameId === "ams2") return computeAMS2Sectors(packets, lapTime, s1End, s2End);
+  if (gameId === "iracing") {
+    // iRacing reports lap fraction directly; it is exact where distance deltas drift across the line.
+    const starts = [0, s1End, s2End];
+    return computeNativeSectorTimeline(packets, lapTime, (packet) => ({ starts, lapFraction: packet.iracing?.lapDistancePct }))?.times ?? null;
+  }
   if (gameId === "lmu") {
     const native = packets.findLast((packet) => (packet.lmu?.lastSector1 ?? 0) > 0 && (packet.lmu?.lastSector2 ?? 0) > 0);
     if (native?.lmu?.lastSector1 !== undefined && native.lmu.lastSector2 !== undefined) {
