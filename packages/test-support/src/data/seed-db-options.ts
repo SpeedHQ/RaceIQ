@@ -22,6 +22,8 @@ export const FIXTURES: Record<GameId, string[]> = {
 
 export type SeedOptions = {
   clean: boolean;
+  /** False under `--no-cache`: import the fixtures even when a snapshot of this seed is cached. */
+  cache: boolean;
   reset: boolean;
   force: boolean;
   games: GameId[];
@@ -64,6 +66,7 @@ function parseExcludedFixtures(fixtures: string[]): string[] {
 
 export function parseOptions(argv = process.argv): SeedOptions {
   let clean = false;
+  let cache = true;
   let reset = false;
   let force = false;
   let playwright = false;
@@ -84,6 +87,9 @@ export function parseOptions(argv = process.argv): SeedOptions {
     switch (option) {
       case "--playwright":
         playwright = true;
+        break;
+      case "--no-cache":
+        cache = false;
         break;
       case "--clean":
         clean = true;
@@ -115,5 +121,5 @@ export function parseOptions(argv = process.argv): SeedOptions {
   const fixtures = parseFixtures(fixturePaths, games);
   const excludedFixtures = parseExcludedFixtures(excludedPaths);
 
-  return { clean, reset, force, games, fixtures, excludedFixtures, playwright };
+  return { clean, cache, reset, force, games, fixtures, excludedFixtures, playwright };
 }

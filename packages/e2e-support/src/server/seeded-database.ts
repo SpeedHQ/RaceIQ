@@ -244,6 +244,26 @@ export function restoreSeededDatabase(repoDir: string, dataDir: string, source: 
   }
 }
 
+/** Captures a finished seed (database, chat memory, referenced captures) as a snapshot `restoreSeededDatabase` accepts. */
+export function snapshotSeededDatabase(dataDir: string, snapshotDir: string): void {
+  // Restoring copies only the main database files, so WAL frames must reach them first: the seeder's before the
+  // copy, and the snapshot's rewritten capture paths after it.
+  const checkpoint = (path: string): void => {
+    const database = new Database(path);
+    try {
+      if ((database.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number } | undefined)?.busy !== 0) {
+        throw new Error(`Seeded database WAL checkpoint failed: ${path}`);
+      }
+    } finally {
+      database.close();
+    }
+  };
+  checkpoint(resolve(dataDir, "app.db"));
+  checkpoint(resolve(dataDir, "chat-memory.db"));
+  restoreSeededDatabase(dataDir, snapshotDir, "app.db");
+  checkpoint(resolve(snapshotDir, "app.db"));
+}
+
 export function normalizeSeededCapturePaths(database: InstanceType<typeof Database>, dataDir: string): CaptureRow[] {
   const captures = checkSeededDatabase(database);
   const liveCaptures = readLiveCaptures(database);
