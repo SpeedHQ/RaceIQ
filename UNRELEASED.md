@@ -1,5 +1,6 @@
 ### Features
 - AC Evo Car images
+- Assetto Corsa EVO sessions recognise the newest cars, including the Ferrari Purosangue, Lamborghini Temerario, Morgan Super 3 and Mercedes-AMG A45 S, G 63 and GT 63, and show track maps for more layouts, such as Suzuka East and West and the Paul Ricard, Watkins Glen and Circuit Of The Americas variants.
 ### Fixes
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 - Track pages and Compare no longer fail to load corner sections for tracks with a very short or broken recorded outline.

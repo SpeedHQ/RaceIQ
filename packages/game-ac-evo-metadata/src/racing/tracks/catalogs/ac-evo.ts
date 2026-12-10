@@ -136,9 +136,10 @@ export function getAcEvoTrackBySetupFolder(key: string): AcEvoTrack | undefined 
 
 export function getAcEvoTrackByLegacyName(trackName: string): AcEvoTrack | undefined {
   const needle = trackName.trim().normalize("NFC").toLowerCase();
-  const matches = [...getTracks().values()].filter((track) =>
-    track.name.trim().normalize("NFC").toLowerCase() === needle
-    || track.commonTrackName.trim().normalize("NFC").toLowerCase() === needle);
+  const tracks = [...getTracks().values()];
+  // A venue name spans every layout; its shared slug names exactly one.
+  const bySlug = tracks.filter((track) => track.commonTrackName.trim().normalize("NFC").toLowerCase() === needle);
+  const matches = bySlug.length ? bySlug : tracks.filter((track) => track.name.trim().normalize("NFC").toLowerCase() === needle);
   return matches.length === 1 ? asNativeTrack(matches[0]!) : undefined;
 }
 
