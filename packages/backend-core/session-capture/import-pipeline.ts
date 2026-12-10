@@ -126,9 +126,10 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     sectors: number[] | null,
     classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
+    nativeSectors?: number[] | null,
   ): Promise<number> {
     const pending = super.insertLap(
-      sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity
+      sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors
     ).then((id) => {
       const meta = this._sessionMeta.get(sessionId);
       this.laps.push({

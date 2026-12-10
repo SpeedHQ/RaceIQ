@@ -12,7 +12,7 @@ import type { SessionLapTableProps } from "./types";
 type ContextMenu = { x: number; y: number; lapId: number } | null;
 
 export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSortDir, toggleLapSort, selectedLaps, toggleLapSelection, refreshProcessingStatus }: SessionLapTableProps & { refreshProcessingStatus: () => void }) {
-  const { m, formatLapTime, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead, Button, FavoriteToggleButton, queryKeys, bestSectorLapIds, authenticatedFetch, exportLapsZip, useGameRoute, patchLapNotes } = useSessionsPageHost();
+  const { m, formatLapTime, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead, Button, FavoriteToggleButton, TyreCompoundIcon, queryKeys, bestSectorLapIds, authenticatedFetch, exportLapsZip, useGameRoute, patchLapNotes } = useSessionsPageHost();
   const gameRoute = useGameRoute();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -36,6 +36,7 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
       ),
     [laps, sectorCount],
   );
+  const hasTyreCompounds = useMemo(() => laps.some((lap) => lap.tyreCompound), [laps]);
   const contextLap = contextMenu ? laps.find((lap) => lap.id === contextMenu.lapId) : undefined;
   useEffect(() => {
     if (contextMenu && !contextLap) setContextMenu(null);
@@ -56,6 +57,7 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
               {m.label_time()}
             </SortableTableHead>
             <TableHead className="w-1 min-w-28">{m.sessions_col_classification()}</TableHead>
+            {hasTyreCompounds && <TableHead className="w-1 min-w-20">{m.label_tires()}</TableHead>}
             {sectorLabels.map((label, index) => (
               <SortableTableHead key={label} className="w-1 min-w-24 text-right" direction={lapSortKey === index ? (lapSortDir === "asc" ? "ascending" : "descending") : undefined} onSort={() => toggleLapSort(index)}>
                 {label}
@@ -125,6 +127,7 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
                       ? m.sessions_lap_classification_incomplete()
                       : m.sessions_lap_classification_unclassified()}
                 </TableCell>
+                {hasTyreCompounds && <TableCell className="w-1 min-w-20 whitespace-nowrap text-app-label text-app-text-secondary">{lap.tyreCompound ? <TyreCompoundIcon compound={lap.tyreCompound} /> : "—"}</TableCell>}
                 {sectorLabels.map((label, index) => {
                   const value = lap.sectorTimes?.[index] ?? 0;
                   return (

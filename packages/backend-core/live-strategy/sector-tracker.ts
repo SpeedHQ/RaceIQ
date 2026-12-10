@@ -21,6 +21,19 @@ interface SectorBounds {
   trackLength: number;
 }
 
+/** Lap distance and track length for games whose telemetry reports them directly. */
+function reportedLapPosition(packet: TelemetryPacket): { lapDistanceM: number; trackLengthM: number } | null {
+  const ams2 = packet.ams2;
+  if (ams2 && Number.isFinite(ams2.trackLengthM) && ams2.trackLengthM > 0 && Number.isFinite(ams2.lapDistanceM)) {
+    return { lapDistanceM: ams2.lapDistanceM, trackLengthM: ams2.trackLengthM };
+  }
+  const iracing = packet.iracing;
+  if (iracing && Number.isFinite(iracing.trackLengthM) && iracing.trackLengthM > 0 && Number.isFinite(iracing.lapDistancePct)) {
+    return { lapDistanceM: iracing.lapDistancePct * iracing.trackLengthM, trackLengthM: iracing.trackLengthM };
+  }
+  return null;
+}
+
 /** Reference lap distance-time curve for interpolation-based delta. */
 interface ReferenceLap {
   distances: Float64Array; // per-lap distance (meters from lap start)
@@ -136,12 +149,12 @@ export class SectorTracker {
       this.lapDistTotal = packet.lmu.trackLengthM;
     }
 
-    if (this.currentGameId === "ams2" && Number.isFinite(packet.ams2?.trackLengthM) && packet.ams2!.trackLengthM > 0) {
-      // AMS2 supplies authoritative length even before a track outline exists.
+    const reported = reportedLapPosition(packet);
+    if (reported) {
+      // Telemetry-reported length beats an outline that may not exist yet.
       // Preserve curated boundaries; the fallback remains derived thirds.
-      const trackLength = packet.ams2!.trackLengthM;
-      this.bounds = { starts: this.bounds?.starts ?? [0, 1 / 3, 2 / 3], trackLength };
-      this.lapDistTotal = trackLength;
+      this.bounds = { starts: this.bounds?.starts ?? [0, 1 / 3, 2 / 3], trackLength: reported.trackLengthM };
+      this.lapDistTotal = reported.trackLengthM;
     }
 
     if (!this.bounds) return null;
@@ -149,13 +162,11 @@ export class SectorTracker {
     // Initialize from first packet
     if (!this.initialized) {
       this.initialized = true;
-      this.lapDistStart = this.currentGameId === "ams2" && Number.isFinite(packet.ams2?.lapDistanceM)
-        ? packet.DistanceTraveled - packet.ams2!.lapDistanceM
-        : packet.DistanceTraveled;
+      this.lapDistStart = reported ? packet.DistanceTraveled - reported.lapDistanceM : packet.DistanceTraveled;
       this.lastLap = packet.LapNumber;
       this.sectorStartTime = 0;
       this.prevCurrentLap = packet.CurrentLap;
-      if (this.currentGameId === "ams2" && this.lapDistTotal > 0) {
+      if (reported && this.lapDistTotal > 0) {
         this.currentSector = sectorFromDistanceFraction(this.bounds.starts, (packet.DistanceTraveled - this.lapDistStart) / this.lapDistTotal);
         this.joinedDuringSector = this.currentSector > 0;
         if (this.joinedDuringSector) this.sectorStartTime = packet.CurrentLap;
@@ -164,9 +175,7 @@ export class SectorTracker {
 
     // Handle backward distance jump (demo loop / teleport)
     if (packet.DistanceTraveled < this.lapDistStart - 100) {
-      this.lapDistStart = this.currentGameId === "ams2" && Number.isFinite(packet.ams2?.lapDistanceM)
-        ? packet.DistanceTraveled - packet.ams2!.lapDistanceM
-        : packet.DistanceTraveled;
+      this.lapDistStart = reported ? packet.DistanceTraveled - reported.lapDistanceM : packet.DistanceTraveled;
       this.resetLapProgress(packet.CurrentLap);
     }
 
@@ -210,9 +219,7 @@ export class SectorTracker {
         this.lapDistTotal = completedDist;
       }
 
-      this.lapDistStart = this.currentGameId === "ams2" && Number.isFinite(packet.ams2?.lapDistanceM)
-        ? packet.DistanceTraveled - packet.ams2!.lapDistanceM
-        : packet.DistanceTraveled;
+      this.lapDistStart = reported ? packet.DistanceTraveled - reported.lapDistanceM : packet.DistanceTraveled;
       this.resetLapProgress(0);
     }
     this.lastLap = packet.LapNumber;

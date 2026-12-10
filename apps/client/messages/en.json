@@ -3144,5 +3144,21 @@
   "recording_processing_failed": "Processing failed: {error}",
   "recording_processing_refresh": "Refresh status",
   "opponent_recording_failed": "Opponent recording failed: {error}",
-  "opponent_recording_dismiss": "Dismiss"
+  "opponent_recording_dismiss": "Dismiss",
+  "trackdetail_pace_over_time": "Pace over time",
+  "trackdetail_median_last_session": "Median, last session",
+  "trackdetail_since_first_session": "Since first session",
+  "trackdetail_per_session": "Per session",
+  "trackdetail_vs_previous_session": "vs previous session",
+  "trackdetail_gap_to_best": "Gap to best",
+  "trackdetail_left_on_table": "Left on table",
+  "trackdetail_left_on_table_tooltip": "Session best lap minus that session's best sectors combined. Lower means your best lap used more of your pace.",
+  "trackdetail_consistency_tooltip": "Spread of the middle half of your lap times in a session. Lower is more consistent.",
+  "trackdetail_no_session": "No session",
+  "trackdetail_all_tyres": "All tyres",
+  "trackdetail_all_session_types": "All",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Splits",
+  "trackdetail_splits_sectors": "Sectors",
+  "trackdetail_splits_native": "Game splits"
 }

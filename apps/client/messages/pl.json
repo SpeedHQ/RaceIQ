@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Przetwarzanie nie powiodło się: {error}",
   "recording_processing_refresh": "Odśwież stan",
   "opponent_recording_failed": "Nie udało się nagrać przeciwnika: {error}",
-  "opponent_recording_dismiss": "Zamknij"
+  "opponent_recording_dismiss": "Zamknij",
+  "trackdetail_pace_over_time": "Tempo w czasie",
+  "trackdetail_median_last_session": "Mediana, ostatnia sesja",
+  "trackdetail_since_first_session": "Od pierwszej sesji",
+  "trackdetail_per_session": "Na sesję",
+  "trackdetail_vs_previous_session": "względem poprzedniej sesji",
+  "trackdetail_gap_to_best": "Strata do najlepszego",
+  "trackdetail_left_on_table": "Niewykorzystany czas",
+  "trackdetail_left_on_table_tooltip": "Najlepsze okrążenie sesji minus suma najlepszych sektorów tej sesji. Im mniej, tym pełniej najlepsze okrążenie wykorzystało twoje tempo.",
+  "trackdetail_consistency_tooltip": "Rozrzut środkowej połowy czasów okrążeń w sesji. Im mniej, tym równiejsza jazda.",
+  "trackdetail_no_session": "Brak sesji",
+  "trackdetail_all_tyres": "Wszystkie opony",
+  "trackdetail_all_session_types": "Wszystkie",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Międzyczasy",
+  "trackdetail_splits_sectors": "Sektory",
+  "trackdetail_splits_native": "Międzyczasy gry"
 }

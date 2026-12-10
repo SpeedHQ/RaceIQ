@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Помилка обробки: {error}",
   "recording_processing_refresh": "Оновити стан",
   "opponent_recording_failed": "Не вдалося записати суперника: {error}",
-  "opponent_recording_dismiss": "Закрити"
+  "opponent_recording_dismiss": "Закрити",
+  "trackdetail_pace_over_time": "Темп із часом",
+  "trackdetail_median_last_session": "Медіана, остання сесія",
+  "trackdetail_since_first_session": "Від першої сесії",
+  "trackdetail_per_session": "За сесію",
+  "trackdetail_vs_previous_session": "до попередньої сесії",
+  "trackdetail_gap_to_best": "Відставання від найкращого",
+  "trackdetail_left_on_table": "Невикористаний час",
+  "trackdetail_left_on_table_tooltip": "Найкраще коло сесії мінус сума найкращих секторів цієї сесії. Що менше, то повніше найкраще коло використало ваш темп.",
+  "trackdetail_consistency_tooltip": "Розкид середньої половини часів кола за сесію. Що менше, то стабільніше.",
+  "trackdetail_no_session": "Без сесії",
+  "trackdetail_all_tyres": "Усі шини",
+  "trackdetail_all_session_types": "Усі",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Відсічки",
+  "trackdetail_splits_sectors": "Сектори",
+  "trackdetail_splits_native": "Відсічки гри"
 }

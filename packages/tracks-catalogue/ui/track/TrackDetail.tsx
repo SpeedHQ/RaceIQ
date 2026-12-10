@@ -7,7 +7,7 @@ import { TrackDebugPanel } from "./debug/TrackDebugPanel";
 import { LapManagement } from "./detail/LapManagement";
 import { TrackCanvasPanel } from "./detail/TrackCanvasPanel";
 import { TrackDebugSidebar } from "./detail/TrackDebugSidebar";
-import type { TrackLap, TrackLapSortKey } from "../../contracts/laps";
+import type { TrackLap, TrackLapSessionType, TrackLapSortKey } from "../../contracts/laps";
 import { useTrackSegmentEditor } from "./detail/useTrackSegmentEditor";
 import { TrackInfoPanel } from "./TrackInfoPanel";
 import { parseTrackOutline } from "./outline-state";
@@ -58,8 +58,11 @@ export function TrackDetail({
   const [selectedDivision, setSelectedDivision] = useState<string | null>(null);
   const [selectedCars, setSelectedCars] = useState<Set<string>>(new Set());
   const [selectedLaps, setSelectedLaps] = useState<Set<number>>(new Set());
+  const [selectedTyre, setSelectedTyre] = useState<string | null>(null);
+  const [sessionType, setSessionType] = useState<TrackLapSessionType | null>(null);
   const [sortBy, setSortBy] = useState<TrackLapSortKey>("time");
   const [sortAsc, setSortAsc] = useState(true);
+  const [showNativeSplits, setShowNativeSplits] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isF125 = gameId === "f1-2025";
@@ -227,15 +230,23 @@ export function TrackDetail({
     }
     return counts;
   }, [isF125, trackLaps]);
+  const hasNativeSplits = useMemo(() => trackLaps.some((lap) => lap.nativeSectorTimes?.length), [trackLaps]);
+  const nativeSplitsShown = showNativeSplits && hasNativeSplits;
   const filteredLaps = useMemo(() => {
     return trackLaps
       .filter((l) => selectedCars.size === 0 || selectedCars.has(l.carId))
       .filter((l) => !selectedDivision || l.division === selectedDivision)
+      .filter((l) => selectedTyre == null || (l.tyreCompound ?? "") === selectedTyre)
+      .filter((l) => {
+        if (sessionType == null) return true;
+        const isRace = l.sessionId != null && (sessionLapCounts.get(l.sessionId) ?? 0) > 1;
+        return (sessionType === "race") === isRace;
+      })
       .sort((a, b) => {
         let cmp: number;
         if (typeof sortBy === "number") {
-          const aTime = a.sectorTimes?.[sortBy] ?? 0;
-          const bTime = b.sectorTimes?.[sortBy] ?? 0;
+          const aTime = (nativeSplitsShown ? a.nativeSectorTimes : a.sectorTimes)?.[sortBy] ?? 0;
+          const bTime = (nativeSplitsShown ? b.nativeSectorTimes : b.sectorTimes)?.[sortBy] ?? 0;
           if (aTime <= 0 || bTime <= 0) return (aTime <= 0 ? 1 : 0) - (bTime <= 0 ? 1 : 0);
           cmp = aTime - bTime;
         } else {
@@ -256,8 +267,14 @@ export function TrackDetail({
         }
         return sortAsc ? cmp : -cmp;
       });
-  }, [trackLaps, selectedCars, selectedDivision, sortBy, sortAsc, sessionLapCounts]);
+  }, [trackLaps, selectedCars, selectedDivision, selectedTyre, sessionType, sortBy, sortAsc, sessionLapCounts, nativeSplitsShown]);
+  const tyreOptions = useMemo(() => {
+    const compounds = new Set(trackLaps.map((l) => l.tyreCompound ?? ""));
+    // Only "no compound" laps means the game reports none, which is nothing to filter by.
+    return compounds.size > 1 ? [...compounds].sort() : [];
+  }, [trackLaps]);
   const sectorCount = storedLapsSectorCount(filteredLaps);
+  const splitCount = nativeSplitsShown ? Math.max(0, ...filteredLaps.map((lap) => lap.nativeSectorTimes?.length ?? 0)) : sectorCount;
 
   const hasSessionTypes = useMemo(() => {
     if (!isF125) return false;
@@ -471,11 +488,21 @@ export function TrackDetail({
                     selectedCars={selectedCars}
                     setSelectedCars={(value) => setSelectedCars(value)}
                     toggleCar={toggleCar}
+                    tyreOptions={tyreOptions}
+                    selectedTyre={selectedTyre}
+                    setSelectedTyre={(value) => { setSelectedTyre(value); setSelectedLaps(new Set()); }}
+                    showSessionTypeFilter={isF125 && [...sessionLapCounts.values()].some((count) => count > 1)}
+                    sessionType={sessionType}
+                    setSessionType={(value) => { setSessionType(value); setSelectedLaps(new Set()); }}
                     selectedLaps={selectedLaps}
                     setSelectedLaps={(value) => setSelectedLaps(value)}
                     toggleLapSelect={toggleLapSelect}
                     toggleAllLaps={toggleAllLaps}
                     sectorCount={sectorCount}
+                    splitCount={splitCount}
+                    hasNativeSplits={hasNativeSplits}
+                    showNativeSplits={nativeSplitsShown}
+                    setShowNativeSplits={(value) => { setShowNativeSplits(value); if (typeof sortBy === "number") setSortBy("time"); }}
                     isF125={isF125}
                     hasSessionTypes={hasSessionTypes}
                     sessionLapCounts={sessionLapCounts}

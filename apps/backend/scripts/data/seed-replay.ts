@@ -17,7 +17,7 @@ export interface ReplaySession extends TelemetryVersionIdentity {
 export interface ReplayLap extends TelemetryVersionIdentity {
   id: number; sessionId: number; lapNumber: number; lapTime: number; isValid: boolean; rawByteOffset: number | null; rawFrameCount: number;
   profileId: number | null; tuneId: number | null; invalidReason: string | null; sectorTimes: number[] | null; classification: LapClassification | null;
-  fuelPerLap?: number | null; tyreWear?: number | null; carSetup?: string | null; sourceFrameStart?: number;
+  fuelPerLap?: number | null; tyreWear?: number | null; tyreCompound?: string; carSetup?: string | null; sourceFrameStart?: number;
 }
 export interface ReplayCar { gameId: GameId; carId: string; name: string }
 export interface ReplayTrack { gameId: GameId; trackId: string; name: string; trackName?: string; trackConfiguration?: string }
@@ -94,7 +94,7 @@ class SeedReplay extends NullDbAdapter {
     if (lap) this.captures.get(lap.sessionId)?.invalidateLap(id);
     this.laps.delete(id);
   }
-  override async setLapMetrics(id: number, fuelPerLap: number | null, tyreWear: number | null) { Object.assign(this.laps.get(id)!, { fuelPerLap, tyreWear }); }
+  override async setLapMetrics(id: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string) { Object.assign(this.laps.get(id)!, { fuelPerLap, tyreWear, tyreCompound }); }
   override async updateLapCarSetup(id: number, setup: object | null) { this.laps.get(id)!.carSetup = setup ? JSON.stringify(setup) : null; }
 }
 

@@ -74,6 +74,8 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   // telemetry channel.
   fuelPerLap?: number | null;
   tyreWear?: number | null;
+  // Game-reported tyre compound name (`laps.tyre_compound`); null when unknown.
+  tyreCompound?: string | null;
   // Number of raw telemetry frames stored for this lap (`laps.raw_frame_count`).
   // One integer on the row, so a caller can budget decode cost WITHOUT decoding
   // anything — see FRAME_BUDGET_PER_ARM in packages/experiments/comparison/stream.ts. Only

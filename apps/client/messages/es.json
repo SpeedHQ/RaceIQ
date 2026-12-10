@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Error de procesamiento: {error}",
   "recording_processing_refresh": "Actualizar estado",
   "opponent_recording_failed": "Error en la grabación del oponente: {error}",
-  "opponent_recording_dismiss": "Cerrar"
+  "opponent_recording_dismiss": "Cerrar",
+  "trackdetail_pace_over_time": "Ritmo a lo largo del tiempo",
+  "trackdetail_median_last_session": "Mediana, última sesión",
+  "trackdetail_since_first_session": "Desde la primera sesión",
+  "trackdetail_per_session": "Por sesión",
+  "trackdetail_vs_previous_session": "frente a la sesión anterior",
+  "trackdetail_gap_to_best": "Diferencia con la mejor",
+  "trackdetail_left_on_table": "Tiempo sin aprovechar",
+  "trackdetail_left_on_table_tooltip": "Mejor vuelta de la sesión menos la suma de los mejores sectores de esa sesión. Cuanto menor, más ritmo aprovechó tu mejor vuelta.",
+  "trackdetail_consistency_tooltip": "Dispersión de la mitad central de tus tiempos de vuelta en una sesión. Cuanto menor, más constante.",
+  "trackdetail_no_session": "Sin sesión",
+  "trackdetail_all_tyres": "Todos los neumáticos",
+  "trackdetail_all_session_types": "Todas",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Parciales",
+  "trackdetail_splits_sectors": "Sectores",
+  "trackdetail_splits_native": "Parciales del juego"
 }

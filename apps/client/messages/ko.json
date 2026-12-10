@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "처리 실패: {error}",
   "recording_processing_refresh": "상태 새로 고침",
   "opponent_recording_failed": "상대 차량 기록 실패: {error}",
-  "opponent_recording_dismiss": "닫기"
+  "opponent_recording_dismiss": "닫기",
+  "trackdetail_pace_over_time": "시간에 따른 페이스",
+  "trackdetail_median_last_session": "중앙값, 최근 세션",
+  "trackdetail_since_first_session": "첫 세션 이후",
+  "trackdetail_per_session": "세션당",
+  "trackdetail_vs_previous_session": "이전 세션 대비",
+  "trackdetail_gap_to_best": "베스트와의 차이",
+  "trackdetail_left_on_table": "놓친 시간",
+  "trackdetail_left_on_table_tooltip": "세션 베스트 랩에서 해당 세션의 베스트 섹터 합계를 뺀 값입니다. 낮을수록 베스트 랩에서 페이스를 더 많이 끌어냈다는 뜻입니다.",
+  "trackdetail_consistency_tooltip": "한 세션에서 랩 타임 가운데 절반의 편차입니다. 낮을수록 일관적입니다.",
+  "trackdetail_no_session": "세션 없음",
+  "trackdetail_all_tyres": "모든 타이어",
+  "trackdetail_all_session_types": "모두",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "스플릿",
+  "trackdetail_splits_sectors": "섹터",
+  "trackdetail_splits_native": "게임 스플릿"
 }

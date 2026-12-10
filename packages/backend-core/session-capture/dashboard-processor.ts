@@ -149,6 +149,7 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
   let timingKnown = true;
   let hasTiming = false;
   let layout = null as { starts: number[]; trackLengthM?: number } | null;
+  let reportedTrackLengthM: number | null = null;
   const weather = new TrackConditionsAccumulator();
   let packetCount = 0;
   const finishSegment = () => {
@@ -169,10 +170,11 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
       else timingKnown = false;
     } else timingKnown = false;
     weather.add(packet);
-    if (!layout && game.getNativeSectorLayout) {
+    if (!layout && game.nativeSectors && game.getNativeSectorLayout) {
       const found = game.getNativeSectorLayout(packet);
       if (found && found.starts.length >= 2 && found.starts.length <= 16 && found.starts.every((start) => Number.isFinite(start) && start >= 0 && start < 1)) layout = { starts: [...found.starts], trackLengthM: found.trackLengthM };
     }
+    if (reportedTrackLengthM === null && (packet.iracing?.trackLengthM ?? 0) > 0) reportedTrackLengthM = packet.iracing!.trackLengthM;
   };
   const captureHasher = createHash("sha256");
   try {
@@ -225,7 +227,7 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
   const finalStat = await stat(source.rawFile).catch(() => null);
   if (!finalStat || finalStat.size !== initialStat.size || finalStat.mtimeMs !== initialStat.mtimeMs) throw new Error("Capture changed during dashboard processing");
   const revision = `${fingerprint}:${DASHBOARD_PROCESSOR_VERSION}`;
-  const trackLengthMeters = layout?.trackLengthM ?? getTrackLengthMetersById(source.trackId, source.gameId);
+  const trackLengthMeters = layout?.trackLengthM ?? reportedTrackLengthM ?? getTrackLengthMetersById(source.trackId, source.gameId);
   const trackKey = dashboardTrackIdentity(source.gameId, session.track_id);
   const sectorLayout = layout && layout.starts.length <= 16
     ? { status: "available" as const, key: `${trackKey}:${layout.starts.join(",")}`, sectorCount: layout.starts.length, starts: layout.starts }

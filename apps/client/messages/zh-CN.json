@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "处理失败：{error}",
   "recording_processing_refresh": "刷新状态",
   "opponent_recording_failed": "对手录制失败：{error}",
-  "opponent_recording_dismiss": "关闭"
+  "opponent_recording_dismiss": "关闭",
+  "trackdetail_pace_over_time": "圈速走势",
+  "trackdetail_median_last_session": "中位数（最近一次会话）",
+  "trackdetail_since_first_session": "自首次会话以来",
+  "trackdetail_per_session": "每次会话",
+  "trackdetail_vs_previous_session": "与上一次会话相比",
+  "trackdetail_gap_to_best": "与最佳的差距",
+  "trackdetail_left_on_table": "未发挥的时间",
+  "trackdetail_left_on_table_tooltip": "该会话的最佳圈速减去该会话各赛段最佳之和。数值越低，说明最佳圈越充分发挥了你的速度。",
+  "trackdetail_consistency_tooltip": "一次会话中圈速中间一半的离散程度。越低越稳定。",
+  "trackdetail_no_session": "无会话",
+  "trackdetail_all_tyres": "所有轮胎",
+  "trackdetail_all_session_types": "全部",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "分段",
+  "trackdetail_splits_sectors": "赛段",
+  "trackdetail_splits_native": "游戏分段"
 }

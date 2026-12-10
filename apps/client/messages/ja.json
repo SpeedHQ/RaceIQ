@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "処理に失敗しました: {error}",
   "recording_processing_refresh": "状態を更新",
   "opponent_recording_failed": "対戦相手の記録に失敗しました: {error}",
-  "opponent_recording_dismiss": "閉じる"
+  "opponent_recording_dismiss": "閉じる",
+  "trackdetail_pace_over_time": "ペースの推移",
+  "trackdetail_median_last_session": "中央値（直近のセッション）",
+  "trackdetail_since_first_session": "最初のセッションから",
+  "trackdetail_per_session": "セッションあたり",
+  "trackdetail_vs_previous_session": "前回のセッション比",
+  "trackdetail_gap_to_best": "ベストとの差",
+  "trackdetail_left_on_table": "取りこぼしたタイム",
+  "trackdetail_left_on_table_tooltip": "セッションのベストラップから、そのセッションのベストセクター合計を引いた値です。小さいほど、ベストラップでペースを引き出せています。",
+  "trackdetail_consistency_tooltip": "1セッション内のラップタイムの中央半分のばらつきです。小さいほど安定しています。",
+  "trackdetail_no_session": "セッションなし",
+  "trackdetail_all_tyres": "すべてのタイヤ",
+  "trackdetail_all_session_types": "すべて",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "スプリット",
+  "trackdetail_splits_sectors": "セクター",
+  "trackdetail_splits_native": "ゲームのスプリット"
 }

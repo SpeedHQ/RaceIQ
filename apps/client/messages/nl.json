@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Verwerking mislukt: {error}",
   "recording_processing_refresh": "Status bijwerken",
   "opponent_recording_failed": "Opname van tegenstander mislukt: {error}",
-  "opponent_recording_dismiss": "Sluiten"
+  "opponent_recording_dismiss": "Sluiten",
+  "trackdetail_pace_over_time": "Tempo in de tijd",
+  "trackdetail_median_last_session": "Mediaan, laatste sessie",
+  "trackdetail_since_first_session": "Sinds de eerste sessie",
+  "trackdetail_per_session": "Per sessie",
+  "trackdetail_vs_previous_session": "t.o.v. vorige sessie",
+  "trackdetail_gap_to_best": "Verschil met beste",
+  "trackdetail_left_on_table": "Onbenutte tijd",
+  "trackdetail_left_on_table_tooltip": "Beste ronde van de sessie min de som van de beste sectoren van die sessie. Hoe lager, hoe meer van je tempo in je beste ronde zat.",
+  "trackdetail_consistency_tooltip": "Spreiding van de middelste helft van je rondetijden in een sessie. Lager is constanter.",
+  "trackdetail_no_session": "Geen sessie",
+  "trackdetail_all_tyres": "Alle banden",
+  "trackdetail_all_session_types": "Alle",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Splits",
+  "trackdetail_splits_sectors": "Sectoren",
+  "trackdetail_splits_native": "Game-splits"
 }

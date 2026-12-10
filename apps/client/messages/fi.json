@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Käsittely epäonnistui: {error}",
   "recording_processing_refresh": "Päivitä tila",
   "opponent_recording_failed": "Vastustajan tallennus epäonnistui: {error}",
-  "opponent_recording_dismiss": "Sulje"
+  "opponent_recording_dismiss": "Sulje",
+  "trackdetail_pace_over_time": "Vauhti ajan mittaan",
+  "trackdetail_median_last_session": "Mediaani, viimeisin sessio",
+  "trackdetail_since_first_session": "Ensimmäisestä sessiosta",
+  "trackdetail_per_session": "Sessiota kohden",
+  "trackdetail_vs_previous_session": "verrattuna edelliseen sessioon",
+  "trackdetail_gap_to_best": "Ero parhaaseen",
+  "trackdetail_left_on_table": "Käyttämättä jäänyt aika",
+  "trackdetail_left_on_table_tooltip": "Session paras kierros miinus saman session parhaiden sektorien summa. Mitä pienempi, sitä enemmän vauhdistasi oli parhaalla kierroksellasi.",
+  "trackdetail_consistency_tooltip": "Kierrosaikojesi keskimmäisen puoliskon hajonta sessiossa. Pienempi on tasaisempi.",
+  "trackdetail_no_session": "Ei sessiota",
+  "trackdetail_all_tyres": "Kaikki renkaat",
+  "trackdetail_all_session_types": "Kaikki",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Väliajat",
+  "trackdetail_splits_sectors": "Sektorit",
+  "trackdetail_splits_native": "Pelin väliajat"
 }

@@ -96,11 +96,13 @@ export const trackLeaderboardRoutes = new Hono()
           createdAt: lap.createdAt,
           sessionId: lap.sessionId,
           sectorTimes: lap.sectorTimes,
+          nativeSectorTimes: lap.nativeSectorTimes,
           isValid: lap.isValid,
           classification: lap.classification,
           invalidReason: lap.invalidReason,
           division: lap.gameId === "fm-2023" ? fmCarSpecsCatalog.get(Number(lap.carId))?.division ?? null : null,
           notes: lap.notes,
+          tyreCompound: lap.tyreCompound,
         };
       });
 

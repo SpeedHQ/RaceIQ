@@ -3144,5 +3144,21 @@
   "recording_processing_failed": "Verarbeitung fehlgeschlagen: {error}",
   "recording_processing_refresh": "Status aktualisieren",
   "opponent_recording_failed": "Aufzeichnung des Gegners fehlgeschlagen: {error}",
-  "opponent_recording_dismiss": "Schließen"
+  "opponent_recording_dismiss": "Schließen",
+  "trackdetail_pace_over_time": "Pace im Zeitverlauf",
+  "trackdetail_median_last_session": "Median, letzte Session",
+  "trackdetail_since_first_session": "Seit der ersten Session",
+  "trackdetail_per_session": "Pro Session",
+  "trackdetail_vs_previous_session": "ggü. vorheriger Session",
+  "trackdetail_gap_to_best": "Abstand zur Bestzeit",
+  "trackdetail_left_on_table": "Ungenutztes Potenzial",
+  "trackdetail_left_on_table_tooltip": "Beste Runde der Session minus die Summe der besten Sektoren dieser Session. Je niedriger, desto mehr deiner Pace steckt in deiner besten Runde.",
+  "trackdetail_consistency_tooltip": "Streuung der mittleren Hälfte deiner Rundenzeiten in einer Session. Niedriger bedeutet konstanter.",
+  "trackdetail_no_session": "Keine Session",
+  "trackdetail_all_tyres": "Alle Reifen",
+  "trackdetail_all_session_types": "Alle",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Splits",
+  "trackdetail_splits_sectors": "Sektoren",
+  "trackdetail_splits_native": "Spiel-Splits"
 }

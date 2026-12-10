@@ -217,6 +217,9 @@ export const laps = sqliteTable(
 		// Ordered, source-defined sector times. Sector count is session/layout
 		// data and is deliberately not constrained to three (GitHub #134).
 		sectorTimes: text("sector_times", { mode: "json" }).$type<number[]>(),
+		// Game-defined splits when they differ from the RaceIQ sectors above
+		// (iRacing reports 2-6 per track); null when the game has none.
+		nativeSectorTimes: text("native_sector_times", { mode: "json" }).$type<number[]>(),
 		rawByteOffset: integer("raw_byte_offset"),
 		rawFrameCount: integer("raw_frame_count"),
 		captureChunkId: text("capture_chunk_id"),
@@ -253,6 +256,9 @@ export const laps = sqliteTable(
 		// (lazily filled on first read) or no usable telemetry channel.
 		fuelPerLap: real("fuel_per_lap"),
 		tyreWear: real("tyre_wear"),
+		// Migration v85. NULL = not derived yet, "" = derived and the source
+		// reported no compound, otherwise the source's own compound string.
+		tyreCompound: text("tyre_compound"),
 		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 	},
 	(table) => ({

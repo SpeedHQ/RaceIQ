@@ -8,7 +8,7 @@ import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
 import { isTrustedLocalRequest } from "../../runtime/http-access";
 
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
-import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
 import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
@@ -109,10 +109,11 @@ export const resourceRoutes = new Hono()
     if (laps.some((lap) => lap.gameId !== first.gameId || lap.trackId !== first.trackId)) return c.json({ error: "Laps must belong to the same game and track" }, 400);
     const inputs: AlignmentLapInput[] = request.ids.map((id) => {
       const lap = byId.get(id)!;
+      const game = getGame(lap.gameId);
       return {
         lapId: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, invalidReason: lap.invalidReason, telemetry: lap.telemetry,
         sectorTimes: lap.sectorTimes ?? null,
-        sectorStarts: getGame(lap.gameId as GameId).getNativeSectorLayout?.(lap.telemetry[0]!)?.starts ?? null,
+        sectorStarts: (game.nativeSectors ? game.getNativeSectorLayout?.(lap.telemetry[0]!)?.starts : null) ?? null,
       };
     });
     const cachedIndex = lapSetAlignmentIndexCacheGet(request.ids);
@@ -263,7 +264,7 @@ export const resourceRoutes = new Hono()
           })()
           : await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
         const bundle = await loadSessionCapture({
-          rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: row.gameId as GameId,
+          rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: row.gameId,
           carId: row.carId, trackId: row.trackId,
         });
         const finish = row.gameId === "iracing"
@@ -279,7 +280,7 @@ export const resourceRoutes = new Hono()
           return c.body(original);
         }
         const loaded = await loadSessionSource({
-          rawFile: row.rawFile!, source: row.source ?? null, gameId: row.gameId as GameId,
+          rawFile: row.rawFile!, source: row.source ?? null, gameId: row.gameId,
           carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion,
         });
         if (loaded.kind === "packets") return c.json({ error: "MoTeC sessions use canonical packets and have no BIN capture" }, 409);
@@ -355,7 +356,7 @@ export const resourceRoutes = new Hono()
     if (packets.length >= 50 && lap.trackId) {
       sectors = await computeLapSectors(
         lap.trackId,
-        lap.gameId as GameId,
+        lap.gameId,
         packets,
         lap.lapTime,
         { sectors: resolveTrack(lap.gameId, lap.trackId).sectors },

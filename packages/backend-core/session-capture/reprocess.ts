@@ -176,6 +176,7 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         sectors,
         detected.classification,
         versionIdentity,
+        detected.nativeSectors ?? null,
       );
       lapsUpdated++;
     }
@@ -204,6 +205,7 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         notes: preserved?.notes ?? null,
         invalidReason: detected.invalidReason,
         sectors: detected.sectors ? [...detected.sectors] : null,
+        nativeSectors: detected.nativeSectors ?? null,
         classification: detected.classification,
         versionIdentity,
       };

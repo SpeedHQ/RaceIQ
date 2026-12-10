@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Échec du traitement : {error}",
   "recording_processing_refresh": "Actualiser le statut",
   "opponent_recording_failed": "Échec de l’enregistrement de l’adversaire : {error}",
-  "opponent_recording_dismiss": "Fermer"
+  "opponent_recording_dismiss": "Fermer",
+  "trackdetail_pace_over_time": "Rythme dans le temps",
+  "trackdetail_median_last_session": "Médiane, dernière session",
+  "trackdetail_since_first_session": "Depuis la première session",
+  "trackdetail_per_session": "Par session",
+  "trackdetail_vs_previous_session": "par rapport à la session précédente",
+  "trackdetail_gap_to_best": "Écart au meilleur",
+  "trackdetail_left_on_table": "Temps non exploité",
+  "trackdetail_left_on_table_tooltip": "Meilleur tour de la session moins la somme des meilleurs secteurs de cette session. Plus c'est bas, plus votre meilleur tour a exploité votre rythme.",
+  "trackdetail_consistency_tooltip": "Dispersion de la moitié centrale de vos temps au tour sur une session. Plus c'est bas, plus vous êtes régulier.",
+  "trackdetail_no_session": "Aucune session",
+  "trackdetail_all_tyres": "Tous les pneus",
+  "trackdetail_all_session_types": "Toutes",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Intermédiaires",
+  "trackdetail_splits_sectors": "Secteurs",
+  "trackdetail_splits_native": "Intermédiaires du jeu"
 }

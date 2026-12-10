@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Elaborazione non riuscita: {error}",
   "recording_processing_refresh": "Aggiorna stato",
   "opponent_recording_failed": "Registrazione dell’avversario non riuscita: {error}",
-  "opponent_recording_dismiss": "Chiudi"
+  "opponent_recording_dismiss": "Chiudi",
+  "trackdetail_pace_over_time": "Passo nel tempo",
+  "trackdetail_median_last_session": "Mediana, ultima sessione",
+  "trackdetail_since_first_session": "Dalla prima sessione",
+  "trackdetail_per_session": "Per sessione",
+  "trackdetail_vs_previous_session": "rispetto alla sessione precedente",
+  "trackdetail_gap_to_best": "Distacco dal migliore",
+  "trackdetail_left_on_table": "Tempo non sfruttato",
+  "trackdetail_left_on_table_tooltip": "Miglior giro della sessione meno la somma dei migliori settori di quella sessione. Più è basso, più il tuo giro migliore ha sfruttato il tuo passo.",
+  "trackdetail_consistency_tooltip": "Dispersione della metà centrale dei tuoi tempi sul giro in una sessione. Più è bassa, più sei costante.",
+  "trackdetail_no_session": "Nessuna sessione",
+  "trackdetail_all_tyres": "Tutti gli pneumatici",
+  "trackdetail_all_session_types": "Tutte",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Intertempi",
+  "trackdetail_splits_sectors": "Settori",
+  "trackdetail_splits_native": "Intertempi del gioco"
 }

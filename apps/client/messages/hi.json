@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "प्रोसेसिंग विफल: {error}",
   "recording_processing_refresh": "स्थिति रीफ़्रेश करें",
   "opponent_recording_failed": "प्रतिद्वंद्वी की रिकॉर्डिंग विफल: {error}",
-  "opponent_recording_dismiss": "बंद करें"
+  "opponent_recording_dismiss": "बंद करें",
+  "trackdetail_pace_over_time": "समय के साथ गति",
+  "trackdetail_median_last_session": "माध्यिका, पिछला सत्र",
+  "trackdetail_since_first_session": "पहले सत्र से",
+  "trackdetail_per_session": "प्रति सत्र",
+  "trackdetail_vs_previous_session": "पिछले सत्र की तुलना में",
+  "trackdetail_gap_to_best": "सर्वश्रेष्ठ से अंतर",
+  "trackdetail_left_on_table": "बचा हुआ समय",
+  "trackdetail_left_on_table_tooltip": "सत्र का सर्वश्रेष्ठ लैप घटा उसी सत्र के सर्वश्रेष्ठ सेक्टरों का योग। जितना कम, आपके सर्वश्रेष्ठ लैप ने उतनी अधिक गति का उपयोग किया।",
+  "trackdetail_consistency_tooltip": "एक सत्र में आपके लैप समय के मध्य आधे हिस्से का फैलाव। कम का अर्थ है अधिक स्थिरता।",
+  "trackdetail_no_session": "कोई सत्र नहीं",
+  "trackdetail_all_tyres": "सभी टायर",
+  "trackdetail_all_session_types": "सभी",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "स्प्लिट्स",
+  "trackdetail_splits_sectors": "सेक्टर",
+  "trackdetail_splits_native": "गेम स्प्लिट्स"
 }

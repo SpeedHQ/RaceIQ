@@ -3141,5 +3141,21 @@
   "recording_processing_failed": "Ошибка обработки: {error}",
   "recording_processing_refresh": "Обновить статус",
   "opponent_recording_failed": "Не удалось записать соперника: {error}",
-  "opponent_recording_dismiss": "Закрыть"
+  "opponent_recording_dismiss": "Закрыть",
+  "trackdetail_pace_over_time": "Темп со временем",
+  "trackdetail_median_last_session": "Медиана, последняя сессия",
+  "trackdetail_since_first_session": "С первой сессии",
+  "trackdetail_per_session": "За сессию",
+  "trackdetail_vs_previous_session": "к предыдущей сессии",
+  "trackdetail_gap_to_best": "Отставание от лучшего",
+  "trackdetail_left_on_table": "Неиспользованное время",
+  "trackdetail_left_on_table_tooltip": "Лучший круг сессии минус сумма лучших секторов этой сессии. Чем меньше, тем полнее лучший круг использовал ваш темп.",
+  "trackdetail_consistency_tooltip": "Разброс средней половины времён круга за сессию. Чем меньше, тем стабильнее.",
+  "trackdetail_no_session": "Без сессии",
+  "trackdetail_all_tyres": "Все шины",
+  "trackdetail_all_session_types": "Все",
+  "track_detail_p95": "P95",
+  "trackdetail_splits": "Отсечки",
+  "trackdetail_splits_sectors": "Секторы",
+  "trackdetail_splits_native": "Отсечки игры"
 }
