@@ -1,4 +1,5 @@
 import { recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
+import { backfillTyreCompounds } from "@raceiq/backend-core/lap-analysis/tyre-compound-backfill";
 import { startCommunityTunesSync } from "@raceiq/backend-core/tunes/community-sync";
 import { countStaleSessions } from "@raceiq/backend-core/db/session-queries";
 import { countStaleRaceResults } from "@raceiq/db/session-result-queries";
@@ -80,4 +81,5 @@ export async function startSyncAndStaleSessionJobs(dependencies: StartupJobDepen
 export function startMaintenanceJobs(): void {
   startSessionCompressor();
   startUpdateCheckSchedule();
+  backfillTyreCompounds().catch((error) => console.error("[Laps] Tyre compound backfill failed:", error));
 }

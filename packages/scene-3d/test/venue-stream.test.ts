@@ -1,19 +1,19 @@
 import { expect, test } from "bun:test";
-import { Group, Matrix4, OrthographicCamera } from "three";
+import { BufferGeometry, Group, Matrix4, Mesh, type MeshBasicMaterial, OrthographicCamera } from "three";
 import { streamVenue } from "../src/rendering/venue-stream";
 
-function meshPacket(...materials: number[]) {
+function meshPacket(...kerbs: (boolean | "tree")[]) {
   const header = new TextEncoder().encode(JSON.stringify({
-    positions: [0, 9], indices: [36, materials.length * 3],
-    groups: materials.map((material, i) => ({ material, start: i * 3, count: 3 })),
+    positions: [0, 9], indices: [36, kerbs.length * 3],
+    groups: kerbs.map((kerb, i) => ({ material: 0, start: i * 3, count: 3, ...kerb === "tree" ? { tree: true } : { kerb } })),
   }));
   const offset = 4 + Math.ceil(header.length / 4) * 4;
-  const data = new ArrayBuffer(offset + 36 + materials.length * 12);
+  const data = new ArrayBuffer(offset + 36 + kerbs.length * 12);
   new DataView(data).setUint32(0, header.length, true);
   new Uint8Array(data, 4, header.length).set(header);
   new Float32Array(data, offset, 9).set([0, 0, 0, 1, 0, 0, 0, 1, 0]);
   const indices = new Uint32Array(data, offset + 36);
-  for (let i = 0; i < materials.length; i++) indices.set([0, 1, 2], i * 3);
+  for (let i = 0; i < kerbs.length; i++) indices.set([0, 1, 2], i * 3);
   return data;
 }
 
@@ -30,15 +30,14 @@ function placementPacket(...meshes: number[]) {
   return data;
 }
 
-const mesh = meshPacket(0);
-const material = Uint8Array.of(2, 0, 0, 0, 123, 125, 0, 0);
+const mesh = meshPacket(false);
 const placement = placementPacket(0);
 
 type Progress = Parameters<Parameters<typeof streamVenue>[2]["onProgress"]>[0];
 
 type Request = { id: string; signal: AbortSignal; reply: (status?: number, body?: ArrayBuffer | Uint8Array<ArrayBuffer>) => void };
 
-function fixture(cells: string[], root = new Group(), basePayload?: ArrayBuffer, heldAssets: string[] = []) {
+function fixture(cells: string[], root = new Group(), basePayload?: ArrayBuffer, heldAssets: string[] = [], meshBody = mesh) {
   const requests: Request[] = [];
   const assets: Request[] = [];
   const progress: Progress[] = [];
@@ -49,10 +48,11 @@ function fixture(cells: string[], root = new Group(), basePayload?: ArrayBuffer,
   }
   const stream = streamVenue(root, { cells, cellSize: 10, roadBounds: [-2000, -1, -50, 2000, 1, 50], meshCount: 5 }, {
     resourceBase: "",
+    style: "wireframe",
     basePayload,
     request: (path, { signal }) => {
       const cell = path.startsWith("/cell/");
-      const body = cell ? placement : path.startsWith("/mesh/") ? mesh : path.startsWith("/material/") ? material : undefined;
+      const body = cell ? placement : path.startsWith("/mesh/") ? meshBody : undefined;
       if (!body || !signal) throw new Error(`Unexpected request: ${path}`);
       if (!cell && !heldAssets.includes(path)) return Promise.resolve(new Response(body));
       const { promise, resolve, reject } = Promise.withResolvers<Response>();
@@ -114,7 +114,7 @@ test("first road and near detail render while base is stalled, without competing
   const root = new Group();
   const cells = ["base", "0,0", "1,0", "2,0", "100,0"];
   const { stream, requests, assets, progress, until } = fixture(cells, root, placementPacket(0, 1, 3, 4), [
-    "/mesh/0", "/mesh/1", "/mesh/2", "/mesh/3", "/mesh/4", "/material/1", "/material/2", "/material/3",
+    "/mesh/0", "/mesh/1", "/mesh/2", "/mesh/3", "/mesh/4",
   ]);
   const asset = (id: string) => assets.find(request => request.id === id);
   try {
@@ -125,27 +125,24 @@ test("first road and near detail render while base is stalled, without competing
 
     asset("/mesh/0")!.reply();
     await until(() => requests.length > 0 && !!asset("/mesh/3"));
-    expect(root.children[0]?.children).toHaveLength(1);
+    // A lone triangle is a black fill plus its open-boundary edge lines.
+    expect(root.children[0]?.children.map(child => child.type)).toEqual(["Mesh", "LineSegments"]);
     expect(progress.at(-1)).toMatchObject({ roadVisible: true, state: "loading", resident: [], placements: 0, triangles: 0 });
     expect(requests.map(({ id }) => id)).toEqual(["0,0"]);
 
     requests[0]!.reply(200, placementPacket(2));
     await until(() => !!asset("/mesh/2"));
-    asset("/mesh/2")!.reply(200, meshPacket(1, 2, 3));
-    await until(() => !!asset("/material/2"));
-    expect(asset("/material/3")).toBeUndefined();
+    asset("/mesh/2")!.reply(200, meshPacket(false, true, false));
+    await until(() => progress.at(-1)?.resident.includes("0,0") === true);
+    // Coincident faces are coplanar, so the placement is a black fill with no edge lines.
+    expect(root.children[1]?.children).toHaveLength(1);
+    const placed = root.children[1]!.children[0] as Mesh<BufferGeometry, MeshBasicMaterial[]>;
+    expect(placed.material).toMatchObject([{ wireframe: false, transparent: false, depthWrite: true, polygonOffset: true, map: null }]);
+    expect(placed.geometry.groups).toEqual([
+      { start: 0, count: 3, materialIndex: 0 }, { start: 3, count: 3, materialIndex: 0 }, { start: 6, count: 3, materialIndex: 0 },
+    ]);
     asset("/mesh/1")!.reply();
     await until(() => !!asset("/mesh/4"));
-    expect(asset("/material/3")).toBeUndefined();
-    expect(requests).toHaveLength(1);
-
-    asset("/material/1")!.reply();
-    await until(() => !!asset("/material/3"));
-    asset("/material/2")!.reply();
-    asset("/material/3")!.reply();
-    await until(() => progress.at(-1)?.resident.includes("0,0") === true);
-    expect(root.children[1]?.children).toHaveLength(1);
-    expect(progress.at(-1)).toMatchObject({ roadVisible: true, state: "loading", resident: ["0,0"], placements: 1, triangles: 3 });
     expect(requests.map(({ id }) => id)).toEqual(["0,0", "1,0"]);
 
     asset("/mesh/3")!.reply();
@@ -259,6 +256,20 @@ test("base placements without renderable geometry never unlock detail", async ()
     expect(requests).toHaveLength(0);
     expect(root.children).toHaveLength(0);
     expect(progress.at(-1)).toMatchObject({ roadVisible: false, resident: [], error: "Cell base failed: No renderable base geometry" });
+  } finally {
+    stream.dispose();
+  }
+});
+
+test("the wireframe style leaves out tree meshes without requesting their materials", async () => {
+  const root = new Group();
+  const { stream, requests, progress, until } = fixture(["base", "0,0"], root, placement, [], meshPacket("tree"));
+  try {
+    stream.update(0, 0);
+    await until(() => progress.at(-1)?.state === "error");
+    expect(requests).toHaveLength(0);
+    expect(root.children).toHaveLength(0);
+    expect(progress.at(-1)).toMatchObject({ resident: [], error: "Cell base failed: No renderable base geometry" });
   } finally {
     stream.dispose();
   }

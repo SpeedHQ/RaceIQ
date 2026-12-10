@@ -85,7 +85,7 @@ export class RealDbAdapter implements DbAdapter {
     return sessionId;
   }
 
-  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity): Promise<number> {
+  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity, nativeSectors?: number[] | null): Promise<number> {
     let writes = this.pendingLapWrites.get(sessionId);
     if (!writes) {
       writes = new Set();
@@ -93,7 +93,7 @@ export class RealDbAdapter implements DbAdapter {
     }
     const pending = (async () => {
       const scope = this.sessionScopes.get(sessionId);
-      const lapId = await insertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity ?? scope?.versionIdentity);
+      const lapId = await insertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity ?? scope?.versionIdentity, nativeSectors);
       if (scope && this.options.notifyDriverProfile !== false) notifyDriverProfileLap(scope.gameId);
       if (rawByteOffset !== null) {
         const binding = { sessionId, lapId, lapNumber, startByteOffset: rawByteOffset, frameCount: rawFrameCount };
@@ -117,8 +117,8 @@ export class RealDbAdapter implements DbAdapter {
     await deleteLapOnly(lapId);
     for (const listener of this.lapInvalidationListeners) listener(lapId);
   }
-  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void> {
-    return setLapMetrics(lapId, fuelPerLap, tyreWear);
+  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string): Promise<void> {
+    return setLapMetrics(lapId, fuelPerLap, tyreWear, tyreCompound);
   }
   updateLapCarSetup(lapId: number, carSetup: object | null): Promise<void> {
     return updateLapCarSetupQuery(lapId, carSetup);

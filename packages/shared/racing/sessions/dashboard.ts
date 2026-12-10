@@ -132,6 +132,19 @@ export interface DashboardUpdatedMessage { type: "dashboard_updated" }
 const DAY_MS = 86_400_000;
 const CONSISTENCY_BOUNDS = [0.1, 0.2, 0.5, 1, 2, 5] as const;
 
+/** Buckets per-session lap-time standard deviations into the dashboard consistency histogram. */
+export function summariseConsistency(deviations: readonly number[]): DashboardConsistency {
+  const bins = Array<number>(CONSISTENCY_BOUNDS.length + 1).fill(0);
+  let sum = 0;
+  for (const deviation of deviations) {
+    sum += deviation;
+    const bucket = CONSISTENCY_BOUNDS.findIndex((bound, index) =>
+      index === CONSISTENCY_BOUNDS.length - 1 ? deviation <= bound : deviation < bound);
+    bins[bucket < 0 ? CONSISTENCY_BOUNDS.length : bucket]!++;
+  }
+  return { sessions: deviations.length, averageStandardDeviation: deviations.length ? sum / deviations.length : null, deviations: bins };
+}
+
 /** SQLite's legacy timezone-naive datetime text means UTC, on every host. */
 export function dashboardInstant(value: string): number {
   const isNaiveSqlite = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(value)
@@ -484,14 +497,7 @@ export function reduceDashboard(
     if (!Number.isFinite(deviation)) throw new RangeError("Non-finite dashboard consistency deviation");
     deviations.push(deviation);
   }
-  const deviationBins = Array<number>(CONSISTENCY_BOUNDS.length + 1).fill(0);
-  let deviationSum = 0;
-  for (const deviation of deviations) {
-    deviationSum += deviation;
-    const bucket = CONSISTENCY_BOUNDS.findIndex((bound, index) =>
-      index === CONSISTENCY_BOUNDS.length - 1 ? deviation <= bound : deviation < bound);
-    deviationBins[bucket < 0 ? CONSISTENCY_BOUNDS.length : bucket]!++;
-  }
+  const consistencySummary = summariseConsistency(deviations);
 
   const typeSeconds: Record<DashboardSessionType, number> = { practice: 0, qualifying: 0, race: 0, unknown: 0 };
   let sessionsWithDuration = 0;
@@ -552,11 +558,7 @@ export function reduceDashboard(
   return {
     request, revision: input.revision ?? 0, coverage, cards, totals: finishTotals(totals), calendar,
     trackDistribution, favouriteTrack: favorite(favouriteTracks), favouriteCar: favorite(favouriteCars),
-    consistency: {
-      sessions: deviations.length,
-      averageStandardDeviation: deviations.length ? deviationSum / deviations.length : null,
-      deviations: deviationBins,
-    },
+    consistency: consistencySummary,
     sessionTypes: {
       shares: sessionTypeShares, totalSeconds: durationTotal, unknownSeconds: typeSeconds.unknown,
       unknownShare: durationTotal ? typeSeconds.unknown / durationTotal : 0,

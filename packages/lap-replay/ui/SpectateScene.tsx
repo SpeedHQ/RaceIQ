@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Navigation, Footprints, CarFront, Route, Map, Info, Mountain, X } from "lucide-react";
+import { Navigation, Footprints, CarFront, Route, Map, Info, Mountain, Grid3x3, X } from "lucide-react";
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
 import type { TrackMapBoundaries } from "../contracts/host"
 import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./host"
@@ -14,7 +14,8 @@ import { useSceneMode } from "./useSceneMode";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { SpectateLineScore } from "./SpectateLineScore";
 import type { RaceLineSpread } from "./spectate-line-spread";
-import { replayScenerySetting } from "./replay-scenery-source";
+import { replayScenerySetting, replaySceneryStyleSetting } from "./replay-scenery-source";
+import { VENUE_STYLES, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
@@ -88,6 +89,7 @@ const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025
 const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle(replayScenerySetting, false);
 const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
 const showEvoScene = sceneGame !== null && evoSceneEnabled;
+const [sceneryStyle, setSceneryStyle] = useSceneMode<VenueStyle>(replaySceneryStyleSetting, "textured", VENUE_STYLES);
 const evoSceneMessage = !showEvoScene ? null :
   evoSceneState === "loading" ? m.spectate_track_scene_loading({ game: sceneGame }) :
   evoSceneState === "not-found" ? m.spectate_track_scene_not_found({ game: sceneGame }) :
@@ -168,8 +170,8 @@ useEffect(() => {
 useEffect(() => {
   const current = runtime.current;
   if (!showEvoScene || !ready || current?.canvas.dataset.sceneRendered !== "true") return;
-  return current.startEvoScene(trackId, setEvoSceneState);
-}, [showEvoScene, ready, trackId, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+  return current.startEvoScene(trackId, sceneryStyle, setEvoSceneState);
+}, [showEvoScene, sceneryStyle, ready, trackId, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.updateTelemetry(pair);
 }, [pair]);
@@ -329,6 +331,21 @@ return (
             className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${evoSceneEnabled ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
             <Mountain size={16} aria-hidden="true" />
+          </ToolbarTooltip>}
+          {sceneGame && evoSceneEnabled && <ToolbarTooltip
+            type="button"
+            role="switch"
+            data-replay-scenery-style={sceneryStyle}
+            aria-checked={sceneryStyle === "wireframe"}
+            aria-label={m.spectate_track_scene_wireframe({ game: sceneGame })}
+            tooltip={m.spectate_track_scene_wireframe({ game: sceneGame })}
+            onClick={() => {
+              setEvoSceneState("loading");
+              setSceneryStyle(style => style === "wireframe" ? "textured" : "wireframe");
+            }}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${sceneryStyle === "wireframe" ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+          >
+            <Grid3x3 size={16} aria-hidden="true" />
           </ToolbarTooltip>}
           <ToolbarTooltip
             type="button"

@@ -7,6 +7,7 @@ import { host, m } from "../fixtures/host";
 import type { SessionsPageHost } from "../../contracts";
 
 mock.module("@tanstack/react-router", () => ({
+  Link: () => null,
   useNavigate: () => () => undefined,
   useLocation: () => ({ state: {} }),
   useSearch: () => ({}),

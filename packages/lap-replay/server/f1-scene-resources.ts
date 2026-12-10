@@ -59,7 +59,7 @@ export function f1SceneResources({ meshes, bounds, textures }: BoundedGeometry):
   const cellBounds: Record<string, Bounds> = {};
   const materials: Blob[] = [];
   const materialIds = new Map<F1SceneTexture | string, number>();
-  const bindings: { material: number; start: number; count: number }[][] = [];
+  const bindings: { material: number; start: number; count: number; kerb?: true; tree?: true }[][] = [];
   const worldUvs = new Map<number, Float32Array>();
   function bind(mesh: F1SceneGeometry["meshes"][number], name?: string) {
     const texture = name ? textures.get(name) : undefined;
@@ -89,6 +89,8 @@ export function f1SceneResources({ meshes, bounds, textures }: BoundedGeometry):
     if (!ids) cells.set(cell, ids = []);
     ids.push(id);
     const groups: (typeof bindings)[number] = [];
+    const { tree } = mesh;
+    const kerb = mesh.kind === "kerb" || undefined;
     let end = 0;
     for (const { material, start, count } of mesh.groups ?? []) {
       if (!worldUvs.has(id) && textures.get(material)?.worldSpace) {
@@ -100,11 +102,11 @@ export function f1SceneResources({ meshes, bounds, textures }: BoundedGeometry):
         }
         worldUvs.set(id, coords);
       }
-      if (start > end) groups.push({ material: bind(mesh), start: end, count: start - end });
-      groups.push({ material: bind(mesh, material), start, count });
+      if (start > end) groups.push({ material: bind(mesh), start: end, count: start - end, kerb, tree });
+      groups.push({ material: bind(mesh, material), start, count, kerb, tree });
       end = start + count;
     }
-    if (end < mesh.indices.length) groups.push({ material: bind(mesh), start: end, count: mesh.indices.length - end });
+    if (end < mesh.indices.length) groups.push({ material: bind(mesh), start: end, count: mesh.indices.length - end, kerb, tree });
     bindings.push(groups);
   }
   if (!roadBounds.every(Number.isFinite)) throw new Error("F1 circuit has no driving surface");

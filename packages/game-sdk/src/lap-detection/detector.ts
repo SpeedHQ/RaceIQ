@@ -24,7 +24,8 @@ import { lapPath } from "@raceiq/shared/racing/tracks/path";
 import { forzaPitTransitionEvidence, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { persistLapMetrics } from "../lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "../experiments/auto-exclude";
-import { computeLapSectors as computeLapSectorsHelper } from "@raceiq/telemetry-core/processor/sectors";
+import { computeLapSectors as computeLapSectorsHelper, computeNativeSectorTimeline } from "@raceiq/telemetry-core/processor/sectors";
+import { tryGetGame } from "@raceiq/shared/games/registry";
 import { resolveTrackSectors } from "../tracks/sectors";
 import type { TraceLogger } from "../runtime/trace-logger";
 import {
@@ -387,6 +388,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       traceStageAt = performance.now();
 
       const sectors = await this.computeLapSectors(this.lapBuffer, lapTime);
+      const nativeSectors = this.computeNativeLapSectors(this.lapBuffer, lapTime);
       this.traceCapture(this.currentSession.gameId, "lap-boundary-stage", {
         sessionId: this.currentSession.sessionId,
         lapNumber: this.currentLapNumber,
@@ -460,7 +462,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         tuneId,
         invalidReason,
         sectors,
-        classification
+        classification,
+        undefined,
+        nativeSectors,
       ).then(async (lapId) => {
         this.traceCapture(lapPackets[0]?.gameId ?? "unknown", "lap-insert", {
           lapId,
@@ -552,6 +556,13 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     if (!this.currentSession) return null;
     const { trackId, gameId } = this.currentSession;
     return computeLapSectorsHelper(trackId, gameId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId) });
+  }
+
+  /** Game-defined splits for games whose lap sectors are RaceIQ geometry instead. */
+  private computeNativeLapSectors(packets: TelemetryPacket[], lapTime: number): number[] | null {
+    const game = this.currentSession ? tryGetGame(this.currentSession.gameId) : undefined;
+    if (!game?.getNativeSectorLayout || game.nativeSectors) return null;
+    return computeNativeSectorTimeline(packets, lapTime, game.getNativeSectorLayout)?.times ?? null;
   }
 
   private async persistLapFollowups(

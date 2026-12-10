@@ -3,7 +3,7 @@ import { closeSync, ftruncateSync, mkdtempSync, openSync, rmSync, writeSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openEvoSceneArchive } from "../../server/evo-scene-install";
-import { archiveDecoder, createEvoSceneResources, workerDecoder } from "../../server/evo-scene-resources";
+import { archiveDecoder, createEvoSceneResources, kerbSurface, workerDecoder } from "../../server/evo-scene-resources";
 import { evoSceneRoutes } from "../../server/evo-scene-routes";
 import { kspkgPathHash } from "../../server/kspkg";
 import { retireDecodeArchives } from "../../server/scene-engine/decode-pool";
@@ -244,7 +244,7 @@ test("Indy excludes distant curated surfaces and barriers before assigning resou
   expect(index.placements).toBe(3);
 });
 
-test("serves the authored tree LOD and its matching cutout material", async () => {
+test("serves the authored tree LOD, tagged as a tree, and its matching cutout material", async () => {
   const { entries, read } = makeArchive();
   const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"]));
   expect(scene).toBeDefined();
@@ -258,7 +258,7 @@ test("serves the authored tree LOD and its matching cutout material", async () =
   };
 
   const mesh = await header(await resources.resource("mesh", String(indexed.paths.indexOf(tree))));
-  expect(mesh.groups).toEqual([{ start: 0, count: 3, material: 0, materialPath: treeAtlas }]);
+  expect(mesh.groups).toEqual([{ start: 0, count: 3, material: 0, materialPath: treeAtlas, tree: true }]);
   const material = await header(await resources.resource("material", "0"));
   expect(material).toMatchObject({ alphaTest: 0.5, doubleSide: true, tint: [0.25, 0.5, 0.75, 1] });
 });
@@ -369,6 +369,16 @@ test("routes serve an installed venue's manifest and every asset, and reject oth
     if (previous === undefined) delete process.env.AC_EVO_KSPKG;
     else process.env.AC_EVO_KSPKG = previous;
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("tags kerb and rumble-strip file names without matching directories or longer words", () => {
+  for (const path of ["content/tracks/x/curbs001.mesh", "content/x/kerb_hi_2.mesh", "x/curb-detail001.mesh",
+    "x/mex_rumbles.material", "x/RED_KERB.material", "curb.mesh"]) {
+    expect(kerbSurface.test(path)).toBe(true);
+  }
+  for (const path of ["content/curbs/asph_mid_1.mesh", "x/curbstone.mesh", "x/concrete_box001.mesh", "x/decurb.mesh"]) {
+    expect(kerbSurface.test(path)).toBe(false);
   }
 });
 

@@ -7,6 +7,7 @@ import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
 import type { Point, TrackInfo, TrackSectors, TrackSegment, TrackBoundaries } from "./types";
 import type { TrackLap } from "./laps";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashboard";
 import type { CalibrationComparison } from "./calibration";
 import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "./time-attack";
 
@@ -118,7 +119,7 @@ export type CatalogueTabsListProps = BaseTabs.List.Props & { variant?: "default"
 export type CatalogueTabsTriggerProps = Omit<BaseTabs.Tab.Props, "value"> & { value: string; variant?: "default" | "pills" | "underline" };
 export type CatalogueTabsContentProps = Omit<BaseTabs.Panel.Props, "value"> & { value: string };
 export type CatalogueButtonProps = BaseButton.Props & {
-  variant?: "plain" | "app-ghost" | "app-primary";
+  variant?: "plain" | "app-ghost" | "app-primary" | "app-outline";
   size?: "content" | "app-sm";
 };
 export type CatalogueTableProps = ComponentProps<"table"> & { containerClassName?: string };
@@ -148,13 +149,16 @@ export type TracksCatalogueSimpleMessage =
   | "catalogtracksetups_community" | "catalogtracksetups_yours" | "catalogtracksetups_no_setups_yet" | "catalog_search_cars_placeholder" | "catalog_filter_all_cars" | "catalogtracksetups_name_car" | "catalogtracksetups_category_short"
   | "common_edit" | "common_save" | "common_cancel" | "trackdetail_segment_name_readonly" | "trackdetail_split_segment" | "trackdetail_remove_segment" | "trackdetail_s1_end" | "trackdetail_s2_end" | "trackdetail_s3_end" | "trackdetail_finish"
   | "trackdetail_zoom_in" | "trackdetail_zoom_out" | "trackdetail_reset_zoom" | "track_detail_show_segments" | "track_detail_show_sectors" | "overlay_sectors" | "overlay_segments"
-  | "track_detail_stats" | "track_detail_last_100" | "track_detail_no_laps_recorded" | "trackdetail_recent_label" | "label_best" | "track_detail_median" | "track_detail_worst" | "track_detail_typical_range" | "trackdetail_trend" | "trackdetail_faster" | "trackdetail_slower" | "trackdetail_keeping_pace" | "trackdetail_worst_point" | "trackdetail_best_point" | "trackdetail_older"
+  | "track_detail_stats" | "track_detail_last_100" | "track_detail_no_laps_recorded" | "trackdetail_recent_label" | "label_best" | "track_detail_median" | "track_detail_worst" | "track_detail_typical_range" | "track_detail_p95" | "trackdetail_splits" | "trackdetail_splits_sectors" | "trackdetail_splits_native" | "trackdetail_trend" | "trackdetail_faster" | "trackdetail_slower" | "trackdetail_keeping_pace" | "trackdetail_worst_point" | "trackdetail_best_point" | "trackdetail_older"
   | "trackdetail_sectors" | "trackdetail_theoretical_best_tooltip" | "recap_theoretical_best" | "label_delta" | "trackdetail_most_variance_tooltip" | "trackdetail_by_car" | "trackdetail_by_lap_num" | "leaderboard_community"
-  | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
+  | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_all_classes" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
   | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history"
-  | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m";
+  | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m"
+  | "trackdetail_pace_over_time" | "trackdetail_since_first_session" | "trackdetail_per_session" | "trackdetail_vs_first_session" | "trackdetail_show_source_laps" | "trackdetail_lap_spread" | "trackdetail_lap_spread_caption" | "trackdetail_sector_spread" | "trackdetail_sector_spread_caption" | "trackdetail_best_by_lap_number" | "trackdetail_best_by_lap_number_caption"
+  | "trackdetail_gap_to_best" | "trackdetail_left_on_table" | "trackdetail_left_on_table_tooltip" | "trackdetail_consistency_tooltip" | "trackdetail_all_session_types"
+  | "trackdetail_no_session" | "trackdetail_all_tyres" | "label_tires" | "trackfocus_consistency" | "label_sessions" | "label_lap" | "common_unknown";
 export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () => string } & {
   trackdetail_map_alt: (input: { track: string; variant: string }) => string;
   trackinfo_sections: (input: { n: string }) => string;
@@ -203,9 +207,12 @@ export interface TracksCatalogueHost {
   TableRow: ComponentType<ComponentProps<"tr">>;
   SortableTableHead: ComponentType<CatalogueSortableHeadProps>;
   InfoTooltip: ComponentType<{ children: ReactNode; position?: "top" | "bottom"; width?: "max" | "xs" | "sm" | "md" }>;
+  ConsistencyCard: ComponentType<{ consistency: DashboardConsistency; fill?: boolean }>;
   SearchSelect: ComponentType<SearchSelectProps>;
   SearchMultiSelect: <K extends string | number>(props: SearchMultiSelectProps<K>) => ReactNode;
   SetupSettingsPanel: ComponentType<{ gameId: GameId; settings: Record<string, unknown> }>;
+  ToggleGroup03: ComponentType<{ ariaLabel: string; options: readonly { value: string; label: ReactNode }[]; value: string; onValueChange: (value: string) => void }>;
+  TyreCompoundIcon: ComponentType<{ compound: string }>;
   AccTrackGuide: ComponentType<{ trackId: string; trackName: string }>;
   AccTrackSetups: ComponentType<{ trackId: string }>;
   F125TrackGuide: ComponentType<{ trackId: string }>;

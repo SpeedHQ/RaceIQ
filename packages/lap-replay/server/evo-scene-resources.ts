@@ -9,6 +9,8 @@ import { packetBlob, packetContent, packetHeaders, sceneError, type PacketConten
 
 const cellId = /^(?:base|-?(?:0|[1-9]\d*),-?(?:0|[1-9]\d*))$/;
 const assetId = /^(?:0|[1-9]\d*)$/;
+// Kerb and rumble-strip meshes or materials, matched on the archive file name only.
+export const kerbSurface = /(?:^|\/)(?:[^/]*[_\-. ])?(?:curbs?|kerbs?|rumbles?)(?:[_\-. \d][^/]*)?$/i;
 
 export type EvoSceneAssetKind = "mesh" | "material";
 type MeshMeta = { groups: { start: number; count: number; material?: number; materialPath: string }[] };
@@ -18,12 +20,18 @@ export type EvoSceneDecoder = (kind: EvoSceneAssetKind, path: string) => PacketC
 
 export function decodeEvoSceneAsset({ read, exists }: Pick<EvoSceneArchive, "read" | "exists">, kind: EvoSceneAssetKind, path: string): PacketContent {
   if (kind === "mesh") {
-    const mesh = decodeMesh(read(path), isSharedTreeMesh(path));
+    const tree = isSharedTreeMesh(path) || undefined;
+    const mesh = decodeMesh(read(path), tree);
+    const kerbMesh = kerbSurface.test(path);
     return packetContent((append): MeshMeta & Record<string, unknown> => ({
       path, positions: append(mesh.positions), normals: mesh.normals ? append(mesh.normals) : null,
       uvs: append(mesh.uvs), indices: append(mesh.indices),
       uvChannels: mesh.uvChannels.slice(1).map(uv => uv ? append(uv) : null),
-      groups: mesh.groups.map(({ start, count, material }) => ({ start, count, materialPath: material })),
+      groups: mesh.groups.map(({ start, count, material }) => {
+        const kerb = kerbMesh || kerbSurface.test(evoArchivePath(material).toLowerCase()) || undefined;
+        // Trees show only in the textured style.
+        return { start, count, materialPath: material, kerb, tree };
+      }),
     }));
   }
   const { surface, ...state } = decodeMaterial(read, path, exists);

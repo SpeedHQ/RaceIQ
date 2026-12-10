@@ -77,12 +77,34 @@ export function deriveTyreWear(packets: TelemetryPacket[]): number | undefined {
   return undefined;
 }
 
-/** Minimal DB surface persistLapMetrics needs (DbAdapter satisfies it). */
-interface LapMetricsWriter {
-  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null): Promise<void>;
+/** Stored when a lap was derived and its source reported no compound. */
+export const TYRE_COMPOUND_NONE = "";
+
+/**
+ * Tyre compound as the game names it, from the first frame that carries one.
+ * The first frame wins so a lap that ends in the pits keeps the compound it
+ * was driven on.
+ */
+export function deriveTyreCompound(packets: TelemetryPacket[]): string | undefined {
+  for (const packet of packets) {
+    const f1 = packet.f1?.tyreCompound;
+    if (f1 && f1 !== "unknown") return f1;
+    const kunos = packet.acc?.tireCompound;
+    if (kunos) return kunos;
+    const front = packet.lmu?.frontTireCompound;
+    const rear = packet.lmu?.rearTireCompound;
+    if (front && rear) return front === rear ? front : `${front} / ${rear}`;
+    if (front || rear) return front || rear;
+  }
+  return undefined;
 }
 
-/** Derive fuel + tyre metrics from in-memory frames and persist them on the lap row. */
+/** Minimal DB surface persistLapMetrics needs (DbAdapter satisfies it). */
+interface LapMetricsWriter {
+  setLapMetrics(lapId: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string): Promise<void>;
+}
+
+/** Derive fuel, tyre wear and tyre compound from in-memory frames and persist them on the lap row. */
 export async function persistLapMetrics(
   writer: LapMetricsWriter,
   lapId: number,
@@ -90,6 +112,5 @@ export async function persistLapMetrics(
 ): Promise<void> {
   const fuelPerLap = deriveFuelPerLap(packets) ?? null;
   const tyreWear = deriveTyreWear(packets) ?? null;
-  if (fuelPerLap == null && tyreWear == null) return;
-  await writer.setLapMetrics(lapId, fuelPerLap, tyreWear);
+  await writer.setLapMetrics(lapId, fuelPerLap, tyreWear, deriveTyreCompound(packets) ?? TYRE_COMPOUND_NONE);
 }
