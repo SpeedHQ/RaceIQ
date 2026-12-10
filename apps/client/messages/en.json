@@ -3144,5 +3144,6 @@
   "recording_processing_failed": "Processing failed: {error}",
   "recording_processing_refresh": "Refresh status",
   "opponent_recording_failed": "Opponent recording failed: {error}",
-  "opponent_recording_dismiss": "Dismiss"
+  "opponent_recording_dismiss": "Dismiss",
+  "spectate_track_scene_wireframe": "{game} wireframe scenery"
 }

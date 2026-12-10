@@ -3141,5 +3141,6 @@
   "recording_processing_failed": "प्रोसेसिंग विफल: {error}",
   "recording_processing_refresh": "स्थिति रीफ़्रेश करें",
   "opponent_recording_failed": "प्रतिद्वंद्वी की रिकॉर्डिंग विफल: {error}",
-  "opponent_recording_dismiss": "बंद करें"
+  "opponent_recording_dismiss": "बंद करें",
+  "spectate_track_scene_wireframe": "{game} वायरफ़्रेम दृश्य"
 }

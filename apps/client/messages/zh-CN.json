@@ -3141,5 +3141,6 @@
   "recording_processing_failed": "处理失败：{error}",
   "recording_processing_refresh": "刷新状态",
   "opponent_recording_failed": "对手录制失败：{error}",
-  "opponent_recording_dismiss": "关闭"
+  "opponent_recording_dismiss": "关闭",
+  "spectate_track_scene_wireframe": "{game} 线框场景"
 }

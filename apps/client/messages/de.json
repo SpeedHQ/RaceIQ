@@ -3144,5 +3144,6 @@
   "recording_processing_failed": "Verarbeitung fehlgeschlagen: {error}",
   "recording_processing_refresh": "Status aktualisieren",
   "opponent_recording_failed": "Aufzeichnung des Gegners fehlgeschlagen: {error}",
-  "opponent_recording_dismiss": "Schließen"
+  "opponent_recording_dismiss": "Schließen",
+  "spectate_track_scene_wireframe": "{game}-Szenerie als Drahtgitter"
 }

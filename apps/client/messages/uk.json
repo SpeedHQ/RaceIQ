@@ -3141,5 +3141,6 @@
   "recording_processing_failed": "Помилка обробки: {error}",
   "recording_processing_refresh": "Оновити стан",
   "opponent_recording_failed": "Не вдалося записати суперника: {error}",
-  "opponent_recording_dismiss": "Закрити"
+  "opponent_recording_dismiss": "Закрити",
+  "spectate_track_scene_wireframe": "Оточення {game} у каркасному вигляді"
 }

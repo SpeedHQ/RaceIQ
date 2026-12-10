@@ -3141,5 +3141,6 @@
   "recording_processing_failed": "처리 실패: {error}",
   "recording_processing_refresh": "상태 새로 고침",
   "opponent_recording_failed": "상대 차량 기록 실패: {error}",
-  "opponent_recording_dismiss": "닫기"
+  "opponent_recording_dismiss": "닫기",
+  "spectate_track_scene_wireframe": "{game} 와이어프레임 풍경"
 }

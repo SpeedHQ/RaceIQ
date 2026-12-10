@@ -3141,5 +3141,6 @@
   "recording_processing_failed": "Verwerking mislukt: {error}",
   "recording_processing_refresh": "Status bijwerken",
   "opponent_recording_failed": "Opname van tegenstander mislukt: {error}",
-  "opponent_recording_dismiss": "Sluiten"
+  "opponent_recording_dismiss": "Sluiten",
+  "spectate_track_scene_wireframe": "{game}-omgeving als draadmodel"
 }

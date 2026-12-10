@@ -1,6 +1,8 @@
 ### Features
 - AC Evo Car images
+- In Replay and Compare’s Spectate view, show installed Assetto Corsa EVO and F1 2025 scenery in an optional black wireframe style that highlights kerbs and leaves out trees.
 ### Fixes
+- On the Sessions page, Replay works again for laps from recent recordings instead of showing "Raw telemetry removed".
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 - Track pages and Compare no longer fail to load corner sections for tracks with a very short or broken recorded outline.
 - Exported iRacing laps now import with their lap and correct lap time, instead of 0 laps or the previous lap's time.

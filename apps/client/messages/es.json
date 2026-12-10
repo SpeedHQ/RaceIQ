@@ -3141,5 +3141,6 @@
   "recording_processing_failed": "Error de procesamiento: {error}",
   "recording_processing_refresh": "Actualizar estado",
   "opponent_recording_failed": "Error en la grabación del oponente: {error}",
-  "opponent_recording_dismiss": "Cerrar"
+  "opponent_recording_dismiss": "Cerrar",
+  "spectate_track_scene_wireframe": "Escenario de {game} en malla de alambre"
 }

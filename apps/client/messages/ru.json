@@ -3141,5 +3141,6 @@
   "recording_processing_failed": "Ошибка обработки: {error}",
   "recording_processing_refresh": "Обновить статус",
   "opponent_recording_failed": "Не удалось записать соперника: {error}",
-  "opponent_recording_dismiss": "Закрыть"
+  "opponent_recording_dismiss": "Закрыть",
+  "spectate_track_scene_wireframe": "Окружение {game} в каркасном виде"
 }
