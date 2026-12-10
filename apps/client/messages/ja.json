@@ -3164,5 +3164,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "スプリット",
   "trackdetail_splits_sectors": "セクター",
-  "trackdetail_splits_native": "ゲームのスプリット"
+  "trackdetail_splits_native": "ゲームのスプリット",
+  "spectate_track_scene_wireframe": "{game}の風景をワイヤーフレーム表示"
 }

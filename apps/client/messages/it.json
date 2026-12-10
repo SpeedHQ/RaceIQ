@@ -3164,5 +3164,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "Intertempi",
   "trackdetail_splits_sectors": "Settori",
-  "trackdetail_splits_native": "Intertempi del gioco"
+  "trackdetail_splits_native": "Intertempi del gioco",
+  "spectate_track_scene_wireframe": "Scenario {game} in wireframe"
 }

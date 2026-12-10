@@ -38,9 +38,12 @@ DATA_DIR=.data-dev bun run db:seed
 DATA_DIR=.data-dev bun run db:seed --clean
 bun run db:seed --games fm-2023,acc,ac-evo,iracing
 bun run db:seed --force
+bun run db:seed --no-cache
 ```
 
 Seed is idempotent. Seeded sessions retain live `source` metadata (`NULL`); seed ownership is tracked in notes for `--reset`. Stop the server before running `--clean`: it deletes the database, SQLite sidecars, and dashboard access marker, then recreates the schema and reseeds. This resets dashboard passwords, network settings, and login sessions; configure dashboard access again on startup. Other files in `DATA_DIR` remain intact. Use a disposable `DATA_DIR` because this is destructive. `--reset` replaces seeded rows only. Without `--force`, seed refuses to mix demo data into a database containing captured user data.
+
+A default seed (every game, no fixture overrides) into a `DATA_DIR` without a database is cached under `node_modules/.cache/raceiq-db-seed/`, keyed by the seed's code and fixtures. Later seeds with unchanged inputs restore that snapshot, including after `--clean`, and only rebuild the LMU opponent index. A snapshot holds no chat memory: a restore keeps the `chat-memory.db` already in `DATA_DIR` and adds the demo chats to it, as an import does. Capture files are hardlinked where the volume allows. Pass `--no-cache` to import the fixtures instead; CI never uses the cache.
 
 LMU tests and recordings are owned by `packages/game-lmu/test/`; fixtures live in
 `fixtures/sessions/` and `fixtures/laps/`. Default LMU seeds omit the broken

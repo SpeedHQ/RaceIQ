@@ -9,7 +9,7 @@ import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/
 
 
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
-import { streamVenue, type VenueLines, type VenueStream } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { streamVenue, type VenueLines, type VenueStream, type VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
@@ -549,6 +549,7 @@ export class SpectateSceneRuntime {
     this.updateLightColors();
     this.repaintMarkers();
     for (const slot of this.slots) slot.body?.refreshTheme();
+    this.evoScene?.stream?.refreshTheme();
     this.tireInfoGeneration++;
     this.rebuildTrackGeometry();
   }
@@ -557,7 +558,7 @@ export class SpectateSceneRuntime {
     renderer.info.autoReset = false;
     return renderer;
   }
-  startEvoScene(trackId: string, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
+  startEvoScene(trackId: string, style: VenueStyle, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
     const source = replayScenerySource(this.pair.gameId, trackId);
     if (this.disposed || !source) return;
     this.stopEvoScene();
@@ -582,6 +583,7 @@ export class SpectateSceneRuntime {
         request,
         basePayload: preload?.base,
         metrics: active.metrics,
+        style,
         invalidate: () => {
           if (!this.drawing && active.roadVisible) this.controllerChanged();
         },

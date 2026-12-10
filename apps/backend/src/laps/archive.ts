@@ -25,7 +25,7 @@ import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
-import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame, isLMUPartitionPrimary, isLMUPartitionCompanion } from "@raceiq/capture-formats/lmu/partition";
+import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame, isLMUPartitionPrimary, isLMUPartitionCompanion, LMU_COMPANION_SHA256_VERSION } from "@raceiq/capture-formats/lmu/partition";
 import { decodeLmuSparseFrame, encodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { canHandleLMUSourceFrame, decodeLMUSourceFrame, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
@@ -225,7 +225,9 @@ function joinArchiveOpponentCompanion(primaryCapture: Buffer, companionCapture: 
     }
     let frame = primary;
     if (isLMUPartitionPrimary(primary)) {
-      const key = getLMUPartitionKey(primary);
+      let key = getLMUPartitionKey(primary);
+      // Archives exported before companion v2 key their pairs by SHA-256.
+      if (key && !companions.has(key)) key = getLMUPartitionKey(primary, LMU_COMPANION_SHA256_VERSION);
       const companion = key ? companions.get(key) : undefined;
       if (!companion) {
         throw new Error(`Retained archive is missing LMU opponent companion frame for partition ${key ?? "<unidentified>"}`);
@@ -239,7 +241,7 @@ function joinArchiveOpponentCompanion(primaryCapture: Buffer, companionCapture: 
         throw new Error(`Retained archive has duplicate associated LMU primary identity for partition ${key}`);
       }
       associated.add(key!);
-      frame = restoreLMUSourceFrame(primary, companion.frame);
+      frame = restoreLMUSourceFrame(primary, companion.frame, key!);
       previousPrimary = primary;
     } else {
       previousPrimary = null;

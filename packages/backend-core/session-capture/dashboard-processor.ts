@@ -177,6 +177,8 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
     if (reportedTrackLengthM === null && (packet.iracing?.trackLengthM ?? 0) > 0) reportedTrackLengthM = packet.iracing!.trackLengthM;
   };
   const captureHasher = createHash("sha256");
+  // Frames enter the fingerprint as a 64-bit content hash; SHA-256 over every frame byte dominated large captures.
+  const frameHash = Buffer.alloc(8);
   try {
   if (source.rawFile.toLowerCase().endsWith(".ibt")) {
     // Original IBT recordings are packet-index sources, not BIN frame streams.
@@ -189,7 +191,8 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
   for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true, allowLegacyFullFrames: true })) {
     captureHasher.update(record.kind);
     if (record.kind === "frame") {
-      captureHasher.update(record.frame);
+      frameHash.writeBigUInt64LE(Bun.hash.xxHash3(record.frame));
+      captureHasher.update(frameHash);
       captureHasher.update(String(record.frameTimeMs ?? ""));
     }
     if (record.kind === "parser-bootstrap") {

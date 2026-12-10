@@ -1,8 +1,17 @@
-import { loadVenue, VenueHttpError, type Venue } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, VenueHttpError, type Venue, type VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
 import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
 export const sceneApis = { "ac-evo": "/api/replay/evo-scene", "f1-2025": "/api/replay/f1-scene" } as const;
 export const replayScenerySetting = "spectate-scenery";
+export const replaySceneryStyleSetting = "spectate-scenery-style";
+
+export function storedReplaySceneryStyle(): VenueStyle {
+  try {
+    return localStorage.getItem(replaySceneryStyleSetting) === "wireframe" ? "wireframe" : "textured";
+  } catch {
+    return "textured";
+  }
+}
 
 export interface ReplayScenerySource {
   path: string;

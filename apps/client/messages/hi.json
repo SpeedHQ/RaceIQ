@@ -3164,5 +3164,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "स्प्लिट्स",
   "trackdetail_splits_sectors": "सेक्टर",
-  "trackdetail_splits_native": "गेम स्प्लिट्स"
+  "trackdetail_splits_native": "गेम स्प्लिट्स",
+  "spectate_track_scene_wireframe": "{game} वायरफ़्रेम दृश्य"
 }

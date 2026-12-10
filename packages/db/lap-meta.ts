@@ -117,11 +117,15 @@ export function toLapMeta(row: StoredLapMetaRow): LapMeta {
   const frameCount = "rawFrameCount" in row
     ? { rawFrameCount: rawFrameCount ?? null }
     : {};
+  // Manifest-backed captures store `rawFile` as the manifest path, so the legacy
+  // byte-range check alone would mark their laps as having no telemetry.
   const lapTelemetryAvailable = telemetryAvailable !== undefined
     ? Boolean(telemetryAvailable)
-    : _rawFile !== undefined
-      ? _rawFile !== null && !_rawFile.endsWith("manifest.json") && rawByteOffset != null && (rawFrameCount ?? 0) > 0
-      : undefined;
+    : standaloneCaptureReady !== undefined
+      ? Boolean(standaloneCaptureReady)
+      : _rawFile !== undefined
+        ? _rawFile !== null && !_rawFile.endsWith("manifest.json") && rawByteOffset != null && (rawFrameCount ?? 0) > 0
+        : undefined;
 
   return {
     ...base,

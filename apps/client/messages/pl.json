@@ -3164,5 +3164,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "Międzyczasy",
   "trackdetail_splits_sectors": "Sektory",
-  "trackdetail_splits_native": "Międzyczasy gry"
+  "trackdetail_splits_native": "Międzyczasy gry",
+  "spectate_track_scene_wireframe": "Sceneria {game} jako siatka"
 }

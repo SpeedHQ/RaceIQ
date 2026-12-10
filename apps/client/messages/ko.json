@@ -3164,5 +3164,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "스플릿",
   "trackdetail_splits_sectors": "섹터",
-  "trackdetail_splits_native": "게임 스플릿"
+  "trackdetail_splits_native": "게임 스플릿",
+  "spectate_track_scene_wireframe": "{game} 와이어프레임 풍경"
 }

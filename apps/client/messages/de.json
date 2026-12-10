@@ -3167,5 +3167,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "Splits",
   "trackdetail_splits_sectors": "Sektoren",
-  "trackdetail_splits_native": "Spiel-Splits"
+  "trackdetail_splits_native": "Spiel-Splits",
+  "spectate_track_scene_wireframe": "{game}-Szenerie als Drahtgitter"
 }

@@ -3167,5 +3167,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "Splits",
   "trackdetail_splits_sectors": "Sectors",
-  "trackdetail_splits_native": "Game splits"
+  "trackdetail_splits_native": "Game splits",
+  "spectate_track_scene_wireframe": "{game} wireframe scenery"
 }

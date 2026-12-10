@@ -3164,5 +3164,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "Parciais",
   "trackdetail_splits_sectors": "Setores",
-  "trackdetail_splits_native": "Parciais do jogo"
+  "trackdetail_splits_native": "Parciais do jogo",
+  "spectate_track_scene_wireframe": "Cenário do {game} em wireframe"
 }

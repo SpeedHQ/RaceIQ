@@ -3164,5 +3164,6 @@
   "track_detail_p95": "P95",
   "trackdetail_splits": "Відсічки",
   "trackdetail_splits_sectors": "Сектори",
-  "trackdetail_splits_native": "Відсічки гри"
+  "trackdetail_splits_native": "Відсічки гри",
+  "spectate_track_scene_wireframe": "Оточення {game} у каркасному вигляді"
 }
