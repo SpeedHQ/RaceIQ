@@ -69,7 +69,7 @@ export async function createCarBody(
             color: WIRE_BODY_COLOR,
             wireframe: true,
             transparent: true,
-            opacity: 0.25,
+            opacity: 0.1,
           });
   const toRemove: THREE.Object3D[] = [];
   const ownedMaterials: THREE.Material[] = [];

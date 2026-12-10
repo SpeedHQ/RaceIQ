@@ -12,15 +12,20 @@ import { drainSessionRecorderWrites } from "@raceiq/backend-core/telemetry/live-
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
+import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import type { TimeAttackRouteResponse, TimeAttackRoutesResponse } from "@raceiq/tracks-catalogue/contracts";
 import { initServerGameAdapters } from "../../src/games/init";
 import app from "../../src/routes/index";
 
 /**
- * Real AC EVO 0.10 Eifel Free Roam capture, every 6th frame: free driving, a restarted attempt at
- * Meuspath–Nürburg Bergauf, then a finished run (123.545 s, one car reset) through `Idle`.
+ * Real AC EVO 0.10 Eifel Free Roam raw capture (`ac-evo-eifel-time-attack-2026-12-10` fixture, restored to the
+ * git-ignored `artifacts/.raw`). The replay keeps every 6th frame of the relevant window: free driving, a restarted
+ * attempt at Meuspath–Nürburg Bergauf, then a finished run (123.545 s, one car reset) through `Idle`.
  */
-const FIXTURE = "packages/test-fixtures/artifacts/sessions/ac-evo-eifel-time-attack-2026-12-10.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/ac-evo-eifel-time-attack-2026-12-10/fixture.json";
+const REPLAY_START_FRAME = 33_300;
+const REPLAY_END_FRAME = 52_729;
+const FRAME_STRIDE = 6;
 const EIFEL = JSON.stringify(["Eifel", "Freeroam"]);
 registerDriverProfileLapNotifier(() => {});
 
@@ -28,7 +33,10 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
   initServerGameAdapters();
   const baseline = Math.max(0, ...(await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   let finishedLapId = -1;
-  const memoryReader = new ReplayedKunosMemoryReader(readKunosFrames(FIXTURE));
+  const rawDump = await materializeRawFixture(FIXTURE);
+  const memoryReader = new ReplayedKunosMemoryReader(
+    readKunosFrames(rawDump).slice(REPLAY_START_FRAME, REPLAY_END_FRAME).filter((_, index) => index % FRAME_STRIDE === 0),
+  );
   const source = new AcEvoSharedMemoryReader({ ports: backendGameHostPorts, memoryReader, enableMetrics: false });
   try {
     source.start();
