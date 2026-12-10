@@ -13,6 +13,7 @@
 - In Settings → AI, pick Unsloth Studio's downloaded models at a specific quantization.
 
 ### Fixes
+- On the Sessions page, Replay works again for laps from recent recordings instead of showing "Raw telemetry removed".
 - Automobilista 2 suspension no longer shows compression and extension reversed in the 3D car views, and its suspension bars now use the corrected travel range.
 - On the Session Analyse Overview, keep completed lap maps intact when selected with an unfinished session tail.
 - Save AMS2 inlaps when the game clears the lap timer at pit entry, and keep complete timed laps from being mislabeled as outlaps.
