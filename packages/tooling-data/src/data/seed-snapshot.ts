@@ -19,10 +19,14 @@ export interface SeedSnapshot {
   save(): void;
 }
 
+/** Set once this process places a snapshot, so the seeder knows the seed rows it finds came without chat memory. */
+export const seedSnapshotState = { restored: false };
+
 /**
  * Local snapshot cache for the default seed. It applies only when the result is a pure function of the seed
  * inputs: every default game, no fixture overrides, and a data directory without a database. The LMU opponent
- * index is bound to its source files' identity, so the seeder rebuilds it after a restore.
+ * index is bound to its source files' identity, so the seeder rebuilds it after a restore. Chat memory survives
+ * `--clean`, so a snapshot holds none; the seeder saves the demo chats after a restore.
  */
 export function seedSnapshot(options: SeedOptions, databasePath: string): SeedSnapshot | null {
   if (!options.cache || options.playwright || options.force || options.reset || options.fixtures || options.excludedFixtures.length ||
@@ -35,18 +39,20 @@ export function seedSnapshot(options: SeedOptions, databasePath: string): SeedSn
   return {
     restore: () => {
       if (!existsSync(marker)) return false;
-      try {
-        restoreSeededDatabase(root, dataDir, join(snapshotDir, "app.db"));
-      } catch (error) {
+      // libsql keeps a database file open after close until its process exits, and Windows cannot delete an open
+      // file. The restore therefore runs in its own process, so a failed one can be removed before importing.
+      const placed = Bun.spawnSync([process.execPath, import.meta.path, snapshotDir, dataDir], { stdio: ["ignore", "inherit", "inherit"] });
+      if (placed.exitCode !== 0) {
         // A partly placed database would pass for existing seed data, so the import must start from none.
         for (const suffix of ["", "-wal", "-shm"]) removeDirectory(`${databasePath}${suffix}`);
         removeDirectory(snapshotDir);
-        console.warn(`[DB Seed] Discarded unusable seed snapshot: ${error instanceof Error ? error.message : String(error)}`);
+        console.warn("[DB Seed] Discarded unusable seed snapshot; importing fixtures instead.");
         return false;
       }
       const now = new Date();
       utimesSync(marker, now, now);
       console.log(`[DB Seed] Restored seed snapshot ${snapshotDir}; pass --no-cache to import fixtures instead.`);
+      seedSnapshotState.restored = true;
       return true;
     },
     save: () => {
@@ -66,4 +72,9 @@ export function seedSnapshot(options: SeedOptions, databasePath: string): SeedSn
       for (const stale of snapshots.slice(keptSnapshots)) removeDirectory(stale.path);
     },
   };
+}
+
+if (import.meta.main) {
+  const [snapshotDir, dataDir] = process.argv.slice(2);
+  restoreSeededDatabase(root, dataDir!, join(snapshotDir!, "app.db"), false);
 }

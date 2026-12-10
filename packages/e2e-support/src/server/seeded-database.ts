@@ -211,21 +211,20 @@ function placeSeedAsset(asset: SeedAsset, output: string): void {
   copyFileSync(asset.input, output);
 }
 
-export function restoreSeededDatabase(repoDir: string, dataDir: string, source: string): void {
+export function restoreSeededDatabase(repoDir: string, dataDir: string, source: string, chatMemory = true): void {
   const sourceDatabase = resolve(repoDir, source);
   const targetDatabase = resolve(dataDir, "app.db");
   if (sourceDatabase === targetDatabase) throw new Error("Seed artifact must be separate from runtime database");
   const sourceChatDatabase = resolve(dirname(sourceDatabase), "chat-memory.db");
-  if (!existsSync(sourceChatDatabase) || !statSync(sourceChatDatabase).size) throw new Error(`Missing required seeded chat-memory database: ${sourceChatDatabase}`);
+  if (chatMemory && (!existsSync(sourceChatDatabase) || !statSync(sourceChatDatabase).size)) throw new Error(`Missing required seeded chat-memory database: ${sourceChatDatabase}`);
   mkdirSync(dataDir, { recursive: true });
   const targetChatDatabase = resolve(dataDir, "chat-memory.db");
   // A reused data directory may hold WAL/SHM files of the previous run's databases; they would be replayed over the fresh copy.
-  for (const database of [targetDatabase, targetChatDatabase]) {
+  for (const database of chatMemory ? [targetDatabase, targetChatDatabase] : [targetDatabase]) {
     for (const suffix of ["-wal", "-shm"]) rmSync(`${database}${suffix}`, { force: true });
   }
   copyFileSync(sourceDatabase, targetDatabase);
-  mkdirSync(dirname(targetChatDatabase), { recursive: true });
-  copyFileSync(sourceChatDatabase, targetChatDatabase);
+  if (chatMemory) copyFileSync(sourceChatDatabase, targetChatDatabase);
   const database = new Database(targetDatabase);
   try {
     const captures = checkSeededDatabase(database);
@@ -238,13 +237,16 @@ export function restoreSeededDatabase(repoDir: string, dataDir: string, source: 
       placeSeedAsset(asset, output);
     }
     rewriteCapturePaths(database, captures, liveCaptures, sourceDirectory, dataDir);
-    console.log(`[E2E Seed] Restored database, chat memory, and ${captures.length} session references`);
+    console.log(`[E2E Seed] Restored database${chatMemory ? ", chat memory," : ""} and ${captures.length} session references`);
   } finally {
     database.close();
   }
 }
 
-/** Captures a finished seed (database, chat memory, referenced captures) as a snapshot `restoreSeededDatabase` accepts. */
+/**
+ * Captures a finished seed (database and referenced captures) as a snapshot `restoreSeededDatabase` accepts without
+ * chat memory: a developer's data directory may hold chats that no later seed should inherit.
+ */
 export function snapshotSeededDatabase(dataDir: string, snapshotDir: string): void {
   // Restoring copies only the main database files, so WAL frames must reach them first: the seeder's before the
   // copy, and the snapshot's rewritten capture paths after it.
@@ -259,8 +261,7 @@ export function snapshotSeededDatabase(dataDir: string, snapshotDir: string): vo
     }
   };
   checkpoint(resolve(dataDir, "app.db"));
-  checkpoint(resolve(dataDir, "chat-memory.db"));
-  restoreSeededDatabase(dataDir, snapshotDir, "app.db");
+  restoreSeededDatabase(dataDir, snapshotDir, "app.db", false);
   checkpoint(resolve(snapshotDir, "app.db"));
 }
 

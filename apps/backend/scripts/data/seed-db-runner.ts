@@ -25,7 +25,8 @@ import { eq, inArray } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { assertSafeTarget, seedRowCount } from "@raceiq/tooling-data/data/seed-db-safety";
 import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
-import { insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
+import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
+import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
 import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS, PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
@@ -134,6 +135,7 @@ async function main(): Promise<void> {
   if (options.reset) await removeSeedData();
   if (await seedRowCount()) {
     markOnboardingComplete();
+    if (seedSnapshotState.restored) await insertDemoChats();
     const indexDurationMs = await reconcileSeedLmuOpponentIndexes();
     const seedDurationMs = performance.now() - seedStartedAt;
     console.log(`[DB Seed] Durations: seed=${seedDurationMs.toFixed(1)}ms, import=0.0ms, index=${indexDurationMs.toFixed(1)}ms.`);

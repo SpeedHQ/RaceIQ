@@ -18,6 +18,6 @@ if (options.clean) {
 const snapshot = seedSnapshot(options, databasePath);
 const restored = snapshot?.restore() ?? false;
 // Static import would open the database before the explicit reset and snapshot restore above.
-// After a restore the seeder finds the seed rows and only rebuilds what a snapshot cannot carry.
+// After a restore the seeder finds the seed rows and only adds what a snapshot does not carry.
 await import("./seed-db-runner");
 if (!restored) snapshot?.save();
