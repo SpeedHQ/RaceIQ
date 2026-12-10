@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 import { ROOT_DIR } from "../root";
-import clientPackage from "../../../../client/package.json";
+import playwrightPackage from "@playwright/test/package.json" with { type: "json" };
 
 const repoRoot = ROOT_DIR;
-const image = `mcr.microsoft.com/playwright:v${clientPackage.devDependencies["@playwright/test"]}-noble`;
+const image = `mcr.microsoft.com/playwright:v${playwrightPackage.version}-noble`;
 const command = "bun run snapshot:test";
 const bootstrap = [
   "set -euo pipefail",

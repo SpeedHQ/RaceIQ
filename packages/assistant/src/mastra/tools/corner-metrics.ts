@@ -20,7 +20,7 @@ import { assertLapInBoundScope } from "./lap-scope";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { computeCornerMetrics, type CornerMetrics } from "@raceiq/assistant/ai/corner-data";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";

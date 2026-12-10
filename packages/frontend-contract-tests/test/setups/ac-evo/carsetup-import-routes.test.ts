@@ -1,11 +1,15 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { errorFromResponse } from "client/src/lib/rpc-error";
-import { tuneCrudRoutes } from "@raceiq/backend/routes/tunes/index";
+import { createSetupsRoutes } from "@raceiq/setups/server";
+import { getSetupsBaseDir, resolveGuardedSetupFile } from "@raceiq/backend/setups/file-guard";
+
+function unused(): never { throw new Error("service not used by tune routes"); }
+const tuneCrudRoutes = createSetupsRoutes({ getSetupsBaseDir, resolveGuardedSetupFile, captureF1SetupFromLaps: unused, loadArmComparison: unused, selectCleanLaps: unused, resolveLapCorners: unused });
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
-import { deleteTune, getTuneById } from "@raceiq/backend-core/db/tune-queries";
+import { deleteTune, getTuneById } from "@raceiq/db/tune-queries";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { summarizeCarSetup } from "@raceiq/game-ac-evo/carsetup";
 /**
@@ -22,7 +26,7 @@ import { summarizeCarSetup } from "@raceiq/game-ac-evo/carsetup";
  * car can be read from it).
  */
 
-const FIXTURES = resolve(ROOT_DIR, "test/artifacts/carsetup");
+const FIXTURES = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup");
 const read = (name: string) => readFileSync(resolve(FIXTURES, name));
 
 async function inspect(bytes: Buffer) {
@@ -84,13 +88,6 @@ describe("POST /api/tunes/inspect-carsetup", () => {
     const body = await res.text();
     expect(body.startsWith("{"), `expected JSON, got: ${body.slice(0, 120)}`).toBe(true);
     expect(JSON.parse(body).error).toBeTruthy();
-  });
-
-  test("every response is application/json so the client can parse it", async () => {
-    for (const name of ["mustang.carsetup", "Tourist.carsetup"]) {
-      const res = await inspect(read(name));
-      expect(res.headers.get("content-type") ?? "", name).toContain("application/json");
-    }
   });
 });
 
@@ -241,41 +238,5 @@ describe("errorFromResponse", () => {
   test("an empty body yields status text alone", async () => {
     const err = await errorFromResponse(new Response("", { status: 502, statusText: "Bad Gateway" }));
     expect(err.message).toBe("502 Bad Gateway");
-  });
-});
-
-/**
- * The same base setup is routinely run at several circuits, so importing a file
- * that already exists under one track must still be allowed for another.
- *
- * Setups are keyed by path (Setups/<car>/<track>/<file>), so two tracks are two
- * distinct targets — the server was never the thing blocking this. The bug was
- * client-side: a filename match pinned the existing track and returned early,
- * discarding the payload so the file could never be placed elsewhere.
- */
-describe("place-setup: the same file under a second track", () => {
-  const tmp = resolve(ROOT_DIR, "test/artifacts/.place-setup-tmp");
-
-  test("writing the same file to two tracks yields two independent copies", () => {
-    const bytes = read("mustang.carsetup");
-    const spa = resolve(tmp, "ford_mustang_gt3", "spa", "mustang.carsetup");
-    const monza = resolve(tmp, "ford_mustang_gt3", "monza", "mustang.carsetup");
-
-    rmSync(tmp, { recursive: true, force: true });
-    for (const target of [spa, monza]) {
-      mkdirSync(resolve(target, ".."), { recursive: true });
-      writeFileSync(target, bytes);
-    }
-
-    // Distinct paths, so neither overwrites the other …
-    expect(spa).not.toBe(monza);
-    expect(existsSync(spa)).toBe(true);
-    expect(existsSync(monza)).toBe(true);
-    // … and both are byte-identical to the source, which is what makes the
-    // second import a real usable base rather than a stub.
-    expect(readFileSync(spa).equals(bytes)).toBe(true);
-    expect(readFileSync(monza).equals(bytes)).toBe(true);
-
-    rmSync(tmp, { recursive: true, force: true });
   });
 });

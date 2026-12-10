@@ -4,10 +4,10 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { previewSessionDownsample } from "@raceiq/backend-core/session-capture/session-downsample";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
@@ -31,8 +31,8 @@ function ownedPath(name: string): string {
 
 async function writeSparseFixture(path: string, gameId: GameId, frameIntervalMs?: number): Promise<void> {
   const fixture = gameId === "fm-2023"
-    ? "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"
-    : "test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
+    ? "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"
+    : "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz";
   const recorder = new SparseSessionRecorder(gameId);
   recorder.start(path);
   recorder.writeMetaFrame();

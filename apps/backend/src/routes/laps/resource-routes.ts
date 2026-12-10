@@ -21,10 +21,11 @@ import { alignedTelemetryCacheGet, alignedTelemetryCacheSet, lapSetAlignmentInde
 import { loadSessionCapture, loadSessionSource, resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
+import { iracingLapFinishContext } from "../../laps/archive";
 import { deleteLap, updateLapNotes, updateLapValidity } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { setLapFavorite } from "@raceiq/backend-core/db/session-queries";
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
-import { recordAction } from "@raceiq/backend-core/db/experiment-action-queries";
+import { recordAction } from "@raceiq/db/experiment-action-queries";
 import { assessLapRecording } from "@raceiq/telemetry-core/processor/lap-policy";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { generateExport } from "@raceiq/backend-core/lap-analysis/report";
@@ -253,20 +254,22 @@ export const resourceRoutes = new Hono()
 
     let bytes: Uint8Array;
     try {
-      if (row.captureLayoutVersion === 3) {
-        const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-        if (!live) return c.json({ error: "Live lap capture member is not committed" }, 409);
-        const artifact = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-        bytes = await loadSessionCapture({
+      if (bundled) {
+        const artifact = row.captureLayoutVersion === 3
+          ? await (async () => {
+            const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
+            if (!live) throw new Error("Live lap capture member is not committed");
+            return resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
+          })()
+          : await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
+        const bundle = await loadSessionCapture({
           rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: row.gameId as GameId,
           carId: row.carId, trackId: row.trackId,
         });
-      } else if (bundled) {
-        const artifact = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
-        bytes = await loadSessionCapture({
-          rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: row.gameId as GameId,
-          carId: row.carId, trackId: row.trackId,
-        });
+        const finish = row.gameId === "iracing"
+          ? await iracingLapFinishContext(row, bundle, artifact.chunk.ownedFrameByteOffset!, artifact.chunk.ownedFrameCount!)
+          : [];
+        bytes = finish.length > 0 ? Buffer.concat([bundle, ...finish]) : bundle;
       } else {
         if (row.rawFile!.toLowerCase().endsWith(".ibt")) {
           const original = await Bun.file(row.rawFile!).arrayBuffer();

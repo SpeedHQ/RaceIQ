@@ -2,7 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
-import { deleteAnalysis } from "@raceiq/backend-core/db/analysis-queries";
+import { deleteAnalysis } from "@raceiq/db/analysis-queries";
 import { generateLapAnalysis } from "../../ai/generate-lap-analysis";
 import { toClientAiError } from "@raceiq/assistant/ai/provider-error";
 import {

@@ -6,7 +6,7 @@
  * v0.6 changelog ("inner structures have fixed size"); their internal layouts
  * use far less than the announced size — the rest is reserved padding.
  *
- * Diverges from ACC (server/games/acc/structs.ts):
+ * Diverges from ACC (packages/backend-core/games/acc/structs.ts):
  *  - SPageFileGraphicEvo is a totally different layout (8 embedded sub-structs)
  *  - SPageFileStaticEvo has a different field order
  *  - Flag and session-type enum values are different

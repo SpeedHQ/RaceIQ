@@ -18,7 +18,7 @@ import { z } from "zod";
 
 import { CHAT_TURN_MESSAGES_KEY, hasExplicitChangeConfirmation } from "@raceiq/assistant/ai/chat-message-context";
 
-import type { TuneDirection, TuneMagnitude } from "@raceiq/backend-core/ai/schemas";
+import type { TuneDirection, TuneMagnitude } from "@raceiq/game-sdk/ai/schemas";
 import { applyIntents, describeKnobs } from "@raceiq/backend-core/setups/rules/engine";
 import {
   createExperimentVersionAndSetHead,
@@ -26,8 +26,8 @@ import {
   nextVersion,
   setExperimentVersionNoteGuarded,
   setExperimentVersionNotesGuarded,
-} from "@raceiq/backend-core/db/experiment-version-queries";
-import { getExperiment } from "@raceiq/backend-core/db/experiment-queries";
+} from "@raceiq/db/experiment-version-queries";
+import { getExperiment } from "@raceiq/db/experiment-queries";
 import { changeSlug, computeChildLabel, nextFreeLabel } from "@raceiq/assistant/ai/version-label";
 import { saveAssistantChatMessage, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -46,7 +46,7 @@ import { loadCleanLapAggregate } from "../../experiments/lap-evidence/aggregate"
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
-import { undoLastAction } from "@raceiq/backend-core/experiments/undo";
+import { undoLastAction } from "@raceiq/experiments/undo";
 import { detectCorners } from "@raceiq/backend-core/lap-analysis/corners";
 import { createSetupIssuesTool } from "@raceiq/assistant/mastra/tools/setup-issues";
 import { compareLaps } from "@raceiq/backend-core/lap-analysis/comparison";
@@ -82,7 +82,7 @@ const CornerSnapShape = z.object({
   brakeTempC: z.number(),
 });
 
-// Same per-corner tyre read the review UI shows (client/src/components/tunes/
+// Same per-corner tyre read the review UI shows (packages/setups/ui/tunes/
 // TuneReviewDashboard.tsx::tireSnapshot) — reimplemented here since that file
 // is client-only. Wear is the LAST frame's value (cumulative), everything
 // else is a lap-average.

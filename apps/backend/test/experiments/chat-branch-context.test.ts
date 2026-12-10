@@ -5,16 +5,16 @@ import { EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY } from "../../src/mastra/tools/setup
 import { setupEngineerTurnWorkflow } from "../../src/mastra/workflows/setup-engineer-turn";
 import { tuneChatRoutes } from "../../src/routes/tune-chat-routes";
 import { eq } from "drizzle-orm";
-import { createExperiment, setSessionHead } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { experiments, experimentVersions } from "@raceiq/backend-core/db/schema";
+import { createExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
+import { db } from "@raceiq/db";
+import { experiments, experimentVersions } from "@raceiq/db/schema";
 import { resolveExperimentChatBranch } from "../../src/experiments/chat-branch-context";
 import { deleteChatLineage, getChatMemory, saveAssistantChatMessage, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { finishRun, getActiveRun } from "@raceiq/assistant/ai/chat-run-registry";
 import type { ExperimentChatBranchContext } from "../../src/experiments/chat-branch-context";
 import { sessionAgentForFocus } from "../../src/ai/agents";
-import * as settingsModule from "@raceiq/backend-core/runtime/config/settings";
+import * as settingsModule from "@raceiq/runtime-config/settings";
 
 const sessionIds: number[] = [];
 afterEach(async () => {

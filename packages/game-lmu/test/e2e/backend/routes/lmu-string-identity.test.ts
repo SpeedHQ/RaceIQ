@@ -1,19 +1,22 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { sessionCaptureSplitJobs } from "@raceiq/backend-core/db/schema";
+import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "@raceiq/backend/test-support/session-identity";
 import { trackRoutes } from "@raceiq/tracks-catalogue/server"
-import { settingsRoutes } from "@raceiq/backend/test-support/settings-routes";
-import tracksJson from "@raceiq/game-lmu-metadata/tracks.json";
+import { createSettingsRoutes } from "@raceiq/settings/server";
+import { udpListener } from "@raceiq/backend/test-support/udp-listener";
+import { hasDirectLocalAiAccess, isTrustedLocalRequest } from "@raceiq/backend/test-support/http-access";
+import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "json" };
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
+const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess });
 const sessionIds: number[] = [];
 
 async function createProcessingLap(status: "queued" | "failed", gameId: "acc" | "fm-2023" = "acc") {

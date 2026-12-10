@@ -3,13 +3,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors"
-import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "../../../../playwright/tests/support/session-fixtures";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
 
-async function dropFiles(target: Locator, files: { name: string; bytes: number[] }[]) {
+// `bytes` is a number array for tiny payloads or a base64 string for large files (far cheaper to serialize into the page).
+async function dropFiles(target: Locator, files: { name: string; bytes: number[] | string }[]) {
   const dataTransfer = await target.page().evaluateHandle((entries) => {
     const transfer = new DataTransfer();
-    for (const entry of entries) transfer.items.add(new File([new Uint8Array(entry.bytes)], entry.name));
+    for (const entry of entries) {
+      const bytes = typeof entry.bytes === "string" ? Uint8Array.from(atob(entry.bytes), (char) => char.charCodeAt(0)) : new Uint8Array(entry.bytes);
+      transfer.items.add(new File([bytes], entry.name));
+    }
     return transfer;
   }, files);
   try {
@@ -22,12 +26,13 @@ async function dropFiles(target: Locator, files: { name: string; bytes: number[]
 }
 
 test("session importer handles dropped files, sidecars and busy states through production detection", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const source = (await lapsFor(request, "fm-2023")).find((lap) => lap.isValid && lap.telemetryAvailable);
   if (!source) throw new Error("A replayable seeded Forza lap is required");
   const exported = await request.get(`/api/laps/${source.id}/export-bin`);
   expect(exported.ok()).toBe(true);
-  const recording = { name: "drag-recording.bin", bytes: Array.from(await exported.body()) };
+  const recordingBody = await exported.body();
+  const recording = { name: "drag-recording.bin", bytes: recordingBody.toString("base64") };
   const importedIds = new Set<number>();
   const importFinished = Promise.withResolvers<void>();
   let importStarted = false;
@@ -65,7 +70,7 @@ test("session importer handles dropped files, sidecars and busy states through p
     const chooser = page.waitForEvent("filechooser");
     const firstDetection = page.waitForResponse("**/api/laps/detect-import");
     await choose.press("Enter");
-    await (await chooser).setFiles({ name: recording.name, mimeType: "application/octet-stream", buffer: Buffer.from(recording.bytes) });
+    await (await chooser).setFiles({ name: recording.name, mimeType: "application/octet-stream", buffer: recordingBody });
     await expect(dropZone).toHaveAttribute("aria-busy", "true");
     await expect(choose).toBeDisabled();
     await dropFiles(dropZone, [{ name: "ignored.bin", bytes: [0] }]);
@@ -123,8 +128,8 @@ test("session importer handles dropped files, sidecars and busy states through p
 });
 
 test("session importer previews and confirms a dropped original IBT with selected ownership", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
-  const original = resolve(__dirname, "../../../../test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
+  test.setTimeout(80_000);
+  const original = resolve(import.meta.dirname, "../../../../packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt");
   let importedIds: number[] = [];
   try {
     await page.goto("/iracing/sessions?tab=mine", { waitUntil: "domcontentloaded" });
@@ -215,7 +220,7 @@ test("session lap context action rechecks disposable imported lap", async ({ pag
 const MOTEC_FIXTURES = ["test/fixtures/motec.ld", "test/fixtures/motec.ldx", "test-data-seeded/motec/example.ld"] as const;
 const motecLd = MOTEC_FIXTURES.find((path) => path.endsWith(".ld") && existsSync(path));
 const motecLdx = MOTEC_FIXTURES.find((path) => path.endsWith(".ldx") && existsSync(path));
-const motecZip = resolve(__dirname, "../../../../test/artifacts/motec/acc-barcelona-porsche-992.zip");
+const motecZip = resolve(import.meta.dirname, "../../../../packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip");
 
 test("session importer sends a dropped MoTeC ZIP directly to configuration", async ({ page }) => {
   test.skip(!existsSync(motecZip), "No repository MoTeC ZIP fixture available");
@@ -230,7 +235,7 @@ test("session importer sends a dropped MoTeC ZIP directly to configuration", asy
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const staged = page.waitForResponse((response) => response.request().method() === "POST"
     && new URL(response.url()).pathname === "/api/laps/stage-motec", { timeout: 30_000 });
-  await dropFiles(page.getByRole("group", { name: "Import session data" }), [{ name: "motec-session.zip", bytes: Array.from(readFileSync(motecZip)) }]);
+  await dropFiles(page.getByRole("group", { name: "Import session data" }), [{ name: "motec-session.zip", bytes: readFileSync(motecZip).toString("base64") }]);
   expect((await staged).ok(), "MoTeC ZIP stages successfully").toBe(true);
 
   await expect(page.getByRole("heading", { name: "Import MoTeC log" })).toBeVisible({ timeout: 30_000 });

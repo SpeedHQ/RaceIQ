@@ -1,4 +1,4 @@
-import { AnalystOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { AnalystOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 
 export async function freshLapReport(server: URL, lapId: number, model: string) {
   const response = await fetch(new URL(`/api/laps/${lapId}/analyse?regenerate=true`, server), {

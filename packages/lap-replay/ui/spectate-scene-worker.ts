@@ -200,6 +200,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         case "focus": runtime.setFocus(buildSpectateFocus(pair, data.mode)); break;
         case "indicator-setting":
           if (data.setting === "direction-lock") runtime.setDirectionLock(data.enabled);
+          else if (data.setting === "input-wall") runtime.setInputWall(data.enabled);
           else runtime.setRacingLine(data.enabled);
           break;
         case "tire-trail-mode": runtime.setTireTrailMode(data.mode); break;

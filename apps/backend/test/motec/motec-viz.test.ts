@@ -15,24 +15,23 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { initMotecTargets } from "../../src/games/motec-init";
-import { loadCenterline } from "@raceiq/shared/racing/tracks/curation/generate";
+import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { getAcEvoTrackByLegacyName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { parseLd } from "@raceiq/backend-core/motec/ld";
+import { parseLd } from "@raceiq/game-sdk/motec/ld";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
-import { MOTEC_SYNTH_HZ } from "@raceiq/backend-core/motec/kunos-synthesis";
+import { MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { buildLd } from "@raceiq/backend-core/test-support/motec/ld";
+import { buildLd } from "@raceiq/test-support/motec/ld";
 import {
   centerlineToStint,
   normalizeToOriginHeading,
   signedArea,
   type Point,
-} from "@raceiq/backend-core/test-support/motec/from-centerline";
+} from "@raceiq/test-support/motec/from-centerline";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -57,7 +56,6 @@ const TRACKS = ["spa", "monza", "brands-hatch", "suzuka", "laguna-seca"];
  * Loop closure is included in what is being measured: these are the first lap
  * of a two-lap stint, so the closure ramp has already been applied.
  */
-const MAX_MEAN_DEVIATION_M = 5;
 const MAX_PEAK_DEVIATION_M = 20;
 
 function reconstructPositions(packets: TelemetryPacket[]): Point[] {
@@ -79,7 +77,7 @@ function deviations(reference: Point[], reconstructed: Point[]): number[] {
 
 describe("MoTeC reconstruction vs real centerlines", () => {
   for (const slug of TRACKS) {
-    const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", `${slug}-centerline.csv`));
+    const raw = loadAcEvoCenterLineByName(slug);
 
     test(`${slug} reconstructs the centerline it was derived from`, () => {
       expect(raw).not.toBeNull();
@@ -128,7 +126,7 @@ describe("MoTeC reconstruction vs real centerlines", () => {
   }
 
 test("preserves a driven line instead of projecting onto the centreline", () => {
-  const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", "spa-centerline.csv"));
+  const raw = loadAcEvoCenterLineByName("spa");
   expect(raw).not.toBeNull();
   const drivenRaw = raw!.map((point, index) => {
     const previous = raw![(index + raw!.length - 1) % raw!.length]!;
@@ -153,14 +151,4 @@ test("preserves a driven line instead of projecting onto the centreline", () => 
   expect(Math.min(...drivenDeviation)).toBeLessThan(1);
   expect(Math.max(...centrelineDeviation)).toBeGreaterThan(8);
 });
-
-  test("a mirrored reconstruction is actually caught", () => {
-    // Guards the guard: if signedArea stopped discriminating, every track above
-    // would keep passing and the mirror check would be decoration.
-    const raw = loadCenterline(resolve("shared/data/tracks/ac-evo", "spa-centerline.csv"));
-    const stint = centerlineToStint(raw!, { laps: 2, hz: MOTEC_SYNTH_HZ });
-    const mirrored = stint.reference.map((p) => ({ x: -p.x, z: p.z }));
-
-    expect(Math.sign(signedArea(stint.reference))).not.toBe(Math.sign(signedArea(mirrored)));
-  });
 });

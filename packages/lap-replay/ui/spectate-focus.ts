@@ -39,6 +39,11 @@ export function inputFocusColor(sample: SpectateSample): string {
   return brake !== null && controlInputPercent(brake) > 0 ? "--ch-brake"
     : throttle !== null && controlInputPercent(throttle) > 0 ? "--ch-throttle" : unavailable.token;
 }
+/** Displayed 0–1 pedal fraction for one control channel; absent or invalid samples read as released. */
+export function inputChannelFraction(values: SpectateSample["values"], id: "inputs.accel" | "inputs.brake"): number {
+  const value = values[id];
+  return typeof value === "number" && Number.isFinite(value) ? controlInputPercent(value) / 100 : 0;
+}
 function numeric(sample: SpectateSample, id: string): number | null {
   const value = sample.values[id];
   return typeof value === "number" && Number.isFinite(value) ? value : null;

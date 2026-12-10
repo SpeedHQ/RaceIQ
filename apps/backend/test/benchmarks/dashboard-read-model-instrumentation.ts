@@ -1,4 +1,4 @@
-import { client } from "@raceiq/backend-core/db/index";
+import { client } from "@raceiq/db";
 import { setDashboardQueryObserver } from "@raceiq/backend-core/db/dashboard-queries";
 
 export interface CapturedSql { sql: string; args: unknown; rowsReturned: number; elapsedMs: number }

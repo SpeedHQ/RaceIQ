@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { getTelemetryVariable, isTelemetryVariableId } from "@raceiq/shared/telemetry/catalog/query";
-import { collectBrowserErrors } from "../../../../../playwright/tests/support/browser-errors"
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { resetPanelLayouts } from "../../support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
@@ -30,22 +30,21 @@ for (const gameId of requiredGames) {
   if (!game) throw new Error(`Spectate acceptance prerequisite missing: seeded compare case for ${gameId}`);
 
   test(`${game.name} Spectate uses recorded replay and keeps controls/layout coherent`, async ({ page, request }, testInfo) => {
-    test.setTimeout(200_000);
+    test.setTimeout(70_000);
     const browserErrors = collectBrowserErrors(page);
-    const laps = await getSeededLaps(request, game.gameId);
-    const pair = await getDistinctPair(request, game.gameId);
-    const replays: Array<{ requestedSemanticIds: string[]; envelopes: Array<{ values: Array<{ semanticId: string; value: unknown; state?: string; freshness?: string }> }> }> = [];
-    for (const lap of [pair.lapA, pair.lapB]) {
-      const found = laps.find((candidate) => candidate.id === lap.id);
-      if (!found) throw new Error(`${game.gameId} seeded lap ${lap.id} disappeared from live API`);
-      const replay = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { headers: { "X-Game-Id": game.gameId } });
-      expect(replay.ok(), `${game.gameId} recorded semantic replay for lap ${lap.id}`).toBe(true);
-      const recorded = (await replay.json()) as (typeof replays)[number];
-      expect(recorded.envelopes.length, `${game.gameId} native replay envelopes for lap ${lap.id}`).toBeGreaterThan(2);
-      replays.push(recorded);
-    }
-
-    await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
+    const [laps, pair] = await Promise.all([getSeededLaps(request, game.gameId), getDistinctPair(request, game.gameId)]);
+    const [replays] = await Promise.all([
+      Promise.all([pair.lapA, pair.lapB].map(async (lap) => {
+        const found = laps.find((candidate) => candidate.id === lap.id);
+        if (!found) throw new Error(`${game.gameId} seeded lap ${lap.id} disappeared from live API`);
+        const replay = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { headers: { "X-Game-Id": game.gameId } });
+        expect(replay.ok(), `${game.gameId} recorded semantic replay for lap ${lap.id}`).toBe(true);
+        const recorded = (await replay.json()) as { requestedSemanticIds: string[]; envelopes: Array<{ values: Array<{ semanticId: string; value: unknown; state?: string; freshness?: string }> }> };
+        expect(recorded.envelopes.length, `${game.gameId} native replay envelopes for lap ${lap.id}`).toBeGreaterThan(2);
+        return recorded;
+      })),
+      page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" }),
+    ]);
     await expect(page.locator("#compare-tab-spectate")).toHaveAttribute("aria-selected", "true");
     const body = page.locator("[data-spectate-view]");
     await expect(body).toBeVisible();
@@ -66,6 +65,16 @@ for (const gameId of requiredGames) {
       await expect.poll(async () => Number(await renderedCanvas.getAttribute(`data-${side}-brake-segments`))).toBeGreaterThan(0);
       await expect.poll(async () => Number(await renderedCanvas.getAttribute(`data-${side}-throttle-segments`))).toBeGreaterThan(0);
     }
+    // Input walls split pedals into their own lifted lines; switching them off restores the single input-coloured line.
+    const inputWalls = page.getByRole("switch", { name: "Pedal input walls" });
+    await expect(inputWalls).toHaveAttribute("aria-checked", "true");
+    await expect(renderedCanvas).toHaveAttribute("data-input-walls", "true");
+    for (const side of ["a", "b"]) await expect.poll(async () => Number(await renderedCanvas.getAttribute(`data-${side}-pedal-line-runs`))).toBeGreaterThan(0);
+    await inputWalls.click();
+    await expect(renderedCanvas).toHaveAttribute("data-input-walls", "false");
+    for (const side of ["a", "b"]) await expect(renderedCanvas).toHaveAttribute(`data-${side}-pedal-line-runs`, "0");
+    await inputWalls.click();
+    await expect(renderedCanvas).toHaveAttribute("data-input-walls", "true");
     for (const [index, side] of ["a", "b"].entries()) {
       const initialFrame = replays[index]!.envelopes[0]!;
       for (const [field, semanticId] of [
@@ -192,10 +201,12 @@ for (const gameId of requiredGames) {
     expect(Math.abs(playbackBox.x + playbackBox.width - panelBox.x)).toBeLessThan(2);
     expect(Math.abs(panelBox.y + panelBox.height - (playbackBox.y + playbackBox.height))).toBeLessThan(2);
     const sceneCanvas = page.locator("[data-spectate-scene] canvas").first();
-    await animationFrames(page, 30);
-    const settledRenders = await sceneCanvas.getAttribute("data-render-count");
-    await animationFrames(page, 30);
-    expect(await sceneCanvas.getAttribute("data-render-count"), "paused scene stops drawing").toBe(settledRenders);
+    // After a reload, models and textures finish loading and redraw the scene; a paused scene must still settle and stay settled.
+    await expect.poll(async () => {
+      const before = await sceneCanvas.getAttribute("data-render-count");
+      await animationFrames(page, 30);
+      return (await sceneCanvas.getAttribute("data-render-count")) === before;
+    }, { message: "paused scene stops drawing", timeout: 30_000 }).toBe(true);
     await expect(page.getByRole("tab", { name: "Spectate" })).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL(new RegExp(`lapA=${pair.lapA.id}.*lapB=${pair.lapB.id}`));
 

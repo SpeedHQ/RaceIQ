@@ -7,7 +7,7 @@ import { resolve, basename } from "node:path";
 // you commit as a test fixture.
 //
 // Usage:
-//   bun run gzip:recording test/artifacts/sessions/fm-2023-2026-…-.bin
+//   bun run gzip:recording packages/test-fixtures/artifacts/sessions/fm-2023-2026-…-.bin
 
 const target = process.argv[2];
 if (!target) {

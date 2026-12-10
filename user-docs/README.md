@@ -1,0 +1,29 @@
+# RaceIQ user documentation
+
+How to install, set up and use RaceIQ. Developer documentation lives in [docs](../docs/README.md).
+
+## Start here
+
+- [Getting started](getting-started.md) — install RaceIQ, connect your sim and record your first laps.
+
+## Installation
+
+- [Windows](installation/windows.md) — install RaceIQ and connect your sim.
+- [Docker on Linux](installation/docker.md) — run RaceIQ as a container on a Linux machine or home server.
+- [Dashboard access and security](installation/network-access.md) — set a password and open the dashboard from other devices.
+
+## Guides
+
+- [Spectate View](guides/spectate-view.md) — replay two laps side by side in 3D.
+- [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.
+- [Stream overlays in OBS](guides/streaming-overlays.md) — add live speed, inputs, timing and standings widgets to your stream.
+- [OpenAI-compatible AI setup](guides/openai-compatible-ai.md) — run AI locally with LM Studio or Ollama, or use OpenRouter.
+- [DeepSeek AI setup](guides/deepseek-ai.md) — use DeepSeek for analysis and chat.
+
+## Troubleshooting
+
+- [No telemetry in RaceIQ](troubleshooting/no-telemetry.md) — your game is running but nothing records.
+- [Can't open the dashboard from another device](troubleshooting/other-device.md) — phone, tablet or second PC can't connect.
+- [Forgot dashboard password](troubleshooting/forgot-password.md) — reset it from a terminal.
+- [AI features not working](troubleshooting/ai-errors.md) — missing keys, empty model lists and slow answers.
+- [Get help](troubleshooting/get-help.md) — send a diagnostic export or logs to the team.

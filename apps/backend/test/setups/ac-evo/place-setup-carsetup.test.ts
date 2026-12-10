@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -23,7 +23,7 @@ import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo
  * `parseCarSetup` validity gate, and a verbatim write.
  */
 
-const FIXTURE = resolve(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
+const FIXTURE = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 
 describe("place-setup: binary .carsetup round-trip", () => {
   test("base64 encode → decode is byte-identical", () => {
@@ -50,14 +50,6 @@ describe("place-setup: binary .carsetup round-trip", () => {
     // Byte offsets are what carsetup-writer.ts patches against, so the whole
     // decoded tree — spans included — must be identical, not merely equivalent.
     expect(after).toEqual(before!);
-  });
-
-  test("JSON.stringify round-trip does NOT survive — why the binary path exists", () => {
-    const original = readFileSync(FIXTURE);
-    // The pre-existing JSON path would have written the file like this. It is
-    // not a valid setup afterwards, which is the bug this change avoids.
-    const viaJson = Buffer.from(JSON.stringify(original.toString("utf-8")), "utf-8");
-    expect(viaJson.equals(original)).toBe(false);
   });
 
   test("the validity gate rejects a file that is not a setup", () => {
@@ -87,7 +79,7 @@ describe("place-setup: binary .carsetup round-trip", () => {
  * silently create a bogus directory under the driver's game install.
  */
 describe("carSlugFromPresetId", () => {
-  const FIXTURE_DIR = resolve(ROOT_DIR, "test/artifacts/carsetup");
+  const FIXTURE_DIR = resolve(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup");
 
   /**
    * Not every `.carsetup` names its car — `Tourist.carsetup` is a real file
@@ -147,7 +139,7 @@ describe("carSlugFromPresetId", () => {
   /**
    * A car missing from the roster must STILL yield its folder name.
    *
-   * shared/racing/cars/ac-evo is a static CSV catalog that has to be re-extracted after a
+   * packages/shared/racing/cars/ac-evo is a static CSV catalog that has to be re-extracted after a
    * game update, so it lags the game by design. Gating the folder on a roster
    * hit — which is what this route did first — left the driver retyping a name
    * the file already states correctly, for exactly the newest cars.

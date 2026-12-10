@@ -12,9 +12,9 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { compareArmSamples, prepareArm } from "@raceiq/backend-core/experiments/comparison/compare";
-import { streamArmSamples } from "@raceiq/backend-core/experiments/comparison/stream";
-import { OUTCOME_METRICS, type PairwiseFramesOutcomeMetric } from "@raceiq/backend-core/experiments/comparison/metrics";
+import { compareArmSamples, prepareArm } from "@raceiq/experiments/comparison/compare";
+import { streamArmSamples } from "@raceiq/experiments/comparison/stream";
+import { OUTCOME_METRICS, type PairwiseFramesOutcomeMetric } from "@raceiq/experiments/comparison/metrics";
 import {
   buildStreamingArm,
   CORNERS,
@@ -22,7 +22,7 @@ import {
   SCATTERED,
   trackingLoader,
   type LapSpec,
-} from "@raceiq/backend-core/test-support/experiments/arms";
+} from "@raceiq/test-support/experiments/arms";
 
 const FRAME_METRICS: PairwiseFramesOutcomeMetric[] = [
   OUTCOME_METRICS.inputVarianceBrake,

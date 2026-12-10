@@ -15,7 +15,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
-import { AnalystOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { AnalystOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 import { compareLapHeader } from "@raceiq/assistant/ai/compare-engineer";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
@@ -61,7 +61,7 @@ beforeAll(() => {
 describeIf("AI quality — Lap Analyst", () => {
   const fixtures = listLapFixtures();
   if (fixtures.length === 0) {
-    test.skip("no fixtures registered in test/ai-fixtures/laps/", () => {});
+    test.skip("no fixtures registered in packages/test-fixtures/ai-fixtures/laps/", () => {});
     return;
   }
 
@@ -112,7 +112,7 @@ describeIf("AI quality — Lap Analyst", () => {
 describeIf("AI quality — Compare Engineer", () => {
   const fixtures = listComparePairFixtures();
   if (fixtures.length === 0) {
-    test.skip("no fixtures registered in test/ai-fixtures/compare-pairs/", () => {});
+    test.skip("no fixtures registered in packages/test-fixtures/ai-fixtures/compare-pairs/", () => {});
     return;
   }
 

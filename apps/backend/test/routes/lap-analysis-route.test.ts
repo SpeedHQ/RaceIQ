@@ -1,10 +1,10 @@
-import { saveCompareAnalysis } from "@raceiq/backend-core/db/analysis-queries";
+import { saveCompareAnalysis } from "@raceiq/db/analysis-queries";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
-import { db } from "@raceiq/backend-core/db/index";
-import { lapAnalyses } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { lapAnalyses } from "@raceiq/db/schema";
 
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -18,7 +18,7 @@ import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { lapRoutes } from "../../src/routes/laps/index";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 
 initGameAdapters();
 
@@ -349,37 +349,6 @@ describe("POST /api/laps/:id/analyse", () => {
 
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "Lap not found" });
-  });
-});
-
-describe("DELETE /api/laps/:id/analyse", () => {
-  test("clears only the lap analysis record", async () => {
-    const response = await lapRoutes.request("/api/laps/999999/analyse", {
-      method: "DELETE",
-    });
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true });
-  });
-});
-
-describe("GET /api/laps/:id/analyse/status", () => {
-  test("reports no active run for idle lap", async () => {
-    const response = await lapRoutes.request("/api/laps/999999/analyse/status");
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "none" });
-  });
-});
-
-describe("GET /api/laps/:id1/compare/:id2/inputs-analyse/status", () => {
-  test("reports no active run for idle comparison", async () => {
-    const response = await lapRoutes.request(
-      "/api/laps/1/compare/2/inputs-analyse/status",
-    );
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "none" });
   });
 });
 

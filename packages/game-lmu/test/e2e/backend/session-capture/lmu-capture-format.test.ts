@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
 import { hasLMUDumpMagic } from "@raceiq/capture-formats/lmu/dump";
@@ -21,6 +21,11 @@ import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-form
 import { LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 
 const fixturePath = "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz";
+const gridFixturePath = "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz";
+let gridFrames: Array<{ bytes: Buffer }> | undefined;
+function readGridFrames(): Array<{ bytes: Buffer }> {
+  return (gridFrames ??= fixtureFrames(readFileSync(gridFixturePath), "lmu"));
+}
 const directories: string[] = [];
 const sessionIds: number[] = [];
 
@@ -49,7 +54,7 @@ function packetEvidence(path: string) {
 
 describe("LMU capture containers", () => {
   test("plays sparse RaceIQ captures and raw dump files", async () => {
-    const frames = fixtureFrames(readFileSync("packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz"), "lmu").map((record) => record.bytes);
+    const frames = readGridFrames().map((record) => record.bytes);
     const header = Buffer.alloc(16);
     header.write("LMUQDMP\0", "ascii");
     header.writeUInt32LE(1, 8);
@@ -81,15 +86,17 @@ describe("LMU capture containers", () => {
     recorder.start(paths.sparse);
     for (const frame of frames) recorder.writeRecord(frame);
     await recorder.stop();
-    writeFileSync(paths.sparseGzip, gzipSync(readFileSync(paths.sparse)));
+    const sparse = readFileSync(paths.sparse);
+    writeFileSync(paths.sparseGzip, gzipSync(sparse));
 
     const expected = packetEvidence(paths.sparse);
     expect(expected.length).toBe(frames.length);
+    // sparseGzip goes through the full read path; the other gzip variants must decompress to their plain twin.
     expect(packetEvidence(paths.sparseGzip)).toEqual(expected);
+    expect(gunzipSync(readFileSync(paths.dumpGzip)).equals(dump)).toBe(true);
+    expect(gunzipSync(readFileSync(paths.canonicalGzip)).equals(canonical)).toBe(true);
     expect(packetEvidence(paths.dump)).toHaveLength(frames.length);
-    expect(packetEvidence(paths.dumpGzip)).toHaveLength(frames.length);
     expect(packetEvidence(paths.canonical)).toHaveLength(frames.length);
-    expect(packetEvidence(paths.canonicalGzip)).toHaveLength(frames.length);
     expect(expected[0]).toMatchObject({
       carId: expect.any(String),
       trackId: expect.any(String),
@@ -128,7 +135,7 @@ describe("LMU capture containers", () => {
 
   for (const nativeBoundary of [false, true]) {
     test(`recorder rekeys ${nativeBoundary ? "preserve a real simulator session boundary" : "do not split one simulator session"}`, async () => {
-      const frames = fixtureFrames(readFileSync("packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz"), "lmu");
+      const frames = readGridFrames();
       const expectedKeys = new Set<string>();
       const expectedFrames = new Set<string>();
       async function* source() {

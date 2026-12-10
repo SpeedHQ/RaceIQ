@@ -1,6 +1,6 @@
 import dgram from "node:dgram";
 import { setTimeout as sleep } from "node:timers/promises";
-import { readUdpDump } from "@raceiq/backend-core/test-support/recordings/udp";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import { parseF1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 
 export async function replayWithClock(path: string, gameId: "fm-2023" | "f1-2025", port: number, speed: number, signal?: AbortSignal, onPacketSent?: (sentAtNs: bigint) => void) {

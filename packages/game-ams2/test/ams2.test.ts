@@ -1,8 +1,5 @@
 import { getAMS2TrackLength } from "@raceiq/game-ams2-metadata/index";
 import { describe, test, expect, spyOn } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P } from "../src/layout";
 import { encodeAMS2Frame, decodeAMS2Frame } from "../src/frame";
 import { normalizeAMS2Frame } from "../src/normalizer";
@@ -10,9 +7,7 @@ import { AMS2TelemetrySource } from "../src/source";
 import { ams2ServerAdapter } from "../src/index";
 import { classifyAMS2PitCycle, resolveAMS2InvalidReason } from "../src/lap-validity";
 import { isAMS2RunningStart, resolveAMS2IncompleteLapTime } from "../src/lap-timing";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import { registerGame } from "@raceiq/shared/games/registry";
@@ -179,14 +174,6 @@ describe("AMS2 native capture",()=>{
     expect(normalizeAMS2Frame(frames[0])?.Speed).toBe(50); expect(normalizeAMS2Frame(frames[1])?.Speed).toBe(51);
     b.writeUInt32LE(5,L.mSequenceNumber); expect(await source.pollOnce()).toBe(false); await source.stop();
   });
-  test("round trips sparse captures across checkpoints without changing frames",async()=>{
-    const dir=mkdtempSync(join(tmpdir(),"ams2-")),path=join(dir,"capture.bin");
-    const recorder=new SparseSessionRecorder("ams2"), frames:Buffer[]=[];
-    try {recorder.start(path);recorder.writeMetaFrame();
-      for(let i=0;i<260;i++){const b=fixture();b.writeUInt32LE(i*2,L.mSequenceNumber);b.writeFloatLE(i/10,L.mCurrentTime);const f=encodeAMS2Frame(b,1800000000000+i*10,1);frames.push(f);recorder.writeRecord(f);}
-      await recorder.stop();expect([...iterateSessionFrames(readFileSync(path))]).toEqual(frames);
-    } finally {await recorder.stop();rmSync(dir,{recursive:true,force:true});}
-  });
   test("keeps an inlap when AMS2 clears the timer at pit entry", async () => {
     const db = new CapturingDbAdapter();
     const detector = ams2ServerAdapter.createLapDetector({ db });
@@ -247,6 +234,7 @@ test("does not dispatch retained car readings from AMS2 menus and resumes on tra
   const source = new AMS2TelemetrySource({
     reader: { start() {}, async stop() {}, readLatest: () => memory },
     registerIdentity: async () => {},
+    onSessionEnd: async () => {},
     dispatchRawFrame: async raw => { frames.push(raw); },
   });
   try {

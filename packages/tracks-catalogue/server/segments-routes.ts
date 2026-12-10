@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { IS_DEV } from "@raceiq/backend-core/runtime/config/env";
+import { IS_DEV } from "@raceiq/runtime-config/env";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { formatTurnNumbers, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
@@ -227,7 +227,7 @@ export const trackSegmentRoutes = new Hono()
       for (const s of straights) byAfter.set(s.after, s);
 
       // An editor save is an edit, not a sign-off — any signature in
-      // `shared/data/tracks/verified.json` goes stale on the next hash check. The
+      // `packages/shared/data/tracks/verified.json` goes stale on the next hash check. The
       // citation is carried outright: an uncited name is indistinguishable
       // from an invented one.
       saveTrackFacts(slug, {

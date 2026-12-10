@@ -1,7 +1,7 @@
 {
-  "$schema": "./client/node_modules/oxlint/configuration_schema.json",
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript"],
-  "jsPlugins": ["@shadcn/lint", { "name": "raceiq", "specifier": "./scripts/quality/sqlite-lint-plugin.js" }],
+  "jsPlugins": ["@shadcn/lint", { "name": "raceiq", "specifier": "./packages/tooling/quality/sqlite-lint-plugin.js" }],
   "categories": {
     "correctness": "error",
     "suspicious": "error"

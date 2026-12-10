@@ -1,9 +1,9 @@
 /**
  * Propagate corner names from a named parent layout to its unnamed variants.
  *
- *   before  shared/data/tracks/meta/silverstone.json    T9 "Copse"
- *           shared/data/tracks/meta/silverstone-s.json  T1 <unnamed>
- *   after   shared/data/tracks/meta/silverstone-s.json  T1 "Copse"
+ *   before  packages/shared/data/tracks/meta/silverstone.json    T9 "Copse"
+ *           packages/shared/data/tracks/meta/silverstone-s.json  T1 <unnamed>
+ *   after   packages/shared/data/tracks/meta/silverstone-s.json  T1 "Copse"
  *
  * Variants of the same circuit share `track` in their facts file, so a
  * variant's turn 1 is very often a parent turn under a different number. The

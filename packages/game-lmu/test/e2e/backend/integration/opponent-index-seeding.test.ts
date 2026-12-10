@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { decompressIfGzipSync, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
-import { SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
+import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { startOpponentColdLoadSeedProcess } from "../../../support/opponent-cold-load-server";
 
 const REPO_ROOT = process.cwd();
@@ -124,8 +124,8 @@ async function readLmuSeedIndexStatus(dataDir: string, sessionId: number): Promi
 }> {
   const source = `
     import { eq } from "drizzle-orm";
-    import { closeDb, db, initDb } from "@raceiq/backend-core/db/index";
-    import { sessions } from "@raceiq/backend-core/db/schema";
+    import { closeDb, db, initDb } from "@raceiq/db";
+    import { sessions } from "@raceiq/db/schema";
     import { getLmuOpponentIndexStatus } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
     await initDb();
     try {

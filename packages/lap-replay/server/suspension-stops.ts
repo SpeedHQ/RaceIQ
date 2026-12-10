@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { getExperiment } from "@raceiq/backend-core/db/experiment-queries";
-import { getExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
-import { getTuneById } from "@raceiq/backend-core/db/tune-queries";
+import { getExperiment } from "@raceiq/db/experiment-queries";
+import { getExperimentVersion } from "@raceiq/db/experiment-version-queries";
+import { getTuneById } from "@raceiq/db/tune-queries";
 import { log } from "@raceiq/backend-core/runtime/logger";
 import { carSetupBumpstopRanges } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";

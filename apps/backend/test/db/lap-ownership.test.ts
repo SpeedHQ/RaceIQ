@@ -4,8 +4,8 @@ import { eq, sql } from "drizzle-orm";
 import { getLapStats, getLapMetaForProfileScope, getLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, getSessions, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 
 const sessionIds: number[] = [];
 const testGameId = "lap-ownership-test" as GameId;

@@ -6,8 +6,8 @@ import { miscRoutes } from "../../src/routes/system/index";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { existsSync } from "node:fs";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 initGameAdapters();
 
 describe("session storage stats", () => {

@@ -1,11 +1,11 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions, sessionCaptureSplitJobs, tunes } from "@raceiq/backend-core/db/schema";
-import { toLapMeta } from "@raceiq/backend-core/db/lap-meta";
+import { db } from "@raceiq/db";
+import { laps, sessions, sessionCaptureSplitJobs, tunes } from "@raceiq/db/schema";
+import { toLapMeta } from "@raceiq/db/lap-meta";
 import { withLapProcessingMetadata } from "@raceiq/backend-core/db/lap-read-queries";
-import { paceLapCondition } from "@raceiq/backend-core/db/lap-eligibility";
+import { paceLapCondition } from "@raceiq/db/lap-eligibility";
 
 /** Top eligible review laps, SQL-ranked and limited before serialization. */
 export async function getReviewLaps(

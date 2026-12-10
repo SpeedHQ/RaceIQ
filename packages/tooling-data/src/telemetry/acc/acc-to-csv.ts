@@ -6,7 +6,7 @@ import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 import { createWriteStream } from "node:fs";
 
-const binPath = process.argv[2] || "test/artifacts/sessions/acc-2026-04-09T18-56-49-633Z.bin";
+const binPath = process.argv[2] || "packages/test-fixtures/artifacts/sessions/acc-2026-04-09T18-56-49-633Z.bin";
 
 async function main() {
   try {

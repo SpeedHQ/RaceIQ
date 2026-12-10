@@ -65,6 +65,7 @@ const [focusMode, setFocusMode] = useSceneMode<SpectateFocusMode>("spectate-focu
 const availableModes = useMemo(() => availableSpectateFocusModes(pair), [pair]);
 const effectiveFocusMode = availableModes.includes(focusMode) ? focusMode : "inputs";
 const focus = useMemo(() => buildSpectateFocus(pair, effectiveFocusMode), [pair, effectiveFocusMode]);
+const [inputWall, setInputWall] = useLocalStorage("spectate-input-wall", true);
 const [telemetryHeaderControls, setTelemetryHeaderControls] = useState<HTMLDivElement | null>(null);
 const [aiHeaderControls, setAiHeaderControls] = useState<HTMLDivElement | null>(null);
 const [dataOpen, setDataOpen] = useLocalStorage(single ? "replay-data-open" : "spectate-data-open", single);
@@ -109,9 +110,9 @@ return (
   ]}>
     <div ref={view} className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:has-[[data-spectate-overview]]:min-h-[calc(var(--spectate-inputs-height,8rem)+40rem)]">
       <div className="relative min-h-0 flex-1 overflow-hidden">
-      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} onSceneSettled={onSceneSettled}
+      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled}
         overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} />} />
-      <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} />
+      <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} inputWall={inputWall} onInputWallChange={setInputWall} />
       {pair.b && playerLapA && playerLapB && <ComparisonLineScore pair={pair} controller={controller} lapAId={playerLapA.id} lapBId={playerLapB.id} />}
       </div>
       <SpectateInputs pair={pair} controller={controller} />

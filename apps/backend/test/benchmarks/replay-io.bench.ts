@@ -5,7 +5,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { runMitataBenchmarks } from "./mitata-harness";
 
 const FRAME_COUNT = 20_000;
-const FIXTURE = "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 const RAW_BYTE_OFFSET = 12;
 
 function argumentValue(name: string): string | undefined {
