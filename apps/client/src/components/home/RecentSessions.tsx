@@ -60,14 +60,17 @@ export function RecentSessionsTable({
       </TableHeader>
       <TableBody>
         {stateMessage ? placeholderRows.map((row) => <TableRow key={row} aria-hidden="true">{Array.from({ length: gameId ? 6 : 7 }, (_, column) => <TableCell key={column} className="text-app-text-muted">{row === 0 && column === 0 ? <span className="sr-only" role={error ? "alert" : loading ? "status" : undefined}>{stateMessage}</span> : <Skeleton loading={loading}>—</Skeleton>}</TableCell>)}</TableRow>) : sessions.map((session) => {
-          const track = session.track.name ?? "—";
+          // A free-roam run shows its route over the map, and its activity as its type.
+          const track = session.run?.routeName ?? session.track.name ?? "—";
           const car = session.car.name ?? "—";
+          const runKind = session.run?.kind;
+          const typeLabel = runKind === "time-attack" ? m.sessions_activity_time_attack() : runKind === "sprint-race" ? m.sessions_activity_sprint_race() : undefined;
           const processing = processingById.get(session.id);
           const processingLoadingForSession = processingLoading || processing == null;
           const openingReady = !processingLoadingForSession && processing?.state === "ready";
           const openingPending = processingLoadingForSession || processing?.state === "queued" || processing?.state === "processing";
           return (
-            <TableRow key={session.id} className={openingReady ? "cursor-pointer" : "cursor-default"} onClick={openingReady ? () => onAnalyseSession(session) : undefined} aria-busy={openingPending} aria-disabled={!openingReady}>
+            <TableRow key={session.run ? `run-${session.run.lapId}` : session.id} data-free-roam-run={runKind} className={openingReady ? "cursor-pointer" : "cursor-default"} onClick={openingReady ? () => onAnalyseSession(session) : undefined} aria-busy={openingPending} aria-disabled={!openingReady}>
               {!gameId && (
                 <TableCell>
                   <Badge variant="game-brand" size="compact" data-game-brand={session.gameId}>
@@ -82,7 +85,7 @@ export function RecentSessionsTable({
                     disabled={!openingReady}
                     aria-busy={openingPending}
                     className="cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-app-text disabled:cursor-default"
-                    aria-label={`${m.sessions_analyse_session()}: ${track || "—"}, ${parseUtcTimestamp(session.createdAt).toLocaleDateString(getLocale())}`}
+                    aria-label={`${session.run ? m.sessions_replay_lap() : m.sessions_analyse_session()}: ${track || "—"}, ${parseUtcTimestamp(session.createdAt).toLocaleDateString(getLocale())}`}
                     onClick={(event) => {
                       event.stopPropagation();
                       if (openingReady) onAnalyseSession(session);
@@ -94,9 +97,13 @@ export function RecentSessionsTable({
                 </div>
               </TableCell>
               <TableCell className="text-app-text" title={car}>{car || "—"}</TableCell>
-              <TableCell className="text-app-text"><SessionTypeBadge type={session.sessionType} /></TableCell>
+              <TableCell className="text-app-text"><SessionTypeBadge type={runKind ?? session.sessionType} label={typeLabel} /></TableCell>
               <TableCell className="text-right tabular-nums text-app-text">{session.lapCount ?? 0}</TableCell>
-              <TableCell className="text-right tabular-nums font-medium text-app-text">{session.bestLapSeconds != null ? formatLapTime(session.bestLapSeconds) : "—"}</TableCell>
+              <TableCell className="text-right tabular-nums font-medium text-app-text">
+                {session.run
+                  ? <span className={session.run.isValid ? undefined : "text-app-text-muted line-through"} title={session.run.isValid ? undefined : m.review_invalid_lap()}>{formatLapTime(session.run.lapTime)}</span>
+                  : session.bestLapSeconds != null ? formatLapTime(session.bestLapSeconds) : "—"}
+              </TableCell>
               <TableCell className="text-right tabular-nums text-app-text">{formatTimeAgo(parseUtcTimestamp(session.createdAt))}</TableCell>
             </TableRow>
           );

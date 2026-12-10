@@ -1,6 +1,9 @@
 /// <reference lib="es2024.promise" />
 
 import * as THREE from "three";
+import { float, materialOpacity, max, min, positionWorld, select, smoothstep, uniform, vec3 } from "three/tsl";
+import { MeshLambertNodeMaterial, type Node } from "three/webgpu";
+import { streamGround, validVenueGround, type GroundPolyline, type VenueGround } from "./evo-ground";
 import type { MeshGeometry, MeshGeometryReply, MeshGeometryRequest } from "./venue-geometry.worker";
 
 type Span = [offset: number, length: number];
@@ -35,6 +38,11 @@ export type VenueLines = {
   raceLine?: VenuePoint[];
   additionalSections?: { leftEdge: VenuePoint[]; rightEdge: VenuePoint[] }[];
 };
+/** A free-roam route the scenery follows, in venue x/z: its driving path and its start, checkpoint and finish gates. */
+export type VenueRoute = {
+  gates: { kind: "start" | "checkpoint" | "finish"; x: number; z: number; radius: number }[];
+  path: { x: number; z: number }[];
+};
 export type Venue = {
   cellSize: number;
   cells: string[];
@@ -43,14 +51,16 @@ export type Venue = {
   roadBounds: Bounds;
   start?: [number, number, number];
   lines?: VenueLines;
+  ground?: VenueGround;
+  routes?: VenueRoute[];
   resourceBase?: string;
 };
 
 type Lease<T> = { value: Promise<T>; release: () => void };
-type MaterialAsset = { material: THREE.MeshLambertMaterial; dispose: () => void };
+type MaterialAsset = { material: MeshLambertNodeMaterial; dispose: () => void };
 type Asset = {
   geometry: THREE.BufferGeometry | null;
-  material: THREE.MeshLambertMaterial | THREE.MeshLambertMaterial[];
+  material: MeshLambertNodeMaterial | MeshLambertNodeMaterial[];
   triangles: number;
   releaseMaterials: () => void;
 };
@@ -92,6 +102,12 @@ function validVenueLines(lines: VenueLines): boolean {
       && lines.additionalSections.every(section => section && validVenueLine(section.leftEdge) && validVenueLine(section.rightEdge)));
 }
 
+function validVenueRoutes(routes: unknown): boolean {
+  const flat = (points: unknown) => Array.isArray(points) && points.every(point => point && Number.isFinite(point.x) && Number.isFinite(point.z));
+  return Array.isArray(routes) && routes.every(route => route && flat(route.path) && flat(route.gates)
+    && route.gates.every((gate: VenueRoute["gates"][number]) => ["start", "checkpoint", "finish"].includes(gate.kind) && Number.isFinite(gate.radius) && gate.radius > 0));
+}
+
 export async function loadVenue(path: string, signal: AbortSignal, request: VenueRequest = fetch) {
   const venue: Venue = await (await get(request, path, signal)).json();
   if (!venue || !Number.isFinite(venue.cellSize) || venue.cellSize <= 0 ||
@@ -100,6 +116,8 @@ export async function loadVenue(path: string, signal: AbortSignal, request: Venu
       !Number.isSafeInteger(venue.meshCount) || venue.meshCount <= 0 ||
       !Array.isArray(venue.roadBounds) || venue.roadBounds.length !== 6 || !venue.roadBounds.every(Number.isFinite) ||
       (venue.lines !== undefined && !validVenueLines(venue.lines)) ||
+      (venue.ground !== undefined && !validVenueGround(venue.ground)) ||
+      (venue.routes !== undefined && !validVenueRoutes(venue.routes)) ||
       (venue.cellBounds !== undefined && (
         !venue.cellBounds || typeof venue.cellBounds !== "object" || Array.isArray(venue.cellBounds) ||
         !venue.cells.every(id => {
@@ -309,18 +327,22 @@ function makeMap(data: ArrayBuffer, offset: number, image: ImageMap, kind: "albe
   return map;
 }
 
-function readMaterial(data: ArrayBuffer, header: MaterialHeader, offset: number) {
+function readMaterial(data: ArrayBuffer, header: MaterialHeader, offset: number, sightLine: { opacity: Node; mask: Node }) {
   const alphaTest = header.alphaTest ?? 0;
   const transparent = header.transparent === true;
   const mask = transparent || alphaTest > 0 ? header.opacity : undefined;
   const legacyColor = header.color?.slot?.startsWith("tx") &&
     (header.shader?.startsWith("dynamictrack") || header.shader?.startsWith("default"));
   const tint = header.tint ?? [1, 1, 1, 1] as const;
-  const material = new THREE.MeshLambertMaterial({
+  const material = new MeshLambertNodeMaterial({
     alphaTest, transparent, depthWrite: !transparent,
     opacity: transparent ? tint[3] : 1,
     side: header.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
   });
+  // Fade out where scenery blocks the view of a car: blended when transparent, MSAA coverage when opaque.
+  material.opacityNode = sightLine.opacity;
+  material.alphaToCoverage = !transparent;
+  material.maskNode = sightLine.mask;
   if (!legacyColor) material.color.setRGB(tint[0], tint[1], tint[2]);
   const dispose = () => {
     material.map?.dispose();
@@ -348,29 +370,90 @@ type VenueProgress = {
   error: string | undefined;
 };
 
+/** A point on the ground under a car, in world space. */
+export type RevealTarget = { x: number; y: number; z: number };
+
 export interface VenueStream {
   update(worldX: number, worldZ: number, overview?: boolean, camera?: THREE.Camera): void;
+  /**
+   * Cut scenery out of the sight line from `eye` to each car (at most two), both in world space.
+   * Ground and road at the car's height stay. Pass no targets to show all scenery.
+   */
+  reveal(eye: THREE.Vector3, targets: readonly RevealTarget[]): void;
   dispose(): void;
+}
+
+// Reveal cone: aimed at a point this high above the car's ground, this wide at the car.
+const REVEAL_CENTER_HEIGHT = 0.6;
+const REVEAL_RADIUS = 4.5;
+// The cone's outer share of its radius dithers from cut to solid, so its edge reads as a soft vignette.
+const REVEAL_SOFT_EDGE = 0.5;
+// Scenery within this distance in front of the car stays, so nearby kerbs and barriers still frame it;
+// the cut fades in over the metres before that.
+const REVEAL_MARGIN = 1;
+const REVEAL_MARGIN_FADE = 2;
+// Surfaces up to this height above the car's ground stay: the road and verges are never cut.
+const REVEAL_FLOOR = 0.15;
+const MAX_REVEAL_TARGETS = 2;
+
+function sightLineMask() {
+  const eye = uniform(new THREE.Vector3());
+  const targets = Array.from({ length: MAX_REVEAL_TARGETS }, () => ({ ground: uniform(new THREE.Vector3()), active: uniform(0) }));
+  // Per target, how much of a fragment stays: 0 inside the cone, rising to 1 across its soft edge.
+  const keep = targets.map(({ ground, active }) => {
+    const ray = ground.add(vec3(0, REVEAL_CENTER_HEIGHT, 0)).sub(eye);
+    const length = ray.length();
+    const direction = ray.div(length);
+    const offset = positionWorld.sub(eye);
+    const along = offset.dot(direction);
+    const radius = along.mul(REVEAL_RADIUS).div(length);
+    const radial = smoothstep(radius.mul(1 - REVEAL_SOFT_EDGE), radius, offset.sub(direction.mul(along)).length());
+    const end = length.sub(REVEAL_MARGIN);
+    const ending = smoothstep(end.sub(REVEAL_MARGIN_FADE), end, along);
+    const untouched = active.lessThan(0.5).or(along.lessThanEqual(0)).or(positionWorld.y.lessThanEqual(ground.y.add(REVEAL_FLOOR)));
+    return select(untouched, float(1), max(radial, ending));
+  });
+  const visible = keep.reduce((a, b) => min(a, b));
+  return {
+    opacity: materialOpacity.mul(visible),
+    mask: visible.greaterThan(0.001),
+    set(view: THREE.Vector3, cars: readonly RevealTarget[]) {
+      eye.value.copy(view);
+      for (let i = 0; i < targets.length; i++) {
+        const car = cars[i];
+        targets[i]!.active.value = car ? 1 : 0;
+        if (car) targets[i]!.ground.value.set(car.x, car.y, car.z);
+      }
+    },
+  };
 }
 
 export function streamVenue(
   root: THREE.Scene | THREE.Group,
   venue: Venue,
-  { resourceBase, request = fetch, basePayload, invalidate, onProgress, metrics }: {
+  { resourceBase, request = fetch, basePayload, invalidate, onProgress, metrics, drivenLines = [] }: {
     resourceBase: string;
     request?: VenueRequest;
     basePayload?: ArrayBuffer;
     invalidate: () => void;
     onProgress: (progress: VenueProgress) => void;
     metrics?: LoadMetrics;
+    /** Paths the caller's cars drove, in venue x/z: ground near them stays visible like ground near the track. */
+    drivenLines?: readonly GroundPolyline[];
   },
 ): VenueStream {
   const { cellSize } = venue;
   const step = cellSize / 2;
-  // Keep a two-kilometre approach window without making long layouts fully resident.
-  const loadRadiusSquared = (32 * cellSize) ** 2;
-  const retainRadiusSquared = (40 * cellSize) ** 2;
-  const maxDetails = 256;
+  // Render distance: scenery past about 300 m from the focus is not loaded, and is unloaded past about 360 m.
+  const loadRadiusSquared = (5 * cellSize) ** 2;
+  const retainRadiusSquared = (6 * cellSize) ** 2;
+  const groundRadius = Math.sqrt(retainRadiusSquared);
+  const maxDetails = 160;
+  // Cells this close to the focus stay resident whichever way the camera looks, so turning never shows a bare world.
+  const nearRadiusSquared = (2 * cellSize) ** 2;
+  // Past the near radius, cells out of view are not loaded, and loaded ones are unloaded after this long unseen.
+  const offscreenGraceMs = 3000;
+  const viewCheckMs = 250;
   // Each cell has two placement workers sharing the six payload slots.
   const maxActiveDetails = 3;
   const maxOverhang = 4 * cellSize;
@@ -412,10 +495,13 @@ export function streamVenue(
   const frustum = new THREE.Frustum();
   const box = new THREE.Box3();
   let camera: THREE.Camera | undefined;
+  const sightLine = sightLineMask();
   let frustumActive = false;
   let coordinateSystem: THREE.Camera["coordinateSystem"];
   let reversedDepth: boolean;
   let orderDirty = false;
+  let lastViewCheck = 0;
+  const offscreenSince = new Map<string, number>();
   const payload = payloadLoader(request, metrics);
   const meshWorker = meshGeometryWorker();
   let centerX = Infinity, centerZ = Infinity;
@@ -451,7 +537,7 @@ export function streamVenue(
     if (turn) await turn;
     signal.throwIfAborted();
     const { header, offset } = unpack<MaterialHeader>(data);
-    return readMaterial(data, header, offset);
+    return readMaterial(data, header, offset, sightLine);
   }, resource => resource.dispose());
 
   const acquireMesh = resourcePool<Asset>(async (id, signal, base) => {
@@ -731,34 +817,43 @@ export function streamVenue(
     }, error => failTile(id, tile, error));
   }
 
+  /** Bring the venue-space frustum up to date with the camera; true when the view changed since last call. */
+  function refreshFrustum(): boolean {
+    if (!camera) {
+      const changed = frustumActive;
+      frustumActive = false;
+      return changed;
+    }
+    camera.updateWorldMatrix(true, false);
+    root.updateWorldMatrix(true, false);
+    // Extract the frustum in venue coordinates, including the scene root's offset or reflection.
+    localProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
+    if (frustumActive && localProjection.equals(previousProjection)
+        && coordinateSystem === camera.coordinateSystem && reversedDepth === camera.reversedDepth) return false;
+    coordinateSystem = camera.coordinateSystem;
+    reversedDepth = camera.reversedDepth;
+    previousProjection.copy(localProjection);
+    frustum.setFromProjectionMatrix(localProjection, coordinateSystem, reversedDepth);
+    frustumActive = true;
+    return true;
+  }
+
+  function inView(detail: (typeof details)[number]) {
+    const [minX, minY, minZ, maxX, maxY, maxZ] = detail.bounds;
+    box.min.set(minX, minY, minZ);
+    box.max.set(maxX, maxY, maxZ);
+    return frustum.intersectsBox(box);
+  }
+
   function pumpDetails() {
     const limit = tiles.get("base")?.loaded ? maxActiveDetails : 1;
     if (disposed || !pendingDetails.length || activeDetails.size >= limit) return;
-    if (camera) {
-      camera.updateWorldMatrix(true, false);
-      root.updateWorldMatrix(true, false);
-      // Extract the frustum in venue coordinates, including the scene root's offset or reflection.
-      localProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
-      if (!frustumActive || !localProjection.equals(previousProjection)
-          || coordinateSystem !== camera.coordinateSystem || reversedDepth !== camera.reversedDepth) {
-        coordinateSystem = camera.coordinateSystem;
-        reversedDepth = camera.reversedDepth;
-        previousProjection.copy(localProjection);
-        frustum.setFromProjectionMatrix(localProjection, coordinateSystem, reversedDepth);
-        orderDirty = true;
-      }
-    } else if (frustumActive) {
-      orderDirty = true;
-    }
-    frustumActive = camera !== undefined;
+    if (refreshFrustum()) orderDirty = true;
     if (orderDirty) {
       const x = (sectorX + 0.5) * step;
       const z = (sectorZ + 0.5) * step;
       for (const detail of pendingDetails) {
-        const [minX, minY, minZ, maxX, maxY, maxZ] = detail.bounds;
-        box.min.set(minX, minY, minZ);
-        box.max.set(maxX, maxY, maxZ);
-        detail.visible = frustumActive && frustum.intersectsBox(box);
+        detail.visible = frustumActive && inView(detail);
         detail.distanceSquared = (detail.centerX - x) ** 2 + (detail.centerZ - z) ** 2;
       }
       // Keep the next request at the tail so draining slots does not shift the queue.
@@ -778,6 +873,8 @@ export function streamVenue(
       pumpDetails();
       return;
     }
+    refreshFrustum();
+    const now = performance.now();
     const x = (sectorX + 0.5) * step;
     const z = (sectorZ + 0.5) * step;
     const candidates: { detail: (typeof details)[number]; priority: number; homeDistanceSquared: number }[] = [];
@@ -788,6 +885,15 @@ export function streamVenue(
       const dz = Math.max(0, detail.minZ - z, z - detail.maxZ);
       const distanceSquared = dx * dx + dz * dz;
       if (distanceSquared > radiusSquared) continue;
+      if (frustumActive && distanceSquared > nearRadiusSquared && !inView(detail)) {
+        // Out of view: never start loading it, and unload it once it has stayed unseen for the grace period.
+        if (!tiles.has(detail.id)) continue;
+        const since = offscreenSince.get(detail.id);
+        if (since === undefined) offscreenSince.set(detail.id, now);
+        else if (now - since > offscreenGraceMs) continue;
+      } else {
+        offscreenSince.delete(detail.id);
+      }
       // Keep existing cells across small moves, including when the budget is full.
       const priority = Math.max(0, Math.sqrt(distanceSquared) - (resident ? step : 0));
       const homeDistanceSquared = (detail.centerX - x) ** 2 + (detail.centerZ - z) ** 2;
@@ -803,6 +909,7 @@ export function streamVenue(
     for (const [id, tile] of tiles) {
       if (id === "base" || drivingDetails.has(id)) continue;
       tiles.delete(id);
+      offscreenSince.delete(id);
       evict(tile);
     }
     pumpDetails();
@@ -814,8 +921,18 @@ export function streamVenue(
     const sz = Math.floor(worldZ / step);
     if (!Number.isSafeInteger(sx) || !Number.isSafeInteger(sz)) return;
     camera = view;
+    // The photo ground ends just past retained scenery while driving; the overview shows the whole world.
+    ground?.focus(worldX, worldZ, showWholeLayout ? Infinity : groundRadius);
     const modeChanged = overview !== showWholeLayout;
-    if (!modeChanged && sx === sectorX && sz === sectorZ) return;
+    if (!modeChanged && sx === sectorX && sz === sectorZ) {
+      // The focus stayed put; still follow the camera turning and expire cells that went out of view.
+      const now = performance.now();
+      if (overview || !roadVisible || now - lastViewCheck < viewCheckMs) return;
+      lastViewCheck = now;
+      if (refreshFrustum() || offscreenSince.size) updateDetails();
+      return;
+    }
+    lastViewCheck = performance.now();
     overview = showWholeLayout;
     sectorX = sx;
     sectorZ = sz;
@@ -832,11 +949,26 @@ export function streamVenue(
     draw();
   }
 
+  // Ground near the track stays visible past the streamed radius: free-roam route paths, or a circuit's edges.
+  const lines = venue.lines;
+  const trackLines = [
+    ...drivenLines,
+    ...(venue.routes ?? []).map(route => route.path),
+    ...[lines?.leftEdge, lines?.rightEdge, lines?.centerLine].filter(line => line !== undefined),
+    ...(lines?.additionalSections ?? []).flatMap(section => [section.leftEdge, section.rightEdge]),
+  ];
+  const ground = venue.ground && streamGround(root, venue.ground, { resourceBase, request, invalidate, trackLines });
+
   return {
     update,
+    reveal(eye, targets) {
+      if (disposed) return;
+      sightLine.set(eye, targets);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      ground?.dispose();
       for (const tile of tiles.values()) evict(tile);
       tiles.clear();
       meshWorker.close(new Error("Venue geometry worker disposed"));

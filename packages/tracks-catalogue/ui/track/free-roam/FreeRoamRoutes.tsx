@@ -3,6 +3,7 @@ import { useTracksCatalogueHost } from "../../host";
 import type { TrackInfo } from "../../../contracts/types";
 import type { FreeRoamRouteKind, TimeAttackRouteSummary } from "../../../contracts/time-attack";
 import { TRACK_CARD_GRID_CLASS, TRACK_CARD_SHELL_CLASS, TrackCardVisual } from "../TrackCard";
+import { useTrackListControls } from "../../track-list-controls";
 
 /** A route's outline in world x/z, north up like the road map, with muted start and finish dots. */
 function RouteOutline({ outline }: { outline: TimeAttackRouteSummary["outline"] }) {
@@ -32,6 +33,7 @@ function RouteOutline({ outline }: { outline: TimeAttackRouteSummary["outline"] 
  */
 export function FreeRoamRoutes({ track, kind }: { track: TrackInfo; kind: FreeRoamRouteKind }) {
   const { Button, formatLapTime, m, operations, useGameId, useNavigate, trackRoutePath } = useTracksCatalogueHost();
+  const { search, sortKey } = useTrackListControls();
   const gameId = useGameId();
   const navigate = useNavigate();
   // The map key is the venue folder, the lowercase venue name (`Eifel` → `eifel`).
@@ -42,7 +44,10 @@ export function FreeRoamRoutes({ track, kind }: { track: TrackInfo; kind: FreeRo
   });
 
   if (isLoading) return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
-  const routes = [...(data?.routes ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const query = search.toLowerCase().trim();
+  const routes = (data?.routes ?? [])
+    .filter((route) => !query || route.name.toLowerCase().includes(query) || track.name.toLowerCase().includes(query))
+    .sort((a, b) => (sortKey === "laps" ? b.runCount - a.runCount : 0) || a.name.localeCompare(b.name));
 
   return (
     <div className={TRACK_CARD_GRID_CLASS} data-testid={`free-roam-routes-${kind}`}>

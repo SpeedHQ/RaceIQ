@@ -86,6 +86,19 @@ export interface LapMeta extends Partial<TelemetryVersionIdentity> {
   standaloneCaptureReady?: boolean;
   /** User flag protecting the parent capture from space cleanup. */
   isFavorite?: boolean;
+  /** The AC EVO free-roam route this lap was driven as a run on; absent for circuit laps and unmatched free-roam laps. */
+  freeRoamRun?: FreeRoamRunMeta;
+}
+
+/** A recorded AC EVO free-roam run: a solo Time Attack or a sprint race against AI along one route. */
+export interface FreeRoamRunMeta {
+  kind: "time-attack" | "sprint-race";
+  /** Free-roam map key, e.g. `eifel`. */
+  map: string;
+  routeId: string;
+  /** Run timer (replay clock) in ms at each checkpoint in driving order; null where the car never reached it. */
+  checkpointsMs: (number | null)[];
+  routeName: string;
 }
 
 export interface SessionMeta extends Partial<TelemetryVersionIdentity> {
@@ -122,6 +135,8 @@ export interface SessionMeta extends Partial<TelemetryVersionIdentity> {
   isFavorite?: boolean;
   /** Current lossless lap-split job snapshot; absent for sessions not queued. */
   captureSplit?: SessionCaptureSplitStatus;
+  /** An AC EVO free-roam visit: its laps are independent route runs, not laps of one session. */
+  freeRoam?: boolean;
   gameId?: GameId;
 }
 export type SessionCaptureSplitPhase =

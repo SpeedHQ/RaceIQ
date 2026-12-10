@@ -76,7 +76,6 @@ export interface TimeAttackRunRecord {
   map: string;
   routeId: string;
   splitsMs: (number | null)[];
-  resetUsed: boolean;
 }
 
 export interface DbAdapter {

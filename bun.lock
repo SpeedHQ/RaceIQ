@@ -273,6 +273,7 @@
         "@raceiq/capture-formats": "workspace:*",
         "@raceiq/capture-splitting": "workspace:*",
         "@raceiq/db": "workspace:*",
+        "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-ams2-metadata": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",

@@ -965,7 +965,6 @@ export const timeAttackRuns = sqliteTable("time_attack_runs", {
 	map: text("map").notNull(),
 	routeId: text("route_id").notNull(),
 	splitsMs: text("splits_ms").notNull(), // JSON (number | null)[]
-	resetUsed: integer("reset_used", { mode: "boolean" }).notNull().default(false),
 }, (table) => [
 	index("time_attack_runs_route").on(table.map, table.routeId),
 ]);

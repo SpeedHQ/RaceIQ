@@ -1,5 +1,7 @@
 import { Worker } from "node:worker_threads";
 import { Hono } from "hono";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { getTimeAttackRuns } from "@raceiq/db/time-attack-queries";
 
 export type SceneRequest = { seq: number; path: string; body?: string };
 export type SceneReply = { seq: number; status: number; headers: [string, string][]; body: ArrayBuffer };
@@ -45,7 +47,13 @@ export function sceneRequest(path: string, body?: string): Promise<Response> {
 export const sceneRoutes = new Hono()
   .get("/api/replay/:source{(?:(?:f1|evo)-scene|game-installs)}/*", async c => {
     const url = new URL(c.req.url);
-    try { return await sceneRequest(url.pathname + url.search); }
+    try {
+      // The worker has no database: name the routes a free-roam world has recorded runs on, so it indexes only their scenery.
+      const freeRoam = url.pathname === "/api/replay/evo-scene/venue"
+        ? AC_EVO_FREE_ROAM_MAPS.find(map => map.id === url.searchParams.get("trackId")) : undefined;
+      if (freeRoam) url.searchParams.set("routeIds", [...new Set((await getTimeAttackRuns(freeRoam.key)).map(run => run.routeId))].join(","));
+      return await sceneRequest(url.pathname + url.search);
+    }
     catch { return c.json({ error: "Scene worker unavailable" }, 503, { "Cache-Control": "no-store" }); }
   })
   .put("/api/replay/game-installs/:game", async c => {

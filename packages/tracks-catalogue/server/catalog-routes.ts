@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLapCountsByTrack } from "@raceiq/backend-core/db/track-queries";
+import { getTimeAttackRuns } from "@raceiq/db/time-attack-queries";
 import { getTrackLengthMetersById, getTrackOutlineById, hasRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
@@ -166,7 +167,7 @@ export const trackCatalogRoutes = new Hono()
           };
         }));
         // Free-roam worlds have no laps or circuit outline; their detail page is the road map.
-        const freeRoam = AC_EVO_FREE_ROAM_MAPS.map((map) => ({
+        const freeRoam = await Promise.all(AC_EVO_FREE_ROAM_MAPS.map(async (map) => ({
           id: map.id,
           name: map.name,
           location: "",
@@ -179,8 +180,9 @@ export const trackCatalogRoutes = new Hono()
           category: "free-roam",
           outlineSource: null,
           createdAt: null,
-          lapCount: 0,
-        }));
+          // Free-roam drives are recordings: the time attack runs saved on this map.
+          lapCount: (await getTimeAttackRuns(map.id)).length,
+        })));
         tracks.sort((a, b) => a.name.localeCompare(b.name) || a.variant.localeCompare(b.variant));
         return c.json([...tracks, ...freeRoam]);
       }

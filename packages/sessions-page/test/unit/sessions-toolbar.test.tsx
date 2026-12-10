@@ -42,6 +42,8 @@ function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarS
       setTab: () => undefined,
       favoriteOnly: false,
       setFavoriteOnly: () => undefined,
+      activity: null,
+      setActivity: () => undefined,
       search: "",
       setSearch: () => undefined,
       setPage: () => undefined,

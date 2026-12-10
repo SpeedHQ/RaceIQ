@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { FreeRoamRouteKind } from "../../../contracts/time-attack";
 import { useTracksCatalogueHost } from "../../host";
@@ -10,7 +11,8 @@ import { TimeAttackRouteInfo } from "./TimeAttackRouteInfo";
  * circuit's laps; sprint races are not recorded. Each tab has its own URL.
  */
 export function FreeRoamRoutePage({ kind, routeId, tab }: { kind: FreeRoamRouteKind; routeId: string; tab: "info" | "runs" }) {
-  const { Button, Tabs, TabsList, TabsTrigger, getGameRoute, m, operations, trackRoutePath, useGameId, useNavigate, useParams, useTracks } = useTracksCatalogueHost();
+  const { Button, FreeRoamRouteScene, Tabs, TabsList, TabsTrigger, getGameRoute, m, operations, trackRoutePath, useGameId, useNavigate, useParams, useTracks } = useTracksCatalogueHost();
+  const [scene, setScene] = useState(false);
   const gameId = useGameId();
   const navigate = useNavigate();
   const trackId = useParams({ strict: false }).trackId ?? "";
@@ -71,9 +73,27 @@ export function FreeRoamRoutePage({ kind, routeId, tab }: { kind: FreeRoamRouteK
             </TabsList>
           </Tabs>
         )}
+        {(tab === "info" || kind === "sprint-race") && (
+          <Button
+            type="button"
+            variant="app-ghost"
+            size="app-sm"
+            aria-pressed={scene}
+            onClick={() => setScene((on) => !on)}
+            className="shrink-0 text-app-label text-app-text-secondary hover:text-app-text rounded bg-app-surface-alt hover:bg-app-surface-hover transition-colors"
+          >
+            {scene ? m.track_detail_info_tab() : m.track_detail_3d_tab()}
+          </Button>
+        )}
       </div>
       {tab === "info" || kind === "sprint-race" ? (
-        <TimeAttackRouteInfo route={route} mapUrl={track.mapUrl} mapAlt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} />
+        scene ? (
+          <div className="min-h-[24rem] flex-1">
+            <FreeRoamRouteScene map={map} kind={kind} routeId={routeId} points={route.path} />
+          </div>
+        ) : (
+          <TimeAttackRouteInfo route={route} mapUrl={track.mapUrl} mapAlt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} />
+        )
       ) : (
         <div className="flex min-h-0 flex-1 flex-col @3xl/workspace:overflow-hidden">
           <TrackLaps track={track} laps={laps} onRefresh={() => void refetch()} title={m.time_attack_col_runs()} showCommunity={false} />

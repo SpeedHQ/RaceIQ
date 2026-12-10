@@ -2223,8 +2223,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
         lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
         map TEXT NOT NULL,
         route_id TEXT NOT NULL,
-        splits_ms TEXT NOT NULL,
-        reset_used INTEGER NOT NULL DEFAULT 0
+        splits_ms TEXT NOT NULL
       )`,
       `CREATE INDEX IF NOT EXISTS time_attack_runs_route ON time_attack_runs(map, route_id)`,
     ],

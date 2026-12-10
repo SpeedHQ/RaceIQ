@@ -1,14 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useTracksCatalogueHost } from "./host";
 import { TRACK_CARD_GRID_CLASS, TrackCard } from "./track/TrackCard";
+import { TrackListToolbar, useTrackListControls } from "./track-list-controls";
 import type { TrackInfo } from "../contracts/types";
-
-type SortKey = "name" | "laps";
 
 /** The Tracks page's Circuits tab: every non-free-roam track, searchable and sortable, split into "with maps" and "without". */
 export function TrackCircuits() {
-  const { useNavigate, useGameId, useTracks, useCatalogTunes, useUserTunes, countryName, trackRoutePath, tuneMatchesTrack, m, AppInput, Button, Tabs, TabsList, TabsTrigger, operations } = useTracksCatalogueHost();
+  const { useNavigate, useGameId, useTracks, useCatalogTunes, useUserTunes, countryName, trackRoutePath, tuneMatchesTrack, m, Button, operations } = useTracksCatalogueHost();
   const navigate = useNavigate();
 
   const gameId = useGameId();
@@ -58,8 +57,7 @@ export function TrackCircuits() {
     return undefined;
   };
 
-  const [search, setSearch] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const { search, sortKey } = useTrackListControls();
 
   // Selecting a track is a navigation now — the detail view is its own route.
   const handleSelectTrack = useCallback(
@@ -96,30 +94,7 @@ export function TrackCircuits() {
 
   return (
     <>
-      <div className="flex items-center flex-wrap gap-3 mb-3">
-        <AppInput
-          type="search"
-          placeholder={m.trackviewer_search_placeholder()}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="min-w-[180px] flex-1 @3xl/workspace:max-w-xs @3xl/workspace:flex-none"
-        />
-        <div className="flex items-center gap-1.5 text-sm text-app-text-muted @3xl/workspace:gap-1 @3xl/workspace:text-app-label">
-          <span className="uppercase tracking-wider">{m.trackviewer_sort_label()}</span>
-          <Tabs value={sortKey} onValueChange={(value) => setSortKey(value as SortKey)}>
-            <TabsList>
-              {(["name", "laps"] as SortKey[]).map((key) => (
-                <TabsTrigger key={key} value={key}>
-                  {key === "name" ? "Name" : m.label_laps()}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-        <div className="text-app-label text-app-text-muted uppercase tracking-wider whitespace-nowrap">
-          {withOutline.length} {m.trackviewer_with_outlines()}, {withoutOutline.length} {m.trackviewer_without_outlines_suffix()}
-        </div>
-      </div>
+      <TrackListToolbar summary={<>{withOutline.length} {m.trackviewer_with_outlines()}, {withoutOutline.length} {m.trackviewer_without_outlines_suffix()}</>} />
 
       {filtered.length === 0 && (
         <div className="text-app-subtext text-app-text-dim mt-6">

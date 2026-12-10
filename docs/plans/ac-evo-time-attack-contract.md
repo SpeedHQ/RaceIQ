@@ -6,7 +6,7 @@ Plans: [Backend](ac-evo-time-attack-backend-plan.md), [UI](ac-evo-time-attack-ui
 
 ## Outcome
 
-Drivers see **Time Attack** and **Sprints** tabs on the AC EVO Tracks page. Time Attack lists every Time Attack route the game ships as a card with the driver's best time and run count; each route opens a page with its facts and a **Runs** page listing every recorded run, fastest first. Sprints lists the game's sprint race routes (races against AI) separately; they show route facts only, since RaceIQ does not record sprint races.
+Drivers see **Time Attack** and **Sprints** tabs on the AC EVO Tracks page. Time Attack lists every Time Attack route the game ships as a card with the driver's best time and run count; each route opens a page with its facts and a **Runs** page listing every recorded run, fastest first. Sprints lists the game's sprint race routes (races against AI) separately; they show route facts only. Finished sprint races are recorded as runs too (matched by spawn, or by the first start gate crossed within 30 s for a grid start) and listed on the Sessions page, where every free-roam run is its own row and an activity filter (All, Circuits, Time Attack, Sprints) sits at the top.
 
 The game writes no Time Attack records to disk. RaceIQ records each run from shared memory and saves it as a normal AC EVO lap, so replay, analysis and deletion work unchanged. Driving outside a run stays live-only, as before.
 
@@ -61,7 +61,7 @@ Graphics phase string at offset 2476 (`SESSION_STATE.phase_name`) and `current_l
 |Start|Phase becomes `Session`; the timer counts from 0.|
 |Finish|Phase leaves `Session` for `Waiting_For_PitBox`. Run time = the frozen timer (the lap's peak `CurrentLap`).|
 |Restart|Phase goes `Session` → `Waiting_Car_Stopped`, the timer resets and the car teleports. The attempt is saved as an invalid lap, reason `car reset`, like an aborted Touristenfahrten lap.|
-|Car reset|A pause plus a jump of more than 30 m between consecutive frames while the timer keeps running. The run stays valid; it is flagged `resetUsed`.|
+|Car reset|A pause plus a jump of more than 30 m (or further than the car could drive at its speed, plus 25 m) between consecutive frames while the timer keeps running at most 1 s. The run's lap is saved invalid, reason `car reset`; the run keeps its row.|
 |Route|The route whose `spawn` is within 30 m of the run's first frame. No match: the lap is saved, no Time Attack run is recorded.|
 |Splits|For each checkpoint in order, the run timer at the car's closest approach after the previous checkpoint. `null` when the car never came within `radius + 15` m.|
 |Outside a run|Frames in any other phase stay live-only: no session, no lap, no capture.|
@@ -75,13 +75,12 @@ CREATE TABLE time_attack_runs (
   lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
   map TEXT NOT NULL,
   route_id TEXT NOT NULL,
-  splits_ms TEXT NOT NULL, -- JSON (number | null)[]
-  reset_used INTEGER NOT NULL DEFAULT 0
+  splits_ms TEXT NOT NULL -- JSON (number | null)[]
 );
 CREATE INDEX time_attack_runs_route ON time_attack_runs(map, route_id);
 ```
 
-Only finished, valid runs get a row. Deleting the lap or its session deletes the run.
+Every finished run with a matched route gets a row, valid or not; aborted attempts and incomplete laps get none. A route's `best` is its fastest valid run; `runCount` counts every run. Deleting the lap or its session deletes the run.
 
 ## API
 

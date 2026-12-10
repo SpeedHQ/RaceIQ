@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { getLapSummariesByTrack } from "@raceiq/backend-core/db/lap-read-queries";
-import { getTimeAttackRuns, type TimeAttackRunRow } from "@raceiq/db/time-attack-queries";
+import { getTimeAttackRuns } from "@raceiq/db/time-attack-queries";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { getAcEvoFreeRoamRoutes, timeAttackRouteFacts, type FreeRoamRouteKind, type TimeAttackSector } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import { getAcEvoFreeRoamRoutes, runSectorTimes, timeAttackRouteFacts, type FreeRoamRouteKind } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import type { TimeAttackRouteResponse, TimeAttackRoutesResponse } from "../contracts/time-attack";
@@ -14,20 +14,6 @@ const OUTLINE_STEP = 4;
 
 const carName = (carId: string) => tryGetServerGame("ac-evo")?.getCarName(carId) ?? resolveCarName(carId, "ac-evo");
 
-/** Run timer at a gate, ms: 0 at the start, the run time at the finish, the checkpoint split between. */
-function timerAt(run: TimeAttackRunRow, gate: number, finishGate: number): number | null {
-  if (gate === 0) return 0;
-  if (gate === finishGate) return run.totalMs;
-  return run.splitsMs[gate - 1] ?? null;
-}
-
-/** A sector's time in seconds, or 0 when a checkpoint bounding it was missed. */
-function sectorSeconds(run: TimeAttackRunRow, sector: TimeAttackSector, finishGate: number): number {
-  const from = timerAt(run, sector.fromGate, finishGate);
-  const to = timerAt(run, sector.toGate, finishGate);
-  return from === null || to === null ? 0 : (to - from) / 1000;
-}
-
 const KINDS: readonly string[] = ["time-attack", "sprint-race"] satisfies FreeRoamRouteKind[];
 const isKind = (kind: string): kind is FreeRoamRouteKind => KINDS.includes(kind);
 
@@ -37,13 +23,13 @@ export const timeAttackRoutes = new Hono()
     const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.key === c.req.param("map"));
     const kind = c.req.param("kind");
     if (!map || !isKind(kind)) return c.json(UNKNOWN, 404);
-    // Only Time Attack runs are recorded per route.
+    // The catalogue lists Time Attack runs per route; sprint race runs are listed on the Sessions page.
     const runs = kind === "time-attack" ? await getTimeAttackRuns(map.key) : [];
     const response: TimeAttackRoutesResponse = {
       routes: getAcEvoFreeRoamRoutes(map, kind).map((route) => {
-        // Runs arrive fastest first, so a route's first run is its best.
         const routeRuns = runs.filter((run) => run.routeId === route.id);
-        const best = routeRuns[0];
+        // Runs arrive fastest first, so a route's first valid run is its best; invalid runs still count as runs.
+        const best = routeRuns.find((run) => run.isValid);
         return {
           id: route.id,
           name: route.name,
@@ -64,7 +50,6 @@ export const timeAttackRoutes = new Hono()
     const route = map && isKind(kind) ? getAcEvoFreeRoamRoutes(map, kind).find((entry) => entry.id === c.req.param("routeId")) : undefined;
     if (!map || !route) return c.json(UNKNOWN, 404);
     const facts = timeAttackRouteFacts(route);
-    const finishGate = route.gates.length - 1;
     // Runs are laps of the map's free-roam session: serve them like the track Laps table does,
     // with the route's sectors timed from the checkpoint splits.
     const runs = kind === "time-attack" ? await getTimeAttackRuns(map.key, route.id) : [];
@@ -73,7 +58,7 @@ export const timeAttackRoutes = new Hono()
       route: { id: route.id, name: route.name, gates: route.gates, path: route.path, ...facts },
       laps: runs.flatMap((run) => {
         const lap = lapsById.get(run.lapId);
-        return lap ? [{ ...toTrackLap(lap), sectorTimes: facts.sectors.map((sector) => sectorSeconds(run, sector, finishGate)) }] : [];
+        return lap ? [{ ...toTrackLap(lap), sectorTimes: runSectorTimes(route, run.splitsMs, run.totalMs) }] : [];
       }),
     };
     return c.json(response);

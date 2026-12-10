@@ -63,7 +63,7 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
     renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
-    edgePool: createRibbonPool(), centerLinePool: createRibbonPool(),
+    edgePool: createRibbonPool(), gatePool: createRibbonPool(), gateRuns: [], centerLinePool: createRibbonPool(),
     linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()], inputWalls: [createInputWall(), createInputWall()],
     targetScratch: new THREE.Vector3(), positionScratch: new THREE.Vector3(), deltaScratch: new THREE.Vector3(),
     separationScratch: new THREE.Vector3(), quaternionScratch: new THREE.Quaternion(), sphericalScratch: new THREE.Spherical(),

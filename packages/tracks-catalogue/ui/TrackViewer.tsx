@@ -4,6 +4,7 @@ import { FreeRoamHero } from "./track/FreeRoamHero";
 import { FreeRoamRoutes } from "./track/free-roam/FreeRoamRoutes";
 import { TRACK_CARD_GRID_CLASS } from "./track/TrackCard";
 import { TrackCircuits } from "./TrackCircuits";
+import { TrackListControlsProvider, TrackListToolbar } from "./track-list-controls";
 import type { FreeRoamRouteKind } from "../contracts/time-attack";
 
 export type TrackViewerTab = "circuits" | FreeRoamRouteKind;
@@ -25,47 +26,52 @@ export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: 
   return (
     // Reserve the scrollbar's space on every tab: a short tab (Sprints) has no scrollbar, which would otherwise widen the grid and resize the cards.
     <div className="p-4 overflow-auto h-full [scrollbar-gutter:stable]">
-      {freeRoam.length > 0 && (
-        <>
-          <div className={`mb-4 ${TRACK_CARD_GRID_CLASS}`}>
-            {freeRoam.map(({ track, mapUrl }) => (
-              <FreeRoamHero key={track.id} track={track} mapUrl={mapUrl} />
-            ))}
-          </div>
-          <Tabs
-            value={tab}
-            onValueChange={(value) => {
-              if (gameId) void navigate({ to: `${getGameRoute(gameId)}/tracks${value === "circuits" ? "" : `/${value}`}` });
-            }}
-            className="mb-3"
-          >
-            <TabsList>
-              <TabsTrigger value="circuits">{m.trackviewer_tab_circuits()}</TabsTrigger>
-              <TabsTrigger value="time-attack">{m.track_free_roam_tab_time_attack()}</TabsTrigger>
-              <TabsTrigger value="sprint-race">{m.trackviewer_tab_sprints()}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </>
-      )}
-      {/* A game without free roam has circuits only, whatever the URL says. */}
-      {freeRoam.length > 0 || tab === "circuits" ? children : <TrackCircuits />}
+      <TrackListControlsProvider>
+        {freeRoam.length > 0 && (
+          <>
+            <div className={`mb-4 ${TRACK_CARD_GRID_CLASS}`}>
+              {freeRoam.map(({ track, mapUrl }) => (
+                <FreeRoamHero key={track.id} track={track} mapUrl={mapUrl} />
+              ))}
+            </div>
+            <Tabs
+              value={tab}
+              onValueChange={(value) => {
+                if (gameId) void navigate({ to: `${getGameRoute(gameId)}/tracks${value === "circuits" ? "" : `/${value}`}` });
+              }}
+              className="mb-3"
+            >
+              <TabsList>
+                <TabsTrigger value="circuits">{m.trackviewer_tab_circuits()}</TabsTrigger>
+                <TabsTrigger value="time-attack">{m.track_free_roam_tab_time_attack()}</TabsTrigger>
+                <TabsTrigger value="sprint-race">{m.trackviewer_tab_sprints()}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </>
+        )}
+        {/* A game without free roam has circuits only, whatever the URL says. */}
+        {freeRoam.length > 0 || tab === "circuits" ? children : <TrackCircuits />}
+      </TrackListControlsProvider>
     </div>
   );
 }
 
-/** One free-roam activity tab: the routes of that kind on every free-roam map. */
+/** One free-roam activity tab: the routes of that kind on every free-roam map, filtered and sorted by the shared search and sort. */
 export function FreeRoamRouteTab({ kind }: { kind: FreeRoamRouteKind }) {
   const { useTracks } = useTracksCatalogueHost();
   const { data: tracks = [] } = useTracks();
   const freeRoam = tracks.filter((track) => track.category === "free-roam" && track.mapUrl);
   return (
-    <div className="flex flex-col gap-4">
-      {freeRoam.map((track) => (
-        <section key={track.id}>
-          {freeRoam.length > 1 && <div className="mb-2 text-app-label uppercase tracking-wider text-app-text-muted">{track.name}</div>}
-          <FreeRoamRoutes track={track} kind={kind} />
-        </section>
-      ))}
-    </div>
+    <>
+      <TrackListToolbar />
+      <div className="flex flex-col gap-4">
+        {freeRoam.map((track) => (
+          <section key={track.id}>
+            {freeRoam.length > 1 && <div className="mb-2 text-app-label uppercase tracking-wider text-app-text-muted">{track.name}</div>}
+            <FreeRoamRoutes track={track} kind={kind} />
+          </section>
+        ))}
+      </div>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AC_EVO_FREE_ROAM_MAPS } from "../src/racing/tracks/catalogs/ac-evo";
-import { getAcEvoFreeRoamRoutes, matchTimeAttackRun, timeAttackRouteFacts, type TimeAttackPathPoint, type TimeAttackRoute } from "../src/racing/free-roam/time-attacks";
+import { findAcEvoFreeRoamRoute, getAcEvoFreeRoamRoutes, matchTimeAttackRun, timeAttackRouteFacts, type TimeAttackPathPoint, type TimeAttackRoute } from "../src/racing/free-roam/time-attacks";
 
 /** A straight east-bound route: spawn at 0, start at 20, checkpoints at 100 and 200, finish at 300. */
 const ROUTE: TimeAttackRoute = {
@@ -23,11 +23,11 @@ const drive = (from: number, to: number, offset = 0, startMs = 0): TimeAttackPat
 
 describe("AC EVO Time Attack run matching", () => {
   test("the route is the one whose spawn the run starts at; splits are the timer at each checkpoint", () => {
-    expect(matchTimeAttackRun([OTHER, ROUTE], drive(2, 300))).toEqual({ route: ROUTE, splitsMs: [980, 1980], resetUsed: false });
+    expect(matchTimeAttackRun([OTHER, ROUTE], drive(2, 300))).toEqual({ route: ROUTE, splitsMs: [980, 1980] });
   });
 
-  test("a run starting away from every spawn matches no route", () => {
-    expect(matchTimeAttackRun([ROUTE], drive(40, 300))).toBeNull();
+  test("a run starting away from every spawn and start gate matches no route", () => {
+    expect(matchTimeAttackRun([ROUTE], drive(60, 300))).toBeNull();
     expect(matchTimeAttackRun([ROUTE], [])).toBeNull();
   });
 
@@ -43,9 +43,26 @@ describe("AC EVO Time Attack run matching", () => {
     expect(matchTimeAttackRun([ROUTE], path)?.splitsMs).toEqual([1000, 2000]);
   });
 
-  test("a car reset (a jump of more than 30 m between frames) flags the run", () => {
-    const path = [...drive(0, 150), ...drive(95, 300, 0, 1600)];
-    expect(matchTimeAttackRun([ROUTE], path)).toMatchObject({ resetUsed: true });
+  test("frames the game repeats at one position do not end the approach before the gate", () => {
+    const path = drive(2, 300).flatMap((point) => [point, { ...point, timeMs: point.timeMs + 5 }]);
+    expect(matchTimeAttackRun([ROUTE], path)?.splitsMs).toEqual([980, 1980]);
+  });
+
+  test("a race started from a grid slot behind the spawn matches the route whose start gate it crosses first", () => {
+    const elsewhere: TimeAttackRoute = { ...OTHER, gates: ROUTE.gates.map((gate) => ({ ...gate, z: 5000 })) };
+    expect(matchTimeAttackRun([elsewhere, ROUTE], drive(-60, 300))?.route).toBe(ROUTE);
+  });
+
+  test("a start gate reached only after 30 s of run time cannot identify a grid start", () => {
+    expect(matchTimeAttackRun([ROUTE], drive(-60, 300, 0, 30_000))).toBeNull();
+  });
+
+  test("a stored run resolves to its route and activity on the map", () => {
+    const sprint = getAcEvoFreeRoamRoutes(AC_EVO_FREE_ROAM_MAPS[0]!, "sprint-race")[0]!;
+    expect(findAcEvoFreeRoamRoute("eifel", sprint.id)).toMatchObject({ kind: "sprint-race", route: { id: sprint.id } });
+    expect(findAcEvoFreeRoamRoute("eifel", "ta_meuspath_nurburg_uphill")?.kind).toBe("time-attack");
+    expect(findAcEvoFreeRoamRoute("eifel", "ta_nowhere")).toBeUndefined();
+    expect(findAcEvoFreeRoamRoute("atlantis", sprint.id)).toBeUndefined();
   });
 
   test("Eifel ships 11 routes, each starting at its own spawn with a start, checkpoints and a finish", () => {

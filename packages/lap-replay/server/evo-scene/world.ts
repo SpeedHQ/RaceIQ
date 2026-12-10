@@ -34,7 +34,7 @@ const indyDistanceBoards: Readonly<Record<string, RegExp>> = {
   "collidables/dist_3.mesh": /^dist_3 1$/i,
 };
 
-function worldBounds(local: MeshBounds, m: Matrix, bounds: MeshBounds): MeshBounds {
+export function worldBounds(local: MeshBounds, m: Matrix, bounds: MeshBounds): MeshBounds {
   if (m === identity) return local;
   const [minX, minY, minZ, maxX, maxY, maxZ] = local;
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
@@ -50,18 +50,18 @@ function worldBounds(local: MeshBounds, m: Matrix, bounds: MeshBounds): MeshBoun
   return bounds;
 }
 
-function emptyBounds(): MeshBounds {
+export function emptyBounds(): MeshBounds {
   return [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
 }
 
-function includeBounds(bounds: MeshBounds, other: MeshBounds) {
+export function includeBounds(bounds: MeshBounds, other: MeshBounds) {
   for (let axis = 0; axis < 3; axis++) {
     bounds[axis] = Math.min(bounds[axis]!, other[axis]!);
     bounds[axis + 3] = Math.max(bounds[axis + 3]!, other[axis + 3]!);
   }
 }
 
-function isCollisionOnly(component: Buffer): boolean {
+export function isCollisionOnly(component: Buffer): boolean {
   for (const [, value] of fields(component, 0, 3)) return value[0] !== 0;
   return false;
 }
@@ -129,7 +129,7 @@ function selectMesh(read: (path: string) => Buffer, path: string, curated: boole
   }
 }
 
-function placeInstances(component: Buffer, parent: Matrix, accept: (matrix: Matrix) => void) {
+export function placeInstances(component: Buffer, parent: Matrix, accept: (matrix: Matrix) => void) {
   const packed = block(component, 7);
   if (!packed) return;
   const positions = block(packed, 2), rotations = block(packed, 3), scales = block(packed, 4);
@@ -234,11 +234,8 @@ function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefin
   if (selectedLayout && !foundLayout) walk(selectedLayout, identity);
 }
 
-export function indexVenue(
-  read: (path: string) => Buffer,
-  descriptor?: TrackScene,
-  onLayoutScene?: (scene: Buffer, parent: Matrix) => void,
-): IndexedVenue {
+/** Collects mesh placements into the base cell and 64 m detail cells the viewer streams. */
+export function createVenueBuilder() {
   const paths: string[] = [];
   const meshes = new Map<string, number>();
   const base: Cell = { bounds: emptyBounds(), batches: new Map() };
@@ -246,52 +243,64 @@ export function indexVenue(
   const roadBounds = emptyBounds();
   let placements = 0;
 
-  function place(path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds: MeshBounds) {
-    let mesh = meshes.get(path);
-    if (mesh === undefined) {
-      mesh = paths.length;
-      paths.push(path);
-      meshes.set(path, mesh);
-    }
-    let cell = base;
-    if (isRoad) includeBounds(roadBounds, bounds);
-    if (!isBase) {
-      const [minX, , minZ, maxX, , maxZ] = bounds;
-      const id = `${Math.floor((minX + maxX) / (2 * cellSize))},${Math.floor((minZ + maxZ) / (2 * cellSize))}`;
-      let detail = cellsById.get(id);
-      if (!detail) cellsById.set(id, detail = { bounds: emptyBounds(), batches: new Map() });
-      cell = detail;
-      includeBounds(cell.bounds, bounds);
-    }
-    let batch = cell.batches.get(mesh);
-    if (!batch) cell.batches.set(mesh, batch = []);
-    batch.push(matrix);
-    placements++;
-  }
-
-  walkLayout(read, descriptor, place, onLayoutScene);
-  if (!roadBounds.every(Number.isFinite)) throw new Error(`Missing EVO driving surface: ${descriptor?.key ?? "Brands Hatch Indy"}`);
-
-  const cells = new Map<string, Uint8Array<ArrayBuffer>>();
-  const cellBounds: Record<string, MeshBounds> = {};
-  for (const [id, cell] of cellsById) {
-    let words = 0;
-    for (const batch of cell.batches.values()) words += 2 + batch.length * 16;
-    const bytes = new Uint8Array(words * 4);
-    const view = new DataView(bytes.buffer);
-    const floats = littleEndian ? new Float32Array(bytes.buffer) : undefined;
-    let offset = 0;
-    for (const [mesh, batch] of cell.batches) {
-      view.setUint32(offset++ * 4, mesh, true);
-      view.setUint32(offset++ * 4, batch.length, true);
-      for (const matrix of batch) {
-        if (floats) floats.set(matrix, offset);
-        else for (let i = 0; i < 16; i++) view.setFloat32((offset + i) * 4, matrix[i]!, true);
-        offset += 16;
+  return {
+    place(path: string, matrix: Matrix, isBase: boolean, isRoad: boolean, bounds: MeshBounds) {
+      let mesh = meshes.get(path);
+      if (mesh === undefined) {
+        mesh = paths.length;
+        paths.push(path);
+        meshes.set(path, mesh);
       }
-    }
-    cells.set(id, bytes);
-    if (cell !== base) cellBounds[id] = cell.bounds;
-  }
-  return { cellSize, cells, cellBounds, paths, placements, roadBounds };
+      let cell = base;
+      if (isRoad) includeBounds(roadBounds, bounds);
+      if (!isBase) {
+        const [minX, , minZ, maxX, , maxZ] = bounds;
+        const id = `${Math.floor((minX + maxX) / (2 * cellSize))},${Math.floor((minZ + maxZ) / (2 * cellSize))}`;
+        let detail = cellsById.get(id);
+        if (!detail) cellsById.set(id, detail = { bounds: emptyBounds(), batches: new Map() });
+        cell = detail;
+        includeBounds(cell.bounds, bounds);
+      }
+      let batch = cell.batches.get(mesh);
+      if (!batch) cell.batches.set(mesh, batch = []);
+      batch.push(matrix);
+      placements++;
+    },
+    finish(label: string): IndexedVenue {
+      if (!roadBounds.every(Number.isFinite)) throw new Error(`Missing EVO driving surface: ${label}`);
+
+      const cells = new Map<string, Uint8Array<ArrayBuffer>>();
+      const cellBounds: Record<string, MeshBounds> = {};
+      for (const [id, cell] of cellsById) {
+        let words = 0;
+        for (const batch of cell.batches.values()) words += 2 + batch.length * 16;
+        const bytes = new Uint8Array(words * 4);
+        const view = new DataView(bytes.buffer);
+        const floats = littleEndian ? new Float32Array(bytes.buffer) : undefined;
+        let offset = 0;
+        for (const [mesh, batch] of cell.batches) {
+          view.setUint32(offset++ * 4, mesh, true);
+          view.setUint32(offset++ * 4, batch.length, true);
+          for (const matrix of batch) {
+            if (floats) floats.set(matrix, offset);
+            else for (let i = 0; i < 16; i++) view.setFloat32((offset + i) * 4, matrix[i]!, true);
+            offset += 16;
+          }
+        }
+        cells.set(id, bytes);
+        if (cell !== base) cellBounds[id] = cell.bounds;
+      }
+      return { cellSize, cells, cellBounds, paths, placements, roadBounds };
+    },
+  };
+}
+
+export function indexVenue(
+  read: (path: string) => Buffer,
+  descriptor?: TrackScene,
+  onLayoutScene?: (scene: Buffer, parent: Matrix) => void,
+): IndexedVenue {
+  const builder = createVenueBuilder();
+  walkLayout(read, descriptor, builder.place, onLayoutScene);
+  return builder.finish(descriptor?.key ?? "Brands Hatch Indy");
 }

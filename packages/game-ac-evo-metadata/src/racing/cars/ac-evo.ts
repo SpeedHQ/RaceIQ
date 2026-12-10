@@ -32,6 +32,10 @@ export function getAcEvoCarByModel(model: string): AcEvoCar | undefined {
   return undefined;
 }
 
+function looseNameKey(name: string): string {
+  return name.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
 export function getAcEvoCarByDisplayName(displayName: string): AcEvoCar | undefined {
   const needle = displayName.trim().normalize("NFC").toLowerCase();
   if (!needle) return undefined;
@@ -41,6 +45,11 @@ export function getAcEvoCarByDisplayName(displayName: string): AcEvoCar | undefi
     if (car.name.trim().normalize("NFC").toLowerCase() === needle) {
       return { ...car, id: displayName.trim() };
     }
+  }
+  // The game reports some names with different punctuation than the catalog ("Ferrari SF25" vs "Ferrari SF-25").
+  const loose = looseNameKey(displayName);
+  for (const car of getCatalog().byId.values()) {
+    if (looseNameKey(car.name) === loose) return { ...car, id: displayName.trim() };
   }
   return undefined;
 }

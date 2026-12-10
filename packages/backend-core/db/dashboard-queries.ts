@@ -4,7 +4,9 @@ import { DB_PATH } from "@raceiq/db";
 import { registerProcessDisposer } from "../runtime/process-disposers";
 import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
-import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
+import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardRecentSession, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { findAcEvoFreeRoamRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 
 const DAY_MS = 86_400_000;
 const BUCKET_MS = 900_000;
@@ -627,7 +629,7 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
         ORDER BY si.created_at_ms DESC,si.session_id DESC LIMIT 10`,
       args: [bounds.from, bounds.to, ...(request.gameId ? [request.gameId] : [])],
     });
-    response.recentSessions = recentResult.rows.map((raw) => {
+    const recentSessions: DashboardRecentSession[] = recentResult.rows.map((raw) => {
       const row = raw as Row, gameId = String(row.game_id) as GameId;
       return {
         id: n(row.session_id), gameId, createdAt: new Date(n(row.created_at_ms)).toISOString(),
@@ -637,7 +639,39 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
         lapCount: n(row.lap_count), bestLapSeconds: nullableNumber(row.best_lap_seconds),
       };
     });
-    response.latestRecapSessionId = response.recentSessions[0]?.id ?? null;
+    // An AC EVO free-roam visit is no session to the driver: list each of its recorded runs instead, newest first.
+    const freeRoam = new Map(recentSessions
+      .filter((session) => session.gameId === "ac-evo" && AC_EVO_FREE_ROAM_MAPS.some((map) => map.id === session.track.id))
+      .map((session) => [session.id, session]));
+    const runs: DashboardRecentSession[] = [];
+    if (freeRoam.size > 0) {
+      const runResult = tx.execute({
+        sql: `SELECT l.id,l.session_id,l.lap_time,l.is_valid,l.created_at,r.map,r.route_id
+          FROM time_attack_runs r JOIN laps l ON l.id=r.lap_id
+          WHERE l.session_id IN (${[...freeRoam.keys()].map(() => "?").join(",")})`,
+        args: [...freeRoam.keys()],
+      });
+      for (const raw of runResult.rows) {
+        const row = raw as Row;
+        const session = freeRoam.get(n(row.session_id))!;
+        const map = String(row.map), routeId = String(row.route_id);
+        const found = findAcEvoFreeRoamRoute(map, routeId);
+        if (!found) continue;
+        runs.push({
+          ...session,
+          // SQLite `datetime('now')` is UTC without a zone marker.
+          createdAt: new Date(`${String(row.created_at).replace(" ", "T")}Z`).toISOString(),
+          lapCount: 1,
+          bestLapSeconds: n(row.is_valid) ? n(row.lap_time) : null,
+          run: { kind: found.kind, map, routeId, routeName: found.route.name, lapId: n(row.id), lapTime: n(row.lap_time), isValid: Boolean(n(row.is_valid)) },
+        });
+      }
+    }
+    response.recentSessions = [...recentSessions.filter((session) => !freeRoam.has(session.id)), ...runs]
+      .sort((a, b) => instant(b.createdAt) - instant(a.createdAt) || b.id - a.id || (b.run?.lapId ?? 0) - (a.run?.lapId ?? 0))
+      .slice(0, 10);
+    // A free-roam run is a single lap, not a session to recap.
+    response.latestRecapSessionId = response.recentSessions.find((session) => !session.run)?.id ?? null;
     const sessionStats = tx.execute({
       sql: `SELECT
           SUM(CASE WHEN duration_status='available' AND elapsed_seconds>=0 THEN elapsed_seconds ELSE 0 END) duration_seconds,

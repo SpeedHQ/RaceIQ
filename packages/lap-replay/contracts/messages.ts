@@ -114,6 +114,7 @@ export interface ReplayMessages {
   spectate_track_scene_unavailable: (inputs: { game: string }) => string;
   spectate_track_scene_error: (inputs: { game: string }) => string;
   spectate_seek: () => string;
+  spectate_checkpoint: (input: { number: number; time: string }) => string;
   spectate_segment_map: () => string;
   spectate_segment_number: (input: { number: number }) => string;
   spectate_select_segment: () => string;

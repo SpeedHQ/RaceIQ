@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import type { AcEvoFreeRoamMap } from "../tracks/catalogs/ac-evo";
+import { AC_EVO_FREE_ROAM_MAPS, type AcEvoFreeRoamMap } from "../tracks/catalogs/ac-evo";
 
 /** A Time Attack gate in world `x`/`z`; see docs/plans/ac-evo-time-attack-contract.md. */
 export interface TimeAttackGate {
@@ -25,6 +25,7 @@ export interface TimeAttackRoute {
 
 /** Free-roam activities driven along a route of gates: a solo Time Attack, or a sprint race against AI. */
 export type FreeRoamRouteKind = "time-attack" | "sprint-race";
+export const FREE_ROAM_ROUTE_KINDS: readonly FreeRoamRouteKind[] = ["time-attack", "sprint-race"];
 
 const routesByMap = new Map<string, readonly TimeAttackRoute[]>();
 
@@ -41,6 +42,22 @@ export function getAcEvoFreeRoamRoutes(map: AcEvoFreeRoamMap, kind: FreeRoamRout
   return routes;
 }
 
+/** Every route the game ships for a free-roam map, Time Attack and sprint race alike; route ids are unique across both. */
+export function getAllAcEvoFreeRoamRoutes(map: AcEvoFreeRoamMap): readonly TimeAttackRoute[] {
+  return FREE_ROAM_ROUTE_KINDS.flatMap((kind) => getAcEvoFreeRoamRoutes(map, kind));
+}
+
+/** The route and activity a recorded run was matched to, by the map key and route id stored with it. */
+export function findAcEvoFreeRoamRoute(mapKey: string, routeId: string): { map: AcEvoFreeRoamMap; kind: FreeRoamRouteKind; route: TimeAttackRoute } | undefined {
+  const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.key === mapKey);
+  if (!map) return undefined;
+  for (const kind of FREE_ROAM_ROUTE_KINDS) {
+    const route = getAcEvoFreeRoamRoutes(map, kind).find((entry) => entry.id === routeId);
+    if (route) return { map, kind, route };
+  }
+  return undefined;
+}
+
 /** One frame of a run: world position and the game's run timer. */
 export interface TimeAttackPathPoint {
   x: number;
@@ -52,26 +69,37 @@ export interface TimeAttackRunMatch {
   route: TimeAttackRoute;
   /** Run timer at each checkpoint; null when the car never came near it. */
   splitsMs: (number | null)[];
-  /** The car jumped (the game's car reset) during the run. */
-  resetUsed: boolean;
 }
 
 /** The game spawns the car on the route's spawn; allow for it rolling before the timer starts. */
 const SPAWN_TOLERANCE_M = 30;
-/** A car reset moves the car ~55 m in one frame; driving never covers this between frames. */
-const RESET_JUMP_M = 30;
 /** Slack beyond the gate's half-width for a car running wide through it. */
 const GATE_MARGIN_M = 15;
 
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
+/** A grid start reaches the start gate within this much run time. */
+const GRID_START_MS = 30_000;
+
+/** The route whose start gate the car crosses first, early in the run: a race started from a grid slot behind the spawn. */
+function routeByStartGate(routes: readonly TimeAttackRoute[], path: readonly TimeAttackPathPoint[]): TimeAttackRoute | undefined {
+  for (const point of path) {
+    if (point.timeMs > GRID_START_MS) return undefined;
+    const route = routes.find(({ gates: [start] }) => start !== undefined && distance(start, point) <= start.radius + GATE_MARGIN_M);
+    if (route) return route;
+  }
+  return undefined;
+}
+
 /**
- * Identify a finished run's route from where it started and time its checkpoints. A checkpoint's
- * split is the timer at the car's closest approach during its first pass after the previous one.
+ * Identify a finished run's route from where it started and time its checkpoints. The run starts at the
+ * route's spawn (a Time Attack) or, when it started from a grid slot away from the spawn (a sprint race),
+ * at its start gate. A checkpoint's split is the timer at the car's closest approach during its first
+ * pass after the previous one.
  */
 export function matchTimeAttackRun(routes: readonly TimeAttackRoute[], path: readonly TimeAttackPathPoint[]): TimeAttackRunMatch | null {
   const first = path[0];
-  const route = first && routes.find((candidate) => distance(candidate.spawn, first) <= SPAWN_TOLERANCE_M);
+  const route = first && (routes.find((candidate) => distance(candidate.spawn, first) <= SPAWN_TOLERANCE_M) ?? routeByStartGate(routes, path));
   if (!route) return null;
   let from = 0;
   const splitsMs = route.gates.filter((gate) => gate.kind === "checkpoint").map((gate) => {
@@ -79,12 +107,30 @@ export function matchTimeAttackRun(routes: readonly TimeAttackRoute[], path: rea
     let index = from;
     while (index < path.length && distance(gate, path[index]!) > reach) index++;
     if (index === path.length) return null;
-    while (index + 1 < path.length && distance(gate, path[index + 1]!) < distance(gate, path[index]!)) index++;
-    from = index;
-    return path[index]!.timeMs;
+    // Closest approach while the car stays within reach: the game repeats packets at one position,
+    // so stopping at the first frame that is not closer would time the gate where the pass began.
+    let closest = index;
+    for (let next = index + 1; next < path.length && distance(gate, path[next]!) <= reach; next++) {
+      if (distance(gate, path[next]!) < distance(gate, path[closest]!)) closest = next;
+    }
+    from = closest;
+    return path[closest]!.timeMs;
   });
-  const resetUsed = path.some((point, index) => index > 0 && distance(point, path[index - 1]!) > RESET_JUMP_M);
-  return { route, splitsMs, resetUsed };
+  return { route, splitsMs };
+}
+
+/**
+ * A run's sector times in seconds, timed by the checkpoints that bound each route sector: the run timer
+ * is 0 at the start, `totalMs` at the finish and the checkpoint split between. A sector bounded by a
+ * missed checkpoint is 0.
+ */
+export function runSectorTimes(route: TimeAttackRoute, splitsMs: readonly (number | null)[], totalMs: number): number[] {
+  const finishGate = route.gates.length - 1;
+  const timerAt = (gate: number) => gate === 0 ? 0 : gate === finishGate ? totalMs : splitsMs[gate - 1] ?? null;
+  return timeAttackRouteFacts(route).sectors.map(({ fromGate, toGate }) => {
+    const from = timerAt(fromGate), to = timerAt(toGate);
+    return from === null || to === null ? 0 : (to - from) / 1000;
+  });
 }
 
 /** A corner or the straight between corners, as a distance range along the route path. */

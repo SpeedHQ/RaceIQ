@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { TracksCatalogueProvider } from "@raceiq/tracks-catalogue/ui";
 import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse } from "@raceiq/tracks-catalogue/contracts";
@@ -37,6 +37,7 @@ import { isDevelopment } from "@/lib/env";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { client } from "@/lib/rpc";
+import { FreeRoamRouteScene as FreeRoamRouteSceneView } from "@raceiq/lap-replay/ui";
 
 const operations: TracksCatalogueOperations = {
   f125Tracks: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackCounts[]),
@@ -98,11 +99,25 @@ function useSelectSetup() {
   const navigate = useNavigate();
   return (id: string) => { void navigate({ to: ".", search: (previous) => ({ ...previous, setup: id }), replace: true }); };
 }
+const FREE_ROAM_GAME = "AC EVO";
+function FreeRoamRouteScene(props: Omit<ComponentProps<typeof FreeRoamRouteSceneView>, "labels">) {
+  return (
+    <FreeRoamRouteSceneView
+      {...props}
+      labels={{
+        loading: m.spectate_track_scene_loading({ game: FREE_ROAM_GAME }),
+        "not-found": m.free_roam_scene_not_found({ game: FREE_ROAM_GAME }),
+        unavailable: m.free_roam_scene_unavailable({ game: FREE_ROAM_GAME }),
+        error: m.free_roam_scene_error({ game: FREE_ROAM_GAME }),
+      }}
+    />
+  );
+}
 const host: TracksCatalogueHost = {
   m, AppInput, Button, Card, Tabs, TabsContent, TabsList, TabsTrigger,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead,
   InfoTooltip, SearchSelect, SearchMultiSelect, SetupSettingsPanel,
-  AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, F125Leaderboard,
+  AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, F125Leaderboard, FreeRoamRouteScene,
   useTracks, useResolveNames, useCatalogTunes, useUserTunes, useLaptimes, useBulkDeleteLaps, ProcessingStatus,
   useGameId, useUnits, useNavigate: useCatalogueNavigate, useParams: useCatalogueParams, useSetupSearch, useSelectSetup,
   countryName, trackRoutePath, tracksIndexPath, getGameRoute, tuneMatchesTrack, tracksMatch,

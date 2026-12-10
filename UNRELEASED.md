@@ -3,8 +3,13 @@
 - Assetto Corsa EVO sessions recognise the newest cars, including the Ferrari Purosangue, Lamborghini Temerario, Morgan Super 3 and Mercedes-AMG A45 S, G 63 and GT 63, and show track maps for more layouts, such as Suzuka East and West and the Paul Ricard, Watkins Glen and Circuit Of The Americas variants.
 - Assetto Corsa EVO Free Roam shows on the live dashboard but is not saved as a session.
 - The Assetto Corsa EVO Tracks page shows an Eifel Free Roam card on top, which opens an interactive road map with towns and searchable points of interest, and splits tracks into Circuits, Time Attack and Sprints tabs.
-- Assetto Corsa EVO Eifel Time Attack runs are saved, and each route has a Runs page with the same pace statistics and sector times as circuit laps.
+- Assetto Corsa EVO Eifel Time Attack runs and sprint races are saved, and each Time Attack route has a Runs page with the same pace statistics and sector times as circuit laps.
+- The Assetto Corsa EVO Sessions page and Home's recent sessions list each Time Attack run and sprint race on its own row with its route, opening straight into its replay, and the Sessions page has a filter at the top for all, circuits, Time Attack or Sprints.
+- Assetto Corsa EVO Time Attack and Sprint route pages have a **3D** button that shows the game’s roads and scenery around the route, read from your installed game.
+- Assetto Corsa EVO replays now load the correct car model for cars such as the Ferrari SF-25, and Eifel replays show the game's hills, valleys and forests around the car and along the driven route, covered in aerial photos that fade out at the edges; scenery between the camera and the car fades away, and track lines no longer show through hills.
+- Assetto Corsa EVO Time Attack and Sprint replays mark each checkpoint above the timeline and across the road in the 3D view; click a timeline marker to jump to it.
 ### Fixes
+- Assetto Corsa EVO laps and Time Attack runs where you reset the car are now marked invalid and no longer count as your best time.
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 - Track pages and Compare no longer fail to load corner sections for tracks with a very short or broken recorded outline.
 - Exported iRacing laps now import with their lap and correct lap time, instead of 0 laps or the previous lap's time.

@@ -18,7 +18,8 @@ export function SparseSplitMigration({ layoutPrecedence, onVisibilityChange }: {
   const completed = progress?.status === "success" && observedRunning;
   const retryable = progress?.status === "partial" || progress?.status === "error" || start.isError;
   const needsConsent = (status.data?.sessionCount ?? 0) > 0 && progress?.status === "idle";
-  const statusError = status.isError;
+  // A failed status check alone is no evidence of work; only surface it once a prior status showed pending recordings.
+  const statusError = status.isError && (status.data?.sessionCount ?? 0) > 0;
   const dialogOpen = !layoutPrecedence && (running || completed && !successDismissed || !running && !completed && (needsConsent || retryable || statusError));
   const percent = progress && progress.total > 0 ? Math.min(100, Math.round(progress.done / progress.total * 100)) : 0;
 

@@ -18,11 +18,11 @@ Contract: [ac-evo-time-attack-contract.md](ac-evo-time-attack-contract.md). UI c
 |Task|Covers|
 |---|---|
 |B1 Route asset + loader, `key`/`timeAttacks` on `AC_EVO_FREE_ROAM_MAPS`.|TA-2, TA-8|
-|B2 `matchTimeAttackRun`: spawn ≤ 30 m, splits per contract, `resetUsed` on a > 30 m frame jump.|TA-5|
+|B2 `matchTimeAttackRun`: spawn ≤ 30 m, splits per contract.|TA-5|
 |B3 `sessionPhase` channel; catalog regenerated.|TA-5, TA-6|
 |B4 Engine finish hook; restart handled by the existing timer-reset path (`car reset`).|TA-5, TA-6|
 |B5 Ingest gating by phase.|TA-6|
-|B6 Migration v85, queries, adapter method; insert only for finished valid runs with a matched route.|TA-5, TA-7|
+|B6 Migration v85, queries, adapter method; insert for every finished run with a matched route, valid or not.|TA-5, TA-7|
 |B7 Two read endpoints with the contract's shapes and errors.|TA-2, TA-3, TA-4|
 
 ## Edge handling
@@ -31,7 +31,7 @@ Contract: [ac-evo-time-attack-contract.md](ac-evo-time-attack-contract.md). UI c
 |---|---|
 |Restart mid-run|Phase leaves `Session` without finishing; next `Session` frame's timer reset closes the attempt as an invalid `car reset` lap.|
 |Pause|Paused frames keep phase `Session` and a frozen timer; the lap's time is the frozen timer at finish, so pause time never counts.|
-|Car reset (~55 m jump)|Engine keeps the run (timer continues); run flagged `resetUsed`.|
+|Car reset (~55 m jump)|Engine keeps the run (timer continues); the AC EVO lap detector's car-reset check saves the lap invalid (`car reset`); the run row stays, never the route's best.|
 |First frame outside every spawn|Lap saved, no run row; logged once.|
 |Checkpoint never approached|Split `null`.|
 |Leaving free roam mid-run|Existing session finalization flushes the incomplete lap as incomplete; no run row.|
@@ -39,6 +39,6 @@ Contract: [ac-evo-time-attack-contract.md](ac-evo-time-attack-contract.md). UI c
 
 ## Verification
 
-- Unit: `packages/game-ac-evo-metadata/test/time-attacks.test.ts` (matching, splits, reset flag, no match); engine hook in `packages/telemetry-core` tests.
-- Integration: `apps/backend/test/runtime/ac-evo-time-attack.test.ts` replays a committed, compact slice of the real capture (start of the finished run through `Ended`, every Nth frame, plus a restarted attempt) through `AcEvoSharedMemoryReader` and the real database; asserts one valid lap with lap time 123.545 s, one invalid `car reset` lap, one `time_attack_runs` row on `ta_meuspath_nurburg_uphill` with 11 splits and `resetUsed`, both API responses, and cascade on lap delete. The peer test `ac-evo-free-roam.test.ts` stays green.
+- Unit: `packages/game-ac-evo-metadata/test/time-attacks.test.ts` (matching, splits, no match); engine hook in `packages/telemetry-core` tests.
+- Integration: `apps/backend/test/runtime/ac-evo-time-attack.test.ts` replays a committed, compact slice of the real capture (start of the finished run through `Ended`, every Nth frame, plus a restarted attempt) through `AcEvoSharedMemoryReader` and the real database; asserts the aborted attempt and the finished run (123.545 s, one car reset) are both invalid `car reset` laps, one `time_attack_runs` row on `ta_meuspath_nurburg_uphill` with 11 splits for the finished run only, `runCount: 1` with `best: null`, both API responses, and cascade on lap delete. The peer test `ac-evo-free-roam.test.ts` stays green.
 - `bun run typecheck`, `bun run telemetry:catalog:check`.

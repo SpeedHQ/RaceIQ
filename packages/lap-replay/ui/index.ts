@@ -13,3 +13,4 @@ export { CATEGORY_LABELS, classify, type Category } from "./SpectateTelemetryPan
 export { SpectateInputs } from "./SpectateInputs";
 export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";
+export { FreeRoamRouteScene, type FreeRoamRouteSceneProps, type FreeRoamSceneState } from "./FreeRoamRouteScene";

@@ -31,7 +31,8 @@ export function HomePageContainer() {
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
   const sessionMetadataQuery = useSessions({ allGames: gameId == null });
   const recentSessions = response?.recentSessions ?? [];
-  const sessionIds = useMemo(() => recentSessions.map((session) => session.id), [recentSessions]);
+  // Free-roam runs of one visit share its session id.
+  const sessionIds = useMemo(() => [...new Set(recentSessions.map((session) => session.id))], [recentSessions]);
   const sessionProcessing = useMemo(
     () => indexProcessingById(sessionMetadataQuery.data, sessionIds),
     [sessionMetadataQuery.data, sessionIds],
@@ -102,7 +103,9 @@ export function HomePageContainer() {
   const selectedFrom = Date.parse(dashboard.from);
   const sessionForNavigation = (session: DashboardRecentSession) => {
     if (sessionProcessing.isLoading || sessionProcessing.byId.get(session.id)?.state !== "ready") return;
-    void navigate({ to: `${getGameRoute(session.gameId)}/sessions/${session.id}/analyse` as never });
+    // A free-roam run is a single lap, not a session to analyse: open its replay.
+    const path = session.run ? `sessions/${session.id}/replay/${session.run.lapId}` : `sessions/${session.id}/analyse`;
+    void navigate({ to: `${getGameRoute(session.gameId)}/${path}` as never });
   };
 
   return <HomePageView

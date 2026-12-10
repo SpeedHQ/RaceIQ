@@ -164,18 +164,22 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
     const axle = block(archive.read(path), 1);
     if (axle) tracks.set(field, numberField(axle, 2));
   }
-  const front = tracks.get(22), rear = tracks.get(23);
+
+  const bytes = archive.read(body.path);
+  const wheels = evoCarWheels(archive, car, bytes, wheelbase);
+  // Current game builds no longer store the track in the axle file; the wheel bones give it directly.
+  const [fl, fr, rl, rr] = wheels.wheelCenters ?? [];
+  const front = fl && fr ? Math.abs(fr[2] - fl[2]) : tracks.get(22);
+  const rear = rl && rr ? Math.abs(rr[2] - rl[2]) : tracks.get(23);
   if (!(wheelbase > 1 && wheelbase < 5 && front && front > 0.7 && front < 3 && rear && rear > 0.7 && rear < 3)) {
     throw new Error("Invalid EVO axle dimensions");
   }
 
-  const bytes = archive.read(body.path);
   const { positions, normals, indices, groups, uvChannels } = decodeMesh(bytes);
   const bounds = meshBounds(bytes);
   if (!bounds.every(Number.isFinite) || !normals || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
   const paint = installedBodyPaint(archive, root, model);
   const bodyLength = bounds[5] - bounds[2];
-  const wheels = evoCarWheels(archive, car, bytes, wheelbase);
   const evoChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
   // EVO +Z forward becomes replay +X forward.
   // Uncalibrated bodies retain 3 cm clearance with default 33 cm virtual tires.

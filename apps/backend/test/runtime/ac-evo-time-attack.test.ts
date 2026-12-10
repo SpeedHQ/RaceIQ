@@ -3,7 +3,10 @@ import { db } from "@raceiq/db";
 import { laps, sessions, timeAttackRuns } from "@raceiq/db/schema";
 import { and, eq, gt } from "drizzle-orm";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
-import { deleteSession } from "@raceiq/backend-core/db/session-queries";
+import { deleteSession, getSessions } from "@raceiq/backend-core/db/session-queries";
+import { getDashboard } from "@raceiq/backend-core/db/dashboard-queries";
+import { getLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { drainSessionRecorderWrites } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
@@ -38,13 +41,16 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     const recorded = await db.select().from(sessions).where(and(eq(sessions.gameId, "ac-evo"), gt(sessions.id, baseline))).all();
     expect(recorded.map(session => session.trackId)).toEqual([EIFEL]);
     const sessionLaps = await db.select().from(laps).where(eq(laps.sessionId, recorded[0]!.id)).orderBy(laps.lapNumber).all();
-    expect(sessionLaps.map(lap => [lap.isValid, lap.invalidReason])).toEqual([[false, "car reset"], [true, null]]);
+    // The restarted attempt is aborted; the finished run is complete but its car reset invalidates it.
+    expect(sessionLaps.map(lap => [lap.isValid, lap.invalidReason])).toEqual([[false, "car reset"], [false, "car reset"]]);
     const finished = sessionLaps[1]!;
     finishedLapId = finished.id;
     expect(finished.lapTime).toBeCloseTo(123.545, 3);
 
     const [run] = await db.select().from(timeAttackRuns).where(eq(timeAttackRuns.lapId, finished.id)).all();
-    expect(run).toMatchObject({ map: "eifel", routeId: "ta_meuspath_nurburg_uphill", resetUsed: true });
+    expect(run).toMatchObject({ map: "eifel", routeId: "ta_meuspath_nurburg_uphill" });
+    // The aborted attempt is no run.
+    expect(await db.select().from(timeAttackRuns).where(eq(timeAttackRuns.lapId, sessionLaps[0]!.id)).all()).toHaveLength(0);
     const splits: (number | null)[] = JSON.parse(run!.splitsMs);
     expect(splits).toHaveLength(11);
     expect(splits.every((split, index) => split !== null && split > (splits[index - 1] ?? 0) && split < 123_545)).toBe(true);
@@ -52,7 +58,24 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     const list: TimeAttackRoutesResponse = await (await app.request("/api/ac-evo/free-roam/eifel/routes/time-attack")).json();
     expect(list.routes).toHaveLength(11);
     const route = list.routes.find(entry => entry.id === "ta_meuspath_nurburg_uphill");
-    expect(route).toMatchObject({ name: "Meuspath–Nürburg Bergauf", checkpointCount: 11, runCount: 1, best: { lapId: finished.id, totalMs: 123_545 } });
+    // The invalid run counts as a run but never as the route's best.
+    expect(route).toMatchObject({ name: "Meuspath–Nürburg Bergauf", checkpointCount: 11, runCount: 1, best: null });
+
+    // Home's recent list shows the run itself, labelled with its route and activity, instead of the free-roam visit.
+    const now = Date.now();
+    const dashboard = await getDashboard({ from: new Date(now - 86_400_000).toISOString(), to: new Date(now + 86_400_000).toISOString(), gameId: "ac-evo" as GameId });
+    const recent = dashboard.recentSessions.filter(entry => entry.id === recorded[0]!.id);
+    expect(recent).toEqual([expect.objectContaining({
+      lapCount: 1, bestLapSeconds: null,
+      run: { kind: "time-attack", map: "eifel", routeId: "ta_meuspath_nurburg_uphill", routeName: "Meuspath–Nürburg Bergauf", lapId: finished.id, lapTime: expect.closeTo(123.545, 3), isValid: false },
+    })]);
+    expect(dashboard.latestRecapSessionId).not.toBe(recorded[0]!.id);
+
+    // The Sessions page reads each lap's run and each free-roam visit's flag.
+    const lapList = await getLaps("ac-evo" as GameId, 1_000);
+    expect(lapList.find(lap => lap.id === finished.id)?.freeRoamRun).toMatchObject({ kind: "time-attack", map: "eifel", routeId: "ta_meuspath_nurburg_uphill", routeName: "Meuspath–Nürburg Bergauf" });
+    expect(lapList.find(lap => lap.id === sessionLaps[0]!.id)?.freeRoamRun).toBeUndefined();
+    expect((await getSessions("ac-evo" as GameId)).find(session => session.id === recorded[0]!.id)?.freeRoam).toBe(true);
 
     const detail: TimeAttackRouteResponse = await (await app.request("/api/ac-evo/free-roam/eifel/routes/time-attack/ta_meuspath_nurburg_uphill")).json();
     expect(detail.route.gates).toHaveLength(13);
@@ -63,7 +86,7 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     expect(detail.route.legs.reduce((sum, leg) => sum + leg.distanceM, 0)).toBeLessThanOrEqual(detail.route.lengthM + 1);
     expect(detail.route.segments.at(-1)!.endM).toBeCloseTo(detail.route.lengthM);
     // The route serves its runs as track laps; the sectors, timed checkpoint to checkpoint, add up to the run.
-    expect(detail.laps).toEqual([expect.objectContaining({ lapId: finished.id, sessionId: recorded[0]!.id, lapTime: 123.545, isValid: true })]);
+    expect(detail.laps).toEqual([expect.objectContaining({ lapId: finished.id, sessionId: recorded[0]!.id, lapTime: 123.545, isValid: false, invalidReason: "car reset" })]);
     const sectorTimes = detail.laps[0]!.sectorTimes!;
     expect(sectorTimes).toHaveLength(3);
     expect(sectorTimes.every(time => time > 0)).toBe(true);

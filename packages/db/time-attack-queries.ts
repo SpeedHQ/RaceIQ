@@ -8,7 +8,6 @@ export interface TimeAttackRunInput {
   map: string;
   routeId: string;
   splitsMs: (number | null)[];
-  resetUsed: boolean;
 }
 
 export async function insertTimeAttackRun(run: TimeAttackRunInput): Promise<void> {
@@ -21,7 +20,8 @@ export interface TimeAttackRunRow {
   routeId: string;
   totalMs: number;
   splitsMs: (number | null)[];
-  resetUsed: boolean;
+  /** The run's lap counts; a car reset or track-limits cut invalidates it. */
+  isValid: boolean;
   carId: string;
   /** ISO-8601 UTC. */
   recordedAt: string;
@@ -35,7 +35,7 @@ export async function getTimeAttackRuns(map: string, routeId?: string): Promise<
     routeId: timeAttackRuns.routeId,
     lapTime: laps.lapTime,
     splitsMs: timeAttackRuns.splitsMs,
-    resetUsed: timeAttackRuns.resetUsed,
+    isValid: laps.isValid,
     carId: sessions.carId,
     createdAt: laps.createdAt,
   })

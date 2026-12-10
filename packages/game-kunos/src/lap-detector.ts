@@ -141,7 +141,10 @@ export class KunosLapDetector implements ILapDetector {
       classification = classifyLapCategory(packets, pitReason, capture.trigger, quality.valid);
       isValid = recordedValidity !== false && quality.valid;
       invalidReason = recordedValidity === false ? "game reported invalid" : quality.valid ? null : quality.reason;
-      if (isValid) { const cutReason = this.classifyTrackLimits(packets); if (cutReason) { isValid = false; invalidReason = cutReason; } }
+      if (isValid) {
+        const reason = this.classifyCarReset(packets) ?? this.classifyTrackLimits(packets);
+        if (reason) { isValid = false; invalidReason = reason; }
+      }
     }
     const trackIdentity = session.trackId;
     if (isValid && openRoute && !this.isRoadNetwork(packets[0]!)) {
@@ -157,7 +160,7 @@ export class KunosLapDetector implements ILapDetector {
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, lapId, stage: "insert", durationMs: performance.now() - traceStageAt });
     traceStageAt = performance.now();
     await persistLapMetrics(this.db, lapId, packets);
-    if (isValid && !capture.silent) await this.onValidLapPersisted(lapId, packets);
+    if (!capture.silent && !capture.invalidReason) await this.onCompletedLapPersisted(lapId, packets);
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, lapId, stage: "metrics", durationMs: performance.now() - traceStageAt });
     traceStageAt = performance.now();
     await reconcileAutoExclusionsForLap(this.db, lapId);
@@ -202,7 +205,9 @@ export class KunosLapDetector implements ILapDetector {
   protected isOpenRouteFinished(_packet: TelemetryPacket): boolean { return false; }
   /** Open-route laps here follow many routes through one road network, so they never form a track outline. */
   protected isRoadNetwork(_packet: TelemetryPacket): boolean { return false; }
-  /** Game-specific records attached to a saved valid lap. */
-  protected async onValidLapPersisted(_lapId: number, _packets: readonly TelemetryPacket[]): Promise<void> {}
+  /** Game-specific records attached to a saved completed lap, valid or not; aborted and incomplete laps are excluded. */
+  protected async onCompletedLapPersisted(_lapId: number, _packets: readonly TelemetryPacket[]): Promise<void> {}
+  /** A teleport of the car inside the lap, which no driven lap time can stand for. */
+  protected classifyCarReset(_packets: readonly TelemetryPacket[]): "car reset" | null { return null; }
   protected classifyTrackLimits(_packets: TelemetryPacket[]): "track limits" | null { return null; }
 }
