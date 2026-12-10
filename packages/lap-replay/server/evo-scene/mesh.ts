@@ -17,6 +17,8 @@ interface Mesh {
 }
 
 const littleEndian = endianness() === "LE";
+const treeLodSlots = 4;
+const treeIndexByteLimit = 300;
 
 class Wire {
   private offset = 0;
@@ -208,26 +210,35 @@ export function readMeshMetadata(size: number, readRange: ReadRange): Buffer {
     push(wire.bytes());
   };
 
+  let lodSlots = treeLodSlots;
   let topBounds = 0;
-  let lodRead = false;
   const top = new SparseWire(read, 0, size);
-  while (!top.done && (topBounds !== 3 || !lodRead)) {
+  while (!top.done && (topBounds !== 3 || lodSlots > 0)) {
     const tag = top.next();
     if (topBounds !== 3 && (tag === 50 || tag === 58)) {
       copy(tag, top);
       topBounds |= tag === 50 ? 1 : 2;
-    } else if (tag === 42 && !lodRead) {
-      // Indexing needs only LOD0 bounds and material sections.
-      lodRead = true;
+    } else if (tag === 42 && lodSlots > 0) {
+      const first = lodSlots === treeLodSlots;
+      lodSlots--;
       const lod = top.child();
       block(tag, () => {
         let lodBounds = 0;
+        let sawIndices = false;
         while (!lod.done) {
           const lodTag = lod.next();
           if (lodBounds !== 3 && (lodTag === 138 || lodTag === 146)) {
             copy(lodTag, lod);
             lodBounds |= lodTag === 138 ? 1 : 2;
-          } else if (lodTag === 34) {
+          } else if (!sawIndices && lodTag === 90) {
+            sawIndices = true;
+            if (lod.length > 0 && lod.length <= treeIndexByteLimit) {
+              // Tree selection depends only on packed byte length, not index values.
+              push(meshBlockHeader(lodTag, lod.length));
+              push(Buffer.alloc(lod.length));
+              lodSlots = 0;
+            } else if (!first) break;
+          } else if (first && lodTag === 34) {
             const section = lod.child();
             while (!section.done) {
               if (section.next() !== 34) continue;
@@ -235,6 +246,7 @@ export function readMeshMetadata(size: number, readRange: ReadRange): Buffer {
               break;
             }
           }
+          if (!first && sawIndices && lodBounds === 3) break;
         }
       });
     }
@@ -319,6 +331,22 @@ export function meshBounds(buf: Buffer): MeshBounds {
   return boundsWithLod(buf, firstMeshLod(buf));
 }
 
+function treeMeshLod(buf: Buffer): Buffer | undefined {
+  let remaining = treeLodSlots;
+  for (const [, lod] of fields(buf, 2, 5)) {
+    // Known trees only have visual LODs in slots 0–3. Slot 4 can be a shadow mesh.
+    // Each packed index uses at least one byte, so this caps detail at 100 triangles per tree.
+    const indices = block(lod, 11);
+    if (indices?.length && indices.length <= treeIndexByteLimit) return lod;
+    if (--remaining === 0) break;
+  }
+}
+
+export function treeMeshBounds(buf: Buffer): MeshBounds | undefined {
+  const lod = treeMeshLod(buf);
+  if (lod) return boundsWithLod(buf, new Wire(lod));
+}
+
 function firstMeshLod(buf: Buffer): Wire {
   const top = new Wire(buf);
   while (!top.done) {
@@ -330,8 +358,10 @@ function firstMeshLod(buf: Buffer): Wire {
 }
 
 // Schema-less protobuf mesh: https://github.com/Wackyhcky/EVO2UE/blob/main/FORMAT_NOTES.md#mesh
-export function decodeMesh(buf: Buffer): Mesh {
-  const lod = firstMeshLod(buf);
+export function decodeMesh(buf: Buffer, treeDetail = false): Mesh {
+  const treeLod = treeDetail ? treeMeshLod(buf) : undefined;
+  if (treeDetail && !treeLod) throw new Error("Missing bounded EVO tree LOD");
+  const lod = treeLod ? new Wire(treeLod) : firstMeshLod(buf);
 
   const groups: MeshGroup[] = [];
   let positionBytes: Buffer | undefined;

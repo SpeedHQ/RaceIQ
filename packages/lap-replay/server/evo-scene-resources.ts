@@ -1,3 +1,4 @@
+import { isSharedTreeMesh } from "./evo-scene/layouts";
 import { decodeMesh } from "./evo-scene/mesh";
 import { decodeMaterial } from "./evo-scene/texture";
 import type { IndexedVenue } from "./evo-scene/world";
@@ -54,7 +55,8 @@ export function createEvoSceneResources(
   const materials: string[] = [];
 
   function meshPacket(path: string) {
-    const mesh = decodeMesh(read(path));
+    const tree = isSharedTreeMesh(path) || undefined;
+    const mesh = decodeMesh(read(path), tree);
     const kerbMesh = kerbSurface.test(path);
     return packet(append => ({
       path, positions: append(mesh.positions), normals: mesh.normals ? append(mesh.normals) : null,
@@ -65,7 +67,8 @@ export function createEvoSceneResources(
         let id = materialIds.get(key);
         if (id === undefined) { id = materials.length; materials.push(material); materialIds.set(key, id); }
         const kerb = kerbMesh || kerbSurface.test(key) || undefined;
-        return { start, count, material: id, materialPath: material, kerb };
+        // Trees show only in the textured style.
+        return { start, count, material: id, materialPath: material, kerb, tree };
       }),
     }));
   }

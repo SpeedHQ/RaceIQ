@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import { BufferGeometry, Group, Matrix4, Mesh, type MeshBasicMaterial, OrthographicCamera } from "three";
 import { streamVenue } from "../src/rendering/evo-venue-stream";
 
-function meshPacket(...kerbs: boolean[]) {
+function meshPacket(...kerbs: (boolean | "tree")[]) {
   const header = new TextEncoder().encode(JSON.stringify({
     positions: [0, 9], indices: [36, kerbs.length * 3],
-    groups: kerbs.map((kerb, i) => ({ start: i * 3, count: 3, kerb })),
+    groups: kerbs.map((kerb, i) => ({ material: 0, start: i * 3, count: 3, ...kerb === "tree" ? { tree: true } : { kerb } })),
   }));
   const offset = 4 + Math.ceil(header.length / 4) * 4;
   const data = new ArrayBuffer(offset + 36 + kerbs.length * 12);
@@ -37,7 +37,7 @@ type Progress = Parameters<Parameters<typeof streamVenue>[2]["onProgress"]>[0];
 
 type Request = { id: string; signal: AbortSignal; reply: (status?: number, body?: ArrayBuffer | Uint8Array<ArrayBuffer>) => void };
 
-function fixture(cells: string[], root = new Group(), basePayload?: ArrayBuffer, heldAssets: string[] = []) {
+function fixture(cells: string[], root = new Group(), basePayload?: ArrayBuffer, heldAssets: string[] = [], meshBody = mesh) {
   const requests: Request[] = [];
   const assets: Request[] = [];
   const progress: Progress[] = [];
@@ -48,10 +48,11 @@ function fixture(cells: string[], root = new Group(), basePayload?: ArrayBuffer,
   }
   const stream = streamVenue(root, { cells, cellSize: 10, roadBounds: [-2000, -1, -50, 2000, 1, 50], meshCount: 5 }, {
     resourceBase: "",
+    style: "wireframe",
     basePayload,
     request: (path, { signal }) => {
       const cell = path.startsWith("/cell/");
-      const body = cell ? placement : path.startsWith("/mesh/") ? mesh : undefined;
+      const body = cell ? placement : path.startsWith("/mesh/") ? meshBody : undefined;
       if (!body || !signal) throw new Error(`Unexpected request: ${path}`);
       if (!cell && !heldAssets.includes(path)) return Promise.resolve(new Response(body));
       const { promise, resolve, reject } = Promise.withResolvers<Response>();
@@ -255,6 +256,20 @@ test("base placements without renderable geometry never unlock detail", async ()
     expect(requests).toHaveLength(0);
     expect(root.children).toHaveLength(0);
     expect(progress.at(-1)).toMatchObject({ roadVisible: false, resident: [], error: "Cell base failed: No renderable base geometry" });
+  } finally {
+    stream.dispose();
+  }
+});
+
+test("the wireframe style leaves out tree meshes without requesting their materials", async () => {
+  const root = new Group();
+  const { stream, requests, progress, until } = fixture(["base", "0,0"], root, placement, [], meshPacket("tree"));
+  try {
+    stream.update(0, 0);
+    await until(() => progress.at(-1)?.state === "error");
+    expect(requests).toHaveLength(0);
+    expect(root.children).toHaveLength(0);
+    expect(progress.at(-1)).toMatchObject({ resident: [], error: "Cell base failed: No renderable base geometry" });
   } finally {
     stream.dispose();
   }

@@ -3,7 +3,7 @@
 - On the Compare page, AI answers use measured differences between the two selected laps instead of individual lap reports.
 - In Lap Chat and Driver Coach, corner advice uses your fastest measured pass through each corner as the reference.
 - The AI Chat footer shows the reasoning level beside the model name for OpenAI and ChatGPT subscriptions.
-- In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene, drawn in the black wireframe style with kerbs highlighted and trees left out.
+- In Replay and Compare’s Spectate view, load real track and car assets from installed copies of Assetto Corsa EVO and F1 2025 into the 3D scene, with an optional black wireframe style that highlights kerbs and leaves out trees.
 - In Settings → Games, see which games RaceIQ detected and update the install folders used by Replay and Spectate.
 - In single-lap Replay, compare your driving line with the track’s racing line when available.
 - In Replay and Compare’s Spectate view, show short or full-lap tire trails and color driving lines by recorded energy telemetry when available.

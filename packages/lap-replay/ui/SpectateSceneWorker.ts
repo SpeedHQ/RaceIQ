@@ -1,4 +1,5 @@
 import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
+import type { VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
 import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
 import type { ReplaySession, SpectateController } from "../contracts/spectate";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
@@ -91,7 +92,7 @@ export class SpectateSceneWorker {
   setTireTrailMode(mode: TireTrailMode) { this.send({ type: "tire-trail-mode", mode }); }
   setTireInfo(enabled: boolean, options: TireInfoSettings) { this.send({ type: "tire-info", enabled, options }); }
   setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
-  startEvoScene(trackId: string, onState: (state: EvoSceneState) => void) {
+  startEvoScene(trackId: string, style: VenueStyle, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;
     const previous = this.scenery;
     if (previous) {
@@ -108,7 +109,7 @@ export class SpectateSceneWorker {
         if (this.scenery !== active) return;
         const assets = preload.takeAssets();
         this.send({
-          type: "start-scenery", id, trackId, preload: result,
+          type: "start-scenery", id, trackId, style, preload: result,
           warmAssetPaths: assets.length ? assets.map(([path]) => path) : undefined,
         }, "base" in result ? [result.base] : undefined);
         for (const [path, pending] of assets) {
@@ -120,7 +121,7 @@ export class SpectateSceneWorker {
         }
       });
     } else {
-      this.send({ type: "start-scenery", id, trackId });
+      this.send({ type: "start-scenery", id, trackId, style });
     }
     return () => {
       if (this.scenery?.id !== id) return;

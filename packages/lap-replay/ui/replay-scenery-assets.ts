@@ -2,8 +2,10 @@ import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
 const maxConcurrentAssets = 4;
 const maxMeshes = 32;
+const maxMaterials = 32;
 const maxBytes = 32 * 1024 ** 2;
 const maxChunks = 4096;
+const decoder = new TextDecoder();
 
 type WarmAsset = Promise<ArrayBuffer | undefined>;
 
@@ -33,9 +35,12 @@ function baseMeshIds(base: ArrayBuffer, meshCount: number) {
   return [...ids];
 }
 
-export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: AbortSignal): ReplaySceneryWarmup {
+/** `materials` also warms the materials that warmed meshes reference; only the textured style draws them. */
+export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: AbortSignal, materials: boolean): ReplaySceneryWarmup {
   const started = new Map<string, WarmAsset>();
   let meshes: number[] = [];
+  const queuedMaterials = new Set<number>();
+  const materialQueue: number[] = [];
   let resourceBase = "";
   let active = 0;
   let bytes = 0;
@@ -85,13 +90,38 @@ export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: A
     }
   }
 
+  function queueMaterials(data: ArrayBuffer) {
+    if (handedOff || signal.aborted || queuedMaterials.size >= maxMaterials || data.byteLength < 4) return;
+    const size = new DataView(data).getUint32(0, true);
+    // Inspect only the mesh header, never geometry or texture bytes.
+    if (size > 1024 ** 2 || 4 + Math.ceil(size / 4) * 4 > data.byteLength) return;
+    let groups: unknown;
+    try {
+      groups = JSON.parse(decoder.decode(new Uint8Array(data, 4, size)))?.groups;
+    } catch {
+      return;
+    }
+    if (!Array.isArray(groups)) return;
+    for (const group of groups) {
+      const id = group?.material;
+      if (!Number.isSafeInteger(id) || id < 0 || queuedMaterials.has(id)) continue;
+      queuedMaterials.add(id);
+      materialQueue.push(id);
+      if (queuedMaterials.size === maxMaterials) break;
+    }
+  }
+
   function pump() {
     while (!handedOff && !signal.aborted && active < maxConcurrentAssets && bytes < maxBytes) {
-      const mesh = meshes.shift();
-      if (mesh === undefined) return;
-      const path = `${resourceBase}/mesh/${mesh}`;
+      const material = materialQueue.shift();
+      const mesh = material === undefined ? meshes.shift() : undefined;
+      if (material === undefined && mesh === undefined) return;
+      const path = `${resourceBase}/${material === undefined ? `mesh/${mesh}` : `material/${material}`}`;
       active++;
-      started.set(path, readAsset(path).catch(() => undefined).finally(() => {
+      started.set(path, readAsset(path).then(data => {
+        if (data && materials && mesh !== undefined) queueMaterials(data);
+        return data;
+      }, () => undefined).finally(() => {
         active--;
         pump();
       }));
@@ -109,7 +139,7 @@ export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: A
     take() {
       // Renderer owns new requests. Reuse only requests that speculation already started.
       handedOff = true;
-      meshes.length = 0;
+      meshes.length = materialQueue.length = 0;
       const assets = [...started];
       started.clear();
       return assets;

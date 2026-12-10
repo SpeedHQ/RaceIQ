@@ -352,7 +352,7 @@ async function loadMesh(name: string, read: ReadF1Resource): Promise<ModelGeomet
   return { positions, indices, uvs, slots };
 }
 
-function buildBatch(name: string, placements: Placement[]): F1SceneMesh {
+function buildBatch(name: string, placements: Placement[], tree: true | undefined): F1SceneMesh {
   const positions = new Float32Array(placements.reduce((total, placement) => total + placement.geometry.positions.length, 0));
   const indices = new Uint32Array(placements.reduce((total, placement) => total + placement.geometry.indices.length, 0));
   const uvs = placements[0]!.geometry.uvs ? new Float32Array(positions.length / 3 * 2) : undefined;
@@ -392,7 +392,7 @@ function buildBatch(name: string, placements: Placement[]): F1SceneMesh {
     positionOffset += geometry.positions.length;
     indexOffset += geometry.indices.length;
   }
-  return { name, kind: "scenery", positions, indices, uvs, groups: groups.length ? groups : undefined };
+  return { name, kind: "scenery", positions, indices, uvs, groups: groups.length ? groups : undefined, tree };
 }
 
 // GfxModelRes stores the local AABB at bytes 36..59. Project its half-extents
@@ -426,8 +426,7 @@ export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<st
   const cells = new Map<string, Placement[]>();
   const bindings = new Map<string, Map<string, string> | undefined>();
   for (const [name, instances] of models) {
-    // Trees and distant tree cards are left out of the replay scene.
-    if (treeModel.test(name)) continue;
+    const tree = treeModel.test(name) || undefined;
     const model = await read(name, "GfxModelRes");
     const nearby = model ? nearbyInstances(model, instances, corridor) : instances;
     if (!nearby.length) continue;
@@ -462,18 +461,19 @@ export async function loadF1Scenery(read: ReadF1Resource, layers: ReadonlySet<st
         bound = variant;
       }
       if (!instance.transform) {
-        const selected = corridor.trim({ name: instance.name, kind: "scenery", ...bound });
+        const selected = corridor.trim({ name: instance.name, kind: "scenery", ...bound, tree });
         if (selected) meshes.push(selected);
         continue;
       }
-      const cellKey = `${Math.floor(instance.transform[12]! / cellSize)},${Math.floor(instance.transform[14]! / cellSize)}${bound.uvs ? "" : ":plain"}`;
+      // Trees batch apart so the wireframe style can leave them out.
+      const cellKey = `${Math.floor(instance.transform[12]! / cellSize)},${Math.floor(instance.transform[14]! / cellSize)}${bound.uvs ? "" : ":plain"}${tree ? ":tree" : ""}`;
       let cell = cells.get(cellKey);
       if (!cell) cells.set(cellKey, cell = []);
       cell.push({ instance, geometry: bound });
     }
   }
   for (const [cell, placements] of cells) {
-    const selected = corridor.trim(buildBatch(`scenery:${cell}`, placements));
+    const selected = corridor.trim(buildBatch(`scenery:${cell}`, placements, cell.endsWith(":tree") || undefined));
     if (selected) meshes.push(selected);
   }
   return omitted;

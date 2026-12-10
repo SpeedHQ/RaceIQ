@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { kerbSurface } from "../../server/evo-scene-resources";
+import { createEvoSceneResources, kerbSurface } from "../../server/evo-scene-resources";
 import { resolveTrackScene } from "../../server/evo-scene/layouts";
 import { identity } from "../../server/evo-scene/scene-transform";
 import { authoredVenueLines, generatedIdealLine } from "../../server/evo-scene/venue-lines";
@@ -183,7 +183,7 @@ test.each([
 });
 
 test.each([["GP", gpRoad, indyRoad], ["Indy", indyRoad, gpRoad]])(
-  "%s puts structures and authored props in detail cells only and leaves out trees",
+  "%s puts structures, authored props, and bounded tree instances in detail cells only",
   (config, ownRoad, otherRoad) => {
     const { entries, read } = makeArchive();
     const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", config]));
@@ -207,7 +207,10 @@ test.each([["GP", gpRoad, indyRoad], ["Indy", indyRoad, gpRoad]])(
     expect(placements.get(grandstand)).toEqual([["1,0", 80]]);
     expect(placements.get(terrain)).toEqual([["0,0", 20]]);
     expect(placements.get(refueller)).toEqual([["0,0", 20]]);
-    for (const path of [tree, treeSingleLod, treeGpOnly, treeDense]) expect(placements.has(path)).toBe(false);
+    expect(placements.get(tree)).toEqual([["0,0", 20]]);
+    expect(placements.get(treeSingleLod)).toEqual([["0,0", 20]]);
+    expect(placements.has(treeGpOnly)).toBe(config === "GP");
+    expect(placements.has(treeDense)).toBe(false);
     expect(placements.has(otherRoad)).toBe(false);
     expect(placements.has(people)).toBe(false);
     expect(placements.has(grass)).toBe(false);
@@ -232,6 +235,25 @@ test("Indy excludes distant curated surfaces and barriers before assigning resou
   const index = indexVenue(read, scene);
   expect(index.paths.sort()).toEqual([nearby, road, indyRoad].sort());
   expect(index.placements).toBe(3);
+});
+
+test("serves the authored tree LOD, tagged as a tree, and its matching cutout material", async () => {
+  const { entries, read } = makeArchive();
+  const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"]));
+  expect(scene).toBeDefined();
+  const indexed = indexVenue(read, scene);
+  const resources = createEvoSceneResources(indexed, { read, exists: () => false });
+  const header = async (response: Response) => {
+    expect(response.status).toBe(200);
+    const packet = await response.arrayBuffer();
+    const length = new DataView(packet).getUint32(0, true);
+    return JSON.parse(new TextDecoder().decode(new Uint8Array(packet, 4, length)));
+  };
+
+  const mesh = await header(resources.resource("mesh", String(indexed.paths.indexOf(tree))));
+  expect(mesh.groups).toEqual([{ start: 0, count: 3, material: 0, materialPath: treeAtlas, tree: true }]);
+  const material = await header(resources.resource("material", "0"));
+  expect(material).toMatchObject({ alphaTest: 0.5, doubleSide: true, tint: [0.25, 0.5, 0.75, 1] });
 });
 
 test("tags kerb and rumble-strip file names without matching directories or longer words", () => {

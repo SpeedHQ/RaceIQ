@@ -33,9 +33,9 @@ test("saved scenery off, missing track, and unsupported games never request a ve
     requests.push(path);
     return new Response(null, { status: 500 });
   };
-  expect(preloadReplayScenery(request, "ac-evo", "track", false)).toBeUndefined();
-  expect(preloadReplayScenery(request, "f1-2025", null, true)).toBeUndefined();
-  expect(preloadReplayScenery(request, "iracing", "track", true)).toBeUndefined();
+  expect(preloadReplayScenery(request, "ac-evo", "track", false, "textured")).toBeUndefined();
+  expect(preloadReplayScenery(request, "f1-2025", null, true, "textured")).toBeUndefined();
+  expect(preloadReplayScenery(request, "iracing", "track", true, "textured")).toBeUndefined();
   expect(takeReplaySceneryPreload(request, "ac-evo", "track")).toBeUndefined();
   expect(requests).toEqual([]);
 });
@@ -56,9 +56,9 @@ test.each([{ game: "ac-evo", track: "track/layout", api: evo }, { game: "f1-2025
       baseStarted.resolve();
       return response.promise;
     };
-    const release = preloadReplayScenery(request, game, track, true)!;
+    const release = preloadReplayScenery(request, game, track, true, "textured")!;
     expect(requests).toEqual([sameOrigin(venuePath)]);
-    const releaseSecond = preloadReplayScenery(request, game, track, true)!;
+    const releaseSecond = preloadReplayScenery(request, game, track, true, "textured")!;
     await baseStarted.promise;
     expect(requests).toEqual([sameOrigin(venuePath), sameOrigin(basePath)]);
     const warm = takeReplaySceneryPreload(request, game, track)!;
@@ -75,11 +75,13 @@ test.each([{ game: "ac-evo", track: "track/layout", api: evo }, { game: "f1-2025
   },
 );
 
-test("warms actual meshes before telemetry, then reuses completed and in-flight packets", async () => {
+test.each(["textured", "wireframe"] as const)("%s warms actual meshes before telemetry, then reuses completed and in-flight packets", async style => {
   const venuePath = `${evo}/venue?trackId=track`;
   const resourceBase = `${evo}/resources/token`;
   const basePath = `${resourceBase}/cell/base`;
   const mesh = (id: number) => `${resourceBase}/mesh/${id}`;
+  const material = `${resourceBase}/material/7`;
+  const materialStarted = Promise.withResolvers<void>();
   const lastMeshStarted = Promise.withResolvers<void>();
   const heldMesh = Promise.withResolvers<Response>();
   const staleMesh = Promise.withResolvers<Response>();
@@ -107,9 +109,13 @@ test("warms actual meshes before telemetry, then reuses completed and in-flight 
       staleSignal.addEventListener("abort", () => staleMesh.reject(staleSignal!.reason), { once: true });
       return staleMesh.promise;
     }
+    if (path === material) {
+      materialStarted.resolve();
+      return new Response(Uint8Array.of(7));
+    }
     throw new Error(`Unexpected prefetch ${path}`);
   };
-  const release = preloadReplayScenery(request, "ac-evo", "track", true)!;
+  const release = preloadReplayScenery(request, "ac-evo", "track", true, style)!;
   const renderer = telemetry.promise.then(async () => {
     const warm = takeReplaySceneryPreload(request, "ac-evo", "track")!;
     const result = await warm.result;
@@ -123,13 +129,16 @@ test("warms actual meshes before telemetry, then reuses completed and in-flight 
     return { cache, abort: warm.abort };
   });
   await lastMeshStarted.promise;
-  expect(warmRequests).toEqual([venuePath, basePath, mesh(0), mesh(1), mesh(2), mesh(3)]);
+  // Only the textured style draws materials, so only it warms the ones warmed meshes reference.
+  if (style === "textured") await materialStarted.promise;
+  expect(warmRequests).toEqual([venuePath, basePath, mesh(0), mesh(1), mesh(2), mesh(3), ...style === "textured" ? [material] : []]);
   telemetry.resolve();
   const { cache, abort } = await renderer;
   release();
 
   const inFlight = cache.request(mesh(1));
   expect(new Uint8Array(await (await cache.request(mesh(0))).arrayBuffer())).toEqual(firstMesh);
+  if (style === "textured") expect(new Uint8Array(await (await cache.request(material)).arrayBuffer())).toEqual(Uint8Array.of(7));
   expect(fallbackRequests).toEqual([]);
   heldMesh.resolve(new Response(Uint8Array.of(1)));
   expect(new Uint8Array(await (await inFlight).arrayBuffer())).toEqual(Uint8Array.of(1));
@@ -161,7 +170,7 @@ test("asset handoff keeps only the four started requests and does not warm queue
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     return promise;
   };
-  const release = preloadReplayScenery(request, "ac-evo", "track", true)!;
+  const release = preloadReplayScenery(request, "ac-evo", "track", true, "textured")!;
   const warm = takeReplaySceneryPreload(request, "ac-evo", "track")!;
   await warm.result;
   const assets = warm.takeAssets();
@@ -186,7 +195,7 @@ test("the speculative byte limit cancels an oversized response and leaves normal
       cancel() { stopped.resolve(); },
     }));
   };
-  const release = preloadReplayScenery(request, "ac-evo", "track", true)!;
+  const release = preloadReplayScenery(request, "ac-evo", "track", true, "textured")!;
   const warm = takeReplaySceneryPreload(request, "ac-evo", "track")!;
   await warm.result;
   const assets = warm.takeAssets();
@@ -210,9 +219,9 @@ test("releasing the last page owner cancels pending work and invalidates the war
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     return promise;
   };
-  const release = preloadReplayScenery(request, "ac-evo", "track", true)!;
+  const release = preloadReplayScenery(request, "ac-evo", "track", true, "textured")!;
   release();
-  const reacquired = preloadReplayScenery(request, "ac-evo", "track", true)!;
+  const reacquired = preloadReplayScenery(request, "ac-evo", "track", true, "textured")!;
   await Promise.resolve();
   expect(signals).toHaveLength(1);
   expect(signals[0]!.aborted).toBe(false);
@@ -230,7 +239,7 @@ test.each([{ status: 404, failure: "not-found" }, { status: 503, failure: "unava
       requests.push(path);
       return status === 200 ? manifest(`${f1}/resources/token`) : new Response(null, { status });
     };
-    const release = preloadReplayScenery(request, "ac-evo", "track", true)!;
+    const release = preloadReplayScenery(request, "ac-evo", "track", true, "textured")!;
     const warm = takeReplaySceneryPreload(request, "ac-evo", "track")!;
     expect(await warm.result).toEqual({ failure });
     expect(requests).toEqual([`${evo}/venue?trackId=track`]);

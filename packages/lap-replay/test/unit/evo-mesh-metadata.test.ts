@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { closeSync, ftruncateSync, mkdtempSync, openSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { meshBounds, readMeshMetadata } from "../../server/evo-scene/mesh";
+import { meshBounds, readMeshMetadata, treeMeshBounds } from "../../server/evo-scene/mesh";
 import { block, fields } from "../../server/evo-scene/scene-wire";
 import { FLAG_XOR_CIPHER, Kspkg, kspkgPathHash } from "../../server/kspkg";
 
@@ -98,7 +98,11 @@ test("sparse archive ranges skip geometry and preserve mesh index decisions", ()
       expect(sections.map(([, section]) => block(section, 4)?.toString()))
         .toEqual(["asph.material", "grandstand.material"]);
       expect(meshBounds(sparse)).toEqual([-2, 0, 0, 2, 0, 0]);
-      expect([...fields(sparse, 2, 5)]).toHaveLength(1);
+      expect(treeMeshBounds(sparse)).toEqual([-4, 0, 0, 4, 0, 0]);
+      expect(treeMeshBounds(sparse)).toEqual(treeMeshBounds(source));
+      const lods = [...fields(sparse, 2, 5)];
+      expect(lods).toHaveLength(3);
+      expect(block(lods[2]![1], 11)).toEqual(Buffer.alloc(300));
     } finally {
       archive.close();
     }
@@ -107,9 +111,10 @@ test("sparse archive ranges skip geometry and preserve mesh index decisions", ()
   }
 });
 
-test("sparse metadata keeps LOD0 bounds and rejects truncated nested fields", () => {
+test("sparse metadata ignores shadow-only tree LODs and rejects truncated nested fields", () => {
   const source = mesh([301, 0, 301, 0, 1]);
   const sparse = readMeshMetadata(source.length, (offset, length) => source.subarray(offset, offset + length));
+  expect(treeMeshBounds(sparse)).toBeUndefined();
   expect(meshBounds(sparse)).toEqual(meshBounds(source));
 
   const truncated = Buffer.from([42, 2, 42, 1, 0]);
