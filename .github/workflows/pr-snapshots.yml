@@ -59,10 +59,12 @@ jobs:
     steps:
       - name: Resolve pull request revisions
         id: pull-request
+        timeout-minutes: 3
         env:
           PLANNED_BASE: ${{ inputs.base-ref }}
         uses: actions/github-script@v9
         with:
+          retries: 3
           script: |
             const prNumber = Number(process.env.PR_NUMBER);
             const { data: pull } = await github.rest.pulls.get({
@@ -232,7 +234,7 @@ jobs:
         # Keep running so diffs can be collected and posted as UI awareness.
         continue-on-error: true
       - name: Prepare PR snapshot preview
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pull-request.outcome == 'success' }}
         env:
           PR_SNAPSHOT_OUT_DIR: ${{ github.workspace }}/pr-preview
           PR_SNAPSHOT_BASE_RENDER_DIR: ${{ runner.temp }}/base-snapshots
@@ -244,7 +246,7 @@ jobs:
 
       - name: Upload Storybook preview artifact
         uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pull-request.outcome == 'success' }}
         with:
           name: pr-visual-storybook-preview
           path: pr-preview/
@@ -252,7 +254,7 @@ jobs:
           retention-days: 14
 
       - name: Fail incomplete Storybook renders
-        if: ${{ !cancelled() && (steps.base-storybook-build.outcome != 'success' || steps.pr-storybook-build.outcome != 'success' || steps.base-storybook-render.outcome != 'success' || steps.storybook-render.outcome != 'success') }}
+        if: ${{ !cancelled() && steps.pull-request.outcome == 'success' && (steps.base-storybook-build.outcome != 'success' || steps.pr-storybook-build.outcome != 'success' || steps.base-storybook-render.outcome != 'success' || steps.storybook-render.outcome != 'success') }}
         run: |
           bun packages/tooling-ui/src/ui/report-snapshot-failure.ts pr-preview \
             "Build base Storybook: ${{ steps.base-storybook-build.outcome }}" \
