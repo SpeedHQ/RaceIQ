@@ -8,6 +8,7 @@ import type { Point, TrackInfo, TrackSectors, TrackSegment, TrackBoundaries } fr
 import type { TrackLap } from "./laps";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { CalibrationComparison } from "./calibration";
+import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "./time-attack";
 
 export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
 export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]; flipX?: boolean; flipZ?: boolean } | Point[];
@@ -135,6 +136,9 @@ export type TracksCatalogueSimpleMessage =
   | "trackdetail_sector_boundaries" | "trackinfo_no_named_corners" | "trackdetail_no_sector_data" | "trackinfo_guide" | "trackinfo_priority" | "trackinfo_trap" | "track_detail_segments"
   | "trackinfo_col_section" | "trackinfo_col_type" | "trackinfo_col_direction" | "trackinfo_col_sector" | "trackinfo_col_lap_position" | "trackinfo_type_corner" | "trackinfo_type_straight" | "trackinfo_dir_left" | "trackinfo_dir_right" | "trackinfo_no_segments" | "trackdetail_no_outline_available"
   | "track_map_loading" | "track_map_zoom_in" | "track_map_zoom_out" | "track_map_reset_view" | "track_map_racing_line" | "track_map_left_edge" | "track_map_right_edge" | "track_map_pit_lane" | "track_map_start_finish" | "track_map_pit" | "track_map_garage"
+  | "track_map_roads" | "track_map_town_hint" | "trackdetail_free_roam_note" | "sessions_showing_prefix" | "sessions_showing_of"
+  | "track_map_poi_title" | "track_map_poi_filter" | "track_map_poi_search" | "track_map_poi_no_match" | "track_map_marker_time_attack" | "track_map_marker_sprint_race" | "track_map_marker_parking" | "track_map_marker_gas_station"
+  | "track_map_marker_garage" | "track_map_marker_landmark" | "track_map_marker_restaurant" | "track_map_marker_hotel" | "track_map_marker_statue"
   | "leaderboard_no_data" | "communityleaderboard_car" | "communityleaderboard_driver" | "communityleaderboard_time"
   | "tune_category_circuit" | "tune_category_wet" | "tune_category_low_drag" | "tune_category_stable" | "tune_category_track_specific" | "catalogtracksetups_setups"
   | "tune_section_tires" | "tune_field_front_pressure" | "tune_field_rear_pressure" | "accsetup_compound" | "tune_section_gearing" | "tune_field_final_drive" | "tune_field_top_speed"
@@ -149,7 +153,8 @@ export type TracksCatalogueSimpleMessage =
   | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
-  | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history";
+  | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history"
+  | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m";
 export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () => string } & {
   trackdetail_map_alt: (input: { track: string; variant: string }) => string;
   trackinfo_sections: (input: { n: string }) => string;
@@ -172,6 +177,9 @@ export interface TracksCatalogueOperations {
   saveSectorBounds: (id: string, gameId: GameId | undefined, bounds: SectorBounds) => Promise<{ ok: boolean }>;
   boundaries: (id: string, gameId?: GameId) => Promise<TrackBoundaries | null>;
   calibrationComparison: (id: string) => Promise<CalibrationComparison | null>;
+  freeRoamRoutes: (map: string, kind: FreeRoamRouteKind) => Promise<TimeAttackRoutesResponse>;
+  /** `null` when the map or route is unknown (404). */
+  freeRoamRoute: (map: string, kind: FreeRoamRouteKind, routeId: string) => Promise<TimeAttackRouteResponse | null>;
 }
 
 export interface TracksCatalogueHost {

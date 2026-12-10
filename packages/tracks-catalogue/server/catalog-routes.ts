@@ -13,7 +13,7 @@ import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-na
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
-import { getAcEvoTracks, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { AC_EVO_FREE_ROAM_MAPS, getAcEvoTracks, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getLMUTrack, getLMUTrackByAssetName, lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
@@ -28,6 +28,14 @@ export const trackCatalogInfoRoutes = new Hono()
     if (!track) return c.json({ error: "LMU track asset not found" }, 404);
     const file = resolve(gameAssetsDir("lmu"), track.boundariesSvg);
     if (!existsSync(file)) return c.json({ error: "LMU track asset not found" }, 404);
+    return new Response(readFileSync(file), {
+      headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=31536000, immutable" },
+    });
+  })
+  .get("/api/ac-evo-assets/free-roam/:asset", (c) => {
+    const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.mapSvg === `free-roam/${c.req.param("asset")}`);
+    const file = map && resolve(gameAssetsDir("ac-evo"), map.mapSvg);
+    if (!file || !existsSync(file)) return c.json({ error: "AC Evo free-roam map not found" }, 404);
     return new Response(readFileSync(file), {
       headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=31536000, immutable" },
     });
@@ -139,7 +147,10 @@ export const trackCatalogRoutes = new Hono()
 
       if (gameId === "ac-evo") {
         const lapCounts = await getLapCountsByTrack("ac-evo");
-        const tracks = await Promise.all(Array.from(getAcEvoTracks().entries()).map(async ([id, info]) => {
+        // A live free-roam session registers its world as a discovered track; list it once, as the road map below.
+        const freeRoamIds = new Set(AC_EVO_FREE_ROAM_MAPS.map((map) => map.id));
+        const circuits = Array.from(getAcEvoTracks().entries()).filter(([id]) => !freeRoamIds.has(id));
+        const tracks = await Promise.all(circuits.map(async ([id, info]) => {
           const outline = await resolveTrackOutline(id, "ac-evo");
           return {
             id,
@@ -154,8 +165,24 @@ export const trackCatalogRoutes = new Hono()
             lapCount: lapCounts.get(id) ?? 0,
           };
         }));
+        // Free-roam worlds have no laps or circuit outline; their detail page is the road map.
+        const freeRoam = AC_EVO_FREE_ROAM_MAPS.map((map) => ({
+          id: map.id,
+          name: map.name,
+          location: "",
+          country: "",
+          variant: map.variant,
+          lengthKm: 0,
+          hasOutline: false,
+          hasMap: true,
+          mapUrl: `/api/ac-evo-assets/${map.mapSvg}`,
+          category: "free-roam",
+          outlineSource: null,
+          createdAt: null,
+          lapCount: 0,
+        }));
         tracks.sort((a, b) => a.name.localeCompare(b.name) || a.variant.localeCompare(b.variant));
-        return c.json(tracks);
+        return c.json([...tracks, ...freeRoam]);
       }
       if (gameId === "lmu") {
         const lapCounts = await getLapCountsByTrack("lmu");

@@ -20,6 +20,7 @@ import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-re
 import type { GameId } from "@raceiq/shared/games/ids";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { encodeFrameLength } from "@raceiq/capture-formats/session/framing";
+import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 
 const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
@@ -83,7 +84,7 @@ class UdpListener {
     if (this._recordingGameId && !this._recorder) {
       const dir = resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "sessions");
       const timestamp = timestampForFilename();
-      const filePath = resolve(dir, `${this._recordingGameId}-${timestamp}.bin`);
+      const filePath = resolve(dir, `${this._recordingGameId}-${timestamp}${RAW_DUMP_EXTENSION}`);
       this._recorder = new WorkerSessionRecorder(this._recordingGameId, { exclusiveFile: true, patchCountOnClose: true });
       this._recorder.start(filePath);
       this._recorder.writeMetaFrame();

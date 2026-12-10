@@ -70,6 +70,15 @@ export interface PersistedLapBinding {
   frameCount: number;
 }
 
+export interface TimeAttackRunRecord {
+  lapId: number;
+  /** Free-roam map key, e.g. `eifel`. */
+  map: string;
+  routeId: string;
+  splitsMs: (number | null)[];
+  resetUsed: boolean;
+}
+
 export interface DbAdapter {
   resolveAcEvoIdentity?(carName: string, trackName: string, configuration: string): SessionIdentity | undefined | Promise<SessionIdentity | undefined>;
   insertSession(
@@ -104,6 +113,8 @@ export interface DbAdapter {
   updateSessionRawFile(sessionId: number, rawFile: string, lapDetectorVersion: string, sparseCapture?: boolean): Promise<void>;
   updateSessionCarTrack(sessionId: number, carId: string, trackId: string): Promise<void>;
   correctProvisionalAcEvoSessionType?(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void>;
+  /** AC EVO free-roam Time Attack run saved as `lapId` (docs/plans/ac-evo-time-attack-contract.md). */
+  insertTimeAttackRun?(run: TimeAttackRunRecord): Promise<void>;
   getTuneAssignment(gameId: GameId, carId: string, trackId: string): Promise<{ carId: string; trackId: string; tuneId: number; tuneName: string } | null>;
   /** Auto-exclude fastest-5 curation (packages/experiments/auto-exclude.ts). */
   getLapsForExclusionScope(experimentId: number, tuneId: number): Promise<ExclusionScopeLap[]>;
@@ -180,6 +191,11 @@ export class CapturingDbAdapter implements DbAdapter {
     if (session?.gameId === "ac-evo" && (session.sessionType ?? null) === provisionalType) {
       session.sessionType = sessionType;
     }
+  }
+
+  readonly timeAttackRuns: TimeAttackRunRecord[] = [];
+  async insertTimeAttackRun(run: TimeAttackRunRecord): Promise<void> {
+    this.timeAttackRuns.push(run);
   }
 
   readonly lapMetrics: { lapId: number; fuelPerLap: number | null; tyreWear: number | null }[] = [];

@@ -958,3 +958,14 @@ export const classificationMigrationMeta = sqliteTable("classification_migration
 	revision: integer("revision").notNull().default(0),
 	cutoffSessionId: integer("cutoff_session_id").notNull().default(0),
 });
+
+/** A finished AC EVO free-roam Time Attack run: the lap it was saved as, plus its route and splits. */
+export const timeAttackRuns = sqliteTable("time_attack_runs", {
+	lapId: integer("lap_id").primaryKey().references(() => laps.id, { onDelete: "cascade" }),
+	map: text("map").notNull(),
+	routeId: text("route_id").notNull(),
+	splitsMs: text("splits_ms").notNull(), // JSON (number | null)[]
+	resetUsed: integer("reset_used", { mode: "boolean" }).notNull().default(false),
+}, (table) => [
+	index("time_attack_runs_route").on(table.map, table.routeId),
+]);

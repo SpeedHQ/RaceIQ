@@ -46,6 +46,8 @@ apps/backend/test/runtime/chatgpt-mac-accounts.test.ts
 apps/backend/test/runtime/http-server.test.ts
 apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
+apps/backend/test/runtime/ac-evo-time-attack.test.ts
+apps/backend/test/runtime/ac-evo-free-roam.test.ts
 apps/backend/test/runtime/iracing-supervisor-capture.test.ts
 apps/backend/test/runtime/release-feature-flags.test.ts
 apps/backend/test/runtime/stale-session-jobs.test.ts
@@ -92,6 +94,7 @@ apps/backend/test/tracks/discovered-cars.test.ts
 apps/backend/test/tracks/discovered-tracks.test.ts
 apps/backend/test/tracks/guides/track-guides-coverage.test.ts
 apps/backend/test/tracks/lap-route-game-id.test.ts
+apps/backend/test/tracks/model/ac-evo-free-roam-catalog.test.ts
 apps/backend/test/tracks/model/iracing-track-catalog.test.ts
 apps/backend/test/tracks/model/iracing-track-map.test.ts
 apps/backend/test/tracks/model/track-turn-counts.test.ts

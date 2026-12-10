@@ -1,166 +1,71 @@
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { useTracksCatalogueHost } from "./host";
-import { TrackCard } from "./track/TrackCard";
-import type { TrackInfo } from "../contracts/types";
+import { FreeRoamHero } from "./track/FreeRoamHero";
+import { FreeRoamRoutes } from "./track/free-roam/FreeRoamRoutes";
+import { TRACK_CARD_GRID_CLASS } from "./track/TrackCard";
+import { TrackCircuits } from "./TrackCircuits";
+import type { FreeRoamRouteKind } from "../contracts/time-attack";
 
-type SortKey = "name" | "laps";
+export type TrackViewerTab = "circuits" | FreeRoamRouteKind;
 
-/** TrackViewer — Gallery view of all known tracks, split into "with maps" and "without". */
-export function TrackViewer() {
-  const { useNavigate, useGameId, useTracks, useCatalogTunes, useUserTunes, countryName, trackRoutePath, tuneMatchesTrack, m, AppInput, Button, Tabs, TabsList, TabsTrigger, operations } = useTracksCatalogueHost();
+/**
+ * TrackViewer — the Tracks page layout. A game with free-roam maps shows them as cards on top, then **Circuits**,
+ * **Time Attack** and **Sprints** tabs. Each tab is a child route rendered as `children`, so switching tabs
+ * re-renders only the content below; the free-roam cards stay mounted. A game without free roam shows circuits only.
+ */
+export function TrackViewer({ tab, children }: { tab: TrackViewerTab; children: ReactNode }) {
+  const { useNavigate, useGameId, useTracks, getGameRoute, m, Tabs, TabsList, TabsTrigger } = useTracksCatalogueHost();
   const navigate = useNavigate();
-
   const gameId = useGameId();
-  const { data: tracks = [], isLoading: loading } = useTracks();
-  const { data: f125Tracks = [] } = useQuery<{ trackId: string; setupCount: number; guideCount: number; guideUrl: string }[]>({
-    queryKey: ["f125-tracks", gameId],
-    queryFn: operations.f125Tracks,
-    enabled: gameId === "f1-2025",
-  });
-  const f125ById = Object.fromEntries(f125Tracks.map((t) => [t.trackId, t]));
+  const { data: tracks = [], isLoading } = useTracks();
+  const freeRoam = tracks.flatMap((track) => (track.category === "free-roam" && track.mapUrl ? [{ track, mapUrl: track.mapUrl }] : []));
 
-  // Forza + AC-EVO: setup counts derived client-side from the community catalog.
-  const isCatalogGame = gameId === "fm-2023" || gameId === "ac-evo";
-  const { data: catalog = [] } = useCatalogTunes();
-  const { data: userTunes = [] } = useUserTunes(gameId ?? undefined);
-  const catalogCounts = useMemo(() => {
-    if (!isCatalogGame || !gameId) return {} as Record<string, number>;
-    const all = [...catalog, ...userTunes];
-    const m: Record<string, number> = {};
-    for (const t of tracks) {
-      const n = all.filter((tune) => tuneMatchesTrack(tune, t)).length;
-      if (n > 0 && t.id != null) m[t.id] = n;
-    }
-    return m;
-  }, [isCatalogGame, gameId, tracks, catalog, userTunes]);
-  // ACC: setup counts from the dedicated per-track endpoint.
-  const { data: accCounts = {} } = useQuery<Record<string, number>>({
-    queryKey: ["acc-setup-counts"],
-    queryFn: operations.accSetupCounts,
-    enabled: gameId === "acc",
-  });
-
-  // Supported games always report a count (0 shows a "0 setups/guides" badge);
-  // unsupported games return undefined so no badge renders at all.
-  const setupCountFor = (track: TrackInfo): number | undefined => {
-    if (!track.id) return undefined;
-    if (gameId === "f1-2025") return f125ById[track.id]?.setupCount ?? 0;
-    if (gameId === "acc") return accCounts[track.id] ?? 0;
-    if (isCatalogGame) return catalogCounts[track.id] ?? 0;
-    return undefined;
-  };
-  const guideCountFor = (track: TrackInfo): number | undefined => {
-    if (!track.id) return undefined;
-    if (gameId === "f1-2025") return f125ById[track.id]?.guideCount ?? 0;
-    if (gameId === "acc" || isCatalogGame) return 0;
-    return undefined;
-  };
-
-  const [search, setSearch] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("name");
-
-  // Selecting a track is a navigation now — the detail view is its own route.
-  const handleSelectTrack = useCallback(
-    (t: TrackInfo) => {
-      if (!gameId || !t.id) return;
-      navigate({ to: trackRoutePath(gameId, t.id) });
-    },
-    [navigate, gameId],
-  );
-
-  if (loading) {
-    return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
-  }
-
-  const query = search.toLowerCase().trim();
-  const filtered = query
-    ? tracks.filter(
-        (t) =>
-          t.name.toLowerCase().includes(query) ||
-          t.variant.toLowerCase().includes(query) ||
-          t.location.toLowerCase().includes(query) ||
-          t.country.toLowerCase().includes(query) ||
-          countryName(t.country).toLowerCase().includes(query),
-      )
-    : tracks;
-
-  const sorted = [...filtered].sort((a, b) => {
-    if (sortKey === "laps") return (b.lapCount ?? 0) - (a.lapCount ?? 0);
-    return a.name.localeCompare(b.name);
-  });
-
-  const withOutline = sorted.filter((t) => t.hasOutline || t.hasMap);
-  const withoutOutline = sorted.filter((t) => !t.hasOutline && !t.hasMap);
+  if (isLoading) return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
 
   return (
-    <div className="p-4 overflow-auto h-full">
-      <div className="flex items-center flex-wrap gap-3 mb-3">
-        <AppInput
-          type="search"
-          placeholder={m.trackviewer_search_placeholder()}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="min-w-[180px] flex-1 @3xl/workspace:max-w-xs @3xl/workspace:flex-none"
-        />
-        <div className="flex items-center gap-1.5 text-sm text-app-text-muted @3xl/workspace:gap-1 @3xl/workspace:text-app-label">
-          <span className="uppercase tracking-wider">{m.trackviewer_sort_label()}</span>
-          <Tabs value={sortKey} onValueChange={(value) => setSortKey(value as SortKey)}>
-            <TabsList>
-              {(["name", "laps"] as SortKey[]).map((key) => (
-                <TabsTrigger key={key} value={key}>
-                  {key === "name" ? "Name" : m.label_laps()}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-        <div className="text-app-label text-app-text-muted uppercase tracking-wider whitespace-nowrap">
-          {withOutline.length} {m.trackviewer_with_outlines()}, {withoutOutline.length} {m.trackviewer_without_outlines_suffix()}
-        </div>
-      </div>
-
-      {filtered.length === 0 && (
-        <div className="text-app-subtext text-app-text-dim mt-6">
-          {m.trackviewer_no_tracks_matching()} &ldquo;{search}&rdquo;
-        </div>
-      )}
-
-      {withOutline.length > 0 && (
-        <div className="mb-6 grid grid-cols-1 gap-3 @3xl/workspace:grid-cols-2 @7xl/workspace:grid-cols-3">
-          {withOutline.map((t) => (
-            <TrackCard key={t.id} track={t} onSelect={handleSelectTrack} gameId={gameId} setupCount={setupCountFor(t)} guideCount={guideCountFor(t)} />
-          ))}
-        </div>
-      )}
-
-      {withoutOutline.length > 0 && (
+    // Reserve the scrollbar's space on every tab: a short tab (Sprints) has no scrollbar, which would otherwise widen the grid and resize the cards.
+    <div className="p-4 overflow-auto h-full [scrollbar-gutter:stable]">
+      {freeRoam.length > 0 && (
         <>
-          <div className="text-app-label text-app-text-muted uppercase tracking-wider mb-3 mt-4">{m.trackviewer_without_outlines_title()}</div>
-          <div className="grid grid-cols-1 gap-2 @3xl/workspace:grid-cols-2 @7xl/workspace:grid-cols-3">
-            {withoutOutline.map((t) => (
-              <Button
-                variant="plain"
-                size="content"
-                type="button"
-                key={t.id}
-                className="w-full border border-app-border rounded-lg p-3 bg-app-surface/30 cursor-pointer hover:border-app-border-hover text-left"
-                onClick={() => handleSelectTrack(t)}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-app-body text-app-text-secondary">{t.name}</div>
-                  <span className="shrink-0 text-app-label px-1.5 py-0.5 rounded bg-app-surface-alt border border-app-border text-app-text-muted">
-                    {t.lapCount ?? 0} {(t.lapCount ?? 0) === 1 ? m.trackcard_lap_singular() : m.pitwindow_laps()}
-                  </span>
-                </div>
-                <div className="text-app-label text-app-text-dim">
-                  {t.variant} · {t.location}
-                </div>
-              </Button>
+          <div className={`mb-4 ${TRACK_CARD_GRID_CLASS}`}>
+            {freeRoam.map(({ track, mapUrl }) => (
+              <FreeRoamHero key={track.id} track={track} mapUrl={mapUrl} />
             ))}
           </div>
+          <Tabs
+            value={tab}
+            onValueChange={(value) => {
+              if (gameId) void navigate({ to: `${getGameRoute(gameId)}/tracks${value === "circuits" ? "" : `/${value}`}` });
+            }}
+            className="mb-3"
+          >
+            <TabsList>
+              <TabsTrigger value="circuits">{m.trackviewer_tab_circuits()}</TabsTrigger>
+              <TabsTrigger value="time-attack">{m.track_free_roam_tab_time_attack()}</TabsTrigger>
+              <TabsTrigger value="sprint-race">{m.trackviewer_tab_sprints()}</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </>
       )}
+      {/* A game without free roam has circuits only, whatever the URL says. */}
+      {freeRoam.length > 0 || tab === "circuits" ? children : <TrackCircuits />}
+    </div>
+  );
+}
+
+/** One free-roam activity tab: the routes of that kind on every free-roam map. */
+export function FreeRoamRouteTab({ kind }: { kind: FreeRoamRouteKind }) {
+  const { useTracks } = useTracksCatalogueHost();
+  const { data: tracks = [] } = useTracks();
+  const freeRoam = tracks.filter((track) => track.category === "free-roam" && track.mapUrl);
+  return (
+    <div className="flex flex-col gap-4">
+      {freeRoam.map((track) => (
+        <section key={track.id}>
+          {freeRoam.length > 1 && <div className="mb-2 text-app-label uppercase tracking-wider text-app-text-muted">{track.name}</div>}
+          <FreeRoamRoutes track={track} kind={kind} />
+        </section>
+      ))}
     </div>
   );
 }

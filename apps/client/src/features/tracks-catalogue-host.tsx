@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { TracksCatalogueProvider } from "@raceiq/tracks-catalogue/ui";
-import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries } from "@raceiq/tracks-catalogue/contracts";
+import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse } from "@raceiq/tracks-catalogue/contracts";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import { AppInput } from "@/components/ui/AppInput";
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,12 @@ const operations: TracksCatalogueOperations = {
   calibrationComparison: (id) => client.api["track-calibration"][":trackId"].comparison
     .$get({ param: { trackId: encodeURIComponent(id) } })
     .then((r) => r.ok ? r.json() : null),
+  freeRoamRoutes: (map, kind) => client.api["ac-evo"]["free-roam"][":map"].routes[":kind"]
+    .$get({ param: { map, kind } })
+    .then((r) => r.json() as Promise<TimeAttackRoutesResponse>),
+  freeRoamRoute: (map, kind, routeId) => client.api["ac-evo"]["free-roam"][":map"].routes[":kind"][":routeId"]
+    .$get({ param: { map, kind, routeId } })
+    .then((r) => r.ok ? (r.json() as Promise<TimeAttackRouteResponse>) : null),
 };
 
 function useCatalogueNavigate(): CatalogueNavigate {

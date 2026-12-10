@@ -1,0 +1,220 @@
+import { readAMS2DumpFramesFromBuffer, hasAMS2DumpMagic, AMS2_DUMP_MAGIC } from "@raceiq/capture-formats/ams2/dump";
+import {
+  IRACING_DUMP_LEGACY_VERSION,
+  IRACING_DUMP_MAGIC,
+  IRACING_DUMP_VERSION,
+  readIRacingFramesFromBuffer,
+} from "@raceiq/capture-formats/iracing/dump-decoder";
+import { IRACING_RAW_MAX_PAYLOAD, isIRacingRawRecordType } from "@raceiq/capture-formats/iracing/raw-dump";
+import { IRACING_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/iracing/source-frame";
+import { hasKunosDumpMagic, readKunosFramesFromBuffer } from "@raceiq/capture-formats/kunos/dump";
+import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import {
+  hasLMUDumpMagic,
+  LMU_DUMP_LEGACY_VERSION,
+  LMU_DUMP_MAGIC,
+  LMU_DUMP_VERSION,
+  readLMUFramesFromBuffer,
+} from "@raceiq/capture-formats/lmu/dump-decoder";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { iterateSessionCaptureRecords, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
+import type { GameId } from "@raceiq/shared/games/ids";
+
+const KUNOS_DUMP_MAGIC = Buffer.from("ACCTEST\0", "ascii");
+const DUMP_HEADER_SIZE = 16;
+const TYPED_RECORD_HEADER_SIZE = 5;
+const AMS2_MAX_FRAME_BYTES = 1024 * 1024 + 24;
+
+export interface DumpSourceFrame {
+  kind: "frame";
+  frame: Buffer;
+  frameTimeMs?: number;
+}
+
+type Triplet = { physics: Buffer; graphics: Buffer; staticData: Buffer };
+
+function packKunos(gameId: GameId, triplet: Triplet): Buffer {
+  // ACC resolves car and track from the static page; Evo frames carry 0 like live capture.
+  return gameId === "acc"
+    ? packTriplet(ACC_PACKED_MAGIC, -1, -1, triplet.physics, triplet.graphics, triplet.staticData)
+    : packTriplet(ACEVO_PACKED_MAGIC, 0, 0, triplet.physics, triplet.graphics, triplet.staticData);
+}
+
+/**
+ * Source frames a recording replays through the parser, for every dump format
+ * RaceIQ has written: `.riqdump` (raw records are skipped), legacy `.bin`
+ * dumps, and capture-framed recordings. `bytes` is uncompressed. This is the
+ * reference decoding: it delegates to the capture-format readers.
+ */
+export function* dumpSourceFrames(gameId: GameId, bytes: Buffer): Generator<DumpSourceFrame> {
+  if ((gameId === "acc" || gameId === "ac-evo") && hasKunosDumpMagic(bytes)) {
+    for (const triplet of readKunosFramesFromBuffer(bytes)) yield { kind: "frame", frame: packKunos(gameId, triplet) };
+    return;
+  }
+  if (gameId === "lmu" && hasLMUDumpMagic(bytes)) {
+    for (const frame of readLMUFramesFromBuffer(bytes)) yield { kind: "frame", frame };
+    return;
+  }
+  if (gameId === "iracing" && bytes.subarray(0, IRACING_DUMP_MAGIC.length).equals(IRACING_DUMP_MAGIC)) {
+    for (const frame of readIRacingFramesFromBuffer(bytes)) yield { kind: "frame", frame };
+    return;
+  }
+  if (gameId === "ams2" && hasAMS2DumpMagic(bytes)) {
+    for (const frame of readAMS2DumpFramesFromBuffer(bytes)) yield { kind: "frame", frame };
+    return;
+  }
+  for (const record of iterateSessionCaptureRecords(bytes, undefined, { strict: true })) {
+    if (record.kind !== "frame") continue;
+    yield record.frameTimeMs === undefined
+      ? { kind: "frame", frame: record.frame }
+      : { kind: "frame", frame: record.frame, frameTimeMs: record.frameTimeMs };
+  }
+}
+
+/** Bounded pull reader over an uncompressed byte stream. */
+class StreamCursor {
+  private pending: Buffer = Buffer.alloc(0);
+  private done = false;
+  private readonly iterator: AsyncIterator<Uint8Array>;
+
+  constructor(source: AsyncIterable<Uint8Array>) {
+    this.iterator = source[Symbol.asyncIterator]();
+  }
+
+  /** Buffers at least `length` bytes; false at end of stream. */
+  async fill(length: number): Promise<boolean> {
+    while (this.pending.length < length && !this.done) {
+      const next = await this.iterator.next();
+      if (next.done) this.done = true;
+      else this.pending = this.pending.length ? Buffer.concat([this.pending, next.value]) : Buffer.from(next.value);
+    }
+    return this.pending.length >= length;
+  }
+
+  peek(length: number): Buffer {
+    return this.pending.subarray(0, length);
+  }
+
+  /** Removes and returns `length` buffered bytes (a copy, so callers may keep it). */
+  take(length: number): Buffer {
+    const out = Buffer.from(this.pending.subarray(0, length));
+    this.pending = this.pending.subarray(length);
+    return out;
+  }
+
+  /** Remaining stream, starting with whatever is buffered. */
+  async *rest(): AsyncGenerator<Uint8Array> {
+    if (this.pending.length) yield this.pending;
+    this.pending = Buffer.alloc(0);
+    while (!this.done) {
+      const next = await this.iterator.next();
+      if (next.done) this.done = true;
+      else yield next.value;
+    }
+  }
+
+  async close(): Promise<void> {
+    await this.iterator.return?.();
+  }
+}
+
+async function* typedRecords(cursor: StreamCursor, maxRecords: number): AsyncGenerator<{ type: number; payload: Buffer }> {
+  for (let count = 0; count < maxRecords && await cursor.fill(TYPED_RECORD_HEADER_SIZE); count++) {
+    const header = cursor.peek(TYPED_RECORD_HEADER_SIZE);
+    const type = header.readUInt8(0);
+    const size = header.readUInt32LE(1);
+    if (!await cursor.fill(TYPED_RECORD_HEADER_SIZE + size)) return;
+    cursor.take(TYPED_RECORD_HEADER_SIZE);
+    yield { type, payload: cursor.take(size) };
+  }
+}
+
+/**
+ * Streaming equivalent of `dumpSourceFrames`: holds one record at a time, so
+ * large dumps never sit in memory whole. Kept frame-for-frame identical to the
+ * reference decoding (fixture creation checks both).
+ */
+export async function* dumpSourceFramesAsync(gameId: GameId, source: AsyncIterable<Uint8Array>): AsyncGenerator<DumpSourceFrame> {
+  const cursor = new StreamCursor(source);
+  try {
+    const hasHeader = await cursor.fill(DUMP_HEADER_SIZE);
+    const header = cursor.peek(DUMP_HEADER_SIZE);
+    const magic = header.subarray(0, 8);
+    const version = hasHeader ? header.readUInt32LE(8) : -1;
+    const declared = hasHeader ? header.readUInt32LE(12) : 0;
+    const maxRecords = declared === 0 ? Number.MAX_SAFE_INTEGER : declared;
+
+    if ((gameId === "acc" || gameId === "ac-evo") && hasHeader && magic.equals(KUNOS_DUMP_MAGIC)) {
+      if (version !== 2 && version !== 3) return;
+      cursor.take(DUMP_HEADER_SIZE);
+      // Mirrors readKunosFramesFromBuffer: a poll flushes on the next physics record; static carries forward.
+      let physics: Buffer | null = null;
+      let graphics: Buffer | null = null;
+      let staticData: Buffer = Buffer.alloc(0);
+      for await (const { type, payload } of typedRecords(cursor, maxRecords)) {
+        if (type === 0) {
+          if (physics && graphics && staticData.length) yield { kind: "frame", frame: packKunos(gameId, { physics, graphics, staticData }) };
+          physics = payload;
+          graphics = null;
+        } else if (type === 1) graphics = payload;
+        else if (type === 2) staticData = payload;
+      }
+      if (physics && graphics && staticData.length) yield { kind: "frame", frame: packKunos(gameId, { physics, graphics, staticData }) };
+      return;
+    }
+    if (gameId === "lmu" && hasHeader && magic.equals(LMU_DUMP_MAGIC)) {
+      if (version !== LMU_DUMP_LEGACY_VERSION && version !== LMU_DUMP_VERSION) return;
+      cursor.take(DUMP_HEADER_SIZE);
+      for await (const { type, payload } of typedRecords(cursor, maxRecords)) {
+        if (type !== 0) {
+          if (version === LMU_DUMP_LEGACY_VERSION) return;
+          continue;
+        }
+        if (payload.length === 0 || payload.length > LMU_MAX_SOURCE_FRAME_SIZE) return;
+        yield { kind: "frame", frame: payload };
+      }
+      return;
+    }
+    if (gameId === "iracing" && hasHeader && magic.equals(IRACING_DUMP_MAGIC)) {
+      if (version !== IRACING_DUMP_LEGACY_VERSION && version !== IRACING_DUMP_VERSION) return;
+      cursor.take(DUMP_HEADER_SIZE);
+      // The declared count covers processed frames only.
+      let frames = 0;
+      for await (const { type, payload } of typedRecords(cursor, Number.MAX_SAFE_INTEGER)) {
+        if (frames >= maxRecords) return;
+        if (isIRacingRawRecordType(type) && version === IRACING_DUMP_VERSION) {
+          if (payload.length > IRACING_RAW_MAX_PAYLOAD) return;
+          continue;
+        }
+        if (type !== 0 || payload.length === 0 || payload.length > IRACING_MAX_SOURCE_FRAME_SIZE) return;
+        frames++;
+        yield { kind: "frame", frame: payload };
+      }
+      return;
+    }
+    if (gameId === "ams2" && hasHeader && magic.equals(AMS2_DUMP_MAGIC)) {
+      if (version !== 1) throw new Error("Invalid AMS2 dump header or version");
+      cursor.take(DUMP_HEADER_SIZE);
+      let count = 0;
+      while (await cursor.fill(1)) {
+        if (!await cursor.fill(4)) throw new Error("Truncated AMS2 dump length");
+        const size = cursor.peek(4).readUInt32LE(0);
+        if (size < 24 || size > AMS2_MAX_FRAME_BYTES) throw new Error("Invalid AMS2 dump frame length");
+        if (!await cursor.fill(4 + size)) throw new Error("Truncated AMS2 dump frame");
+        cursor.take(4);
+        yield { kind: "frame", frame: cursor.take(size) };
+        count++;
+      }
+      if (declared !== 0 && declared !== count) throw new Error("AMS2 dump frame count mismatch");
+      return;
+    }
+    for await (const record of iterateSessionCaptureRecordsAsync(cursor.rest(), { strict: true })) {
+      if (record.kind !== "frame") continue;
+      yield record.frameTimeMs === undefined
+        ? { kind: "frame", frame: record.frame }
+        : { kind: "frame", frame: record.frame, frameTimeMs: record.frameTimeMs };
+    }
+  } finally {
+    await cursor.close();
+  }
+}

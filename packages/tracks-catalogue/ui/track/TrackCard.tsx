@@ -6,6 +6,8 @@ import { InlineTrackMap } from "./InlineTrackMap";
 import { NO_TRACK_OUTLINE, parseTrackOutline, type ParsedTrackOutline } from "./outline-state";
 
 export const TRACK_CARD_SHELL_CLASS = "w-full border border-app-border rounded-lg overflow-hidden bg-app-surface/50";
+/** Track card grid: as many columns of at least 18rem as fit, so a wide screen adds columns instead of stretching cards. */
+export const TRACK_CARD_GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3";
 const trackCardVisibilityCallbacks = new WeakMap<Element, () => void>();
 let trackCardVisibilityObserver: IntersectionObserver | null = null;
 
@@ -37,7 +39,8 @@ function observeTrackCardVisibility(element: Element, onVisible: () => void): ((
   };
 }
 
-export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel }: { track: TrackInfo; map?: ReactNode; setupCount?: number; guideCount?: number; gameLabel?: string }) {
+/** `countLabel` replaces the "N laps" badge; `null` hides it. */
+export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel, countLabel }: { track: TrackInfo; map?: ReactNode; setupCount?: number; guideCount?: number; gameLabel?: string; countLabel?: string | null }) {
   const { countryName, m } = useTracksCatalogueHost();
   const place = [track.location, countryName(track.country)].filter(Boolean).join(", ");
   const metadata = [track.variant, place, track.lengthKm > 0 ? `${track.lengthKm} km` : ""].filter(Boolean).join(" · ");
@@ -46,9 +49,11 @@ export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel 
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="text-app-body font-medium text-app-text">{track.name}</div>
-          <span className="shrink-0 text-app-label px-1.5 py-0.5 rounded bg-app-surface-alt border border-app-border text-app-text-muted">
-            {track.lapCount ?? 0} {(track.lapCount ?? 0) === 1 ? m.trackcard_lap_singular() : m.pitwindow_laps()}
-          </span>
+          {countLabel !== null && (
+            <span className="shrink-0 text-app-label px-1.5 py-0.5 rounded bg-app-surface-alt border border-app-border text-app-text-muted">
+              {countLabel ?? `${track.lapCount ?? 0} ${(track.lapCount ?? 0) === 1 ? m.trackcard_lap_singular() : m.pitwindow_laps()}`}
+            </span>
+          )}
         </div>
         <div className="text-app-label text-app-text-muted">{metadata}</div>
       </div>
@@ -119,7 +124,8 @@ export function TrackCard({
   const map = outline ? (
     <canvas ref={canvasRef} className="w-full h-full" />
   ) : track.mapUrl ? (
-    gameId === "lmu" ? <InlineTrackMap src={track.mapUrl} alt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} className="w-full h-full p-3" /> : <img src={track.mapUrl} alt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} className="w-full h-full object-contain p-3" loading="lazy" decoding="async" />
+    track.category === "free-roam" ? <InlineTrackMap src={track.mapUrl} alt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} layers="roads" interactive={false} className="w-full h-full p-3" />
+    : gameId === "lmu" ? <InlineTrackMap src={track.mapUrl} alt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} className="w-full h-full p-3" /> : <img src={track.mapUrl} alt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })} className="w-full h-full object-contain p-3" loading="lazy" decoding="async" />
   ) : undefined;
 
   return (

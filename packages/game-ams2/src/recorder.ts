@@ -2,6 +2,7 @@ import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { AMS2_DUMP_MAGIC } from "@raceiq/capture-formats/ams2/dump";
+import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 import { decodeAMS2Frame } from "./frame";
 
 export interface AMS2RecorderContract {
@@ -25,7 +26,7 @@ export class AMS2DumpRecorder implements AMS2RecorderContract {
     if (this.stopping) throw new Error("AMS2 dump is still flushing");
     mkdirSync(directory, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    this.path = resolve(directory, `ams2-${stamp}-${randomUUID().slice(0, 8)}.bin`);
+    this.path = resolve(directory, `ams2-${stamp}-${randomUUID().slice(0, 8)}${RAW_DUMP_EXTENSION}`);
     this.sink = Bun.file(this.path).writer();
     this.count = 0;
     const header = Buffer.alloc(16);

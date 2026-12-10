@@ -20,6 +20,8 @@ export interface KunosEngineOptions {
   backfillSessionIdentifiers(packet: TelemetryPacket): void | Promise<void>;
   isPitOnly(packets: readonly TelemetryPacket[]): boolean;
   isOpenRoute?(packet: TelemetryPacket): boolean;
+  /** The game ended the open-route run on this packet without a lap counter change (AC EVO Time Attack finish). */
+  openRouteFinished?(packet: TelemetryPacket): boolean;
   emitLap(capture: KunosLapCapture): Promise<void>;
   now?(): number;
 }
@@ -218,6 +220,13 @@ export class KunosDetectorEngine {
         } else {
           this.lapBuffer = [];
         }
+        return;
+      }
+      if (this.options.openRouteFinished?.(packet)) {
+        // The run timer froze at the finish, so the lap time is the buffer's peak timer.
+        await this.emit(false);
+        this.openRouteActive = false;
+        this.openRoutePendingFinish = false;
         return;
       }
       if (this.openRoutePendingFinish) {

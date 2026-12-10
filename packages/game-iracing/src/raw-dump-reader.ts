@@ -1,0 +1,122 @@
+/**
+ * Dump-mode only: wraps the unchanged production SDK reader and, per poll,
+ * also copies the raw irsdk shared memory into the dump. The wrapped reader's
+ * snapshots are returned untouched.
+ */
+import {
+  IRACING_RAW_RECORD_HEADER,
+  IRACING_RAW_RECORD_ROW,
+  IRACING_RAW_RECORD_SESSION_INFO,
+  IRACING_RAW_RECORD_VARIABLE_HEADERS,
+} from "@raceiq/capture-formats/iracing/raw-dump";
+import type { IRacingRecorder } from "./recorder";
+import type { IRacingFrameReader } from "./source";
+import type { IRacingSdkSnapshot } from "./sdk-reader";
+
+export const IRACING_MEMORY_MAP_NAME = "Local\\IRSDKMemMapFileName";
+const HEADER_SIZE = 112;
+const VAR_HEADER_SIZE = 144;
+const MAX_BUFFERS = 4;
+
+/** Raw memory view; satisfied by RawSectionTap. */
+export interface IRacingRawMemoryTap {
+  connect(): boolean;
+  readonly size: number;
+  copy(offset?: number, length?: number): Buffer | null;
+  close(): void;
+}
+
+export class IRacingRawDumpReader implements IRacingFrameReader {
+  private lastTick: number | null = null;
+  private tableSignature = "";
+  private sessionInfoUpdate: number | null = null;
+
+  constructor(
+    private readonly inner: IRacingFrameReader,
+    private readonly recorder: Pick<IRacingRecorder, "writeRaw" | "recording">,
+    private readonly tap: IRacingRawMemoryTap,
+  ) {}
+
+  start(): void {
+    this.inner.start();
+  }
+
+  async stop(): Promise<void> {
+    try {
+      await this.inner.stop();
+    } finally {
+      this.tap.close();
+      this.lastTick = null;
+      this.tableSignature = "";
+      this.sessionInfoUpdate = null;
+    }
+  }
+
+  readLatest(): IRacingSdkSnapshot | null {
+    const snapshot = this.inner.readLatest();
+    try {
+      this.captureRaw();
+    } catch (error) {
+      console.error("[iRacing dump] raw capture failed:", error instanceof Error ? error.message : error);
+    }
+    return snapshot;
+  }
+
+  private captureRaw(): void {
+    if (!this.recorder.recording || !this.tap.connect()) return;
+    const wallMs = Date.now();
+    const monoMs = performance.now();
+    const header = this.tap.copy(0, HEADER_SIZE);
+    if (!header || header.readInt32LE(0) <= 0 || (header.readInt32LE(4) & 1) === 0) return;
+
+    const sessionInfoUpdate = header.readInt32LE(12);
+    const sessionInfoLength = header.readInt32LE(16);
+    const sessionInfoOffset = header.readInt32LE(20);
+    const variableCount = header.readInt32LE(24);
+    const variableHeaderOffset = header.readInt32LE(28);
+    const bufferCount = Math.min(Math.max(header.readInt32LE(32), 0), MAX_BUFFERS);
+    const bufferLength = header.readInt32LE(36);
+    if (bufferCount === 0 || bufferLength <= 0 || variableCount <= 0) return;
+
+    let newestTick = -1;
+    let newestOffset = 0;
+    for (let index = 0; index < bufferCount; index++) {
+      const tick = header.readInt32LE(48 + index * 16);
+      if (tick > newestTick) {
+        newestTick = tick;
+        newestOffset = header.readInt32LE(52 + index * 16);
+      }
+    }
+    if (newestTick === this.lastTick) return;
+
+    const signature = `${variableCount}:${variableHeaderOffset}:${bufferLength}`;
+    const variableHeaders = signature !== this.tableSignature
+      ? this.tap.copy(variableHeaderOffset, variableCount * VAR_HEADER_SIZE)
+      : null;
+    const sessionInfo = sessionInfoUpdate !== this.sessionInfoUpdate
+      ? this.tap.copy(sessionInfoOffset, sessionInfoLength)
+      : null;
+    const row = this.tap.copy(newestOffset, bufferLength);
+    const after = this.tap.copy(0, HEADER_SIZE);
+    // Torn read: the SDK recycled the slot or replaced the YAML while copying; retry next poll.
+    if (!row || !after || after.readInt32LE(12) !== sessionInfoUpdate) return;
+
+    // Write metadata only once it was copied successfully so a failed copy is retried.
+    const write = (type: number, body: Buffer) => this.recorder.writeRaw(type, wallMs, monoMs, body);
+    if (variableHeaders || sessionInfo) write(IRACING_RAW_RECORD_HEADER, header);
+    if (variableHeaders) {
+      write(IRACING_RAW_RECORD_VARIABLE_HEADERS, variableHeaders);
+      this.tableSignature = signature;
+    }
+    if (sessionInfo) {
+      const update = Buffer.allocUnsafe(4);
+      update.writeInt32LE(sessionInfoUpdate, 0);
+      write(IRACING_RAW_RECORD_SESSION_INFO, Buffer.concat([update, sessionInfo]));
+      this.sessionInfoUpdate = sessionInfoUpdate;
+    }
+    const tick = Buffer.allocUnsafe(4);
+    tick.writeInt32LE(newestTick, 0);
+    write(IRACING_RAW_RECORD_ROW, Buffer.concat([tick, row]));
+    this.lastTick = newestTick;
+  }
+}

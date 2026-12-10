@@ -2215,6 +2215,20 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     name: "drop orphaned direction-less inputs compare analyses",
     sql: [`DELETE FROM compare_analyses WHERE kind = 'inputs'`],
   },
+  {
+    version: 85,
+    name: "add AC EVO free-roam time attack runs",
+    sql: [
+      `CREATE TABLE IF NOT EXISTS time_attack_runs (
+        lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
+        map TEXT NOT NULL,
+        route_id TEXT NOT NULL,
+        splits_ms TEXT NOT NULL,
+        reset_used INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX IF NOT EXISTS time_attack_runs_route ON time_attack_runs(map, route_id)`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

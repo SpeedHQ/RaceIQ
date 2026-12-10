@@ -14,6 +14,7 @@ import {
   trackRecomputeOutlineRoutes,
 } from "./outline-routes";
 import { trackLeaderboardRoutes } from "./leaderboard-routes";
+import { timeAttackRoutes } from "./time-attack-routes";
 import {
   trackCalibrationRoutes,
   trackGeometryRoutes,
@@ -31,7 +32,8 @@ export const trackRoutes = new Hono()
   .route("/", trackCalibrationRoutes)
   .route("/", trackLapSectorRoutes)
   .route("/", trackOutlineRoutes)
-  .route("/", trackGeometryRoutes);
+  .route("/", trackGeometryRoutes)
+  .route("/", timeAttackRoutes);
 export { trackOutlineRoutes } from "./outline-routes";
 export { trackGeometryRoutes } from "./geometry-routes";
 export { trackSectorBoundaryRoutes, trackSegmentRoutes } from "./segments-routes";

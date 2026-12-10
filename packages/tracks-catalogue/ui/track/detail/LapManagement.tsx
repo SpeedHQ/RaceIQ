@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
@@ -8,6 +7,8 @@ import { carClassColor } from "./helpers";
 import { LapStatsPanel } from "./LapStatsPanel";
 import type { TrackLap, TrackLapSortKey } from "../../../contracts/laps";
 
+// Rows rendered up front, and added each time the end of the list scrolls into view.
+const LAPS_BATCH_SIZE = 25;
 interface LapManagementProps {
   track: TrackInfo;
   gameId: string | null;
@@ -37,11 +38,16 @@ interface LapManagementProps {
   sortBy: TrackLapSortKey;
   sortAsc: boolean;
   handleSort: (column: TrackLapSortKey) => void;
+  /** Heading of the lap list, e.g. "Laps" or "Sprints". */
+  title: string;
+  /** Offer the community leaderboard beside the stats. */
+  showCommunity: boolean;
+  /** Refetch the laps, e.g. after a lap finishes processing. */
+  onRefresh: () => void;
 }
 
 export function LapManagement(props: LapManagementProps) {
   const { useNavigate, F125Leaderboard, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Button, SearchMultiSelect, Tabs, TabsContent, TabsList, TabsTrigger, formatLapTime, m, getGameRoute, parseUtcTimestamp, VISUALIZATION_COLOR_VARS, ProcessingStatus } = useTracksCatalogueHost();
-  const queryClient = useQueryClient();
   const {
     track,
     gameId,
@@ -71,14 +77,36 @@ export function LapManagement(props: LapManagementProps) {
     sortBy,
     sortAsc,
     handleSort,
+    title,
+    showCommunity,
+    onRefresh,
   } = props;
   const lapProcessingById = useMemo(() => new Map(trackLaps.map(({ lapId, processing }) => [lapId, processing] as const)), [trackLaps]);
-  const refreshProcessing = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ["track-laps", track.id, gameId] });
-  }, [gameId, queryClient, track.id]);
   const selectedLapsReady = useMemo(
     () => selectedLaps.size === 2 && [...selectedLaps].every((id) => lapProcessingById.get(id)?.state === "ready"),
     [lapProcessingById, selectedLaps],
+  );
+  // A new filter or sort starts again from the first batch; a refetch keeps the rows already loaded.
+  const batchKey = `${sortBy}|${sortAsc}|${selectedDivision}|${[...selectedCars].join(",")}`;
+  const [loaded, setLoaded] = useState({ key: batchKey, count: LAPS_BATCH_SIZE });
+  const visibleCount = loaded.key === batchKey ? loaded.count : LAPS_BATCH_SIZE;
+  const visibleLaps = useMemo(() => filteredLaps.slice(0, visibleCount), [filteredLaps, visibleCount]);
+  // Re-created per batch so a sentinel still in view after rendering loads the next batch too.
+  const loadMoreRef = useCallback(
+    (sentinel: HTMLDivElement | null) => {
+      if (!sentinel) return;
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setLoaded({ key: batchKey, count: visibleCount + LAPS_BATCH_SIZE });
+      }, { rootMargin: "200px" });
+      observer.observe(sentinel);
+      return () => observer.disconnect();
+    },
+    [batchKey, visibleCount],
+  );
+  const loadMore = visibleCount < filteredLaps.length && (
+    <div ref={loadMoreRef} className="py-2 text-center text-app-label text-app-text-dim" data-testid="track-laps-load-more">
+      {m.sessions_showing_prefix()} {visibleCount} {m.sessions_showing_of()} {filteredLaps.length}
+    </div>
   );
   const navTo = useNavigate();
   const [carouselEl, setCarouselEl] = useState<HTMLDivElement | null>(null);
@@ -116,17 +144,21 @@ export function LapManagement(props: LapManagementProps) {
   const leaderboard = isF125
     ? <F125Leaderboard trackId={track.id} />
     : <CommunityLeaderboard trackName={track.name} trackVariant={track.variant} selectedCarNames={selectedCarNames} />;
-  const referenceContent = (
+  const stats = <LapStatsPanel laps={filteredLaps.filter((l) => l.isValid !== false)} sectorCount={sectorCount} showSessionFilter={isF125} />;
+  // Without a community leaderboard the stats stand alone, untabbed.
+  const referenceContent = showCommunity ? (
     <>
       <TabsContent value="stats" className="min-h-0 @3xl/workspace:flex-1 @3xl/workspace:overflow-hidden">
-        <LapStatsPanel laps={filteredLaps.filter((l) => l.isValid !== false)} sectorCount={sectorCount} showSessionFilter={isF125} />
+        {stats}
       </TabsContent>
       <TabsContent value="community" className="flex h-[400px] min-h-0 flex-col overflow-hidden @3xl/workspace:h-auto @3xl/workspace:flex-1">
         {leaderboard}
       </TabsContent>
     </>
+  ) : (
+    <div className="min-h-0 @3xl/workspace:flex-1 @3xl/workspace:overflow-hidden">{stats}</div>
   );
-  const referencePanel = (
+  const referencePanel = showCommunity ? (
     <Tabs value={referenceTab} onValueChange={setReferenceTab} className="flex h-full min-h-0 flex-col gap-3 @3xl/workspace:row-span-2 @3xl/workspace:grid @3xl/workspace:grid-rows-subgrid">
       <TabsList className="shrink-0">
         <TabsTrigger value="stats">{m.track_detail_stats()}</TabsTrigger>
@@ -134,6 +166,8 @@ export function LapManagement(props: LapManagementProps) {
       </TabsList>
       {referenceContent}
     </Tabs>
+  ) : (
+    referenceContent
   );
   return (
     <div className="flex flex-col gap-3 @3xl/workspace:h-full @3xl/workspace:min-h-0 @3xl/workspace:overflow-hidden">
@@ -199,7 +233,7 @@ export function LapManagement(props: LapManagementProps) {
           const filterRow = (
             <div className="flex items-center gap-3 flex-wrap">
               <div className="text-app-label text-app-text-muted uppercase tracking-wider">
-                {m.label_laps()} ({filteredLaps.length})
+                {title} ({filteredLaps.length})
               </div>
               {/* Division filter — Forza only */}
               {hasForzaTunes && uniqueDivisions.length > 1 && (
@@ -251,7 +285,7 @@ export function LapManagement(props: LapManagementProps) {
               <div className="flex flex-col gap-2 @3xl/workspace:hidden">
                 {filterRow}
                 <div className="flex items-center gap-1 border-b border-app-border">
-                  {[m.trackdetail_stats_page(), m.label_laps()].map((label, i) => (
+                  {[m.trackdetail_stats_page(), title].map((label, i) => (
                     <Button
                       type="button"
                       key={label}
@@ -278,7 +312,7 @@ export function LapManagement(props: LapManagementProps) {
                       if (filteredLaps.length === 0) {
                         return <div className="px-3 py-6 text-center text-sm text-app-text-dim">{m.track_detail_no_laps_match_filters()}</div>;
                       }
-                      return filteredLaps.map((lap) => {
+                      return visibleLaps.map((lap) => {
                         const processing = lap.processing;
                         const processingLoading = processing == null;
                         const openingReady = processing?.state === "ready";
@@ -334,7 +368,7 @@ export function LapManagement(props: LapManagementProps) {
                                     </div>
                                     {Array.from({ length: sectorCount }, (_, index) => `S${index + 1}`).map((label, index) => (
                                       <div key={label} className="flex items-center gap-1">
-                                        <span>{lap.sectorTimes?.[index] != null ? formatLapTime(lap.sectorTimes[index]) : "—"}</span>
+                                        <span>{lap.sectorTimes?.[index] ? formatLapTime(lap.sectorTimes[index]) : "—"}</span>
                                         <span className="w-6 text-center">{label}</span>
                                       </div>
                                     ))}
@@ -342,11 +376,12 @@ export function LapManagement(props: LapManagementProps) {
                                 </div>
                               </div>
                             </div>
-                            {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={refreshProcessing} className="mt-2" />}
+                            {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={onRefresh} className="mt-2" />}
                           </div>
                         );
                       });
                     })()}
+                    {loadMore}
                   </div>
                 </div>
               </div>
@@ -356,10 +391,12 @@ export function LapManagement(props: LapManagementProps) {
                 <div className="col-span-2 grid grid-cols-subgrid items-center gap-3">
                   <div className="flex flex-wrap items-center gap-3">
                     {filterRow}
-                    <TabsList className="shrink-0">
-                      <TabsTrigger value="stats">{m.track_detail_stats()}</TabsTrigger>
-                      <TabsTrigger value="community">{m.leaderboard_community()}</TabsTrigger>
-                    </TabsList>
+                    {showCommunity && (
+                      <TabsList className="shrink-0">
+                        <TabsTrigger value="stats">{m.track_detail_stats()}</TabsTrigger>
+                        <TabsTrigger value="community">{m.leaderboard_community()}</TabsTrigger>
+                      </TabsList>
+                    )}
                   </div>
                   <div className="flex min-h-10 items-center">
                     {selectionActions}
@@ -371,8 +408,9 @@ export function LapManagement(props: LapManagementProps) {
                 <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
                   {/* Lap table */}
                   <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-                  <Table>
-                    <TableHeader>
+                  {/* The outer div scrolls both ways, so the sticky header pins to it rather than to the table container. */}
+                  <Table containerClassName="overflow-visible">
+                    <TableHeader className="sticky top-0 z-10 bg-app-bg">
                       <TableRow>
                         <TableHead>
                           <input type="checkbox" checked={selectedLaps.size === filteredLaps.length && filteredLaps.length > 0} onChange={toggleAllLaps} className="accent-app-accent" />
@@ -400,7 +438,7 @@ export function LapManagement(props: LapManagementProps) {
                       {(() => {
                         const validLaps = filteredLaps.filter((l) => l.isValid !== false && isPaceLap(l.classification));
                         const fastestTime = validLaps.length > 0 ? Math.min(...validLaps.map((l) => l.lapTime)) : null;
-                        return filteredLaps.map((lap) => {
+                        return visibleLaps.map((lap) => {
                           const isFastest = fastestTime !== null && lap.lapTime === fastestTime && lap.isValid !== false && isPaceLap(lap.classification);
                           const processing = lap.processing;
                           const processingLoading = processing == null;
@@ -440,7 +478,7 @@ export function LapManagement(props: LapManagementProps) {
                                 >
                                   {m.sessions_replay_lap()}
                                 </Button>
-                                {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={refreshProcessing} className="mt-1" />}
+                                {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={onRefresh} className="mt-1" />}
                               </TableCell>
                               <TableCell className="text-right whitespace-nowrap">
                                 <div className="flex items-center justify-end gap-1">
@@ -459,7 +497,7 @@ export function LapManagement(props: LapManagementProps) {
                               </TableCell>
                               {Array.from({ length: sectorCount }, (_, index) => `S${index + 1}`).map((label, index) => (
                                 <TableCell key={label} className="text-right font-mono tabular-nums text-app-text">
-                                  {lap.sectorTimes?.[index] != null ? formatLapTime(lap.sectorTimes[index]) : "—"}
+                                  {lap.sectorTimes?.[index] ? formatLapTime(lap.sectorTimes[index]) : "—"}
                                 </TableCell>
                               ))}
                               <TableCell className="whitespace-nowrap text-right font-mono tabular-nums">
@@ -481,6 +519,7 @@ export function LapManagement(props: LapManagementProps) {
                       )}
                     </TableBody>
                   </Table>
+                  {loadMore}
                 </div>
                 </div>
               </Tabs>

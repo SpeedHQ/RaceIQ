@@ -1,6 +1,9 @@
 ### Features
 - AC Evo Car images
 - Assetto Corsa EVO sessions recognise the newest cars, including the Ferrari Purosangue, Lamborghini Temerario, Morgan Super 3 and Mercedes-AMG A45 S, G 63 and GT 63, and show track maps for more layouts, such as Suzuka East and West and the Paul Ricard, Watkins Glen and Circuit Of The Americas variants.
+- Assetto Corsa EVO Free Roam shows on the live dashboard but is not saved as a session.
+- The Assetto Corsa EVO Tracks page shows an Eifel Free Roam card on top, which opens an interactive road map with towns and searchable points of interest, and splits tracks into Circuits, Time Attack and Sprints tabs.
+- Assetto Corsa EVO Eifel Time Attack runs are saved, and each route has a Runs page with the same pace statistics and sector times as circuit laps.
 ### Fixes
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 - Track pages and Compare no longer fail to load corner sections for tracks with a very short or broken recorded outline.
@@ -8,6 +11,7 @@
 - New Le Mans Ultimate recordings that keep opponent data load and process faster. Older RaceIQ versions cannot read opponent data from these recordings.
 
 ### Internal
+- Dump mode writes `.riqdump` files that also hold the game's raw output 1:1 (full shared-memory pages for ACC, AC Evo and LMU, raw SDK bytes for iRacing), so fields a game adds later can be extracted from old dumps. Raw capture is dump-only; production processing is unchanged, and legacy `.bin` dumps still replay. `bun run fixtures:create` turns a `.riqdump` or legacy dump into a committed recording fixture; existing fixtures keep working.
 - Recording E2E suites run game packages in parallel. Local browser E2E gives each worker its own seeded server, boots all servers concurrently, reuses the seeded snapshot until seed inputs change (run output no longer counts as a seed input), skips the production build when its inputs are unchanged, and skips traces unless `PW_TRACE` is set; E2E servers no longer poll for running games. CI sizes seeded browser shards from measured project times, can set Playwright workers per shard, and the slowest browser tests share imports, batch cleanup and drop redundant reloads and waits.
 - Workspaces declare the dependencies they import, lint through one shared `oxlint` install, and carry boundary tags that `bun run lint` now enforces with `turbo boundaries`; cross-package imports go through package exports. Every workspace lives under `apps/` (client, backend, desktop, e2e) or `packages/` (including `backend-core`, `shared`, and `tooling`). Game packages build against new `game-sdk` and `game-kunos` packages with host-injected ports instead of the backend core, and shared test and browser-test helpers live in `test-support` and `e2e-support`, with test preloads declared per package. Shared test data lives in `test-fixtures`; the database, runtime configuration and experiment analysis are split out of `backend-core` into `db`, `runtime-config` and `experiments`; Setups, Settings and the AI assistant UI are feature packages.
 - The desktop shell stops the backend gracefully on Windows through a stdin shutdown command, and the native source supervisor stops injected sources under E2E so LMU dumps finalize.
