@@ -12,9 +12,11 @@ interface Props {
   view: LiveTelemetryView | null;
   /** Live Tuning Dashboard issues positioned by canonical lap fraction. */
   issues?: TuneIssue[];
+  /** Fills the parent's height and hides map management, for broadcast overlays. */
+  embedded?: boolean;
 }
 
-export function LiveTrackMap({ view, issues }: Props) {
+export function LiveTrackMap({ view, issues, embedded = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sample = useMemo(() => (view ? liveTrackSampleFromView(view) : null), [view]);
   const gameId = sample?.simulator ?? null;
@@ -218,9 +220,9 @@ export function LiveTrackMap({ view, issues }: Props) {
   }
 
   return (
-    <div className="relative">
-      <canvas ref={canvasRef} className="w-full" style={{ height: 250 }} />
-      {isRecorded && (
+    <div className={embedded ? "relative h-full" : "relative"}>
+      <canvas ref={canvasRef} className={embedded ? "h-full w-full" : "w-full"} style={embedded ? undefined : { height: 250 }} />
+      {isRecorded && !embedded && (
         <Button
           type="button"
           onClick={handleDeleteMap}

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "bun:test";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { buildLiveTelemetryView } from "../src/lib/live-telemetry-view";
 import { projectOverlayData } from "../src/lib/streaming-data";
 import type { OverlayConfig } from "../src/lib/streaming-config";
+
+initGameAdapters();
 
 const config: OverlayConfig = { widget: "driving", unit: "metric" };
 function makeSchema(ids: string[], game: GameId = "acc", units: Record<string, string> = {}): LiveTelemetrySchemaMessageV1 {
@@ -127,5 +130,38 @@ describe("streaming data", () => {
     const sparseData = project(acc, sparse);
     expect(sparseData.damage[0]?.pct).toBe(0);
     expect(sparseData.damage[1]?.pct).toBeUndefined();
+  });
+
+  it("projects sector splits and rejects malformed sector layouts", () => {
+    const schema = makeSchema(["motion.speed"], "acc");
+    const sectors = { sectorCount: 3, currentSector: 1, currentTimes: [30.1, 0], lastTimes: [30.3, 31.1, 31.2], bestTimes: [30.1, 30.9, 31.0] };
+    expect(project(schema, makeFrame(schema, [50], { sectors } as never)).sectors).toEqual({
+      count: 3,
+      current: 1,
+      currentTimes: [30.1, undefined, undefined],
+      lastTimes: [30.3, 31.1, 31.2],
+      bestTimes: [30.1, 30.9, 31.0],
+    });
+    expect(project(schema, makeFrame(schema, [50], { sectors: { ...sectors, sectorCount: 0 } } as never)).sectors).toBeUndefined();
+    expect(project(schema, makeFrame(schema, [50], { sectors: { ...sectors, currentSector: 9 } } as never)).sectors?.current).toBe(0);
+  });
+
+  it("projects fuel with pit estimates and g-force from native acceleration", () => {
+    const schema = makeSchema(["fuel.fuel", "fuel.fuel-capacity", "motion.acceleration-x", "motion.acceleration-z"], "acc");
+    const pit = { fuelPerLap: 2.5, fuelLapsRemaining: 12, pitInLaps: 11.5, limitedBy: "fuel" };
+    const data = project(schema, makeFrame(schema, [30, 60, -19.62, 9.81], { pit } as never));
+    expect(data.fuel).toMatchObject({ perLap: 2.5, lapsRemaining: 12, pitInLaps: 11.5, limitedBy: "fuel" });
+    expect(data.fuel?.amount).toBeCloseTo(30);
+    expect(data.gLat).toBeCloseTo(2);
+    expect(data.gLon).toBeCloseTo(-1);
+    expect(project(makeSchema(["motion.speed"], "acc"), makeFrame(makeSchema(["motion.speed"], "acc"), [10])).fuel).toBeUndefined();
+  });
+
+  it("projects F1 ERS charge and hides charge percentage for the 2026 wire format", () => {
+    const schema = makeSchema(["fuel.ers-store-energy", "fuel.ers-deploy-mode", "identity.telemetry-wire-format"], "f1-2025");
+    expect(project(schema, makeFrame(schema, [2_000_000, 2, 2025])).ers).toMatchObject({ format2026: false, storePct: 50, mode: "hotlap" });
+    expect(project(schema, makeFrame(schema, [2_000_000, 2, 2026])).ers).toMatchObject({ format2026: true, storePct: undefined, storeJ: 2_000_000 });
+    const acc = makeSchema(["fuel.ers-store-energy"], "acc");
+    expect(project(acc, makeFrame(acc, [2_000_000])).ers).toBeUndefined();
   });
 });

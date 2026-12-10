@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
+import { DASH, OverlayLabel, OverlayPanel } from "./overlay-ui";
 
 type Sample = { time: number; brake?: number; throttle?: number };
 const WINDOW_MS = 10_000;
@@ -55,40 +56,35 @@ export function InputGraph({ data }: { data: OverlayData }) {
     { key: "throttle" as const, label: m.streaming_throttle(), value: data.throttlePct, color: "var(--ch-throttle)" },
   ];
   const title = m.streaming_inputs_title();
-  return <section className="w-full rounded-lg border border-app-border/70 bg-app-surface p-3 text-app-text" aria-label={title}>
-    <header className="mb-2"><h2 className="text-app-heading font-semibold">{title}</h2></header>
-    <div className="flex items-start gap-3">
-      <div className="min-w-0 flex-1">
-    <svg className="block h-[168px] w-full overflow-visible" viewBox="0 0 640 208" role="img" aria-label={title}>
-      {axes.map(({ value, y }) => <g key={value}><line x1={GRAPH.left} x2={GRAPH.right} y1={y} y2={y} stroke="currentColor" strokeOpacity=".16" strokeWidth="1" /><text x="34" y={y + 4} textAnchor="end" fill="currentColor" opacity=".65" fontSize="11">{value}%</text></g>)}
-      <text x={GRAPH.left} y="204" fill="currentColor" opacity=".65" fontSize="11">−10s</text><text x={(GRAPH.left + GRAPH.right) / 2} y="204" textAnchor="middle" fill="currentColor" opacity=".65" fontSize="11">−5s</text><text x={GRAPH.right} y="204" textAnchor="end" fill="currentColor" opacity=".65" fontSize="11">0s</text>
-      {legends.map(({ key, color }) => <path key={key} d={pathFor(samples, key)} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />)}
-      {(samples.length === 1 || !data.inputFrame) && legends.map(({ key, color }) => { const value = samples.length === 1 ? samples[0]![key] : data[key === "brake" ? "brakePct" : "throttlePct"]; return value === undefined ? null : <circle key={key} cx={GRAPH.right} cy={GRAPH.bottom - value / 100 * (GRAPH.bottom - GRAPH.top)} r="3" fill={color} />; })}
-    </svg>
-      </div>
-      <div className="flex h-[168px] shrink-0 gap-3">
+  return (
+    <OverlayPanel title={title} bodyClassName="flex items-stretch gap-3 p-3">
+      <svg className="block h-full min-w-0 flex-1 overflow-visible text-app-text" viewBox="0 0 640 208" preserveAspectRatio="none" role="img" aria-label={title}>
+        {axes.map(({ value, y }) => <g key={value}><line x1={GRAPH.left} x2={GRAPH.right} y1={y} y2={y} stroke="var(--app-border)" strokeWidth="1" strokeDasharray={value === 50 ? "4 4" : undefined} /><text x="34" y={y + 4} textAnchor="end" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">{value}</text></g>)}
+        <text x={GRAPH.left} y="204" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">−10s</text>
+        <text x={(GRAPH.left + GRAPH.right) / 2} y="204" textAnchor="middle" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">−5s</text>
+        <text x={GRAPH.right} y="204" textAnchor="end" fill="var(--app-text-muted)" fontSize="12" fontFamily="var(--font-mono)">0s</text>
+        {legends.map(({ key, color }) => <path key={key} d={pathFor(samples, key)} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
+        {(samples.length === 1 || !data.inputFrame) && legends.map(({ key, color }) => { const value = samples.length === 1 ? samples[0]![key] : data[key === "brake" ? "brakePct" : "throttlePct"]; return value === undefined ? null : <circle key={key} cx={GRAPH.right} cy={GRAPH.bottom - value / 100 * (GRAPH.bottom - GRAPH.top)} r="4" fill={color} />; })}
+      </svg>
+      <div className="flex shrink-0 gap-2">
         {legends.map(({ key, label, value, color }) => (
-          <div key={key} className="flex w-14 flex-col items-center gap-1">
+          <div key={key} className="flex w-14 flex-col items-center gap-1.5">
+            <span className="font-mono text-app-detail font-bold tabular-nums">{value === undefined ? DASH : Math.round(value)}</span>
             <div
               role="meter"
               aria-label={label}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={value}
-              aria-valuetext={value === undefined ? "—" : undefined}
-              className="relative min-h-0 w-6 flex-1 overflow-hidden rounded-sm bg-app-progress-track"
+              aria-valuetext={value === undefined ? DASH : undefined}
+              className="relative min-h-0 w-7 flex-1 overflow-hidden rounded-sm bg-app-progress-track"
             >
-              {value === undefined ? (
-                <span className="absolute inset-0 flex items-center justify-center text-app-label text-app-text-muted">—</span>
-              ) : (
-                <div className="absolute inset-x-0 bottom-0" style={{ height: `${value}%`, backgroundColor: color }} />
-              )}
+              {value !== undefined && <div className="absolute inset-x-0 bottom-0 transition-[height] duration-75 ease-linear" style={{ height: `${value}%`, backgroundColor: color }} />}
             </div>
-            <span className="text-app-compact text-app-text-muted">{label}</span>
+            <OverlayLabel>{label}</OverlayLabel>
           </div>
         ))}
       </div>
-    </div>
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-app-label text-app-text-muted">{legends.map(({ key, label, color }) => <div key={key} className="flex items-center gap-1.5"><i className="h-0.5 w-4 shrink-0" style={{ backgroundColor: color }} aria-hidden="true" />{label}</div>)}</div>
-  </section>;
+    </OverlayPanel>
+  );
 }
