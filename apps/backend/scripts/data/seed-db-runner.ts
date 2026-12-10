@@ -160,6 +160,7 @@ async function main(): Promise<void> {
       const bytes = readdirSync(dirname(path)).reduce((sum, name) => sum + statSync(join(dirname(path), name)).size, 0);
       return { game, fixture, path, bytes };
     }));
+  let index: Promise<number>;
   try {
     for (const { game, fixture, path } of recordingFixtures.sort((a, b) => b.bytes - a.bytes)) {
       // Playwright specs import their own LMU captures; two seeded laps keep the startup opponent index build short.
@@ -179,7 +180,8 @@ async function main(): Promise<void> {
           const started = performance.now();
           const result = await preparation.publish();
           // The final publication's processing overlaps opponent indexing below; earlier ones overlap remaining preparation.
-          if (key === lastPrepared) deferredFinalize = result.finalize;
+          // Indexing asks this thread for admission on every source read, so LMU processing must not occupy it meanwhile.
+          if (key === lastPrepared) deferredFinalize = () => result.finalize(game === "lmu");
           else await result.finalize();
           if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
           if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
@@ -260,13 +262,13 @@ async function main(): Promise<void> {
         }
       }
     }
+    // Opponent indexing reads only session and lap rows, so its worker overlaps the last result and dashboard processing.
+    index = reconcileSeedLmuOpponentIndexes();
+    index.catch(() => {});
+    await deferredFinalize?.();
   } finally {
     await Promise.all([...preparations.values()].map((preparation) => preparation.dispose()));
   }
-  // Opponent indexing reads only session and lap rows, so its worker overlaps the last result and dashboard processing.
-  const index = reconcileSeedLmuOpponentIndexes();
-  index.catch(() => {});
-  await deferredFinalize?.();
   const profile = await db.insert(profiles).values({ name: PROFILE_NAME }).returning({ id: profiles.id }).get();
   if (importedLapIds.length) {
     console.log(`[DB Seed] Adding demo rows for ${importedLapIds.length} imported laps.`);
