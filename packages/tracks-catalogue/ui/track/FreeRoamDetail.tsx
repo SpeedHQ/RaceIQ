@@ -75,6 +75,8 @@ export function FreeRoamDetail({ track, onBack }: { track: TrackInfo & { mapUrl:
         <InlineTrackMap
           src={track.mapUrl}
           alt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })}
+          satellite={track.satelliteUrl ?? undefined}
+          roadChart={track.roadChartUrl ?? undefined}
           layers="roads"
           className="min-h-[320px] flex-1 rounded-lg border border-app-border bg-app-bg"
           onMarkers={setMarkers}

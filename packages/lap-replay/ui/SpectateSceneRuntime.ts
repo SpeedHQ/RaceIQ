@@ -9,7 +9,7 @@ import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/
 
 
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
-import { streamVenue, type VenueLines, type VenueRoute, type VenueStream } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { streamVenue, type VenueLines, type VenueRoute, type VenueStream } from "@raceiq/scene-3d/rendering/venue-stream";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";

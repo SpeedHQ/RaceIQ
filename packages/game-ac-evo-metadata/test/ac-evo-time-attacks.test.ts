@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AC_EVO_FREE_ROAM_MAPS } from "../src/racing/tracks/catalogs/ac-evo";
-import { findAcEvoFreeRoamRoute, getAcEvoFreeRoamRoutes, matchTimeAttackRun, timeAttackRouteFacts, type TimeAttackPathPoint, type TimeAttackRoute } from "../src/racing/free-roam/time-attacks";
+import { findAcEvoFreeRoamRoute, getAcEvoFreeRoamRoutes, matchTimeAttackRun, timeAttackRouteFacts, type TimeAttackPathPoint } from "../src/racing/free-roam/time-attacks";
+import type { TimeAttackRoute } from "../src/racing/free-roam/types";
 
 /** A straight east-bound route: spawn at 0, start at 20, checkpoints at 100 and 200, finish at 300. */
 const ROUTE: TimeAttackRoute = {

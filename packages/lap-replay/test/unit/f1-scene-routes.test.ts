@@ -118,7 +118,7 @@ test.each(["venue", "resource"] as const)("evicts by successful %s access rather
     expect((await mesh(retained)).status).toBe(200);
     const evicted = await mesh(expired);
     expect(evicted.status).toBe(404);
-    expect(await evicted.json()).toEqual({ error: "F1 scene expired" });
+    expect(await evicted.json()).toEqual({ error: "F1 scene generation not found" });
   })
 ));
 
@@ -150,6 +150,6 @@ test("concurrent F1 and EVO stream requests retain their game's status and paylo
   const replies = await Promise.all(paths.map(path => sceneRoutes.request(`/api/replay/${path}`)));
   expect(replies.map(r => r.status)).toEqual([404, 404, 400]);
   expect(await Promise.all(replies.map(r => r.json()))).toEqual([
-    { error: "F1 scene expired" }, { error: "EVO scene generation not found" }, { error: "Invalid EVO scene token" },
+    { error: "F1 scene generation not found" }, { error: "EVO scene generation not found" }, { error: "Invalid EVO scene token" },
   ]);
 });

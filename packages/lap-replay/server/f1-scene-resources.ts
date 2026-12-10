@@ -1,6 +1,7 @@
-import type { F1SceneGeometry } from "./f1-scene-geometry";
-import type { F1SceneTexture } from "./f1-scene-texture";
-import { packet, evoSceneError, evoSceneHeaders, type EvoSceneResources } from "./evo-scene-resources";
+import { loadF1SceneGeometry, type F1SceneGeometry } from "./f1-scene-geometry";
+import { loadF1SceneTextures, type F1SceneTexture } from "./f1-scene-texture";
+import type { SceneDecoder } from "./scene-engine/decoders";
+import { packet, packetHeaders as headers, sceneError, type SceneResources } from "./scene-engine/packet";
 
 type Bounds = [number, number, number, number, number, number];
 const empty = (): Bounds => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -18,14 +19,41 @@ export function meshBounds(p: Float32Array): Bounds {
   if (!b.every(Number.isFinite)) throw new Error("Invalid F1 mesh bounds");
   return b;
 }
-const headers = { ...evoSceneHeaders, "Content-Type": "application/octet-stream" };
 
 export type BoundedGeometry = F1SceneGeometry & { bounds: Bounds[]; textures: ReadonlyMap<string, F1SceneTexture> };
+
+/** Decode a circuit's geometry and the textures its materials bind. CPU-heavy: runs on a decode worker. */
+export async function loadF1Scene(common: string, variant?: string): Promise<BoundedGeometry> {
+  const geometry = await loadF1SceneGeometry(common, variant);
+  const materials = new Set<string>(), priority = new Set<string>();
+  for (const mesh of geometry.meshes) {
+    for (const group of mesh.groups ?? []) {
+      materials.add(group.material);
+      if (mesh.kind === "road" || mesh.kind === "kerb") priority.add(group.material);
+    }
+  }
+  const textures = await loadF1SceneTextures(common, variant, materials, priority);
+  return { ...geometry, textures, bounds: geometry.meshes.map(mesh => meshBounds(mesh.positions)) };
+}
+
+export const f1CircuitDecoder: SceneDecoder<{ common: string; variant: string | undefined }, BoundedGeometry> = {
+  decode: ({ common, variant }) => loadF1Scene(common, variant),
+  // Move the buffers a circuit owns outright. A view into a larger buffer, such as a pooled Buffer, is copied instead.
+  transfer({ meshes, textures }) {
+    const buffers = new Set<ArrayBuffer>();
+    const own = (array: Float32Array | Uint32Array | Uint8Array | undefined) => {
+      if (array?.buffer instanceof ArrayBuffer && array.byteLength === array.buffer.byteLength) buffers.add(array.buffer);
+    };
+    for (const { positions, indices, uvs } of meshes) { own(positions); own(indices); own(uvs); }
+    for (const { rgba } of textures.values()) own(rgba);
+    return [...buffers];
+  },
+};
 
 // Keep a readable surface when the installed material has no supported color map.
 const matte = { road: [0.11, 0.11, 0.12, 1], kerb: [0.4, 0.4, 0.4, 1], terrain: [0.27, 0.30, 0.26, 1], scenery: [0.46, 0.46, 0.45, 1] } as const;
 
-export function f1SceneResources({ meshes, bounds, textures }: BoundedGeometry): EvoSceneResources {
+export function f1SceneResources({ meshes, bounds, textures }: BoundedGeometry): SceneResources {
   const roadBounds = empty();
   const cells = new Map<string, number[]>([["base", []]]);
   const cellBounds: Record<string, Bounds> = {};
@@ -120,7 +148,7 @@ export function f1SceneResources({ meshes, bounds, textures }: BoundedGeometry):
           }
         } else if (kind === "material" && materials[index]) return new Response(materials[index], { headers });
       }
-      return evoSceneError(404, "F1 scene resource not found");
+      return sceneError(404, "F1 scene resource not found");
     },
   };
 }

@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { createEvoSceneResources } from "../../server/evo-scene-resources";
+import { closeSync, ftruncateSync, mkdtempSync, openSync, rmSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openEvoSceneArchive } from "../../server/evo-scene-install";
+import { archiveDecoder, createEvoSceneResources, workerDecoder } from "../../server/evo-scene-resources";
+import { evoSceneRoutes } from "../../server/evo-scene-routes";
+import { kspkgPathHash } from "../../server/kspkg";
+import { retireDecodeArchives } from "../../server/scene-engine/decode-pool";
 import { resolveTrackScene } from "../../server/evo-scene/layouts";
 import { identity } from "../../server/evo-scene/scene-transform";
 import { authoredVenueLines, generatedIdealLine } from "../../server/evo-scene/venue-lines";
@@ -242,7 +249,7 @@ test("serves the authored tree LOD and its matching cutout material", async () =
   const scene = resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"]));
   expect(scene).toBeDefined();
   const indexed = indexVenue(read, scene);
-  const resources = createEvoSceneResources(indexed, { read, exists: () => false });
+  const resources = createEvoSceneResources(indexed, archiveDecoder({ read, exists: () => false }));
   const header = async (response: Response) => {
     expect(response.status).toBe(200);
     const packet = await response.arrayBuffer();
@@ -250,10 +257,119 @@ test("serves the authored tree LOD and its matching cutout material", async () =
     return JSON.parse(new TextDecoder().decode(new Uint8Array(packet, 4, length)));
   };
 
-  const mesh = await header(resources.resource("mesh", String(indexed.paths.indexOf(tree))));
+  const mesh = await header(await resources.resource("mesh", String(indexed.paths.indexOf(tree))));
   expect(mesh.groups).toEqual([{ start: 0, count: 3, material: 0, materialPath: treeAtlas }]);
-  const material = await header(resources.resource("material", "0"));
+  const material = await header(await resources.resource("material", "0"));
   expect(material).toMatchObject({ alphaTest: 0.5, doubleSide: true, tint: [0.25, 0.5, 0.75, 1] });
+});
+
+function writeKspkg(file: string, entries: readonly { path: string }[], read: (path: string) => Buffer) {
+  const key = [0xc1, 0x35, 0x11, 0x7d, 0xa9, 0x21, 0x97, 0x9f];
+  const table = Buffer.alloc(entries.length * 0x100);
+  const contents: Buffer[] = [];
+  let size = 0;
+  entries.forEach(({ path }, i) => {
+    const data = read(path);
+    const entry = i * 0x100;
+    table.write(path, entry, "ascii");
+    table.writeInt16LE(path.length, entry + 0xe6);
+    table.writeBigUInt64LE(kspkgPathHash(path), entry + 0xe8);
+    table.writeBigInt64LE(BigInt(data.length), entry + 0xf0);
+    table.writeBigInt64LE(BigInt(size), entry + 0xf8);
+    contents.push(data);
+    size += data.length;
+  });
+  for (let i = 0; i < table.length; i++) table[i]! ^= key[i % key.length]!;
+  const fd = openSync(file, "w");
+  try {
+    ftruncateSync(fd, size + 0x2_000_000);
+    writeSync(fd, Buffer.concat(contents), 0, size, 0);
+    writeSync(fd, table, 0, table.length, size);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+test("decode worker serves the same mesh and material packets as decoding in-thread", async () => {
+  const { entries, read } = makeArchive();
+  const indexed = indexVenue(read, resolveTrackScene(entries, read, JSON.stringify(["Brands Hatch", "GP"])));
+  const dir = mkdtempSync(join(tmpdir(), "evo-decode-worker-"));
+  const file = join(dir, "content.kspkg");
+  writeKspkg(file, entries, read);
+  const archive = openEvoSceneArchive(file);
+  try {
+    const local = createEvoSceneResources(indexed, archiveDecoder(archive));
+    const remote = createEvoSceneResources(indexed, workerDecoder(file));
+    const bytes = async (resources: typeof local, kind: string, id: string) => {
+      const response = await resources.resource(kind, id);
+      expect(response.status).toBe(200);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+    for (const [kind, id] of [["mesh", String(indexed.paths.indexOf(tree))], ["material", "0"]] as const) {
+      expect(await bytes(remote, kind, id)).toEqual(await bytes(local, kind, id));
+    }
+
+    // Concurrent requests spread across the pool; each worker reads the archive through its own handle.
+    const mesh = String(indexed.paths.indexOf(tree));
+    const expected = await bytes(local, "mesh", mesh);
+    for (const actual of await Promise.all(Array.from({ length: 8 }, () => bytes(remote, "mesh", mesh)))) {
+      expect(actual).toEqual(expected);
+    }
+
+    const missing = createEvoSceneResources({ ...indexed, paths: ["content/tracks/missing.mesh"] }, workerDecoder(file));
+    expect((await missing.resource("mesh", "0")).status).toBe(422);
+  } finally {
+    archive.close();
+    retireDecodeArchives();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
+});
+
+test("routes serve an installed venue's manifest and every asset, and reject other generations", async () => {
+  const { entries, read } = makeArchive();
+  const dir = mkdtempSync(join(tmpdir(), "evo-scene-routes-"));
+  const file = join(dir, "content.kspkg");
+  writeKspkg(file, entries, read);
+  const previous = process.env.AC_EVO_KSPKG;
+  const get = (path: string) => evoSceneRoutes.request(`/api/replay/evo-scene/${path}`);
+  const venue = () => get(`venue?trackId=${encodeURIComponent(JSON.stringify(["Brands Hatch", "GP"]))}`);
+  try {
+    process.env.AC_EVO_KSPKG = file;
+    const response = await venue();
+    expect(response.status).toBe(200);
+    const manifest = await response.json();
+    expect(manifest.cells).toContain("base");
+    expect(manifest.resourceBase).toMatch(/^\/api\/replay\/evo-scene\/resources\/[0-9a-f-]{36}$/);
+    expect((await (await venue()).json()).resourceBase).toBe(manifest.resourceBase);
+
+    const asset = (path: string) => evoSceneRoutes.request(`${manifest.resourceBase}/${path}`);
+    for (const cell of manifest.cells) expect((await (await asset(`cell/${cell}`)).arrayBuffer()).byteLength).toBeGreaterThan(0);
+    const materials = new Set<number>();
+    for (let mesh = 0; mesh < manifest.meshCount; mesh++) {
+      const response = await asset(`mesh/${mesh}`);
+      // Fixture meshes that carry bounds but no geometry cannot be decoded.
+      if (response.status !== 200) { expect(response.status).toBe(422); continue; }
+      const packet = await response.arrayBuffer();
+      const header = JSON.parse(new TextDecoder().decode(new Uint8Array(packet, 4, new DataView(packet).getUint32(0, true))));
+      for (const group of header.groups) materials.add(group.material);
+    }
+    expect(materials.size).toBeGreaterThan(0);
+    for (const material of materials) expect((await asset(`material/${material}`)).status).toBe(200);
+
+    expect((await asset(`mesh/${manifest.meshCount}`)).status).toBe(404);
+    expect((await get("resources/12345678-1234-4123-8123-123456789abc/cell/base")).status).toBe(404);
+    expect((await get("resources/invalid/cell/base")).status).toBe(400);
+    expect((await get("venue?trackId=")).status).toBe(400);
+
+    // A changed installation retires the generation, which also closes the archive.
+    process.env.AC_EVO_KSPKG = join(dir, "absent.kspkg");
+    expect((await venue()).status).toBe(503);
+    expect((await asset("cell/base")).status).toBe(404);
+  } finally {
+    if (previous === undefined) delete process.env.AC_EVO_KSPKG;
+    else process.env.AC_EVO_KSPKG = previous;
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
 });
 
 test("reads selected layout's authored XYZ, preserving side elevations and closure", () => {

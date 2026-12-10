@@ -4,7 +4,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TrackMapBoundaries } from "../../contracts/host"
 import type { SpectatePair, SpectateReading } from "../../contracts/spectate";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
-import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/venue-stream";
 import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
 import { createSpectateController } from "../../ui/spectate-replay";

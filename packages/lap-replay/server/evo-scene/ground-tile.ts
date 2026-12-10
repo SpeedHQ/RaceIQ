@@ -1,4 +1,4 @@
-import { evoSceneError, evoSceneHeaders } from "../evo-scene-resources";
+import { packetHeaders, sceneError, sceneHeaders } from "../scene-engine/packet";
 import { GROUND_BORDER_PX, GROUND_SOURCE_PX, GROUND_TILE_PX, groundTilePath, type GroundField } from "./ground";
 import { encodeRgbPng } from "./png";
 import { decodeColorTexture } from "./texture";
@@ -17,21 +17,21 @@ export function groundResponse(
   if (id === "heights") {
     const { heights } = ground;
     return new Response(new Uint8Array(heights.buffer, heights.byteOffset, heights.byteLength), {
-      headers: { ...evoSceneHeaders, "Content-Type": "application/octet-stream" },
+      headers: packetHeaders,
     });
   }
   const match = tileId.exec(id);
   if (!match || !ground.tiles.some(([x, z]) => x === Number(match[1]) && z === Number(match[2]))) {
-    return evoSceneError(404, "EVO ground tile not found");
+    return sceneError(404, "EVO ground tile not found");
   }
   try {
     const decoded = decodeColorTexture(archive.read, groundTilePath(ground.map, Number(match[1]), Number(match[2])), GROUND_SOURCE_PX);
     if (!decoded || decoded.width !== GROUND_SOURCE_PX || decoded.height !== GROUND_SOURCE_PX) {
-      return evoSceneError(422, "Cannot decode EVO ground tile");
+      return sceneError(422, "Cannot decode EVO ground tile");
     }
     const png = encodeRgbPng(decoded.rgba, decoded.width, GROUND_BORDER_PX, GROUND_BORDER_PX, GROUND_TILE_PX, GROUND_TILE_PX);
-    return new Response(new Uint8Array(png), { headers: { ...evoSceneHeaders, "Content-Type": "image/png" } });
+    return new Response(new Uint8Array(png), { headers: { ...sceneHeaders, "Content-Type": "image/png" } });
   } catch {
-    return evoSceneError(422, "Cannot decode EVO ground tile");
+    return sceneError(422, "Cannot decode EVO ground tile");
   }
 }

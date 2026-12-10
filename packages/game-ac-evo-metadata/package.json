@@ -9,6 +9,7 @@
     "./racing/cars/ac-evo": "./src/racing/cars/ac-evo.ts",
     "./racing/tracks/catalogs/ac-evo": "./src/racing/tracks/catalogs/ac-evo.ts",
     "./racing/free-roam/time-attacks": "./src/racing/free-roam/time-attacks.ts",
+    "./racing/free-roam/types": "./src/racing/free-roam/types.ts",
     "./setup-ranges.json": "./src/setup-ranges.json",
     "./parser-data": "./src/parser-data.generated.ts",
     "./parser-data-resolver": "./src/parser-data-resolver.ts"

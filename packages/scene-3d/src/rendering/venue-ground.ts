@@ -141,7 +141,7 @@ export function streamGround(
   { resourceBase, request, invalidate, trackLines = [] }: { resourceBase: string; request: GroundRequest; invalidate: () => void; trackLines?: readonly GroundPolyline[] },
 ): GroundStream {
   const group = new THREE.Group();
-  group.name = "evo-ground";
+  group.name = "venue-ground";
   root.add(group);
   const controller = new AbortController();
   const { signal } = controller;

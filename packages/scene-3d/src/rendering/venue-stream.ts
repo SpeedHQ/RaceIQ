@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { float, materialOpacity, max, min, positionWorld, select, smoothstep, uniform, vec3 } from "three/tsl";
 import { MeshLambertNodeMaterial, type Node } from "three/webgpu";
-import { streamGround, validVenueGround, type GroundPolyline, type VenueGround } from "./evo-ground";
+import { streamGround, validVenueGround, type GroundPolyline, type VenueGround } from "./venue-ground";
 import type { MeshGeometry, MeshGeometryReply, MeshGeometryRequest } from "./venue-geometry.worker";
 
 type Span = [offset: number, length: number];

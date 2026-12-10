@@ -1,4 +1,4 @@
-import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import { createCorridor } from "./driving";
 import { buildGroundField, type GroundBounds, type GroundField } from "./ground";
 import { isSharedTreeMesh } from "./layouts";

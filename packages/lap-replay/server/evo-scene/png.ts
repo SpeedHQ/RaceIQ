@@ -45,3 +45,22 @@ export function encodeRgbPng(rgba: Uint8Array, stride: number, left: number, top
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
+
+/** Encode a whole RGBA image as an 8-bit RGBA PNG. */
+export function encodeRgbaPng(rgba: Uint8Array, width: number, height: number): Buffer {
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    rows.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 6;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows, { level: 3 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}

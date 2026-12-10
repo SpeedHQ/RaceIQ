@@ -177,6 +177,8 @@ export const trackCatalogRoutes = new Hono()
           hasOutline: false,
           hasMap: true,
           mapUrl: `/api/ac-evo-assets/${map.mapSvg}`,
+          satelliteUrl: `/api/replay/evo-scene/satellite?map=${map.key}`,
+          roadChartUrl: `/api/replay/evo-scene/road-chart?map=${map.key}`,
           category: "free-roam",
           outlineSource: null,
           createdAt: null,

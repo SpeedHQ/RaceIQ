@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTracksCatalogueHost } from "../host";
+import { RoadChartLayer } from "./RoadChartLayer";
 import { parseFreeRoamMarkers, type FreeRoamMarker } from "./free-roam/markers";
 
 /** `roads` draws an AC EVO free-roam road network with town labels. */
@@ -15,6 +16,10 @@ interface InlineTrackMapProps {
   layers?: TrackMapLayers;
   /** Pan, zoom and town focus. Defaults to every layer set except the static centerline. */
   interactive?: boolean;
+  /** Aerial photo endpoint drawn under the `roads` layer; it takes the SVG's world bounds as `minX`, `minZ`, `maxX`, `maxZ`. */
+  satellite?: string;
+  /** Road chart endpoint drawn over the `satellite` photo; its tiles replace the SVG's road lines once loaded. */
+  roadChart?: string;
   /** Receives the free-roam markers the `roads` SVG carries; the map itself does not draw them. */
   onMarkers?: (markers: FreeRoamMarker[]) => void;
   /** Extra content pinned to map coordinates; it pans and zooms with the map. */
@@ -27,6 +32,8 @@ interface InlineTrackMapProps {
 }
 
 const ROAD_STROKE_PX = 1.25;
+/** Over aerial photos roads are drawn bright inside a wider dark casing so they read on any terrain. */
+const ROAD_CASING_PX = 3.5;
 const TOWN_FONT_PX = { major: 13, minor: 11 };
 const TOWN_FOCUS_ZOOM = 6;
 /** Share of the view a fitted bounding box fills, leaving margin for badges. */
@@ -107,13 +114,46 @@ function renderCircuitSvg(root: Element, parsed: Document, layers: Exclude<Track
   root.appendChild(mirrored);
 }
 
-function renderTrackSvg(svg: string, layers: TrackMapLayers, interactive: boolean): { svg: string; markers: FreeRoamMarker[] } {
+/** Brighten the roads and put a dark casing under them; call after the aerial photo is added. */
+function emphasizeRoads(root: Element): void {
+  root.querySelectorAll("path.road").forEach((road) => {
+    const casing = road.cloneNode() as Element;
+    casing.setAttribute("class", "road road-casing");
+    casing.setAttribute("stroke", "#020617");
+    casing.setAttribute("stroke-opacity", "0.7");
+    road.setAttribute("stroke", "#fde047");
+    road.before(casing);
+  });
+}
+
+/** Draw the aerial photo of the SVG's whole viewBox beneath everything else. */
+function addSatellite(root: Element, parsed: Document, endpoint: string): void {
+  const [x, y, width, height] = (root.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+  if (![x, y, width, height].every(Number.isFinite) || !width || !height) return;
+  const query = new URLSearchParams({ minX: String(x), minZ: String(y), maxX: String(x! + width!), maxZ: String(y! + height!) });
+  const image = parsed.createElementNS("http://www.w3.org/2000/svg", "image");
+  image.setAttribute("href", `${endpoint}&${query}`);
+  image.setAttribute("x", String(x));
+  image.setAttribute("y", String(y));
+  image.setAttribute("width", String(width));
+  image.setAttribute("height", String(height));
+  image.setAttribute("preserveAspectRatio", "none");
+  root.insertBefore(image, root.firstChild);
+}
+
+function renderTrackSvg(svg: string, layers: TrackMapLayers, interactive: boolean, satellite?: string): { svg: string; markers: FreeRoamMarker[] } {
   const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = parsed.documentElement;
   if (root.querySelector("parsererror")) return { svg: "", markers: [] };
   const markers = layers === "roads" ? parseFreeRoamMarkers(root) : [];
   // AC EVO free-roam maps are already north-up (+X east, +Z south), so they are not mirrored.
-  if (layers === "roads") renderRoadSvg(root, interactive);
+  if (layers === "roads") {
+    renderRoadSvg(root, interactive);
+    if (satellite) {
+      addSatellite(root, parsed, satellite);
+      emphasizeRoads(root);
+    }
+  }
   else renderCircuitSvg(root, parsed, layers);
 
   root.setAttribute("width", "100%");
@@ -123,10 +163,11 @@ function renderTrackSvg(svg: string, layers: TrackMapLayers, interactive: boolea
   return { svg: new XMLSerializer().serializeToString(root), markers };
 }
 
-export function InlineTrackMap({ src, alt, className, layers = "centerline", interactive = layers !== "centerline", onMarkers, overlay, focus }: InlineTrackMapProps) {
+export function InlineTrackMap({ src, alt, className, layers = "centerline", interactive = layers !== "centerline", onMarkers, overlay, focus, satellite, roadChart }: InlineTrackMapProps) {
   const { Button, m } = useTracksCatalogueHost();
   const [svg, setSvg] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [chartReady, setChartReady] = useState(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   /** SVG viewBox and the unzoomed layer size, for mapping SVG coordinates to pixels. */
   const [frame, setFrame] = useState<{ x: number; y: number; width: number; height: number; layerWidth: number; layerHeight: number } | null>(null);
@@ -149,7 +190,7 @@ export function InlineTrackMap({ src, alt, className, layers = "centerline", int
       .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`HTTP ${response.status}`))))
       .then((text) => {
         if (cancelled) return;
-        const rendered = renderTrackSvg(text, layers, interactive);
+        const rendered = renderTrackSvg(text, layers, interactive, satellite);
         setSvg(rendered.svg);
         onMarkersRef.current?.(rendered.markers);
       })
@@ -159,7 +200,7 @@ export function InlineTrackMap({ src, alt, className, layers = "centerline", int
     return () => {
       cancelled = true;
     };
-  }, [src, layers, interactive]);
+  }, [src, layers, interactive, satellite]);
 
   // Exported viewports ignore the Z flip and the layer filter; frame the rendered geometry.
   useLayoutEffect(() => {
@@ -230,12 +271,17 @@ export function InlineTrackMap({ src, alt, className, layers = "centerline", int
     const box = root?.viewBox.baseVal;
     if (!container || !root || !box?.width || !container.clientWidth || !container.clientHeight) return;
     const unitsPerPx = Math.max(box.width / container.clientWidth, box.height / container.clientHeight) / zoom;
-    root.querySelectorAll("path.road").forEach((road) => road.setAttribute("stroke-width", String(ROAD_STROKE_PX * unitsPerPx)));
+    root.querySelectorAll("path.road").forEach((road) => road.setAttribute("stroke-width", String((road.classList.contains("road-casing") ? ROAD_CASING_PX : ROAD_STROKE_PX) * unitsPerPx)));
     root.querySelectorAll<SVGTextElement>("text.town").forEach((town) => {
       town.setAttribute("font-size", String((town.dataset.rank === "2" ? TOWN_FONT_PX.major : TOWN_FONT_PX.minor) * unitsPerPx));
       town.setAttribute("stroke-width", String(3 * unitsPerPx));
     });
   }, [layers, svg, zoom]);
+
+  // The chart carries every road; the SVG's own lines only stand in until it is available.
+  useLayoutEffect(() => {
+    containerRef.current?.querySelectorAll<SVGPathElement>("path.road").forEach((road) => road.setAttribute("display", chartReady ? "none" : "inline"));
+  }, [chartReady, svg]);
 
   useEffect(() => {
     if (!interactive) return;
@@ -322,6 +368,7 @@ export function InlineTrackMap({ src, alt, className, layers = "centerline", int
         style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "center" }}
       >
         <div className="h-full w-full" role="img" aria-label={alt} dangerouslySetInnerHTML={{ __html: svg }} />
+        {frame && roadChart && <RoadChartLayer endpoint={roadChart} frame={frame} project={project} zoom={zoom} pan={pan} onReady={setChartReady} />}
         {frame && overlay?.(project, zoom)}
       </div>
       <div className="absolute right-2 top-2 flex flex-col gap-1" data-map-controls>

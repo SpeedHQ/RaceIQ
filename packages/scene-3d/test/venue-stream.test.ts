@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Group, Matrix4, OrthographicCamera } from "three";
-import { streamVenue } from "../src/rendering/evo-venue-stream";
+import { streamVenue } from "../src/rendering/venue-stream";
 
 function meshPacket(...materials: number[]) {
   const header = new TextEncoder().encode(JSON.stringify({

@@ -1,5 +1,5 @@
 /** API shapes of AC EVO free-roam Time Attack history; see docs/plans/ac-evo-time-attack-contract.md. */
-import type { FreeRoamRouteKind, TimeAttackGate, TimeAttackLeg, TimeAttackSector, TimeAttackSegment } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import type { FreeRoamRouteKind, TimeAttackGate, TimeAttackLeg, TimeAttackSector, TimeAttackSegment } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import type { TrackLap } from "./laps";
 
 export type { FreeRoamRouteKind, TimeAttackGate, TimeAttackLeg, TimeAttackSector, TimeAttackSegment };

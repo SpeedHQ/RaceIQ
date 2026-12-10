@@ -45,7 +45,7 @@ export function sceneRequest(path: string, body?: string): Promise<Response> {
 // Access checks stay on the dashboard listener. The worker receives only a local
 // route, never a caller-supplied network destination or authentication headers.
 export const sceneRoutes = new Hono()
-  .get("/api/replay/:source{(?:(?:f1|evo)-scene|game-installs)}/*", async c => {
+  .get("/api/replay/:source{(?:[a-z0-9]+-scene|game-installs)}/*", async c => {
     const url = new URL(c.req.url);
     try {
       // The worker has no database: name the routes a free-roam world has recorded runs on, so it indexes only their scenery.
