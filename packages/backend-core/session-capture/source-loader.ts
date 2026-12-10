@@ -40,7 +40,7 @@ import {
 import { decodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { decodeKunosSparseFrame, isKunosSparseFrame, kunosSourceMagic } from "@raceiq/capture-formats/session/kunos-sparse";
 import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
-import { getLMUPartitionKey, getLMUPartitionSourceLength, isLMUPartitionCompanion, isLMUPartitionPrimary, restoreLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
+import { getLMUCompanionVersion, getLMUPartitionKey, getLMUPartitionSourceLength, isLMUPartitionCompanion, isLMUPartitionPrimary, restoreLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { LmuOpponentAdmissionError, readLmuOpponentRetention } from "./lmu-companion";
 
 export interface SessionCaptureFrameRecord { readonly offset: number; readonly length: number; readonly frameIndex: number; }
@@ -287,8 +287,18 @@ async function* iterateStandaloneManifest(
   }
   const joinCompanion = async (primary: Buffer): Promise<Buffer> => {
     if (!companionSource || companionFailed || !isLMUPartitionPrimary(primary)) return primary;
-    const primaryKey = getLMUPartitionKey(primary);
-    if (!primaryKey) { companionFailed = true; return primary; }
+    // A companion stores its primary's key in its own version's digest, so the key is derived per companion version met.
+    let keyVersion = 0;
+    let primaryKey: string | null = null;
+    const pairedKey = (companion: Buffer): string | null => {
+      if (!isLMUPartitionCompanion(companion)) return null;
+      const version = getLMUCompanionVersion(companion);
+      if (version !== keyVersion) {
+        keyVersion = version;
+        primaryKey = getLMUPartitionKey(primary, version);
+      }
+      return primaryKey !== null && getLMUPartitionKey(companion) === primaryKey ? primaryKey : null;
+    };
     try {
       while (!companionPending) {
         companionIterator ??= iterateSessionCaptureRecordsFromSource(
@@ -307,16 +317,16 @@ async function* iterateStandaloneManifest(
           return primary;
         }
         if (next.value.kind !== "frame") continue;
-        if (companionSeek && (!isLMUPartitionCompanion(next.value.frame) || getLMUPartitionKey(next.value.frame) !== primaryKey)) continue;
+        if (companionSeek && !pairedKey(next.value.frame)) continue;
         companionSeek = false;
         companionPending = next.value;
       }
-      if (companionPending.kind !== "frame" || !isLMUPartitionCompanion(companionPending.frame) ||
-          getLMUPartitionKey(companionPending.frame) !== primaryKey) {
+      const key = companionPending.kind === "frame" ? pairedKey(companionPending.frame) : null;
+      if (companionPending.kind !== "frame" || !key) {
         companionFailed = true;
         return primary;
       }
-      const restored = restoreLMUSourceFrame(primary, companionPending.frame);
+      const restored = restoreLMUSourceFrame(primary, companionPending.frame, key);
       companionPending = null;
       return restored;
     } catch (error) {

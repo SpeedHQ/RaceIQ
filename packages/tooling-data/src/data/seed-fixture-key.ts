@@ -14,6 +14,7 @@ const SEED_ENTRIES = [
   "apps/e2e/support/server/prepare-seeded-database.ts",
   "apps/backend/scripts/data/seed-db.ts",
   "apps/backend/scripts/data/prepare-seed-splits.ts",
+  "apps/backend/scripts/data/finalize-seed-sessions.ts",
   "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",

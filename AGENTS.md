@@ -62,6 +62,7 @@ bun run db:seed --clean      # delete all rows/files, preserve schema, then rese
 bun run db:seed --reset      # remove only seeded rows and regenerate demo data
 bun run db:seed --games fm-2023,acc,ac-evo,iracing
 bun run db:seed --force      # explicitly allow seeding alongside existing user data
+bun run db:seed --no-cache   # import fixtures even when a snapshot of this seed is cached
 bun run db:push       # sync Drizzle schema to SQLite (dev introspection only — see note below)
 bun run db:generate   # generate Drizzle migration files (not used at runtime — see note below)
 
