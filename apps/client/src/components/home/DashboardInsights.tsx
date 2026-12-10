@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getLMUCar } from "@raceiq/game-lmu-metadata/catalog";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { useSettings } from "@/hooks/settings";
-import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
+import type { DashboardConsistency, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Info, Trophy } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
@@ -328,18 +328,20 @@ function PodiumTrendChart({ trend, periodStart, periodEnd }: { trend: DashboardI
   </div>;
 }
 
-function ConsistencyChart({ insights, loading, error }: {
-  insights: DashboardInsightsData;
-  loading: boolean;
-  error: boolean;
+export function ConsistencyCard({ consistency, loading = false, error = false, fill = false }: {
+  consistency: DashboardConsistency;
+  loading?: boolean;
+  error?: boolean;
+  /** Fill the parent's height instead of the dashboard's fixed sparkline height. */
+  fill?: boolean;
 }) {
-  const { sessions, averageStandardDeviation, deviations } = insights.consistency;
+  const { sessions, averageStandardDeviation, deviations } = consistency;
   const step = (320 - 16) / HISTOGRAM_BINS.length;
   const maxCount = Math.max(2, Math.ceil(Math.max(0, ...deviations) / 2) * 2);
   const status = loading ? m.home_insights_analytics_loading() : error ? m.home_insights_analytics_error() : null;
 
   return (
-    <section aria-busy={loading} aria-labelledby="insights-consistency-title" className={SPARKLINE_PANEL_CLASS}>
+    <section aria-busy={loading} aria-labelledby="insights-consistency-title" className={fill ? `${INSIGHT_PANEL_BASE_CLASS} h-full min-h-[160px] p-2` : SPARKLINE_PANEL_CLASS}>
       <div className="flex min-h-6 shrink-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-1">
           <h2 id="insights-consistency-title" className="text-app-heading font-semibold text-app-text">{m.home_insights_consistency_title()}</h2>
@@ -351,23 +353,14 @@ function ConsistencyChart({ insights, loading, error }: {
         </div>
       </div>
       <Skeleton loading={loading && !error} shape="chart" className="relative mt-1 min-h-0 flex-1">
+        <div className="flex h-full flex-col">
         {averageStandardDeviation == null || status ? (
           <>
-            <svg viewBox="0 0 320 112" preserveAspectRatio="none" className="absolute inset-0 block h-full w-full" aria-hidden="true">
-              {HISTOGRAM_BINS.map((_, visualIndex) => {
-                const bin = HISTOGRAM_BINS[HISTOGRAM_BINS.length - 1 - visualIndex]!;
-                const x = 8 + visualIndex * step;
-                const width = step - 4;
-                return <g key={bin.label}>
-                  <text x={x + width / 2} y="100" textAnchor="middle" fill="var(--app-text-muted)" className="font-mono text-app-caption">{bin.label}<title>{bin.interval}</title></text>
-                  <text x={x + width / 2} y="111" textAnchor="middle" fill="var(--app-text-muted)" className="font-mono text-app-caption">s<title>{bin.interval}</title></text>
-                </g>;
-              })}
-            </svg>
+            <div className="min-h-0 flex-1" />
             {error && <p className="sr-only text-status-danger">{m.home_insights_analytics_error()}</p>}
           </>
         ) : (
-          <svg viewBox="0 0 320 112" preserveAspectRatio="none" className="block h-full w-full" role="group" aria-label={m.home_insights_deviation_bins_label()}>
+          <svg viewBox="0 0 320 88" preserveAspectRatio="none" className="block h-0 w-full flex-1" role="group" aria-label={m.home_insights_deviation_bins_label()}>
             <title>{m.home_insights_deviation_bins_label()}</title>
             {HISTOGRAM_BINS.map((_, visualIndex) => {
               const index = HISTOGRAM_BINS.length - 1 - visualIndex;
@@ -380,13 +373,18 @@ function ConsistencyChart({ insights, loading, error }: {
                 <g key={bin.label} role="img" aria-label={`${bin.interval}: ${count}`} tabIndex={0} className="focus-visible:outline-2 focus-visible:outline-app-accent">
                   <title>{`${bin.interval}: ${count}`}</title>
                   <rect x={x} y={88 - height} width={width} height={height} rx="2" fill={index === 0 ? "var(--app-accent)" : "var(--app-text-muted)"} />
-                  <text x={x + width / 2} y="100" textAnchor="middle" fill="var(--app-text-muted)" className="font-mono text-app-caption">{bin.label}<title>{`${bin.interval}: ${count}`}</title></text>
-                  <text x={x + width / 2} y="111" textAnchor="middle" fill="var(--app-text-muted)" className="font-mono text-app-caption">s<title>{`${bin.interval}: ${count}`}</title></text>
                 </g>
               );
             })}
           </svg>
         )}
+        <div aria-hidden="true" className="grid shrink-0 px-[2.5%] pt-1 text-center font-mono text-app-caption leading-tight text-app-text-muted" style={{ gridTemplateColumns: `repeat(${HISTOGRAM_BINS.length}, minmax(0, 1fr))` }}>
+          {HISTOGRAM_BINS.map((_, visualIndex) => {
+            const bin = HISTOGRAM_BINS[HISTOGRAM_BINS.length - 1 - visualIndex]!;
+            return <span key={bin.label} title={bin.interval}>{bin.label}<br />s</span>;
+          })}
+        </div>
+        </div>
         {error && <p aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center text-app-detail text-status-danger">{m.home_insights_analytics_error()}</p>}
         {averageStandardDeviation == null && !loading && !error && <EmptyStateOverlay />}
       </Skeleton>
@@ -509,7 +507,7 @@ export function DashboardInsights({ response, gameId, periodStart, trackNames = 
           <PercentageTrendChart trend={lapsLoading || lapsError || insights.clean.rate == null ? [] : insights.clean.trend} label={m.home_insights_clean_rate()} periodStart={periodStart} periodEnd={periodEnd} status={lapsLoading || lapsError ? { text: lapsError ? m.home_insights_analytics_error() : m.home_insights_analytics_loading(), error: lapsError } : null} />
         </section>
       <div className="flex min-w-0 @min-[560px]/insights:col-span-2 @min-[560px]/insights:row-start-2 @min-[800px]/insights:col-span-1 @min-[800px]/insights:col-start-2 @min-[800px]/insights:row-start-1">
-        <ConsistencyChart insights={insights} loading={lapsLoading} error={lapsError} />
+        <ConsistencyCard consistency={insights.consistency} loading={lapsLoading} error={lapsError} />
       </div>
 
       <section aria-busy={sessionsLoading} aria-labelledby="insights-podiums-title" className={SPARKLINE_PANEL_CLASS}>

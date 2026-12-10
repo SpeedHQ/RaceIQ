@@ -59,6 +59,7 @@ export function TrackDetail({
   const [selectedCars, setSelectedCars] = useState<Set<string>>(new Set());
   const [selectedLaps, setSelectedLaps] = useState<Set<number>>(new Set());
   const [selectedTyre, setSelectedTyre] = useState<string | null>(null);
+  const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [sessionType, setSessionType] = useState<TrackLapSessionType | null>(null);
   const [sortBy, setSortBy] = useState<TrackLapSortKey>("time");
   const [sortAsc, setSortAsc] = useState(true);
@@ -68,7 +69,6 @@ export function TrackDetail({
   const isF125 = gameId === "f1-2025";
   const isAcc = gameId === "acc";
   const isAcEvo = gameId === "ac-evo";
-  const hideClassCol = isF125 || isAcc || isAcEvo;
   const trackKey = track.id;
 
   const hasForzaTunes = gameId === "fm-2023";
@@ -236,6 +236,7 @@ export function TrackDetail({
     return trackLaps
       .filter((l) => selectedCars.size === 0 || selectedCars.has(l.carId))
       .filter((l) => !selectedDivision || l.division === selectedDivision)
+      .filter((l) => selectedClass == null || l.carClass === selectedClass)
       .filter((l) => selectedTyre == null || (l.tyreCompound ?? "") === selectedTyre)
       .filter((l) => {
         if (sessionType == null) return true;
@@ -267,11 +268,18 @@ export function TrackDetail({
         }
         return sortAsc ? cmp : -cmp;
       });
-  }, [trackLaps, selectedCars, selectedDivision, selectedTyre, sessionType, sortBy, sortAsc, sessionLapCounts, nativeSplitsShown]);
+  }, [trackLaps, selectedCars, selectedDivision, selectedClass, selectedTyre, sessionType, sortBy, sortAsc, sessionLapCounts, nativeSplitsShown]);
+  const classOptions = useMemo(() => {
+    const topPi = new Map<string, number>();
+    for (const l of trackLaps) {
+      if (l.carClass) topPi.set(l.carClass, Math.max(topPi.get(l.carClass) ?? 0, l.pi));
+    }
+    return [...topPi.keys()].sort((a, b) => topPi.get(b)! - topPi.get(a)!);
+  }, [trackLaps]);
   const tyreOptions = useMemo(() => {
-    const compounds = new Set(trackLaps.map((l) => l.tyreCompound ?? ""));
-    // Only "no compound" laps means the game reports none, which is nothing to filter by.
-    return compounds.size > 1 ? [...compounds].sort() : [];
+    // Laps without any compound mean the game reports none, which is nothing to filter by.
+    if (!trackLaps.some((l) => l.tyreCompound)) return [];
+    return [...new Set(trackLaps.map((l) => l.tyreCompound ?? ""))].sort();
   }, [trackLaps]);
   const sectorCount = storedLapsSectorCount(filteredLaps);
   const splitCount = nativeSplitsShown ? Math.max(0, ...filteredLaps.map((lap) => lap.nativeSectorTimes?.length ?? 0)) : sectorCount;
@@ -482,7 +490,9 @@ export function TrackDetail({
                     uniqueCars={uniqueCars}
                     uniqueDivisions={uniqueDivisions}
                     hasForzaTunes={hasForzaTunes}
-                    hideClassCol={hideClassCol}
+                    classOptions={classOptions}
+                    selectedClass={selectedClass}
+                    setSelectedClass={(value) => { setSelectedClass(value); setSelectedLaps(new Set()); }}
                     selectedDivision={selectedDivision}
                     setSelectedDivision={setSelectedDivision}
                     selectedCars={selectedCars}

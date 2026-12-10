@@ -26,6 +26,9 @@ export interface PaceStats {
   laps: TrackLap[];
   sessions: SessionPace[];
   best: TrackLap;
+  median: number;
+  /** Spread of the middle half of all recent laps. */
+  spread: number;
   theoretical: { total: number; gap: number; sectors: { time: number; lap: TrackLap }[] } | null;
   carBests: { carId: string; carName: string; best: number }[];
 }
@@ -98,6 +101,7 @@ export function buildPaceStats(laps: TrackLap[], sectorCount: number): PaceStats
   }
 
   const best = recent.reduce((fastest, lap) => (lap.lapTime < fastest.lapTime ? lap : fastest));
+  const times = recent.map((lap) => lap.lapTime).sort((a, b) => a - b);
   const sectors = fastestPerSector(recent, sectorCount);
   const total = sectors?.reduce((sum, sector) => sum + sector.time, 0);
   return {
@@ -105,6 +109,8 @@ export function buildPaceStats(laps: TrackLap[], sectorCount: number): PaceStats
     laps: recent,
     sessions: [...bySession].map(([key, sessionLaps]) => sessionPace(key, sessionLaps, sectorCount)),
     best,
+    median: quantile(times, 0.5),
+    spread: quantile(times, 0.75) - quantile(times, 0.25),
     theoretical: sectors && total != null ? { total, gap: best.lapTime - total, sectors } : null,
     carBests: [...carBests.values()].sort((a, b) => a.best - b.best),
   };
@@ -115,17 +121,30 @@ export function rollingMedian(values: number[], window: number): number[] {
   return values.map((_, index) => quantile(values.slice(Math.max(0, index + 1 - window), index + 1).sort((a, b) => a - b), 0.5));
 }
 
+/** Lap-time standard deviation of each session driven in one car, matching the home dashboard's consistency. */
+export function sessionDeviations(sessions: SessionPace[]): number[] {
+  const deviations: number[] = [];
+  for (const { laps } of sessions) {
+    if (laps.length < 2 || laps.some((lap) => lap.carId !== laps[0].carId)) continue;
+    const mean = laps.reduce((sum, lap) => sum + lap.lapTime, 0) / laps.length;
+    const variance = laps.reduce((sum, lap) => sum + (lap.lapTime - mean) ** 2, 0) / laps.length;
+    deviations.push(Math.sqrt(variance));
+  }
+  return deviations;
+}
+
 export interface PaceTrend {
-  latest: number;
-  /** Latest value minus the previous session's value; negative is an improvement. */
+  /** The metric over every recent lap. */
+  overall: number;
+  /** Latest session's value minus the first session's; negative is an improvement. */
   change: number | null;
+  /** Per-session values in recording order. */
   series: number[];
 }
 
-/** Latest per-session value of a metric, against the previous session that has one. */
-export function paceTrend(sessions: SessionPace[], metric: (session: SessionPace) => number | null): PaceTrend | null {
+/** A metric over all recent laps, with how it moved from the first session to the latest. */
+export function paceTrend(sessions: SessionPace[], metric: (session: SessionPace) => number | null, overall: number | null): PaceTrend | null {
+  if (overall == null) return null;
   const series = sessions.map(metric).filter((value): value is number => value != null);
-  if (series.length === 0) return null;
-  const latest = series[series.length - 1];
-  return { latest, change: series.length > 1 ? latest - series[series.length - 2] : null, series };
+  return { overall, change: series.length > 1 ? series[series.length - 1] - series[0] : null, series };
 }

@@ -7,6 +7,7 @@ import type { TuneSettings } from "@raceiq/shared/racing/tuning/types";
 import type { Point, TrackInfo, TrackSectors, TrackSegment, TrackBoundaries } from "./types";
 import type { TrackLap } from "./laps";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashboard";
 import type { CalibrationComparison } from "./calibration";
 
 export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
@@ -146,11 +147,11 @@ export type TracksCatalogueSimpleMessage =
   | "trackdetail_zoom_in" | "trackdetail_zoom_out" | "trackdetail_reset_zoom" | "track_detail_show_segments" | "track_detail_show_sectors" | "overlay_sectors" | "overlay_segments"
   | "track_detail_stats" | "track_detail_last_100" | "track_detail_no_laps_recorded" | "trackdetail_recent_label" | "label_best" | "track_detail_median" | "track_detail_worst" | "track_detail_typical_range" | "track_detail_p95" | "trackdetail_splits" | "trackdetail_splits_sectors" | "trackdetail_splits_native" | "trackdetail_trend" | "trackdetail_faster" | "trackdetail_slower" | "trackdetail_keeping_pace" | "trackdetail_worst_point" | "trackdetail_best_point" | "trackdetail_older"
   | "trackdetail_sectors" | "trackdetail_theoretical_best_tooltip" | "recap_theoretical_best" | "label_delta" | "trackdetail_most_variance_tooltip" | "trackdetail_by_car" | "trackdetail_by_lap_num" | "leaderboard_community"
-  | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
+  | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_all_classes" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
   | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history"
-  | "trackdetail_pace_over_time" | "trackdetail_median_last_session" | "trackdetail_since_first_session" | "trackdetail_per_session" | "trackdetail_vs_previous_session"
+  | "trackdetail_pace_over_time" | "trackdetail_since_first_session" | "trackdetail_per_session" | "trackdetail_vs_first_session" | "trackdetail_show_source_laps" | "trackdetail_lap_spread" | "trackdetail_lap_spread_caption" | "trackdetail_sector_spread" | "trackdetail_sector_spread_caption" | "trackdetail_best_by_lap_number" | "trackdetail_best_by_lap_number_caption"
   | "trackdetail_gap_to_best" | "trackdetail_left_on_table" | "trackdetail_left_on_table_tooltip" | "trackdetail_consistency_tooltip" | "trackdetail_all_session_types"
   | "trackdetail_no_session" | "trackdetail_all_tyres" | "label_tires" | "trackfocus_consistency" | "label_sessions" | "label_lap" | "common_unknown";
 export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () => string } & {
@@ -194,6 +195,7 @@ export interface TracksCatalogueHost {
   TableRow: ComponentType<ComponentProps<"tr">>;
   SortableTableHead: ComponentType<CatalogueSortableHeadProps>;
   InfoTooltip: ComponentType<{ children: ReactNode; position?: "top" | "bottom"; width?: "max" | "xs" | "sm" | "md" }>;
+  ConsistencyCard: ComponentType<{ consistency: DashboardConsistency; fill?: boolean }>;
   SearchSelect: ComponentType<SearchSelectProps>;
   SearchMultiSelect: <K extends string | number>(props: SearchMultiSelectProps<K>) => ReactNode;
   SetupSettingsPanel: ComponentType<{ gameId: GameId; settings: Record<string, unknown> }>;

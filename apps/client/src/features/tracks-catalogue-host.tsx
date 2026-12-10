@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { ConsistencyCard } from "@/components/home/DashboardInsights";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { SearchMultiSelect } from "@/components/ui/SearchMultiSelect";
 import { SetupSettingsPanel } from "@raceiq/setups/ui";
@@ -97,7 +98,7 @@ function useSelectSetup() {
 const host: TracksCatalogueHost = {
   m, AppInput, Button, Card, Tabs, TabsContent, TabsList, TabsTrigger,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead,
-  InfoTooltip, SearchSelect, SearchMultiSelect, SetupSettingsPanel, TyreCompoundIcon, ToggleGroup03,
+  InfoTooltip, ConsistencyCard, SearchSelect, SearchMultiSelect, SetupSettingsPanel, TyreCompoundIcon, ToggleGroup03,
   AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, F125Leaderboard,
   useTracks, useResolveNames, useCatalogTunes, useUserTunes, useLaptimes, useBulkDeleteLaps, ProcessingStatus,
   useGameId, useUnits, useNavigate: useCatalogueNavigate, useParams: useCatalogueParams, useSetupSearch, useSelectSetup,

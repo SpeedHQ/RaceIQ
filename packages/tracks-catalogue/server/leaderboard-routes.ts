@@ -91,7 +91,7 @@ export const trackLeaderboardRoutes = new Hono()
           lapTime: lap.lapTime,
           carId: lap.carId,
           carName: tryGetServerGame(lap.gameId)?.getCarName(lap.carId) ?? resolveCarName(lap.carId, lap.gameId),
-          carClass: piClass(pi),
+          carClass: pi > 0 ? piClass(pi) : "",
           pi,
           createdAt: lap.createdAt,
           sessionId: lap.sessionId,

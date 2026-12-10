@@ -17,7 +17,10 @@ interface LapManagementProps {
   uniqueCars: { carId: string; carName: string; carClass: string }[];
   uniqueDivisions: string[];
   hasForzaTunes: boolean;
-  hideClassCol: boolean;
+  /** PI classes present in the loaded laps, best first; empty when the game reports none. */
+  classOptions: string[];
+  selectedClass: string | null;
+  setSelectedClass: (value: string | null) => void;
   selectedDivision: string | null;
   setSelectedDivision: (value: string | null) => void;
   selectedCars: Set<string>;
@@ -64,7 +67,9 @@ export function LapManagement(props: LapManagementProps) {
     uniqueCars,
     uniqueDivisions,
     hasForzaTunes,
-    hideClassCol,
+    classOptions,
+    selectedClass,
+    setSelectedClass,
     selectedDivision,
     setSelectedDivision,
     selectedCars,
@@ -96,6 +101,7 @@ export function LapManagement(props: LapManagementProps) {
     sortAsc,
     handleSort,
   } = props;
+  const hasCarClasses = classOptions.length > 0;
   const hasTyreCompounds = useMemo(() => trackLaps.some((lap) => lap.tyreCompound), [trackLaps]);
   const lapProcessingById = useMemo(() => new Map(trackLaps.map(({ lapId, processing }) => [lapId, processing] as const)), [trackLaps]);
   const refreshProcessing = useCallback(() => {
@@ -109,6 +115,14 @@ export function LapManagement(props: LapManagementProps) {
   const [carouselEl, setCarouselEl] = useState<HTMLDivElement | null>(null);
   const [carouselPage, setCarouselPage] = useState(0);
   const [carouselHeight, setCarouselHeight] = useState<number | null>(null);
+  const [filterBarEl, setFilterBarEl] = useState<HTMLDivElement | null>(null);
+  const [filterBarHeight, setFilterBarHeight] = useState(0);
+  useEffect(() => {
+    if (!filterBarEl) return;
+    const observer = new ResizeObserver(() => setFilterBarHeight(filterBarEl.offsetHeight));
+    observer.observe(filterBarEl);
+    return () => observer.disconnect();
+  }, [filterBarEl]);
   const [referenceTab, setReferenceTab] = useState("stats");
   const gotoCarouselPage = useCallback(
     (i: number) => {
@@ -118,6 +132,15 @@ export function LapManagement(props: LapManagementProps) {
     },
     [carouselEl],
   );
+  const showLaps = (lapIds: number[]) => {
+    setSelectedLaps(new Set(lapIds));
+    gotoCarouselPage(1);
+    const selector = lapIds.flatMap((id) => [`[data-testid="track-lap-${id}"]`, `[data-lap-card="${id}"]`]).join(",");
+    requestAnimationFrame(() => {
+      const first = [...document.querySelectorAll<HTMLElement>(selector)].find((element) => element.offsetParent !== null);
+      first?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  };
   useEffect(() => {
     if (!carouselEl) return;
     const page = carouselEl.children[carouselPage] as HTMLElement | undefined;
@@ -167,7 +190,7 @@ export function LapManagement(props: LapManagementProps) {
     const isFastest = isFastestLap(lap);
     const selected = selectedLaps.has(lap.lapId);
     return (
-      <div key={lap.lapId} className={`rounded-lg border border-app-border p-3 ${selected ? "bg-app-accent/5 border-app-accent/30" : ""}`} aria-busy={openingPending}>
+      <div key={lap.lapId} data-lap-card={lap.lapId} className={`rounded-lg border border-app-border p-3 ${selected ? "bg-app-accent/5 border-app-accent/30" : ""}`} aria-busy={openingPending}>
         <div className="flex items-start gap-3">
           <input type="checkbox" checked={selected} onChange={() => toggleLapSelect(lap.lapId)} className="accent-app-accent w-5 h-5 mt-0.5 shrink-0" />
           <div className="flex-1 min-w-0">
@@ -175,7 +198,7 @@ export function LapManagement(props: LapManagementProps) {
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold text-app-text break-words">{lap.carName}</div>
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-app-text-muted">
-                  {!hideClassCol && (
+                  {hasCarClasses && (
                     <span>
                       <span className="font-bold font-mono" style={{ color: carClassColor(lap.carClass, VISUALIZATION_COLOR_VARS) }}>
                         {lap.carClass}
@@ -229,7 +252,7 @@ export function LapManagement(props: LapManagementProps) {
           <input type="checkbox" checked={selectedLaps.has(lap.lapId)} onChange={() => toggleLapSelect(lap.lapId)} className="accent-app-accent" />
         </TableCell>
         <TableCell className="max-w-[240px] truncate">{lap.carName}</TableCell>
-        {!hideClassCol && (
+        {hasCarClasses && (
           <TableCell>
             <span className="font-bold font-mono" style={{ color: carClassColor(lap.carClass, VISUALIZATION_COLOR_VARS) }}>{lap.carClass}</span>
             <span className="text-app-text-secondary ml-1">PI {lap.pi}</span>
@@ -287,7 +310,7 @@ export function LapManagement(props: LapManagementProps) {
   const referenceContent = (
     <>
       <TabsContent value="stats">
-        <PacePanel laps={filteredLaps} sectorCount={sectorCount} />
+        <PacePanel laps={filteredLaps} sectorCount={sectorCount} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} />
       </TabsContent>
       <TabsContent value="community" className="flex h-[400px] min-h-0 flex-col overflow-hidden">
         {leaderboard}
@@ -394,7 +417,7 @@ export function LapManagement(props: LapManagementProps) {
           const car = uniqueCars.find((c) => c.carId === opt.key);
           return (
             <>
-              {!hideClassCol && car && (
+              {hasCarClasses && car && (
                 <span className="font-bold font-mono text-app-caption flex-shrink-0" style={{ color: carClassColor(car.carClass, VISUALIZATION_COLOR_VARS) }}>
                   {car.carClass}
                 </span>
@@ -404,7 +427,23 @@ export function LapManagement(props: LapManagementProps) {
           );
         }}
       />
-      {tyreOptions.length > 1 && (
+      {hasCarClasses && (
+        <SearchMultiSelect<string>
+          mode="single"
+          buttonLabel={selectedClass ?? m.trackdetail_all_classes()}
+          options={classOptions.map((carClass) => ({ key: carClass, label: carClass }))}
+          isSelected={(k) => selectedClass === k}
+          onSelect={(k) => setSelectedClass(k)}
+          onClear={selectedClass != null ? () => setSelectedClass(null) : undefined}
+          menuWidthClass="w-40"
+          renderItem={(opt) => (
+            <span className="font-bold font-mono" style={{ color: carClassColor(opt.key, VISUALIZATION_COLOR_VARS) }}>
+              {opt.label}
+            </span>
+          )}
+        />
+      )}
+      {tyreOptions.length > 0 && (
         <SearchMultiSelect<string>
           mode="single"
           buttonLabel={selectedTyre == null ? m.trackdetail_all_tyres() : selectedTyre === "" ? m.common_unknown() : formatTyreCompound(selectedTyre)}
@@ -444,18 +483,21 @@ export function LapManagement(props: LapManagementProps) {
     <div className="flex flex-col gap-3 @3xl/workspace:h-full @3xl/workspace:min-h-0 @3xl/workspace:overflow-hidden">
       {/* Mobile: filter + 2-page carousel (stats / laps) */}
       <div className="flex flex-col gap-2 @3xl/workspace:hidden">
-        {filterRow}
-        <div className="flex items-center gap-1 border-b border-app-border">
-          {[m.trackdetail_stats_page(), m.label_laps()].map((label, i) => (
-            <Button
-              type="button"
-              key={label}
-              onClick={() => gotoCarouselPage(i)}
-              className={`px-3 py-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-px transition-colors ${carouselPage === i ? "border-app-accent text-app-accent" : "border-transparent text-app-text-muted"}`}
-            >
-              {label}
-            </Button>
-          ))}
+        {/* -top-4 cancels the page's p-4, which sticky offsets otherwise leave as a see-through gap. */}
+        <div className="sticky -top-4 z-20 -mx-4 flex flex-col gap-2 bg-app-bg px-4 pt-2">
+          {filterRow}
+          <div className="flex items-center gap-1 border-b border-app-border">
+            {[m.trackdetail_stats_page(), m.label_laps()].map((label, i) => (
+              <Button
+                type="button"
+                key={label}
+                onClick={() => gotoCarouselPage(i)}
+                className={`px-3 py-2 text-xs font-semibold uppercase tracking-wider border-b-2 -mb-px transition-colors ${carouselPage === i ? "border-app-accent text-app-accent" : "border-transparent text-app-text-muted"}`}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
         </div>
         <div
           ref={setCarouselEl}
@@ -478,20 +520,21 @@ export function LapManagement(props: LapManagementProps) {
 
       {/* Desktop: filters, stats band, then the lap list; the whole column scrolls */}
       <Tabs value={referenceTab} onValueChange={setReferenceTab} className="hidden min-h-0 flex-1 flex-col gap-3 overflow-y-auto @3xl/workspace:flex">
-        <div className="flex min-h-10 flex-wrap items-center gap-3">
+        <div ref={setFilterBarEl} className="sticky top-0 left-0 z-20 flex min-h-10 flex-wrap items-center gap-3 bg-app-bg py-1">
           {filterRow}
           {referenceTabs}
           <div className="ml-auto">{selectionActions}</div>
         </div>
         {referenceContent}
-        <Table>
-          <TableHeader>
+        {/* shrink-0: overflow would make its flex min-height 0 and collapse it. overflow-visible: the column scrolls, so the header can stick to it. */}
+        <Table containerClassName="shrink-0 overflow-visible">
+          <TableHeader className="sticky z-10 bg-app-bg" style={{ top: filterBarHeight }}>
             <TableRow>
               <TableHead>
                 <input type="checkbox" checked={selectedLaps.size === filteredLaps.length && filteredLaps.length > 0} onChange={toggleAllLaps} className="accent-app-accent" />
               </TableHead>
               <SortableTableHead direction={sortDirection("car")} onSort={() => handleSort("car")}>{m.label_car()}</SortableTableHead>
-              {!hideClassCol && <SortableTableHead direction={sortDirection("class")} onSort={() => handleSort("class")}>{m.track_detail_class()}</SortableTableHead>}
+              {hasCarClasses && <SortableTableHead direction={sortDirection("class")} onSort={() => handleSort("class")}>{m.track_detail_class()}</SortableTableHead>}
               {hasSessionTypes && <SortableTableHead direction={sortDirection("type")} onSort={() => handleSort("type")}>{m.label_type()}</SortableTableHead>}
               {hasTyreCompounds && <TableHead>{m.label_tires()}</TableHead>}
               <SortableTableHead className="whitespace-nowrap" direction={sortDirection("lap")} onSort={() => handleSort("lap")}>

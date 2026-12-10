@@ -46,9 +46,10 @@ describe("buildPaceStats", () => {
     expect(stats.sessions[1].leftOnTable).toBeNull();
   });
 
-  test("measures consistency as the middle-half spread", () => {
+  test("measures consistency as the middle-half spread, per session and over all recent laps", () => {
     const stats = buildPaceStats([90, 91, 92, 93, 120].map((time, index) => lap(index + 1, 1, time)), 0)!;
     expect(stats.sessions[0]).toMatchObject({ best: 90, median: 92, p25: 91, p75: 93, spread: 2 });
+    expect(stats).toMatchObject({ median: 92, spread: 2 });
   });
 });
 
@@ -59,12 +60,12 @@ describe("paceTrend", () => {
     lap(3, 3, 89, { sectorTimes: [29, 30, 30] }),
   ], 3)!.sessions;
 
-  test("compares the latest session with the previous one that has the metric", () => {
-    expect(paceTrend(sessions, (session) => session.sectorBests?.[0] ?? null)).toEqual({ latest: 29, change: -1, series: [30, 29] });
+  test("reports the overall value and the change from the first session to the latest", () => {
+    expect(paceTrend(sessions, (session) => session.sectorBests?.[0] ?? null, 29)).toEqual({ overall: 29, change: -1, series: [30, 29] });
   });
 
-  test("has no change with a single session and is null with none", () => {
-    expect(paceTrend(sessions.slice(0, 1), (session) => session.best)).toEqual({ latest: 90, change: null, series: [90] });
-    expect(paceTrend(sessions.slice(1, 2), (session) => session.theoretical)).toBeNull();
+  test("has no change with a single session and is null without an overall value", () => {
+    expect(paceTrend(sessions.slice(0, 1), (session) => session.best, 90)).toEqual({ overall: 90, change: null, series: [90] });
+    expect(paceTrend(sessions.slice(1, 2), (session) => session.theoretical, null)).toBeNull();
   });
 });

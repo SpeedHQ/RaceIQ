@@ -239,12 +239,26 @@ test("laps tab shows pace over recent laps and theoretical best", async ({ page 
   await expect(visible("pace-chart").getByTestId("pace-chart-p95")).toHaveCount(1);
   await visible("pace-chart").hover();
   await expect(visible("pace-chart-tooltip")).toContainText("Lap");
+  await page.locator('[data-testid="pace-panel"]:visible').getByRole("button", { name: "Sessions", exact: true }).click();
+  await expect(visible("pace-chart").getByTestId("pace-chart-session")).toHaveCount(3);
+  await expect(visible("pace-chart").getByTestId("pace-chart-lap")).toHaveCount(0);
+  await visible("pace-chart").hover();
+  await expect(visible("pace-chart-tooltip")).toContainText("Laps");
+  await page.locator('[data-testid="pace-panel"]:visible').getByRole("button", { name: "Laps", exact: true }).click();
+  await expect(visible("pace-chart").getByTestId("pace-chart-lap")).toHaveCount(8);
   await expect(visible("pace-distribution-worst")).toBeVisible();
   await expect(visible("pace-theoretical")).toContainText("28.800");
   await expect(visible("pace-tile-sector-1")).toHaveCount(0);
   await expect(visible("pace-sector-S1")).toContainText("+");
   await expect(visible("pace-sector-S1")).not.toContainText("28.800");
   await expect(visible("pace-tile-left-on-table")).toContainText("0.100s");
+  await expect(visible("pace-tile-consistency")).toContainText("vs first session");
+  await expect(visible("pace-consistency-chart")).toContainText("±");
+  await visible("pace-theoretical-laps").click();
+  await expect(page.locator("span:visible", { hasText: "2 selected" })).toBeVisible();
+  await expect(page.getByTestId("track-lap-302").getByRole("checkbox")).toBeChecked();
+  await expect(page.getByTestId("track-lap-301").getByRole("checkbox")).toBeChecked();
+  await expect(page.getByTestId("track-lap-303").getByRole("checkbox")).not.toBeChecked();
   // The faster invalid lap sorts first but is not the best lap.
   const rows = page.locator('tbody tr[data-testid^="track-lap-"]');
   await expect(rows.first()).toHaveAttribute("data-testid", "track-lap-303");
@@ -265,7 +279,7 @@ test("laps tab stats and table follow the tyre and car filters", async ({ page }
   await expect(visible("pace-best")).toContainText("1:30.000");
   await expect(visible("pace-scope")).toContainText("2 Laps · 1 Sessions");
   await expect(visible("pace-since-first")).toHaveCount(0);
-  await expect(visible("pace-tile-consistency")).not.toContainText("vs previous session");
+  await expect(visible("pace-tile-consistency")).not.toContainText("vs first session");
 
   await page.locator("button:visible", { hasText: "Medium" }).click();
   await page.getByRole("option", { name: "Unknown" }).click();
@@ -299,10 +313,10 @@ test("laps tab omits sector and tyre features the laps cannot support", async ({
 
   await expect(visible("pace-best")).toContainText("1:31.500");
   await expect(visible("pace-theoretical")).toHaveCount(0);
-  await expect(visible("pace-sector-ranges")).toHaveCount(0);
-  await expect(visible("pace-tile-left-on-table")).toHaveCount(0);
+  await expect(visible("pace-sector-ranges")).toContainText("—");
+  await expect(visible("pace-tile-left-on-table")).toContainText("—");
   await expect(visible("pace-tile-consistency")).toContainText("0.250s");
-  await expect(visible("pace-tile-consistency")).not.toContainText("vs previous session");
+  await expect(visible("pace-tile-consistency")).not.toContainText("vs first session");
   await expect(page.locator("button:visible", { hasText: "All tyres" })).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "Tires", exact: true })).toHaveCount(0);
   await expect(visible("pace-by-car")).toContainText("Fixture car 1");
@@ -327,6 +341,55 @@ test("laps tab switches the table between RaceIQ sectors and native game splits"
 test("laps tab hides the splits switch when no lap has native splits", async ({ page }) => {
   await openLapsWith(page, THREE_SESSIONS);
   await expect(page.locator("button:visible", { hasText: "Game splits" })).toHaveCount(0);
+});
+
+test("laps tab filters by car class and offers the tyre filter for a single compound", async ({ page }) => {
+  const laps = paceFixture([[31, 1, "1", 90, null, "soft"], [32, 1, "2", 91, null, "soft"], [33, 1, "2", 92, null, "soft"]])
+    .map((lap) => (lap.carId === "2" ? { ...lap, carClass: "S", pi: 760 } : lap));
+  await openLapsWith(page, laps);
+  const rows = page.locator('tbody tr[data-testid^="track-lap-"]');
+
+  await expect(page.getByRole("columnheader", { name: "Class", exact: true })).toBeVisible();
+  await expect(page.locator("button:visible", { hasText: "All tyres" })).toBeVisible();
+  await page.locator("button:visible", { hasText: "All classes" }).click();
+  await page.getByRole("option", { name: "S", exact: true }).click();
+  await expect(page.locator('[data-testid="track-lap-count"]:visible')).toHaveText("Laps (2)");
+  await expect(rows).toHaveCount(2);
+});
+
+test("laps tab hides class column and filter when the game reports no class", async ({ page }) => {
+  await openLapsWith(page, THREE_SESSIONS.map((lap) => ({ ...lap, carClass: "", pi: 0 })));
+  await expect(page.locator('tbody tr[data-testid^="track-lap-"]')).toHaveCount(9);
+  await expect(page.getByRole("columnheader", { name: "Class", exact: true })).toHaveCount(0);
+  await expect(page.locator("button:visible", { hasText: "All classes" })).toHaveCount(0);
+});
+
+test("laps tab scrolls a long list with the filters and table header kept in view", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const laps = paceFixture(Array.from({ length: 60 }, (_, index): PaceFixtureLap => [1000 + index, 1, "1", 90 + index / 10, [30, 30, 30], "soft"]));
+  await openLapsWith(page, laps);
+  const table = page.locator('[data-slot="table-container"]:visible');
+  // A collapsed table would scroll inside a header-high box instead of the page column.
+  expect((await table.boundingBox())?.height ?? 0).toBeGreaterThan(1000);
+  await page.getByTestId("track-lap-1059").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("track-lap-1059")).toBeInViewport();
+  await expect(page.locator("button:visible", { hasText: "All classes" })).toBeInViewport();
+  const filterBottom = (await page.locator("button:visible", { hasText: "All classes" }).boundingBox())?.y ?? Infinity;
+  const header = page.getByRole("columnheader", { name: "Car", exact: true });
+  await expect(header).toBeInViewport();
+  expect((await header.boundingBox())?.y ?? 0).toBeGreaterThan(filterBottom);
+});
+
+test("laps tab keeps the stats layout and labels each scope when there are no laps", async ({ page }) => {
+  await openLapsWith(page, []);
+  const visible = (testId: string) => page.locator(`[data-testid="${testId}"]:visible`);
+
+  await expect(visible("pace-empty")).toHaveText("No laps recorded yet");
+  await expect(visible("pace-best")).toContainText("—");
+  await expect(visible("pace-theoretical-total")).toHaveText("—");
+  for (const panel of ["pace-tile-consistency", "pace-tile-left-on-table"]) await expect(visible(panel)).toContainText("last 100");
+  for (const panel of ["pace-distribution", "pace-sector-ranges", "pace-by-lap-number"]) await expect(visible(panel)).toContainText("last 100");
+  await expect(visible("pace-consistency-chart")).toContainText("—");
 });
 
 test("stored laps report the tyre compound their telemetry recorded", async ({ request }) => {
