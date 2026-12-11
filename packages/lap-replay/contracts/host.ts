@@ -15,7 +15,7 @@ type OpponentReference = Extract<OpponentLapReference, { kind: "opponent" }>;
 export type TrackMapBoundaries = TrackBoundaries & { centerLine: Point[]; raceLine?: Point[] | null; additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[]; vertexHeightsM?: number[] | null };
 export type { Point } from "@raceiq/tracks-catalogue/contracts";
 export interface ReplayLineSpread { fracs: number[]; spreadM: number[]; consistencyScore: number; overallSpreadM: number; lapCount: number }
-export interface ReplayUnits { speed: (value: number) => number; speedLabel: string; temp: (value: number) => number; tempLabel: string; temperatureUnit: "C" | "F" }
+export interface ReplayUnits { speed: (value: number) => number; speedLabel: string; distance: (metres: number) => number; distanceLabel: string; temp: (value: number) => number; tempLabel: string; temperatureUnit: "C" | "F" }
 export interface ReplayModelResources {
   loadCarModelConfigs: () => Promise<void>;
   resolveCarModelSelection: (gameId: GameId, carId: string | undefined) => { model: CarModelEnrichment & { hasModel: boolean }; label: "exact" | "generic" };
@@ -89,8 +89,8 @@ export interface ReplayHost {
   useCompareLineSpread: (gameId: GameId, lapIds: readonly number[]) => { data: ReplayLineSpread | null | undefined };
   /** `routeId` selects one route of an AC EVO free-roam map, whose runs share the map's track id. */
   useTrackBoundaries: (id: string | undefined, gameId?: GameId, routeId?: string) => { data: unknown };
-  usePersonalRacingLine: (gameId: GameId, trackId: string | undefined, carId: string | undefined) => { data: PersonalRacingLine | undefined };
-  useLapRacingLine: (gameId: GameId, lapId: number | undefined) => { data: LapRacingLineComparison | undefined };
+  usePersonalRacingLine: (gameId: GameId, trackId: string | undefined, carId: string | undefined) => { data: PersonalRacingLine | undefined; isError: boolean };
+  useLapRacingLine: (gameId: GameId, lapId: number | undefined, personalLapSetHash?: string) => { data: LapRacingLineComparison | undefined; isError: boolean };
   spectateWorker: {
     create: () => Worker;
     requestScenery: (path: string, init?: RequestInit) => Promise<Response>;

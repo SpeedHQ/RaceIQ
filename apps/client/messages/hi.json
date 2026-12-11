@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "RR",
   "damage_tyre": "टायर",
   "damage_brake": "ब्रेक",
-  "damage_fault": "खराबी"
+  "damage_fault": "खराबी",
+  "racing_line_error": "आपकी रेसिंग लाइन लोड नहीं हो सकी। बाद में फिर कोशिश करें।"
 }

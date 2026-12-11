@@ -39,8 +39,10 @@ import type { PersonalLineScene, SpectateSceneFetch } from "./spectate-scene-wor
 const PERSONAL_PHASE_INDEX = { brake: 0, corner: 1, throttle: 2, full: 3 } as const;
 const PERSONAL_PHASE_COLORS = [0xef4444, 0xf59e0b, 0x22c55e, 0x38bdf8].map((hex) => new THREE.Color(hex));
 const BRAKE_MARKER_COLOR = new THREE.Color(0xffffff);
-const EXCURSION_COLOR = new THREE.Color(0xff3b30);
+const EXCURSION_COLOR = new THREE.Color(0xd946ef);
 const BRAKE_MARKER_SCALE = 2.6;
+const EXCURSION_FULL_SCALE = 2.6;
+const EXCURSION_PARTIAL_SCALE = 1.6;
 const PERSONAL_LINE_LIFT = 0.15;
 const ELEVATION_SAMPLE_LIMIT = 2000;
 interface PersonalLineSpecial { offset: number; scale: number; color: THREE.Color }
@@ -275,7 +277,6 @@ export class SpectateSceneRuntime {
   private personalLineSpecials: PersonalLineSpecial[] = [];
   setPersonalLine(enabled: boolean) {
     this.personalLineEnabled = enabled;
-    this.rebuildPersonalLine();
   }
   setPersonalLineScene(scene: PersonalLineScene | null) {
     this.personalLineScene = scene;
@@ -326,7 +327,7 @@ export class SpectateSceneRuntime {
         for (let frame = excursion.startFrame; frame <= excursion.endFrame; frame++) {
           const pose = envelopes[frame] ? frameScenePoses?.get(envelopes[frame]!) : null;
           if (!pose) continue;
-          specials.push({ offset: specialPositions.length, scale: excursion.maxWheelsOut === 4 ? 2.6 : 1.6, color: EXCURSION_COLOR });
+          specials.push({ offset: specialPositions.length, scale: excursion.maxWheelsOut === 4 ? EXCURSION_FULL_SCALE : EXCURSION_PARTIAL_SCALE, color: EXCURSION_COLOR });
           specialPositions.push(xSign * pose.x - this.origin.x, pose.y - this.origin.y + PERSONAL_LINE_LIFT, pose.z - this.origin.z);
           drawn = true;
         }

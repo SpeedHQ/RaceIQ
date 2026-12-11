@@ -3,7 +3,7 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { projectRacingLinePacket } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-advanced";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { compareLapToRacingLine } from "@raceiq/backend-core/racing-line/service";
+import { compareLapToCachedRacingLine } from "@raceiq/backend-core/racing-line/service";
 import { loadGeneratedRacingLineReference, resolveRacingLineReference } from "@raceiq/backend-core/lap-analysis/insights";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import type { TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
@@ -195,7 +195,7 @@ export function racingLineEvidence(lap: Lap, input: { packet?: number; range?: {
 
 async function generatedLineTargets(lap: Lap) {
   if (lap.source === "motec") return undefined;
-  const comparison = await compareLapToRacingLine(lap.id, lap.gameId!).catch(() => undefined);
+  const comparison = await compareLapToCachedRacingLine(lap.id, lap.gameId!).catch(() => undefined);
   if (comparison?.status !== "ready") return undefined;
   return {
     units: "metres along lap, metres per second; driver value minus generated-line target: positive brake/throttle delta = later, positive speed delta = faster; null = no brake/full throttle in corner",

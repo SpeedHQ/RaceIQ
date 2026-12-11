@@ -65,6 +65,7 @@ export interface ReplayMessages {
   racing_line_overlay_label: () => string;
   racing_line_target_speed: () => string;
   racing_line_status_computing: () => string;
+  racing_line_error: () => string;
   racing_line_status_unsupported_game: () => string;
   racing_line_status_no_track_boundaries: () => string;
   racing_line_status_coordinate_mismatch: () => string;

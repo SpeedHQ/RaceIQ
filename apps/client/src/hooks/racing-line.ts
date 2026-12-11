@@ -27,9 +27,9 @@ export function usePersonalRacingLine(gameId: GameId, trackId: string | undefine
   });
 }
 
-export function useLapRacingLine(gameId: GameId, lapId: number | undefined): UseQueryResult<LapRacingLineComparison> {
+export function useLapRacingLine(gameId: GameId, lapId: number | undefined, personalLapSetHash?: string): UseQueryResult<LapRacingLineComparison> {
   return useQuery({
-    queryKey: ["lap-racing-line", gameId, lapId],
+    queryKey: ["lap-racing-line", gameId, lapId, personalLapSetHash],
     queryFn: async () => rpcJson<LapRacingLineComparison>(await client.api.laps[":id"]["racing-line"].$get({ param: { id: String(lapId!) } }, { headers: { "X-Game-Id": gameId } })),
     enabled: isRacingLineGame(gameId) && lapId !== undefined,
     refetchInterval: (query) => pollWhileComputing(query.state.data),

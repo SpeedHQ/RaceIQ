@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "우후",
   "damage_tyre": "타이어",
   "damage_brake": "브레이크",
-  "damage_fault": "고장"
+  "damage_fault": "고장",
+  "racing_line_error": "레이싱 라인을 불러오지 못했습니다. 나중에 다시 시도하세요."
 }

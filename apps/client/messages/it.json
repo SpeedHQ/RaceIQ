@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "PD",
   "damage_tyre": "Gomma",
   "damage_brake": "Freno",
-  "damage_fault": "Guasto"
+  "damage_fault": "Guasto",
+  "racing_line_error": "Impossibile caricare la tua traiettoria. Riprova più tardi."
 }

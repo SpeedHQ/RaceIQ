@@ -59,4 +59,8 @@ for (const row of rows) {
   console.log(`${row.label.padEnd(28)} n=${String(row.stations).padStart(5)} ${row.ms.toFixed(0).padStart(6)} ms  violation ${row.violation.toExponential(1)} m${flag}`);
 }
 console.log(`\n${rows.length} tracks, ${failures} failing (budget ${BUDGET_MS} ms)`);
+if (rows.length === 0) {
+  console.log("FAILED: no tracks were benchmarked");
+  failures++;
+}
 process.exit(failures > 0 ? 1 : 0);

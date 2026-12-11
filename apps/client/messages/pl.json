@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "PT",
   "damage_tyre": "Opona",
   "damage_brake": "Hamulec",
-  "damage_fault": "Awaria"
+  "damage_fault": "Awaria",
+  "racing_line_error": "Nie udało się wczytać Twojej linii przejazdu. Spróbuj ponownie później."
 }

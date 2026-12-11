@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "右後",
   "damage_tyre": "タイヤ",
   "damage_brake": "ブレーキ",
-  "damage_fault": "故障"
+  "damage_fault": "故障",
+  "racing_line_error": "レーシングラインを読み込めませんでした。後でもう一度お試しください。"
 }

@@ -79,6 +79,7 @@ Header `X-Game-Id`. Compares one lap with the personal line for that lap's key.
 - `400`: missing or invalid `trackId`/`carId`/`X-Game-Id`.
 - `404`: unknown lap id.
 - `409`: lap belongs to a different game than `X-Game-Id`.
+- `500`: the build for this key failed. Requests answer `500` while the key is in its 30 s failure cooldown, so clients stop polling; the first request after the cooldown re-enqueues the build and answers `computing`.
 
 Expected non-results are never errors; they are statuses.
 

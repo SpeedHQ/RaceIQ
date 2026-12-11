@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "ARD",
   "damage_tyre": "Pneu",
   "damage_brake": "Frein",
-  "damage_fault": "Panne"
+  "damage_fault": "Panne",
+  "racing_line_error": "Impossible de charger ta ligne de course. Réessaie plus tard."
 }

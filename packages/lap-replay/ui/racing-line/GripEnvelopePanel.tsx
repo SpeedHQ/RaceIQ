@@ -4,7 +4,7 @@ import { useId, useMemo } from "react";
 import type { ReplayMessages } from "../../contracts/messages";
 import type { ReplayUnits } from "../../contracts/host";
 import { useMessages, useReplayHost } from "../host";
-import { RacingLineSkeleton, racingLineStatusText } from "./racing-line-status";
+import { RacingLineError, RacingLineSkeleton, racingLineStatusText } from "./racing-line-status";
 
 const G = 9.80665;
 const WIDTH = 320;
@@ -150,7 +150,9 @@ export function GripEnvelopePanel({ gameId, trackId, carId }: { gameId: GameId; 
   const m = useMessages();
   const host = useReplayHost();
   const units = host.useUnits(gameId);
-  const line = host.usePersonalRacingLine(gameId, trackId, carId).data;
+  const personal = host.usePersonalRacingLine(gameId, trackId, carId);
+  const line = personal.data;
+  if (personal.isError && !line) return <RacingLineError message={m.racing_line_error()} />;
   if (!line || line.status === "computing") return <RacingLineSkeleton label={m.racing_line_status_computing()} testId="grip-envelope-computing" />;
   if (line.status === "unavailable") {
     return (

@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "ЗП",
   "damage_tyre": "Шина",
   "damage_brake": "Гальмо",
-  "damage_fault": "Несправність"
+  "damage_fault": "Несправність",
+  "racing_line_error": "Не вдалося завантажити вашу траєкторію. Спробуйте пізніше."
 }

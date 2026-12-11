@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "RA",
   "damage_tyre": "Band",
   "damage_brake": "Rem",
-  "damage_fault": "Storing"
+  "damage_fault": "Storing",
+  "racing_line_error": "Je racelijn kon niet worden geladen. Probeer het later opnieuw."
 }

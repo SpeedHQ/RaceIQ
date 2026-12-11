@@ -67,7 +67,7 @@ function buildTargetSpeed(pair: ReplaySession, line: PersonalRacingLine | undefi
       if (t !== null && (!targetMin || t < targetMin.v)) targetMin = { at: lineAt, v: t };
     }
     const found = (min: { at: number } | null) => (min ? min.at : null);
-    return { index: corner.index, driven: found(drivenMin), target: found(targetMin) };
+    return { index: corner.index, driven: found(drivenMin), target: found(targetMin), drivenSpeed: drivenMin?.v ?? null, targetSpeed: targetMin?.v ?? null };
   }));
   return Object.assign(at, { minima });
 }
@@ -411,7 +411,7 @@ const units = useUnits(pair.gameId);
 const { usePersonalRacingLine, useLapRacingLine } = useReplayHost();
 const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
 const personalQuery = usePersonalRacingLine(pair.gameId, personalLap?.trackId, personalLap?.carId);
-const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id);
+const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id, personalQuery.data?.status === "ready" ? personalQuery.data.basis.lapSetHash : undefined);
 const targetSpeed = useMemo(() => buildTargetSpeed(pair, personalQuery.data, lapLineQuery.data, units.speed), [pair, personalQuery.data, lapLineQuery.data, units.speed]);
 const cornerBands = useMemo((): ChartBand[] => {
   if (!cornerFocus.running || !cornerFocus.active) return [];

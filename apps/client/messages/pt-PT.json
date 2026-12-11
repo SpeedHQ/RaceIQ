@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "TD",
   "damage_tyre": "Pneu",
   "damage_brake": "Travão",
-  "damage_fault": "Avaria"
+  "damage_fault": "Avaria",
+  "racing_line_error": "Não foi possível carregar a sua linha de corrida. Tente novamente mais tarde."
 }

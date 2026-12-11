@@ -2,9 +2,7 @@ import type { LapCornerComparison, LapRacingLineComparison, PersonalRacingLine }
 import { useMemo } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { Tooltip, TooltipContent, TooltipTrigger, useMessages, useReplayHost } from "../host";
-import { racingLineStatusText, RacingLineSkeleton, type NonReadyRacingLine } from "./racing-line-status";
-
-const FEET_PER_METER = 3.28084;
+import { racingLineStatusText, RacingLineError, RacingLineSkeleton } from "./racing-line-status";
 
 type Tone = "loss" | "gain" | "neutral";
 
@@ -33,6 +31,15 @@ function MetricCell({ target, yours, delta, tone, missingHint }: { target: strin
   );
 }
 
+function pairCorners(line: PersonalRacingLine | undefined, lap: LapRacingLineComparison | undefined) {
+  if (line?.status !== "ready" || lap?.status !== "ready") return [];
+  const byIndex = new Map<number, LapCornerComparison>(lap.corners.map((corner) => [corner.index, corner]));
+  return line.corners.flatMap((target) => {
+    const yours = byIndex.get(target.index);
+    return yours ? [{ target, yours }] : [];
+  });
+}
+
 export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel, onSeekDistance }: {
   gameId: GameId;
   lapId: number | undefined;
@@ -44,23 +51,17 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
   const m = useMessages();
   const host = useReplayHost();
   const units = host.useUnits(gameId);
-  const line: PersonalRacingLine | undefined = host.usePersonalRacingLine(gameId, trackId, carId).data;
-  const lap: LapRacingLineComparison | undefined = host.useLapRacingLine(gameId, lapId).data;
-  const metric = units.speedLabel === "km/h";
-  const distanceLabel = metric ? "m" : "ft";
+  const personal = host.usePersonalRacingLine(gameId, trackId, carId);
+  const line: PersonalRacingLine | undefined = personal.data;
+  const lapQuery = host.useLapRacingLine(gameId, lapId, line?.status === "ready" ? line.basis.lapSetHash : undefined);
+  const lap: LapRacingLineComparison | undefined = lapQuery.data;
 
-  const rows = useMemo(() => {
-    if (line?.status !== "ready" || lap?.status !== "ready") return [];
-    const byIndex = new Map<number, LapCornerComparison>(lap.corners.map((corner) => [corner.index, corner]));
-    return line.corners.flatMap((target) => {
-      const yours = byIndex.get(target.index);
-      return yours ? [{ target, yours }] : [];
-    });
-  }, [line, lap]);
+  const rows = useMemo(() => pairCorners(line, lap), [line, lap]);
 
+  if ((personal.isError && !line) || (lapQuery.isError && !lap)) return <RacingLineError message={m.racing_line_error()} />;
   if (!line || !lap || line.status === "computing" || lap.status === "computing") return <RacingLineSkeleton label={m.racing_line_status_computing()} testId="corner-targets-computing" />;
-  const blocked: NonReadyRacingLine | null = line.status !== "ready" ? line : lap.status !== "ready" ? lap : null;
-  if (blocked) {
+  const blocked = line.status !== "ready" ? line : lap;
+  if (blocked.status !== "ready") {
     return (
       <p data-testid="corner-targets-status" data-status={blocked.status} className="p-2 text-xs text-app-text-muted">
         {racingLineStatusText(m, blocked)}
@@ -69,7 +70,7 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
   }
 
   const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
-  const meters = (value: number) => Math.round(metric ? value : value * FEET_PER_METER);
+  const meters = (value: number) => Math.round(units.distance(value));
   const distance = (value: number | null) => (value === null ? null : String(meters(value)));
   const distanceDelta = (value: number | null) => (value === null ? null : signed(meters(value)));
   const speed = (value: number | null) => (value === null ? null : String(Math.round(units.speed(value))));
@@ -81,9 +82,9 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
         <thead>
           <tr className="text-left font-medium">
             <th className="px-2 py-1">{m.racing_line_col_corner()}</th>
-            <th className="px-2 py-1 text-right">{m.racing_line_col_brake()} ({distanceLabel})</th>
+            <th className="px-2 py-1 text-right">{m.racing_line_col_brake()} ({units.distanceLabel})</th>
             <th className="px-2 py-1 text-right">{m.racing_line_col_min_speed()} ({units.speedLabel})</th>
-            <th className="px-2 py-1 text-right">{m.racing_line_col_full_throttle()} ({distanceLabel})</th>
+            <th className="px-2 py-1 text-right">{m.racing_line_col_full_throttle()} ({units.distanceLabel})</th>
           </tr>
           <tr>
             <th />
@@ -101,7 +102,7 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
               <tr key={target.index} data-corner-index={target.index} className={`border-t border-app-border ${onSeekDistance ? "cursor-pointer hover:bg-app-surface-alt" : ""}`} onClick={onSeekDistance ? () => onSeekDistance(target.apexAt) : undefined}>
                 <td className="whitespace-nowrap px-2 py-1">
                   <span className="flex items-center gap-2">
-                    {name}
+                    {onSeekDistance ? <button type="button" className="text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={(event) => { event.stopPropagation(); onSeekDistance(target.apexAt); }}>{name}</button> : name}
                     {yours.wheelsOut >= 2 && (
                       <Tooltip>
                         <TooltipTrigger render={<span className="rounded border border-app-border px-1 text-status-warning" />}>{m.racing_line_wheels_off()}</TooltipTrigger>

@@ -126,7 +126,7 @@ const [racingLine, setRacingLine] = useToolbarToggle(opponentReplay ? "spectate-
 const [personalLinePreferred, setPersonalLinePreferred] = useToolbarToggle("spectate-personal-line", false);
 const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
 const personalQuery = usePersonalRacingLine(pair.gameId, personalLap?.trackId, personalLap?.carId);
-const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id);
+const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id, personalQuery.data?.status === "ready" ? personalQuery.data.basis.lapSetHash : undefined);
 const personalReady = personalQuery.data?.status === "ready";
 const personalLineOn = personalLinePreferred && personalReady;
 const personalStatus = personalLineStatus(m, personalQuery.data);
@@ -240,8 +240,8 @@ useEffect(() => {
   runtime.current?.setRacingLine(racingLine);
 }, [racingLine, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
-  runtime.current?.setPersonalLineScene(personalScene);
   runtime.current?.setPersonalLine(personalLineOn);
+  runtime.current?.setPersonalLineScene(personalScene);
 }, [personalScene, personalLineOn, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setInputWall(inputWall);
@@ -451,11 +451,11 @@ return (
             role="switch"
             data-personal-line-toggle=""
             aria-checked={personalLineOn}
-            disabled={!personalReady}
+            aria-disabled={!personalReady}
             aria-label={personalReady ? m.racing_line_overlay_label() : `${m.racing_line_overlay_label()}: ${personalStatus}`}
             tooltip={personalStatus}
-            onClick={() => setPersonalLinePreferred((shown) => !shown)}
-            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent disabled:cursor-not-allowed disabled:opacity-50 sm:size-7 ${personalLineOn ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+            onClick={() => { if (personalReady) setPersonalLinePreferred((shown) => !shown); }}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${!personalReady ? "cursor-not-allowed opacity-50 " : ""}${personalLineOn ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
             <Spline size={16} aria-hidden="true" />
           </ToolbarTooltip>}

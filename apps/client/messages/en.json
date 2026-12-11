@@ -3317,5 +3317,6 @@
   "damage_wheel_rr": "RR",
   "damage_tyre": "Tyre",
   "damage_brake": "Brake",
-  "damage_fault": "Fault"
+  "damage_fault": "Fault",
+  "racing_line_error": "Could not load your racing line. Try again later."
 }

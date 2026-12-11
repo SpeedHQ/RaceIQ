@@ -68,6 +68,10 @@ function createNearestStation(xs: Float64Array, zs: Float64Array) {
   };
 }
 
+function reportsPit(packet: TelemetryPacket): boolean {
+  return (packet.acc?.pitStatus ?? "out") !== "out";
+}
+
 /**
  * Counts wheels beyond the track edges for every frame. Wheel contact points
  * come from the car position and `Yaw` (forward = (sin Yaw, cos Yaw), checked
@@ -107,8 +111,7 @@ export function wheelsOutside(
     const x = packet.PositionX;
     const z = packet.PositionZ;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(packet.Yaw)) continue;
-    if (packet.acc && packet.acc.pitStatus !== "out") pit[frame] = 1;
-    if (nearestPit && nearestPit(x, z).distance <= PIT_LANE_REACH) pit[frame] = 1;
+    if (reportsPit(packet) || (nearestPit && nearestPit(x, z).distance <= PIT_LANE_REACH)) pit[frame] = 1;
 
     const { station } = nearest(x, z);
     const left = corridor.leftEdge[station];

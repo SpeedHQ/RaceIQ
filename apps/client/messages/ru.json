@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "ЗП",
   "damage_tyre": "Шина",
   "damage_brake": "Тормоз",
-  "damage_fault": "Неисправность"
+  "damage_fault": "Неисправность",
+  "racing_line_error": "Не удалось загрузить вашу траекторию. Повторите попытку позже."
 }

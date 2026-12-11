@@ -66,4 +66,10 @@ describe("wheels outside the track corridor", () => {
     const pitEntry = lap((frame) => (frame >= 20 && frame < 200 ? RADIUS - 18 : RADIUS), 1000, 0);
     expect(trackExcursions(wheelsOutside(pitEntry, corridor), dt(pitEntry.length))).toEqual([]);
   });
+
+  test("ACC packets without a pit status are not pit-masked", () => {
+    const off = RADIUS + HALF_WIDTH + 3;
+    const packets = lap((frame) => (frame >= 450 && frame < 470 ? off : RADIUS)).map((packet) => ({ ...packet, acc: {} }) as unknown as TelemetryPacket);
+    expect(trackExcursions(wheelsOutside(packets, ringCorridor()), dt(packets.length))).toEqual([{ start: 450, end: 469, maxWheelsOut: 4 }]);
+  });
 });

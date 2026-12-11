@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   cornerTargets,
   linePhases,
+  minimumCurvatureLine,
   type SpeedProfile,
   type VehicleLimits,
 } from "@raceiq/shared/racing/tracks/racing-line";
@@ -70,5 +71,39 @@ describe("linePhases", () => {
       { brakeIndex: 3, apexIndex: 5, fullThrottleIndex: 1, brakeAt: 30, apexAt: 50, fullThrottleAt: 10, entrySpeed: 50, apexSpeed: 20 },
     ]);
     expect(phases).toEqual(["throttle", "full", "full", "brake", "brake", "corner"]);
+  });
+
+  test("full throttle at the apex paints no throttle stations", () => {
+    const profile = profileOf(new Array(10).fill(50));
+    const phases = linePhases(profile, [
+      { brakeIndex: 2, apexIndex: 4, fullThrottleIndex: 4, brakeAt: 20, apexAt: 40, fullThrottleAt: 40, entrySpeed: 50, apexSpeed: 20 },
+    ]);
+    expect(phases).toEqual(["full", "full", "brake", "brake", "corner", "full", "full", "full", "full", "full"]);
+  });
+});
+
+describe("cornerTargets ordering", () => {
+  test("a corner braking before station 0 still sorts by brake distance", () => {
+    const speed = [...ramp(30, 20, 2), 20, ...ramp(20, 60, 8), 60, 60, ...ramp(60, 25, 5), 25, ...ramp(25, 60, 8), ...ramp(60, 30, 2)];
+    const targets = cornerTargets(profileOf(speed), limits);
+    expect(targets.length).toBeGreaterThan(1);
+    const brakeAt = targets.map((t) => t.brakeAt);
+    expect(brakeAt).toEqual([...brakeAt].sort((a, b) => a - b));
+  });
+});
+
+describe("minimumCurvatureLine", () => {
+  test("a zero-width cross-section yields finite points", () => {
+    const count = 120;
+    const ring = (radius: number) =>
+      Array.from({ length: count }, (_, i) => ({ x: radius * Math.cos((2 * Math.PI * i) / count), z: radius * Math.sin((2 * Math.PI * i) / count) }));
+    const left = ring(110);
+    const right = ring(90);
+    right[0] = { ...left[0] };
+    const line = minimumCurvatureLine(left, right);
+    for (const p of line.points) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.z)).toBe(true);
+    }
   });
 });

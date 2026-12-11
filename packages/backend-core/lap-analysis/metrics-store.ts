@@ -6,7 +6,7 @@ import { loadSettings } from "@raceiq/runtime-config/settings";
 import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { lapMetrics, laps } from "@raceiq/db/schema";
-import { getLapById, getLapsByIds } from "../db/lap-read-queries";
+import { getLapById, getLapMetaForProfileScope, getLapsByIds } from "../db/lap-read-queries";
 import { loadGeneratedRacingLineReference, resolveLapSegments, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
 import {
   computeLapMetrics,
@@ -175,6 +175,13 @@ async function rerunLapInsights(lapId: number, existing?: MetricsRow): Promise<L
 
 export function recomputeLapInsights(lapId: number): Promise<LapInsight[] | null> {
   return withLapWork(lapId, async () => (await rerunLapInsights(lapId))?.insights ?? null);
+}
+
+/** Marks stored insights stale for every lap of a key so the next read recomputes them against the current generated line. */
+export async function invalidateLapInsights(gameId: GameId, trackId: string, carId: string): Promise<void> {
+  const ids = (await getLapMetaForProfileScope(gameId, carId, trackId)).map((lap) => lap.id);
+  if (ids.length === 0) return;
+  await withDatabaseWrite(() => db.update(lapMetrics).set({ insightVersion: 0 }).where(inArray(lapMetrics.lapId, ids)).run());
 }
 
 export async function getOrComputeLapMetricsBatch(lapIds: number[]): Promise<Map<number, LapMetrics>> {

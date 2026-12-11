@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "OT",
   "damage_tyre": "Rengas",
   "damage_brake": "Jarru",
-  "damage_fault": "Vika"
+  "damage_fault": "Vika",
+  "racing_line_error": "Ajolinjaasi ei voitu ladata. Yritä myöhemmin uudelleen."
 }

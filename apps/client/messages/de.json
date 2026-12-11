@@ -3317,5 +3317,6 @@
   "damage_wheel_rr": "HR",
   "damage_tyre": "Reifen",
   "damage_brake": "Bremse",
-  "damage_fault": "Defekt"
+  "damage_fault": "Defekt",
+  "racing_line_error": "Deine Ideallinie konnte nicht geladen werden. Versuche es später erneut."
 }

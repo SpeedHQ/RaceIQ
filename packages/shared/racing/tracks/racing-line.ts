@@ -28,7 +28,7 @@ export interface MinCurvatureLine {
   right: Point[];
   /** Lateral fraction from right (0) to left (1) edge per station. */
   fractions: Float64Array;
-  admmIterations: number;
+  activeSetIterations: number;
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -129,6 +129,10 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
       const length = Math.hypot(tx, tz);
       return width > 0 && length > 0 ? Math.max(0.2, Math.abs(dx[i] * tz - dz[i] * tx) / (width * length)) : 1;
     };
+    if (!(width > 0) || !Number.isFinite(width)) {
+      lower[i] = upper[i] = 0.5;
+      continue;
+    }
     const slackRight = margin / (width * sine(right));
     const slackLeft = margin / (width * sine(left));
     if (slackRight + slackLeft >= 1) {
@@ -293,13 +297,14 @@ export function minimumCurvatureLine(leftEdge: Point[], rightEdge: Point[], opti
   let result: MinCurvatureLine | undefined;
   let left = leftRaw, right = rightRaw;
   let fractions = new Float64Array(left.length).fill(0.5);
-  for (let pass = 0; pass < iterations; pass++) {
+  const passes = Math.max(1, iterations);
+  for (let pass = 0; pass < passes; pass++) {
     const stationed = restation(left, right, guide, spacing, fractions);
     ({ left, right } = stationed);
-    const solved = solveStations(left, right, margin, stationed.warmStart, leftRaw, rightRaw, pass === iterations - 1);
+    const solved = solveStations(left, right, margin, stationed.warmStart, leftRaw, rightRaw, pass === passes - 1);
     fractions = solved.fractions;
     guide = right.map((p, i) => lerp(p, left[i], fractions[i]));
-    result = { points: guide, left, right, fractions, admmIterations: solved.iterations };
+    result = { points: guide, left, right, fractions, activeSetIterations: solved.iterations };
   }
   return result!;
 }
@@ -431,7 +436,7 @@ export function cornerTargets(profile: SpeedProfile, limits: VehicleLimits, mini
       entrySpeed: speed[i], apexSpeed: speed[apex],
     });
   }
-  return targets;
+  return targets.sort((a, b) => a.brakeAt - b.brakeAt);
 }
 
 
@@ -445,7 +450,7 @@ export function linePhases(profile: SpeedProfile, targets: readonly CornerTarget
   };
   for (const target of targets) {
     fill(target.brakeIndex, target.apexIndex, "brake");
-    fill(target.apexIndex + 1, target.fullThrottleIndex, "throttle");
+    if (target.fullThrottleIndex !== target.apexIndex) fill(target.apexIndex + 1, target.fullThrottleIndex, "throttle");
     phases[target.apexIndex] = "corner";
   }
   return phases;

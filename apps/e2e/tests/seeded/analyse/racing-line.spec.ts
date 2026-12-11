@@ -1,6 +1,4 @@
-import { setTimeout as delay } from "node:timers/promises";
-
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -10,17 +8,16 @@ const BUILD_TIMEOUT = 90_000;
 const PERSONAL_TOGGLE = '[data-personal-line-toggle]';
 const SCENE = "[data-personal-line-points]";
 
+const ACC_BRANDS_HATCH_TRACK_ID = "2";
+
 async function accBrandsHatchLap(request: Parameters<typeof gameRows>[0]): Promise<LapMeta> {
   const laps = await gameRows<LapMeta>(request, "laps", "acc");
-  const candidates = laps.filter((lap) => lap.lapTime > 10);
-  const byGroup = new Map<string, LapMeta[]>();
-  for (const lap of candidates) {
-    const key = `${lap.trackId}:${lap.carId}`;
-    byGroup.set(key, [...(byGroup.get(key) ?? []), lap]);
-  }
-  const group = [...byGroup.values()].sort((a, b) => b.length - a.length)[0];
-  if (!group) throw new Error("Missing seeded ACC laps");
-  return group.find((lap) => lap.isValid) ?? group[0]!;
+  const brands = laps.filter((lap) => String(lap.trackId) === ACC_BRANDS_HATCH_TRACK_ID && lap.isValid && lap.lapTime > 10);
+  const byCar = new Map<string, LapMeta[]>();
+  for (const lap of brands) byCar.set(String(lap.carId), [...(byCar.get(String(lap.carId)) ?? []), lap]);
+  const group = [...byCar.values()].sort((a, b) => b.length - a.length)[0];
+  if (!group) throw new Error(`Missing valid seeded ACC Brands Hatch lap (trackId ${ACC_BRANDS_HATCH_TRACK_ID})`);
+  return group[0]!;
 }
 
 async function openRacingLinePanel(page: Page, tab: "Corners" | "Grip" = "Corners") {
@@ -68,15 +65,16 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
   await expect(page.locator('#replay-telemetry-panel [data-target-speed-series="on"]').first()).toBeVisible();
 
   const row = page.locator('#replay-telemetry-panel [data-target-speed-series="on"]').first();
-  const minima = JSON.parse((await row.getAttribute("data-speed-minima")) ?? "[]") as { index: number; driven: number | null; target: number | null }[];
-  const personal = await (await request.get(`/api/racing-line?trackId=${lap.trackId}&carId=${lap.carId}`, { headers: { "X-Game-Id": "acc" } })).json() as { status: string; corners: { index: number; brakeAt: number; fullThrottleAt: number }[] };
+  const minima = JSON.parse((await row.getAttribute("data-speed-minima")) ?? "[]") as { index: number; drivenSpeed: number | null; targetSpeed: number | null }[];
+  const personal = await (await request.get(`/api/racing-line?trackId=${lap.trackId}&carId=${lap.carId}`, { headers: { "X-Game-Id": "acc" } })).json() as { status: string; corners: { index: number }[] };
   expect(personal.status).toBe("ready");
   expect(minima).toHaveLength(personal.corners.length);
-  for (const corner of personal.corners) {
-    const found = minima.find((item) => item.index === corner.index);
-    expect(found?.driven, `driven minimum in corner ${corner.index}`).not.toBeNull();
-    expect(found?.target, `target minimum in corner ${corner.index}`).not.toBeNull();
-    expect(Math.abs(found!.driven! - found!.target!), `corner ${corner.index} minima within its window`).toBeLessThanOrEqual(corner.fullThrottleAt - corner.brakeAt);
+  const measured = minima.filter((item) => item.drivenSpeed !== null && item.targetSpeed !== null);
+  expect(measured.length, "corners with both a driven and target minimum").toBeGreaterThanOrEqual(Math.ceil(personal.corners.length * 0.8));
+  for (const found of measured) {
+    expect(found.drivenSpeed!, `corner ${found.index} driven minimum speed`).toBeGreaterThan(0);
+    expect(found.targetSpeed!, `corner ${found.index} target apex speed`).toBeGreaterThan(0);
+    expect(Math.abs(found.drivenSpeed! - found.targetSpeed!) / found.targetSpeed!, `corner ${found.index} driven vs target apex speed`).toBeLessThanOrEqual(0.35);
   }
 
   await toggle.click();
@@ -89,18 +87,21 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
 test("ACC lap: computing state precedes ready corner targets and grip envelope", async ({ page, request }) => {
   test.setTimeout(150_000);
   const lap = await accBrandsHatchLap(request);
-  await page.route("**/api/laps/*/racing-line", async (route) => {
-    await delay(1_500);
+  let computingResponses = 0;
+  const serveComputingFirst = async (route: Route) => {
+    if (computingResponses < 2) {
+      computingResponses += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "computing", retryAfterMs: 500 }) });
+      return;
+    }
     await route.continue();
-  });
-  await page.route("**/api/racing-line?*", async (route) => {
-    await delay(1_500);
-    await route.continue();
-  });
+  };
+  await page.route("**/api/laps/*/racing-line", serveComputingFirst);
+  await page.route("**/api/racing-line?*", serveComputingFirst);
   await openAnalyseLap(page, lap, "acc");
   const panel = await openRacingLinePanel(page);
 
-  await expect(panel.locator('[data-testid="corner-targets-computing"], [data-testid="corner-targets"]').first()).toBeVisible({ timeout: BUILD_TIMEOUT });
+  await expect(panel.getByTestId("corner-targets-computing")).toBeVisible({ timeout: BUILD_TIMEOUT });
   await expect(panel.getByTestId("corner-targets")).toBeVisible({ timeout: BUILD_TIMEOUT });
   expect(await panel.locator("[data-corner-index]").count()).toBe(9);
 

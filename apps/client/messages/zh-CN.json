@@ -3314,5 +3314,6 @@
   "damage_wheel_rr": "右后",
   "damage_tyre": "轮胎",
   "damage_brake": "刹车",
-  "damage_fault": "故障"
+  "damage_fault": "故障",
+  "racing_line_error": "无法加载你的赛车线。请稍后重试。"
 }
