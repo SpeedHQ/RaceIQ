@@ -21,7 +21,7 @@ const NO_PHOTO_MAX = 20;
 /** Largest rectangle served, in tiles per side; bounds the decode work and the image size. */
 const MAX_TILES = 16;
 
-export interface WorldRect { minX: number; minZ: number; maxX: number; maxZ: number }
+interface WorldRect { minX: number; minZ: number; maxX: number; maxZ: number }
 
 interface Canvas { rgba: Uint8Array; width: number; height: number; minX: number; minZ: number }
 
@@ -48,6 +48,31 @@ function blit(canvas: Canvas, tile: Uint8Array, stride: number, border: number, 
   }
 }
 
+/** Paints the game's own map chart under the photo layer. */
+function paintChart(canvas: Canvas, archive: { read(path: string): Buffer }, map: string, rect: WorldRect) {
+  for (let tz = Math.floor(rect.minZ / CHART_TILE_M); tz * CHART_TILE_M < rect.maxZ; tz++) {
+    for (let tx = Math.floor(rect.minX / CHART_TILE_M); tx * CHART_TILE_M < rect.maxX; tx++) {
+      const tile = decodeColorTexture(archive.read, `content/tracks/${map}/generated/chart/background_${CHART_LEVEL}_${tx}_${tz}.texture`, ROAD_CHART_TILE_PX);
+      if (!tile || tile.width !== ROAD_CHART_TILE_PX || tile.height !== ROAD_CHART_TILE_PX) continue;
+      blit(canvas, tile.rgba, ROAD_CHART_TILE_PX, 0, ROAD_CHART_TILE_PX, tx * CHART_TILE_M, tz * CHART_TILE_M, false);
+    }
+  }
+}
+
+/** Paints shipped photo tiles; true when any tile was found. */
+function paintPhotos(canvas: Canvas, archive: { read(path: string): Buffer }, map: string, firstX: number, lastX: number, firstZ: number, lastZ: number) {
+  let covered = false;
+  for (let tz = firstZ; tz <= lastZ; tz++) {
+    for (let tx = firstX; tx <= lastX; tx++) {
+      const tile = decodeColorTexture(archive.read, groundTilePath(map, tx, tz), SOURCE_PX);
+      if (!tile || tile.width !== SOURCE_PX || tile.height !== SOURCE_PX) continue;
+      covered = true;
+      blit(canvas, tile.rgba, SOURCE_PX, BORDER_PX, TILE_PX, tx * GROUND_TILE_M, tz * GROUND_TILE_M, true);
+    }
+  }
+  return covered;
+}
+
 /**
  * The aerial photo of a free-roam map over a world rectangle, as a PNG at 0.125 px/m. Ground the game ships
  * no photo for shows the game's own map chart, and is transparent where neither ships. Null when the
@@ -62,21 +87,7 @@ export function satellitePng(archive: { read(path: string): Buffer }, map: strin
   if (lastX - firstX >= MAX_TILES || lastZ - firstZ >= MAX_TILES) return null;
 
   const canvas: Canvas = { rgba: new Uint8Array(width * height * 4), width, height, minX: rect.minX, minZ: rect.minZ };
-  for (let tz = Math.floor(rect.minZ / CHART_TILE_M); tz * CHART_TILE_M < rect.maxZ; tz++) {
-    for (let tx = Math.floor(rect.minX / CHART_TILE_M); tx * CHART_TILE_M < rect.maxX; tx++) {
-      const tile = decodeColorTexture(archive.read, `content/tracks/${map}/generated/chart/background_${CHART_LEVEL}_${tx}_${tz}.texture`, ROAD_CHART_TILE_PX);
-      if (!tile || tile.width !== ROAD_CHART_TILE_PX || tile.height !== ROAD_CHART_TILE_PX) continue;
-      blit(canvas, tile.rgba, ROAD_CHART_TILE_PX, 0, ROAD_CHART_TILE_PX, tx * CHART_TILE_M, tz * CHART_TILE_M, false);
-    }
-  }
-  let covered = false;
-  for (let tz = firstZ; tz <= lastZ; tz++) {
-    for (let tx = firstX; tx <= lastX; tx++) {
-      const tile = decodeColorTexture(archive.read, groundTilePath(map, tx, tz), SOURCE_PX);
-      if (!tile || tile.width !== SOURCE_PX || tile.height !== SOURCE_PX) continue;
-      covered = true;
-      blit(canvas, tile.rgba, SOURCE_PX, BORDER_PX, TILE_PX, tx * GROUND_TILE_M, tz * GROUND_TILE_M, true);
-    }
-  }
+  paintChart(canvas, archive, map, rect);
+  const covered = paintPhotos(canvas, archive, map, firstX, lastX, firstZ, lastZ);
   return covered ? encodeRgbaPng(canvas.rgba, width, height) : null;
 }

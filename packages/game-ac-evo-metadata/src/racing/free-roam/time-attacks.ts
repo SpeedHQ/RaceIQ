@@ -148,7 +148,7 @@ interface CornerRegion {
  * tuned for closed race tracks and trims each corner to its core, which splits one road bend into
  * corner + straight + corner; roads need whole turns, merged across mid-corner curvature dips.
  */
-function roadCorners(path: readonly { x: number; z: number }[], along: readonly number[]): CornerRegion[] {
+function roadCurvature(path: readonly { x: number; z: number }[], along: readonly number[]): Float64Array {
   const count = path.length;
   const heading = (from: number, to: number) => Math.atan2(path[to]!.z - path[from]!.z, path[to]!.x - path[from]!.x);
   const curvature = new Float64Array(count);
@@ -163,7 +163,12 @@ function roadCorners(path: readonly { x: number; z: number }[], along: readonly 
     // The two chord headings are the tangents at their midpoints, half the window apart.
     curvature[index] = turn / ((along[ahead]! - along[back]!) / 2);
   }
-  const smooth = Array.from(curvature, (_, index) => {
+  return curvature;
+}
+
+function smoothCurvature(curvature: Float64Array, along: readonly number[]): number[] {
+  const count = curvature.length;
+  return Array.from(curvature, (_, index) => {
     let from = index;
     while (from > 0 && along[index]! - along[from - 1]! <= CURVE_SMOOTH_M) from--;
     let to = index;
@@ -172,7 +177,15 @@ function roadCorners(path: readonly { x: number; z: number }[], along: readonly 
     for (let other = from; other <= to; other++) sum += curvature[other]!;
     return sum / (to - from + 1);
   });
+}
 
+/** Corners of an open road route from its curvature. The circuit detector (`detectCornerRegions`) is
+ * tuned for closed race tracks and trims each corner to its core, which splits one road bend into
+ * corner + straight + corner; roads need whole turns, merged across mid-corner curvature dips.
+ */
+function roadCorners(path: readonly { x: number; z: number }[], along: readonly number[]): CornerRegion[] {
+  const count = path.length;
+  const smooth = smoothCurvature(roadCurvature(path, along), along);
   const regions: CornerRegion[] = [];
   for (let index = 0; index < count; index++) {
     if (Math.abs(smooth[index]!) < 1 / CORNER_ENTER_RADIUS_M) continue;

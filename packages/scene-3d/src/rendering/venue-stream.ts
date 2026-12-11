@@ -1012,31 +1012,9 @@ export function streamVenue(
       return;
     }
     refreshFrustum();
-    const now = performance.now();
     const x = (sectorX + 0.5) * step;
     const z = (sectorZ + 0.5) * step;
-    const candidates: { detail: (typeof details)[number]; priority: number; homeDistanceSquared: number }[] = [];
-    for (const detail of details) {
-      const resident = tiles.has(detail.id) || drivingDetails.has(detail.id);
-      const radiusSquared = resident ? retainRadiusSquared : loadRadiusSquared;
-      const dx = Math.max(0, detail.minX - x, x - detail.maxX);
-      const dz = Math.max(0, detail.minZ - z, z - detail.maxZ);
-      const distanceSquared = dx * dx + dz * dz;
-      if (distanceSquared > radiusSquared) continue;
-      if (frustumActive && distanceSquared > nearRadiusSquared && !inView(detail)) {
-        // Out of view: never start loading it, and unload it once it has stayed unseen for the grace period.
-        if (!tiles.has(detail.id)) continue;
-        const since = offscreenSince.get(detail.id);
-        if (since === undefined) offscreenSince.set(detail.id, now);
-        else if (now - since > offscreenGraceMs) continue;
-      } else {
-        offscreenSince.delete(detail.id);
-      }
-      // Keep existing cells across small moves, including when the budget is full.
-      const priority = Math.max(0, Math.sqrt(distanceSquared) - (resident ? step : 0));
-      const homeDistanceSquared = (detail.centerX - x) ** 2 + (detail.centerZ - z) ** 2;
-      candidates.push({ detail, priority, homeDistanceSquared });
-    }
+    const candidates = detailCandidates(x, z);
     candidates.sort((a, b) => a.priority - b.priority || a.homeDistanceSquared - b.homeDistanceSquared);
     drivingDetails.clear();
     for (let i = 0; i < Math.min(candidates.length, maxDetails); i++) {
@@ -1053,6 +1031,48 @@ export function streamVenue(
     pumpDetails();
   }
 
+  /** Whether an in-radius cell is out of view long enough to skip; tracks when cells first left view. */
+  function skippedOffscreen(detail: (typeof details)[number], distanceSquared: number, now: number) {
+    if (!frustumActive || distanceSquared <= nearRadiusSquared || inView(detail)) {
+      offscreenSince.delete(detail.id);
+      return false;
+    }
+    // Out of view: never start loading it, and unload it once it has stayed unseen for the grace period.
+    if (!tiles.has(detail.id)) return true;
+    const since = offscreenSince.get(detail.id);
+    if (since === undefined) {
+      offscreenSince.set(detail.id, now);
+      return false;
+    }
+    return now - since > offscreenGraceMs;
+  }
+
+  function detailCandidates(x: number, z: number) {
+    const now = performance.now();
+    const candidates: { detail: (typeof details)[number]; priority: number; homeDistanceSquared: number }[] = [];
+    for (const detail of details) {
+      const resident = tiles.has(detail.id) || drivingDetails.has(detail.id);
+      const radiusSquared = resident ? retainRadiusSquared : loadRadiusSquared;
+      const dx = Math.max(0, detail.minX - x, x - detail.maxX);
+      const dz = Math.max(0, detail.minZ - z, z - detail.maxZ);
+      const distanceSquared = dx * dx + dz * dz;
+      if (distanceSquared > radiusSquared || skippedOffscreen(detail, distanceSquared, now)) continue;
+      // Keep existing cells across small moves, including when the budget is full.
+      const priority = Math.max(0, Math.sqrt(distanceSquared) - (resident ? step : 0));
+      const homeDistanceSquared = (detail.centerX - x) ** 2 + (detail.centerZ - z) ** 2;
+      candidates.push({ detail, priority, homeDistanceSquared });
+    }
+    return candidates;
+  }
+
+  /** Focus stayed in the same cell: still follow the camera turning and expire cells that went out of view. */
+  function followCamera() {
+    const now = performance.now();
+    if (overview || !roadVisible || now - lastViewCheck < viewCheckMs) return;
+    lastViewCheck = now;
+    if (refreshFrustum() || offscreenSince.size) updateDetails();
+  }
+
   function update(worldX: number, worldZ: number, showWholeLayout = false, view?: THREE.Camera) {
     if (disposed || !Number.isFinite(worldX) || !Number.isFinite(worldZ)) return;
     const sx = Math.floor(worldX / step);
@@ -1063,11 +1083,7 @@ export function streamVenue(
     ground?.focus(worldX, worldZ, showWholeLayout ? Infinity : groundRadius);
     const modeChanged = overview !== showWholeLayout;
     if (!modeChanged && sx === sectorX && sz === sectorZ) {
-      // The focus stayed put; still follow the camera turning and expire cells that went out of view.
-      const now = performance.now();
-      if (overview || !roadVisible || now - lastViewCheck < viewCheckMs) return;
-      lastViewCheck = now;
-      if (refreshFrustum() || offscreenSince.size) updateDetails();
+      followCamera();
       return;
     }
     lastViewCheck = performance.now();

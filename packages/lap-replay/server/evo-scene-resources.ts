@@ -3,7 +3,6 @@ import { decodeMesh } from "./evo-scene/mesh";
 import { decodeMaterial } from "./evo-scene/texture";
 import type { IndexedVenue } from "./evo-scene/world";
 import { evoArchivePath, openEvoSceneArchive, type EvoSceneArchive } from "./evo-scene-install";
-import { decodeOnPool } from "./scene-engine/decode-pool";
 import type { SceneDecoder } from "./scene-engine/decoders";
 import { packetBlob, packetContent, packetHeaders, sceneError, type PacketContent, type SceneResources } from "./scene-engine/packet";
 
@@ -12,13 +11,13 @@ const assetId = /^(?:0|[1-9]\d*)$/;
 // Kerb and rumble-strip meshes or materials, matched on the archive file name only.
 export const kerbSurface = /(?:^|\/)(?:[^/]*[_\-. ])?(?:curbs?|kerbs?|rumbles?)(?:[_\-. \d][^/]*)?$/i;
 
-export type EvoSceneAssetKind = "mesh" | "material";
+type EvoSceneAssetKind = "mesh" | "material";
 type MeshMeta = { groups: { start: number; count: number; material?: number; materialPath: string }[] };
 
 /** Decodes one mesh or material by archive path. A mesh names its materials by path; the caller assigns their IDs. */
 export type EvoSceneDecoder = (kind: EvoSceneAssetKind, path: string) => PacketContent | Promise<PacketContent>;
 
-export function decodeEvoSceneAsset({ read, exists }: Pick<EvoSceneArchive, "read" | "exists">, kind: EvoSceneAssetKind, path: string): PacketContent {
+function decodeEvoSceneAsset({ read, exists }: Pick<EvoSceneArchive, "read" | "exists">, kind: EvoSceneAssetKind, path: string): PacketContent {
   if (kind === "mesh") {
     const tree = isSharedTreeMesh(path) || undefined;
     const mesh = decodeMesh(read(path), tree);
@@ -71,17 +70,33 @@ export const evoAssetDecoder: SceneDecoder<{ archive: string; kind: EvoSceneAsse
   retire: closeArchive,
 };
 
-/** Decodes assets of the archive at `archive` on the decode worker pool. */
-export function workerDecoder(archive: string): EvoSceneDecoder {
-  return async (kind, path) => {
-    const { meta, body } = await decodeOnPool("evo-asset", { archive, kind, path });
-    return { meta, parts: [body] };
-  };
-}
-
 export function createEvoSceneResources(venue: IndexedVenue, decode: EvoSceneDecoder): SceneResources {
   const materialIds = new Map<string, number>();
   const materials: string[] = [];
+
+  function validResource(kind: string, id: string, index: number | undefined): boolean {
+    if (id !== id.trim()) return false;
+    if (index === undefined) return cellId.test(id);
+    return (kind === "mesh" || kind === "material") && assetId.test(id) && Number.isSafeInteger(index);
+  }
+
+  /** Numbers each mesh group's material by archive path, registering materials in first-seen order. */
+  function assignMaterials(meta: MeshMeta): void {
+    for (const group of meta.groups) {
+      const key = evoArchivePath(group.materialPath).toLowerCase();
+      let material = materialIds.get(key);
+      if (material === undefined) { material = materials.length; materials.push(group.materialPath); materialIds.set(key, material); }
+      group.material = material;
+    }
+  }
+
+  async function assetBody(kind: EvoSceneAssetKind, index: number): Promise<Blob | undefined> {
+    const path = (kind === "mesh" ? venue.paths : materials)[index];
+    if (!path) return undefined;
+    const content = await decode(kind, path);
+    if (kind === "mesh") assignMaterials(content.meta as MeshMeta);
+    return packetBlob(content);
+  }
 
   return {
     directory: {
@@ -91,28 +106,9 @@ export function createEvoSceneResources(venue: IndexedVenue, decode: EvoSceneDec
     },
     async resource(kind: string, id: string): Promise<Response> {
       const index = kind === "cell" ? undefined : Number(id);
-      const valid = id === id.trim() && (index === undefined ? cellId.test(id) :
-        (kind === "mesh" || kind === "material") && assetId.test(id) && Number.isSafeInteger(index));
-      if (!valid) return sceneError(400, "Invalid EVO scene resource");
+      if (!validResource(kind, id, index)) return sceneError(400, "Invalid EVO scene resource");
       try {
-        let body: Uint8Array<ArrayBuffer> | Blob | undefined;
-        if (index === undefined) {
-          body = venue.cells.get(id);
-        } else {
-          const path = (kind === "mesh" ? venue.paths : materials)[index];
-          if (path) {
-            const content = await decode(kind as EvoSceneAssetKind, path);
-            if (kind === "mesh") {
-              for (const group of (content.meta as MeshMeta).groups) {
-                const key = evoArchivePath(group.materialPath).toLowerCase();
-                let material = materialIds.get(key);
-                if (material === undefined) { material = materials.length; materials.push(group.materialPath); materialIds.set(key, material); }
-                group.material = material;
-              }
-            }
-            body = packetBlob(content);
-          }
-        }
+        const body = index === undefined ? venue.cells.get(id) : await assetBody(kind as EvoSceneAssetKind, index);
         return body
           ? new Response(body, { headers: packetHeaders })
           : sceneError(404, "EVO scene resource not found");

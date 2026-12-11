@@ -25,6 +25,16 @@ function hasSupportedHeader(data: Buffer): boolean {
   return version === IRACING_DUMP_VERSION || version === IRACING_DUMP_LEGACY_VERSION;
 }
 
+function isMalformedRecord(isRaw: boolean, type: number, size: number, end: number, dataLength: number): boolean {
+  if (isRaw) return size > IRACING_RAW_MAX_PAYLOAD || end > dataLength;
+  return (
+    type !== IRACING_DUMP_SOURCE_FRAME_TYPE ||
+    size === 0 ||
+    size > IRACING_MAX_SOURCE_FRAME_SIZE ||
+    end > dataLength
+  );
+}
+
 /**
  * Decode processed iRacing source frames from dump-mode bytes, skipping raw SDK
  * records. A zero frame count means interrupted capture.
@@ -34,31 +44,21 @@ export function readIRacingFramesFromBuffer(data: Buffer, limit?: number): Buffe
 
   const declaredFrameCount = data.readUInt32LE(12);
   const maxFrames = declaredFrameCount === 0 ? Number.MAX_SAFE_INTEGER : declaredFrameCount;
+  const hasRawRecords = data.readUInt32LE(8) === IRACING_DUMP_VERSION;
   const frames: Buffer[] = [];
   let offset = IRACING_DUMP_HEADER_SIZE;
 
-  while (
-    frames.length < maxFrames &&
-    offset + IRACING_DUMP_FRAME_HEADER_SIZE <= data.length
-  ) {
+  while (frames.length < maxFrames && offset + IRACING_DUMP_FRAME_HEADER_SIZE <= data.length) {
     const frameType = data.readUInt8(offset);
     const frameSize = data.readUInt32LE(offset + 1);
     offset += IRACING_DUMP_FRAME_HEADER_SIZE;
-    if (isIRacingRawRecordType(frameType) && data.readUInt32LE(8) === IRACING_DUMP_VERSION) {
-      if (frameSize > IRACING_RAW_MAX_PAYLOAD || offset + frameSize > data.length) break;
-      offset += frameSize;
-      continue;
-    }
-    if (
-      frameType !== IRACING_DUMP_SOURCE_FRAME_TYPE ||
-      frameSize === 0 ||
-      frameSize > IRACING_MAX_SOURCE_FRAME_SIZE ||
-      offset + frameSize > data.length
-    ) {
-      break;
-    }
-    frames.push(Buffer.from(data.subarray(offset, offset + frameSize)));
-    offset += frameSize;
+    const end = offset + frameSize;
+    const isRaw = hasRawRecords && isIRacingRawRecordType(frameType);
+    if (isMalformedRecord(isRaw, frameType, frameSize, end, data.length)) break;
+    const start = offset;
+    offset = end;
+    if (isRaw) continue;
+    frames.push(Buffer.from(data.subarray(start, end)));
     if (limit !== undefined && frames.length >= limit) break;
   }
 

@@ -598,26 +598,7 @@ export class SpectateSceneRuntime {
         invalidate: () => {
           if (!this.drawing && active.roadVisible) this.controllerChanged();
         },
-        onProgress: ({ state, roadVisible, resident, placements, triangles }) => {
-          if (this.evoScene !== active) return;
-          if (state === "error") {
-            this.failEvoScene("error");
-          } else {
-            this.canvas.dataset.evoSceneResidentCells = resident.join(" ");
-            this.canvas.dataset.evoScenePlacements = String(placements);
-            this.canvas.dataset.evoSceneTriangles = String(triangles);
-            active.baseReady = resident.includes("base");
-            if (active.baseReady && state === "ready" && !active.sceneryMeasured) {
-              active.sceneryMeasured = true;
-              this.measureVenueLoad("scenery-ready", active);
-            }
-            if (roadVisible !== active.roadVisible) {
-              active.roadVisible = roadVisible;
-              this.setLineOcclusion(roadVisible);
-              this.setVenueLines(roadVisible ? venue.lines ?? null : null, roadVisible ? venue.routes ?? null : null);
-            }
-          }
-        },
+        onProgress: progress => this.onEvoSceneProgress(active, venue, progress),
       });
       this.controllerChanged();
     }).catch(error => {
@@ -627,6 +608,30 @@ export class SpectateSceneRuntime {
     return () => {
       if (this.evoScene === active) this.stopEvoScene();
     };
+  }
+  private onEvoSceneProgress(
+    active: ActiveEvoScene,
+    venue: Parameters<typeof streamVenue>[1],
+    { state, roadVisible, resident, placements, triangles }: Parameters<NonNullable<Parameters<typeof streamVenue>[2]["onProgress"]>>[0],
+  ) {
+    if (this.evoScene !== active) return;
+    if (state === "error") {
+      this.failEvoScene("error");
+      return;
+    }
+    this.canvas.dataset.evoSceneResidentCells = resident.join(" ");
+    this.canvas.dataset.evoScenePlacements = String(placements);
+    this.canvas.dataset.evoSceneTriangles = String(triangles);
+    active.baseReady = resident.includes("base");
+    if (active.baseReady && state === "ready" && !active.sceneryMeasured) {
+      active.sceneryMeasured = true;
+      this.measureVenueLoad("scenery-ready", active);
+    }
+    if (roadVisible !== active.roadVisible) {
+      active.roadVisible = roadVisible;
+      this.setLineOcclusion(roadVisible);
+      this.setVenueLines(roadVisible ? venue.lines ?? null : null, roadVisible ? venue.routes ?? null : null);
+    }
   }
   private measureVenueLoad(stage: "first-road-frame" | "scenery-ready", active: ActiveEvoScene) {
     const name = `RaceIQ scene: ${stage}`;
@@ -690,42 +695,51 @@ export class SpectateSceneRuntime {
   private buildGateRuns(): RibbonRun[] {
     const routes = this.venueRoutes;
     if (!routes) return [];
-    const samples = this.pair.a.samples, elevations = this.lapElevations[0];
-    const scaleX = this.evoSceneRoot.scale.x;
     const startColor = new THREE.Color(color("--track-start"));
     const checkpointColor = new THREE.Color(color("--status-warning"));
     const runs: RibbonRun[] = [];
     for (const { gates, path } of routes) {
       for (const gate of gates) {
-        let nearest = -1, nearestSquared = Infinity;
-        for (let i = 0; i < path.length; i++) {
-          const squared = (path[i]!.x - gate.x) ** 2 + (path[i]!.z - gate.z) ** 2;
-          if (squared < nearestSquared) { nearestSquared = squared; nearest = i; }
-        }
-        const before = path[Math.max(0, nearest - 1)], after = path[Math.min(path.length - 1, nearest + 1)];
-        if (!before || !after) continue;
-        const length = Math.hypot(after.x - before.x, after.z - before.z);
-        if (!length) continue;
-        // The gate spans the road square to the driving direction; its radius reaches the road's edge.
-        const acrossX = -(after.z - before.z) / length * gate.radius, acrossZ = (after.x - before.x) / length * gate.radius;
-        let y = NaN, sampleSquared = (gate.radius + 10) ** 2;
-        for (let i = 0; i < samples.length; i++) {
-          const pose = spectateSamplePosition(samples[i]!);
-          if (!pose) continue;
-          const squared = ((this.flipSceneX ? -pose.x : pose.x) - gate.x * scaleX) ** 2 + (pose.z - gate.z) ** 2;
-          if (squared < sampleSquared && Number.isFinite(elevations[i])) { sampleSquared = squared; y = elevations[i]!; }
-        }
-        if (!Number.isFinite(y)) continue;
-        const tint = gate.kind === "checkpoint" ? checkpointColor : startColor;
-        runs.push([-1, 1].map(side => ({
-          x: (gate.x + side * acrossX) * scaleX - this.origin.x,
-          y: y - this.origin.y,
-          z: gate.z + side * acrossZ - this.origin.z,
-          color: tint,
-        })));
+        const run = this.buildGateRun(path, gate, gate.kind === "checkpoint" ? checkpointColor : startColor);
+        if (run) runs.push(run);
       }
     }
     return runs;
+  }
+  private buildGateRun(path: VenueRoute["path"], gate: VenueRoute["gates"][number], tint: THREE.Color): RibbonRun | undefined {
+    let nearest = -1, nearestSquared = Infinity;
+    for (let i = 0; i < path.length; i++) {
+      const squared = (path[i]!.x - gate.x) ** 2 + (path[i]!.z - gate.z) ** 2;
+      if (squared < nearestSquared) { nearestSquared = squared; nearest = i; }
+    }
+    const before = path[Math.max(0, nearest - 1)], after = path[Math.min(path.length - 1, nearest + 1)];
+    if (!before || !after) return undefined;
+    const length = Math.hypot(after.x - before.x, after.z - before.z);
+    if (!length) return undefined;
+    // The gate spans the road square to the driving direction; its radius reaches the road's edge.
+    const acrossX = -(after.z - before.z) / length * gate.radius, acrossZ = (after.x - before.x) / length * gate.radius;
+    const y = this.gateElevation(gate);
+    if (!Number.isFinite(y)) return undefined;
+    const scaleX = this.evoSceneRoot.scale.x;
+    return [-1, 1].map(side => ({
+      x: (gate.x + side * acrossX) * scaleX - this.origin.x,
+      y: y - this.origin.y,
+      z: gate.z + side * acrossZ - this.origin.z,
+      color: tint,
+    }));
+  }
+  /** The elevation of lap A's nearest sample within reach of the gate, or NaN when it never came near. */
+  private gateElevation(gate: VenueRoute["gates"][number]): number {
+    const samples = this.pair.a.samples, elevations = this.lapElevations[0];
+    const scaleX = this.evoSceneRoot.scale.x;
+    let y = NaN, sampleSquared = (gate.radius + 10) ** 2;
+    for (let i = 0; i < samples.length; i++) {
+      const pose = spectateSamplePosition(samples[i]!);
+      if (!pose) continue;
+      const squared = ((this.flipSceneX ? -pose.x : pose.x) - gate.x * scaleX) ** 2 + (pose.z - gate.z) ** 2;
+      if (squared < sampleSquared && Number.isFinite(elevations[i])) { sampleSquared = squared; y = elevations[i]!; }
+    }
+    return y;
   }
   private rebuildTrackGeometry() {
     const { outlineSource: outline, boundariesSource: boundaries } = this;

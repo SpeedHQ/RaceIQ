@@ -23,7 +23,7 @@ export function meshBounds(p: Float32Array): Bounds {
 export type BoundedGeometry = F1SceneGeometry & { bounds: Bounds[]; textures: ReadonlyMap<string, F1SceneTexture> };
 
 /** Decode a circuit's geometry and the textures its materials bind. CPU-heavy: runs on a decode worker. */
-export async function loadF1Scene(common: string, variant?: string): Promise<BoundedGeometry> {
+async function loadF1Scene(common: string, variant?: string): Promise<BoundedGeometry> {
   const geometry = await loadF1SceneGeometry(common, variant);
   const materials = new Set<string>(), priority = new Set<string>();
   for (const mesh of geometry.meshes) {

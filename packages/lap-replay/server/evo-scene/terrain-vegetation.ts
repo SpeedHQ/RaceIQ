@@ -27,6 +27,12 @@ interface TerrainArchive {
 /** Layer size class (field 5) from which a layer holds trees; lower classes are grass, shrubs and ground debris. */
 const TREE_SIZE_CLASS = 4;
 
+/** Height and splatmap material sampler for one terrain block. */
+interface TreeTerrain {
+  height(x: number, z: number): number;
+  material(x: number, z: number): number;
+}
+
 function varint(data: Buffer): number {
   let value = 0;
   for (let i = 0, shift = 0; i < data.length && shift <= 28; i++, shift += 7) {
@@ -51,9 +57,24 @@ function treeLayers(archive: TerrainArchive, map: string): TreeLayer[] {
   const vegetation = block(archive.read(path), 6);
   if (!vegetation) return [];
   const layers: TreeLayer[] = [];
+  const drawable = drawableMeshes(archive);
+  for (const [, materialVegetation] of fields(vegetation, 2, 2)) {
+    const material = varintField(materialVegetation, 1) ?? 0;
+    for (const [, layer] of fields(materialVegetation, 2, 2)) {
+      const spacing = floatField(layer, 6);
+      if ((varintField(layer, 5) ?? 0) < TREE_SIZE_CLASS || !spacing || !(spacing >= 1)) continue;
+      const meshes = layerMeshes(archive, layer, drawable);
+      if (meshes.length) layers.push({ material, spacing, meshes, seed: layers.length + 1 });
+    }
+  }
+  return layers;
+}
+
+/** Memoised check that a tree mesh has at least one material resolving a colour texture. */
+function drawableMeshes(archive: TerrainArchive): (meshPath: string) => boolean {
   const textured = new Map<string, boolean>();
   // A tree none of whose materials resolve a colour texture would draw flat white; leave it out.
-  const drawable = (meshPath: string) => {
+  return meshPath => {
     let ok = textured.get(meshPath);
     if (ok === undefined) {
       try {
@@ -66,20 +87,15 @@ function treeLayers(archive: TerrainArchive, map: string): TreeLayer[] {
     }
     return ok;
   };
-  for (const [, materialVegetation] of fields(vegetation, 2, 2)) {
-    const material = varintField(materialVegetation, 1) ?? 0;
-    for (const [, layer] of fields(materialVegetation, 2, 2)) {
-      const spacing = floatField(layer, 6);
-      if ((varintField(layer, 5) ?? 0) < TREE_SIZE_CLASS || !spacing || !(spacing >= 1)) continue;
-      const meshes: string[] = [];
-      for (const [, mesh] of fields(layer, 2, 4)) {
-        const meshPath = archiveScenePath(mesh.toString("utf8"));
-        if (meshPath.endsWith(".mesh") && archive.exists(meshPath) && drawable(meshPath)) meshes.push(meshPath);
-      }
-      if (meshes.length) layers.push({ material, spacing, meshes, seed: layers.length + 1 });
-    }
+}
+
+function layerMeshes(archive: TerrainArchive, layer: Buffer, drawable: (meshPath: string) => boolean): string[] {
+  const meshes: string[] = [];
+  for (const [, mesh] of fields(layer, 2, 4)) {
+    const meshPath = archiveScenePath(mesh.toString("utf8"));
+    if (meshPath.endsWith(".mesh") && archive.exists(meshPath) && drawable(meshPath)) meshes.push(meshPath);
   }
-  return layers;
+  return meshes;
 }
 
 /** Deterministic 32-bit hash of a grid cell and layer, so a world always grows the same trees. */
@@ -111,26 +127,34 @@ export function growTerrainTrees(
       if (!keep(x0, z0, x1, z1)) continue;
       const terrain = readBlock(bx, bz);
       if (!terrain) continue;
-      for (const layer of layers) {
-        const { spacing } = layer;
-        for (let gz = Math.floor(z0 / spacing); gz * spacing < z1; gz++) {
-          for (let gx = Math.floor(x0 / spacing); gx * spacing < x1; gx++) {
-            const h = hash(gx, gz, layer.seed);
-            const x = (gx + (h & 0xffff) / 0x10000) * spacing;
-            const z = (gz + (h >>> 16) / 0x10000) * spacing;
-            if (x < x0 || x >= x1 || z < z0 || z >= z1 || terrain.material(x, z) !== layer.material) continue;
-            const pick = hash(gx, gz, layer.seed + 0x5bd1);
-            const yaw = (pick & 0xffff) / 0x10000 * 2 * Math.PI;
-            const c = Math.cos(yaw), s = Math.sin(yaw);
-            place(layer.meshes[(pick >>> 16) % layer.meshes.length]!, new Float64Array([
-              c, 0, -s, 0,
-              0, 1, 0, 0,
-              s, 0, c, 0,
-              x, terrain.height(x, z), z, 1,
-            ]));
-          }
-        }
-      }
+      for (const layer of layers) growLayer(terrain, layer, x0, z0, x1, z1, place);
+    }
+  }
+}
+
+/** Grow one layer's jittered-grid trees inside one terrain block (`[x0,x1) x [z0,z1)`). */
+function growLayer(
+  terrain: TreeTerrain,
+  layer: TreeLayer,
+  x0: number, z0: number, x1: number, z1: number,
+  place: (mesh: string, matrix: Matrix) => void,
+) {
+  const { spacing } = layer;
+  for (let gz = Math.floor(z0 / spacing); gz * spacing < z1; gz++) {
+    for (let gx = Math.floor(x0 / spacing); gx * spacing < x1; gx++) {
+      const h = hash(gx, gz, layer.seed);
+      const x = (gx + (h & 0xffff) / 0x10000) * spacing;
+      const z = (gz + (h >>> 16) / 0x10000) * spacing;
+      if (x < x0 || x >= x1 || z < z0 || z >= z1 || terrain.material(x, z) !== layer.material) continue;
+      const pick = hash(gx, gz, layer.seed + 0x5bd1);
+      const yaw = (pick & 0xffff) / 0x10000 * 2 * Math.PI;
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      place(layer.meshes[(pick >>> 16) % layer.meshes.length]!, new Float64Array([
+        c, 0, -s, 0,
+        0, 1, 0, 0,
+        s, 0, c, 0,
+        x, terrain.height(x, z), z, 1,
+      ]));
     }
   }
 }

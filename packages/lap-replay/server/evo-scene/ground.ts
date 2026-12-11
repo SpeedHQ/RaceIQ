@@ -107,7 +107,7 @@ function terrainSampler(map: string, archive: TerrainArchive, mip: number) {
 export const TERRAIN_BLOCK_M = HEIGHT_TILE_PX * HEIGHT_TEXEL_M;
 
 /** One full-resolution terrain block: per 0.5 m texel, the height in metres and the splatmap material index. */
-export interface TerrainBlock {
+interface TerrainBlock {
   height(x: number, z: number): number;
   material(x: number, z: number): number;
 }
@@ -142,6 +142,136 @@ export function terrainBlocks(map: string, archive: TerrainArchive) {
   };
 }
 
+interface Grid { step: number; x0: number; z0: number; cols: number; rows: number }
+
+/** Samples every grid corner into `height`; returns how many corners have no terrain (non-finite). */
+function sampleGrid(sample: (x: number, z: number) => number, { step, x0, z0, cols, rows }: Grid, height: Float32Array): number {
+  let pending = 0;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const value = sample(x0 + col * step, z0 + row * step);
+      height[row * cols + col] = value;
+      if (!Number.isFinite(value)) pending++;
+    }
+  }
+  return pending;
+}
+
+/** Mean of the known heights among the 3x3 neighbours of a corner, or NaN when there are none. */
+function neighbourMean(height: Float32Array, row: number, col: number, rows: number, cols: number): number {
+  let sum = 0, count = 0;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    const r = row + dr, c = col + dc;
+    if (r < 0 || c < 0 || r >= rows || c >= cols) continue;
+    const value = height[r * cols + c]!;
+    if (Number.isFinite(value)) { sum += value; count++; }
+  }
+  return count ? sum / count : NaN;
+}
+
+/** Grows the known heights outward one ring at a time until every corner has a value. */
+function growKnownHeights(height: Float32Array, rows: number, cols: number, pendingCorners: number) {
+  let pending = pendingCorners;
+  const next = new Float32Array(height);
+  while (pending) {
+    const filled = fillRing(height, next, rows, cols);
+    if (!filled) break;
+    height.set(next);
+    pending -= filled;
+  }
+}
+
+/** Writes into `next` the neighbour mean of every unknown corner that has a known neighbour; returns the count. */
+function fillRing(height: Float32Array, next: Float32Array, rows: number, cols: number): number {
+  let filled = 0;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (Number.isFinite(height[row * cols + col]!)) continue;
+      const mean = neighbourMean(height, row, col, rows, cols);
+      if (Number.isNaN(mean)) continue;
+      next[row * cols + col] = mean;
+      filled++;
+    }
+  }
+  return filled;
+}
+
+/** Appends (u, w, roadHeight) triples, in grid cells, for every road vertex of one mesh placement inside the grid. */
+function appendRoadPoints(points: number[], positions: Float32Array, m: Matrix, { step, x0, z0, cols, rows }: Grid) {
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    const x = positions[i]!, y = positions[i + 1]!, z = positions[i + 2]!;
+    const u = (x * m[0]! + y * m[4]! + z * m[8]! + m[12]! - x0) / step;
+    const w = (x * m[2]! + y * m[6]! + z * m[10]! + m[14]! - z0) / step;
+    if (u < 0 || w < 0 || u >= cols - 1 || w >= rows - 1) continue;
+    points.push(u, w, x * m[1]! + y * m[5]! + z * m[9]! + m[13]!);
+  }
+}
+
+function collectRoadPoints(roads: ReadonlyMap<string, readonly Matrix[]>, archive: TerrainArchive, grid: Grid): number[] {
+  const points: number[] = [];
+  for (const [path, matrices] of roads) {
+    let positions: Float32Array;
+    try {
+      positions = decodeMesh(archive.read(path)).positions;
+    } catch {
+      continue;
+    }
+    for (const m of matrices) appendRoadPoints(points, positions, m, grid);
+  }
+  return points;
+}
+
+/** One lowering pass over every road point; returns how many points lowered their triangle. */
+function lowerPass(height: Float32Array, points: number[], cols: number, last: boolean): number {
+  const corners = [0, 0, 0], weights = [0, 0, 0];
+  let lowered = 0;
+  for (let i = 0; i < points.length; i += 3) {
+    const col = Math.floor(points[i]!), row = Math.floor(points[i + 1]!);
+    const u = points[i]! - col, w = points[i + 1]! - row;
+    const a = row * cols + col, b = a + cols, d = a + 1;
+    corners[1] = d; corners[2] = b;
+    if (u + w <= 1) {
+      corners[0] = a; weights[0] = 1 - u - w; weights[1] = u; weights[2] = w;
+    } else {
+      corners[0] = b + 1; weights[0] = u + w - 1; weights[1] = 1 - w; weights[2] = 1 - u;
+    }
+    const surface = height[corners[0]!]! * weights[0]! + height[d]! * weights[1]! + height[b]! * weights[2]!;
+    const excess = surface - (points[i + 2]! - ROAD_CLEARANCE_M);
+    if (excess <= 0.001) continue;
+    const norm = weights[0]! ** 2 + weights[1]! ** 2 + weights[2]! ** 2;
+    for (let k = 0; k < 3; k++) {
+      const corner = corners[k]!;
+      // On the last pass, lower all three corners outright so no road vertex is left covered.
+      height[corner] = last ? Math.min(height[corner]!, points[i + 2]! - ROAD_CLEARANCE_M) : height[corner]! - excess * weights[k]! / norm;
+    }
+    lowered++;
+  }
+  return lowered;
+}
+
+/**
+ * Terrain beside a road in a hillside cut can rise above it between grid corners. Lower the corners of the
+ * triangle under each road vertex (split as the client draws it) just enough that the surface stays under
+ * the road, taking most from the nearest corner so a bank a few metres away keeps its height.
+ */
+function lowerUnderRoads(height: Float32Array, points: number[], cols: number) {
+  for (let pass = 0, lowered = 1; lowered && pass < 8; pass++) {
+    lowered = lowerPass(height, points, cols, pass === 7);
+  }
+}
+
+/** The photo tiles that exist for the grid's extent. */
+function groundTiles(map: string, archive: TerrainArchive, { step, x0, z0, cols, rows }: Grid): [number, number][] {
+  const tiles: [number, number][] = [];
+  const maxX = x0 + (cols - 1) * step, maxZ = z0 + (rows - 1) * step;
+  for (let tx = Math.floor(x0 / GROUND_TILE_M); tx <= Math.floor((maxX - 1) / GROUND_TILE_M); tx++) {
+    for (let tz = Math.floor(z0 / GROUND_TILE_M); tz <= Math.floor((maxZ - 1) / GROUND_TILE_M); tz++) {
+      if (archive.exists(groundTilePath(map, tx, tz))) tiles.push([tx, tz]);
+    }
+  }
+  return tiles;
+}
+
 export function buildGroundField(
   map: string,
   area: GroundBounds,
@@ -154,100 +284,17 @@ export function buildGroundField(
   const z0 = Math.floor((area.minZ - MARGIN_M) / step) * step;
   const cols = Math.ceil((area.maxX + MARGIN_M - x0) / step) + 1;
   const rows = Math.ceil((area.maxZ + MARGIN_M - z0) / step) + 1;
+  const grid: Grid = { step, x0, z0, cols, rows };
   const height = new Float32Array(cols * rows);
 
   // Sample the mip whose texels are about a quarter of a grid step, so each corner averages nearby terrain.
   let mip = 0;
   while (HEIGHT_TEXEL_M * (2 << mip) <= step / 4 && (HEIGHT_SOURCE_PX >> (mip + 1)) >= HEIGHT_TILE_PX) mip++;
-  const sample = terrainSampler(map, archive, mip);
-  let pending = 0;
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const value = sample(x0 + col * step, z0 + row * step);
-      height[row * cols + col] = value;
-      if (!Number.isFinite(value)) pending++;
-    }
-  }
+  const pending = sampleGrid(terrainSampler(map, archive, mip), grid, height);
   if (pending === cols * rows) throw new Error("No terrain heightmap to build ground from");
-
-  // Grow the known heights outward one ring at a time until every corner has a value.
-  const next = new Float32Array(height);
-  while (pending) {
-    let filled = 0;
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) {
-        if (Number.isFinite(height[row * cols + col]!)) continue;
-        let sum = 0, count = 0;
-        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-          const r = row + dr, c = col + dc;
-          if (r < 0 || c < 0 || r >= rows || c >= cols) continue;
-          const value = height[r * cols + c]!;
-          if (Number.isFinite(value)) { sum += value; count++; }
-        }
-        if (count) { next[row * cols + col] = sum / count; filled++; }
-      }
-    }
-    if (!filled) break;
-    height.set(next);
-    pending -= filled;
-  }
-
-  // Terrain beside a road in a hillside cut can rise above it between grid corners. Lower the corners of the
-  // triangle under each road vertex (split as the client draws it) just enough that the surface stays under
-  // the road, taking most from the nearest corner so a bank a few metres away keeps its height.
-  const points: number[] = [];
-  for (const [path, matrices] of roads) {
-    let positions: Float32Array;
-    try {
-      positions = decodeMesh(archive.read(path)).positions;
-    } catch {
-      continue;
-    }
-    for (const m of matrices) {
-      for (let i = 0; i + 2 < positions.length; i += 3) {
-        const x = positions[i]!, y = positions[i + 1]!, z = positions[i + 2]!;
-        const u = (x * m[0]! + y * m[4]! + z * m[8]! + m[12]! - x0) / step;
-        const w = (x * m[2]! + y * m[6]! + z * m[10]! + m[14]! - z0) / step;
-        if (u < 0 || w < 0 || u >= cols - 1 || w >= rows - 1) continue;
-        points.push(u, w, x * m[1]! + y * m[5]! + z * m[9]! + m[13]!);
-      }
-    }
-  }
-  const corners = [0, 0, 0], weights = [0, 0, 0];
-  for (let pass = 0, lowered = 1; lowered && pass < 8; pass++) {
-    lowered = 0;
-    for (let i = 0; i < points.length; i += 3) {
-      const col = Math.floor(points[i]!), row = Math.floor(points[i + 1]!);
-      const u = points[i]! - col, w = points[i + 1]! - row;
-      const a = row * cols + col, b = a + cols, d = a + 1;
-      corners[1] = d; corners[2] = b;
-      if (u + w <= 1) {
-        corners[0] = a; weights[0] = 1 - u - w; weights[1] = u; weights[2] = w;
-      } else {
-        corners[0] = b + 1; weights[0] = u + w - 1; weights[1] = 1 - w; weights[2] = 1 - u;
-      }
-      const surface = height[corners[0]]! * weights[0]! + height[d]! * weights[1]! + height[b]! * weights[2]!;
-      const excess = surface - (points[i + 2]! - ROAD_CLEARANCE_M);
-      if (excess <= 0.001) continue;
-      // On the last pass, lower all three corners outright so no road vertex is left covered.
-      const last = pass === 7;
-      const norm = weights[0]! ** 2 + weights[1]! ** 2 + weights[2]! ** 2;
-      for (let k = 0; k < 3; k++) {
-        const corner = corners[k]!;
-        height[corner] = last ? Math.min(height[corner]!, points[i + 2]! - ROAD_CLEARANCE_M) : height[corner]! - excess * weights[k]! / norm;
-      }
-      lowered++;
-    }
-  }
-
-  const tiles: [number, number][] = [];
-  const maxX = x0 + (cols - 1) * step, maxZ = z0 + (rows - 1) * step;
-  for (let tx = Math.floor(x0 / GROUND_TILE_M); tx <= Math.floor((maxX - 1) / GROUND_TILE_M); tx++) {
-    for (let tz = Math.floor(z0 / GROUND_TILE_M); tz <= Math.floor((maxZ - 1) / GROUND_TILE_M); tz++) {
-      if (archive.exists(groundTilePath(map, tx, tz))) tiles.push([tx, tz]);
-    }
-  }
-  return { map, step, x0, z0, cols, rows, heights: height, tiles };
+  growKnownHeights(height, rows, cols, pending);
+  lowerUnderRoads(height, collectRoadPoints(roads, archive, grid), cols);
+  return { map, step, x0, z0, cols, rows, heights: height, tiles: groundTiles(map, archive, grid) };
 }
 
 /** The ground as listed in the venue directory; its heights are fetched separately as binary. */

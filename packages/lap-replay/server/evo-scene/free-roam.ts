@@ -78,40 +78,52 @@ export function indexFreeRoamRoutes(archive: Archive, map: string, routes: reado
     return bounds;
   }
 
+  /** Bounds of a mesh component worth placing, or null when it is filtered out or has no extent. */
+  function placeableBounds(kind: number, component: Buffer, path: string): MeshBounds | null {
+    if (!path.endsWith(".mesh") || notScenery.test(path) || grassTuft.test(path) || (kind === 100 && isCollisionOnly(component)) || !archive.exists(path)) return null;
+    return boundsOf(path);
+  }
+
+  function placeComponent(kind: number, component: Buffer, path: string, local: MeshBounds, world: Matrix) {
+    const isRoad = generatedRoad.test(path);
+    const consider = (matrix: Matrix) => {
+      const bounds = worldBounds(local, matrix, candidate);
+      // The game ships a few degenerate instance transforms; they place nothing visible.
+      if (!bounds.every(Number.isFinite)) return;
+      if (!corridor.near(bounds, MARGIN_M, Infinity)) return;
+      builder.place(path, matrix, isRoad, isRoad, [...bounds]);
+      if (!isRoad) return;
+      const placed = roads.get(path);
+      if (placed) placed.push(new Float64Array(matrix));
+      else roads.set(path, [new Float64Array(matrix)]);
+    };
+    if (kind === 105) placeInstances(component, world, consider);
+    else consider(world);
+  }
+
+  function walkObject(object: Buffer, components: Buffer, parent: Matrix) {
+    let world: Matrix | undefined;
+    for (const [kind, component] of fields(components, 2, 100, 105, 121)) {
+      const reference = block(component, 1);
+      if (!reference) continue;
+      const path = archiveScenePath(reference.toString());
+      if (kind === 121) {
+        if (path.endsWith(".scene")) walk(path, world ??= compose(parent, transform(block(object, 4))));
+        continue;
+      }
+      const local = placeableBounds(kind, component, path);
+      if (!local) continue;
+      world ??= compose(parent, transform(block(object, 4)));
+      placeComponent(kind, component, path, local, world);
+    }
+  }
+
   function walk(scene: string, parent: Matrix) {
     if (visited.has(scene) || !archive.exists(scene)) return;
     visited.add(scene);
     for (const [, object] of fields(archive.read(scene), 2, 2)) {
       const components = block(object, 50);
-      if (!components) continue;
-      let world: Matrix | undefined;
-      for (const [kind, component] of fields(components, 2, 100, 105, 121)) {
-        const reference = block(component, 1);
-        if (!reference) continue;
-        const path = archiveScenePath(reference.toString());
-        if (kind === 121) {
-          if (path.endsWith(".scene")) walk(path, world ??= compose(parent, transform(block(object, 4))));
-          continue;
-        }
-        if (!path.endsWith(".mesh") || notScenery.test(path) || grassTuft.test(path) || (kind === 100 && isCollisionOnly(component)) || !archive.exists(path)) continue;
-        const local = boundsOf(path);
-        if (!local) continue;
-        world ??= compose(parent, transform(block(object, 4)));
-        const isRoad = generatedRoad.test(path);
-        const consider = (matrix: Matrix) => {
-          const bounds = worldBounds(local, matrix, candidate);
-          // The game ships a few degenerate instance transforms; they place nothing visible.
-          if (!bounds.every(Number.isFinite)) return;
-          if (!corridor.near(bounds, MARGIN_M, Infinity)) return;
-          builder.place(path, matrix, isRoad, isRoad, [...bounds]);
-          if (!isRoad) return;
-          const placed = roads.get(path);
-          if (placed) placed.push(new Float64Array(matrix));
-          else roads.set(path, [new Float64Array(matrix)]);
-        };
-        if (kind === 105) placeInstances(component, world, consider);
-        else consider(world);
-      }
+      if (components) walkObject(object, components, parent);
     }
   }
 

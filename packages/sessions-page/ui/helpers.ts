@@ -55,7 +55,7 @@ export function buildSessionRows(sessions: readonly SessionMeta[], lapsBySession
 }
 
 /** The run row's activity, or `circuits` for a session row; a free-roam attempt with no route has none. */
-export function sessionRowActivity(row: SessionRow): Exclude<SessionsActivity, "all"> | null {
+function sessionRowActivity(row: SessionRow): Exclude<SessionsActivity, "all"> | null {
   if (row.kind === "session") return row.session.freeRoam ? null : "circuits";
   return row.lap.freeRoamRun?.kind ?? null;
 }

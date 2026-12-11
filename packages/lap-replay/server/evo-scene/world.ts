@@ -50,11 +50,11 @@ export function worldBounds(local: MeshBounds, m: Matrix, bounds: MeshBounds): M
   return bounds;
 }
 
-export function emptyBounds(): MeshBounds {
+function emptyBounds(): MeshBounds {
   return [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
 }
 
-export function includeBounds(bounds: MeshBounds, other: MeshBounds) {
+function includeBounds(bounds: MeshBounds, other: MeshBounds) {
   for (let axis = 0; axis < 3; axis++) {
     bounds[axis] = Math.min(bounds[axis]!, other[axis]!);
     bounds[axis + 3] = Math.max(bounds[axis + 3]!, other[axis + 3]!);
@@ -234,6 +234,26 @@ function walkLayout(read: (path: string) => Buffer, layout: TrackScene | undefin
   if (selectedLayout && !foundLayout) walk(selectedLayout, identity);
 }
 
+/** Packs a cell's batches as [mesh, count, ...matrices] little-endian words. */
+function encodeCell(cell: Cell): Uint8Array<ArrayBuffer> {
+  let words = 0;
+  for (const batch of cell.batches.values()) words += 2 + batch.length * 16;
+  const bytes = new Uint8Array(words * 4);
+  const view = new DataView(bytes.buffer);
+  const floats = littleEndian ? new Float32Array(bytes.buffer) : undefined;
+  let offset = 0;
+  for (const [mesh, batch] of cell.batches) {
+    view.setUint32(offset++ * 4, mesh, true);
+    view.setUint32(offset++ * 4, batch.length, true);
+    for (const matrix of batch) {
+      if (floats) floats.set(matrix, offset);
+      else for (let i = 0; i < 16; i++) view.setFloat32((offset + i) * 4, matrix[i]!, true);
+      offset += 16;
+    }
+  }
+  return bytes;
+}
+
 /** Collects mesh placements into the base cell and 64 m detail cells the viewer streams. */
 export function createVenueBuilder() {
   const paths: string[] = [];
@@ -272,22 +292,7 @@ export function createVenueBuilder() {
       const cells = new Map<string, Uint8Array<ArrayBuffer>>();
       const cellBounds: Record<string, MeshBounds> = {};
       for (const [id, cell] of cellsById) {
-        let words = 0;
-        for (const batch of cell.batches.values()) words += 2 + batch.length * 16;
-        const bytes = new Uint8Array(words * 4);
-        const view = new DataView(bytes.buffer);
-        const floats = littleEndian ? new Float32Array(bytes.buffer) : undefined;
-        let offset = 0;
-        for (const [mesh, batch] of cell.batches) {
-          view.setUint32(offset++ * 4, mesh, true);
-          view.setUint32(offset++ * 4, batch.length, true);
-          for (const matrix of batch) {
-            if (floats) floats.set(matrix, offset);
-            else for (let i = 0; i < 16; i++) view.setFloat32((offset + i) * 4, matrix[i]!, true);
-            offset += 16;
-          }
-        }
-        cells.set(id, bytes);
+        cells.set(id, encodeCell(cell));
         if (cell !== base) cellBounds[id] = cell.bounds;
       }
       return { cellSize, cells, cellBounds, paths, placements, roadBounds };

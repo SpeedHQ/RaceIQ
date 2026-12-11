@@ -26,6 +26,46 @@ export interface IRacingRawMemoryTap {
   close(): void;
 }
 
+interface HeaderLayout {
+  sessionInfoUpdate: number;
+  sessionInfoLength: number;
+  sessionInfoOffset: number;
+  variableCount: number;
+  variableHeaderOffset: number;
+  bufferLength: number;
+  newestTick: number;
+  newestOffset: number;
+}
+
+/** Decodes the irsdk header; null while the SDK is not ready or the layout is unusable. */
+function parseHeaderLayout(header: Buffer): HeaderLayout | null {
+  if (header.readInt32LE(0) <= 0 || (header.readInt32LE(4) & 1) === 0) return null;
+  const variableCount = header.readInt32LE(24);
+  const bufferCount = Math.min(Math.max(header.readInt32LE(32), 0), MAX_BUFFERS);
+  const bufferLength = header.readInt32LE(36);
+  if (bufferCount === 0 || bufferLength <= 0 || variableCount <= 0) return null;
+
+  let newestTick = -1;
+  let newestOffset = 0;
+  for (let index = 0; index < bufferCount; index++) {
+    const tick = header.readInt32LE(48 + index * 16);
+    if (tick > newestTick) {
+      newestTick = tick;
+      newestOffset = header.readInt32LE(52 + index * 16);
+    }
+  }
+  return {
+    sessionInfoUpdate: header.readInt32LE(12),
+    sessionInfoLength: header.readInt32LE(16),
+    sessionInfoOffset: header.readInt32LE(20),
+    variableCount,
+    variableHeaderOffset: header.readInt32LE(28),
+    bufferLength,
+    newestTick,
+    newestOffset,
+  };
+}
+
 export class IRacingRawDumpReader implements IRacingFrameReader {
   private lastTick: number | null = null;
   private tableSignature = "";
@@ -67,28 +107,12 @@ export class IRacingRawDumpReader implements IRacingFrameReader {
     const wallMs = Date.now();
     const monoMs = performance.now();
     const header = this.tap.copy(0, HEADER_SIZE);
-    if (!header || header.readInt32LE(0) <= 0 || (header.readInt32LE(4) & 1) === 0) return;
-
-    const sessionInfoUpdate = header.readInt32LE(12);
-    const sessionInfoLength = header.readInt32LE(16);
-    const sessionInfoOffset = header.readInt32LE(20);
-    const variableCount = header.readInt32LE(24);
-    const variableHeaderOffset = header.readInt32LE(28);
-    const bufferCount = Math.min(Math.max(header.readInt32LE(32), 0), MAX_BUFFERS);
-    const bufferLength = header.readInt32LE(36);
-    if (bufferCount === 0 || bufferLength <= 0 || variableCount <= 0) return;
-
-    let newestTick = -1;
-    let newestOffset = 0;
-    for (let index = 0; index < bufferCount; index++) {
-      const tick = header.readInt32LE(48 + index * 16);
-      if (tick > newestTick) {
-        newestTick = tick;
-        newestOffset = header.readInt32LE(52 + index * 16);
-      }
-    }
+    const layout = header ? parseHeaderLayout(header) : null;
+    if (!header || !layout) return;
+    const { newestTick, newestOffset } = layout;
     if (newestTick === this.lastTick) return;
 
+    const { sessionInfoUpdate, sessionInfoLength, sessionInfoOffset, variableCount, variableHeaderOffset, bufferLength } = layout;
     const signature = `${variableCount}:${variableHeaderOffset}:${bufferLength}`;
     const variableHeaders = signature !== this.tableSignature
       ? this.tap.copy(variableHeaderOffset, variableCount * VAR_HEADER_SIZE)

@@ -16,7 +16,8 @@ import {
   archiveIdentity, evoArchiveOverride, findEvoSceneArchive, openEvoSceneArchive,
   type EvoSceneArchive,
 } from "./evo-scene-install";
-import { createEvoSceneResources, workerDecoder } from "./evo-scene-resources";
+import { createEvoSceneResources } from "./evo-scene-resources";
+import { workerDecoder } from "./evo-scene-worker-decoder";
 import { gameInstallRevision } from "./game-install-settings";
 import { sceneError, sceneHeaders } from "./scene-engine/packet";
 import { createSceneVenues, type SceneInstall, type SceneVenue } from "./scene-engine/venues";

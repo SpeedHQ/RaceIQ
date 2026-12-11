@@ -3,7 +3,8 @@ import { closeSync, ftruncateSync, mkdtempSync, openSync, rmSync, writeSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openEvoSceneArchive } from "../../server/evo-scene-install";
-import { archiveDecoder, createEvoSceneResources, kerbSurface, workerDecoder } from "../../server/evo-scene-resources";
+import { archiveDecoder, createEvoSceneResources, kerbSurface } from "../../server/evo-scene-resources";
+import { workerDecoder } from "../../server/evo-scene-worker-decoder";
 import { evoSceneRoutes } from "../../server/evo-scene-routes";
 import { kspkgPathHash } from "../../server/kspkg";
 import { retireDecodeArchives } from "../../server/scene-engine/decode-pool";

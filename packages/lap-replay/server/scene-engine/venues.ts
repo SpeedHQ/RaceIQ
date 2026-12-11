@@ -16,7 +16,7 @@ export interface SceneVenue {
   manifest?: Record<string, unknown>;
 }
 
-export interface SceneVenueRequest {
+interface SceneVenueRequest {
   /** Identifies the venue and the content it is built from; requests with equal keys share one generation. */
   key: string;
   /** Index or decode the venue. A `Response` is the error to send when the venue cannot be resolved. */
@@ -27,7 +27,7 @@ export interface SceneVenueRequest {
   current?(): boolean;
 }
 
-export interface SceneGame<Install extends SceneInstall> {
+interface SceneGame<Install extends SceneInstall> {
   /** Names the game in error messages. */
   name: string;
   /** Route prefix, such as `/api/replay/evo-scene`. */
@@ -38,7 +38,7 @@ export interface SceneGame<Install extends SceneInstall> {
   open(): Install | undefined;
 }
 
-export interface SceneVenues<Install extends SceneInstall> {
+interface SceneVenues<Install extends SceneInstall> {
   /** The current installation, opening it on first use. Throws when it cannot be opened. */
   install(): Install | undefined;
   /** The current installation, or the 503 response to send without one. */
@@ -101,6 +101,46 @@ export function createSceneVenues<Install extends SceneInstall>({ name, prefix, 
     if (scenes.delete(generation.token)) scenes.set(generation.token, generation);
   }
 
+  /** The generation already serving this request's key, or a new one (evicting an idle one at capacity). */
+  function acquire(scenes: Map<string, Generation>, request: SceneVenueRequest): Generation | Response {
+    for (const scene of scenes.values()) {
+      if (scene.key === request.key) return scene;
+    }
+    if (scenes.size >= maxScenes) {
+      let idle: Generation | undefined;
+      for (const scene of scenes.values()) {
+        if (scene.ready) {
+          idle = scene;
+          break;
+        }
+      }
+      if (!idle) return sceneError(503, `${name} scene readers are busy`);
+      scenes.delete(idle.token);
+    }
+    const { build } = request;
+    const generation: Generation = {
+      token: crypto.randomUUID(), key: request.key, venue: (async () => build())(),
+      ready: false, current: request.current ?? (() => true),
+    };
+    scenes.set(generation.token, generation);
+    return generation;
+  }
+
+  /** An error response when the source or generation changed while the venue loaded. */
+  function loadedStale(current: Source<Install>, generation: Generation): Response | undefined {
+    const { token } = generation;
+    if (active !== current || !current.scenes.has(token)) return sceneError(503, `${name} scene changed during loading`);
+    if (!current.install.current()) {
+      retire(current);
+      return sceneError(503, `${name} installation changed`);
+    }
+    if (!generation.current()) {
+      current.scenes.delete(token);
+      return sceneError(503, `${name} scene changed during loading`);
+    }
+    return undefined;
+  }
+
   const expired = () => sceneError(404, `${name} scene generation expired`);
 
   return {
@@ -114,34 +154,10 @@ export function createSceneVenues<Install extends SceneInstall>({ name, prefix, 
       if (current instanceof Response) return current;
       const request = resolve(current.install);
       if (request instanceof Response) return request;
-      const { scenes } = current;
-      let generation: Generation | undefined;
-      for (const scene of scenes.values()) {
-        if (scene.key === request.key) {
-          generation = scene;
-          break;
-        }
-      }
-      if (!generation) {
-        if (scenes.size >= maxScenes) {
-          let idle: Generation | undefined;
-          for (const scene of scenes.values()) {
-            if (scene.ready) {
-              idle = scene;
-              break;
-            }
-          }
-          if (!idle) return sceneError(503, `${name} scene readers are busy`);
-          scenes.delete(idle.token);
-        }
-        const { build } = request;
-        generation = {
-          token: crypto.randomUUID(), key: request.key, venue: (async () => build())(),
-          ready: false, current: request.current ?? (() => true),
-        };
-        scenes.set(generation.token, generation);
-      }
+      const generation = acquire(current.scenes, request);
+      if (generation instanceof Response) return generation;
       const { token } = generation;
+      const { scenes } = current;
       let venue: SceneVenue | Response;
       try {
         venue = await generation.venue;
@@ -153,15 +169,8 @@ export function createSceneVenues<Install extends SceneInstall>({ name, prefix, 
         scenes.delete(token);
         return venue;
       }
-      if (active !== current || !scenes.has(token)) return sceneError(503, `${name} scene changed during loading`);
-      if (!current.install.current()) {
-        retire(current);
-        return sceneError(503, `${name} installation changed`);
-      }
-      if (!generation.current()) {
-        scenes.delete(token);
-        return sceneError(503, `${name} scene changed during loading`);
-      }
+      const stale = loadedStale(current, generation);
+      if (stale) return stale;
       generation.ready = true;
       touch(current, generation);
       return Response.json({ ...venue.resources.directory, ...venue.manifest, resourceBase: `${prefix}/resources/${token}` }, { headers: sceneHeaders });

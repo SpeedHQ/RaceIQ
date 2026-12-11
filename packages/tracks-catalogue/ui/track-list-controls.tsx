@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { useTracksCatalogueHost } from "./host";
 
-export type TrackSortKey = "name" | "laps";
+type TrackSortKey = "name" | "laps";
 
 interface TrackListControls {
   search: string;

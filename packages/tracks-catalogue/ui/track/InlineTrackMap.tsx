@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { useTracksCatalogueHost } from "../host";
 import { RoadChartLayer } from "./RoadChartLayer";
 import { parseFreeRoamMarkers, type FreeRoamMarker } from "./free-roam/markers";
@@ -63,39 +63,40 @@ function renderRoadSvg(root: Element, towns: boolean): void {
   });
 }
 
+function circuitStroke(classes: string[]): string {
+  if (classes.includes("center-line")) return "var(--track-outline)";
+  if (classes.includes("racing-line")) return "var(--track-racing-line)";
+  if (classes.includes("pit-lane")) return "var(--track-pit-lane)";
+  if (classes.includes("start-finish")) return "var(--track-start)";
+  return classes.includes("left") ? "var(--track-boundary-left)" : "var(--track-boundary-right)";
+}
+
+function circuitStrokeWidth(classes: string[]): string {
+  if (classes.includes("racing-line") || classes.includes("center-line")) return "2.5";
+  if (classes.includes("start-finish")) return "3";
+  return classes.includes("pit-lane") ? "2" : "1.5";
+}
+
+const DEBUG_GEOMETRY_CLASSES = ["track-limit", "pit-lane", "start-finish", "pit", "garage"];
+
+function isCircuitGeometryVisible(element: Element, layers: Exclude<TrackMapLayers, "roads">): boolean {
+  const classes = element.getAttribute("class")?.split(/\s+/) ?? [];
+  const path = element.tagName.toLowerCase() === "path";
+  if (layers === "centerline") return path && classes.includes("center-line");
+  return (path && classes.includes("racing-line")) || DEBUG_GEOMETRY_CLASSES.some((name) => classes.includes(name));
+}
+
 function renderCircuitSvg(root: Element, parsed: Document, layers: Exclude<TrackMapLayers, "roads">): void {
   root.querySelectorAll("*").forEach((element) => {
-    const classes = element.getAttribute("class")?.split(/\s+/) ?? [];
-    const path = element.tagName.toLowerCase() === "path";
-    const centerline = path && classes.includes("center-line");
-    const debugGeometry =
-      (path && classes.includes("racing-line")) ||
-      classes.includes("track-limit") ||
-      classes.includes("pit-lane") ||
-      classes.includes("start-finish") ||
-      classes.includes("pit") ||
-      classes.includes("garage");
-    const visible = layers === "centerline" ? centerline : debugGeometry;
-    if (!visible) element.remove();
+    if (!isCircuitGeometryVisible(element, layers)) element.remove();
   });
 
   root.querySelectorAll<SVGElement>(".center-line, .racing-line, .track-limit, .pit-lane, .start-finish").forEach((element) => {
     const classes = element.getAttribute("class")?.split(/\s+/) ?? [];
-    const stroke = classes.includes("center-line")
-      ? "var(--track-outline)"
-      : classes.includes("racing-line")
-        ? "var(--track-racing-line)"
-        : classes.includes("pit-lane")
-          ? "var(--track-pit-lane)"
-          : classes.includes("start-finish")
-            ? "var(--track-start)"
-            : classes.includes("left")
-              ? "var(--track-boundary-left)"
-              : "var(--track-boundary-right)";
     element.removeAttribute("style");
     element.setAttribute("fill", "none");
-    element.setAttribute("stroke", stroke);
-    element.setAttribute("stroke-width", classes.includes("racing-line") || classes.includes("center-line") ? "2.5" : classes.includes("start-finish") ? "3" : classes.includes("pit-lane") ? "2" : "1.5");
+    element.setAttribute("stroke", circuitStroke(classes));
+    element.setAttribute("stroke-width", circuitStrokeWidth(classes));
     element.setAttribute("stroke-linecap", "round");
     element.setAttribute("stroke-linejoin", "round");
   });
@@ -163,164 +164,354 @@ function renderTrackSvg(svg: string, layers: TrackMapLayers, interactive: boolea
   return { svg: new XMLSerializer().serializeToString(root), markers };
 }
 
-export function InlineTrackMap({ src, alt, className, layers = "centerline", interactive = layers !== "centerline", onMarkers, overlay, focus, satellite, roadChart }: InlineTrackMapProps) {
+/** SVG viewBox and the unzoomed layer size, for mapping SVG coordinates to pixels. */
+interface MapFrame { x: number; y: number; width: number; height: number; layerWidth: number; layerHeight: number }
+interface Pan { x: number; y: number }
+interface MapView { zoom: number; pan: Pan }
+interface DragState { pointerId: number; x: number; y: number; panX: number; panY: number; town: Element | null; moved: boolean }
+
+/** The SVG keeps its default `xMidYMid meet` fit: one scale, centred on the spare axis. */
+function projectInFrame(frame: MapFrame | null, x: number, y: number): { left: number; top: number } {
+  if (!frame) return { left: 0, top: 0 };
+  const scale = Math.min(frame.layerWidth / frame.width, frame.layerHeight / frame.height);
+  return {
+    left: (frame.layerWidth - frame.width * scale) / 2 + (x - frame.x) * scale,
+    top: (frame.layerHeight - frame.height * scale) / 2 + (y - frame.y) * scale,
+  };
+}
+
+/** The rendered geometry's bounding box plus padding, or null while it has no extent. */
+function paddedViewBox(root: SVGSVGElement, layers: TrackMapLayers): Omit<MapFrame, "layerWidth" | "layerHeight"> | null {
+  const { x, y, width, height } = root.getBBox();
+  if (width <= 0 || height <= 0) return null;
+  const padding = layers === "roads" ? Math.max(width, height) * 0.01 : 2.5;
+  return { x: x - padding, y: y - padding, width: width + padding * 2, height: height + padding * 2 };
+}
+
+/** Pan that puts the projected point at the layer's centre at the given zoom. */
+function centerPan(frame: MapFrame, left: number, top: number, zoom: number): Pan {
+  return { x: -(left - frame.layerWidth / 2) * zoom, y: -(top - frame.layerHeight / 2) * zoom };
+}
+
+function fitBoundsView(frame: MapFrame, from: { left: number; top: number }, to: { left: number; top: number }, maxZoom: number): MapView {
+  const zoom = Math.min(
+    Math.max(Math.min(frame.layerWidth / Math.max(to.left - from.left, 1), frame.layerHeight / Math.max(to.top - from.top, 1)) * FIT_FILL, 1),
+    maxZoom,
+  );
+  return { zoom, pan: centerPan(frame, (from.left + to.left) / 2, (from.top + to.top) / 2, zoom) };
+}
+
+/** Zoom about the cursor; null when the wheel step would not change the zoom. */
+function wheelView(event: { deltaY: number; clientX: number; clientY: number }, rect: DOMRect, view: MapView, maxZoom: number): MapView | null {
+  const nextZoom = Math.min(Math.max(view.zoom * 0.999 ** event.deltaY, 0.5), maxZoom);
+  if (Math.abs(nextZoom - view.zoom) < 0.001) return null;
+  const x = event.clientX - rect.left - rect.width / 2;
+  const y = event.clientY - rect.top - rect.height / 2;
+  const ratio = nextZoom / view.zoom;
+  return { zoom: nextZoom, pan: { x: x - (x - view.pan.x) * ratio, y: y - (y - view.pan.y) * ratio } };
+}
+
+/** Road maps span kilometres of SVG units: keep strokes and town labels a constant screen size at every zoom. */
+function keepRoadsConstantSize(container: HTMLDivElement | null, zoom: number): void {
+  const root = container?.querySelector("svg");
+  const box = root?.viewBox.baseVal;
+  if (!container || !root || !box?.width || !container.clientWidth || !container.clientHeight) return;
+  const unitsPerPx = Math.max(box.width / container.clientWidth, box.height / container.clientHeight) / zoom;
+  root.querySelectorAll("path.road").forEach((road) => road.setAttribute("stroke-width", String((road.classList.contains("road-casing") ? ROAD_CASING_PX : ROAD_STROKE_PX) * unitsPerPx)));
+  root.querySelectorAll<SVGTextElement>("text.town").forEach((town) => {
+    town.setAttribute("font-size", String((town.dataset.rank === "2" ? TOWN_FONT_PX.major : TOWN_FONT_PX.minor) * unitsPerPx));
+    town.setAttribute("stroke-width", String(3 * unitsPerPx));
+  });
+}
+
+function beginDrag(event: ReactPointerEvent<HTMLDivElement>, layers: TrackMapLayers, pan: Pan): DragState | null {
+  if (event.button !== 0 || (event.target as Element).closest("[data-map-controls]")) return null;
+  // No capture yet: a press that never moves stays a click on the marker or town under it.
+  event.preventDefault();
+  const town = layers === "roads" ? (event.target as Element).closest("text.town") : null;
+  return { pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y, town, moved: false };
+}
+
+/** The pan for this move, or null while the press is still within click slop. */
+function dragPan(drag: DragState, event: ReactPointerEvent<HTMLDivElement>): Pan | null {
+  if (!drag.moved) {
+    if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < CLICK_SLOP_PX) return null;
+    drag.moved = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  return { x: drag.panX + event.clientX - drag.x, y: drag.panY + event.clientY - drag.y };
+}
+
+function endDrag(drag: DragState, event: ReactPointerEvent<HTMLDivElement>, focusPoint: (x: number, y: number) => void): void {
+  if (drag.moved) {
+    event.currentTarget.releasePointerCapture(event.pointerId);
+  } else if (drag.town) {
+    focusPoint(Number(drag.town.getAttribute("x")), Number(drag.town.getAttribute("y")));
+  }
+}
+
+/** Pointer handlers for panning the map; a press that never moves stays a click on the town under it. */
+function useMapDrag(layers: TrackMapLayers, pan: Pan, setPan: (pan: Pan) => void, focusPoint: (x: number, y: number) => void) {
+  const dragging = useRef<DragState | null>(null);
+  return {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const next = beginDrag(event, layers, pan);
+      if (next) dragging.current = next;
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const current = dragging.current;
+      if (current?.pointerId !== event.pointerId) return;
+      const nextPan = dragPan(current, event);
+      if (nextPan) setPan(nextPan);
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
+      const current = dragging.current;
+      if (current?.pointerId !== event.pointerId) return;
+      dragging.current = null;
+      endDrag(current, event, focusPoint);
+    },
+    onPointerCancel: () => {
+      dragging.current = null;
+    },
+  };
+}
+
+/** One zoom-button step. Road maps zoom geometrically around the view centre; circuit maps keep fixed steps. */
+function steppedView(view: MapView, direction: 1 | -1, layers: TrackMapLayers, maxZoom: number): MapView {
+  const roads = layers === "roads";
+  const zoom = Math.min(Math.max(roads ? view.zoom * 1.5 ** direction : view.zoom + 0.25 * direction, 0.5), maxZoom);
+  if (!roads) return { zoom, pan: view.pan };
+  return { zoom, pan: { x: (view.pan.x * zoom) / view.zoom, y: (view.pan.y * zoom) / view.zoom } };
+}
+
+/** Fetch and render the map SVG; `onDone` gets null on failure. Returns the cancel function. */
+function fetchTrackSvg(src: string, layers: TrackMapLayers, interactive: boolean, satellite: string | undefined, onDone: (rendered: { svg: string; markers: FreeRoamMarker[] } | null) => void): () => void {
+  let cancelled = false;
+  void fetch(src)
+    .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`HTTP ${response.status}`))))
+    .then((text) => {
+      if (!cancelled) onDone(renderTrackSvg(text, layers, interactive, satellite));
+    })
+    .catch(() => {
+      if (!cancelled) onDone(null);
+    });
+  return () => {
+    cancelled = true;
+  };
+}
+
+const ZOOM_BUTTON_CLASS = "flex h-7 items-center justify-center rounded border border-app-border-input bg-app-surface-alt/80 text-app-text-secondary hover:text-app-text";
+
+function MapZoomControls({ zoom, pan, onStep, onReset }: { zoom: number; pan: Pan; onStep: (direction: 1 | -1) => void; onReset: () => void }) {
   const { Button, m } = useTracksCatalogueHost();
+  return (
+    <div className="absolute right-2 top-2 flex flex-col gap-1" data-map-controls>
+      <Button type="button" aria-label={m.track_map_zoom_in()} onClick={() => onStep(1)} className={`${ZOOM_BUTTON_CLASS} w-7 text-app-body`}>
+        +
+      </Button>
+      <Button type="button" aria-label={m.track_map_zoom_out()} onClick={() => onStep(-1)} className={`${ZOOM_BUTTON_CLASS} w-7 text-app-body`}>
+        -
+      </Button>
+      {(zoom !== 1 || pan.x !== 0 || pan.y !== 0) && (
+        <Button type="button" aria-label={m.track_map_reset_view()} onClick={onReset} className={`${ZOOM_BUTTON_CLASS} min-w-7 px-1 text-app-micro`}>
+          {zoom.toFixed(1)}x
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function LegendItem({ swatch, label }: { swatch: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1">
+      <span className={swatch} />
+      {label}
+    </span>
+  );
+}
+
+function MapLegend({ layers }: { layers: TrackMapLayers }) {
+  const { m } = useTracksCatalogueHost();
+  return (
+    <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded bg-app-surface/80 px-2 py-1 font-mono text-app-micro text-app-text-dim backdrop-blur-sm">
+      {layers === "roads" ? (
+        <>
+          <LegendItem swatch="w-3 border-t-2 border-(--track-outline)" label={m.track_map_roads()} />
+          <span>{m.track_map_town_hint()}</span>
+        </>
+      ) : (
+        <>
+          <LegendItem swatch="w-3 border-t-2 border-(--track-racing-line)" label={m.track_map_racing_line()} />
+          <LegendItem swatch="w-3 border-t-2 border-(--track-boundary-left)" label={m.track_map_left_edge()} />
+          <LegendItem swatch="w-3 border-t-2 border-(--track-boundary-right)" label={m.track_map_right_edge()} />
+          <LegendItem swatch="w-3 border-t-2 border-(--track-pit-lane)" label={m.track_map_pit_lane()} />
+          <LegendItem swatch="w-3 border-t-[3px] border-(--track-start)" label={m.track_map_start_finish()} />
+          <LegendItem swatch="h-1.5 w-1.5 rounded-full bg-status-info" label={m.track_map_pit()} />
+          <LegendItem swatch="h-1.5 w-1.5 rounded-full bg-status-warning" label={m.track_map_garage()} />
+        </>
+      )}
+    </div>
+  );
+}
+
+type MapFocus = NonNullable<InlineTrackMapProps["focus"]>;
+
+/** Frame the rendered SVG and keep `setFrame` in step with the layer's size; returns the cleanup. */
+function trackFrame(container: HTMLDivElement | null, layer: HTMLDivElement | null, layers: TrackMapLayers, setFrame: (frame: MapFrame) => void): (() => void) | undefined {
+  const root = container?.querySelector("svg");
+  if (!root) return;
+  const box = paddedViewBox(root, layers);
+  if (!box) return;
+  root.setAttribute("viewBox", `${box.x} ${box.y} ${box.width} ${box.height}`);
+  if (!layer) return;
+  const measure = () => setFrame({ ...box, layerWidth: layer.clientWidth, layerHeight: layer.clientHeight });
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(layer);
+  return () => observer.disconnect();
+}
+
+function attachWheelZoom(container: HTMLDivElement, getView: () => MapView, maxZoom: number, apply: (view: MapView) => void): () => void {
+  const onWheel = (event: WheelEvent) => {
+    event.preventDefault();
+    const next = wheelView(event, container.getBoundingClientRect(), getView(), maxZoom);
+    if (next) apply(next);
+  };
+  container.addEventListener("wheel", onWheel, { passive: false });
+  return () => container.removeEventListener("wheel", onWheel);
+}
+
+function applyFocus(focus: MapFocus, api: { focusPoint: (x: number, y: number) => void; fitBounds: (bounds: { minX: number; minY: number; maxX: number; maxY: number }) => void }): void {
+  if ("bounds" in focus) api.fitBounds(focus.bounds);
+  else api.focusPoint(focus.x, focus.y);
+}
+
+/** Fetches the map SVG; null until it has rendered, and again if it fails. */
+function useTrackSvg(src: string, layers: TrackMapLayers, interactive: boolean, satellite: string | undefined, onMarkers: InlineTrackMapProps["onMarkers"]): string | null {
   const [svg, setSvg] = useState<string | null>(null);
+  const onMarkersRef = useRef(onMarkers);
+  onMarkersRef.current = onMarkers;
+  useEffect(
+    () =>
+      fetchTrackSvg(src, layers, interactive, satellite, (rendered) => {
+        setSvg(rendered?.svg ?? null);
+        if (rendered) onMarkersRef.current?.(rendered.markers);
+      }),
+    [src, layers, interactive, satellite],
+  );
+  return svg;
+}
+
+/** Exported viewports ignore the Z flip and the layer filter; frame the rendered geometry. */
+function useMapFrame(containerRef: RefObject<HTMLDivElement | null>, layerRef: RefObject<HTMLDivElement | null>, layers: TrackMapLayers, svg: string | null): MapFrame | null {
+  const [frame, setFrame] = useState<MapFrame | null>(null);
+  useLayoutEffect(() => trackFrame(containerRef.current, layerRef.current, layers, setFrame), [layers, svg]);
+  return frame;
+}
+
+/** Zoom, pan and the moves that set them: reset, centre on a point, fit a box, and follow the `focus` prop. */
+interface MapCamera {
+  zoom: number;
+  pan: Pan;
+  setZoom: (zoom: number) => void;
+  setPan: (pan: Pan) => void;
+  zoomRef: RefObject<number>;
+  panRef: RefObject<Pan>;
+  project: MapProjection;
+  focusPoint: (x: number, y: number) => void;
+  reset: () => void;
+}
+
+function useMapCamera(frame: MapFrame | null, maxZoom: number, focus: InlineTrackMapProps["focus"]): MapCamera {
   const [zoom, setZoom] = useState(1);
-  const [chartReady, setChartReady] = useState(false);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  /** SVG viewBox and the unzoomed layer size, for mapping SVG coordinates to pixels. */
-  const [frame, setFrame] = useState<{ x: number; y: number; width: number; height: number; layerWidth: number; layerHeight: number } | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const layerRef = useRef<HTMLDivElement>(null);
+  const [pan, setPan] = useState<Pan>({ x: 0, y: 0 });
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
-  const onMarkersRef = useRef(onMarkers);
-  const dragging = useRef<{ pointerId: number; x: number; y: number; panX: number; panY: number; town: Element | null; moved: boolean } | null>(null);
   zoomRef.current = zoom;
   panRef.current = pan;
-  onMarkersRef.current = onMarkers;
-  const maxZoom = layers === "roads" ? 32 : 8;
-
-  useEffect(() => {
-    let cancelled = false;
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    void fetch(src)
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(`HTTP ${response.status}`))))
-      .then((text) => {
-        if (cancelled) return;
-        const rendered = renderTrackSvg(text, layers, interactive, satellite);
-        setSvg(rendered.svg);
-        onMarkersRef.current?.(rendered.markers);
-      })
-      .catch(() => {
-        if (!cancelled) setSvg(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [src, layers, interactive, satellite]);
-
-  // Exported viewports ignore the Z flip and the layer filter; frame the rendered geometry.
-  useLayoutEffect(() => {
-    const root = containerRef.current?.querySelector("svg");
-    if (!root) return;
-    const { x, y, width, height } = root.getBBox();
-    if (width <= 0 || height <= 0) return;
-    const padding = layers === "roads" ? Math.max(width, height) * 0.01 : 2.5;
-    root.setAttribute("viewBox", `${x - padding} ${y - padding} ${width + padding * 2} ${height + padding * 2}`);
-    const layer = layerRef.current;
-    if (!layer) return;
-    const measure = () => setFrame({ x: x - padding, y: y - padding, width: width + padding * 2, height: height + padding * 2, layerWidth: layer.clientWidth, layerHeight: layer.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(layer);
-    return () => observer.disconnect();
-  }, [layers, svg]);
 
   // The SVG keeps its default `xMidYMid meet` fit: one scale, centred on the spare axis.
-  const project: MapProjection = (x, y) => {
-    if (!frame) return { left: 0, top: 0 };
-    const scale = Math.min(frame.layerWidth / frame.width, frame.layerHeight / frame.height);
-    return {
-      left: (frame.layerWidth - frame.width * scale) / 2 + (x - frame.x) * scale,
-      top: (frame.layerHeight - frame.height * scale) / 2 + (y - frame.y) * scale,
-    };
-  };
+  const project: MapProjection = (x, y) => projectInFrame(frame, x, y);
   const projectRef = useRef(project);
   projectRef.current = project;
+
+  const reset = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
 
   /** Centre a map point and zoom in on it. */
   const focusPoint = (x: number, y: number) => {
     const current = frame && projectRef.current(x, y);
-    if (!current) return;
+    if (!frame || !current) return;
     const nextZoom = Math.max(zoomRef.current, TOWN_FOCUS_ZOOM);
     setZoom(nextZoom);
-    setPan({ x: -(current.left - frame.layerWidth / 2) * nextZoom, y: -(current.top - frame.layerHeight / 2) * nextZoom });
+    setPan(centerPan(frame, current.left, current.top, nextZoom));
   };
   /** Zoom so a map bounding box fills the view, centred. */
   const fitBounds = ({ minX, minY, maxX, maxY }: { minX: number; minY: number; maxX: number; maxY: number }) => {
     if (!frame) return;
-    const from = projectRef.current(minX, minY);
-    const to = projectRef.current(maxX, maxY);
-    const nextZoom = Math.min(
-      Math.max(Math.min(frame.layerWidth / Math.max(to.left - from.left, 1), frame.layerHeight / Math.max(to.top - from.top, 1)) * FIT_FILL, 1),
-      maxZoom,
-    );
-    setZoom(nextZoom);
-    setPan({
-      x: -((from.left + to.left) / 2 - frame.layerWidth / 2) * nextZoom,
-      y: -((from.top + to.top) / 2 - frame.layerHeight / 2) * nextZoom,
-    });
+    const next = fitBoundsView(frame, projectRef.current(minX, minY), projectRef.current(maxX, maxY), maxZoom);
+    setZoom(next.zoom);
+    setPan(next.pan);
   };
   const focusRef = useRef({ focusPoint, fitBounds });
   focusRef.current = { focusPoint, fitBounds };
   const frameReady = frame !== null;
   useEffect(() => {
-    if (!focus || !frameReady) return;
-    if ("bounds" in focus) focusRef.current.fitBounds(focus.bounds);
-    else focusRef.current.focusPoint(focus.x, focus.y);
+    if (focus && frameReady) applyFocus(focus, focusRef.current);
   }, [focus, frameReady]);
 
-  // Road maps span kilometres of SVG units: keep strokes and town labels a constant screen size at every zoom.
+  return { zoom, pan, setZoom, setPan, zoomRef, panRef, project, focusPoint, reset };
+}
+
+/** Road maps keep strokes and town labels a constant screen size at every zoom, and hide the SVG's road lines once the chart carries them. */
+function useRoadDisplay(containerRef: RefObject<HTMLDivElement | null>, layers: TrackMapLayers, svg: string | null, zoom: number, chartReady: boolean): void {
   useLayoutEffect(() => {
-    if (layers !== "roads") return;
-    const container = containerRef.current;
-    const root = container?.querySelector("svg");
-    const box = root?.viewBox.baseVal;
-    if (!container || !root || !box?.width || !container.clientWidth || !container.clientHeight) return;
-    const unitsPerPx = Math.max(box.width / container.clientWidth, box.height / container.clientHeight) / zoom;
-    root.querySelectorAll("path.road").forEach((road) => road.setAttribute("stroke-width", String((road.classList.contains("road-casing") ? ROAD_CASING_PX : ROAD_STROKE_PX) * unitsPerPx)));
-    root.querySelectorAll<SVGTextElement>("text.town").forEach((town) => {
-      town.setAttribute("font-size", String((town.dataset.rank === "2" ? TOWN_FONT_PX.major : TOWN_FONT_PX.minor) * unitsPerPx));
-      town.setAttribute("stroke-width", String(3 * unitsPerPx));
-    });
+    if (layers === "roads") keepRoadsConstantSize(containerRef.current, zoom);
   }, [layers, svg, zoom]);
 
   // The chart carries every road; the SVG's own lines only stand in until it is available.
   useLayoutEffect(() => {
     containerRef.current?.querySelectorAll<SVGPathElement>("path.road").forEach((road) => road.setAttribute("display", chartReady ? "none" : "inline"));
   }, [chartReady, svg]);
+}
 
+function useWheelZoom(containerRef: RefObject<HTMLDivElement | null>, interactive: boolean, maxZoom: number, svg: string | null, camera: MapCamera): void {
+  const { zoomRef, panRef, setZoom, setPan } = camera;
   useEffect(() => {
-    if (!interactive) return;
-    const container = containerRef.current;
-    if (!container) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const currentZoom = zoomRef.current;
-      const nextZoom = Math.min(Math.max(currentZoom * 0.999 ** event.deltaY, 0.5), maxZoom);
-      if (Math.abs(nextZoom - currentZoom) < 0.001) return;
-      const rect = container.getBoundingClientRect();
-      const x = event.clientX - rect.left - rect.width / 2;
-      const y = event.clientY - rect.top - rect.height / 2;
-      const ratio = nextZoom / currentZoom;
-      setZoom(nextZoom);
-      setPan({
-        x: x - (x - panRef.current.x) * ratio,
-        y: y - (y - panRef.current.y) * ratio,
-      });
-    };
-    container.addEventListener("wheel", onWheel, { passive: false });
-    return () => container.removeEventListener("wheel", onWheel);
+    if (!interactive || !containerRef.current) return;
+    return attachWheelZoom(containerRef.current, () => ({ zoom: zoomRef.current, pan: panRef.current }), maxZoom, (next) => {
+      setZoom(next.zoom);
+      setPan(next.pan);
+    });
   }, [interactive, maxZoom, svg]);
+}
 
-  if (!svg) return <div className={className} aria-label={`${alt} ${m.track_map_loading()}`} />;
-  if (!interactive) {
-    return <div ref={containerRef} className={`${className ?? ""} text-app-text-secondary`} role="img" aria-label={alt} data-track-map-layers={layers} dangerouslySetInnerHTML={{ __html: svg }} />;
-  }
+interface InteractiveMapProps {
+  containerRef: RefObject<HTMLDivElement | null>;
+  layerRef: RefObject<HTMLDivElement | null>;
+  className?: string;
+  alt: string;
+  layers: TrackMapLayers;
+  svg: string;
+  maxZoom: number;
+  camera: MapCamera;
+  frame: MapFrame | null;
+  roadChart?: string;
+  overlay?: InlineTrackMapProps["overlay"];
+  onChartReady: (ready: boolean) => void;
+}
 
-  const resetView = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
+function InteractiveMap({ containerRef, layerRef, className, alt, layers, svg, maxZoom, camera, frame, roadChart, overlay, onChartReady }: InteractiveMapProps) {
+  const { zoom, pan, setZoom, setPan, project, focusPoint, reset } = camera;
+  const drag = useMapDrag(layers, pan, setPan, focusPoint);
 
   // Road maps zoom geometrically around the view centre; circuit maps keep their fixed steps.
   const stepZoom = (direction: 1 | -1) => {
-    const next = Math.min(Math.max(layers === "roads" ? zoom * 1.5 ** direction : zoom + 0.25 * direction, 0.5), maxZoom);
-    if (layers === "roads") setPan({ x: (pan.x * next) / zoom, y: (pan.y * next) / zoom });
-    setZoom(next);
+    const next = steppedView({ zoom, pan }, direction, layers, maxZoom);
+    setPan(next.pan);
+    setZoom(next.zoom);
   };
 
   return (
@@ -330,36 +521,10 @@ export function InlineTrackMap({ src, alt, className, layers = "centerline", int
       data-track-map-layers={layers}
       // The SVG and its labels are content, not draggable images or selectable text.
       onDragStart={(event) => event.preventDefault()}
-      onPointerDown={(event) => {
-        if (event.button !== 0 || (event.target as Element).closest("[data-map-controls]")) return;
-        // No capture yet: a press that never moves stays a click on the marker or town under it.
-        event.preventDefault();
-        const town = layers === "roads" ? (event.target as Element).closest("text.town") : null;
-        dragging.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y, town, moved: false };
-      }}
-      onPointerMove={(event) => {
-        const drag = dragging.current;
-        if (drag?.pointerId !== event.pointerId) return;
-        if (!drag.moved) {
-          if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < CLICK_SLOP_PX) return;
-          drag.moved = true;
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }
-        setPan({ x: drag.panX + event.clientX - drag.x, y: drag.panY + event.clientY - drag.y });
-      }}
-      onPointerUp={(event) => {
-        const drag = dragging.current;
-        if (drag?.pointerId !== event.pointerId) return;
-        dragging.current = null;
-        if (drag.moved) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        } else if (drag.town) {
-          focusPoint(Number(drag.town.getAttribute("x")), Number(drag.town.getAttribute("y")));
-        }
-      }}
-      onPointerCancel={() => {
-        dragging.current = null;
-      }}
+      onPointerDown={drag.onPointerDown}
+      onPointerMove={drag.onPointerMove}
+      onPointerUp={drag.onPointerUp}
+      onPointerCancel={drag.onPointerCancel}
     >
       <div
         ref={layerRef}
@@ -368,79 +533,58 @@ export function InlineTrackMap({ src, alt, className, layers = "centerline", int
         style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "center" }}
       >
         <div className="h-full w-full" role="img" aria-label={alt} dangerouslySetInnerHTML={{ __html: svg }} />
-        {frame && roadChart && <RoadChartLayer endpoint={roadChart} frame={frame} project={project} zoom={zoom} pan={pan} onReady={setChartReady} />}
+        {frame && roadChart && <RoadChartLayer endpoint={roadChart} frame={frame} project={project} zoom={zoom} pan={pan} onReady={onChartReady} />}
         {frame && overlay?.(project, zoom)}
       </div>
-      <div className="absolute right-2 top-2 flex flex-col gap-1" data-map-controls>
-        <Button
-          type="button"
-          aria-label={m.track_map_zoom_in()}
-          onClick={() => stepZoom(1)}
-          className="flex h-7 w-7 items-center justify-center rounded border border-app-border-input bg-app-surface-alt/80 text-app-body text-app-text-secondary hover:text-app-text"
-        >
-          +
-        </Button>
-        <Button
-          type="button"
-          aria-label={m.track_map_zoom_out()}
-          onClick={() => stepZoom(-1)}
-          className="flex h-7 w-7 items-center justify-center rounded border border-app-border-input bg-app-surface-alt/80 text-app-body text-app-text-secondary hover:text-app-text"
-        >
-          -
-        </Button>
-        {(zoom !== 1 || pan.x !== 0 || pan.y !== 0) && (
-          <Button
-            type="button"
-            aria-label={m.track_map_reset_view()}
-            onClick={resetView}
-            className="flex h-7 min-w-7 items-center justify-center rounded border border-app-border-input bg-app-surface-alt/80 px-1 text-app-micro text-app-text-secondary hover:text-app-text"
-          >
-            {zoom.toFixed(1)}x
-          </Button>
-        )}
-      </div>
-      <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded bg-app-surface/80 px-2 py-1 font-mono text-app-micro text-app-text-dim backdrop-blur-sm">
-        {layers === "roads" ? (
-          <>
-            <span className="flex items-center gap-1">
-              <span className="w-3 border-t-2 border-(--track-outline)" />
-              {m.track_map_roads()}
-            </span>
-            <span>{m.track_map_town_hint()}</span>
-          </>
-        ) : (
-          <>
-            <span className="flex items-center gap-1">
-              <span className="w-3 border-t-2 border-(--track-racing-line)" />
-              {m.track_map_racing_line()}
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 border-t-2 border-(--track-boundary-left)" />
-              {m.track_map_left_edge()}
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 border-t-2 border-(--track-boundary-right)" />
-              {m.track_map_right_edge()}
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 border-t-2 border-(--track-pit-lane)" />
-              {m.track_map_pit_lane()}
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-3 border-t-[3px] border-(--track-start)" />
-              {m.track_map_start_finish()}
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-status-info" />
-              {m.track_map_pit()}
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-status-warning" />
-              {m.track_map_garage()}
-            </span>
-          </>
-        )}
-      </div>
+      <MapZoomControls zoom={zoom} pan={pan} onStep={stepZoom} onReset={reset} />
+      <MapLegend layers={layers} />
     </div>
+  );
+}
+
+/** Everything the map keeps between renders: the fetched SVG, its frame, the camera, and the road/wheel effects. */
+function useInlineMapState(
+  props: { src: string; layers: TrackMapLayers; interactive: boolean; satellite?: string; onMarkers?: InlineTrackMapProps["onMarkers"]; focus: InlineTrackMapProps["focus"]; maxZoom: number },
+  containerRef: RefObject<HTMLDivElement | null>,
+  layerRef: RefObject<HTMLDivElement | null>,
+) {
+  const { src, layers, interactive, satellite, onMarkers, focus, maxZoom } = props;
+  const [chartReady, setChartReady] = useState(false);
+  const svg = useTrackSvg(src, layers, interactive, satellite, onMarkers);
+  const frame = useMapFrame(containerRef, layerRef, layers, svg);
+  const camera = useMapCamera(frame, maxZoom, focus);
+  const resetView = camera.reset;
+  useEffect(resetView, [resetView, src, layers, interactive, satellite]);
+  useRoadDisplay(containerRef, layers, svg, camera.zoom, chartReady);
+  useWheelZoom(containerRef, interactive, maxZoom, svg, camera);
+  return { svg, frame, camera, setChartReady };
+}
+
+export function InlineTrackMap({ src, alt, className, layers = "centerline", interactive = layers !== "centerline", onMarkers, overlay, focus, satellite, roadChart }: InlineTrackMapProps) {
+  const { m } = useTracksCatalogueHost();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const maxZoom = layers === "roads" ? 32 : 8;
+  const { svg, frame, camera, setChartReady } = useInlineMapState({ src, layers, interactive, satellite, onMarkers, focus, maxZoom }, containerRef, layerRef);
+
+  if (!svg) return <div className={className} aria-label={`${alt} ${m.track_map_loading()}`} />;
+  if (!interactive) {
+    return <div ref={containerRef} className={`${className ?? ""} text-app-text-secondary`} role="img" aria-label={alt} data-track-map-layers={layers} dangerouslySetInnerHTML={{ __html: svg }} />;
+  }
+  return (
+    <InteractiveMap
+      containerRef={containerRef}
+      layerRef={layerRef}
+      className={className}
+      alt={alt}
+      layers={layers}
+      svg={svg}
+      maxZoom={maxZoom}
+      camera={camera}
+      frame={frame}
+      roadChart={roadChart}
+      overlay={overlay}
+      onChartReady={setChartReady}
+    />
   );
 }

@@ -12,10 +12,10 @@ export function sceneError(status: 400 | 404 | 422 | 503, error: string): Respon
   return Response.json({ error }, { status, headers: sceneHeaders });
 }
 
-export type SceneBounds = [minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number];
+type SceneBounds = [minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number];
 
 /** What the viewer needs before it streams: the base cell, the detail cells and where they are. */
-export interface SceneDirectory {
+interface SceneDirectory {
   cellSize: number;
   cells: string[];
   cellBounds: Record<string, SceneBounds>;

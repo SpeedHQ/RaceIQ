@@ -2,7 +2,7 @@
 import type { FreeRoamRouteKind, TimeAttackGate, TimeAttackLeg, TimeAttackSector, TimeAttackSegment } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import type { TrackLap } from "./laps";
 
-export type { FreeRoamRouteKind, TimeAttackGate, TimeAttackLeg, TimeAttackSector, TimeAttackSegment };
+export type { FreeRoamRouteKind, TimeAttackGate };
 
 export interface TimeAttackRunSummary {
   lapId: number;

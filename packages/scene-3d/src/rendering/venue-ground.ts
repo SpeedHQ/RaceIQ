@@ -16,7 +16,7 @@ export type VenueGround = {
 
 type GroundRequest = (path: string, init: RequestInit) => Promise<Response>;
 
-export interface GroundStream {
+interface GroundStream {
   /** Show only ground within `radius` metres of venue-space (x, z); `Infinity` shows the whole world. */
   focus(x: number, z: number, radius: number): void;
   dispose(): void;
@@ -47,6 +47,13 @@ function corridorMask(ground: VenueGround, lines: readonly GroundPolyline[]) {
   const cells = new Uint8Array(cols * rows);
   const reach = CORRIDOR_M / texel, solid = (CORRIDOR_M - CORRIDOR_FADE_M) / texel, span = Math.ceil(reach);
   const tiles = new Set<number>();
+  const stampCell = (col: number, row: number, offset: number) => {
+    const cell = row * cols + col;
+    const value = offset <= solid ? 255 : Math.round(255 * (reach - offset) / (reach - solid));
+    if (value <= cells[cell]!) return;
+    if (!cells[cell]) tiles.add(tileKey(Math.floor((x0 + col * texel) / TILE_M), Math.floor((z0 + row * texel) / TILE_M)));
+    cells[cell] = value;
+  };
   const stamp = (x: number, z: number) => {
     const cx = Math.round((x - x0) / texel), cz = Math.round((z - z0) / texel);
     for (let dz = -span; dz <= span; dz++) {
@@ -54,12 +61,7 @@ function corridorMask(ground: VenueGround, lines: readonly GroundPolyline[]) {
       if (row < 0 || row >= rows) continue;
       for (let dx = -span; dx <= span; dx++) {
         const col = cx + dx, offset = Math.hypot(dx, dz);
-        if (col < 0 || col >= cols || offset >= reach) continue;
-        const cell = row * cols + col;
-        const value = offset <= solid ? 255 : Math.round(255 * (reach - offset) / (reach - solid));
-        if (value <= cells[cell]!) continue;
-        if (!cells[cell]) tiles.add(tileKey(Math.floor((x0 + col * texel) / TILE_M), Math.floor((z0 + row * texel) / TILE_M)));
-        cells[cell] = value;
+        if (col >= 0 && col < cols && offset < reach) stampCell(col, row, offset);
       }
     }
   };

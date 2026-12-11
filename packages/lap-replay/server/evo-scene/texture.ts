@@ -359,7 +359,7 @@ function parentMaterial(bytes: Buffer, path: string): string | undefined {
 const MAX_MATERIAL_DEPTH = 4;
 
 /** A material ready to draw: its surface maps and the render state the client applies. */
-export interface DecodedMaterial {
+interface DecodedMaterial {
   path: string;
   unavailable?: "missing-material" | "invalid-material";
   shader?: string;
@@ -401,26 +401,24 @@ export function decodeMaterial(
   return inherited.surface?.color ? { ...inherited, path } : own;
 }
 
-function decodeOwnMaterial(read: Read, path: string, exists: (path: string) => boolean, maps: readonly SurfaceMap[]): DecodedMaterial {
-  let info: MaterialTextures | undefined;
-  let unavailable: "missing-material" | "invalid-material" | undefined;
+function readOwnMaterialInfo(read: Read, path: string): { info?: MaterialTextures; unavailable?: "missing-material" | "invalid-material" } {
   const bytes = readOptional(read, path);
-  if (bytes) {
-    try {
-      info = readMaterialTextures(bytes);
-    } catch (error) {
-      if (!(error instanceof InvalidTexture)) throw error;
-      unavailable = "invalid-material";
-    }
-  } else unavailable = "missing-material";
-
-  if (!info) {
-    return {
-      path, unavailable, surface: undefined,
-      alphaTest: 0, transparent: false, doubleSide: true,
-    };
+  if (!bytes) return { unavailable: "missing-material" };
+  try {
+    return { info: readMaterialTextures(bytes) };
+  } catch (error) {
+    if (!(error instanceof InvalidTexture)) throw error;
+    return { unavailable: "invalid-material" };
   }
+}
 
+function resolveSurfaceMaps(
+  read: Read,
+  path: string,
+  info: MaterialTextures,
+  exists: (path: string) => boolean,
+  maps: readonly SurfaceMap[],
+): Surface {
   const colorSize = /asph|grass|terrain|topograph|curb|brake/i.test(path) ? 1024 : 512;
   const surface: Surface = materialSurface(info);
   for (const kind of maps) {
@@ -432,7 +430,18 @@ function decodeOwnMaterial(read: Read, path: string, exists: (path: string) => b
       break;
     }
   }
+  return surface;
+}
 
+function decodeOwnMaterial(read: Read, path: string, exists: (path: string) => boolean, maps: readonly SurfaceMap[]): DecodedMaterial {
+  const { info, unavailable } = readOwnMaterialInfo(read, path);
+  if (!info) {
+    return {
+      path, unavailable, surface: undefined,
+      alphaTest: 0, transparent: false, doubleSide: true,
+    };
+  }
+  const surface = resolveSurfaceMaps(read, path, info, exists, maps);
   return {
     path, unavailable, shader: info.shader, surface, ...materialRenderState(info),
   };
