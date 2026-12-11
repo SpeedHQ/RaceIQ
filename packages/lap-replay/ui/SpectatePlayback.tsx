@@ -22,6 +22,11 @@ const sectors = useMemo(() => {
     return { sector: index + 1, start, time: elapsed, seconds, delta };
   });
 }, [pair]);
+const lapA = pair.comparison.lapA;
+const checkpoints = useMemo(() => {
+  const times = lapA && "freeRoamRun" in lapA ? lapA.freeRoamRun?.checkpointsMs : undefined;
+  return (times ?? []).flatMap((ms, index) => ms !== null && ms > 0 && ms / 1000 <= duration ? [{ number: index + 1, time: ms / 1000 }] : []);
+}, [lapA, duration]);
 return (
   <section
     className="relative z-10 flex shrink-0 flex-col gap-2 border-t border-app-border bg-app-bg px-3 pb-3 pt-2"
@@ -37,6 +42,28 @@ return (
     data-a-time={snapshot.a?.time ?? ""}
     data-b-time={snapshot.b?.time ?? ""}
   >
+    {checkpoints.length > 0 && duration > 0 && (
+      <div className="relative h-4" data-replay-checkpoints="">
+        {checkpoints.map((checkpoint) => {
+          const label = m.spectate_checkpoint({ number: checkpoint.number, time: stamp(checkpoint.time) });
+          return (
+            <button
+              key={checkpoint.number}
+              type="button"
+              data-checkpoint={checkpoint.number}
+              data-checkpoint-time={checkpoint.time}
+              title={label}
+              aria-label={label}
+              onClick={() => controller.scrub(checkpoint.time)}
+              className="absolute top-1/2 flex size-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-app-surface-alt text-[10px] leading-none tabular-nums text-app-text-secondary hover:text-app-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent"
+              style={{ left: `calc(8px + (100% - 16px) * ${checkpoint.time / duration})` }}
+            >
+              {checkpoint.number}
+            </button>
+          );
+        })}
+      </div>
+    )}
     <div className="relative flex h-8 items-center">
       {sectors.map((sector) => sector.start < duration && duration > 0 && (
         <span

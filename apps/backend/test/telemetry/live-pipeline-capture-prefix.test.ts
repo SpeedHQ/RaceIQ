@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { CapturingDbAdapter, NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter, NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { AccBroadcastCaptureBuffer } from "@raceiq/game-acc/broadcast-capture";
 import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";

@@ -32,6 +32,7 @@ export const accAdapter: GameAdapter = {
     },
   },
   coordSystem: "acc",
+  sceneFlipX: false,
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
@@ -40,11 +41,11 @@ export const accAdapter: GameAdapter = {
   // convention), so the usable range is 127 — not 1. Corner detection scales
   // its steering thresholds by this; a value of 1 breaks detection entirely.
   steeringRange: 127,
-  driverSteeringInput: (steer) => steer === 0 ? 0 : -steer,
   replayTrailMountSign: -1,
   tireHealthThresholds: { green: 0.85, yellow: 0.70 },
   tireTempThresholds: { cold: 70, warm: 100, hot: 120 },
   suspensionThresholds: { values: [25, 65, 85] },
+  suspensionTravelRangeMm: { min: 0, max: 50 },
   // Pressure optimal is class-aware — resolved server-side via the
   // /api/acc/cars/:ordinal/pressure-optimal endpoint.
   brakeTempThresholds: {

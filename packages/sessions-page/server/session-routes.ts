@@ -10,12 +10,12 @@ import {
   listClassificationMigrationRecordings,
   retryClassificationMigrationRecording,
 } from "@raceiq/backend-core/session-capture/classification-migration";
-import { getSessionResult, getStaleRaceResultSessionIds } from "@raceiq/backend-core/db/session-result-queries";
-import { LAP_DETECTOR_ID } from "@raceiq/backend-core/lap-detection/detector";
+import { getSessionResult, getStaleRaceResultSessionIds } from "@raceiq/db/session-result-queries";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { LAP_DETECTOR_IRACING_ID } from "@raceiq/game-iracing/lap-detector";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { computeRecap } from "@raceiq/backend-core/lap-analysis/recap";
 import { tryGetGame } from "@raceiq/shared/games/registry";
@@ -91,7 +91,7 @@ export const createSessionRoutes = (
       const [lap, source] = await Promise.all([getLapById(weatherLapId), getLapReplaySource(weatherLapId)]);
       const packet = lap?.telemetry[0];
       if (packet && source && !lap?.parseError) {
-        const rawCapture = gameId === "iracing" && source.rawFile ? await loadRawCaptureIdentity(source.rawFile) : undefined;
+        const rawCapture = gameId === "iracing" && source.rawFile && !source.rawFile.toLowerCase().endsWith(".ibt") ? await loadRawCaptureIdentity(source.rawFile) : undefined;
         const values = resolveTelemetryReplay(weatherLapId, source, [packet], ["weather.weather-type", "weather.rain-percent"], rawCapture).envelopes[0]?.values;
         const number = (id: string) => {
           const value = values?.find((entry) => entry.semanticId === id);

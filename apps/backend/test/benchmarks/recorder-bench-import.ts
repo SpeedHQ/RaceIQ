@@ -8,14 +8,9 @@ import { applyFrameTime } from "@raceiq/backend-core/session-capture/frame-time"
 import { IRACING_DUMP_MAGIC, readIRacingFramesFromBuffer } from "@raceiq/capture-formats/iracing/dump-decoder";
 import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import { hasLMUDumpMagic, readLMUFramesFromBuffer } from "@raceiq/capture-formats/lmu/dump-decoder";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import {
-  CapturingDbAdapter,
-  NullWsAdapter,
-  NullSessionRecorderAdapter,
-  type CapturedSession,
-} from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter, NullWsAdapter, NullSessionRecorderAdapter, type CapturedSession } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { initServerGameAdapters } from "../../src/games/init";
 
 class MemoryImportDb extends CapturingDbAdapter {
@@ -44,7 +39,7 @@ export type MemoryImportResult = {
 
 /** Production index parser/detector workload with capture and database persistence excluded. */
 export async function runMemoryImport(bytes: Buffer, gameId: GameId): Promise<MemoryImportResult> {
-  initServerGameAdapters({ f1Experiments: false, iracingAdapter: true, ams2Adapter: true, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
+  initServerGameAdapters();
   const game = getServerGame(gameId);
   const db = new MemoryImportDb();
   const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSessionAnalyseHost } from "./host";
 import type { ReviewExperiment, MetricKey, CornerKey } from "../contracts/ui";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
+import { resolveLapSelection } from "./lap-selection";
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import { useSessionLineSpread } from "./queries";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
@@ -61,7 +62,7 @@ export function SessionReviewDashboard({
   onOpenLapContextChange,
 }: TuneReviewDashboardProps) {
   const {
-    m, Button, SearchSelect, TireGrid, SectorDetailView, SectorMap, TrackFocusView, IssuePill,
+    m, Button, SearchSelect, TireGrid, SectorDetailView, SectorMap, TrackFocusView, IssuePill, IRacingIncidentReport,
     bandColor, buildSectorRanges, CORNERS, CornerBars, sectorIndexForTelemetryIndex, METRICS,
     metricDisplayValue, tuneMetricValue, tuneMetricsFor, useTirePressureOptimal, useUnits,
     useAlignedTelemetry, useLapIssues, formatLapTime,
@@ -69,12 +70,8 @@ export function SessionReviewDashboard({
   const validLaps = useMemo(() => [...laps].filter((l) => l.isValid && isPaceLap(l.classification) && Number.isFinite(l.lapTime) && l.lapTime > 0 && !l.experimentExcluded).sort((a, b) => b.lapNumber - a.lapNumber), [laps]);
   const evaluationLaps = useMemo(() => selectEvaluationLaps(laps).chosen, [laps]);
   const search = useSearch({ strict: false }) as { lap?: number; laps?: string; primary?: number; view?: ReviewView; tab?: TuneReviewTrackTab };
-  const requestedIds = search.laps?.split(",").map(Number);
-  const displayedLaps = stayOnSessionReview && requestedIds && requestedIds.every(Number.isInteger) ? laps.filter((lap) => requestedIds.includes(lap.id)) : evaluationLaps;
+  const { displayedLaps, selectionInvalid, primaryLapId, primaryLap } = resolveLapSelection({ laps, evaluationLaps, search, stayOnSessionReview });
   const displayedLapIds = useMemo(() => displayedLaps.map((lap) => lap.id), [displayedLaps]);
-  const selectionInvalid = stayOnSessionReview && (requestedIds != null && (requestedIds.length === 0 || requestedIds.length > 5 || requestedIds.some((id) => !Number.isInteger(id) || id <= 0) || displayedLaps.length !== requestedIds.length || (search.primary != null && !requestedIds.includes(search.primary))));
-  const primaryLapId = stayOnSessionReview ? (selectionInvalid ? 0 : search.primary ?? displayedLaps[0]?.id ?? 0) : evaluationLaps[0]?.id ?? 0;
-  const primaryLap = displayedLaps.find((lap) => lap.id === primaryLapId) ?? displayedLaps[0];
   const aligned = useAlignedTelemetry(selectionInvalid ? [] : displayedLapIds, selectionInvalid ? null : displayedLapIds.length ? { step: 1 } : null);
   const sessionSpread = useSessionLineSpread(
     sessionId ?? null,
@@ -221,7 +218,12 @@ export function SessionReviewDashboard({
   // overview skeleton — same spine layout, placeholder times/maps — so the page
   // reads as the review dashboard rather than a bare "no laps" message.
   if (!focusLap) {
-    return <ReviewOverviewSkeleton trackName={trackName} onBack={onBack} />;
+    return (
+      <>
+        <ReviewOverviewSkeleton trackName={trackName} onBack={onBack} />
+        {gameId === "iracing" && sessionId != null && <IRacingIncidentReport sessionId={sessionId} />}
+      </>
+    );
   }
 
   const isOverview = !isTrackView && sectorIndex == null;
@@ -453,24 +455,27 @@ export function SessionReviewDashboard({
               )}
             </div>
 
-            {/* Tyres */}
-            <div>
+            {gameId === "iracing" ? (
+              sessionId != null && <IRacingIncidentReport sessionId={sessionId} />
+            ) : (
               <div>
-                {corners ? (
-                  <TireGrid
-                    title={m.analyse_tires_end_of_lap()}
-                    corners={corners}
-                    healthThresholds={game?.tireHealthThresholds ?? { green: 0.85, yellow: 0.7 }}
-                    tempThresholds={{ blue: 70, orange: 100, red: 110 }}
-                    pressureOptimal={pressureOptimal}
-                    brakeTempThresholds={game?.brakeTempThresholds}
-                    healthAvailable={tireHealthAvailable}
-                  />
-                ) : (
-                  <div className="p-3 text-xs text-app-text-dim">{aligned.isLoading ? m.review_loading_tyre_state() : m.review_no_stored_telemetry()}</div>
-                )}
+                <div>
+                  {corners ? (
+                    <TireGrid
+                      title={m.analyse_tires_end_of_lap()}
+                      corners={corners}
+                      healthThresholds={game?.tireHealthThresholds ?? { green: 0.85, yellow: 0.7 }}
+                      tempThresholds={{ blue: 70, orange: 100, red: 110 }}
+                      pressureOptimal={pressureOptimal}
+                      brakeTempThresholds={game?.brakeTempThresholds}
+                      healthAvailable={tireHealthAvailable}
+                    />
+                  ) : (
+                    <div className="p-3 text-xs text-app-text-dim">{aligned.isLoading ? m.review_loading_tyre_state() : m.review_no_stored_telemetry()}</div>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </div>

@@ -60,6 +60,7 @@ const layoutAliases: Readonly<Record<string, Readonly<Record<string, string>>>> 
   mount_panorama: { gp: "tracklayout" },
   nurburgring: { gp: "gpstrecke", btg: "nordschleifebtg", touristenfahrten: "nordschleifetouristenfahrten" },
   oulton_park: { gp: "international" },
+  paul_ricard: { gp: "1av2" },
 };
 
 function nameKey(name: string): string {

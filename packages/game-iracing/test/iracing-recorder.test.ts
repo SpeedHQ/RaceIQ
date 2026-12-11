@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   afterEach,
   describe,
@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { IRACING_DUMP_MAGIC, IRACING_DUMP_VERSION, readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
+import { IRACING_DUMP_LEGACY_VERSION, IRACING_DUMP_MAGIC, IRACING_DUMP_VERSION, readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { IRacingRecorder } from "../src/recorder";
 import {
   IRACING_MAX_SOURCE_FRAME_SIZE,
@@ -28,10 +28,10 @@ import {
   IRacingFramePipeline,
   ParsingProcessor,
 } from "../src/frame-pipeline";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 
 const FIXTURE =
-  "test/artifacts/sessions/iracing-road-america-gt3.bin.gz";
+  "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz";
 
 registerGame(iracingServerAdapter);
 registerServerGame(iracingServerAdapter);
@@ -80,7 +80,7 @@ describe("iRacing recorder container", () => {
 
     expect(raw.subarray(0, 8)).toEqual(IRACING_DUMP_MAGIC);
     expect(raw.subarray(0, 8).toString("ascii")).not.toBe("ACCTEST\0");
-    expect(raw.readUInt32LE(8)).toBe(IRACING_DUMP_VERSION);
+    expect(raw.readUInt32LE(8)).toBe(IRACING_DUMP_LEGACY_VERSION);
     expect(raw.readUInt32LE(12)).toBe(138);
     expect(readIRacingFrames(FIXTURE)).toHaveLength(138);
   });

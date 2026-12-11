@@ -19,6 +19,8 @@ export const SEGMENT_CONTEXT_VERSION = 1;
 export const SEGMENT_CONTEXT_END_MAGIC = 0x454e4353;
 export const PARSER_BOOTSTRAP_MAGIC = 0x54425043;
 export const PARSER_BOOTSTRAP_VERSION = 1;
+/** Native frames between live parser-state anchors; bounds parser context copied at capture rotation. */
+export const PARSER_ANCHOR_INTERVAL = 64;
 export type ParserBootstrapGameId = "acc" | "ac-evo" | "f1-2025" | "fm-2023" | "iracing" | "lmu" | "ams2";
 const CAPTURE_GAME_IDS = ["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2"] as const;
 export const SPARSE_CAPTURE_FORMAT_MAGIC = 0x31505352;
@@ -338,16 +340,18 @@ export async function* iterateSessionCaptureRecordsAsync(
   const strict = options.strict ?? true;
   async function take(length: number): Promise<Buffer | null> {
     if (length < 0 || length > MAX_FRAME_LENGTH + 12) throw new Error("Invalid capture record length");
-    while (chunk.length - cursor < length && !ended) {
-      if (cursor) { chunk = chunk.subarray(cursor); cursor = 0; }
-      const next = await iterator.next();
-      if (next.done) { ended = true; break; }
-      const incoming = Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength);
-      if (chunk.length === 0) chunk = incoming;
-      else {
-        const merged = Buffer.allocUnsafe(chunk.length + incoming.length);
-        chunk.copy(merged); incoming.copy(merged, chunk.length); chunk = merged;
+    if (chunk.length - cursor < length && !ended) {
+      // Gather until the record fits, then copy once; merging per input chunk is quadratic for large frames.
+      const parts = cursor < chunk.length ? [chunk.subarray(cursor)] : [];
+      let available = chunk.length - cursor;
+      while (available < length) {
+        const next = await iterator.next();
+        if (next.done) { ended = true; break; }
+        parts.push(Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength));
+        available += next.value.byteLength;
       }
+      chunk = parts.length === 1 ? parts[0]! : Buffer.concat(parts, available);
+      cursor = 0;
     }
     if (chunk.length - cursor < length) {
       const remaining = chunk.length - cursor;

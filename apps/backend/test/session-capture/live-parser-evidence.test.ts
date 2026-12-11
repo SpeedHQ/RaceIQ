@@ -91,7 +91,7 @@ test("AMS2 stateful live codec reads legacy checkpoints and preserves real drivi
   const parserState = ams2Parser.createParserState();
   let driving = 0;
   let menus = 0;
-  for await (const frame of readAMS2DumpFrames(resolve(import.meta.dir, "../../../../test/artifacts/sessions/ams2-time-trial.bin.gz"))) {
+  for await (const frame of readAMS2DumpFrames(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz"))) {
     const actual = codec.parseFrame(frame, state);
     expect(actual).toEqual(ams2Parser.tryParse(frame, parserState));
     if (actual) driving++;

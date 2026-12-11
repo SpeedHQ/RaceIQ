@@ -1,6 +1,6 @@
-import { closeDb } from "@raceiq/backend-core/db/index";
+import { closeDb } from "@raceiq/db";
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
-import { stopDatabaseWriteAuthority } from "@raceiq/backend-core/db/write-coordination";
+import { stopDatabaseWriteAuthority } from "@raceiq/db/write-coordination";
 import { flushSessionRecorder } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { stopSessionCompressor } from "@raceiq/backend-core/session-capture/compressor";
 import { udpListener } from "./udp-listener";
@@ -69,4 +69,16 @@ export function installShutdown({
   process.on("message", (message: unknown) => {
     if (message && typeof message === "object" && "type" in message && message.type === "shutdown") onSignal("SIGINT");
   });
+  // The Windows desktop shell has no SIGTERM and no IPC channel; it writes a line to stdin (or closes it).
+  if (process.env.RACEIQ_SHUTDOWN_STDIN === "1") {
+    let pending = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (chunk: string) => {
+      pending += chunk;
+      const lines = pending.split("\n");
+      pending = lines.pop()!;
+      if (lines.some((line) => line.trim() === "shutdown")) onSignal("SIGINT");
+    });
+    process.stdin.on("end", () => onSignal("SIGINT"));
+  }
 }

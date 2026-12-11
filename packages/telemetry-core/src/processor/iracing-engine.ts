@@ -24,6 +24,9 @@ export class IRacingDetectorEngine {
   private deferred: DeferredPacket[] = [];
   private pendingUnexpectedLap: DeferredPacket | null = null;
   private staleLastLap = 0;
+  /** LastLap shown while the lap now being timed was driven; a boundary showing the same value is stale. */
+  private lapLastLap: number | null = null;
+  private boundaryPriorLastLap: number | null = null;
   private peakNativeCurrentLap = 0;
   private lastActivePacketTime = 0;
   private readonly options: IRacingEngineOptions;
@@ -164,9 +167,17 @@ export class IRacingDetectorEngine {
       if (packet.LapNumber === pending.packet.LapNumber) await this.acceptUnexpectedLap(pending);
       else this.abandonUnexpected(pending);
     }
-    if (this.physicalLap === null) { this.physicalLap = packet.LapNumber; await this.options.feed(packet, sourceOffset, sourceOrdinal); return; }
+    if (this.physicalLap === null) {
+      this.physicalLap = packet.LapNumber; this.lapLastLap = packet.LastLap;
+      await this.options.feed(packet, sourceOffset, sourceOrdinal); return;
+    }
     if (packet.LapNumber === this.physicalLap) {
-      if (this.deferred.length === 0) { await this.options.feed(packet, sourceOffset, sourceOrdinal); return; }
+      if (this.deferred.length === 0) { this.lapLastLap = packet.LastLap; await this.options.feed(packet, sourceOffset, sourceOrdinal); return; }
+      if (this.deferred.length >= MAX_DEFERRED_PACKETS) {
+        await this.releaseDeferredIncomplete(sourceOrdinal === undefined ? undefined : sourceOrdinal - 1);
+        await this.options.feed(packet, sourceOffset, sourceOrdinal);
+        return;
+      }
       this.defer(packet, sourceOffset, sourceOrdinal);
       if (this.nativeTimingRolled(packet)) await this.releaseDeferred(packet.LastLap);
       return;
@@ -181,8 +192,11 @@ export class IRacingDetectorEngine {
       await this.options.feed({ ...packet, LastLap: 0 }, sourceOffset, sourceOrdinal);
       return;
     }
-    if (this.deferred.length > 0) throw new Error("iRacing deferred packet window crossed another lap before native timing resolved; capture stopped to prevent frame loss");
+    if (this.deferred.length > 0) {
+      await this.releaseDeferredIncomplete(rawOrdinal === undefined ? undefined : rawOrdinal - 1);
+    }
     this.staleLastLap = packet.LastLap; this.peakNativeCurrentLap = 0;
+    this.boundaryPriorLastLap = this.lapLastLap; this.lapLastLap = packet.LastLap;
     this.defer(packet, sourceOffset, sourceOrdinal);
   }
   async flushStaleLap(): Promise<void> {
@@ -195,7 +209,9 @@ export class IRacingDetectorEngine {
   async flushIncompleteLap(): Promise<void> {
     if (this.deferred.length === 0) return;
     const authoritativeLastLap = this.deferred[0]?.packet.LastLap;
-    if (authoritativeLastLap !== undefined && authoritativeLastLap > 0) {
+    const stale = this.boundaryPriorLastLap !== null && authoritativeLastLap !== undefined &&
+      Math.abs(authoritativeLastLap - this.boundaryPriorLastLap) <= 0.000_1;
+    if (authoritativeLastLap !== undefined && authoritativeLastLap > 0 && !stale) {
       await this.releaseDeferred(authoritativeLastLap);
       return;
     }
@@ -209,6 +225,7 @@ export class IRacingDetectorEngine {
     }
     this.sessionKey = undefined;
     this.physicalLap = null; this.skipFirstCompletion = true; this.staleLastLap = 0;
+    this.lapLastLap = null; this.boundaryPriorLastLap = null;
     this.peakNativeCurrentLap = 0; this.lastActivePacketTime = 0;
     await this.options.finalizeIncompleteLap?.();
     await this.options.finalizeCurrentSession();
@@ -217,6 +234,7 @@ export class IRacingDetectorEngine {
     this.sessionKey = packet.sessionUID; this.physicalLap = packet.LapNumber;
     this.skipFirstCompletion = !this.completeInitialLapExpected; this.completeInitialLapExpected = false;
     this.pendingUnexpectedLap = null; this.staleLastLap = packet.LastLap;
+    this.lapLastLap = packet.LastLap; this.boundaryPriorLastLap = null;
     this.peakNativeCurrentLap = packet.iracing?.sdkCurrentLapTime ?? 0;
   }
   private defer(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): void {

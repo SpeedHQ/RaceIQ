@@ -7,7 +7,8 @@ import { getAMS2DiscoveredCarName, getAMS2DiscoveredTrackName } from "@raceiq/ga
 import { createFrameReplay, type importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { currentTelemetryVersionIdentity, NullDbAdapter, NullWsAdapter, SparseSessionRecorderAdapter, type DbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { currentTelemetryVersionIdentity, NullDbAdapter, NullWsAdapter, type DbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 
 export interface ReplaySession extends TelemetryVersionIdentity {
   id: number; gameId: GameId; carId: string; trackId: string; sessionType: string | null; ownership: SessionOwnership;
@@ -16,7 +17,7 @@ export interface ReplaySession extends TelemetryVersionIdentity {
 export interface ReplayLap extends TelemetryVersionIdentity {
   id: number; sessionId: number; lapNumber: number; lapTime: number; isValid: boolean; rawByteOffset: number | null; rawFrameCount: number;
   profileId: number | null; tuneId: number | null; invalidReason: string | null; sectorTimes: number[] | null; classification: LapClassification | null;
-  fuelPerLap?: number | null; tyreWear?: number | null; carSetup?: string | null; sourceFrameStart?: number;
+  fuelPerLap?: number | null; tyreWear?: number | null; tyreCompound?: string; carSetup?: string | null; sourceFrameStart?: number;
 }
 export interface ReplayCar { gameId: GameId; carId: string; name: string }
 export interface ReplayTrack { gameId: GameId; trackId: string; name: string; trackName?: string; trackConfiguration?: string }
@@ -93,11 +94,12 @@ class SeedReplay extends NullDbAdapter {
     if (lap) this.captures.get(lap.sessionId)?.invalidateLap(id);
     this.laps.delete(id);
   }
-  override async setLapMetrics(id: number, fuelPerLap: number | null, tyreWear: number | null) { Object.assign(this.laps.get(id)!, { fuelPerLap, tyreWear }); }
+  override async setLapMetrics(id: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string) { Object.assign(this.laps.get(id)!, { fuelPerLap, tyreWear, tyreCompound }); }
   override async updateLapCarSetup(id: number, setup: object | null) { this.laps.get(id)!.carSetup = setup ? JSON.stringify(setup) : null; }
 }
 
-export async function replaySeedFrames(frames: Parameters<typeof importSessionFrames>[0], gameId: GameId, retained = false) {
+/** `maxLaps` stops the replay once that many laps are saved, dropping the remainder of the recording. */
+export async function replaySeedFrames(frames: Parameters<typeof importSessionFrames>[0], gameId: GameId, retained = false, maxLaps?: number) {
   const capture = new SeedReplay(retained);
   const pipeline = new LiveTelemetryPipeline(capture, new NullWsAdapter(), { prepareOnly: true, bypassPacketRateFilter: true,
     skipHistorySeeding: true, skipDevState: true, enqueueSessionCaptureSplits: false, recorder: capture.recorder });
@@ -107,8 +109,9 @@ export async function replaySeedFrames(frames: Parameters<typeof importSessionFr
     for await (const frame of frames) {
       if (await replay(frame, packetCount, pipeline, capture)) packetCount++;
       if (retained) await pipeline.drainSessionRecorderWrites();
+      if (maxLaps !== undefined && capture.laps.size >= maxLaps) break;
     }
-    await pipeline.flushIncompleteLap();
+    if (maxLaps === undefined || capture.laps.size < maxLaps) await pipeline.flushIncompleteLap();
   } finally {
     await pipeline.flushSessionRecorder();
   }

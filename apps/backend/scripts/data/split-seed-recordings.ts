@@ -1,8 +1,8 @@
 import { eq, ne } from "drizzle-orm";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { initDb, closeDb, readDb } from "@raceiq/backend-core/db/index";
-import { laps, sessionCaptureSplitJobs, sessions } from "@raceiq/backend-core/db/schema";
+import { initDb, closeDb, readDb } from "@raceiq/db";
+import { laps, sessionCaptureSplitJobs, sessions } from "@raceiq/db/schema";
 import { deleteEmptySessions, recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
 import {
   iterateSessionCaptureRecordsFromSource,
@@ -10,8 +10,7 @@ import {
   type SessionCaptureSource,
 } from "@raceiq/backend-core/session-capture/source-loader";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
+import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
 
@@ -73,8 +72,8 @@ async function verifySplitFixtures(): Promise<void> {
 
 try {
   await initDb();
-  initGameAdapters(developmentReleaseFeatures);
-  initServerGameAdapters(developmentReleaseFeatures);
+  initGameAdapters();
+  initServerGameAdapters();
   const emptySessions = await deleteEmptySessions();
   console.log(`[Split Seed] Removed ${emptySessions} empty sessions using release startup cleanup`);
   await recoverSessionCaptureSplitJobs();

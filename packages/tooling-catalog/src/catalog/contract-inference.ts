@@ -163,7 +163,7 @@ export function dimensionForUnit(unit: string): readonly string[] {
   return [`unit:${normalized}`];
 }
 
-export function scalarValueTypeFor(
+function scalarValueTypeFor(
   variable: CatalogVariable,
   sourceVariables: readonly SourceVariable[],
 ): Exclude<ValueType, "structured"> {
@@ -196,7 +196,7 @@ export function valueTypeFor(
     : variable.valueType ?? scalarValueTypeFor(variable, sourceVariables);
 }
 
-export function structuredSchemaFor(
+function structuredSchemaFor(
   variable: CatalogVariable,
   sourceVariables: readonly SourceVariable[],
 ): StructuredValueSchema {

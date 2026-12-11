@@ -5,13 +5,14 @@ import { copyFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledTrackName, loadBundledPointCsv, loadBundledPointCsvByName } from "../resolve-name";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
+import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { filterOutlierPoints } from "@raceiq/shared/racing/tracks/geometry/points";
 import { getBundledOutlineByOrdinal, hasBundledOutlineByOrdinal } from "../geometry/outlines";
 import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { ttlCache } from "@raceiq/shared/racing/tracks/storage/cache";
 
-import { loadKunosTrackCatalog, type KunosTrack } from "@raceiq/shared/racing/tracks/catalogs/kunos";
+import { getAcEvoLegacyOrdinalTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { listDataFiles, readDataFile, userDir, userGameDir, validateGameId } from "@raceiq/shared/racing/tracks/storage/files";
 /** Resolve curated centerline by native string identity. */
@@ -85,12 +86,10 @@ function recordedFileName(gameId: string, identity: number | string): string {
 }
 
 let _recordedScanned = false;
-let legacyAcEvoCatalog: Map<number, KunosTrack> | undefined;
 
 function migrateLegacyAcEvoOutline(ordinal: number, sourcePath: string): string | undefined {
   try {
-    legacyAcEvoCatalog ??= loadKunosTrackCatalog("ac-evo");
-    const track = legacyAcEvoCatalog.get(ordinal);
+    const track = getAcEvoLegacyOrdinalTracks().get(ordinal);
     if (!track) return undefined;
     const id = acEvoTrackId(track.name, track.variant);
     const targetPath = resolve(userGameDir("ac-evo"), `${recordedFileName("ac-evo", id)}.csv`);
@@ -121,8 +120,7 @@ export function scanRecordedFiles(): void {
       const legacy = filename.match(/(?:^|-)(\d+)-computed-average\.csv$/);
       if (!legacy) {
         if (gid === "ac-evo") {
-          legacyAcEvoCatalog ??= loadKunosTrackCatalog("ac-evo");
-          for (const [ordinal, track] of legacyAcEvoCatalog) {
+          for (const [ordinal, track] of getAcEvoLegacyOrdinalTracks()) {
             if (`${track.commonTrackName}-computed-average.csv` !== filename) continue;
             const id = migrateLegacyAcEvoOutline(ordinal, filePath);
             if (id) recordedKeys.add(gk(gid, id));
@@ -148,7 +146,8 @@ function hasExtractedOutline(identity: number | string, gameId: string): boolean
     ? getAcEvoSharedTrackName(identity)
     : typeof identity === "number" ? getBundledTrackName(gameId, identity) : undefined;
   if (!name) return false;
-  if (gameId === "acc" || gameId === "ac-evo") return loadAccSvgBoundaryByName(name) !== null;
+  if (gameId === "ac-evo") return loadAcEvoCenterLineByName(name) !== null || loadAccSvgBoundaryByName(name) !== null;
+  if (gameId === "acc") return loadAccSvgBoundaryByName(name) !== null;
   return existsSync(resolve(bundledGameDir(gameId), `${name}-centerline.csv`));
 }
 
@@ -416,8 +415,8 @@ export function getTrackOutlineByOrdinal(ordinal: number, gameId: string, shared
 /**
  * Get the game's reference racing line for a track, if one was extracted.
  *
- * Only ACC ships this (fastlane.ai's AI line, reused by AC Evo for the shared Kunos
- * circuits); every other game returns null. It is a driving line, not track geometry —
+ * Only ACC ships one addressed by ordinal; AC Evo's extracted ideal line is resolved by
+ * string identity through getTrackRacelineById. It is a driving line, not track geometry —
  * use getTrackOutlineByOrdinal for the centreline.
  */
 export function getTrackRacelineByOrdinal(ordinal: number, gameId: string): Point[] | null {

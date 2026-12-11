@@ -1,5 +1,7 @@
 import { Worker } from "node:worker_threads";
 import { Hono } from "hono";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { getTimeAttackRouteIds } from "@raceiq/db/time-attack-queries";
 
 export type SceneRequest = { seq: number; path: string; body?: string };
 export type SceneReply = { seq: number; status: number; headers: [string, string][]; body: ArrayBuffer };
@@ -35,15 +37,27 @@ function start() {
   return host;
 }
 
+/** Request a local scene-worker route from the main server; starts the worker on first use. */
+export function sceneRequest(path: string, body?: string): Promise<Response> {
+  return (active ??= start()).request(path, body);
+}
+
 // Access checks stay on the dashboard listener. The worker receives only a local
 // route, never a caller-supplied network destination or authentication headers.
 export const sceneRoutes = new Hono()
-  .get("/api/replay/:source{(?:(?:f1|evo)-scene|game-installs)}/*", async c => {
+  .get("/api/replay/:source{(?:[a-z0-9]+-scene|game-installs)}/*", async c => {
     const url = new URL(c.req.url);
-    try { return await (active ??= start()).request(url.pathname + url.search); }
+    // The worker has no database: name the routes a free-roam world has recorded runs on, so it indexes only their scenery.
+    const freeRoam = url.pathname === "/api/replay/evo-scene/venue"
+      ? AC_EVO_FREE_ROAM_MAPS.find(map => map.id === url.searchParams.get("trackId")) : undefined;
+    if (freeRoam) {
+      try { url.searchParams.set("routeIds", (await getTimeAttackRouteIds(freeRoam.key)).join(",")); }
+      catch { return c.json({ error: "Cannot read recorded runs" }, 500, { "Cache-Control": "no-store" }); }
+    }
+    try { return await sceneRequest(url.pathname + url.search); }
     catch { return c.json({ error: "Scene worker unavailable" }, 503, { "Cache-Control": "no-store" }); }
   })
   .put("/api/replay/game-installs/:game", async c => {
-    try { return await (active ??= start()).request(new URL(c.req.url).pathname, await c.req.text()); }
+    try { return await sceneRequest(new URL(c.req.url).pathname, await c.req.text()); }
     catch { return c.json({ error: "Scene worker unavailable" }, 503, { "Cache-Control": "no-store" }); }
   });

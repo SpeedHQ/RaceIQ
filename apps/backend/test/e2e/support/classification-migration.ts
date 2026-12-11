@@ -1,5 +1,5 @@
 import { createClient } from "@libsql/client/sqlite3";
-import { bootstrap, runMigrations } from "@raceiq/backend-core/test-support/db/migrations";
+import { bootstrap, runMigrations } from "@raceiq/test-support/db/migrations";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";

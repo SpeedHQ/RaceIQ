@@ -25,8 +25,8 @@ function state(raw: Buffer): string {
     m.readFloatLE(L.mCurrentTime) < 0, m.readFloatLE(p + 80) < 30].join(":");
 }
 
-const sourceDir = resolve(Bun.argv[2] ?? "test/artifacts/sessions");
-const output = resolve(import.meta.dir, "../../../test/artifacts/sessions");
+const sourceDir = resolve(Bun.argv[2] ?? "packages/test-fixtures/artifacts/sessions");
+const output = resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions");
 mkdirSync(output, { recursive: true });
 const manifest = [];
 for (const [name, source] of Object.entries(sources)) {

@@ -1,8 +1,8 @@
 import { link, mkdir, rm } from "node:fs/promises";
 import { and, asc, eq, gt, or } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";

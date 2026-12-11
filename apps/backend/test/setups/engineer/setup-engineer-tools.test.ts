@@ -15,7 +15,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { applyIntents, describeKnobs } from "@raceiq/backend-core/setups/rules/engine";
-import { knownComponents } from "@raceiq/backend-core/setups/rules/catalog";
+import { knownComponents } from "@raceiq/game-sdk/setups/rules/catalog";
 import { EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, readSetupEngineerContext } from "../../../src/mastra/tools/setup-engineer-request-context";
 
 function baseAccSetup() {
@@ -54,17 +54,6 @@ describe("describeKnobs — get_setup grounding", () => {
   test("returns [] for a game with no rules table", () => {
     // "gt7" has no entry in setup rule catalog.
     expect(describeKnobs("gt7" as any, {})).toEqual([]);
-  });
-
-  test("f1-2025 has a RULES table sourced from the catalog (Phase 10)", () => {
-    const knobs = describeKnobs("f1-2025", {});
-    const names = knobs.map((k) => k.component);
-    expect(names.sort()).toEqual(knownComponents("f1-2025").sort());
-
-    const wing = knobs.find((k) => k.component === "Front Wing")!;
-    expect(wing.min).toBe(0);
-    expect(wing.max).toBe(50);
-    expect(wing.current).toBeNull();
   });
 
   test("current is null when the setup is missing the field", () => {

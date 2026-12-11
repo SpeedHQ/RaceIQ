@@ -3,10 +3,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { sessions, laps } from "@raceiq/db/schema";
 import { backfillLMUSessionIdentity } from "@raceiq/backend/test-support/lmu-identity-backfill";
 import {
   LMU_SCORING_INFO,

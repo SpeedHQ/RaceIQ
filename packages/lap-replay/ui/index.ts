@@ -2,7 +2,9 @@ export { SpectateSession } from "./SpectateSession";
 export { SpectateView } from "./SpectateView";
 export { SpectateWorkspace } from "./SpectateWorkspace";
 export { InsightPanel } from "./InsightPanel";
-export { createSpectateController, prepareSpectateLap, sampleLap, sampleMotion, vehicleSideslipDegrees } from "./spectate-replay";
+export { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, sampleLap, sampleMotion, vehicleSideslipDegrees } from "./spectate-replay";
+export { AnalyseSegmentList } from "./AnalyseSegmentList";
+export { chassisAttitude, replaySpringTravel, sceneChassisAttitudeFit, SCENE_ATTITUDE_SIGNS, type ChassisAttitudeFit } from "./replay-suspension";
 export { windowLineSpread } from "./spectate-line-spread";
 export { ReplayProvider, useReplayHost } from "./host";
 export { hasTelemetryGap } from "./telemetry-gap";
@@ -11,3 +13,5 @@ export { CATEGORY_LABELS, classify, type Category } from "./SpectateTelemetryPan
 export { SpectateInputs } from "./SpectateInputs";
 export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";
+export { CornerFocusProvider, useCornerFocusController, type CornerFocusController, type CornerFocusActive } from "./corner-focus-react";
+export { FreeRoamRouteScene, type FreeRoamRouteSceneProps, type FreeRoamSceneState } from "./FreeRoamRouteScene";

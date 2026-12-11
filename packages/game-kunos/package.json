@@ -1,0 +1,30 @@
+{
+  "name": "@raceiq/game-kunos",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  },
+  "exports": {
+    "./ai-context": "./src/ai-context.ts",
+    "./buffered-memory-reader": "./src/buffered-memory-reader.ts",
+    "./lap-detector": "./src/lap-detector.ts",
+    "./memory-reader": "./src/memory-reader.ts",
+    "./motec-packets": "./src/motec-packets.ts",
+    "./motec-synthesis": "./src/motec-synthesis.ts",
+    "./raw-dump-reader": "./src/raw-dump-reader.ts",
+    "./recorder": "./src/recorder.ts",
+    "./triplet-assembler": "./src/triplet-assembler.ts",
+    "./triplet-pipeline": "./src/triplet-pipeline.ts"
+  }
+}

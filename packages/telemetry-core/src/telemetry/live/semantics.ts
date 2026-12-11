@@ -17,7 +17,7 @@ export const LIVE_GAME_SEMANTIC_IDS = {
     "race.competitor.pit-status", "race.competitor.connected", "timing.competitor.last-lap-time", "timing.competitor.last-lap-valid",
   ],
   "ac-evo": ["damage.brake-pad-wear", "race.pit-status", "tire.temperature.core", "tire.temperature.surface.representative", "tires.tire-compound-name", "tires.tire-radius", "tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer"],
-  iracing: ["race.on-pit-road", "timing.lap-fraction", "tire.temperature.carcass.left", "tire.temperature.carcass.middle", "tire.temperature.carcass.right"],
+  iracing: ["race.on-pit-road", "timing.lap-fraction", "inputs.clutch", "suspension.suspension-travel-m", "tire.temperature.carcass.left", "tire.temperature.carcass.middle", "tire.temperature.carcass.right"],
   lmu: [
     "identity.car-id", "identity.track-id", "race.on-pit-road", "session.session-type", "timing.lap-fraction",
     "tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer",

@@ -18,7 +18,7 @@ import type {
   ParserOutput,
 } from "./model";
 import { SETUP_GROUP_DEFINITIONS } from "@raceiq/shared/racing/setups/catalog/groups";
-import ams2Sources from "../../../game-ams2/src/packet-sources.json";
+import ams2Sources from "@raceiq/game-ams2/packet-sources.json" with { type: "json" };
 const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
   "f1-2025": {
     m: "F1.Motion",
@@ -58,6 +58,7 @@ const AMS2_PACKET_SOURCES: Record<string, string[]> = {
   ...Object.fromEntries(Object.entries(ams2Sources).map(([field, source]) => [field, [source]])),
   Fuel: ["AMS2.mFuelLevel", "AMS2.mFuelCapacity"],
   DistanceTraveled: ["AMS2.mParticipantInfo.mCurrentLapDistance", "AMS2.mParticipantInfo.mLapsCompleted", "AMS2.mTrackLength"],
+  nativeInputs: ["AMS2.mUnfilteredSteering", "AMS2.mUnfilteredThrottle", "AMS2.mUnfilteredBrake"],
   carId: ["AMS2.mCarName"],
   trackId: ["AMS2.mTrackLocation", "AMS2.mTrackVariation"],
   sessionUID: ["AMS2.SharedMemory.connectionEpoch", "AMS2.mSessionState", "AMS2.mCarName", "AMS2.mTrackLocation", "AMS2.mTrackVariation"],
@@ -639,6 +640,12 @@ function packetGameLink(
   output: ParserOutput,
   unit: string,
 ): GameLink {
+  if (gameId === "iracing" && (/^Tire.*Temp/.test(set.key) || set.key === "TirePressure")) {
+    return unavailable(
+      "source-not-provided",
+      "iRacing reports tire temperatures only as pit snapshots and cold pressure as a setup value, not live tire telemetry. Raw SDK values remain available for source inspection.",
+    );
+  }
   const explicitlyUnavailable = UNAVAILABLE_PACKET_FIELDS[gameId]?.[set.key];
   if (explicitlyUnavailable) {
     return unavailable("parser-placeholder", explicitlyUnavailable);
@@ -698,12 +705,7 @@ function packetGameLink(
     return value ? expandedExpressionText(output, value) : "";
   });
   const native = packetNativeMetadata(gameId, set.key, unit);
-  const directIRacingCarcassBand =
-    gameId === "iracing" &&
-    /^TireCarcassTemp(Left|Middle|Right)$/.test(set.key);
-  const mappingKind = directIRacingCarcassBand
-    ? "direct"
-    : classifyPacketMapping(gameId, set.key, native, expressions);
+  const mappingKind = classifyPacketMapping(gameId, set.key, native, expressions);
   const sourceShape =
     set.shape === "per-wheel"
       ? Object.fromEntries(
@@ -935,17 +937,6 @@ function attachChild(groups: Map<string, CatalogGroup>, parentId: string, childI
   if (!parent.children.includes(childId)) parent.children.push(childId);
 }
 export {
-  SOURCE_ROOTS,
-  PACKET_SOURCE_OVERRIDES,
-  UNAVAILABLE_PACKET_FIELDS,
-  nativeSources,
-  specialIRacingSources,
-  expressionText,
-  expandedExpressionText,
-  packetNativeMetadata,
-  isPacketSemanticDerivation,
-  isPacketRepresentationNormalization,
-  classifyPacketMapping,
   packetGameLink,
   nativeFuelUnit,
   ensureCategoryGroups,

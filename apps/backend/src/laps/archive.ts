@@ -1,28 +1,23 @@
 /**
  * Lap / session ZIP export + import.
  *
- * Telemetry is NOT stored as a per-lap blob any more — the canonical source is
- * the per-session raw capture on disk (`sessions.rawFile`: optional 12-byte
- * meta frame, then repeated `[uint32 LE len][frame bytes]`), with each lap row
- * pointing at a `rawByteOffset` / `rawFrameCount` window inside it.
- *
- * So an export is just a slice of that frame stream, and an import replays the
- * slice through the normal pipeline (`importSessionBin`) — the exact same code
- * path as the single-file `.bin` import. Nothing here re-implements parsing or
- * lap detection, which is what the old CSV-blob format did (and why it rotted).
+ * IBT source sessions export their complete original file; BIN captures export
+ * selected frame windows. Imports reuse the production MoTeC and IBT pipelines
+ * or the normal BIN importer, preserving each source's native representation.
  *
  * Zip layout:
  *   manifest.json                              — describes every entry
  *   <gameId>-<track>-session<id>.bin.gz        — one gzip'd frame slice per session
  *   <gameId>-<track>-session<id>.motec.zip     — one complete MoTeC source archive per session
+ *   iracing-<track>-session<id>.ibt             — one original iRacing IBT per session
  */
 import { zipSync } from "fflate";
-import { readFile } from "node:fs/promises";
-import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
-import { laps as storedLaps } from "@raceiq/backend-core/db/schema";
-import { LAPS_ZIP_LIMITS, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
+import { readFile, stat } from "node:fs/promises";
+import { and, eq } from "drizzle-orm";
+import { db } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { laps as storedLaps } from "@raceiq/db/schema";
+import { LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
@@ -30,7 +25,7 @@ import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
-import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame, isLMUPartitionPrimary, isLMUPartitionCompanion } from "@raceiq/capture-formats/lmu/partition";
+import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame, isLMUPartitionPrimary, isLMUPartitionCompanion, LMU_COMPANION_SHA256_VERSION } from "@raceiq/capture-formats/lmu/partition";
 import { decodeLmuSparseFrame, encodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { canHandleLMUSourceFrame, decodeLMUSourceFrame, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
@@ -72,7 +67,6 @@ import {
   decompressIfGzipSync,
   iterateSessionCaptureRecords,
   type SessionCaptureRecord,
-  sessionFrameAt,
 } from "@raceiq/capture-formats/session/framing";
 import {
   createIRacingSourceDecoderState,
@@ -83,7 +77,8 @@ import {
 } from "@raceiq/capture-formats/iracing/source-frame";
 import { parseF1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { commitStagedIbt, stageIbtUpload } from "../imports/iracing-ibt";
 export const LAPS_ZIP_VERSION = 4;
 
 export interface ManifestLap {
@@ -93,7 +88,7 @@ export interface ManifestLap {
 }
 
 export interface ManifestEntry {
-  /** Zip entry name holding this session's gzip'd frame slice or MoTeC source archive. */
+  /** Session source bytes: gzip'd frame slice, MoTeC archive, or original IBT. */
   file: string;
   gameId: GameId;
   /** Session id in the *source* database (informational — import always creates a new session). */
@@ -165,7 +160,7 @@ function captureFileName(memberName: string): string {
 function fileNamesForZip(files: Record<string, Uint8Array>): string[] {
   return Object.keys(files)
     .filter((name) => !name.endsWith(".opponents.bin.gz") &&
-      (name.endsWith(".bin") || name.endsWith(".bin.gz") || name.endsWith(".motec.zip")))
+      (name.endsWith(".bin") || name.endsWith(".bin.gz") || name.endsWith(".motec.zip") || name.toLowerCase().endsWith(".ibt")))
     .sort();
 }
 function hasPartitionPrimary(bytes: Buffer): boolean {
@@ -230,7 +225,9 @@ function joinArchiveOpponentCompanion(primaryCapture: Buffer, companionCapture: 
     }
     let frame = primary;
     if (isLMUPartitionPrimary(primary)) {
-      const key = getLMUPartitionKey(primary);
+      let key = getLMUPartitionKey(primary);
+      // Archives exported before companion v2 key their pairs by SHA-256.
+      if (key && !companions.has(key)) key = getLMUPartitionKey(primary, LMU_COMPANION_SHA256_VERSION);
       const companion = key ? companions.get(key) : undefined;
       if (!companion) {
         throw new Error(`Retained archive is missing LMU opponent companion frame for partition ${key ?? "<unidentified>"}`);
@@ -244,7 +241,7 @@ function joinArchiveOpponentCompanion(primaryCapture: Buffer, companionCapture: 
         throw new Error(`Retained archive has duplicate associated LMU primary identity for partition ${key}`);
       }
       associated.add(key!);
-      frame = restoreLMUSourceFrame(primary, companion.frame);
+      frame = restoreLMUSourceFrame(primary, companion.frame, key!);
       previousPrimary = primary;
     } else {
       previousPrimary = null;
@@ -405,35 +402,137 @@ function buildF1ContextRecords(
   }
   return { bootstrap, records };
 }
-function iracingSegmentEnd(
-  buf: Buffer,
-  start: number,
-  frameCount: number,
-  sessionPrefix: Buffer | null,
-  parserBootstrap: Buffer | null,
-): number {
-  let state = createIRacingSourceDecoderState();
-  if (parserBootstrap) {
-    for (const record of iterateSessionCaptureRecords(parserBootstrap)) {
-      if (record.kind === "parser-bootstrap") state = restoreIRacingSourceState(record.payload);
-    }
-  }
-  const prefixFrame = sessionPrefix ? sessionFrameAt(sessionPrefix, 0) : null;
-  if (prefixFrame) decodeIRacingSourceFrame(prefixFrame, state);
+interface IRacingSegmentEnd {
+  end: number;
+  rolled: boolean;
+  /** LapLastLapTime shown while the lap was driven. */
+  staleLastLap: number | undefined;
+  /** Frames after the owned lap that the segment already includes. */
+  trailingFrames: Buffer[];
+}
+function iracingSegmentEnd(buf: Buffer, start: number, frameCount: number): IRacingSegmentEnd {
+  const state = iracingDecoderStateAt(buf, start);
   let end = start;
   let seen = 0;
   let staleLastLap: number | undefined;
+  const trailingFrames: Buffer[] = [];
   for (const record of iterateSessionCaptureRecords(buf, start)) {
-    if (record.kind === "segment-boundary") return end;
+    if (record.kind === "segment-boundary") return { end, rolled: false, staleLastLap, trailingFrames };
     if (record.kind !== "frame") continue;
     const decoded = decodeIRacingSourceFrame(record.frame, state);
     seen++;
     end = record.endOffset;
     const lastLap = decoded?.values.LapLastLapTime;
     if (seen <= frameCount && typeof lastLap === "number") staleLastLap = lastLap;
-    if (seen > frameCount && typeof lastLap === "number" && lastLap > 0 && staleLastLap !== undefined && Math.abs(lastLap - staleLastLap) > 0.000_1) return end;
+    if (seen <= frameCount) continue;
+    trailingFrames.push(record.frame);
+    if (publishesNewLastLap(lastLap, staleLastLap)) {
+      return { end, rolled: true, staleLastLap, trailingFrames };
+    }
   }
-  return end;
+  return { end, rolled: false, staleLastLap, trailingFrames };
+}
+
+const IRACING_FINISH_SEARCH_FRAMES = 1_200;
+
+/**
+ * Live iRacing captures split at the line, but LapLastLapTime updates frames later,
+ * inside the next lap's capture. Returns those next-lap frames up to the update.
+ */
+async function iracingNextLapFinishRecords(row: RawLapRow, own: IRacingSegmentEnd): Promise<Buffer[]> {
+  if (own.rolled || own.staleLastLap === undefined || own.trailingFrames.length === 0) return [];
+  const capture = await loadNextLapCapture(row);
+  if (!capture?.buf) return [];
+  const range = findIRacingFinishRange(capture.buf, capture.start, own.trailingFrames, own.staleLastLap);
+  return range ? sparseLapRecords(capture.buf, range.start, range.end, "iracing", false) : [];
+}
+
+async function loadNextLapCapture(row: RawLapRow) {
+  if (row.captureLayoutVersion == null) return null;
+  const next = await db.select({ id: storedLaps.id }).from(storedLaps)
+    .where(and(eq(storedLaps.sessionId, row.sessionId), eq(storedLaps.lapNumber, row.lapNumber + 1))).get();
+  if (!next) return null;
+  const [nextRow] = await getLapsRaw([next.id]);
+  return nextRow?.captureLayoutVersion == null ? null : loadLapCapture(nextRow);
+}
+
+/** Skips the frames the lap already carries, then ends at the frame publishing a new LastLap. */
+function findIRacingFinishRange(buf: Buffer, start: number, carried: Buffer[], staleLastLap: number): { start: number; end: number } | null {
+  const state = iracingDecoderStateAt(buf, start);
+  let index = 0;
+  let extensionStart: number | null = null;
+  for (const record of iterateSessionCaptureRecords(buf, start)) {
+    if (record.kind === "segment-boundary") return null;
+    if (record.kind !== "frame") continue;
+    const decoded = decodeIRacingSourceFrame(record.frame, state);
+    const carriedFrame = carried[index++];
+    if (carriedFrame) {
+      if (!record.frame.equals(carriedFrame)) return null;
+      continue;
+    }
+    if (index - carried.length > IRACING_FINISH_SEARCH_FRAMES) return null;
+    extensionStart ??= record.offset;
+    if (publishesNewLastLap(decoded?.values.LapLastLapTime, staleLastLap)) return { start: extensionStart, end: record.endOffset };
+  }
+  return null;
+}
+
+/** iRacing republishes float times; treat sub-0.1ms differences as the same LastLap. */
+function publishesNewLastLap(lastLap: unknown, staleLastLap: number | undefined): boolean {
+  return typeof lastLap === "number" && lastLap > 0 && staleLastLap !== undefined && Math.abs(lastLap - staleLastLap) > 0.000_1;
+}
+
+function iracingDecoderStateAt(buf: Buffer, offset: number): IRacingSourceDecoderState {
+  let state = createIRacingSourceDecoderState();
+  for (const record of iterateSessionCaptureRecords(buf)) {
+    if (record.offset >= offset) break;
+    if (record.kind === "segment-boundary") state = createIRacingSourceDecoderState();
+    else if (record.kind === "parser-bootstrap") state = restoreIRacingSourceState(record.payload);
+    else if (record.kind === "frame") decodeIRacingSourceFrame(record.frame, state);
+  }
+  return state;
+}
+
+/** Finish-timing context to append after a published iRacing lap capture exported on its own. */
+export async function iracingLapFinishContext(row: RawLapRow, buf: Buffer, start: number, frameCount: number): Promise<Buffer[]> {
+  const records = await iracingNextLapFinishRecords(row, iracingSegmentEnd(buf, start, frameCount));
+  return records.length > 0 ? [encodeSegmentContextFrame(), ...records, encodeSegmentContextEndFrame()] : [];
+}
+
+function parserBootstrapBefore(buf: Buffer, start: number, gameId: string): Buffer | null {
+  let parserBootstrap: Buffer | null = null;
+  for (const record of iterateSessionCaptureRecords(buf)) {
+    if (record.offset >= start) break;
+    if (record.kind === "segment-boundary") parserBootstrap = null;
+    if (record.kind === "parser-bootstrap") {
+      if (record.gameId !== gameId) throw new Error("Parser bootstrap does not match archive game");
+      parserBootstrap = encodeParserBootstrapFrame(record.gameId, record.payload);
+    }
+  }
+  return parserBootstrap;
+}
+
+async function loadLapCapture(row: RawLapRow): Promise<{ buf: Buffer | null; start: number; frameCount: number; trailingContextFrameCount: number }> {
+  const identity = { source: null, gameId: row.gameId as GameId, carId: row.carId, trackId: row.trackId };
+  if (row.captureLayoutVersion === 3) {
+    const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
+    if (!live) throw new Error(`Live lap capture member for lap ${row.id} is not committed`);
+    const artifact = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
+    return {
+      buf: await loadSessionCapture({ ...identity, rawFile: artifact.path, artifact: artifact.artifact }),
+      start: artifact.chunk.ownedFrameByteOffset!, frameCount: artifact.chunk.ownedFrameCount!,
+      trailingContextFrameCount: artifact.chunk.trailingContextFrameCount ?? 0,
+    };
+  }
+  if (row.captureLayoutVersion === 1 || row.captureLayoutVersion === 2) {
+    const artifact = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
+    return {
+      buf: await loadSessionCapture({ ...identity, rawFile: artifact.path, artifact: artifact.artifact }),
+      start: artifact.chunk.ownedFrameByteOffset!, frameCount: artifact.chunk.ownedFrameCount!,
+      trailingContextFrameCount: artifact.chunk.trailingContextFrameCount ?? 0,
+    };
+  }
+  return { buf: await readCapture(row), start: row.rawByteOffset!, frameCount: row.rawFrameCount!, trailingContextFrameCount: 0 };
 }
 function buildParserContextRecords(buf: Buffer, beforeOffset: number): Buffer[] {
   const context: Buffer[] = [];
@@ -631,10 +730,34 @@ export async function buildLapsZip(
       }
     }
     const firstSelected = rows[0]!;
-    const isMotec = rows.some((row) => row.source === "motec" || row.rawFile?.endsWith(".motec.zip"));
-    if (isMotec && rows.some((row) => row.captureLayoutVersion != null)) {
-      throw new Error("Published MoTeC capture layouts cannot be exported as source archives");
+    const isIbt = rows.some((row) => row.source === "ibt" || row.rawFile?.toLowerCase().endsWith(".ibt"));
+    if (isIbt) {
+      if (rows.some((row) => row.gameId !== "iracing" || row.captureLayoutVersion != null)) {
+        throw new Error("IBT source archives require original iRacing recordings without published BIN layouts");
+      }
+      if (allRows.some((row) => row.sessionId === sessionId && !wanted.has(row.id))) {
+        throw new Error("Select all laps in the session to export the original IBT recording");
+      }
+      const first = firstSelected;
+      if (!first.rawFile) throw new Error("Original IBT source is missing");
+      if ((await stat(first.rawFile)).size > LAPS_ZIP_LIMITS.maxEntryBytes) {
+        throw new Error("IBT recording exceeds the ZIP entry size limit");
+      }
+      const sourceBytes = await readFile(first.rawFile);
+      const trackName = resolveTrackName(first.trackId ?? "", "iracing");
+      const carName = resolveCarName(first.carId ?? "", "iracing");
+      const fileName = `iracing-${slugify(trackName) || `track${first.trackId ?? ""}`}-session${sessionId}.ibt`;
+      files[fileName] = sourceBytes;
+      const sourceLaps = rows.sort((a, b) => a.lapNumber - b.lapNumber);
+      entries.push({
+        file: fileName, gameId: "iracing", sessionId,
+        carId: first.carId ?? "", trackId: first.trackId ?? "",
+        carName, trackName, createdAt: first.createdAt,
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+      });
+      continue;
     }
+    const isMotec = rows.some((row) => row.source === "motec" || row.rawFile?.endsWith(".motec.zip"));
     if (isMotec) {
       const first = allRows.find((row) => row.sessionId === sessionId) ?? firstSelected;
       const rawFile = first.rawFile;
@@ -669,47 +792,18 @@ export async function buildLapsZip(
     const segments: Buffer[] = [];
     let sparseFormatMarkerWritten = false;
     for (const row of usable) {
-      let buf: Buffer | null;
-      let start: number;
-      let frameCount: number;
-      let parserBootstrap: Buffer | null = null;
-      let trailingContextFrameCount = 0;
-      if (row.captureLayoutVersion === 3) {
-        const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-        if (!live) throw new Error(`Live lap capture member for lap ${row.id} is not committed`);
-        const artifact = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-        buf = await loadSessionCapture({ rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: first.gameId as GameId, carId: first.carId, trackId: first.trackId });
-        start = artifact.chunk.ownedFrameByteOffset!;
-        frameCount = artifact.chunk.ownedFrameCount!;
-        trailingContextFrameCount = artifact.chunk.trailingContextFrameCount ?? 0;
-      } else if (row.captureLayoutVersion === 1 || row.captureLayoutVersion === 2) {
-        const artifact = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
-        buf = await loadSessionCapture({ rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: first.gameId as GameId, carId: first.carId, trackId: first.trackId });
-        start = artifact.chunk.ownedFrameByteOffset!;
-        frameCount = artifact.chunk.ownedFrameCount!;
-        trailingContextFrameCount = artifact.chunk.trailingContextFrameCount ?? 0;
-        // Bootstrap and context are extracted uniformly from the selected source below.
-      } else {
-        buf = await readCapture(row);
-        start = row.rawByteOffset!;
-        frameCount = row.rawFrameCount!;
-      }
+      const capture = await loadLapCapture(row);
+      const { buf, start, frameCount } = capture;
+      let trailingContextFrameCount = capture.trailingContextFrameCount;
       if (!buf || start >= buf.length) continue;
-      for (const record of iterateSessionCaptureRecords(buf)) {
-        if (record.offset >= start) break;
-        if (record.kind === "segment-boundary") parserBootstrap = null;
-        if (record.kind === "parser-bootstrap") {
-          if (record.gameId !== first.gameId) throw new Error("Parser bootstrap does not match archive game");
-          parserBootstrap = encodeParserBootstrapFrame(record.gameId, record.payload);
-        }
-      }
+      let parserBootstrap = parserBootstrapBefore(buf, start, first.gameId);
       const prefix =
         first.gameId === "iracing" && !parserBootstrap
           ? buildIRacingContextRecord(buf, start)
           : null;
       const f1Context = first.gameId === "f1-2025" ? buildF1ContextRecords(buf, start) : null;
       if (f1Context) parserBootstrap = f1Context.bootstrap;
-      const context = f1Context?.records ?? (first.gameId === "ac-evo" || first.gameId === "acc"
+      const context = f1Context?.records ?? (first.gameId === "ac-evo" || first.gameId === "acc" || (first.gameId === "iracing" && parserBootstrap)
         ? buildParserContextRecords(buf, start)
         : []);
       const ownedEnd = advanceLapFramesAcrossContext(buf, start, frameCount);
@@ -722,12 +816,14 @@ export async function buildLapsZip(
             ? 1
             : 0;
       }
-      const end = first.gameId === "iracing"
-        ? iracingSegmentEnd(buf, start, frameCount, prefix, parserBootstrap)
-        : advanceLapFramesAcrossContext(buf, start, frameCount + trailingContextFrameCount);
+      const iracingEnd = first.gameId === "iracing"
+        ? iracingSegmentEnd(buf, start, frameCount)
+        : null;
+      const end = iracingEnd?.end ?? advanceLapFramesAcrossContext(buf, start, frameCount + trailingContextFrameCount);
       const trailingContext = end > ownedEnd
         ? sparseLapRecords(buf, ownedEnd, end, first.gameId as GameId, false, partitionCompanions, emittedLmuIdentities)
         : [];
+      if (iracingEnd) trailingContext.push(...await iracingNextLapFinishRecords(row, iracingEnd));
       const sparseRecords = first.gameId === "lmu" || first.gameId === "acc" || first.gameId === "ac-evo" ||
         first.gameId === "fm-2023" || first.gameId === "f1-2025" || first.gameId === "iracing" || first.gameId === "ams2"
         ? sparseLapRecords(buf, start, ownedEnd, first.gameId as GameId, !sparseFormatMarkerWritten, partitionCompanions, emittedLmuIdentities)
@@ -933,6 +1029,7 @@ export async function buildLapsZip(
   };
   files[MANIFEST_FILE_NAME] = encodeManifestFile(manifest);
   const bytes = zipSync(files, { level: 6 });
+  preflightZip(bytes, LAPS_ZIP_LIMITS);
   return { bytes, manifest };
 }
 
@@ -954,10 +1051,9 @@ export interface ImportZipResult {
 }
 
 /**
- * Import a zip produced by {@link buildLapsZip}: every `.bin`/`.bin.gz` member is
- * replayed through the pipeline, landing as a fresh session with its laps
- * re-detected. Duplicates are not merged — importing the same zip twice gives
- * you the laps twice, same as the single-file `.bin` import.
+ * Import ZIP members through their production source pipeline: original IBT is
+ * staged and committed as IBT, MoTeC is restored as MoTeC, and BIN replays as BIN.
+ * Duplicates are not merged; importing the same archive twice creates sessions twice.
  */
 export async function importLapsZip(zipData: Uint8Array, options: { ownership?: SessionOwnership; identityOverrides?: Record<string, { carId: string; trackId: string }> } = {}): Promise<ImportZipResult> {
   const files = unzipBounded(zipData, LAPS_ZIP_LIMITS);
@@ -989,7 +1085,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
 
   if (names.length === 0) {
     throw new Error(
-      "Zip contains no session captures (.bin/.bin.gz/.motec.zip). Exports from an older RaceIQ version can't be imported."
+      "Zip contains no session captures (.bin/.bin.gz/.motec.zip/.ibt). Exports from an older RaceIQ version can't be imported."
     );
   }
 
@@ -1001,6 +1097,29 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
       memberBytes.byteLength,
     );
     const entry = manifestEntries.get(name);
+    if (name.toLowerCase().endsWith(".ibt")) {
+      try {
+        if (entry && entry.gameId !== "iracing") throw new Error("IBT manifest metadata must identify iRacing");
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(memberBytes);
+            controller.close();
+          },
+        });
+        const staged = await stageIbtUpload(stream, name, memberBytes.byteLength);
+        if (!staged.token) {
+          skipped++;
+          errors.push(`${name}: ${staged.preview.reason ?? "IBT preview was not importable"}`);
+          continue;
+        }
+        const result = await commitStagedIbt(staged.token, options.ownership);
+        laps.push(...result.laps);
+      } catch (error) {
+        skipped++;
+        errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      continue;
+    }
     if (name.endsWith(".motec.zip")) {
       if (!entry) {
         skipped++;

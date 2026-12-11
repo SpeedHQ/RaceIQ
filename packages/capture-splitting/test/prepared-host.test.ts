@@ -1,4 +1,4 @@
-import { syncDirectory, syncDirectoryTree } from "@raceiq/capture-formats/session/durable-directory";
+import { replaceFile, syncDirectory, syncDirectoryTree } from "@raceiq/capture-formats/session/durable-directory";
 import { expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import * as zlib from "node:zlib";
@@ -166,6 +166,45 @@ if (process.platform === "win32") {
       await expect(syncDirectoryTree(path)).rejects.toMatchObject({ code: "EPERM" });
       await expect(syncDirectory(path)).rejects.toMatchObject({ code: "EPERM" });
       expect(await fs.promises.readFile(path, "utf8")).toBe("retained capture");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("Windows replacement waits for a concurrent reader instead of failing publication", async () => {
+    const root = await mkdtemp(join(tmpdir(), "raceiq-replace-reader-"));
+    try {
+      const path = join(root, "manifest.json");
+      const temporary = `${path}.tmp`;
+      await writeFile(path, "old");
+      await writeFile(temporary, "new");
+      const reader = await fs.promises.open(path, "r");
+      // Real OS sharing lock: the reader must be released while replaceFile is
+      // inside its retry window, which fake timers cannot model.
+      const { promise: released, resolve } = Promise.withResolvers<void>();
+      setTimeout(() => void reader.close().then(resolve), 50);
+      await replaceFile(temporary, path);
+      await released;
+      expect(await fs.promises.readFile(path, "utf8")).toBe("new");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("Windows replacement gives up on a held file and keeps the previous contents", async () => {
+    const root = await mkdtemp(join(tmpdir(), "raceiq-replace-held-"));
+    try {
+      const path = join(root, "manifest.json");
+      const temporary = `${path}.tmp`;
+      await writeFile(path, "old");
+      await writeFile(temporary, "new");
+      const reader = await fs.promises.open(path, "r");
+      try {
+        await expect(replaceFile(temporary, path)).rejects.toMatchObject({ code: "EPERM" });
+      } finally {
+        await reader.close();
+      }
+      expect(await fs.promises.readFile(path, "utf8")).toBe("old");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

@@ -3,11 +3,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import sparseRace from "../../../../test/artifacts/sessions/ams2-race-pit-stop/fixture.json";
-import manifest from "../../../../test/artifacts/sessions/ams2-fixtures.json";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { getLastParsedFrameSequence, parsePacket, materializeParserInitializationPlan, replayParserInitializationPlan, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { registerGame } from "@raceiq/shared/games/registry";
@@ -15,12 +13,16 @@ import { ams2ServerAdapter } from "../../src/index";
 import { AMS2TelemetrySource } from "../../src/source";
 import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P, PARTICIPANT_SIZE } from "../../src/layout";
 import { decodeAMS2Frame, encodeAMS2Frame } from "../../src/frame";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+const RECORDINGS_DIR = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions");
+const sparseRace = JSON.parse(readFileSync(resolve(RECORDINGS_DIR, "ams2-race-pit-stop/fixture.json"), "utf8")) as { rawSha256: string };
+const manifest = JSON.parse(readFileSync(resolve(RECORDINGS_DIR, "ams2-fixtures.json"), "utf8")) as { name: string; bytes: number; sha256: string; fixtureFrames: number }[];
 registerServerGame(ams2ServerAdapter);
 
 registerGame(ams2ServerAdapter);
 
 async function replay(name: string) {
-  const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/sessions", `ams2-${name}.bin.gz`);
+  const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", `ams2-${name}.bin.gz`);
   const provenance = manifest.find(fixture => fixture.name === name)!;
   expect(provenance).toBeDefined();
   const compressed = readFileSync(fixturePath);
@@ -41,7 +43,13 @@ async function replay(name: string) {
   };
   const gears = new Set<number>();
   const db = new CapturingDbAdapter();
-  const detector = ams2ServerAdapter.createLapDetector({ db });
+  let untimedPitExit: TelemetryPacket | undefined;
+  let firstTimedLap: readonly TelemetryPacket[] | undefined;
+  let wasInPits = false;
+  const detector = ams2ServerAdapter.createLapDetector({
+    db,
+    callbacks: { onLapComplete: ({ packets }) => { firstTimedLap ??= packets; } },
+  });
   const parserState = ams2ServerAdapter.createParserState();
   let memory: Buffer | null = null;
   let ended = 0;
@@ -60,6 +68,8 @@ async function replay(name: string) {
           channels[key].min = Math.min(channels[key].min, value);
           channels[key].max = Math.max(channels[key].max, value);
         }
+        if (wasInPits && packet.ams2?.inPits === false && packet.CurrentLap < 0) untimedPitExit ??= packet;
+        wasInPits = packet.ams2?.inPits === true;
         gears.add(packet.Gear);
         await detector.feed(packet);
       }
@@ -100,7 +110,7 @@ async function replay(name: string) {
       expect(lap.sessionId).toBeLessThanOrEqual(db.sessions.length);
       expect(lap.isValid).toBe(lap.invalidReason === null);
     }
-    return { db, diagnostics: source.getDiagnostics(), messages, channels, gears };
+    return { db, diagnostics: source.getDiagnostics(), messages, channels, gears, untimedPitExit, firstTimedLap };
   } finally {
     await source.stop();
     await detector.finalizeCurrentSession?.();
@@ -114,12 +124,20 @@ const completed = (db: CapturingDbAdapter, sessionId = 1) =>
   db.laps.filter(lap => lap.sessionId === sessionId && lap.invalidReason !== "incomplete");
 
 describe("AMS2 real raw-dump fixtures", () => {
-  test("Time Trial preserves timed laps and classifies both untimed crossings", async () => {
-    const { db, messages } = await replay("time-trial");
+  test("practice keeps the first full timed lap after an untimed pit exit eligible for pace", async () => {
+    const { db, messages, untimedPitExit, firstTimedLap } = await replay("time-trial");
+    expect(untimedPitExit?.ams2?.inPits).toBe(false);
+    expect(untimedPitExit?.CurrentLap).toBeLessThan(0);
+    const start = firstTimedLap?.[0];
+    expect(start?.TimestampMS).toBeGreaterThan(untimedPitExit!.TimestampMS);
+    expect(start?.CurrentLap).toBeGreaterThanOrEqual(0);
+    expect(start?.CurrentLap).toBeLessThan(1);
+    expect(start?.ams2?.lapDistanceM).toBeLessThan(30);
+    expect(firstTimedLap?.every(packet => packet.ams2?.inPits === false)).toBe(true);
     expect(db.sessions.map(s => s.sessionType)).toEqual(["practice"]);
     const laps = completed(db);
     expect(laps.map(lap => lap.lapNumber)).toEqual([1, 2, 3]);
-    expect(laps.map(l => l.classification)).toEqual(["out_lap", "pace", "pace"]);
+    expect(laps.map(l => l.classification)).toEqual(["pace", "pace", "pace"]);
     expect(laps.map(l => l.lapTime.toFixed(3))).toEqual(["50.460", "52.080", "51.300"]);
     expect(messages.filter(m => m.includes("Untimed start-line crossing"))).toHaveLength(2);
     expect(messages.filter(m => m.includes("Race restart detected"))).toHaveLength(0);
@@ -147,14 +165,14 @@ describe("AMS2 real raw-dump fixtures", () => {
     expect(db.sessions.map(s => s.sessionType)).toEqual(["race"]);
     expect(completed(db).map(l => l.classification)).toEqual(["pace", "pace", "in_lap", "out_lap", "pace"]);
     expect(completed(db).map(l => l.lapTime.toFixed(3))).toEqual(["84.850", "72.645", "112.819", "70.170", "66.820"]);
-    expect(db.laps.at(-1)?.invalidReason).toBe("incomplete");
+    expect(db.laps.at(-1)).toMatchObject({ lapNumber: 6, lapTime: 0, invalidReason: "incomplete", isValid: false });
   });
 
-  test("healthy qualifying retains three valid timed laps", async () => {
+  test("healthy qualifying retains four valid timed laps", async () => {
     const { db, diagnostics } = await replay("qualifying");
     expect(db.sessions.map(s => s.sessionType)).toEqual(["qualifying", "race"]);
     expect(completed(db).map(lap => lap.lapNumber)).toEqual([1, 2, 3, 4]);
-    expect(completed(db).map(l => l.classification)).toEqual(["out_lap", "pace", "pace", "pace"]);
+    expect(completed(db).map(l => l.classification)).toEqual(["pace", "pace", "pace", "pace"]);
     expect(completed(db).map(l => l.lapTime.toFixed(3))).toEqual(["65.396", "65.371", "65.738", "65.478"]);
     expect(diagnostics.staleTransition).toBe(1);
     expect(db.laps.at(-1)?.invalidReason).toBe("incomplete");
@@ -172,7 +190,7 @@ describe("AMS2 real raw-dump fixtures", () => {
     expect(db.laps.at(-1)?.invalidReason).toBe("incomplete");
   });
   test("raw qualifying import rejects stale transition in both parser paths and matches live recording", async () => {
-    const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/sessions", "ams2-qualifying.bin.gz");
+    const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", "ams2-qualifying.bin.gz");
     const db = new CapturingDbAdapter();
     const detector = ams2ServerAdapter.createLapDetector({ db });
     const parserState = ams2ServerAdapter.createParserState();
@@ -220,7 +238,7 @@ describe("AMS2 real raw-dump fixtures", () => {
 
   test("independent epochs preserve finished sessions through parsing, checkpoints, priming and import", async () => {
     let memory: Buffer | null = null;
-    for await (const raw of readAMS2DumpFrames(resolve(import.meta.dir, "../../../../test/artifacts/sessions/ams2-qualifying.bin.gz"))) {
+    for await (const raw of readAMS2DumpFrames(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/ams2-qualifying.bin.gz"))) {
       if (ams2ServerAdapter.tryParse(raw, ams2ServerAdapter.createParserState())) {
         memory = Buffer.from(decodeAMS2Frame(raw)!.memory);
         break;
@@ -272,7 +290,7 @@ describe("AMS2 real raw-dump fixtures", () => {
   });
 
   test("stateful parser source captures replayable pre-frame checkpoints", async () => {
-    const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/sessions", "ams2-qualifying.bin.gz");
+    const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", "ams2-qualifying.bin.gz");
     resetParserState("ams2");
     const locators = new Map<number, NonNullable<Parameters<typeof materializeParserInitializationPlan>[0]>>();
     const frames = new Map<number, Buffer>();

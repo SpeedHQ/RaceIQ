@@ -44,7 +44,11 @@ test("all bundled original layouts load by exact discovered variation", () => {
     expect(boundaries, entry.layout).not.toBeNull();
     expect(boundaries!.leftEdge.length).toBe(boundaries!.rightEdge.length);
     expect(boundaries!.centerLine!.length).toBe(boundaries!.leftEdge.length);
-    for (const points of [boundaries!.leftEdge, boundaries!.rightEdge, boundaries!.centerLine!]) expect(points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z)), entry.layout).toBe(true);
+    for (const points of [boundaries!.leftEdge, boundaries!.rightEdge, boundaries!.centerLine!]) {
+      expect(points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z)), entry.layout).toBe(true);
+      expect(points.at(-1), entry.layout).toEqual(points[0]);
+    }
+    expect(boundaries!.pitLane, entry.layout).toBeNull();
   }
 });
 
@@ -56,6 +60,9 @@ test("ambiguous, guessed and length-mismatched layout matches are refused", () =
   expect(matchAMS2Layout("BrandsHatch - BrandsHatch_Indy", 4000, catalog.tracks)).toBeNull();
   expect(matchAMS2Layout("BrandsHatch - BrandsHatch_Indy", undefined, [...catalog.tracks, track])).toBeNull();
   expect(getTrackBoundariesByOrdinal(899999999, "ams2")).toBeNull();
+  const cordoba = catalog.tracks.find(entry => entry.layout === "Cordoba")!;
+  expect(matchAMS2Layout("Cordoba - Cordoba_International", cordoba.lengthM, catalog.tracks)).toEqual(cordoba);
+  expect(matchAMS2Layout("Unknown", undefined, catalog.tracks)).toBeNull();
 });
 
 test("missing identities are retried and cached geometry cannot bypass a live length mismatch", () => {
@@ -110,7 +117,7 @@ test("server inventory preserves recorded IDs and keeps historical and layout fa
   expect(historic.commonTrackName).toBeNull();
   expect(modern.commonTrackName).toBe("spa");
   for (const track of ams2TrackCatalog) if (track.commonTrackName) {
-    expect(readFileSync(resolve(import.meta.dir, "../../../shared/data/tracks/meta", `${track.commonTrackName}.json`), "utf8").length).toBeGreaterThan(0);
+    expect(readFileSync(resolve(import.meta.dir, "../../shared/data/tracks/meta", `${track.commonTrackName}.json`), "utf8").length).toBeGreaterThan(0);
   }
 });
 
@@ -148,4 +155,13 @@ test("observed telemetry wins over a colliding server inventory ID", () => {
   expect(ams2Adapter.getTrackName(entry.id)).toBe("Custom location - Unlisted_layout");
   expect(ams2Adapter.getSharedTrackName?.(entry.id)).toBeUndefined();
   expect(getTrackBoundariesByOrdinal(Number(entry.id), "ams2")).toBeNull();
+});
+
+test("unsupported or malformed SVG geometry stays unavailable", () => {
+  const path = (id: string) => `<path id="${id}" d="M 0 0 L 10 0 L 0 10 Z" />`;
+  const svg = `<svg>${path("left")}${path("right")}${path("center-line")}</svg>`;
+  expect(parseAMS2TrackSvg(svg)).not.toBeNull();
+  for (const invalid of [svg.replace(path("left"), ""), svg.replace("L 10 0", "L NaN 0"), svg.replace("L 10 0", "C 1 2 3 4 5 6"), svg.replace("<svg>", '<svg transform="translate(5)">'), svg.replace("</svg>", `${path("left")}</svg>`)]) {
+    expect(parseAMS2TrackSvg(invalid)).toBeNull();
+  }
 });

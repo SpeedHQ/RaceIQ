@@ -6,14 +6,14 @@ import * as fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
 import type { DetectorOwnershipTransition, DetectorOwnershipWindow } from "@raceiq/telemetry-core/processor/ordinal-engine";
@@ -22,10 +22,10 @@ import type { Manifest } from "@raceiq/capture-splitting";
 import { startSessionOpponentRemoval, getSessionOpponentRemovalStatus } from "@raceiq/backend-core/session-capture/opponent-removal";
 import { getRecordingMaintenanceController } from "@raceiq/backend-core/session-capture/maintenance-runtime";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
-import { installDatabaseWriteTestHooks, withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
+import { installDatabaseWriteTestHooks, withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { fixtureFrames } from "@raceiq/backend/test-support/fixture-frames";
 
-const sharedFixturePath = (name: string) => join(import.meta.dir, "../../../../test/artifacts/sessions", name);
+const sharedFixturePath = (name: string) => join(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", name);
 
 interface RepairRecording {
   session: typeof sessions.$inferSelect;

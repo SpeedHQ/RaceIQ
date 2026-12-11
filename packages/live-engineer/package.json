@@ -25,9 +25,9 @@
   "scripts": {
     "lint": "bun ../../client/node_modules/oxlint/bin/oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/live-engineer",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/live-engineer",
-    "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/live-engineer"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/live-engineer",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/live-engineer",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/live-engineer"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",

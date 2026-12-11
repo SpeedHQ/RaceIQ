@@ -3,9 +3,9 @@ import { getIRacingSharedTrackName,
 getIRacingTrackName,
 getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing"
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { LapDetectorIRacing } from "./lap-detector";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { iracingParser } from "./game-parser";
 import {
   captureIRacingParserCheckpoint,
@@ -13,6 +13,7 @@ import {
   type IRacingParserState,
 } from "./normalizer";
 
+import { iterateIbtSource } from "./ibt-source";
 const IRACING_SYSTEM_PROMPT = `You are an expert iRacing driver coach and race engineer.
 
 Analyze the supplied lap telemetry and give specific, data-grounded advice.
@@ -35,7 +36,6 @@ export const iracingServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: false,
     },
     bestLapFromSession: false,
-    normSuspensionTravelMm: { min: 0, max: 100 },
   },
   processNames: [
     "iRacingSim64DX11.exe",
@@ -67,6 +67,7 @@ export const iracingServerAdapter: ServerGameAdapter = {
     iracingParser.primeParserState(buf, state as never);
   },
   createParserState: iracingParser.createParserState,
+  iterateImportedSource: iterateIbtSource,
   captureParserCheckpoint(state) { return captureIRacingParserCheckpoint(state as IRacingParserState); },
   restoreParserCheckpoint(_state, payload) { return restoreIRacingParserCheckpoint(payload); },
 

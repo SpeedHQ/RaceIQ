@@ -4,12 +4,45 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TrackMapBoundaries } from "../../contracts/host"
 import type { SpectatePair, SpectateReading } from "../../contracts/spectate";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
-import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/venue-stream";
 import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
 import { createSpectateController } from "../../ui/spectate-replay";
+import { createInputWall, disposeInputWall } from "../../ui/input-wall";
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
+initGameAdapters();
+
+test("iRacing map elevations come only from fixed reference vertices", () => {
+  const runtime = geometry("iracing", center);
+  const probe = runtime as unknown as { pair: { a: { samples: { scenePose?: unknown }[] } } };
+  for (let i = 0; i < center.length; i++) {
+    const point = center[i]!;
+    probe.pair.a.samples[i]!.scenePose = { ...point, y: 500 + i * 100, yaw: 0, source: "measured" };
+  }
+  runtime.setOutline(null, {
+    leftEdge: center, rightEdge: center, centerLine: center, pitLane: null, coordSystem: "iracing-replay",
+    vertexHeightsM: center.map((_, index) => index + 2),
+  });
+  expect(runtime.edgeRuns.length).toBe(2);
+  const worldHeights = runtime.edgeRuns.flatMap((run) => run.map((point) => Number((point.y + origin.y).toFixed(5))));
+  expect(new Set(worldHeights).size).toBeGreaterThan(1);
+  expect(worldHeights.every((height) => height >= 2 && height <= center.length + 1)).toBe(true);
+});
+
+test("iRacing retains approximate map bounds without replacing the recorded route", () => {
+  const runtime = geometry("iracing", center);
+  const schematic = center.map((p, i) => ({ x: p.x, z: p.z + (i === 4 ? 18 : 0) }));
+  runtime.setOutline(schematic, {
+    leftEdge: schematic.map(p => ({ x: p.x - 2, z: p.z })),
+    rightEdge: schematic.map(p => ({ x: p.x + 2, z: p.z })),
+    centerLine: schematic, pitLane: null, coordSystem: "iracing-map",
+  });
+  expect(runtime.edgeRuns).toHaveLength(2);
+  // The fixture exposes the same canvas diagnostics as the live renderer.
+  const probe = runtime as unknown as { canvas: { dataset: Record<string, string> } };
+  expect(probe.canvas.dataset.trackGeometrySource).toBe("calibrated-boundaries");
+  expect(runtime.lineRuns[0][0]![0]!.x + origin.x).toBeCloseTo(center[0]!.x);
+});
 
 function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: SpectateReading | null, radius: number) {
   const camera = new THREE.PerspectiveCamera();
@@ -24,12 +57,14 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
   const groups = [new THREE.Group(), new THREE.Group()];
   Object.assign(runtime, {
     camera, controls: { target, update: () => {} }, groups, markers: [new THREE.Sprite(), new THREE.Sprite()],
-    slots: [{ springs: [], wheels: [] }, { springs: [], wheels: [] }],
+    slots: [{ springs: [], wheels: [], groundLift: 0, contactDrop: 0.42 }, { springs: [], wheels: [], groundLift: 0, contactDrop: 0.42 }],
+    heaveScratch: [[0, 0, 0, 0], [0, 0, 0, 0]], suspensions: [null, null],
+    attitudeScratch: [0, 1].map(() => ({ roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } })),
     modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
     renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
-    edgePool: createRibbonPool(), centerLinePool: createRibbonPool(),
-    linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()],
+    edgePool: createRibbonPool(), gatePool: createRibbonPool(), gateRuns: [], centerLinePool: createRibbonPool(),
+    linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()], inputWalls: [createInputWall(), createInputWall()],
     targetScratch: new THREE.Vector3(), positionScratch: new THREE.Vector3(), deltaScratch: new THREE.Vector3(),
     separationScratch: new THREE.Vector3(), quaternionScratch: new THREE.Quaternion(), sphericalScratch: new THREE.Spherical(),
     zoomIndicator: () => {}, ready: () => {}, error: (message: string) => { throw new Error(message); },
@@ -40,6 +75,7 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     const value = Reflect.get(runtime, key);
     for (const pool of Array.isArray(value) ? value : [value]) disposeRibbonPool(pool);
   }
+  for (const wall of Reflect.get(runtime, "inputWalls")) disposeInputWall(wall);
   return target;
 }
 
@@ -57,7 +93,7 @@ test("track overlays without a calibrated centerline clip only at close zoom", (
   expect(runtime.edgeRuns[0]!.at(-1)!.x).toBe(200);
 });
 
-for (const gameId of ["ac-evo", "f1-2025"] as const) {
+for (const gameId of ["ac-evo", "f1-2025", "acc"] as const) {
   test(`${gameId} car and camera follow the resolved replay path and preserve recorded zero`, () => {
     const runtime = geometry(gameId, [0, 4, 8, 12].map(z => ({ x: 0, z })));
     const { a } = Reflect.get(runtime, "pair") as SpectatePair;
@@ -79,7 +115,7 @@ for (const gameId of ["ac-evo", "f1-2025"] as const) {
     } finally { controller.dispose(); }
   });
 
-  test(`${gameId} opponent car, camera and path keep the game-specific altitude policy`, () => {
+  test(`${gameId} opponent car, camera and path sit at the game's opponent altitude`, () => {
     const runtime = geometry(gameId, [0, 4, 8].map(z => ({ x: 0, z })));
     const { a, b } = Reflect.get(runtime, "pair") as SpectatePair;
     const samples = b.samples.map(sample => ({
@@ -90,9 +126,10 @@ for (const gameId of ["ac-evo", "f1-2025"] as const) {
     runtime.setOutline(null);
     const controller = createSpectateController(a, b);
     try {
-      const expectedY = gameId === "ac-evo" ? 123 : 0;
+      // AC EVO opponents carry their own height; other opponents sit on the recorded lap's track (4 m).
+      const expectedY = gameId === "ac-evo" ? 123 : 4;
       const reading = controller.sample(0.05).b;
-      expect(reading?.pose?.y).toBe(0);
+      expect(reading?.pose?.y).toBe(123);
       const target = drawGeometry(runtime, null, reading, 10);
       expect(target.y + origin.y).toBe(expectedY);
       expect(runtime.lineRuns[1][0]![1]!.y + origin.y).toBe(expectedY);

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Navigation, Footprints, CarFront, Route, Map, Info, Mountain, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Navigation, Footprints, CarFront, Route, Map, Info, Mountain, Grid3x3, X } from "lucide-react";
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
 import type { TrackMapBoundaries } from "../contracts/host"
 import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./host"
@@ -11,9 +11,11 @@ import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
 import { useSceneMode } from "./useSceneMode";
+import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { SpectateLineScore } from "./SpectateLineScore";
 import type { RaceLineSpread } from "./spectate-line-spread";
-import { replayScenerySetting } from "./replay-scenery-source";
+import { replayScenerySetting, replaySceneryStyleSetting } from "./replay-scenery-source";
+import { VENUE_STYLES, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
@@ -38,6 +40,10 @@ export interface SpectateSceneProps {
   outline: readonly { x: number; z: number }[] | null;
   overview: ReactNode;
   focus: SpectateFocus;
+  /** Inputs focus: lifted pedal lines over walls instead of one flat input-coloured line. */
+  inputWall: boolean;
+  trackBoundaries?: TrackMapBoundaries | null;
+  trackProjection?: TrackProjection | null;
   onSceneSettled?: () => void;
 }
 
@@ -63,9 +69,17 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, overview, focus, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
-const trackId = pair.comparison.lapA.trackId;
-const boundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
+export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+const lapA = pair.comparison.lapA;
+const trackId = lapA.trackId;
+// Free-roam runs share their map's track id; the boundary is the run's route.
+const routeId = "freeRoamRun" in lapA ? lapA.freeRoamRun?.routeId : undefined;
+const fetchedBoundaries = useTrackBoundaries(trackId, pair.gameId, routeId).data as TrackMapBoundaries | undefined;
+const hasMeasuredGPS = useMemo(() => pair.a.samples.some((sample) => sample.scenePose?.source === "measured")
+  || !!pair.b?.samples.some((sample) => sample.scenePose?.source === "measured"), [pair.a, pair.b]);
+const boundaries = useMemo(() => pair.gameId === "iracing"
+  ? fixedIRacingBoundaries(trackProjection, hasMeasuredGPS)
+  : projectionBoundaries ?? fetchedBoundaries, [pair.gameId, trackProjection, hasMeasuredGPS, projectionBoundaries, fetchedBoundaries]);
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
 const canLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().canLock, () => controller.getSnapshot().canLock);
 const host = useRef<HTMLDivElement>(null);
@@ -78,6 +92,7 @@ const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025
 const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle(replayScenerySetting, false);
 const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
 const showEvoScene = sceneGame !== null && evoSceneEnabled;
+const [sceneryStyle, setSceneryStyle] = useSceneMode<VenueStyle>(replaySceneryStyleSetting, "textured", VENUE_STYLES);
 const evoSceneMessage = !showEvoScene ? null :
   evoSceneState === "loading" ? m.spectate_track_scene_loading({ game: sceneGame }) :
   evoSceneState === "not-found" ? m.spectate_track_scene_not_found({ game: sceneGame }) :
@@ -158,8 +173,8 @@ useEffect(() => {
 useEffect(() => {
   const current = runtime.current;
   if (!showEvoScene || !ready || current?.canvas.dataset.sceneRendered !== "true") return;
-  return current.startEvoScene(trackId, setEvoSceneState);
-}, [showEvoScene, ready, trackId, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+  return current.startEvoScene(trackId, sceneryStyle, setEvoSceneState);
+}, [showEvoScene, sceneryStyle, ready, trackId, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.updateTelemetry(pair);
 }, [pair]);
@@ -167,8 +182,8 @@ useEffect(() => {
   runtime.current?.setFocus(focus.mode);
 }, [focus.mode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
-  runtime.current?.setOutline(outline, boundaries ?? null);
-}, [outline, boundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+  runtime.current?.setOutline(pair.gameId === "iracing" ? null : outline, boundaries ?? null);
+}, [pair.gameId, outline, boundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setDirectionLock(directionLock);
 }, [directionLock, key, controller, displaySettings.renderFpsCap, spectateWorker]);
@@ -186,12 +201,19 @@ useEffect(() => {
       inner: m.label_inner(), middle: m.label_middle(), outer: m.label_outer(),
       core: m.label_core(), carcass: m.label_carcass(), surface: m.label_surface(),
     },
+    pitTemperatureLabel: m.analyse_wheels_pit_temp(), carcassLabel: m.label_carcass(),
+    pitHealthLabel: m.analyse_wheels_pit_health(), coldPressureLabel: m.analyse_wheels_cold_pressure(),
+    pressureLabel: m.analyse_wheels_pressure(), brakeLabel: m.analyse_wheels_brake(),
+    wearRateLabel: m.analyse_wheels_wear_s(), snapshotStaleLabel: m.carwire_snapshot_stale(),
     pressureOptimal: [pressureA, pressureB],
   });
 }, [tireInfo, units.tempLabel, units.temperatureUnit, pressureA, pressureB, m, locale, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setRacingLine(racingLine);
 }, [racingLine, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+useEffect(() => {
+  runtime.current?.setInputWall(inputWall);
+}, [inputWall, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   controller.setPositionLock(pair.b !== null && positionLockPreferred);
 }, [controller, canLock, positionLockPreferred, pair.b]);
@@ -229,7 +251,7 @@ useEffect(() => {
 }, [pair, key]);
 return (
   <div
-    className="relative h-full min-h-0 w-full overflow-hidden bg-app-bg"
+    className="absolute inset-0 min-h-0 w-full overflow-hidden bg-app-bg"
     data-replay-scene={pair.b === null ? "" : undefined}
     data-spectate-scene=""
     data-scene-ready={ready ? "true" : "false"}
@@ -248,12 +270,24 @@ return (
       </div>
     )}
     <div ref={host} className="absolute inset-0" />
+    {pair.gameId === "iracing" && (
+      <div
+        data-iracing-geometry-provenance=""
+        role="note"
+        title={trackProjection?.calibration
+          ? `Reference lap ${trackProjection.calibration.referenceLapId}; RMS registration residual ${trackProjection.calibration.meanErrorM.toFixed(1)} m`
+          : hasMeasuredGPS ? "Geographic calibration unavailable; unregistered map is not overlaid on measured GPS" : "Uncalibrated official map frame"}
+        className="absolute right-3 top-3 z-20 max-w-[min(20rem,calc(100%-5rem))] rounded-sm border border-app-border bg-app-surface/90 px-2 py-1 text-app-label text-app-text-secondary"
+      >
+        {hasMeasuredGPS ? m.replay_track_measured() : trackProjection ? m.replay_track_projected() : m.replay_track_unavailable()}{!trackProjection?.calibration && hasMeasuredGPS ? ` · ${m.spectate_geometry_unavailable()}` : ""}
+      </div>
+    )}
     <div
       ref={zoomIndicator}
       data-spectate-zoom-indicator=""
       data-snap-zone-end={FOCUS_ZOOM_SNAP_ZONE_END}
       aria-hidden="true"
-      className="absolute left-14 top-1/2 z-30 -translate-y-1/2 rounded-sm border border-app-border bg-app-surface/90 p-2"
+      className="absolute left-14 top-1/2 z-30 -translate-y-1/2 rounded-sm border border-app-border bg-app-surface/90 p-2 max-sm:left-16 max-sm:top-44"
       style={{ display: "none" }}
     >
       <div className="relative h-24 w-1.5 rounded bg-app-border">
@@ -265,12 +299,12 @@ return (
       </div>
     </div>
     {!pair.b && ready && trackRacingLine?.spread && <SpectateLineScore raceLine={trackRacingLine.spread} pair={pair} controller={controller} />}
-    {overviewVisible && <>{overview}
+    {overviewVisible && <div className="contents max-sm:absolute max-sm:bottom-[calc(var(--spectate-inputs-height,8rem)+1.5rem)] max-sm:left-3 max-sm:right-3 max-sm:z-20 max-sm:block max-sm:max-w-[360px]">{overview}
       <button type="button" aria-label={`${m.common_close()} ${m.spectate_overview()}`} onClick={() => setOverviewVisible(false)}
-        className="absolute right-5 top-5 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">
+        className="absolute right-2 top-2 z-[60] flex size-11 items-center justify-center rounded-sm text-app-text focus-visible:outline-2 focus-visible:outline-app-accent sm:hidden">
         <X size={18} aria-hidden="true" />
       </button>
-    </>}
+    </div>}
       <TooltipProvider delay={0}>
         <div role="toolbar" aria-label={pair.b ? m.spectate_direction_lock() : m.overlay_follow()} aria-orientation="vertical" className="absolute left-3 top-3 z-30 flex flex-col rounded-sm border border-app-border bg-app-surface/90 p-0 sm:top-1/2 sm:-translate-y-1/2">
           <ToolbarTooltip
@@ -300,6 +334,21 @@ return (
             className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${evoSceneEnabled ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
             <Mountain size={16} aria-hidden="true" />
+          </ToolbarTooltip>}
+          {sceneGame && evoSceneEnabled && <ToolbarTooltip
+            type="button"
+            role="switch"
+            data-replay-scenery-style={sceneryStyle}
+            aria-checked={sceneryStyle === "wireframe"}
+            aria-label={m.spectate_track_scene_wireframe({ game: sceneGame })}
+            tooltip={m.spectate_track_scene_wireframe({ game: sceneGame })}
+            onClick={() => {
+              setEvoSceneState("loading");
+              setSceneryStyle(style => style === "wireframe" ? "textured" : "wireframe");
+            }}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${sceneryStyle === "wireframe" ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+          >
+            <Grid3x3 size={16} aria-hidden="true" />
           </ToolbarTooltip>}
           <ToolbarTooltip
             type="button"

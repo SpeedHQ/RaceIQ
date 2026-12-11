@@ -1,12 +1,12 @@
 import { resolve } from "node:path";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoTrackName, getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { LapDetectorAcEvo } from "./lap-detector";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
-import { buildKunosAiContext } from "@raceiq/backend-core/games/kunos/ai-context";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
+import { buildKunosAiContext } from "@raceiq/game-kunos/ai-context";
 import { acEvoParser } from "./game-parser";
 import {
   captureAcEvoParserCheckpoint,
@@ -54,7 +54,6 @@ export const acEvoServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: true,
-    normSuspensionTravelMm: { min: 0, max: 50 },
   },
   processNames: ["AssettoCorsaEVO.exe"],
   getSetupsDirCandidates(home: string): string[] {

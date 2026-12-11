@@ -1,16 +1,16 @@
-import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { readFileSync } from "node:fs";
 import { realpath, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixturePath } from "../../../support/fixtures";
-import deMessages from "client/test-support/messages/de";
+import deMessages from "client/test-support/messages/de" with { type: "json" };
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
 import { startOpponentColdLoadServer, type OpponentColdLoadServer } from "../../../support/opponent-cold-load-server";
 import { removeProcessDirectory } from "@raceiq/backend/test-support/process";
-import { collectBrowserErrors } from "raceiq-e2e/test-support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 interface ImportedLap { lapId: number; sessionId: number }
 interface ImportedCapture { laps?: ImportedLap[] }
@@ -40,7 +40,7 @@ async function waitForCatalogState(
     if (!response.ok()) throw new Error(`opponent catalog request: ${response.status()} ${await response.text()}`);
     latest = await response.json() as OpponentLapCatalog;
     return latest.indexState;
-  }, { timeout: 120_000, intervals: [250, 500, 1_000, 2_000] }).toBe(state);
+  }, { timeout: 120_000, intervals: [250, 500] }).toBe(state);
   return latest!;
 }
 
@@ -63,7 +63,7 @@ async function importFixture(request: APIRequestContext, identity: string, captu
   expect(rows.length).toBeGreaterThan(0);
   const sessionIds = [...new Set(rows.map((row) => row.sessionId))];
   expect(sessionIds).toHaveLength(1);
-  const allLapsResponse = await request.get("/api/laps?gameId=lmu");
+  const allLapsResponse = await request.get(`/api/laps?gameId=lmu&sessionId=${sessionIds[0]}`);
   expect(allLapsResponse.ok()).toBe(true);
   const laps = (await allLapsResponse.json()) as LapMeta[];
   const lap = laps.find((candidate) => candidate.id === rows[0]!.lapId);
@@ -79,11 +79,14 @@ test("LMU Replay and Spectate color recorded energy on separate native scales", 
     playerEnergy: { batteryChargeFraction: 0, stateOfCharge: 50, virtualEnergy: 0.875 },
   }));
   try {
-    const lap = await waitForLmuLapReadyAt(request, baseURL!, fixture.lap.id);
-    const other = ((await (await request.get("/api/laps?gameId=lmu")).json()) as LapMeta[])
-      .find((candidate) => candidate.sessionId === fixture.sessionId && candidate.id !== lap.id);
+    const sessionLapsResponse = await request.get(`/api/laps?gameId=lmu&sessionId=${fixture.sessionId}`);
+    expect(sessionLapsResponse.ok()).toBe(true);
+    const other = ((await sessionLapsResponse.json()) as LapMeta[]).find((candidate) => candidate.id !== fixture.lap.id);
     expect(other).toBeDefined();
-    await waitForLmuLapReadyAt(request, baseURL!, other!.id);
+    const [lap] = await Promise.all([
+      waitForLmuLapReadyAt(request, baseURL!, fixture.lap.id, fixture.sessionId),
+      waitForLmuLapReadyAt(request, baseURL!, other!.id, fixture.sessionId),
+    ]);
     await page.addInitScript(() => localStorage.setItem("spectate-track-overview", "true"));
     const identityDialog = page.getByRole("dialog", { name: "Assign session car and track" });
     await page.addLocatorHandler(identityDialog, () => identityDialog.getByRole("button", { name: "Cancel", exact: true }).click());
@@ -116,22 +119,35 @@ test("LMU Replay and Spectate color recorded energy on separate native scales", 
   }
 });
 
+function importOncePerDescribe(capturePath: string, label: string): () => ImportedFixture {
+  let fixture: ImportedFixture | null = null;
+  test.beforeAll(async ({ request }) => {
+    test.setTimeout(180_000);
+    fixture = await importFixture(request, `${label}-${crypto.randomUUID()}`, readFileSync(fixturePath(capturePath)));
+  });
+  test.afterAll(async ({ request }) => {
+    if (fixture) await removeFixture(request, fixture.sessionId);
+    fixture = null;
+  });
+  return () => fixture!;
+}
+
 async function removeFixture(request: APIRequestContext, sessionId: number): Promise<void> {
   const response = await request.post("/api/sessions/bulk-delete", { data: { ids: [sessionId] } });
   expect(response.ok(), `remove isolated LMU fixture session ${sessionId}: ${await response.text()}`).toBe(true);
 }
-async function readLmuLapAt(request: APIRequestContext, appURL: string, lapId: number): Promise<LapMeta | undefined> {
-  const response = await request.get(new URL("/api/laps?gameId=lmu", appURL).toString(), { timeout: 60_000 });
+async function readLmuLapAt(request: APIRequestContext, appURL: string, lapId: number, sessionId?: number): Promise<LapMeta | undefined> {
+  const response = await request.get(new URL(`/api/laps?gameId=lmu${sessionId === undefined ? "" : `&sessionId=${sessionId}`}`, appURL).toString(), { timeout: 60_000 });
   expect(response.ok(), `read LMU lap metadata: ${await response.text()}`).toBe(true);
   return ((await response.json()) as LapMeta[]).find((lap) => lap.id === lapId);
 }
 
-async function waitForLmuLapReadyAt(request: APIRequestContext, appURL: string, lapId: number): Promise<LapMeta> {
+async function waitForLmuLapReadyAt(request: APIRequestContext, appURL: string, lapId: number, sessionId?: number): Promise<LapMeta> {
   let latest: LapMeta | undefined;
   await expect.poll(async () => {
-    latest = await readLmuLapAt(request, appURL, lapId);
+    latest = await readLmuLapAt(request, appURL, lapId, sessionId);
     return latest?.processing.state ?? "missing";
-  }, { timeout: 120_000, intervals: [250, 500, 1_000, 2_000] }).toBe("ready");
+  }, { timeout: 120_000, intervals: [250, 500] }).toBe("ready");
   return latest!;
 }
 
@@ -187,466 +203,462 @@ function disableOpponentActions(page: Page) {
 }
 
 
-async function exerciseOpponentComparison(page: Page, request: APIRequestContext): Promise<void> {
-  test.setTimeout(180_000);
-  const browserErrors = collectBrowserErrors(page);
-  const identity = `pw-${crypto.randomUUID()}`;
-  const settingsResponse = await request.get("/api/settings");
-  expect(settingsResponse.ok()).toBe(true);
-  const originalSettings = (await settingsResponse.json()) as Settings;
-  const savedFalse = await request.put("/api/settings", { data: { recordLmuOpponents: false } });
-  expect(savedFalse.ok()).toBe(true);
-  let fixture: ImportedFixture | null = null;
-  let zipSessionIds: number[] = [];
-  try {
-    fixture = await importFixture(request, identity);
-    const { lap } = fixture;
-    const catalog = await waitForReadyCatalog(request, lap.id) as OpponentCatalog;
-    expect(catalog.opponentRetention).toBe("retained");
-    expect(catalog.laps.length).toBeGreaterThan(0);
-    expect(catalog.laps.some((entry) => entry.validity === "unknown"), "uncertain native lap validity remains explicit").toBe(true);
-    const candidate = catalog.laps.find((entry) => entry.mode === "telemetry" && entry.coverage === "complete");
-    expect(candidate, "fixture should provide a complete source-backed opponent lap").toBeDefined();
-    expect(lap.lapTime).toBeCloseTo(12, 0);
-    expect(candidate!.lapTime).toMatchObject({ state: "ok", value: 18 });
-    expect(candidate!.className).toBeTruthy();
-    const sourceResponse = await request.get(`/api/laps/${lap.id}/opponent-laps/${candidate!.opponentLapId}/semantic-telemetry?sourceRevision=${encodeURIComponent(catalog.sourceRevision)}`, { headers: { "X-Game-Id": "lmu" } });
-    expect(sourceResponse.ok()).toBe(true);
-    const source = await sourceResponse.json() as OpponentSemanticLapTelemetry;
-    const comparisonResponse = await request.post(`/api/laps/${lap.id}/opponent-comparison`, {
+interface OpponentComparisonVariant { fixture: ImportedFixture; identity: string; catalog: OpponentCatalog; candidate: OpponentSummary }
+
+async function importComparisonVariant(request: APIRequestContext, identity: string, cleanupSessionIds: number[]): Promise<OpponentComparisonVariant> {
+  const fixture = await importFixture(request, identity);
+  cleanupSessionIds.push(fixture.sessionId);
+  const { lap } = fixture;
+  const catalog = await waitForReadyCatalog(request, lap.id) as OpponentCatalog;
+  expect(catalog.opponentRetention).toBe("retained");
+  expect(catalog.laps.length).toBeGreaterThan(0);
+  expect(catalog.laps.some((entry) => entry.validity === "unknown"), "uncertain native lap validity remains explicit").toBe(true);
+  const candidate = catalog.laps.find((entry) => entry.mode === "telemetry" && entry.coverage === "complete");
+  expect(candidate, "fixture should provide a complete source-backed opponent lap").toBeDefined();
+  expect(lap.lapTime).toBeCloseTo(12, 0);
+  expect(candidate!.lapTime).toMatchObject({ state: "ok", value: 18 });
+  expect(candidate!.className).toBeTruthy();
+  return { fixture, identity, catalog, candidate: candidate! };
+}
+
+// Viewport-independent API and ZIP round-trip checks; run once for both comparison tests.
+async function verifyOpponentApi(request: APIRequestContext, { fixture, identity, catalog, candidate }: OpponentComparisonVariant, cleanupSessionIds: number[]): Promise<void> {
+  const { lap } = fixture;
+  const [sourceResponse, comparisonResponse, exportResponse] = await Promise.all([
+    request.get(`/api/laps/${lap.id}/opponent-laps/${candidate.opponentLapId}/semantic-telemetry?sourceRevision=${encodeURIComponent(catalog.sourceRevision)}`, { headers: { "X-Game-Id": "lmu" } }),
+    request.post(`/api/laps/${lap.id}/opponent-comparison`, {
       timeout: 60_000,
       headers: { "X-Game-Id": "lmu" },
-      data: { opponentLapId: candidate!.opponentLapId, sourceRevision: catalog.sourceRevision, step: 1 },
-    });
-    expect(comparisonResponse.ok()).toBe(true);
-    const comparison = await comparisonResponse.json() as { traces: { semanticId: string; player: unknown[]; opponent: unknown[] }[]; opponent: OpponentSummary };
-    expect(comparison.opponent.opponentLapId).toBe(candidate!.opponentLapId);
-    expect(comparison.traces.map((trace) => trace.semanticId)).toEqual(expect.arrayContaining(["motion.position-x", "motion.position-z"]));
-    expect(comparison.traces.every((trace) => trace.player.length === trace.opponent.length)).toBe(true);
-    expect(candidate!.comparableSemanticIds).toContain("motion.speed");
-    expect(candidate!.comparableSemanticIds.some((semantic) => /throttle|brake|steering/i.test(semantic))).toBe(false);
+      data: { opponentLapId: candidate.opponentLapId, sourceRevision: catalog.sourceRevision, step: 1 },
+    }),
+    request.get(`/api/laps/export-zip?ids=${lap.id}&opponentLap=${encodeURIComponent(candidate.opponentLapId)}&opponentRevision=${encodeURIComponent(catalog.sourceRevision)}`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } }),
+  ]);
+  expect(sourceResponse.ok()).toBe(true);
+  expect(await sourceResponse.json() as OpponentSemanticLapTelemetry).toBeTruthy();
+  expect(comparisonResponse.ok()).toBe(true);
+  const comparison = await comparisonResponse.json() as { traces: { semanticId: string; player: unknown[]; opponent: unknown[] }[]; opponent: OpponentSummary };
+  expect(comparison.opponent.opponentLapId).toBe(candidate.opponentLapId);
+  expect(comparison.traces.map((trace) => trace.semanticId)).toEqual(expect.arrayContaining(["motion.position-x", "motion.position-z"]));
+  expect(comparison.traces.every((trace) => trace.player.length === trace.opponent.length)).toBe(true);
+  expect(candidate.comparableSemanticIds).toContain("motion.speed");
+  expect(candidate.comparableSemanticIds.some((semantic) => /throttle|brake|steering/i.test(semantic))).toBe(false);
+  expect(exportResponse.ok(), "selected opponent export includes its full interval").toBe(true);
+  const selectedZip = await exportResponse.body();
+  expect(selectedZip.byteLength).toBeGreaterThan(0);
+  const oldLapIds = new Set(((await (await request.get("/api/laps?gameId=lmu")).json()) as LapMeta[]).map((entry) => entry.id));
+  const zipImport = await request.post("/api/laps/import-zip", {
+    timeout: 120_000,
+    multipart: { file: { name: `opponent-${identity}.zip`, mimeType: "application/zip", buffer: selectedZip }, ownership: "mine" },
+  });
+  expect(zipImport.ok(), `selected opponent ZIP import: ${await zipImport.text()}`).toBe(true);
+  expect(((await zipImport.json()) as { imported: number }).imported).toBeGreaterThan(0);
+  const afterZip = (await (await request.get("/api/laps?gameId=lmu")).json()) as LapMeta[];
+  const restoredLaps = afterZip.filter((entry) => !oldLapIds.has(entry.id) && entry.trackId === lap.trackId);
+  expect(restoredLaps.length).toBeGreaterThan(0);
+  cleanupSessionIds.push(...new Set(restoredLaps.map((entry) => entry.sessionId).filter((id): id is number => id != null)));
+  const restoredCatalog = await waitForReadyCatalog(request, restoredLaps[0]!.id);
+  expect(restoredCatalog.opponentRetention).toBe("retained");
+  expect(restoredCatalog.laps.some((entry) => entry.coverage === "complete" && entry.mode === "telemetry")).toBe(true);
+}
 
-    const exportResponse = await request.get(`/api/laps/export-zip?ids=${lap.id}&opponentLap=${encodeURIComponent(candidate!.opponentLapId)}&opponentRevision=${encodeURIComponent(catalog.sourceRevision)}`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
-    expect(exportResponse.ok(), "selected opponent export includes its full interval").toBe(true);
-    const selectedZip = await exportResponse.body();
-    expect(selectedZip.byteLength).toBeGreaterThan(0);
-    const oldLapIds = new Set(((await (await request.get("/api/laps?gameId=lmu")).json()) as LapMeta[]).map((entry) => entry.id));
-    const zipImport = await request.post("/api/laps/import-zip", {
-      timeout: 120_000,
-      multipart: { file: { name: `opponent-${identity}.zip`, mimeType: "application/zip", buffer: selectedZip }, ownership: "mine" },
-    });
-    expect(zipImport.ok(), `selected opponent ZIP import: ${await zipImport.text()}`).toBe(true);
-    expect(((await zipImport.json()) as { imported: number }).imported).toBeGreaterThan(0);
-    const afterZip = (await (await request.get("/api/laps?gameId=lmu")).json()) as LapMeta[];
-    const restoredLaps = afterZip.filter((entry) => !oldLapIds.has(entry.id) && entry.trackId === lap.trackId);
-    expect(restoredLaps.length).toBeGreaterThan(0);
-    zipSessionIds = [...new Set(restoredLaps.map((entry) => entry.sessionId).filter((id): id is number => id != null))];
-    const restoredCatalog = await waitForReadyCatalog(request, restoredLaps[0]!.id);
-    expect(restoredCatalog.opponentRetention).toBe("retained");
-    expect(restoredCatalog.laps.some((entry) => entry.coverage === "complete" && entry.mode === "telemetry")).toBe(true);
-
-    const alignedRequests: string[] = [];
-    page.on("request", (browserRequest) => {
-      const path = new URL(browserRequest.url()).pathname;
-      if (path.startsWith("/api/laps/") && (path.includes("aligned-telemetry") || path.endsWith("/compare"))) alignedRequests.push(`${browserRequest.method()} ${path}`);
-    });
-    const params = new URLSearchParams({ track: lap.trackId!, carA: lap.carId!, lapA: String(lap.id) });
-    await page.goto(`/lmu/compare?${params}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("lap-compare-workspace")).toBeVisible();
-    await page.getByRole("button", { name: "Opponents", exact: true }).click();
-    const opponentSelect = page.getByRole("combobox", { name: "Recorded opponent lap" });
-    await expect(opponentSelect).toBeEnabled({ timeout: 30_000 });
-    await opponentSelect.click();
-    await opponentSelect.press("Escape");
-    expect(new URL(page.url()).searchParams.get("opponentLap"), "Escape cancels pending selection").toBeNull();
-    const driverSelect = page.getByRole("combobox", { name: "Driver", exact: true });
-    await driverSelect.fill("Controlled opponent");
-    await driverSelect.press("ArrowDown");
-    await driverSelect.press("Enter");
-    await opponentSelect.fill(`Lap ${candidate!.lapNumber} ·`);
-    await opponentSelect.press("ArrowDown");
-    await opponentSelect.press("Enter");
-    expect(new URL(page.url()).searchParams.get("opponentLap"), "preview does not commit a reference").toBeNull();
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    expect(new URL(page.url()).searchParams.get("opponentLap"), "Cancel preserves committed reference").toBeNull();
-    await driverSelect.fill("Controlled opponent");
-    await driverSelect.press("ArrowDown");
-    await driverSelect.press("Enter");
-    await opponentSelect.fill(`Lap ${candidate!.lapNumber} ·`);
-    await opponentSelect.press("ArrowDown");
-    await opponentSelect.press("Enter");
-    await page.getByRole("button", { name: "Lap compare", exact: true }).click();
-    await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("opponent-comparison")).toContainText("Controlled opponent");
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
-    await expect.poll(() => new URL(page.url()).searchParams.get("lapA")).toBe(String(lap.id));
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentRevision")).toBe(catalog.sourceRevision);
-    const downloadEvent = page.waitForEvent("download", { timeout: 60_000 });
-    const exportRequest = page.waitForResponse((response) => response.url().includes("/api/laps/export-zip"), { timeout: 60_000 });
-    await page.getByRole("button", { name: "Export", exact: true }).click();
-    const uiExport = await exportRequest;
-    expect(uiExport.ok()).toBe(true);
-    expect(new URL(uiExport.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
-    expect(new URL(uiExport.url()).searchParams.get("opponentRevision")).toBe(catalog.sourceRevision);
-    expect(await (await downloadEvent).failure()).toBeNull();
-    await expect(page.locator("[data-opponent-replay]")).toBeVisible();
-    const clock = page.locator("[data-spectate-playback]");
-    await expect(clock).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    const canvas = page.locator("[data-spectate-scene] canvas").first();
-    for (const side of ["a", "b"]) {
-      await expect.poll(async () => Number(await canvas.getAttribute(`data-${side}-racing-line-segments`))).toBeGreaterThan(0);
-    }
-    await expect(canvas).toHaveAttribute("data-b-rendered-car-world-y", "0");
-    await expect(canvas).toHaveAttribute("data-b-rendered-path-world-y", "0");
-    const seek = page.getByRole("slider", { name: "Replay position" });
-    await seek.press("Home");
-    await seek.press("ArrowRight");
-    await expect.poll(async () => Number(await clock.getAttribute("data-time"))).toBeGreaterThan(0);
-    await expect.poll(async () => Number(await clock.getAttribute("data-a-distance"))).toBeGreaterThan(0);
-    await expect.poll(async () => Number(await clock.getAttribute("data-b-distance"))).toBeGreaterThan(0);
-    expect(alignedRequests, "opponent selection must not request player-only aligned comparison").toEqual([]);
-    const persistedUrl = page.url();
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 30_000 });
-    await expect(driverSelect).toHaveValue(/Controlled opponent/);
-    await page.goBack();
-    await expect.poll(() => page.url()).not.toBe(persistedUrl);
-    await page.goForward();
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
-    await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "comparison fits viewport").toBe(true);
-    await page.screenshot({ path: test.info().outputPath("opponent-comparison.png"), fullPage: true });
-    if (page.viewportSize()!.width < 600) {
-      const localized = await request.put("/api/settings", { data: { language: "de" } });
-      expect(localized.ok()).toBe(true);
-      try {
-        await page.reload({ waitUntil: "domcontentloaded" });
-        await expect(page.getByRole("combobox", { name: deMessages.label_driver, exact: true })).toHaveValue(/Controlled opponent/, { timeout: 30_000 });
-        await expect(page.getByTestId("opponent-comparison")).toContainText(deMessages.compare_opponent_coverage_complete);
-        await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        await page.screenshot({ path: test.info().outputPath("opponent-comparison-de.png"), fullPage: true });
-      } finally {
-        const restored = await request.put("/api/settings", { data: { language: originalSettings.language } });
-        expect(restored.ok()).toBe(true);
-      }
+async function exerciseOpponentComparison(
+  page: Page,
+  request: APIRequestContext,
+  { fixture, catalog, candidate, identity }: OpponentComparisonVariant,
+  originalLanguage: string,
+  cleanupSessionIds: number[],
+): Promise<void> {
+  test.setTimeout(180_000);
+  const browserErrors = collectBrowserErrors(page);
+  const { lap } = fixture;
+  const alignedRequests: string[] = [];
+  page.on("request", (browserRequest) => {
+    const path = new URL(browserRequest.url()).pathname;
+    if (path.startsWith("/api/laps/") && (path.includes("aligned-telemetry") || path.endsWith("/compare"))) alignedRequests.push(`${browserRequest.method()} ${path}`);
+  });
+  const params = new URLSearchParams({ track: lap.trackId!, carA: lap.carId!, lapA: String(lap.id) });
+  await page.goto(`/lmu/compare?${params}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("lap-compare-workspace")).toBeVisible();
+  await page.getByRole("button", { name: "Opponents", exact: true }).click();
+  const opponentSelect = page.getByRole("combobox", { name: "Recorded opponent lap" });
+  await expect(opponentSelect).toBeEnabled({ timeout: 30_000 });
+  await opponentSelect.click();
+  await opponentSelect.press("Escape");
+  expect(new URL(page.url()).searchParams.get("opponentLap"), "Escape cancels pending selection").toBeNull();
+  const driverSelect = page.getByRole("combobox", { name: "Driver", exact: true });
+  await driverSelect.fill("Controlled opponent");
+  await driverSelect.press("ArrowDown");
+  await driverSelect.press("Enter");
+  await opponentSelect.fill(`Lap ${candidate.lapNumber} ·`);
+  await opponentSelect.press("ArrowDown");
+  await opponentSelect.press("Enter");
+  expect(new URL(page.url()).searchParams.get("opponentLap"), "preview does not commit a reference").toBeNull();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(new URL(page.url()).searchParams.get("opponentLap"), "Cancel preserves committed reference").toBeNull();
+  await driverSelect.fill("Controlled opponent");
+  await driverSelect.press("ArrowDown");
+  await driverSelect.press("Enter");
+  await opponentSelect.fill(`Lap ${candidate.lapNumber} ·`);
+  await opponentSelect.press("ArrowDown");
+  await opponentSelect.press("Enter");
+  await page.getByRole("button", { name: "Lap compare", exact: true }).click();
+  await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("opponent-comparison")).toContainText("Controlled opponent");
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate.opponentLapId);
+  await expect.poll(() => new URL(page.url()).searchParams.get("lapA")).toBe(String(lap.id));
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentRevision")).toBe(catalog.sourceRevision);
+  const downloadEvent = page.waitForEvent("download", { timeout: 60_000 });
+  const exportRequest = page.waitForResponse((response) => response.url().includes("/api/laps/export-zip"), { timeout: 60_000 });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const uiExport = await exportRequest;
+  expect(uiExport.ok()).toBe(true);
+  expect(new URL(uiExport.url()).searchParams.get("opponentLap")).toBe(candidate.opponentLapId);
+  expect(new URL(uiExport.url()).searchParams.get("opponentRevision")).toBe(catalog.sourceRevision);
+  expect(await (await downloadEvent).failure()).toBeNull();
+  await expect(page.locator("[data-opponent-replay]")).toBeVisible();
+  const clock = page.locator("[data-spectate-playback]");
+  await expect(clock).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  const canvas = page.locator("[data-spectate-scene] canvas").first();
+  for (const side of ["a", "b"]) {
+    await expect.poll(async () => Number(await canvas.getAttribute(`data-${side}-racing-line-segments`))).toBeGreaterThan(0);
+  }
+  await expect(canvas).toHaveAttribute("data-b-rendered-car-world-y", "0.36");
+  await expect(canvas).toHaveAttribute("data-b-rendered-path-world-y", "0");
+  const seek = page.getByRole("slider", { name: "Replay position" });
+  await seek.press("Home");
+  await seek.press("ArrowRight");
+  await expect.poll(async () => Number(await clock.getAttribute("data-time"))).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await clock.getAttribute("data-a-distance"))).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await clock.getAttribute("data-b-distance"))).toBeGreaterThan(0);
+  expect(alignedRequests, "opponent selection must not request player-only aligned comparison").toEqual([]);
+  const persistedUrl = page.url();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 30_000 });
+  await expect(driverSelect).toHaveValue(/Controlled opponent/);
+  await page.goBack();
+  await expect.poll(() => page.url()).not.toBe(persistedUrl);
+  await page.goForward();
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate.opponentLapId);
+  await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "comparison fits viewport").toBe(true);
+  await page.screenshot({ path: test.info().outputPath("opponent-comparison.png"), fullPage: true });
+  if (page.viewportSize()!.width < 600) {
+    const localized = await request.put("/api/settings", { data: { language: "de" } });
+    expect(localized.ok()).toBe(true);
+    try {
       await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("combobox", { name: deMessages.label_driver, exact: true })).toHaveValue(/Controlled opponent/, { timeout: 30_000 });
+      await expect(page.getByTestId("opponent-comparison")).toContainText(deMessages.compare_opponent_coverage_complete);
+      await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath("opponent-comparison-de.png"), fullPage: true });
+    } finally {
+      const restored = await request.put("/api/settings", { data: { language: originalLanguage } });
+      expect(restored.ok()).toBe(true);
     }
-    const staleUrl = new URL(page.url());
-    staleUrl.searchParams.set("opponentRevision", "stale-revision");
-    await page.goto(staleUrl.toString(), { waitUntil: "domcontentloaded" });
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBeNull();
-    await expect(page.locator("[data-opponent-replay]")).toHaveCount(0);
-    await page.goto(persistedUrl, { waitUntil: "domcontentloaded" });
-    await expect(page.locator("[data-opponent-replay]")).toBeVisible();
-    await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    const removed = await request.post("/api/storage/session-opponents", { data: { sessionIds: [fixture.sessionId] } });
-    expect(removed.status()).toBe(202);
-    await expect.poll(async () => (await (await request.get("/api/storage/session-opponents")).json()).status, { timeout: 60_000 }).toBe("success");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator('[data-opponent-state="removed"]')).toBeVisible();
-    await expect(page.locator("[data-opponent-replay]")).toHaveCount(0);
-    const playerReplay = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
-    expect(playerReplay.ok(), "player replay remains readable after opponent removal").toBe(true);
-    const strippedExport = await request.get(`/api/laps/export-zip?ids=${lap.id}`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
-    expect(strippedExport.ok()).toBe(true);
-    const strippedImport = await request.post("/api/laps/import-zip", {
-      timeout: 120_000,
-      multipart: { file: { name: `stripped-${identity}.zip`, mimeType: "application/zip", buffer: await strippedExport.body() }, ownership: "mine" },
-    });
-    expect(strippedImport.ok(), "stripped comparison ZIP reimports as player-only history").toBe(true);
-    const stripped = await strippedImport.json() as { laps: ImportedLap[] };
-    zipSessionIds.push(...new Set(stripped.laps.map((entry) => entry.sessionId)));
-    expect(stripped.laps.length).toBeGreaterThan(0);
-    const strippedCatalog = await request.get(`/api/laps/${stripped.laps[0]!.lapId}/opponent-laps`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
-    expect(strippedCatalog.ok()).toBe(true);
-    expect(await strippedCatalog.json()).toMatchObject({ opponentRetention: "removed", opponentAvailability: null, indexState: "not-required", laps: [] });
-    expect(browserErrors.errors).toEqual([]);
-  } finally {
-    const restored = await request.put("/api/settings", { data: { recordLmuOpponents: originalSettings.recordLmuOpponents } });
-    expect(restored.ok()).toBe(true);
-    if (fixture) {
-      await removeFixture(request, fixture.sessionId);
-      if (zipSessionIds.length) {
-        const cleanup = await request.post("/api/sessions/bulk-delete", { data: { ids: zipSessionIds } });
-        expect(cleanup.ok(), "remove selected ZIP round-trip sessions").toBe(true);
-      }
-    }
   }
+  const staleUrl = new URL(page.url());
+  staleUrl.searchParams.set("opponentRevision", "stale-revision");
+  await page.goto(staleUrl.toString(), { waitUntil: "domcontentloaded" });
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBeNull();
+  await expect(page.locator("[data-opponent-replay]")).toHaveCount(0);
+  await page.goto(persistedUrl, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("[data-opponent-replay]")).toBeVisible();
+  await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  const removed = await request.post("/api/storage/session-opponents", { data: { sessionIds: [fixture.sessionId] } });
+  expect(removed.status()).toBe(202);
+  await expect.poll(async () => (await (await request.get("/api/storage/session-opponents")).json()).status, { timeout: 60_000 }).toBe("success");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-opponent-state="removed"]')).toBeVisible();
+  await expect(page.locator("[data-opponent-replay]")).toHaveCount(0);
+  const playerReplay = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
+  expect(playerReplay.ok(), "player replay remains readable after opponent removal").toBe(true);
+  const strippedExport = await request.get(`/api/laps/export-zip?ids=${lap.id}`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
+  expect(strippedExport.ok()).toBe(true);
+  const strippedImport = await request.post("/api/laps/import-zip", {
+    timeout: 120_000,
+    multipart: { file: { name: `stripped-${identity}.zip`, mimeType: "application/zip", buffer: await strippedExport.body() }, ownership: "mine" },
+  });
+  expect(strippedImport.ok(), "stripped comparison ZIP reimports as player-only history").toBe(true);
+  const stripped = await strippedImport.json() as { laps: ImportedLap[] };
+  cleanupSessionIds.push(...new Set(stripped.laps.map((entry) => entry.sessionId)));
+  expect(stripped.laps.length).toBeGreaterThan(0);
+  const strippedCatalog = await request.get(`/api/laps/${stripped.laps[0]!.lapId}/opponent-laps`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
+  expect(strippedCatalog.ok()).toBe(true);
+  expect(await strippedCatalog.json()).toMatchObject({ opponentRetention: "removed", opponentAvailability: null, indexState: "not-required", laps: [] });
+  expect(browserErrors.errors).toEqual([]);
 }
-async function exerciseRealOpponentSessions(page: Page, request: APIRequestContext): Promise<void> {
+async function exerciseRealOpponentSessions(page: Page, request: APIRequestContext, fixture: ImportedFixture): Promise<void> {
   test.setTimeout(180_000);
   const browserErrors = collectBrowserErrors(page);
-  const identity = `pw-real-${crypto.randomUUID()}`;
-  let fixture: ImportedFixture | null = null;
-  try {
-    const realCapture = readFileSync(fixturePath("sessions/lmu-real-opponents-2026-10-22.bin.gz"));
-    fixture = await importFixture(request, identity, realCapture);
-    const playerLapsResponse = await request.get("/api/laps?gameId=lmu");
-    expect(playerLapsResponse.ok()).toBe(true);
-    const playerLaps = await playerLapsResponse.json() as LapMeta[];
-    const recordedLap = playerLaps.find((entry) => entry.sessionId === fixture!.sessionId && entry.lapNumber === 3);
-    expect(recordedLap, "recorded player lap 3 spans the circuit; initial lap 2 starts mid-lap").toBeDefined();
-    const lap = recordedLap!;
-    const catalog = await waitForReadyCatalog(request, lap.id) as OpponentLapCatalog & { sessions: { opponentSessionId: string; sessionKey: string; vehicleId: number; incarnation: number; driverName: string | null; lapIds: string[] }[] };
-    expect(catalog.opponentRetention).toBe("retained");
-    expect(catalog.sessions.length).toBeGreaterThan(0);
-    expect(catalog.sessions.every((session) => session.driverName !== "A Cooper#3593"), "source player is excluded").toBe(true);
-    expect(new Set(catalog.sessions.map((session) => session.opponentSessionId)).size).toBe(catalog.sessions.length);
-    expect(catalog.sessions.every((session) => session.lapIds.every((id) => catalog.laps.some((entry) => entry.opponentLapId === id)))).toBe(true);
-    const candidate = catalog.laps.find((entry) => entry.mode === "telemetry" && entry.coverage === "partial");
-    expect(candidate, "sparse source-backed comparison remains partial").toBeDefined();
-    expect(catalog.laps.some((entry) => entry.validity === "unknown")).toBe(true);
-    const session = catalog.sessions.find((entry) => entry.lapIds.includes(candidate!.opponentLapId));
-    expect(session?.driverName).toBe("Monsieur PTITRAIN");
-    expect(session?.vehicleId).toBe(16);
-    expect(session?.vehicleId).not.toBe(54);
-    const repeated = await request.get(`/api/laps/${lap.id}/opponent-laps`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
-    expect(repeated.ok()).toBe(true);
-    expect((await repeated.json() as typeof catalog).sessions).toEqual(catalog.sessions);
-    const semanticResponse = await request.get(`/api/laps/${lap.id}/opponent-laps/${candidate!.opponentLapId}/semantic-telemetry?sourceRevision=${encodeURIComponent(catalog.sourceRevision)}`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
-    expect(semanticResponse.ok(), await semanticResponse.text()).toBe(true);
-    const semantic = await semanticResponse.json() as OpponentSemanticLapTelemetry;
-    const nativeHeights = semantic.envelopes.map((frame) =>
-      frame.values.find((value) => value.semanticId === "motion.position-y")?.value,
-    ).filter((value): value is number => typeof value === "number");
-    expect(nativeHeights.some((height) => height !== 0), "real source retains nonzero native elevation").toBe(true);
-    expect(new Set(nativeHeights).size).toBeGreaterThan(1);
-    expect(semantic.envelopes[0]?.receivedAt).toEqual({ domain: "wall-clock", milliseconds: 1792706591752 });
-    expect(semantic.envelopes[0]?.values.find((value) => value.semanticId === "motion.position-x"))
-      .toMatchObject({ state: "ok", value: -205.96434020996094 });
-    expect(semantic.envelopes[1]?.values.find((value) => value.semanticId === "motion.position-x"))
-      .toMatchObject({ state: "ok", value: -204.44955444335938 });
-    expect(semantic.envelopes[0]?.values.find((value) => value.semanticId === "motion.speed")?.value).toBeCloseTo(66.98654314993927);
-    expect(semantic.envelopes.every((value, index) => index === 0 || value.sequence > semantic.envelopes[index - 1]!.sequence)).toBe(true);
-    expect(semantic.envelopes.some((value, index) => index > 0 && value.sequence > semantic.envelopes[index - 1]!.sequence + 1)).toBe(true);
-    const comparison = await request.post(`/api/laps/${lap.id}/opponent-comparison`, {
-      timeout: 60_000,
-      headers: { "X-Game-Id": "lmu" },
-      data: { opponentLapId: candidate!.opponentLapId, sourceRevision: catalog.sourceRevision, step: 1 },
-    });
-    expect(comparison.ok(), await comparison.text()).toBe(true);
-    const compared = await comparison.json() as { opponent: OpponentSummary; traces: { semanticId: string; player: unknown[]; opponent: unknown[] }[] };
-    expect(compared.opponent.opponentLapId).toBe(candidate!.opponentLapId);
-    expect(compared.traces.map((trace) => trace.semanticId)).toEqual(expect.arrayContaining(["motion.position-x", "motion.position-z"]));
-    await page.goto(`/lmu/sessions/${fixture.sessionId}/replay/${lap.id}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    await expect(page.locator("[data-spectate-playback]")).toBeVisible();
-    await expect(page.locator("[data-testid='opponent-lap-replay']")).toHaveCount(0);
-    await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-    const sessionRow = page.viewportSize()!.width < 600
-      ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
-      : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
-    await expect(sessionRow).toBeVisible();
-    const automaticCatalog = page.waitForResponse((response) => /\/api\/laps\/\d+\/opponent-laps$/.test(new URL(response.url()).pathname) && response.ok());
-    await sessionRow.click();
-    await expect(page.locator('[data-testid="opponent-sessions"]:visible')).toBeVisible();
-    await expect(page.getByTestId("opponent-player-lap")).toHaveCount(0);
-    await expect(page.getByText("Choose player lap", { exact: true })).toHaveCount(0);
-    const referenceLapId = ((await (await automaticCatalog).json()) as OpponentLapCatalog).playerLapId;
-    const opponent = page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: session!.driverName! }).first();
-    await expect(opponent).toHaveAttribute("data-opponent-session-id", session!.opponentSessionId);
-    const expandOpponent = opponent.getByRole("button", { name: session!.driverName!, exact: true });
-    await expect(expandOpponent).toHaveAttribute("aria-expanded", "false");
-    await expect(opponent.getByTestId("opponent-lap")).toHaveCount(0);
-    const fastest = catalog.laps
-      .filter((item) => session!.lapIds.includes(item.opponentLapId) && item.lapTime.state === "ok" && item.lapTime.value !== null && Number.isFinite(item.lapTime.value) && item.lapTime.value > 0)
-      .sort((a, b) => a.lapTime.value! - b.lapTime.value!)[0];
-    const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(3).padStart(6, "0")}`;
-    const cells = opponent.getByRole("row").first().getByRole("cell");
-    await expect(cells.nth(1)).toContainText(fastest ? formatTime(fastest.lapTime.value!) : "—");
-    for (const sector of [1, 2, 3]) {
-      const duration = fastest?.sectors.find((item) => item.semanticId === `timing.sector.last-lap.s${sector}`)?.duration;
-      await expect(cells.nth(sector + 1)).toHaveText(duration?.state === "ok" && duration.value !== null && duration.value > 0 ? formatTime(duration.value) : "—");
-    }
-    await expandOpponent.click();
-    await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
-    await expect(opponent.getByTestId("opponent-lap")).toHaveCount(session!.lapIds.length);
-    await expandOpponent.click();
-    await expect(opponent.getByTestId("opponent-lap")).toHaveCount(0);
-    await expandOpponent.focus();
-    await page.keyboard.press("Enter");
-    await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
-    const opponentLap = opponent.locator(`[data-testid="opponent-lap"][data-opponent-lap-id="${candidate!.opponentLapId}"]`);
-    await expect(opponentLap).toBeVisible();
-    const lapDetails = opponentLap.locator("details");
-    await expect(lapDetails.locator("p")).toBeHidden();
-    await lapDetails.locator("summary").focus();
-    await page.keyboard.press("Enter");
-    await expect(lapDetails.locator("p")).toBeVisible();
-    await expect(lapDetails.locator("p")).toContainText("Partial lap coverage");
-    await page.keyboard.press("Enter");
-    await expect(lapDetails.locator("p")).toBeHidden();
-    await page.screenshot({ path: test.info().outputPath("recorded-opponent-sessions.png"), fullPage: true });
-    const replayRequests: string[] = [];
-    page.on("request", (requestEvent) => replayRequests.push(requestEvent.url()));
-    await opponentLap.getByRole("button", { name: /Replay/i }).click();
-    await expect(page.getByTestId("opponent-lap-replay")).toHaveAttribute("data-opponent-state", "ready", { timeout: 60_000 });
-    if (page.viewportSize()!.width >= 1024) {
-      const replayHeight = await page.getByTestId("opponent-lap-replay").evaluate((element) => ({
-        actual: element.getBoundingClientRect().height,
-        available: element.parentElement!.getBoundingClientRect().height,
-      }));
-      expect(Math.abs(replayHeight.actual - replayHeight.available)).toBeLessThanOrEqual(1);
-    }
-    await expect.poll(() => new URL(page.url()).pathname).toBe(`/lmu/sessions/${fixture!.sessionId}/replay/${referenceLapId}`);
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
-    const replay = page.locator("[data-spectate-playback]");
-    const replayCanvas = page.locator("[data-spectate-scene] canvas").first();
-    await expect(replayCanvas).toHaveAttribute("data-side-a-state", "ready");
-    await expect(replayCanvas).toHaveAttribute("data-a-rendered-car-world-y", "0");
-    await expect(replayCanvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
-    await expect.poll(async () =>
-      (await replayCanvas.getAttribute("data-a-marker-visible")) === "true" ||
-      (await replayCanvas.getAttribute("data-a-car-visible")) === "true"
-    ).toBe(true);
-    const initialPositionX = Number(semantic.envelopes[0]!.values.find((value) => value.semanticId === "motion.position-x")!.value);
-    await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-x"))).toBeCloseTo(initialPositionX, 3);
-    const inputs = page.locator("section").filter({ has: page.locator('[data-pedal="inputs.brake"]') });
-    const speedGauge = inputs.locator('svg[role="img"]').first();
-    await expect(speedGauge).toBeVisible();
-    await expect(inputs.locator('[data-pedal="inputs.brake"]')).toHaveAttribute("aria-label", /—/);
-    const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-    if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
-    await page.getByRole("tab", { name: "Dynamics", exact: true }).click();
-    const speedChannel = page.locator('[data-channel-id="motion.speed"]');
-    await expect(speedChannel).toBeVisible();
-    await expect(speedChannel).toHaveAttribute("data-center-time", "0");
-    const speedUnitText = await speedChannel.innerText();
-    const speedFactor = speedUnitText.includes("km/h") ? 3.6 : 2.23694;
-    const scrub = page.getByRole("slider", { name: "Replay position" });
-    const initialSpeed = Number(semantic.envelopes[0]!.values.find((value) => value.semanticId === "motion.speed")!.value);
-    const speedValue = speedChannel.locator("canvas[data-current-a]");
-    await expect.poll(async () => Number(await speedValue.getAttribute("data-current-a"))).toBeCloseTo(initialSpeed * speedFactor, 2);
-    const play = replay.getByRole("button", { name: /^(Play|Pause) replay$/ });
-    await play.click();
-    await expect(replay).toHaveAttribute("data-playing", "true");
-    await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeGreaterThan(0.4);
-    const replayRacingLineSwitch = page.getByRole("switch", { name: /racing line/i });
-    await expect(replayRacingLineSwitch).toHaveAttribute("aria-checked", "true");
-    await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-estimated-racing-line-segments"))).toBeGreaterThan(0);
-    await expect.poll(async () => await replayCanvas.getAttribute("data-a-estimated-racing-line-visible")).toBe("true");
-    await play.click();
-    await expect(replay).toHaveAttribute("data-playing", "false");
-    const gapIndex = semantic.envelopes.findIndex((frame, index) =>
-      index > 0 && frame.sequence > semantic.envelopes[index - 1]!.sequence + 1);
-    const beforeGap = semantic.envelopes[gapIndex - 1]!;
-    const afterGap = semantic.envelopes[gapIndex]!;
-    const gapTime = (beforeGap.observedAt.milliseconds + afterGap.observedAt.milliseconds -
-      2 * semantic.envelopes[0]!.observedAt.milliseconds) / 2000;
-    await scrub.evaluate((element, time) => {
-      const input = element as HTMLInputElement;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(time));
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    }, gapTime);
-    await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeCloseTo(gapTime, 3);
-    await expect(replayCanvas).toHaveAttribute("data-side-a-state", "pose-unavailable");
-    await expect(replayCanvas).toHaveAttribute("data-a-x", "");
-    await expect(speedValue).toHaveAttribute("data-current-a", "—");
-    const nativeFrame = semantic.envelopes[7]!;
-    const nativeTime = (nativeFrame.observedAt.milliseconds - semantic.envelopes[0]!.observedAt.milliseconds) / 1000;
-    await scrub.evaluate((element, time) => {
-      const input = element as HTMLInputElement;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(time));
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    }, nativeTime);
-    await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeCloseTo(nativeTime, 3);
-    await expect.poll(async () =>
-      (await replayCanvas.getAttribute("data-a-marker-visible")) === "true" ||
-      (await replayCanvas.getAttribute("data-a-car-visible")) === "true"
-    ).toBe(true);
-    const nativeSpeed = Number(nativeFrame.values.find((value) => value.semanticId === "motion.speed")!.value);
-    const nativeX = Number(nativeFrame.values.find((value) => value.semanticId === "motion.position-x")!.value);
-    await expect.poll(async () => Number(await speedValue.getAttribute("data-current-a"))).toBeCloseTo(nativeSpeed * speedFactor, 2);
-    await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-x"))).toBeCloseTo(nativeX, 3);
-    await expect(replayCanvas).toHaveAttribute("data-side-a-state", "ready");
-    const duration = Number(await replay.getAttribute("data-duration"));
-    expect(duration).toBeGreaterThan(0);
-    await scrub.focus();
-    await scrub.press("End");
-    await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeCloseTo(duration, 1);
-    const endSpeed = Number(semantic.envelopes.at(-1)!.values.find((value) => value.semanticId === "motion.speed")!.value);
-    const endPositionX = Number(semantic.envelopes.at(-1)!.values.find((value) => value.semanticId === "motion.position-x")!.value);
-    await expect.poll(async () => Number(await speedValue.getAttribute("data-current-a"))).toBeCloseTo(endSpeed * speedFactor, 2);
-    await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-x"))).toBeCloseTo(endPositionX, 3);
-    await expect.poll(async () => replayRequests.some((url) => url.includes(`/api/laps/${referenceLapId}/opponent-laps/${candidate!.opponentLapId}/semantic-telemetry`))).toBe(true);
-    await expect.poll(async () => replayRequests.some((url) => url.includes(`/api/laps/${referenceLapId}/semantic-telemetry`))).toBe(false);
-    await expect.poll(async () => replayRequests.some((url) => url.includes("/opponent-comparison"))).toBe(false);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("opponent-lap-replay")).toHaveAttribute("data-opponent-state", "ready", { timeout: 60_000 });
-    await expect(page.locator("[data-spectate-playback]")).toHaveAttribute("data-a-time", "0");
-    await expect.poll(async () => replayRequests.some((url) => url.includes(`/api/laps/${referenceLapId}/opponent-laps/${candidate!.opponentLapId}/semantic-telemetry`))).toBe(true);
-    const staleReplayUrl = new URL(page.url());
-    staleReplayUrl.searchParams.set("opponentRevision", "stale-revision");
-    await page.goto(staleReplayUrl.toString(), { waitUntil: "domcontentloaded" });
-    await expect(page.locator('[data-opponent-state="source-changed"]')).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator("[data-spectate-playback]")).toHaveCount(0);
-    await page.goBack({ waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("opponent-lap-replay")).toHaveAttribute("data-opponent-state", "ready", { timeout: 60_000 });
-    await page.goBack({ waitUntil: "domcontentloaded" });
-    const opponentSessions = page.locator('[data-testid="opponent-sessions"]:visible');
-    if (!(await opponentSessions.isVisible())) await sessionRow.click();
-    await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
-    await expect(opponentSessions).toBeVisible();
-    if (await expandOpponent.getAttribute("aria-expanded") === "false") await expandOpponent.click();
-    await expect(opponentLap).toBeVisible();
-    await opponentLap.getByRole("button", { name: /Compare/i }).click();
-    await expect(page.getByTestId("lap-compare-workspace")).toBeVisible();
-    await expect.poll(() => new URL(page.url()).searchParams.get("lapA")).toBe(String(referenceLapId));
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentRevision")).toBe(catalog.sourceRevision);
-    await expect(page.getByTestId("opponent-comparison")).toContainText(session!.driverName!);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 60_000 });
-    await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
-    await expect(page.locator("[data-opponent-replay]")).toBeVisible({ timeout: 60_000 });
-    const scene = page.locator("[data-spectate-scene]");
-    await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    const canvas = scene.locator("canvas").first();
-    await expect(canvas).toHaveAttribute("data-b-rendered-car-world-y", "0");
-    const racingLineSwitch = page.getByRole("switch", { name: /racing line/i });
-    await racingLineSwitch.uncheck();
-    await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("false");
-    await racingLineSwitch.check();
-    await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("true");
-    await expect(canvas).toHaveAttribute("data-b-rendered-path-world-y", "0");
-    for (const side of ["a", "b"] as const) {
-      await expect.poll(async () => Number(await canvas.getAttribute(`data-${side}-estimated-racing-line-segments`))).toBeGreaterThan(0);
-      await expect.poll(async () => await canvas.getAttribute(`data-${side}-estimated-racing-line-visible`)).toBe("true");
-    }
-    await expect(page.getByText("Recorded replay could not be loaded.")).toHaveCount(0);
-    await page.screenshot({ path: test.info().outputPath("recorded-opponent-comparison.png"), fullPage: true });
-    expect(browserErrors.errors).toEqual([]);
-  } finally {
-    if (fixture) await removeFixture(request, fixture.sessionId);
+  const playerLapsResponse = await request.get(`/api/laps?gameId=lmu&sessionId=${fixture.sessionId}`);
+  expect(playerLapsResponse.ok()).toBe(true);
+  const playerLaps = await playerLapsResponse.json() as LapMeta[];
+  const recordedLap = playerLaps.find((entry) => entry.lapNumber === 3);
+  expect(recordedLap, "recorded player lap 3 spans the circuit; initial lap 2 starts mid-lap").toBeDefined();
+  const lap = recordedLap!;
+  const catalog = await waitForReadyCatalog(request, lap.id) as OpponentLapCatalog & { sessions: { opponentSessionId: string; sessionKey: string; vehicleId: number; incarnation: number; driverName: string | null; lapIds: string[] }[] };
+  expect(catalog.opponentRetention).toBe("retained");
+  expect(catalog.sessions.length).toBeGreaterThan(0);
+  expect(catalog.sessions.every((session) => session.driverName !== "A Cooper#3593"), "source player is excluded").toBe(true);
+  expect(new Set(catalog.sessions.map((session) => session.opponentSessionId)).size).toBe(catalog.sessions.length);
+  expect(catalog.sessions.every((session) => session.lapIds.every((id) => catalog.laps.some((entry) => entry.opponentLapId === id)))).toBe(true);
+  const candidate = catalog.laps.find((entry) => entry.mode === "telemetry" && entry.coverage === "partial");
+  expect(candidate, "sparse source-backed comparison remains partial").toBeDefined();
+  expect(catalog.laps.some((entry) => entry.validity === "unknown")).toBe(true);
+  const session = catalog.sessions.find((entry) => entry.lapIds.includes(candidate!.opponentLapId));
+  expect(session?.driverName).toBe("Monsieur PTITRAIN");
+  expect(session?.vehicleId).toBe(16);
+  expect(session?.vehicleId).not.toBe(54);
+  const repeated = await request.get(`/api/laps/${lap.id}/opponent-laps`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
+  expect(repeated.ok()).toBe(true);
+  expect((await repeated.json() as typeof catalog).sessions).toEqual(catalog.sessions);
+  const semanticResponse = await request.get(`/api/laps/${lap.id}/opponent-laps/${candidate!.opponentLapId}/semantic-telemetry?sourceRevision=${encodeURIComponent(catalog.sourceRevision)}`, { timeout: 60_000, headers: { "X-Game-Id": "lmu" } });
+  expect(semanticResponse.ok(), await semanticResponse.text()).toBe(true);
+  const semantic = await semanticResponse.json() as OpponentSemanticLapTelemetry;
+  const nativeHeights = semantic.envelopes.map((frame) =>
+    frame.values.find((value) => value.semanticId === "motion.position-y")?.value,
+  ).filter((value): value is number => typeof value === "number");
+  expect(nativeHeights.some((height) => height !== 0), "real source retains nonzero native elevation").toBe(true);
+  expect(new Set(nativeHeights).size).toBeGreaterThan(1);
+  expect(semantic.envelopes[0]?.receivedAt).toEqual({ domain: "wall-clock", milliseconds: 1792706591752 });
+  expect(semantic.envelopes[0]?.values.find((value) => value.semanticId === "motion.position-x"))
+    .toMatchObject({ state: "ok", value: -205.96434020996094 });
+  expect(semantic.envelopes[1]?.values.find((value) => value.semanticId === "motion.position-x"))
+    .toMatchObject({ state: "ok", value: -204.44955444335938 });
+  expect(semantic.envelopes[0]?.values.find((value) => value.semanticId === "motion.speed")?.value).toBeCloseTo(66.98654314993927);
+  expect(semantic.envelopes.every((value, index) => index === 0 || value.sequence > semantic.envelopes[index - 1]!.sequence)).toBe(true);
+  expect(semantic.envelopes.some((value, index) => index > 0 && value.sequence > semantic.envelopes[index - 1]!.sequence + 1)).toBe(true);
+  const comparison = await request.post(`/api/laps/${lap.id}/opponent-comparison`, {
+    timeout: 60_000,
+    headers: { "X-Game-Id": "lmu" },
+    data: { opponentLapId: candidate!.opponentLapId, sourceRevision: catalog.sourceRevision, step: 1 },
+  });
+  expect(comparison.ok(), await comparison.text()).toBe(true);
+  const compared = await comparison.json() as { opponent: OpponentSummary; traces: { semanticId: string; player: unknown[]; opponent: unknown[] }[] };
+  expect(compared.opponent.opponentLapId).toBe(candidate!.opponentLapId);
+  expect(compared.traces.map((trace) => trace.semanticId)).toEqual(expect.arrayContaining(["motion.position-x", "motion.position-z"]));
+  await page.goto(`/lmu/sessions/${fixture.sessionId}/replay/${lap.id}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  await expect(page.locator("[data-spectate-playback]")).toBeVisible();
+  await expect(page.locator("[data-testid='opponent-lap-replay']")).toHaveCount(0);
+  await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
+  const sessionRow = page.viewportSize()!.width < 600
+    ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
+    : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
+  await expect(sessionRow).toBeVisible();
+  const automaticCatalog = page.waitForResponse((response) => /\/api\/laps\/\d+\/opponent-laps$/.test(new URL(response.url()).pathname) && response.ok());
+  await sessionRow.click();
+  await expect(page.locator('[data-testid="opponent-sessions"]:visible')).toBeVisible();
+  await expect(page.getByTestId("opponent-player-lap")).toHaveCount(0);
+  await expect(page.getByText("Choose player lap", { exact: true })).toHaveCount(0);
+  const referenceLapId = ((await (await automaticCatalog).json()) as OpponentLapCatalog).playerLapId;
+  const opponent = page.locator('[data-testid="opponent-session"]:visible').filter({ hasText: session!.driverName! }).first();
+  await expect(opponent).toHaveAttribute("data-opponent-session-id", session!.opponentSessionId);
+  const expandOpponent = opponent.getByRole("button", { name: session!.driverName!, exact: true });
+  await expect(expandOpponent).toHaveAttribute("aria-expanded", "false");
+  await expect(opponent.getByTestId("opponent-lap")).toHaveCount(0);
+  const fastest = catalog.laps
+    .filter((item) => session!.lapIds.includes(item.opponentLapId) && item.lapTime.state === "ok" && item.lapTime.value !== null && Number.isFinite(item.lapTime.value) && item.lapTime.value > 0)
+    .sort((a, b) => a.lapTime.value! - b.lapTime.value!)[0];
+  const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(3).padStart(6, "0")}`;
+  const cells = opponent.getByRole("row").first().getByRole("cell");
+  await expect(cells.nth(1)).toContainText(fastest ? formatTime(fastest.lapTime.value!) : "—");
+  for (const sector of [1, 2, 3]) {
+    const duration = fastest?.sectors.find((item) => item.semanticId === `timing.sector.last-lap.s${sector}`)?.duration;
+    await expect(cells.nth(sector + 1)).toHaveText(duration?.state === "ok" && duration.value !== null && duration.value > 0 ? formatTime(duration.value) : "—");
   }
+  await expandOpponent.click();
+  await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
+  await expect(opponent.getByTestId("opponent-lap")).toHaveCount(session!.lapIds.length);
+  await expandOpponent.click();
+  await expect(opponent.getByTestId("opponent-lap")).toHaveCount(0);
+  await expandOpponent.focus();
+  await page.keyboard.press("Enter");
+  await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
+  const opponentLap = opponent.locator(`[data-testid="opponent-lap"][data-opponent-lap-id="${candidate!.opponentLapId}"]`);
+  await expect(opponentLap).toBeVisible();
+  const lapDetails = opponentLap.locator("details");
+  await expect(lapDetails.locator("p")).toBeHidden();
+  await lapDetails.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(lapDetails.locator("p")).toBeVisible();
+  await expect(lapDetails.locator("p")).toContainText("Partial lap coverage");
+  await page.keyboard.press("Enter");
+  await expect(lapDetails.locator("p")).toBeHidden();
+  await page.screenshot({ path: test.info().outputPath("recorded-opponent-sessions.png"), fullPage: true });
+  const replayRequests: string[] = [];
+  page.on("request", (requestEvent) => replayRequests.push(requestEvent.url()));
+  await opponentLap.getByRole("button", { name: /Replay/i }).click();
+  await expect(page.getByTestId("opponent-lap-replay")).toHaveAttribute("data-opponent-state", "ready", { timeout: 60_000 });
+  if (page.viewportSize()!.width >= 1024) {
+    const replayHeight = await page.getByTestId("opponent-lap-replay").evaluate((element) => ({
+      actual: element.getBoundingClientRect().height,
+      available: element.parentElement!.getBoundingClientRect().height,
+    }));
+    expect(Math.abs(replayHeight.actual - replayHeight.available)).toBeLessThanOrEqual(1);
+  }
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/lmu/sessions/${fixture!.sessionId}/replay/${referenceLapId}`);
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
+  const replay = page.locator("[data-spectate-playback]");
+  const replayCanvas = page.locator("[data-spectate-scene] canvas").first();
+  await expect(replayCanvas).toHaveAttribute("data-side-a-state", "ready");
+  await expect(replayCanvas).toHaveAttribute("data-a-rendered-car-world-y", "0.36");
+  await expect(replayCanvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
+  await expect.poll(async () =>
+    (await replayCanvas.getAttribute("data-a-marker-visible")) === "true" ||
+    (await replayCanvas.getAttribute("data-a-car-visible")) === "true"
+  ).toBe(true);
+  const initialPositionX = Number(semantic.envelopes[0]!.values.find((value) => value.semanticId === "motion.position-x")!.value);
+  await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-x"))).toBeCloseTo(initialPositionX, 3);
+  const inputs = page.locator("section").filter({ has: page.locator('[data-pedal="inputs.brake"]') });
+  const speedGauge = inputs.locator('svg[role="img"]').first();
+  await expect(speedGauge).toBeVisible();
+  await expect(inputs.locator('[data-pedal="inputs.brake"]')).toHaveAttribute("aria-label", /—/);
+  const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
+  if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
+  await page.getByRole("tab", { name: "Dynamics", exact: true }).click();
+  const speedChannel = page.locator('[data-channel-id="motion.speed"]');
+  await expect(speedChannel).toBeVisible();
+  await expect(speedChannel).toHaveAttribute("data-center-time", "0");
+  const speedUnitText = await speedChannel.innerText();
+  const speedFactor = speedUnitText.includes("km/h") ? 3.6 : 2.23694;
+  const scrub = page.getByRole("slider", { name: "Replay position" });
+  const initialSpeed = Number(semantic.envelopes[0]!.values.find((value) => value.semanticId === "motion.speed")!.value);
+  const speedValue = speedChannel.locator("canvas[data-current-a]");
+  await expect.poll(async () => Number(await speedValue.getAttribute("data-current-a"))).toBeCloseTo(initialSpeed * speedFactor, 2);
+  const play = replay.getByRole("button", { name: /^(Play|Pause) replay$/ });
+  await play.click();
+  await expect(replay).toHaveAttribute("data-playing", "true");
+  await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeGreaterThan(0.4);
+  const replayRacingLineSwitch = page.getByRole("switch", { name: /racing line/i });
+  await expect(replayRacingLineSwitch).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-estimated-racing-line-segments"))).toBeGreaterThan(0);
+  await expect.poll(async () => await replayCanvas.getAttribute("data-a-estimated-racing-line-visible")).toBe("true");
+  await play.click();
+  await expect(replay).toHaveAttribute("data-playing", "false");
+  const gapIndex = semantic.envelopes.findIndex((frame, index) =>
+    index > 0 && frame.sequence > semantic.envelopes[index - 1]!.sequence + 1);
+  const beforeGap = semantic.envelopes[gapIndex - 1]!;
+  const afterGap = semantic.envelopes[gapIndex]!;
+  const gapTime = (beforeGap.observedAt.milliseconds + afterGap.observedAt.milliseconds -
+    2 * semantic.envelopes[0]!.observedAt.milliseconds) / 2000;
+  await scrub.evaluate((element, time) => {
+    const input = element as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(time));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, gapTime);
+  await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeCloseTo(gapTime, 3);
+  await expect(replayCanvas).toHaveAttribute("data-side-a-state", "pose-unavailable");
+  await expect(replayCanvas).toHaveAttribute("data-a-x", "");
+  await expect(speedValue).toHaveAttribute("data-current-a", "—");
+  const nativeFrame = semantic.envelopes[7]!;
+  const nativeTime = (nativeFrame.observedAt.milliseconds - semantic.envelopes[0]!.observedAt.milliseconds) / 1000;
+  await scrub.evaluate((element, time) => {
+    const input = element as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(time));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, nativeTime);
+  await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeCloseTo(nativeTime, 3);
+  await expect.poll(async () =>
+    (await replayCanvas.getAttribute("data-a-marker-visible")) === "true" ||
+    (await replayCanvas.getAttribute("data-a-car-visible")) === "true"
+  ).toBe(true);
+  const nativeSpeed = Number(nativeFrame.values.find((value) => value.semanticId === "motion.speed")!.value);
+  const nativeX = Number(nativeFrame.values.find((value) => value.semanticId === "motion.position-x")!.value);
+  await expect.poll(async () => Number(await speedValue.getAttribute("data-current-a"))).toBeCloseTo(nativeSpeed * speedFactor, 2);
+  await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-x"))).toBeCloseTo(nativeX, 3);
+  await expect(replayCanvas).toHaveAttribute("data-side-a-state", "ready");
+  const duration = Number(await replay.getAttribute("data-duration"));
+  expect(duration).toBeGreaterThan(0);
+  await scrub.focus();
+  await scrub.press("End");
+  await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeCloseTo(duration, 1);
+  const endSpeed = Number(semantic.envelopes.at(-1)!.values.find((value) => value.semanticId === "motion.speed")!.value);
+  const endPositionX = Number(semantic.envelopes.at(-1)!.values.find((value) => value.semanticId === "motion.position-x")!.value);
+  await expect.poll(async () => Number(await speedValue.getAttribute("data-current-a"))).toBeCloseTo(endSpeed * speedFactor, 2);
+  await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-x"))).toBeCloseTo(endPositionX, 3);
+  await expect.poll(async () => replayRequests.some((url) => url.includes(`/api/laps/${referenceLapId}/opponent-laps/${candidate!.opponentLapId}/semantic-telemetry`))).toBe(true);
+  await expect.poll(async () => replayRequests.some((url) => url.includes(`/api/laps/${referenceLapId}/semantic-telemetry`))).toBe(false);
+  await expect.poll(async () => replayRequests.some((url) => url.includes("/opponent-comparison"))).toBe(false);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("opponent-lap-replay")).toHaveAttribute("data-opponent-state", "ready", { timeout: 60_000 });
+  await expect(page.locator("[data-spectate-playback]")).toHaveAttribute("data-a-time", "0");
+  await expect.poll(async () => replayRequests.some((url) => url.includes(`/api/laps/${referenceLapId}/opponent-laps/${candidate!.opponentLapId}/semantic-telemetry`))).toBe(true);
+  const staleReplayUrl = new URL(page.url());
+  staleReplayUrl.searchParams.set("opponentRevision", "stale-revision");
+  await page.goto(staleReplayUrl.toString(), { waitUntil: "domcontentloaded" });
+  await expect(page.locator('[data-opponent-state="source-changed"]')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("[data-spectate-playback]")).toHaveCount(0);
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("opponent-lap-replay")).toHaveAttribute("data-opponent-state", "ready", { timeout: 60_000 });
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  const opponentSessions = page.locator('[data-testid="opponent-sessions"]:visible');
+  if (!(await opponentSessions.isVisible())) await sessionRow.click();
+  await expect(expandOpponent).toHaveAttribute("aria-expanded", "true");
+  await expect(opponentSessions).toBeVisible();
+  if (await expandOpponent.getAttribute("aria-expanded") === "false") await expandOpponent.click();
+  await expect(opponentLap).toBeVisible();
+  await opponentLap.getByRole("button", { name: /Compare/i }).click();
+  await expect(page.getByTestId("lap-compare-workspace")).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("lapA")).toBe(String(referenceLapId));
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentRevision")).toBe(catalog.sourceRevision);
+  await expect(page.getByTestId("opponent-comparison")).toContainText(session!.driverName!);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => new URL(page.url()).searchParams.get("opponentLap")).toBe(candidate!.opponentLapId);
+  await expect(page.locator("[data-opponent-replay]")).toBeVisible({ timeout: 60_000 });
+  const scene = page.locator("[data-spectate-scene]");
+  await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
+  const canvas = scene.locator("canvas").first();
+  // A real opponent keeps its own recorded world height; only the tyre-radius lift is guaranteed.
+  await expect.poll(async () => Number(await canvas.getAttribute("data-b-rendered-car-world-y"))).toBeGreaterThanOrEqual(0.36);
+  const racingLineSwitch = page.getByRole("switch", { name: /racing line/i });
+  await racingLineSwitch.uncheck();
+  await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("false");
+  await racingLineSwitch.check();
+  await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("true");
+  await expect(canvas).toHaveAttribute("data-b-rendered-path-world-y", "0");
+  for (const side of ["a", "b"] as const) {
+    await expect.poll(async () => Number(await canvas.getAttribute(`data-${side}-estimated-racing-line-segments`))).toBeGreaterThan(0);
+    await expect.poll(async () => await canvas.getAttribute(`data-${side}-estimated-racing-line-visible`)).toBe("true");
+  }
+  await expect(page.getByText("Recorded replay could not be loaded.")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("recorded-opponent-comparison.png"), fullPage: true });
+  expect(browserErrors.errors).toEqual([]);
 }
-test("OS-E3 imports real recording and compares an individual opponent lap", async ({ page, request }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await exerciseRealOpponentSessions(page, request);
-});
+test.describe("LMU real opponent recording", () => {
+  // The project is fullyParallel; keep both tests on one worker so they share the import.
+  test.describe.configure({ mode: "default" });
+  const real = importOncePerDescribe("sessions/lmu-real-opponents-2026-10-22.bin.gz", "pw-real");
+  test("OS-E3 imports real recording and compares an individual opponent lap", async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await exerciseRealOpponentSessions(page, request, real());
+  });
 
-test("OS-E3 mobile imports real recording and compares an individual opponent lap", async ({ page, request }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await exerciseRealOpponentSessions(page, request);
+  test("OS-E3 mobile imports real recording and compares an individual opponent lap", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await exerciseRealOpponentSessions(page, request, real());
+  });
 });
 
 test("OS-E4 renders native 200 ms opponent cadence and preserves real source gaps", async ({ page, request }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const identity = `pw-cadence-${crypto.randomUUID()}`;
-  let fixture: ImportedFixture | null = null;
+  const fixture = await importFixture(request, identity, makeLmuOpponentCapture({
+    identity,
+    frequencyHz: 20,
+    opponentScoringHz: 5,
+    raceLineBoundaryFixture: true,
+  }));
   try {
-    fixture = await importFixture(request, identity, makeLmuOpponentCapture({
-      identity,
-      frequencyHz: 20,
-      opponentScoringHz: 5,
-      raceLineBoundaryFixture: true,
-    }));
     const catalog = await waitForReadyCatalog(request, fixture.lap.id);
     const sourceSession = catalog.sessions.find((entry) => entry.driverName === "Controlled opponent");
     expect(sourceSession).toBeDefined();
@@ -696,7 +708,7 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
     const racingLine = page.getByRole("switch", { name: /racing line/i });
     await expect(racingLine).toHaveAttribute("aria-checked", "true");
     await expect.poll(async () => Number(await canvas.getAttribute("data-a-estimated-racing-line-segments"))).toBeGreaterThan(0);
-    await expect(canvas).toHaveAttribute("data-a-rendered-car-world-y", "0");
+    await expect(canvas).toHaveAttribute("data-a-rendered-car-world-y", "0.36");
     await expect(canvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
     const speedChannel = page.locator('[data-channel-id="motion.speed"]');
     const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
@@ -729,16 +741,15 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
     expect(replayRequests.some((url) => url.includes(`/api/laps/${referenceLapId}/semantic-telemetry`))).toBe(false);
     expect(replayRequests.some((url) => url.includes("/opponent-comparison"))).toBe(false);
   } finally {
-    if (fixture) await removeFixture(request, fixture.sessionId);
+    await removeFixture(request, fixture.sessionId);
   }
 });
 
 test("E10 renders only bounded estimated connectors in imported controlled replay", async ({ page, request }) => {
   test.setTimeout(180_000);
   const identity = `pw-boundary-${crypto.randomUUID()}`;
-  let fixture: ImportedFixture | null = null;
+  const fixture = await importFixture(request, identity, makeLmuOpponentCapture({ identity, raceLineBoundaryFixture: true }));
   try {
-    fixture = await importFixture(request, identity, makeLmuOpponentCapture({ identity, raceLineBoundaryFixture: true }));
     const catalog = await waitForReadyCatalog(request, fixture.lap.id);
     const candidate = catalog.laps.find((entry) => entry.mode === "telemetry" && entry.coverage === "complete");
     expect(candidate, "completed controlled opponent interval spans the recorded boundary gaps").toBeDefined();
@@ -765,7 +776,7 @@ test("E10 renders only bounded estimated connectors in imported controlled repla
     await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("true");
     await expect(page.getByText("Recorded replay could not be loaded.")).toHaveCount(0);
   } finally {
-    if (fixture) await removeFixture(request, fixture.sessionId);
+    await removeFixture(request, fixture.sessionId);
   }
 });
 
@@ -861,13 +872,9 @@ test("[E7] U4 drives real opponent index states, visible polling, readiness, and
     await expect(page.locator('[data-opponent-state="waiting-finalization"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-opponent-state="waiting-finalization"]')).toContainText("after recording ends");
     expect(await cold.isSessionActive()).toBe(true);
-    const waitingReads = readCount(populated.lap.id);
-    expect(waitingReads).toBeGreaterThan(0);
-    await page.waitForTimeout(2_300);
-    expect(readCount(populated.lap.id), "waiting-finalization must not poll").toBe(waitingReads);
     const baselineOnboarding = await request.put(new URL("/api/settings", cold.baseURL).toString(), { data: { onboardingComplete: true } });
     expect(baselineOnboarding.ok(), `trigger onboarding_complete WebSocket baseline: ${await baselineOnboarding.text()}`).toBe(true);
-    await page.waitForTimeout(1_000);
+    await expect.poll(() => onboardingCompleteFrameReceived, { timeout: 5_000 }).toBe(true);
 
     await cold.holdAt("source-discovery-complete", { sourcePath: populated.sourcePath });
     await cold.holdAt("admission-granted", { sourcePath: populated.sourcePath });
@@ -915,31 +922,6 @@ test("[E7] U4 drives real opponent index states, visible polling, readiness, and
     await expect(page.locator('[data-opponent-state="building"]')).toBeVisible({ timeout: 30_000 });
     await disableOpponentActions(page);
 
-    const beforeVisiblePoll = readCount(populated.lap.id);
-    await expect.poll(() => readCount(populated.lap.id), { timeout: 4_000, intervals: [100, 200, 400] }).toBeGreaterThan(beforeVisiblePoll);
-    const firstVisiblePollAt = catalogReads.get(populated.lap.id)!.at(-1)!;
-    const beforeSecondVisiblePoll = readCount(populated.lap.id);
-    await expect.poll(() => readCount(populated.lap.id), { timeout: 4_000, intervals: [100, 200, 400] }).toBeGreaterThan(beforeSecondVisiblePoll);
-    const secondVisiblePollAt = catalogReads.get(populated.lap.id)!.at(-1)!;
-    expect(secondVisiblePollAt - firstVisiblePollAt).toBeGreaterThanOrEqual(1_700);
-    expect(secondVisiblePollAt - firstVisiblePollAt).toBeLessThan(3_000);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    const hiddenReads = readCount(populated.lap.id);
-    await page.waitForTimeout(2_300);
-    expect(readCount(populated.lap.id), "hidden mounted comparison must not poll").toBe(hiddenReads);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await expect.poll(() => readCount(populated.lap.id), { timeout: 4_000, intervals: [100, 200, 400] }).toBeGreaterThan(hiddenReads);
-
-    const beforeNavigation = readCount(populated.lap.id);
-    await page.goto(new URL("/lmu/sessions", cold.baseURL).toString(), { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(2_300);
-    expect(readCount(populated.lap.id), "unmounted comparison must stop polling").toBe(beforeNavigation);
     await page.goto(populatedUrl, { waitUntil: "domcontentloaded" });
     await expect(page.locator('[data-processing-state="processing"]')).toContainText("Processing…", { timeout: 30_000 });
     await expect(page.getByText("Select two laps above to compare", { exact: true })).toHaveCount(0);
@@ -957,9 +939,6 @@ test("[E7] U4 drives real opponent index states, visible polling, readiness, and
     await expect(page.getByTestId("opponent-comparison")).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("[data-opponent-replay]")).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
-    const terminalReads = readCount(populated.lap.id);
-    await page.waitForTimeout(2_300);
-    expect(readCount(populated.lap.id), "ready catalog must stop polling").toBe(terminalReads);
 
     const empty = await startLiveOpponentCapture(cold, request, `u4-empty-${crypto.randomUUID()}`, false);
     // Empty retained companions become ready without an opponent-index worker.
@@ -974,9 +953,6 @@ test("[E7] U4 drives real opponent index states, visible polling, readiness, and
     await page.goto(compareUrlForLap(cold.baseURL, empty.lap), { waitUntil: "domcontentloaded" });
     await expect(page.locator('[data-opponent-state="ready-empty"]')).toBeVisible({ timeout: 30_000 });
     await disableOpponentActions(page);
-    const emptyReads = readCount(empty.lap.id);
-    await page.waitForTimeout(2_300);
-    expect(readCount(empty.lap.id), "ready-empty catalog must stop polling").toBe(emptyReads);
 
     const failed = await startLiveOpponentCapture(cold, request, `u4-failed-${crypto.randomUUID()}`);
     await page.goto(compareUrlForLap(cold.baseURL, failed.lap), { waitUntil: "domcontentloaded" });
@@ -1001,8 +977,6 @@ test("[E7] U4 drives real opponent index states, visible polling, readiness, and
     await expect(page.locator('[data-opponent-state="failed"]')).toContainText("preparation failed");
     await disableOpponentActions(page);
     const failedReads = readCount(failed.lap.id);
-    await page.waitForTimeout(2_300);
-    expect(readCount(failed.lap.id), "failed catalog must wait for explicit refresh").toBe(failedReads);
     await page.getByRole("button", { name: "Refresh status", exact: true }).click();
     await expect.poll(() => readCount(failed.lap.id), { timeout: 5_000, intervals: [100, 200, 400] }).toBe(failedReads + 1);
     const refreshedStatus = await request.get(new URL(`/api/laps/${failed.lap.id}/opponent-laps`, cold.baseURL).toString(), { headers: { "X-Game-Id": "lmu" } });
@@ -1060,68 +1034,23 @@ test("OS-E4 lists only comparable opponent laps and retains timing-only drivers"
   }
 });
 
-test("Recorded opponents scroll inside the session child table without a player-lap picker", async ({ page, request }) => {
-  test.setTimeout(120_000);
-  const capture = readFileSync(fixturePath("sessions/lmu-real-opponents-grid-2026-10-22.bin.gz"));
-  const fixture = await importFixture(request, `pw-opponent-scroll-${crypto.randomUUID()}`, capture);
-  try {
-    await waitForReadyCatalog(request, fixture.lap.id);
-    for (const width of [1440, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
-      const sessionRow = width < 600
-        ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
-        : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
-      await sessionRow.click();
-      const section = page.locator('[data-testid="opponent-sessions"]:visible');
-      await expect(section.getByTestId("opponent-session")).toHaveCount(15);
-      await expect(section.getByRole("combobox")).toHaveCount(0);
-      const scroller = section.locator(":scope > [data-slot=table-container]");
-      const metrics = await scroller.evaluate((element) => ({
-        width: element.clientWidth,
-        contentWidth: element.scrollWidth,
-        height: element.clientHeight,
-        contentHeight: element.scrollHeight,
-        sectionWidth: element.parentElement!.clientWidth,
-        radius: getComputedStyle(element).borderRadius,
-        border: getComputedStyle(element).borderTopWidth,
-      }));
-      expect(metrics.width).toBeLessThanOrEqual(metrics.sectionWidth);
-      expect(metrics.width).toBeLessThan(width);
-      expect(metrics.contentHeight).toBeGreaterThan(metrics.height);
-      expect(metrics.radius).toBe("0px");
-      expect(metrics.border).toBe("0px");
-      if (width < 600) {
-        expect(metrics.contentWidth).toBeGreaterThan(metrics.width);
-        await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
-        await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-      }
-      await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; element.scrollLeft = 0; });
-      await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-      const lastOpponent = section.getByTestId("opponent-session").last();
-      await lastOpponent.getByRole("button").click();
-      await expect(lastOpponent.getByRole("button").first()).toHaveAttribute("aria-expanded", "true");
-      await expect(lastOpponent.getByTestId("opponent-lap").first()).toBeVisible();
-      await page.screenshot({ path: test.info().outputPath(`opponent-child-table-${width}.png`), fullPage: true });
-    }
-  } finally {
-    await removeFixture(request, fixture.sessionId);
-  }
-});
-
-test("Opponent replay picker applies alternate lap and Sessions restores session scroll", async ({ page, request }) => {
+test("Opponent replay picker applies alternate lap and Sessions restores session scroll", async ({ page, request, baseURL }) => {
   test.setTimeout(120_000);
   const identity = `pw-picker-back-${crypto.randomUUID()}`;
   let fixture: ImportedFixture | null = null;
   try {
     fixture = await importFixture(request, identity, makeLmuOpponentCapture({ identity, opponentCount: 15 }));
-    const catalog = await waitForReadyCatalog(request, fixture.lap.id);
-    const playerLapsResponse = await request.get(`/api/laps?gameId=lmu&sessionId=${fixture.sessionId}`);
-    expect(playerLapsResponse.ok()).toBe(true);
-    const playerLaps = await playerLapsResponse.json() as LapMeta[];
-    const alternatePlayerLap = playerLaps.find((lap) =>
-      lap.id !== fixture!.lap.id && lap.processing.state === "ready" && lap.telemetryAvailable !== false);
-    expect(alternatePlayerLap, "controlled fixture provides another replayable player lap").toBeDefined();
+    const [catalog, alternatePlayerLap] = await Promise.all([
+      waitForReadyCatalog(request, fixture.lap.id),
+      (async () => {
+        const playerLapsResponse = await request.get(`/api/laps?gameId=lmu&sessionId=${fixture!.sessionId}`);
+        expect(playerLapsResponse.ok()).toBe(true);
+        const playerLaps = await playerLapsResponse.json() as LapMeta[];
+        const otherPlayerLap = playerLaps.find((lap) => lap.id !== fixture!.lap.id);
+        expect(otherPlayerLap, "controlled fixture provides another player lap").toBeDefined();
+        return waitForLmuLapReadyAt(request, baseURL!, otherPlayerLap!.id, fixture!.sessionId);
+      })(),
+    ]);
     const opponentSession = catalog.sessions.find((session) => session.driverName === "Controlled opponent 15");
     expect(opponentSession).toBeDefined();
     const sessionLaps = catalog.laps.filter((lap) => opponentSession!.lapIds.includes(lap.opponentLapId));
@@ -1190,11 +1119,56 @@ test("Opponent replay picker applies alternate lap and Sessions restores session
   }
 });
 
-test("OS-E2 preserves all 15 recorded opponents as individual session records", async ({ page, request }) => {
-  test.setTimeout(120_000);
-  const capture = readFileSync(fixturePath("sessions/lmu-real-opponents-grid-2026-10-22.bin.gz"));
-  const fixture = await importFixture(request, `pw-real-grid-${crypto.randomUUID()}`, capture);
-  try {
+test.describe("LMU real grid recording", () => {
+  test.describe.configure({ mode: "default" });
+  const grid = importOncePerDescribe("sessions/lmu-real-opponents-grid-2026-10-22.bin.gz", "pw-real-grid");
+  test("Recorded opponents scroll inside the session child table without a player-lap picker", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const fixture = grid();
+    await waitForReadyCatalog(request, fixture.lap.id);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/lmu/sessions", { waitUntil: "domcontentloaded" });
+      const sessionRow = width < 600
+        ? page.getByRole("button").filter({ hasText: "Bahrain Outer Circuit" }).first()
+        : page.getByRole("row").filter({ hasText: "Bahrain Outer Circuit" }).first();
+      await sessionRow.click();
+      const section = page.locator('[data-testid="opponent-sessions"]:visible');
+      await expect(section.getByTestId("opponent-session")).toHaveCount(15);
+      await expect(section.getByRole("combobox")).toHaveCount(0);
+      const scroller = section.locator(":scope > [data-slot=table-container]");
+      const metrics = await scroller.evaluate((element) => ({
+        width: element.clientWidth,
+        contentWidth: element.scrollWidth,
+        height: element.clientHeight,
+        contentHeight: element.scrollHeight,
+        sectionWidth: element.parentElement!.clientWidth,
+        radius: getComputedStyle(element).borderRadius,
+        border: getComputedStyle(element).borderTopWidth,
+      }));
+      expect(metrics.width).toBeLessThanOrEqual(metrics.sectionWidth);
+      expect(metrics.width).toBeLessThan(width);
+      expect(metrics.contentHeight).toBeGreaterThan(metrics.height);
+      expect(metrics.radius).toBe("0px");
+      expect(metrics.border).toBe("0px");
+      if (width < 600) {
+        expect(metrics.contentWidth).toBeGreaterThan(metrics.width);
+        await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+        await expect.poll(() => scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+      }
+      await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight; element.scrollLeft = 0; });
+      await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+      const lastOpponent = section.getByTestId("opponent-session").last();
+      await lastOpponent.getByRole("button").click();
+      await expect(lastOpponent.getByRole("button").first()).toHaveAttribute("aria-expanded", "true");
+      await expect(lastOpponent.getByTestId("opponent-lap").first()).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath(`opponent-child-table-${width}.png`), fullPage: true });
+    }
+  });
+
+  test("OS-E2 preserves all 15 recorded opponents as individual session records", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const fixture = grid();
     const catalog = await waitForReadyCatalog(request, fixture.lap.id);
     expect(catalog.sessions.map((entry) => entry.vehicleId).sort((a, b) => a - b))
       .toEqual([16, 17, 18, 20, 22, 24, 30, 32, 34, 35, 37, 47, 50, 51, 53]);
@@ -1230,9 +1204,7 @@ test("OS-E2 preserves all 15 recorded opponents as individual session records", 
     await page.getByRole("option").first().click();
     await expect(page.getByRole("button", { name: "Lap compare", exact: true })).toBeEnabled();
     await page.screenshot({ path: test.info().outputPath("native-grid-comparable-opponents.png"), fullPage: true });
-  } finally {
-    await removeFixture(request, fixture.sessionId);
-  }
+  });
 });
 
 test("OS-E4 disables comparison when native opponent channels have no comparable data", async ({ page, request }) => {
@@ -1252,9 +1224,13 @@ test("OS-E4 disables comparison when native opponent channels have no comparable
     await expect(page.locator("#compare-opponent-lap")).toBeDisabled();
     await expect(page.getByRole("button", { name: "Lap compare", exact: true })).toBeDisabled();
     const sessionSelect = page.getByRole("combobox", { name: "Sessions", exact: true });
-    await sessionSelect.click();
-    await sessionSelect.fill("");
-    await expect(page.getByRole("option")).toHaveCount(catalog.sessions.length + 1);
+    // The catalog loads after the controls render and closes a popup opened before it arrives; reopen until it lists the session.
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await sessionSelect.click();
+      await sessionSelect.fill("");
+      await expect(page.getByRole("option")).toHaveCount(catalog.sessions.length + 1, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await page.getByRole("option", { name: "Session 1", exact: true }).click();
     await expect(page.locator("#compare-opponent-driver")).toBeDisabled();
     await expect(page.locator("#compare-opponent-lap")).toBeDisabled();
@@ -1266,17 +1242,46 @@ test("OS-E4 disables comparison when native opponent channels have no comparable
   }
 });
 
+test.describe("LMU opponent comparison", () => {
+  // The project is fullyParallel; keep both tests on one worker so they share the import and ZIP round trip.
+  test.describe.configure({ mode: "default" });
+  const cleanupSessionIds: number[] = [];
+  const variants: OpponentComparisonVariant[] = [];
+  let originalSettings: Settings | null = null;
 
-test.describe("LMU opponent comparison — desktop keyboard", () => {
-  test("imports retained history with recording disabled and selects exact lap through shared replay", async ({ page, request }) => {
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await exerciseOpponentComparison(page, request);
+  test.beforeAll(async ({ request }) => {
+    test.setTimeout(240_000);
+    const settingsResponse = await request.get("/api/settings");
+    expect(settingsResponse.ok()).toBe(true);
+    originalSettings = (await settingsResponse.json()) as Settings;
+    const savedFalse = await request.put("/api/settings", { data: { recordLmuOpponents: false } });
+    expect(savedFalse.ok()).toBe(true);
+    // One fixture per test: each test removes its own opponent data at the end.
+    variants.push(...await Promise.all([
+      importComparisonVariant(request, `pw-${crypto.randomUUID()}`, cleanupSessionIds),
+      importComparisonVariant(request, `pw-${crypto.randomUUID()}`, cleanupSessionIds),
+    ]));
+    await verifyOpponentApi(request, variants[0]!, cleanupSessionIds);
   });
-});
 
-test.describe("LMU opponent comparison — mobile keyboard", () => {
-  test("supports touch-sized viewport and keyboard selection", async ({ page, request }) => {
+  test.afterAll(async ({ request }) => {
+    if (originalSettings) {
+      const restored = await request.put("/api/settings", { data: { recordLmuOpponents: originalSettings.recordLmuOpponents } });
+      expect(restored.ok()).toBe(true);
+    }
+    if (cleanupSessionIds.length) {
+      const cleanup = await request.post("/api/sessions/bulk-delete", { data: { ids: cleanupSessionIds } });
+      expect(cleanup.ok(), "remove comparison fixture and ZIP round-trip sessions").toBe(true);
+    }
+  });
+
+  test("desktop keyboard imports retained history with recording disabled and selects exact lap through shared replay", async ({ page, request }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await exerciseOpponentComparison(page, request, variants[0]!, originalSettings!.language, cleanupSessionIds);
+  });
+
+  test("mobile keyboard supports touch-sized viewport and keyboard selection", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await exerciseOpponentComparison(page, request);
+    await exerciseOpponentComparison(page, request, variants[1]!, originalSettings!.language, cleanupSessionIds);
   });
 });

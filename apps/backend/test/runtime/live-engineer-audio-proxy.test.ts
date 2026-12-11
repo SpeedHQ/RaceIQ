@@ -10,7 +10,7 @@ import { createHttpAccess } from "../../src/runtime/http-access";
 import { createLiveEngineerRoutes } from "../../src/routes/dev/live-engineer-routes";
 import { startHttpServer } from "../../src/runtime/http-server";
 
-const { createServer: createViteServer } = createRequire(new URL("../../../../client/package.json", import.meta.url))("vite");
+const { createServer: createViteServer } = createRequire(new URL("../../../client/package.json", import.meta.url))("vite");
 
 test("development proxy serves authenticated installed voice assets without SPA fallback", async () => {
   if (process.env.RACEIQ_AUDIO_PROXY_TEST_CHILD !== "1") {
@@ -62,7 +62,7 @@ test("development proxy serves authenticated installed voice assets without SPA 
   let http: Server | undefined;
   try {
     const viteServer: { middlewares: RequestListener; close(): Promise<void> } = await createViteServer({
-      configFile: new URL("../../../../client/vite.config.ts", import.meta.url).pathname,
+      configFile: new URL("../../../client/vite.config.ts", import.meta.url).pathname,
       root: new URL("../../../../client", import.meta.url).pathname,
       server: { middlewareMode: true, hmr: false },
     });

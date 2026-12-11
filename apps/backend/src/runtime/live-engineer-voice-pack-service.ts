@@ -13,8 +13,8 @@ import {
   type LiveEngineerVoicePackStatus,
 } from "@raceiq/live-engineer/audio-package";
 import { installPack } from "@raceiq/live-engineer/audio-installation";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
+import { loadSettings } from "@raceiq/runtime-config/settings";
+import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 
 const API_URL = "https://api.github.com/repos/SpeedHQ/RaceIQ/releases?per_page=100";

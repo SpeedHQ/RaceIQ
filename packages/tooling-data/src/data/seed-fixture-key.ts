@@ -1,0 +1,37 @@
+import { dirname, resolve } from "node:path";
+import { collectSourceGraph, directoryFiles, hashFiles } from "./source-graph";
+import { FIXTURES } from "@raceiq/test-support/data/seed-db-options";
+
+// Cache key for the seeded database. The seed is a pure function of the code the seeder can execute,
+// the data that code reads, the recordings it imports and the locked dependencies, so the key hashes
+// exactly those files (current contents, so uncommitted edits count). The CI cache key and the local
+// snapshot cache both call this script; it needs no node_modules, so CI runs it before installing.
+const root = resolve(import.meta.dir, "../../../..");
+
+// The seeder entry plus everything it spawns or loads by path: seed-db.ts is spawned when no snapshot is
+// provided, and the workers are started by the capture pipeline through URLs the import scan cannot follow.
+const SEED_ENTRIES = [
+  "apps/e2e/support/server/prepare-seeded-database.ts",
+  "apps/backend/scripts/data/seed-db.ts",
+  "apps/backend/scripts/data/prepare-seed-splits.ts",
+  "apps/backend/scripts/data/finalize-seed-sessions.ts",
+  "packages/experiments/lap-issues-worker.ts",
+  "apps/backend/src/runtime/startup-worker-entry.ts",
+  "packages/capture-splitting/src/worker.ts",
+  "packages/capture-formats/src/session/source-writer-worker.ts",
+  "apps/backend/src/session-capture/live-worker-entry.ts",
+  "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
+];
+
+export function seedInputKey(repoRoot = root): string {
+  const fixtureDirectories = [...new Set(Object.values(FIXTURES).flat().map((fixture) => dirname(fixture)))].sort();
+  const fixtureFiles = fixtureDirectories.flatMap((directory) => directoryFiles(repoRoot, directory));
+  const { files } = collectSourceGraph(repoRoot, SEED_ENTRIES);
+  return hashFiles(repoRoot, [...files, ...fixtureFiles, "bun.lock", "package.json"]);
+}
+
+if (import.meta.main) {
+  // `--files` lists the graph the key covers instead of the key.
+  if (Bun.argv.includes("--files")) console.log(JSON.stringify(collectSourceGraph(root, SEED_ENTRIES)));
+  else console.log(seedInputKey());
+}

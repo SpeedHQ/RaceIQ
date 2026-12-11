@@ -4,16 +4,18 @@ import { createHash } from "node:crypto";
 import dgram from "node:dgram";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { CLASSIFICATION_MIGRATION_VERSION } from "@raceiq/backend-core/session-capture/classification-migration";
-import { LAP_DETECTOR_ID } from "@raceiq/backend-core/lap-detection/detector";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { chmodSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { decompressIfGzipSync, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "@raceiq/capture-formats/session/framing";
 import { seedReleaseDatabase } from "./support/release-database";
 const ROOT = resolve(import.meta.dir, "../../../..");
-import { migrations } from "@raceiq/backend-core/db/migrations";
+const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
+import { migrations } from "@raceiq/db/migrations";
 const COMPLETE = "[SessionRepair] Historical session reconciliation complete:";
 const DEFERRED = "[StartupWorker] Deferred until recording layout migration completes";
 const temporaryDirectories: string[] = [];
@@ -73,15 +75,18 @@ async function command(args: string[], cwd = ROOT, env = process.env) {
 
 function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" | "race-results" | "dashboard" | null = null, udpPort = 0): StartupBackend {
   const proc = Bun.spawn([process.execPath, "--eval", `
-    import { captureConsole } from "./server/runtime/logger";
+    import { captureConsole } from "./packages/backend-core/runtime/logger";
     import { bootServer } from "./apps/backend/src/runtime/boot";
     import { MessageChannel } from "node:worker_threads";
-    import { withSessionCaptureMaintenanceLock } from "./server/session-capture/cleanup";
-    import { getRecordingStorageActivity } from "./server/session-capture/storage-activity";
+    import { withSessionCaptureMaintenanceLock } from "./packages/backend-core/session-capture/maintenance-lock";
+    import { getRecordingStorageActivity } from "./packages/backend-core/session-capture/storage-activity";
     let pausedStage = ${JSON.stringify(pauseStage)};
     let testDependencies;
+    let port1;
     if (pausedStage) {
-      const { port1, port2 } = new MessageChannel();
+      const channel = new MessageChannel();
+      port1 = channel.port1;
+      const port2 = channel.port2;
       port1.on("message", async (event) => {
         if (event.type === "stageEntered" && event.stage === pausedStage) {
           const resources = await withSessionCaptureMaintenanceLock(async () => getRecordingStorageActivity());
@@ -93,13 +98,19 @@ function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" 
         if (event.eventId) port1.postMessage({ type: "release", eventId: event.eventId });
       });
       testDependencies = { workerPort: port2 };
-      const control = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch() {
-        pausedStage = null;
-        port1.postMessage({ type: "release-all" });
-        return new Response(null, { status: 204 });
-      } });
-      console.log("[E2E] Stage control:", control.port);
     }
+    let control;
+    control = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(request) {
+      if (new URL(request.url).pathname === "/shutdown") {
+        process.emit("message", { type: "shutdown" });
+        setTimeout(() => control.stop(), 0);
+      } else {
+        pausedStage = null;
+        port1?.postMessage({ type: "release-all" });
+      }
+      return new Response(null, { status: 204 });
+    } });
+    console.log("[E2E] Stage control:", control.port);
     captureConsole();
     const backend = await bootServer({ httpPort: 0, udpPort: ${udpPort}, recordingGameId: null, testDependencies });
     const authSetup = await fetch("http://127.0.0.1:" + backend.httpServer.port + "/api/auth/setup", {
@@ -147,11 +158,26 @@ function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" 
       expect(response.status).toBe(204);
     },
     async organize() {
-      const response = await this.request("/api/storage/layout-migration", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      });
+      const moveDeadline = Date.now() + 180_000;
+      while (Date.now() < moveDeadline) {
+        const moveResponse = await this.request("/api/storage/recording-directory");
+        if (!moveResponse.ok) throw new Error(`Recording-directory status returned ${moveResponse.status}`);
+        const move = await moveResponse.json() as { state: string };
+        if (move.state !== "moving") break;
+        await Bun.sleep(25);
+      }
+      let response: Response;
+      do {
+        response = await this.request("/api/storage/layout-migration", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        });
+        if (response.status !== 409) break;
+        const body = await response.clone().json() as { code?: string };
+        if (body.code !== "MOVE_ACTIVE") break;
+        await Bun.sleep(25);
+      } while (Date.now() < moveDeadline);
       if (response.status !== 202) throw new Error(`Layout migration returned ${response.status}: ${await response.text()}`);
       const deadline = Date.now() + 180_000;
       while (Date.now() < deadline) {
@@ -356,7 +382,7 @@ test("startup discovers Tourist in already-processed AC Evo recordings and does 
   try {
     const fixture = join(temporary, "ac-evo-tourist.bin.gz");
     writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
     )));
     await command([process.execPath, "run", "db:seed", "--games=ac-evo", `--fixtures=${fixture}`], ROOT, environment(dataDir));
     database = new Database(join(dataDir, "app.db"));
@@ -430,7 +456,7 @@ test("current ambiguous and nonrace results remain terminal across real backend 
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, closeDb } from "./server/db/index";
+      import { initDb, closeDb } from "./packages/db/index";
       await initDb();
       closeDb();
     `], ROOT, environment(dataDir));
@@ -475,7 +501,7 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
     let backend: StartupBackend | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./server/db/index";
+        import { initDb, client } from "./packages/db/index";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -531,6 +557,15 @@ test.each([true, false])("recording splitting completes with UDP conflict %s", a
     await listening.promise;
     const port = conflict ? occupied.address().port : 0;
     await command([process.execPath, "run", "db:seed", "--games=fm-2023"], ROOT, environment(dataDir));
+    // Seeds publish per-lap splits already; return the recordings to the unsplit legacy state this migration consumes.
+    const seeded = new Database(join(dataDir, "app.db"));
+    try {
+      const manifests = seeded.prepare("SELECT capture_manifest_file AS file FROM sessions").all() as Array<{ file: string }>;
+      for (const { file } of manifests) rmSync(dirname(file), { recursive: true, force: true });
+      seeded.exec("UPDATE sessions SET capture_layout_version=NULL, capture_manifest_file=NULL; DELETE FROM session_capture_split_jobs;");
+    } finally {
+      seeded.close();
+    }
     backend = startBranch(dataDir, null, port);
     if (!conflict) await backend.waitFor("[UDP] Listening on");
     const initial = await backend.request("/api/storage/split-migration");
@@ -572,7 +607,7 @@ test(`${captureFailure} historical capture preserves pending repairs while HTTP 
   try {
     const fixture = join(temporary, "ac-evo-tourist.bin.gz");
     writeFileSync(fixture, Buffer.concat([1, 2].map((part) =>
-      readFileSync(join(ROOT, `test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
+      readFileSync(join(ROOT, `packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part${part}`)),
     )));
     await command([process.execPath, "run", "db:seed", "--games=ac-evo", `--fixtures=${fixture}`], ROOT, environment(dataDir));
     const corruptCapture = join(temporary, "broken-sparse.bin");
@@ -623,7 +658,7 @@ for (const failure of ["lmu", "lmu-numeric", "race"] as const) {
     let database: InstanceType<typeof Database> | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./server/db/index";
+        import { initDb, client } from "./packages/db/index";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -677,9 +712,9 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
     let database: InstanceType<typeof Database> | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { createClient } from "@libsql/client/sqlite3";
+        import { createClient } from ${JSON.stringify(LIBSQL_CLIENT_MODULE_URL)};
         import { join } from "node:path";
-        import { bootstrap, runMigrations } from "./server/test-support/db/migrations";
+        import { bootstrap, runMigrations } from "./packages/test-support/src/db/migrations";
         const client = createClient({ url: "file:" + join(process.env.DATA_DIR, "app.db") });
         try {
           await bootstrap(client);
@@ -720,7 +755,7 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       database.close();
       database = undefined;
       const initializeArgs = [process.execPath, "--eval", `
-        import { initDb, client } from "./server/db";
+        import { initDb, client } from "./packages/db/index";
         try { await initDb(); } finally { client.close(); }
       `];
       if (history === "conflicting-v81") {

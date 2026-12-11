@@ -165,9 +165,9 @@ LMU live capture and committed replay fixtures use native shared-memory source f
 
 ## Replay, import, and reprocessing
 
-`server/session-capture/reprocess.ts` opens a supported sparse capture, gunzips it when needed, walks length-prefixed records, calls the registered game parser, and feeds a fresh lap detector backed by a capturing database adapter. Matching lap windows update raw indexes and metadata in place; changed windows rebuild detected lap rows. Replacement matching uses source-window overlap rather than lap numbers, which can repeat for open-route attempts. Matched replacements preserve notes, favorites, and tune links; session identity and user metadata remain intact.
+`packages/backend-core/session-capture/reprocess.ts` opens a supported sparse capture, gunzips it when needed, walks length-prefixed records, calls the registered game parser, and feeds a fresh lap detector backed by a capturing database adapter. Matching lap windows update raw indexes and metadata in place; changed windows rebuild detected lap rows. Replacement matching uses source-window overlap rather than lap numbers, which can repeat for open-route attempts. Matched replacements preserve notes, favorites, and tune links; session identity and user metadata remain intact.
 
-`server/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Default seeds detect laps and verify split bundles in an isolated workspace, then import the completed split files and their lap bindings into the app database without queuing a split.
+`packages/backend-core/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Default seeds detect laps and verify split bundles in an isolated workspace, then import the completed split files and their lap bindings into the app database without queuing a split.
 
 Development dump files are different, adapter-specific capture formats. Use [Telemetry recordings](../contributing/telemetry-recordings.md) for fixture capture and import commands; do not treat those dump containers as production session framing.
 
@@ -192,7 +192,7 @@ Semantic artifact hashes cover selected capture bytes; new physical lap files us
 
 ## Compression and cleanup
 
-`server/session-capture/compressor.ts` gzips inactive `.bin` files older than 24 hours and updates `sessions.rawFile` to the `.bin.gz` path. Reprocess and import readers restore the same sparse capture byte stream transparently. User-triggered compression may also sweep unreferenced `.bin` files.
+`packages/backend-core/session-capture/compressor.ts` gzips inactive `.bin` files older than 24 hours and updates `sessions.rawFile` to the `.bin.gz` path. Reprocess and import readers restore the same sparse capture byte stream transparently. User-triggered compression may also sweep unreferenced `.bin` files.
 
 Unmarked legacy canonical `.bin` and `.bin.gz` uploads are unsupported. Seed scripts convert checked-in source fixtures into new sparse captures. `sessions.capture_format_version = 1` marks converted sparse recordings; persisted checkpoint-only converted captures use that provenance consistently in streaming and buffered replay, while untrusted uploads still require sparse markers/codecs. Source-frame schema versions remain unchanged.
 
@@ -219,17 +219,16 @@ That trade-off does not imply higher measurement fidelity. Sample cadence, dupli
 ## Implementation map
 
 - `packages/capture-formats/src/session/recorder.ts` — canonical append-only writer
-- `server/telemetry/live-pipeline.ts` — raw write ordering and lap offsets
+- `packages/backend-core/telemetry/live-pipeline.ts` — raw write ordering and lap offsets
 - `packages/capture-formats/src/kunos/pack-triplet.ts` — ACC and AC Evo records
 - `packages/capture-formats/src/session/sparse-recorder.ts` — checkpointed encoder and production writer for all six games
 - `packages/capture-formats/src/session/{lmu-sparse,kunos-sparse,generic-sparse}.ts` — source-byte-preserving delta codecs
-- `packages/capture-formats/src/session/framing.ts` and `server/session-capture/source-loader.ts` — bounded seeks and streaming restoration
+- `packages/capture-formats/src/session/framing.ts` and `packages/backend-core/session-capture/source-loader.ts` — bounded seeks and streaming restoration
 - `packages/capture-formats/src/iracing/source-frame.ts` — iRacing records
-- `server/session-capture/import-capture.ts` — capture detection and canonical import entry
-- `server/session-capture/import-pipeline.ts` — parser, detector, and persistence pipeline
-- `server/session-capture/reprocess.ts` — detector replay and index refresh
-- `server/session-capture/compressor.ts` — background gzip
-- `server/session-capture/migrate-captures.ts` — required, user-initiated streamed capture rewrite with verification and transactional lap offset updates
+- `packages/backend-core/session-capture/import-capture.ts` — capture detection and canonical import entry
+- `packages/backend-core/session-capture/import-pipeline.ts` — parser, detector, and persistence pipeline
+- `packages/backend-core/session-capture/reprocess.ts` — detector replay and index refresh
+- `packages/backend-core/session-capture/compressor.ts` — background gzip
 
 ## ACC Broadcast metadata
 

@@ -1,5 +1,25 @@
-import { open } from "node:fs/promises";
+import { open, rename } from "node:fs/promises";
 import { dirname } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const WINDOWS_REPLACE_LOCK_CODES: Record<string, true> = { EPERM: true, EACCES: true, EBUSY: true };
+
+/**
+ * Atomically replace `path` with `temporary`.
+ * Windows denies replacing a file while another handle (a concurrent reader)
+ * has it open. Retry briefly instead of failing the publication; the previous
+ * file stays intact until the rename succeeds. Other platforms never retry.
+ */
+export async function replaceFile(temporary: string, path: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await rename(temporary, path); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (process.platform !== "win32" || !WINDOWS_REPLACE_LOCK_CODES[code] || attempt >= 5) throw error;
+      await delay(10 * 2 ** attempt);
+    }
+  }
+}
 
 /**
  * Flush directory entries where supported.

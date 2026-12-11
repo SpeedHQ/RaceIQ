@@ -1,20 +1,19 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { isLiveEngineerSubsystemEnabled, releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 
 function loadReleaseEnvironment(path: string) {
   const env = { ...process.env };
   delete env.RACEIQ_FEATURE_F1_EXPERIMENTS;
-  delete env.RACEIQ_FEATURE_IRACING_ADAPTER;
   delete env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER;
   delete env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS;
-  delete env.RACEIQ_FEATURE_AMS2_ADAPTER;
   const result = Bun.spawnSync({
     cmd: [
       "bun",
       `--env-file=${path}`,
       "-e",
-      'process.stdout.write(JSON.stringify({ RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS, RACEIQ_FEATURE_IRACING_ADAPTER: process.env.RACEIQ_FEATURE_IRACING_ADAPTER, RACEIQ_FEATURE_AMS2_ADAPTER: process.env.RACEIQ_FEATURE_AMS2_ADAPTER, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS }))',
+      'process.stdout.write(JSON.stringify({ RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS }))',
     ],
     cwd: ROOT_DIR,
     env,
@@ -26,24 +25,13 @@ function loadReleaseEnvironment(path: string) {
 describe("release feature flags", () => {
   const developmentEnv = {
     RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
-    RACEIQ_FEATURE_IRACING_ADAPTER: "true",
     RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "true",
     RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: " acc, acc ",
-    RACEIQ_FEATURE_AMS2_ADAPTER: "true",
-  };
-  const productionEnv = {
-    RACEIQ_FEATURE_F1_EXPERIMENTS: "false",
-    RACEIQ_FEATURE_IRACING_ADAPTER: "true",
-    RACEIQ_FEATURE_AMS2_ADAPTER: "true",
-    RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "false",
-    RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: "acc",
   };
 
   test("parses strict boolean and trimmed deduplicated game CSV", () => {
-    expect(releaseFeatureFlags(developmentEnv)).toMatchObject({
+    expect(releaseFeatureFlags(developmentEnv)).toEqual({
       f1Experiments: true,
-      iracingAdapter: true,
-      ams2Adapter: true,
       liveSpotterEngineer: true,
       liveSpotterEngineerGameIds: ["acc"],
     });
@@ -60,70 +48,41 @@ describe("release feature flags", () => {
     expect(isLiveEngineerSubsystemEnabled(flags, "f1-2025", "live-spotter")).toBe(false);
   });
 
-  test("parses production rollout flags", () => {
-    expect(releaseFeatureFlags(productionEnv)).toEqual({
-      f1Experiments: false,
-      iracingAdapter: true,
-      liveSpotterEngineer: false,
-      liveSpotterEngineerGameIds: ["acc"],
-      ams2Adapter: true,
-    });
-  });
-
-  test("loads committed development and production spotter values", () => {
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.development"))).toMatchObject({ liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.production"))).toMatchObject({ liveSpotterEngineer: false, liveSpotterEngineerGameIds: ["acc"] });
-  });
-  test("loads enabled flags from the committed development environment", () => {
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.development"))).toMatchObject({
+  test("loads development flags from the committed development environment", () => {
+    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.development"))).toEqual({
       f1Experiments: true,
-      iracingAdapter: true,
-      ams2Adapter: true,
-    });
-  });
-
-  test("loads production rollout flags from committed environment", () => {
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.production"))).toEqual({
-      f1Experiments: false,
-      iracingAdapter: true,
-      ams2Adapter: true,
-      liveSpotterEngineer: false,
-      liveSpotterEngineerGameIds: ["acc"],
-    });
-  });
-
-  test("loads development flags for direct Bun tools", async () => {
-    const { developmentReleaseFeatures } = await import("@raceiq/tooling-release/release/development-release-features");
-    expect(developmentReleaseFeatures).toEqual({
-      f1Experiments: true,
-      iracingAdapter: true,
       liveSpotterEngineer: true,
       liveSpotterEngineerGameIds: ["acc"],
-      ams2Adapter: true,
+    });
+  });
+
+  test("loads production rollout flags from the committed production environment", () => {
+    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.production"))).toEqual({
+      f1Experiments: false,
+      liveSpotterEngineer: false,
+      liveSpotterEngineerGameIds: ["acc"],
+    });
+  });
+
+  test("loads development flags for direct Bun tools", () => {
+    expect(developmentReleaseFeatures).toEqual({
+      f1Experiments: true,
+      liveSpotterEngineer: true,
+      liveSpotterEngineerGameIds: ["acc"],
     });
   });
 
   test("defaults missing flags to disabled", () => {
     expect(
       releaseFeatureFlags({
-        ...developmentEnv,
-        RACEIQ_FEATURE_AMS2_ADAPTER: undefined,
+        RACEIQ_FEATURE_F1_EXPERIMENTS: undefined,
+        RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: undefined,
+        RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: undefined,
       }),
-    ).toEqual({
-      f1Experiments: true,
-      iracingAdapter: true,
-      liveSpotterEngineer: true,
-      liveSpotterEngineerGameIds: ["acc"],
-      ams2Adapter: false,
-    });
+    ).toEqual({ f1Experiments: false, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
   });
 
-  test("rejects malformed AMS2 flags with the variable name", () => {
-    expect(() =>
-      releaseFeatureFlags({
-        ...developmentEnv,
-        RACEIQ_FEATURE_AMS2_ADAPTER: "yes",
-      }),
-    ).toThrow("RACEIQ_FEATURE_AMS2_ADAPTER");
+  test("rejects a malformed flag with the variable name", () => {
+    expect(() => releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: "yes" })).toThrow("RACEIQ_FEATURE_F1_EXPERIMENTS");
   });
 });

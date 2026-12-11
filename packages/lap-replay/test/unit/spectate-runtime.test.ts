@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { SpectateSceneRuntime, consumedWearRate, estimatedRaceLineSegments, translateEstimatedRaceLineToScene, wheelHistoryDiscontinuity, wheelLabelsNeedRefresh } from "../../ui/SpectateSceneRuntime";
-import type { SpectatePose, SpectateSample, SpectateSnapshot } from "../../contracts/spectate";
+import { SpectateSceneRuntime, consumedWearRate, estimatedRaceLineSegments, hasOwnHeight, translateEstimatedRaceLineToScene, wheelHistoryDiscontinuity, wheelLabelsNeedRefresh } from "../../ui/SpectateSceneRuntime";
+import { chassisAttitude, replaySpringTravel, resolveLapSuspension, sceneChassisAttitudeFit } from "../../ui/replay-suspension";
+import { meanHeave, sceneSuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
+import type { SpectateLap, SpectatePose, SpectateSample, SpectateSnapshot } from "../../contracts/spectate";
 import { Group, PerspectiveCamera, Scene, Vector3 } from "three";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { SpectateReading } from "../../contracts/spectate";
@@ -8,37 +10,107 @@ import { createSuspensionSpringResource, disposeSuspensionSpringResource } from 
 import { createAnalysisWheels } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
 import { disposeWheelResource } from "@raceiq/scene-3d/wireframe/Wheel";
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
+initGameAdapters();
 
-test("replay suspension moves each body with its own lap range and keeps native normalization", () => {
+test("replay springs reach 1 at the linked setup's bumpstops before game-normalized travel", () => {
+  const samples = Array.from({ length: 50 }, (_, index) => ({ values: { "suspension.suspension-travel-m": [index / 1000, index / 1000, index / 1000, index / 1000] } }));
+  const lap = (suspensionStops: unknown) => ({ samples, replay: { suspensionStops } }) as unknown as SpectateLap;
+  const profile = sceneSuspensionHeaveProfile(samples, "ac-evo");
+  const values = { "suspension.suspension-travel-m": [.011, .011, .011, .011], "suspension.norm-suspension-travel": [.2, .2, .2, .2] };
+  expect(replaySpringTravel(values, lap({ bumpstopM: [.021, .021, .011, .011], source: "lap-setup" }), "ac-evo", profile)?.map(value => Number(value.toFixed(3))))
+    .toEqual([.5, .5, 1, 1]);
+  // No setup, or one whose stops leave no range on this lap, keeps the game's normalized travel.
+  expect(replaySpringTravel(values, lap(null), "ac-evo", profile)).toEqual([.2, .2, .2, .2]);
+  expect(replaySpringTravel(values, lap({ bumpstopM: [0, 0, 0, 0], source: "car-default" }), "ac-evo", profile)).toEqual([.2, .2, .2, .2]);
+});
+
+/** ACC lap at 60 Hz for 60 s: slow road grade and banking plus fast chassis motion on the springs. */
+function attitudeLap() {
+  // ACC native signs: scene pitch = +pitch, scene roll = -roll.
+  return Array.from({ length: 3600 }, (_, index) => {
+    const time = index / 60;
+    const frontRear = 0.01 * Math.sin(2 * Math.PI * 1.7 * time), leftRight = 0.015 * Math.sin(2 * Math.PI * 1.1 * time + 1);
+    const grade = 0.1 * Math.sin(2 * Math.PI * time / 20), bank = 0.05 * Math.sin(2 * Math.PI * time / 15);
+    return { time, values: {
+      "suspension.suspension-travel-m": [0.03 + frontRear + leftRight, 0.03 + frontRear - leftRight, 0.03 - frontRear + leftRight, 0.03 - frontRear - leftRight],
+      "motion.pitch": grade - 0.6 * frontRear,
+      "motion.roll": -(bank + 1.2 * leftRight),
+    } };
+  }) as unknown as SpectateSample[];
+}
+
+test("replay body tilt follows the suspension, not road grade or banking", () => {
+  const samples = attitudeLap();
+  const profile = sceneSuspensionHeaveProfile(samples, "acc");
+  // Gains are per axle/side difference ((FL + FR - RL - RR) / 2 = 2 × frontRear above).
+  const fit = sceneChassisAttitudeFit(samples, "acc", profile)!;
+  expect(fit.pitch).toBeCloseTo(-0.3, 2);
+  expect(fit.roll).toBeCloseTo(0.6, 2);
+  // On a hill with the front 20 mm and the left 30 mm more compressed, the body tilts by the springs only.
+  const chassis = chassisAttitude([0.025, -0.005, 0.005, -0.025], fit, { pitch: 0, roll: 0 });
+  expect(chassis.pitch).toBeCloseTo(-0.006, 3);
+  expect(chassis.roll).toBeCloseTo(0.018, 3);
+  expect(sceneChassisAttitudeFit(samples.map(sample => ({ ...sample, values: { "motion.pitch": 0, "motion.roll": 0 } })), "acc", null)).toBeNull();
+});
+
+test("lap suspension is recomputed when samples are appended, not served stale", () => {
+  const head = attitudeLap().slice(0, 10);
+  const grown = head.slice();
+  const early = resolveLapSuspension(null, grown, "acc");
+  // Too few readings for a fit yet.
+  expect(early.fit).toBeNull();
+  expect(resolveLapSuspension(early, grown, "acc")).toBe(early);
+  grown.push(...attitudeLap().slice(10));
+  const later = resolveLapSuspension(early, grown, "acc");
+  expect(later).not.toBe(early);
+  expect(later.fit).not.toBeNull();
+  expect(later.profile).not.toBeNull();
+  // Same samples under another game resolve against that game.
+  expect(resolveLapSuspension(later, grown, "ams2")).not.toBe(later);
+});
+
+test("opponent laps own no recorded height except in AC EVO", () => {
+  const own = { replay: {} } as SpectateLap, opponent = { replay: { opponentLapId: "x" } } as unknown as SpectateLap;
+  expect(hasOwnHeight("acc", own)).toBe(true);
+  expect(hasOwnHeight("acc", opponent)).toBe(false);
+  expect(hasOwnHeight("ac-evo", opponent)).toBe(true);
+});
+
+test("replay suspension bounces each body in metres around its own lap median", () => {
   const a = new Group(), b = new Group();
   const sample = (raw: number[]) => ({ values: { "suspension.suspension-travel-m": raw } });
   const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
-    pair: { gameId: "ams2", a: { samples: [sample([.10, .10, .10, .10]), sample([.20, .20, .20, .20])] },
-      b: { samples: [sample([.30, .30, .30, .30]), sample([.50, .50, .50, .50])] } },
+    pair: { gameId: "ams2", a: { samples: [sample([.10, .10, .10, .10]), sample([.20, .20, .20, .20])], replay: {} },
+      b: { samples: [sample([.30, .30, .30, .30]), sample([.50, .50, .50, .50])], replay: {} } },
     slots: [a, b].map(root => ({ body: { root }, wheels: [], springs: [], config: { gameId: "ams2", carModel: {} } })),
     groups: [new Group(), new Group()],
-    tireInfo: false,
+    tireInfo: false, heaveScratch: [[0, 0, 0, 0], [0, 0, 0, 0]], suspensions: [null, null],
   }) as SpectateSceneRuntime;
   const internals = runtime as unknown as {
-    updateWheels(side: number, reading: SpectateReading, elapsed: number, speed: number, playing: boolean, now: number, generation: number): void;
+    refreshSuspensions(): void;
+    sideHeave(reading: SpectateReading, side: number): readonly number[] | null;
+    updateWheels(side: number, reading: SpectateReading, heave: readonly number[] | null, elapsed: number, speed: number, playing: boolean, now: number, generation: number): void;
   };
-  const update = (side: number, values: Record<string, unknown>) =>
-    internals.updateWheels(side, { values, time: 0, distance: 0, pose: null }, 0, 1, false, 0, 0);
+  internals.refreshSuspensions();
+  const update = (side: number, values: Record<string, unknown>) => {
+    const reading = { values, time: 0, distance: 0, pose: null };
+    internals.updateWheels(side, reading, internals.sideHeave(reading, side), 0, 1, false, 0, 0);
+  };
+  // AMS2 travel is extension-positive; the lap median is -0.15 m of compression.
   update(0, sample([.10, .10, .10, .10]).values);
-  expect(a.position.y).toBeCloseTo(.04);
+  expect(a.position.y).toBeCloseTo(-.05);
   update(0, sample([.20, .20, .20, .20]).values);
-  expect(a.position.y).toBeCloseTo(-.04);
+  expect(a.position.y).toBeCloseTo(.05);
   update(1, sample([.40, .40, .40, .40]).values);
   expect(b.position.y).toBeCloseTo(0);
+  // Bounce follows travel in metres; game-normalized travel only colors the springs.
   update(0, { ...sample([.20, .20, .20, .20]).values, "suspension.norm-suspension-travel": [.1, .3, .5, .7] });
-  expect(a.position.y).toBeCloseTo(.008);
-  expect(a.rotation.x).toBeCloseTo(.02);
-  expect(a.rotation.z).toBeCloseTo(-.024);
+  expect(a.position.y).toBeCloseTo(.05);
+  // updateWheels only bounces the body; pose() owns its tilt.
+  expect(a.rotation.x).toBe(0);
+  expect(a.rotation.z).toBe(0);
   update(0, sample([.1, NaN, .1, .1]).values);
   expect(a.position.y).toBeCloseTo(0);
-  expect(a.rotation.x).toBeCloseTo(0);
-  expect(a.rotation.z).toBeCloseTo(0);
 });
 
 test("replay springs follow world-space wheel anchors and animate with chassis travel", () => {
@@ -52,30 +124,36 @@ test("replay springs follow world-space wheel anchors and animate with chassis t
   const springs = Array.from({ length: 4 }, () => createSuspensionSpringResource(scene));
   const raw = (value: number) => ({ "suspension.suspension-travel-m": [value, value, value, value] });
   const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
-    pair: { gameId: "ams2", a: { samples: [{ values: raw(.1) }, { values: raw(.2) }] }, b: null },
+    pair: { gameId: "ams2", a: { samples: [{ values: raw(.1) }, { values: raw(.2) }], replay: {} }, b: null },
     slots: [{ body: { root: body }, wheels: [], springs, config: {
       gameId: "ams2", carModel: { halfWheelbase: 1, halfFrontTrack: .75, halfRearTrack: .75 },
     } }],
     groups: [group], camera, canvas: { clientHeight: 800 },
     springBodyScratch: new Vector3(), springWheelScratch: new Vector3(), tireInfo: false,
+    heaveScratch: [[0, 0, 0, 0], [0, 0, 0, 0]], suspensions: [null, null],
   }) as SpectateSceneRuntime;
   const internals = runtime as unknown as {
-    updateWheels(side: number, reading: SpectateReading, elapsed: number, speed: number, playing: boolean, now: number, generation: number): void;
+    refreshSuspensions(): void;
+    sideHeave(reading: SpectateReading, side: number): readonly number[] | null;
+    updateWheels(side: number, reading: SpectateReading, heave: readonly number[] | null, elapsed: number, speed: number, playing: boolean, now: number, generation: number): void;
   };
-  const update = (values: Record<string, unknown>) =>
-    internals.updateWheels(0, { values, time: 0, distance: 0, pose: { x: 10, y: 2, z: 20, yaw: 0 } }, 0, 1, false, 0, 0);
+  internals.refreshSuspensions();
+  const update = (values: Record<string, unknown>) => {
+    const reading = { values, time: 0, distance: 0, pose: { x: 10, y: 2, z: 20, yaw: 0 } };
+    internals.updateWheels(0, reading, internals.sideHeave(reading, 0), 0, 1, false, 0, 0);
+  };
   try {
-    update(raw(.1));
+    update(raw(.2));
     expect(springs.every(spring => spring.spring.group.visible && spring.rod.group.visible)).toBe(true);
     const rod = springs[0]!.rod.workRuns[0]!;
     expect(rod[0]!.x).toBeCloseTo(9.6);
     expect(rod[0]!.z).toBeCloseTo(19);
-    expect(rod[0]!.y).toBeCloseTo(2.32);
+    expect(rod[0]!.y).toBeCloseTo(2.33);
     expect(rod[1]!.y).toBeCloseTo(1.95);
-    expect(body.position.y).toBeCloseTo(.04);
-    update(raw(.2));
-    expect(springs[0]!.rod.workRuns[0]![0]!.y).toBeCloseTo(2.24);
-    expect(body.position.y).toBeCloseTo(-.04);
+    expect(body.position.y).toBeCloseTo(.05);
+    update(raw(.1));
+    expect(springs[0]!.rod.workRuns[0]![0]!.y).toBeCloseTo(2.23);
+    expect(body.position.y).toBeCloseTo(-.05);
     update({});
     expect(springs.every(spring => !spring.spring.group.visible && !spring.rod.group.visible)).toBe(true);
     expect(body.position.y).toBeCloseTo(0);
@@ -85,6 +163,36 @@ test("replay springs follow world-space wheel anchors and animate with chassis t
   } finally {
     for (const spring of springs) disposeSuspensionSpringResource(spring);
   }
+});
+
+test("replay wheels hold the road while the body keeps its recorded height", () => {
+  const travel = (value: number) => [value, value, value, value];
+  const sample = (value: number) => ({ values: { "suspension.suspension-travel-m": travel(value), "motion.position-y": 10 } });
+  const lap = (opponent: boolean) => ({ samples: [sample(.02), sample(.04)], replay: opponent ? { opponentLapId: "x", envelopes: [] } : { envelopes: [] } });
+  const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
+    pair: { gameId: "lmu", a: lap(false), b: lap(true) },
+    motionElevations: [null, null], heaveScratch: [[0, 0, 0, 0], [0, 0, 0, 0]], suspensions: [null, null],
+  }) as SpectateSceneRuntime;
+  const internals = runtime as unknown as {
+    refreshSuspensions(): void;
+    sideHeave(reading: SpectateReading | null, side: 0 | 1): readonly number[] | null;
+    carGroupElevation(reading: SpectateReading | null, side: 0 | 1, poseY: number | undefined, heave: readonly number[] | null): number | undefined;
+  };
+  internals.refreshSuspensions();
+  const reading = (value: number, values: Record<string, unknown> = {}): SpectateReading => ({
+    time: 0, distance: 0, pose: { x: 0, y: 10, z: 0, yaw: 0 },
+    values: { "suspension.suspension-travel-m": travel(value), "motion.position-y": 10, ...values },
+  });
+  const elevation = (r: SpectateReading | null, side: 0 | 1) => internals.carGroupElevation(r, side, r?.pose ? 10 : undefined, internals.sideHeave(r, side));
+  // 1 cm more compressed than the lap median: the chassis sank, so the wheels sit 1 cm higher.
+  expect(elevation(reading(.04), 0)).toBeCloseTo(10.01);
+  expect(elevation(reading(.02), 0)).toBeCloseTo(9.99);
+  // Without the lap's own recorded height there is no chassis sink to undo.
+  expect(elevation(reading(.04, { "motion.position-y": undefined }), 0)).toBe(10);
+  expect(elevation(reading(.04), 1)).toBe(10);
+  expect(elevation(reading(.04, { "suspension.suspension-travel-m": undefined }), 0)).toBe(10);
+  expect(elevation(null, 0)).toBeUndefined();
+  expect(meanHeave([.01, .01, .01, .01])).toBeCloseTo(.01);
 });
 
 
@@ -170,17 +278,17 @@ test("production wheel wear rate resets on replacement and null gaps", () => {
     pair: { gameId: "ams2", a: null, b: null },
     tireInfo: true, tireInfoOptions: {}, tireInfoGeneration: 0,
     camera: {}, groups: [new Group(), new Group()],
-  }) as unknown as { updateWheels(side: 0 | 1, reading: SpectateReading | null, elapsed: number, speed: number, playing: boolean, now: number, seekGeneration: number): void; slots: { wheelInfo?: { wearRates: number[]; previousWear: (number | null)[] } }[] };
+  }) as unknown as { updateWheels(side: 0 | 1, reading: SpectateReading | null, heave: readonly number[] | null, elapsed: number, speed: number, playing: boolean, now: number, seekGeneration: number): void; slots: { wheelInfo?: { wearRates: number[]; previousWear: (number | null)[] } }[] };
   const reading = (time: number, wear: number[] | null) => ({
     time, values: wear === null ? {} : { "tires.tire-wear": wear },
   } as SpectateReading);
   const update = runtime.updateWheels.bind(runtime);
-  update(0, reading(1, [0.1, 0.1, 0.1, 0.1]), 0, 0, true, 1000, 0);
-  update(0, reading(1.1, [0.101, 0.101, 0.101, 0.101]), 0, 0, true, 1100, 0);
+  update(0, reading(1, [0.1, 0.1, 0.1, 0.1]), null, 0, 0, true, 1000, 0);
+  update(0, reading(1.1, [0.101, 0.101, 0.101, 0.101]), null, 0, 0, true, 1100, 0);
   expect(runtime.slots[0]!.wheelInfo?.wearRates[0]).toBeGreaterThan(0);
-  update(0, reading(1.2, [0, 0, 0, 0]), 0, 0, true, 1200, 0);
+  update(0, reading(1.2, [0, 0, 0, 0]), null, 0, 0, true, 1200, 0);
   expect(runtime.slots[0]!.wheelInfo?.wearRates[0]).toBe(0);
-  update(0, reading(1.3, null), 0, 0, true, 1300, 0);
+  update(0, reading(1.3, null), null, 0, 0, true, 1300, 0);
   expect(runtime.slots[0]!.wheelInfo?.wearRates[0]).toBe(0);
 });
 
@@ -196,8 +304,8 @@ test("production wheel clock integrates capped playback at callback rates and re
       lastWheelUpdate: 0,
     }) as SpectateSceneRuntime;
     const internals = runtime as unknown as {
-      updateWheelAnimations(snapshot: SpectateSnapshot, now: number, nativeViewVisible: boolean): void;
-      updateWheels(side: 0 | 1, reading: SpectateReading | null, elapsed: number, speed: number, playing: boolean, now: number, seekGeneration: number): void;
+      updateWheelAnimations(snapshot: SpectateSnapshot, heaveA: readonly number[] | null, heaveB: readonly number[] | null, now: number, nativeViewVisible: boolean): void;
+      updateWheels(side: 0 | 1, reading: SpectateReading | null, heave: readonly number[] | null, elapsed: number, speed: number, playing: boolean, now: number, seekGeneration: number): void;
       lastWheelUpdate: number | null;
     };
     const reading: SpectateReading = { time: 0, distance: 0, pose: null, values: { "motion.speed": 10 } };
@@ -217,7 +325,7 @@ test("production wheel clock integrates capped playback at callback rates and re
       for (let frame = 1; frame <= callbackHz * 2; frame++) {
         const callback = frame * callbackStep;
         while (callback + 1e-7 >= nextRender) {
-          internals.updateWheelAnimations(snapshot(), nextRender, true);
+          internals.updateWheelAnimations(snapshot(), null, null, nextRender, true);
           nextRender += capStep;
         }
       }
@@ -232,20 +340,20 @@ test("production wheel clock integrates capped playback at callback rates and re
       }
 
       const beforeReset = angle;
-      internals.updateWheelAnimations(snapshot(false), 2100, true);
+      internals.updateWheelAnimations(snapshot(false), null, null, 2100, true);
       expect(internals.lastWheelUpdate).toBeNull();
-      internals.updateWheelAnimations(snapshot(), 2200, true);
+      internals.updateWheelAnimations(snapshot(), null, null, 2200, true);
       expect(wheels[0]![0]!.spin.rotation.z).toBeCloseTo(beforeReset);
-      internals.updateWheelAnimations(snapshot(), 2300, true);
+      internals.updateWheelAnimations(snapshot(), null, null, 2300, true);
       expect(wheels[0]![0]!.spin.rotation.z).toBeLessThan(beforeReset);
-      internals.updateWheelAnimations(snapshot(true, true), 2400, true);
+      internals.updateWheelAnimations(snapshot(true, true), null, null, 2400, true);
       expect(internals.lastWheelUpdate).toBeNull();
-      internals.updateWheelAnimations(snapshot(), 2500, true);
+      internals.updateWheelAnimations(snapshot(), null, null, 2500, true);
       expect(internals.lastWheelUpdate).toBe(2500);
-      internals.updateWheelAnimations(snapshot(), 2600, false);
+      internals.updateWheelAnimations(snapshot(), null, null, 2600, false);
       expect(internals.lastWheelUpdate).toBeNull();
       const beforeVisibleResume = wheels[0]![0]!.spin.rotation.z;
-      internals.updateWheelAnimations(snapshot(), 2700, true);
+      internals.updateWheelAnimations(snapshot(), null, null, 2700, true);
       expect(wheels[0]![0]!.spin.rotation.z).toBeCloseTo(beforeVisibleResume);
       expect(internals.lastWheelUpdate).toBe(2700);
     } finally {
@@ -283,33 +391,48 @@ test("capped runtime frame skips interpolation before render deadline but intera
   }
 });
 
-test("AC EVO replay applies nose-up pitch and right-down roll to the whole car without changing heading or wheel sides", () => {
-  const group = new Group(), body = new Group(), left = new Group(), right = new Group();
-  left.position.set(1, 0, -1);
-  right.position.set(1, 0, 1);
-  group.add(body, left, right);
-  body.rotation.set(0.02, 0, -0.03);
+test("replay keeps wheels on the road and tilts only the body on its springs", () => {
+  const group = new Group(), body = new Group();
+  group.add(body);
+  const samples = attitudeLap();
   const runtime = Object.assign(Object.create(SpectateSceneRuntime.prototype), {
-    pair: { gameId: "ac-evo" },
+    pair: { gameId: "acc", a: { samples, replay: {} }, b: null },
     canvas: { dataset: {} },
     origin: new Vector3(),
-  }) as { pose(group: Group, pose: SpectatePose | null, side: "a" | "b"): void };
-  const yaw = 0.7, pitch = 0.12, roll = 0.09;
-  runtime.pose(group, { x: 0, y: 0, z: 0, yaw, pitch, roll }, "a");
-  const forward = group.localToWorld(new Vector3(1, 0, 0));
-  expect(forward.y).toBeCloseTo(Math.sin(pitch));
-  expect(Math.atan2(forward.x, forward.z)).toBeCloseTo(yaw);
-  expect(left.getWorldPosition(new Vector3()).y - right.getWorldPosition(new Vector3()).y)
-    .toBeCloseTo(2 * Math.sin(roll) * Math.cos(pitch));
-  expect(body.rotation.x).toBe(0.02);
-  expect(body.rotation.z).toBe(-0.03);
-
-  runtime.pose(group, { x: 0, y: 0, z: 0, yaw, roll }, "a");
-  expect(group.rotation.z).toBe(0);
-  expect(group.rotation.x).toBe(roll);
-  runtime.pose(group, { x: 0, y: 0, z: 0, yaw }, "a");
+    slots: [{ body: { root: body }, groundLift: 0 }, { body: null, groundLift: 0 }],
+    heaveScratch: [[0, 0, 0, 0], [0, 0, 0, 0]], suspensions: [null, null],
+    attitudeScratch: [0, 1].map(() => ({ roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } })),
+    motionElevations: [[0], null],
+  }) as unknown as {
+    motionElevations: [number[] | null, number[] | null];
+    refreshSuspensions(): void;
+    sideHeave(reading: SpectateReading, side: 0 | 1): readonly number[] | null;
+    carAttitude(reading: SpectateReading | null, side: 0 | 1, heave: readonly number[] | null): unknown;
+    pose(group: Group, pose: SpectatePose | null, side: 0 | 1, worldY: number | undefined, attitude: unknown): void;
+  };
+  runtime.refreshSuspensions();
+  // Uphill (0.1 rad) with the front 20 mm and the left 30 mm more compressed than usual.
+  const pose = { x: 0, y: 0, z: 0, yaw: 0.7, pitch: 0.1 - 0.006, roll: -(0.04 + 0.018) };
+  const reading = { time: 0, distance: 0, pose, values: { "suspension.suspension-travel-m": [0.055, 0.025, 0.035, 0.005] } } as SpectateReading;
+  const attitude = () => runtime.carAttitude(reading, 0, runtime.sideHeave(reading, 0));
+  runtime.pose(group, pose, 0, undefined, attitude());
+  expect(body.rotation.z).toBeCloseTo(-0.006, 3);
+  expect(body.rotation.x).toBeCloseTo(0.018, 3);
+  // With recorded elevation the wheels follow the drawn grade; schematic edges carry no banking.
+  expect(group.rotation.z).toBeCloseTo(0.1, 3);
   expect(group.rotation.x).toBe(0);
+  expect(group.rotation.y).toBeCloseTo(0.7 - Math.PI / 2);
+  // Installed scenery draws the banking too; body and road add back up to the recording.
+  Object.assign(runtime, { evoScene: { roadVisible: true } });
+  runtime.pose(group, pose, 0, undefined, attitude());
+  expect(group.rotation.x).toBeCloseTo(0.04, 3);
+  // A flat scene has no hill or banking to sit on: the wheels stay level, the body still rides its springs.
+  runtime.motionElevations = [null, null];
+  runtime.pose(group, pose, 0, undefined, attitude());
   expect(group.rotation.z).toBe(0);
+  expect(group.rotation.x).toBe(0);
+  expect(body.rotation.z).toBeCloseTo(-0.006, 3);
+  expect(body.rotation.x).toBeCloseTo(0.018, 3);
 });
 
 test("runtime initializes without pose then applies recovered pose", async () => {
@@ -319,9 +442,9 @@ test("runtime initializes without pose then applies recovered pose", async () =>
     disposed: false, initialized: false, initGeneration: 0, pendingFrames: [],
     renderer: { init: async () => {}, backend: {} },
     resources: { loadCarModelConfigs: async () => {} },
-    pair: { b: null },
+    pair: { gameId: "fm-2023", b: null },
     controller: { getSnapshot: () => ({ a: null }) },
-    groups,
+    groups, slots: [{ body: null, groundLift: 0 }, { body: null, groundLift: 0 }],
     loadCar: async () => {},
     error: (message: string) => errors.push(message),
     fit: () => {}, startNextFrameRequest: () => {}, wake: () => {},
@@ -332,14 +455,19 @@ test("runtime initializes without pose then applies recovered pose", async () =>
   expect(runtime.initialized).toBe(true);
   expect(errors).toEqual([]);
   const internals = runtime as unknown as {
-    pose(group: Group, pose: { x: number; y: number; z: number; yaw: number } | null, side: "a" | "b"): void;
+    pose(group: Group, pose: { x: number; y: number; z: number; yaw: number; pitch?: number; roll?: number } | null, side: 0 | 1, worldY: number | undefined, attitude: unknown): void;
   };
-  internals.pose(groups[0]!, null, "a");
+  const level = { roadPitch: 0, roadRoll: 0, chassis: { pitch: 0, roll: 0 } };
+  internals.pose(groups[0]!, null, 0, undefined, level);
   expect(groups[0]!.visible).toBe(false);
   expect(groups[0]!.position.toArray()).toEqual([0, 0, 0]);
-  internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, "a");
+  internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1, pitch: 0.1, roll: 0.2 }, 0, undefined, level);
   expect(groups[0]!.position.toArray()).toEqual([8, 2, -4]);
   expect(groups[0]!.rotation.y).toBeCloseTo(1 - Math.PI / 2);
+  // A catalogue car rises by its tyre radius so its wheels rest on a track drawn at recorded height.
+  Reflect.get(runtime, "slots")[0].groundLift = 0.33;
+  internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, 0, undefined, level);
+  expect(groups[0]!.position.y).toBeCloseTo(2.33);
 });
 test("frame requests queue before initialization and settle only after matching rendered time", async () => {
   const seeks: number[] = [];

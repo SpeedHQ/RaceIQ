@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
-import { IS_WINDOWS } from "@raceiq/backend-core/runtime/platform/shell";
+import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
@@ -142,6 +142,8 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const pathname = decodeURIComponent(url.pathname);
       const gameAsset = pathname.startsWith("/car-images/f1/")
         ? { game: "f1-2025", relative: pathname.slice(1) }
+        : pathname.startsWith("/car-images/ac-evo-")
+          ? { game: "ac-evo", relative: pathname.slice(1) }
         : pathname.startsWith("/car-images/acc-")
           ? { game: "acc", relative: pathname.slice(1) }
           : pathname.startsWith("/car-images/")

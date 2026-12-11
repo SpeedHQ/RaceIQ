@@ -3,45 +3,56 @@
   "private": true,
   "type": "module",
   "raceiq": {
+    "testPreloads": {
+      "all": [
+        "@raceiq/test-support/data/preload-recording-fixtures"
+      ],
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/backend/test-support/setup-app"
+      ]
+    },
     "testRoot": "."
   },
   "scripts": {
-    "lint": "bun ../../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../../scripts/test/run-suite.ts all --package @raceiq/game-lmu-tests",
-    "test:unit": "bun ../../../scripts/test/run-suite.ts unit --package @raceiq/game-lmu-tests",
-    "test:integration": "bun ../../../scripts/test/run-suite.ts integration --package @raceiq/game-lmu-tests",
-    "test:e2e:recordings": "bun ../../../scripts/test/run-suite.ts e2e --package @raceiq/game-lmu-tests"
+    "test": "bun ../../tooling/test/run-suite.ts all --package @raceiq/game-lmu-tests",
+    "test:unit": "bun ../../tooling/test/run-suite.ts unit --package @raceiq/game-lmu-tests",
+    "test:integration": "bun ../../tooling/test/run-suite.ts integration --package @raceiq/game-lmu-tests",
+    "test:e2e:recordings": "bun ../../tooling/test/run-suite.ts e2e --package @raceiq/game-lmu-tests"
   },
   "devDependencies": {
+    "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
     "@duckdb/node-api": "2.0.1-r.1",
     "@playwright/test": "1.65.1",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/backend": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
-    "@raceiq/capture-splitting": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
+    "@raceiq/settings": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/telemetry-processor": "workspace:*",
     "@raceiq/tooling": "workspace:*",
-    "@raceiq/tooling-data": "workspace:*",
-    "@raceiq/tooling-release": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",
     "client": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.3",
-    "hono": "4.13.22",
     "libsql": "^0.5.29",
-    "raceiq-e2e": "workspace:*",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/live-engineer": "workspace:*"
   }
 }

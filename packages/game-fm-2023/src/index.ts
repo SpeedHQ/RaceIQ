@@ -1,10 +1,10 @@
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { forzaAdapter } from "@raceiq/game-fm-2023-metadata/index";
 import { fmCarCatalog } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getForzaSharedOutline } from "@raceiq/game-catalogs/racing/tracks/geometry/outlines";
-import { LapDetector } from "@raceiq/backend-core/lap-detection/detector";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { forzaParser } from "./game-parser";
 import * as trackCalibration from "./track-calibration";
 
@@ -45,7 +45,6 @@ export const forzaServerAdapter: ServerGameAdapter = {
 		},
 		bestLapFromSession: false,
 		trackCalibration,
-		normSuspensionTravelMm: { min: 20, max: 80 },
 	},
 
 	processNames: ["ForzaMotorsport.exe", "forza_steamworks_release_final"],

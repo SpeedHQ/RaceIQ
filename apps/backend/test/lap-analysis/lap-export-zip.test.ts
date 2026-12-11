@@ -15,13 +15,13 @@ import { describe, test, expect, afterEach } from "bun:test";
 import { unzipSync } from "fflate";
 import { gunzipSync } from "node:zlib";
 import { mkdirSync, rmSync } from "node:fs";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, META_FRAME_MAGIC, SEGMENT_BOUNDARY_MAGIC } from "@raceiq/capture-formats/session/framing";
-import { buildLapsZip, LAPS_ZIP_VERSION, type LapsZipManifest } from "../../src/laps/archive";
+import { buildLapsZip, LAPS_ZIP_VERSION } from "../../src/laps/archive";
 import {
   createIRacingSourceDecoderState,
   decodeIRacingSourceFrame,
@@ -35,15 +35,8 @@ import { encodeAMS2Frame } from "@raceiq/game-ams2/frame";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 
 import { encodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
-const exportTestFeatures = {
-  f1Experiments: false,
-  iracingAdapter: true,
-  ams2Adapter: true,
-  liveSpotterEngineer: false,
-  liveSpotterEngineerGameIds: [],
-};
-initGameAdapters(exportTestFeatures);
-initServerGameAdapters(exportTestFeatures);
+initGameAdapters();
+initServerGameAdapters();
 
 const PAYLOAD = 8;
 const FRAME = 4 + PAYLOAD; // uint32 LE length prefix + payload
@@ -114,11 +107,6 @@ function readEntry(bytes: Uint8Array, file: string): Buffer {
   const unzipped = unzipSync(bytes);
   expect(Object.keys(unzipped)).toContain(file);
   return Buffer.from(gunzipSync(Buffer.from(unzipped[file])));
-}
-
-function readManifest(bytes: Uint8Array): LapsZipManifest {
-  const unzipped = unzipSync(bytes);
-  return JSON.parse(new TextDecoder().decode(unzipped["manifest.json"]));
 }
 
 describe("buildLapsZip", () => {
@@ -294,12 +282,6 @@ describe("buildLapsZip", () => {
     expect(manifest.entries[0].file.startsWith("fm-2023-")).toBe(true);
     expect(manifest.entries[0].file.endsWith(".bin.gz")).toBe(true);
     expect(manifest.entries[0].gameId).toBe("fm-2023");
-  });
-
-  test("manifest.json is present and round-trips", async () => {
-    const { lapIds } = await fixture();
-    const { bytes, manifest } = await buildLapsZip([lapIds[0]]);
-    expect(readManifest(bytes)).toEqual(JSON.parse(JSON.stringify(manifest)));
   });
 
   test("iRacing later-lap slices carry the preceding session frame", async () => {

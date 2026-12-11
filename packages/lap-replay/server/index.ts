@@ -7,6 +7,8 @@ import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { liveSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
 import { runInsightScanWithCoverage } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/analysis/laps/insights/process";
+import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { INSIGHT_DETECTORS } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
 import { getOrComputeLapInsights, recomputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
@@ -22,16 +24,25 @@ import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/re
 import { createLmuContextEncoder } from "@raceiq/shared/telemetry/lmu-context";
 import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
 import type { SemanticLapTelemetry } from "../contracts/replay";
+const IRACING_TRACK_MAP_SEMANTIC_IDS: Record<string, true> = {
+  "identity.track.latitude": true,
+  "identity.track.longitude": true,
+  "motion.latitude": true,
+  "motion.longitude": true,
+  "timing.lap-fraction": true,
+};
+import { resolveSuspensionStops } from "./suspension-stops";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 const motionChannels = ["timing.current-lap", "timing.distance-traveled", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "inputs.throttle", "inputs.brake", "inputs.steer"];
 
 export function semanticReplayIds(gameId: GameId): readonly string[] {
-  const ids = analyseSemanticIds(getGame(gameId));
-  // Installed circuit geometry uses native elevation, even when Analyse only needs the XZ map.
-  if (gameId === "ac-evo") return [...new Set([...ids, "motion.position-y", "fuel.battery-charge-fraction"])];
-  return gameId === "f1-2025" && !ids.includes("motion.position-y") ? [...ids, "motion.position-y"] : ids;
+  // Replay bounces the body by metric suspension travel and places the car and track on recorded height,
+  // even where Analyse only reads normalized travel and the XZ map.
+  const ids = new Set([...analyseSemanticIds(getGame(gameId)), "suspension.suspension-travel-m", "motion.position-y"]);
+  if (gameId === "ac-evo") ids.add("fuel.battery-charge-fraction");
+  return [...ids];
 }
 const timestampMilliseconds = (timestamp: { domain: string; milliseconds?: number; nanoseconds?: bigint }) =>
   timestamp.domain === "monotonic" ? Number(timestamp.nanoseconds ?? 0n) / 1_000_000 : timestamp.milliseconds ?? 0;
@@ -83,7 +94,10 @@ export const replayRoutes = new Hono()
       }
       const lap = await getLapById(id, meta.processing);
       if (!lap) return c.json({ error: "Lap not found" }, 404);
+      const trackMapView = c.req.query("view") === "track-map";
+      if (trackMapView && gameIdResult.data !== "iracing") return c.json({ error: "Track map replay is only available for iRacing" }, 400);
       if (lap.parseError) {
+        if (trackMapView) return c.json({ lapId: id, trackOrigin: null, samples: [], parseError: lap.parseError });
         return c.json({
           lapId: id, requestedSemanticIds: [], sectorTimes: meta.sectorTimes ?? null,
           sectorStarts: null, insights: [], detectorCoverage: INSIGHT_DETECTORS.map((detector) => ({ ...detector, status: "unavailable" as const, reason: "Lap telemetry could not be parsed" })), parseError: lap.parseError, envelopes: [],
@@ -98,7 +112,7 @@ export const replayRoutes = new Hono()
       const replaySource = artifact
         ? { ...source, rawByteOffset: artifact.chunk.ownedFrameByteOffset!, rawFrameCount: artifact.chunk.ownedFrameCount! }
         : source;
-      const rawCapture = source.gameId === "iracing"
+      const rawCapture = source.gameId === "iracing" && !source.rawFile?.toLowerCase().endsWith(".ibt")
         ? artifact
           ? createRawCaptureIdentity(
               await loadSessionCapture({ rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: source.gameId, carId: meta.carId, trackId: meta.trackId }),
@@ -106,6 +120,38 @@ export const replayRoutes = new Hono()
             )
           : source.rawFile ? await loadRawCaptureIdentity(source.rawFile) : undefined
         : undefined;
+      if (trackMapView) {
+        const trackMapSemanticIds = semanticReplayIds("iracing").filter((semanticId) => IRACING_TRACK_MAP_SEMANTIC_IDS[semanticId] === true);
+        const trackMapReplay = resolveTelemetryReplay(id, replaySource, lap.telemetry, trackMapSemanticIds, rawCapture);
+        const readNumber = (values: typeof trackMapReplay.envelopes[number]["values"], semanticId: string) => {
+          const value = values.find((entry) => entry.semanticId === semanticId);
+          return value
+            && (value.state === undefined || value.state === "ok")
+            && (value.freshness === undefined || value.freshness === "fresh")
+            && typeof value.value === "number"
+            && Number.isFinite(value.value)
+            ? value.value
+            : null;
+        };
+        const firstNumber = (semanticId: string) => {
+          for (const envelope of trackMapReplay.envelopes) {
+            const value = readNumber(envelope.values, semanticId);
+            if (value !== null) return value;
+          }
+          return null;
+        };
+        const latitude = firstNumber("identity.track.latitude");
+        const longitude = firstNumber("identity.track.longitude");
+        return c.json({
+          lapId: trackMapReplay.lapId,
+          trackOrigin: latitude !== null && longitude !== null ? { latitude, longitude } : null,
+          samples: trackMapReplay.envelopes.map(({ values }) => ({
+            latitude: readNumber(values, "motion.latitude"),
+            longitude: readNumber(values, "motion.longitude"),
+            fraction: readNumber(values, "timing.lap-fraction"),
+          })),
+        });
+      }
       const accepted = c.req.header("Accept")?.split(",").map(value => value.trim());
       const motionOnly = accepted?.includes(MOTION_REPLAY_MEDIA_TYPE);
       const allIds = meta.gameId === "lmu" ? [...new Set([...semanticReplayIds(meta.gameId), ...liveSemanticIds("lmu")])] : semanticReplayIds(meta.gameId);
@@ -126,12 +172,14 @@ export const replayRoutes = new Hono()
                 sample.value = canonicalizeTelemetryScalar(sample.value, sample.semanticId);
                 return sample;
               }),
-              ...(!motionOnly && meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext) } : {}),
+              // Player-lap context omits the per-frame scoring table; opponent replays use the opponent routes.
+              ...(!motionOnly && meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext.playerVehicleId === null ? frame.packet.lmuContext : { ...frame.packet.lmuContext, competitors: undefined }) } : {}),
             });
           }, rawCapture)
         : undefined;
       const replay = encoder ? undefined : resolveTelemetryReplay(id, replaySource, replayPackets, semanticIds, rawCapture);
-      const nativeLayout = getGame(meta.gameId).getNativeSectorLayout?.(replayPackets[0]);
+      const replayGame = getGame(meta.gameId);
+      const nativeLayout = replayGame.nativeSectors ? replayGame.getNativeSectorLayout?.(replayPackets[0]) : undefined;
       if (motionOnly && encoder && requestedSemanticIds) {
         return c.body(JSON.stringify(encoder.finish({ lapId: id, requestedSemanticIds, sectorTimes: meta.sectorTimes, sectorStarts: nativeLayout?.starts })), 200, { "Content-Type": MOTION_REPLAY_MEDIA_TYPE });
       }
@@ -141,7 +189,8 @@ export const replayRoutes = new Hono()
       const metadata = {
         lapId: id, requestedSemanticIds: requestedSemanticIds ?? replay!.requestedSemanticIds,
         sectorTimes: meta.sectorTimes ?? null, sectorStarts: nativeLayout?.starts ?? null,
-        insights: analysis.insights, detectorCoverage: analysis.detectorCoverage, parseError: lap.parseError ?? null,
+        insights: localizeInsightSpeeds(analysis.insights, loadSettings().unit), detectorCoverage: analysis.detectorCoverage, parseError: lap.parseError ?? null,
+        suspensionStops: await resolveSuspensionStops(meta),
       };
       if (encoder) {
         return c.body(JSON.stringify(encoder.finish(metadata)), 200, { "Content-Type": SEMANTIC_REPLAY_MEDIA_TYPE });
@@ -154,7 +203,7 @@ export const replayRoutes = new Hono()
           receivedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(envelope.receivedAt) },
           simulator: envelope.simulator,
           values: envelope.values.map(({ semanticId, value, unit, state, freshness }) => ({ semanticId, value, unit, state, freshness })),
-          ...(envelope.lmu ? { lmu: envelope.lmu } : {}),
+          ...(envelope.lmu ? { lmu: envelope.lmu.playerVehicleId === null ? envelope.lmu : { ...envelope.lmu, competitors: undefined } } : {}),
         })),
       } satisfies SemanticLapTelemetry);
     } catch (error) {

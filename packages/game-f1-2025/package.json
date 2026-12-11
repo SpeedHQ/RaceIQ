@@ -2,24 +2,42 @@
   "name": "@raceiq/game-f1-2025",
   "private": true,
   "type": "module",
-  "exports": {".":"./src/index.ts","./f1-state":"./src/f1-state.ts","./game-parser":"./src/game-parser.ts","./test-support/recordings":"./test/support/recordings.ts"},
+  "exports": {
+    ".": "./src/index.ts",
+    "./f1-state": "./src/f1-state.ts",
+    "./game-parser": "./src/game-parser.ts",
+    "./test-support/recordings": "./test/support/recordings.ts"
+  },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/capture-downsampling": "workspace:*",
-    "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-f1-2025-metadata": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
-    "@raceiq/telemetry-core": "workspace:*"
-  },
-  "devDependencies": {
-    "@raceiq/live-engineer": "workspace:*"
+    "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/game-f1-2025",
-    "test:e2e:recordings": "bun ../../scripts/test/run-suite.ts e2e --package @raceiq/game-f1-2025",
-    "test:integration": "bun ../../scripts/test/run-suite.ts integration --package @raceiq/game-f1-2025"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-f1-2025",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-f1-2025",
+    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-f1-2025",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-f1-2025"
+  },
+  "devDependencies": {
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/live-engineer": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "all": [
+        "@raceiq/test-support/data/preload-recording-fixtures"
+      ],
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
   }
 }

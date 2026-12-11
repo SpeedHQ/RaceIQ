@@ -14,6 +14,9 @@
     "./ai/provider-adapters": "./src/ai/provider-adapters.ts",
     "./ai/resolved-ai-internals": "./src/ai/resolved-ai-internals.ts",
     "./ai/lap-setup-context": "./src/ai/lap-setup-context.ts",
+    "./ai/lap-evidence": "./src/ai/lap-evidence.ts",
+    "./ai/coaching-trace": "./src/ai/coaching-trace.ts",
+    "./ai/driver-inputs": "./src/ai/driver-inputs.ts",
     "./ai/generate-lap-analysis": "./src/ai/generate-lap-analysis.ts",
     "./ai/consult-lap-analyst": "./src/ai/consult-lap-analyst.ts",
     "./mastra/model": "./src/mastra/model.ts",
@@ -28,6 +31,12 @@
     "./mastra/agents/driver-profiler": "./src/mastra/agents/driver-profiler.ts",
     "./mastra/evals/eval-agents": "./src/mastra/evals/eval-agents.ts",
     "./ai/compare-engineer": "./src/ai/compare-engineer.ts",
+    "./ai/analysis-agent-options": "./src/ai/analysis-agent-options.ts",
+    "./ai/chat-stream-options": "./src/ai/chat-stream-options.ts",
+    "./ai/compare-evidence": "./src/ai/compare-evidence.ts",
+    "./ai/compare-corner-cues": "./src/ai/compare-corner-cues.ts",
+    "./ai/compare-cue-copy": "./src/ai/compare-cue-copy.ts",
+    "./mastra/tools/corner-coaching": "./src/mastra/tools/corner-coaching.ts",
     "./ai/provider-capabilities": "./src/ai/provider-capabilities.ts",
     "./ai/track-guides": "./src/ai/track-guides.ts",
     "./ai/insight-format": "./src/ai/insight-format.ts",
@@ -77,14 +86,18 @@
     "./mastra/tools/compare-analysis": "./src/mastra/tools/compare-analysis.ts",
     "./mastra/tools/f1-setup-compare": "./src/mastra/tools/f1-setup-compare.ts",
     "./mastra/tools/lap-insights": "./src/mastra/tools/lap-insights.ts",
+    "./mastra/tools/segment-gaps": "./src/mastra/tools/segment-gaps.ts",
+    "./mastra/tools/setup-issues": "./src/mastra/tools/setup-issues.ts",
+    "./mastra/tools/lap-scope": "./src/mastra/tools/lap-scope.ts",
+    "./mastra/tools/lap-evidence": "./src/mastra/tools/lap-evidence.ts",
     "./mastra/workflows/compare-analyse": "./src/mastra/workflows/compare-analyse.ts",
     "./mastra/workflows/setup-engineer-turn": "./src/mastra/workflows/setup-engineer-turn.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/assistant",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/assistant"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/assistant",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/assistant"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.108",
@@ -103,6 +116,11 @@
     "@raceiq/shared": "workspace:*",
     "ai": "7.0.181",
     "zod": "^4.6.7",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.3",
+    "@raceiq/game-sdk": "workspace:*",
+    "@mastra/evals": "^1.10.12",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/db": "workspace:*",
+    "@raceiq/experiments": "workspace:*"
   }
 }

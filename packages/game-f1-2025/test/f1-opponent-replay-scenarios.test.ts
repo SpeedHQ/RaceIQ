@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { readUdpPackets } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { readUdpPackets } from "@raceiq/test-support/recordings/parse-dump";
 import { f1ServerAdapter } from "@raceiq/game-f1-2025";
 import { runLiveEngineerSessionReplay } from "@raceiq/live-engineer/live-engineer-replay";
 
 
-const RECORDING = "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";
+const RECORDING = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";
 
 test("F1 recording classifies completed laps against recent race pace", () => {
   // This capture contains qualifying followed by a race. Replay one native session

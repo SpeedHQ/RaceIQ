@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Append dashboard screenshots to assets/screenshots/README.md
-        run: bun scripts/ci/update-dashboard-readme.ts
+        run: bun packages/tooling/ci/update-dashboard-readme.ts
 
       - name: Commit and push
         run: |

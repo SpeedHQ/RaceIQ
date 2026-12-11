@@ -2,7 +2,7 @@ id,model,name,class
 0,ferrari_sf90_stradale,Ferrari SF90 Stradale,Road
 1,ferrari_488_pista,Ferrari 488 Pista,Road
 2,lamborghini_huracan_evo,Lamborghini Huracan EVO,Road
-3,lamborghini_huracan_sto,Lamborghini Huracan STO,Road
+3,lamborghini_huracan_sto,Lamborghini Huracán STO,Road
 4,bmw_m4_competition,BMW M4 Competition,Road
 5,bmw_m4_csl,BMW M4 CSL,Road
 6,alfa_romeo_giulia_gta,Alfa Romeo Giulia GTA,Road
@@ -20,7 +20,7 @@ id,model,name,class
 56,audi_r8_lms_evo2,Audi R8 LMS EVO II,GT3
 57,honda_nsx_gt3_evo,Honda NSX GT3 Evo,GT3
 58,porsche_911_gt3_cup_992,Porsche 911 GT3 Cup (992),GT3 Cup
-59,porsche_992_gt3_r_rennsport,Porsche 992 GT3 R Rennsport,GT3
+59,porsche_992_gt3_r_rennsport,Porsche 911 GT3 R Rennsport (992),GT3
 60,bmw_m4_gt3_evo,BMW M4 GT3 Evo,GT3
 61,abarth_695_biposto,Abarth 695 Biposto,Unknown
 62,alfa_romeo_75_turbo_evo,Alfa Romeo 75 Turbo Evoluzione,Unknown
@@ -83,3 +83,12 @@ id,model,name,class
 119,volkswagen_golf_gti_mk1,Volkswagen Golf GTI Mk1,Unknown
 120,volkswagen_golf_gti_mk8,Volkswagen Golf 8 GTI,Unknown
 121,volkswagen_golf_r_mk8,Volkswagen Golf 8 R,Unknown
+122,audi_r8_lms_gt2,Audi R8 LMS GT2,Unknown
+123,audi_r8_v10_performance,Audi R8 V10 performance quattro,Unknown
+124,mazda_rx7_fd,Mazda RX-7 FD Spirit R,Unknown
+125,ferrari_purosangue,Ferrari Purosangue,Unknown
+126,lamborghini_temerario,Lamborghini Temerario,Unknown
+127,mercedes_amg_a45_s,Mercedes-AMG A45 S 4MATIC+,Unknown
+128,mercedes_amg_g_63,Mercedes-AMG G 63,Unknown
+129,mercedes_amg_gt_63,Mercedes-AMG GT 63,Unknown
+130,morgan_super_3,Morgan Super 3,Unknown

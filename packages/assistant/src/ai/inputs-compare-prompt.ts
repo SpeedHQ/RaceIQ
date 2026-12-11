@@ -13,6 +13,8 @@ import { segmentPromptNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { computeStatsRange, steerScaleFor, type InputStats } from "@raceiq/backend-core/lap-analysis/metrics";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
+import { CornerActionsInputSchema } from "@raceiq/shared/integrations/ai/corner-action";
+import { CORNER_ACTIONS_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 
 /**
  * Zod schema for the per-segment inputs comparison output.
@@ -27,7 +29,7 @@ export const InputsCompareSchema = z.object({
     .array(
       z.object({
         name: z.string().describe("Segment name from the prompt's segment list."),
-        deltaSeconds: z.number().describe("Lap A time minus Lap B time for this segment, in seconds. Positive = A slower."),
+        deltaSeconds: z.number().optional().describe("Measured Lap A minus Lap B segment time in seconds. Omit when unavailable."),
         throttle: z.string().describe("1 sentence on throttle input differences."),
         brake: z.string().describe("1 sentence on brake input differences."),
         steering: z.string().describe("1 sentence on steering input differences."),
@@ -48,11 +50,14 @@ export const InputsCompareSchema = z.object({
       targetLap: z.enum(["A", "B"]),
     }),
   ),
+  /** Validated inline corner references; malformed entries are dropped. */
+  actions: CornerActionsInputSchema,
 });
 
 export type InputsCompareResult = z.infer<typeof InputsCompareSchema>;
 
-interface LapInfo {
+export interface LapInfo {
+  id?: number;
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
@@ -165,7 +170,7 @@ export function buildSegmentTimingTable(
 }
 
 /** Synthesise evenly spaced segments when the track has no metadata. */
-function fallbackSegments(count: number): PromptSegment[] {
+export function fallbackSegments(count: number): PromptSegment[] {
   const segs: PromptSegment[] = [];
   for (let i = 0; i < count; i++) {
     segs.push({
@@ -303,7 +308,7 @@ export function buildInputsComparePrompt(
   // compareEngineerAgent already carries the persona (built from the same
   // settings) as its system instructions. Prepending it here shipped the whole
   // persona twice in every request.
-  return `This task: produce a structured per-segment comparison of driver inputs (throttle, brake, steering) plus coaching for the slower lap.
+  return `This task: produce a structured per-segment comparison of driver inputs (throttle, brake, steering) plus coaching for the slower lap.${lapA.id !== undefined && lapB.id !== undefined ? `\nTool lap IDs: Lap A = ${lapA.id}; Lap B = ${lapB.id}. Inspect Lap A before Lap B.` : ""}
 
 CRITICAL OUTPUT REQUIREMENTS:
 - Your "segments" array MUST contain EXACTLY ${expectedCount} entries.
@@ -327,6 +332,9 @@ Output JSON only with this exact shape:
   ],
   "coaching": [
     { "tip": "actionable change", "detail": "why and how", "targetLap": "A" | "B" }
+  ],
+  "actions": [
+    { "id": "a1", "cornerKey": "T1", "label": "T1", "target": "A", "path": "segments[0].action", "span": { "start": 0, "end": 2 } }
   ]
 }
 
@@ -349,6 +357,8 @@ Per-segment notes:
 - "Tire health" lines show tire health at segment start and end (100% = fresh). "Unavailable" means simulator does not provide usable tire-wear telemetry; do not infer degradation.
 
 To produce a concrete "action", you MUST diff the events/speed rows between Lap A and Lap B for the same segment and quote the resulting numbers. If the slower lap brakes 120m into a corner and the faster lap brakes at 132m, the action is "Brake 12m later into T1 (current brake point 120m, target 132m)." Do not produce actions without such numeric evidence.
+
+${CORNER_ACTIONS_PROMPT}
 
 ${precomputedInsights ?? ""}
 Segments to analyse (${expectedCount} total — produce EXACTLY ${expectedCount} entries in your "segments" array):

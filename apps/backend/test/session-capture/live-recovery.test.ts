@@ -6,8 +6,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions, liveCaptures, liveCaptureMembers, liveCaptureJournal } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions, liveCaptures, liveCaptureMembers, liveCaptureJournal } from "@raceiq/db/schema";
 import { beginLiveCapture, bindLiveCaptureSourceIdentity, commitLiveCaptureMember, getLiveLapCaptureSnapshot, persistLiveCaptureProgress, setLiveCaptureStatus } from "@raceiq/backend-core/db/live-capture-queries";
 import { encodeFrameLength, encodeMetaFrame, decompressIfGzipSync, iterateSessionCaptureRecords, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
@@ -26,7 +26,7 @@ afterAll(async () => {
 });
 
 async function sourcePrefix(count = 16) {
-  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
+  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
   const frames: Buffer[] = [];
   for (const record of iterateSessionCaptureRecords(fixture)) {
     if (record.kind === "frame") frames.push(record.frame);

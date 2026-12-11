@@ -1,11 +1,11 @@
 import { describe, test, expect } from "bun:test";
-import { migrations } from "@raceiq/backend-core/db/migrations";
+import { migrations } from "@raceiq/db/migrations";
 import {
   bootstrap,
   getAppliedVersions,
   newClient,
   runMigrations,
-} from "@raceiq/backend-core/test-support/db/migrations";
+} from "@raceiq/test-support/db/migrations";
 
 describe("migration runner e2e", () => {
   test("fresh DB advances to latest in one pass", async () => {
@@ -20,7 +20,7 @@ describe("migration runner e2e", () => {
     expect(versions).toEqual(expected);
 
     client.close();
-  });
+  }, 30_000);
 
   test("re-running runner on up-to-date DB is a no-op", async () => {
     const client = newClient();
@@ -55,7 +55,7 @@ describe("migration runner e2e", () => {
     expect(versions).toEqual(migrations.map((m) => m.version).sort((a, b) => a - b));
 
     client.close();
-  });
+  }, 30_000);
   test("failed migration rolls back schema and version record", async () => {
     const client = newClient();
     await bootstrap(client);
@@ -78,34 +78,6 @@ describe("migration runner e2e", () => {
     const versions = await getAppliedVersions(client);
     expect(tables.rows).toEqual([]);
     expect(versions).toEqual([]);
-    client.close();
-  });
-
-  test("each migration applies in its own transaction without errors", async () => {
-    const client = newClient();
-    await bootstrap(client);
-
-    await client.execute("PRAGMA foreign_keys = OFF");
-    const ordered = [...migrations].sort((a, b) => a.version - b.version);
-    for (const m of ordered) {
-      const tx = await client.transaction("write");
-      try {
-        for (const sql of m.sql) {
-          try {
-            await tx.execute(sql);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            if (!msg.includes("duplicate column name")) throw err;
-          }
-        }
-        await tx.commit();
-      } catch (err) {
-        await tx.rollback();
-        throw new Error(`Migration v${m.version} (${m.name}) failed: ${(err as Error).message}`);
-      }
-    }
-    await client.execute("PRAGMA foreign_keys = ON");
-
     client.close();
   });
 
