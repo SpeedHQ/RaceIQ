@@ -28,6 +28,7 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Nearby in race order | You plus up to two cars ahead and behind in race order (F1 25 only) | 420 × 220 |
 | Car damage | Damage per part of the car, when the game provides it | 420 × 360 |
 | Distance driven | Distance covered while the widget is open | 420 × 160 |
+| Pace chart | Lap-time trend with best, optimum and average pace lines | 640 × 240 |
 
 A value the game doesn't send shows `—`.
 

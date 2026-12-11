@@ -332,7 +332,7 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     const emptyColdEvidence = emptyDetails.getByText("Cold fuel", { exact: false });
     const emptyPercentile = emptyDetails.getByText(/p50/);
     await expect(emptyColdEvidence).not.toBeVisible();
-    await expect(emptyPercentile).toHaveCount(10);
+    await expect(emptyPercentile).toHaveCount(6);
     for (const percentile of await emptyPercentile.all()) await expect(percentile).toBeHidden();
     await emptyDetails.locator("summary").click();
     await expect(emptyColdEvidence).toBeVisible();

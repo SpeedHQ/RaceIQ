@@ -7,6 +7,14 @@ import { buildOverlayUrl, type OverlayConfig, type OverlayWidget } from "@/lib/s
 import { useOverlayData } from "@/hooks/useOverlayData";
 import { StreamOverlay } from "./StreamOverlay";
 import type { OverlayData } from "@/lib/streaming-data";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+
+const SAMPLE_LAP_TIMES = [92.8, 91.9, 91.4, 91.6, 90.7, 91.2, 95.9, 91.0];
+const SAMPLE_LAPS: LapMeta[] = SAMPLE_LAP_TIMES.map((lapTime, index) => ({
+  id: index + 1, sessionId: 1, lapNumber: index + 1, lapTime, isValid: true, classification: "pace",
+  createdAt: "2025-01-01T00:00:00.000Z", carId: "sample", trackId: "sample",
+  processing: { state: "ready", stage: null, error: null },
+}));
 
 const SAMPLE_STANDINGS: OverlayData["standings"] = [
   { sourceIndex: 0, position: 1, name: "A. Driver", gapToLeaderS: 0, isPlayer: false },
@@ -42,6 +50,7 @@ function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
       { semanticId: "damage.car-damage-centre", labelKey: "streaming_damage_centre", pct: 7 },
     ],
     damageDataStatus: "available",
+    sessionLaps: SAMPLE_LAPS,
   };
 }
 
@@ -53,6 +62,7 @@ const WIDGETS: readonly { widget: OverlayWidget; width: number; height: number; 
   { widget: "nearby", width: 420, height: 220, title: () => m.streaming_nearby_title(), explain: () => m.streaming_nearby_description() },
   { widget: "damage", width: 420, height: 360, title: () => m.streaming_damage_title(), explain: () => m.streaming_damage_description() },
   { widget: "distance", width: 420, height: 160, title: () => m.streaming_distance_title(), explain: () => m.streaming_distance_description() },
+  { widget: "pace", width: 640, height: 240, title: () => m.streaming_pace_title(), explain: () => m.streaming_pace_description() },
 ];
 
 function OverlayPreview({ config }: { config: OverlayConfig }) {

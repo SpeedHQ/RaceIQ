@@ -1,8 +1,10 @@
 import { InputGraph } from "./InputGraph";
+import { LapTimeChart } from "../LapTimeChart";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { OverlayConfig } from "@/lib/streaming-config";
 import type { OverlayData, OverlayCompetitor } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
+import { hasPaceLap } from "@/lib/streaming-data";
 import { CarDamageDiagram, damageColor } from "../f1/CarDamageDiagram";
 
 const WIDGET_SIZES = {
@@ -13,6 +15,7 @@ const WIDGET_SIZES = {
   nearby: { width: 420, height: 220 },
   damage: { width: 420, height: 360 },
   distance: { width: 420, height: 160 },
+  pace: { width: 640, height: 240 },
 } as const;
 
 export function StreamOverlay({ config, data }: { config: OverlayConfig; data: OverlayData }) {
@@ -67,6 +70,11 @@ export function StreamOverlay({ config, data }: { config: OverlayConfig; data: O
       : `${(value / 1000).toFixed(2)} km`;
     return canvas(<div className="flex h-full w-full items-start justify-start overflow-hidden p-2 text-app-text"><section className={`${panel} flex w-full items-center justify-between`}><div><div className="text-app-caption uppercase tracking-wide text-app-text-muted">{m.streaming_distance_title()}</div><div className="mt-1 text-4xl font-semibold tabular-nums">{amount}</div></div></section></div>);
   }
+  if (config.widget === "pace") return canvas(<div className="flex h-full w-full items-start justify-start overflow-hidden p-2 text-app-text"><section className={`${panel} h-full w-full overflow-hidden p-0`}>
+    {hasPaceLap(data.sessionLaps)
+      ? <LapTimeChart sessionLaps={data.sessionLaps} />
+      : <><header className="border-b border-app-border/60 px-3 py-2 text-sm font-semibold">{m.streaming_pace_title()}</header><p role="status" className="px-3 py-3 text-xs text-app-text-muted">{m.streaming_pace_waiting()}</p></>}
+  </section></div>);
   const damagePct = (semanticId: string) => data.damage.find((row) => row.semanticId === semanticId)?.pct;
   if (config.widget === "damage") return canvas(<div className="flex h-full w-full items-start justify-start overflow-hidden p-2 text-app-text"><section className={`${panel} w-full p-0`}>
     <header className="border-b border-app-border/60 px-3 py-2 text-sm font-semibold">{m.streaming_damage_title()}</header>

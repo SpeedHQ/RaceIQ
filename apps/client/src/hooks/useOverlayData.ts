@@ -8,6 +8,7 @@ export function useOverlayData(config: OverlayConfig): OverlayData {
   const frame = useTelemetryStore((state) => state.telemetryFrame);
   const view = useTelemetryStore((state) => state.telemetryView);
   const connected = useTelemetryStore((state) => state.connected);
+  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
   const identity = frame ? `${frame.streamId}\u0000${frame.sessionId ?? "null"}\u0000${frame.sequence}` : "";
   const sessionIdentity = frame ? `${frame.streamId}\u0000${frame.sessionId ?? "null"}` : "";
   const [arrival, setArrival] = useState<{ identity: string; at: number }>(() => ({ identity: "", at: 0 }));
@@ -52,5 +53,5 @@ export function useOverlayData(config: OverlayConfig): OverlayData {
     state.identity = identity;
     state.previous = distance;
   }, [matchingArrival, view, frame, sessionIdentity, identity]);
-  return { ...projected, distanceDrivenM };
+  return { ...projected, distanceDrivenM, sessionLaps };
 }

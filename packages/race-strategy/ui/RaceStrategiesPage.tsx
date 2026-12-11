@@ -1,5 +1,6 @@
 import { Link, useBlocker } from "@tanstack/react-router";
 import { getGame } from "@raceiq/shared/games/registry";
+import { NumberField } from "./NumberField";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -135,20 +136,20 @@ function WeatherNote({ weather, source }: { weather: RacePlanWeather; source: Ra
   return <p role="status">{m.race_plan_weather()}: {source.weather === "dry" ? m.race_plan_weather_dry() : m.race_plan_weather_wet()}</p>;
 }
 
-function RaceLengthField({ mode, laps, minutes, onLaps, onMinutes, error }: { mode: "laps" | "time"; laps: number; minutes: number; onLaps(value: number): void; onMinutes(value: number): void; error?: string }) {
-  const { m, Input } = useRaceStrategyHost();
+function RaceLengthField({ mode, laps, minutes, onLaps, onMinutes, error }: { mode: "laps" | "time"; laps: number | null; minutes: number | null; onLaps(value: number | null): void; onMinutes(value: number | null): void; error?: string }) {
+  const { m } = useRaceStrategyHost();
   const errorId = `${useId()}-length-error`;
   const invalid = invalidProps(errorId, error);
   return <div className="min-w-0">
     {mode === "laps"
-      ? <label className="block text-app-detail">{m.race_plan_total_laps()}<Input required className={fieldClass} type="number" min={1} max={10000} step={1} value={laps} {...invalid} onChange={(event) => onLaps(Number(event.target.value))} /></label>
-      : <label className="block text-app-detail">{m.race_plan_duration_minutes()}<Input required className={fieldClass} type="number" min={0.01} max={10080} step="any" value={minutes} {...invalid} onChange={(event) => onMinutes(Number(event.target.value))} /></label>}
+      ? <NumberField label={m.race_plan_total_laps()} labelClassName="block text-app-detail" className={fieldClass} integer min={1} max={10000} value={laps} {...invalid} onCommit={onLaps} onClear={() => onLaps(null)} />
+      : <NumberField label={m.race_plan_duration_minutes()} labelClassName="block text-app-detail" className={fieldClass} min={0.01} max={10080} value={minutes} {...invalid} onCommit={onMinutes} onClear={() => onMinutes(null)} />}
     <FieldError id={errorId} message={error} />
   </div>;
 }
 
 interface GeneratorForm {
-  name: string; mode: "laps" | "time"; minutes: number; totalLaps: number | null; weather: RacePlanWeather;
+  name: string; mode: "laps" | "time"; minutes: number | null; totalLaps: number | null; weather: RacePlanWeather;
   values: ResourceValues;
 }
 
@@ -172,7 +173,7 @@ function generatedDraft(gameId: GameId, source: RacePlanBaseline, form: Generato
   const totalLaps = form.totalLaps!;
   const stints = generateRacePlanStints(source, totalLaps, generation.fuelCapacity, generation.fuelReserve, thresholds, generation.energyReserveFraction, generation.safetyMarginFraction);
   if (!stints) return null;
-  const raceLength: RacePlanInput["raceLength"] = form.mode === "time" ? { mode: "time", durationSeconds: form.minutes * 60, averageLapSeconds: source.averageLapSeconds! } : { mode: "laps" };
+  const raceLength: RacePlanInput["raceLength"] = form.mode === "time" ? { mode: "time", durationSeconds: (form.minutes ?? 0) * 60, averageLapSeconds: source.averageLapSeconds! } : { mode: "laps" };
   return { name: form.name.trim(), gameId, carId: source.carId, trackId: source.trackId, pi: source.pi, totalLaps, raceLength,
     fuelUnit: source.fuelUnit, weather: form.weather, notes: "", generation, stints };
 }
@@ -219,9 +220,9 @@ function GeneratorAlerts({ gameId, catalog, evidence }: { gameId: GameId; catalo
   </>;
 }
 
-function GeneratorStatus({ gameId, weather, source, loading, missingEvidence, mode, totalLaps, safetyMarginFraction, evidenceErrorId, evidenceError, fitError, fitErrorId }: {
+function GeneratorStatus({ gameId, weather, source, loading, missingEvidence, missingEvidenceId, mode, totalLaps, safetyMarginFraction, evidenceErrorId, evidenceError, fitError, fitErrorId }: {
   gameId: GameId; weather: RacePlanWeather; source: RacePlanBaseline | null; loading: boolean; missingEvidence: boolean; mode: "laps" | "time"; totalLaps: number | null;
-  safetyMarginFraction: number; evidenceErrorId: string; evidenceError?: string; fitError?: string; fitErrorId: string;
+  safetyMarginFraction: number; evidenceErrorId: string; missingEvidenceId: string; evidenceError?: string; fitError?: string; fitErrorId: string;
 }) {
   const { m } = useRaceStrategyHost();
   const estimate = () => totalLaps == null ? m.race_plan_time_unavailable() : m.race_plan_time_estimate_lap({ laps: totalLaps, lap: formatLapSeconds(source!.averageLapSeconds!) });
@@ -229,7 +230,7 @@ function GeneratorStatus({ gameId, weather, source, loading, missingEvidence, mo
     <WeatherNote weather={weather} source={source} />
     {loading && <p role="status">{m.common_loading()}</p>}
     {evidenceError ? <p id={evidenceErrorId} role="alert" className="text-app-detail text-status-danger">{evidenceError}</p>
-      : missingEvidence && <p role="status" className="text-app-detail text-app-text-muted">{m.race_plan_generator_no_evidence()}</p>}
+      : missingEvidence && <p id={missingEvidenceId} role="status" className="text-app-detail text-app-text-muted">{m.race_plan_generator_no_evidence()}</p>}
     {source && <GenerationEvidence gameId={gameId} source={source} safetyMarginFraction={safetyMarginFraction} />}
     {mode === "time" && <p role="status" className="text-app-detail tabular-nums">{estimate()}</p>}
     <FieldError id={fitErrorId} message={fitError} />
@@ -239,8 +240,8 @@ function GeneratorStatus({ gameId, weather, source, loading, missingEvidence, mo
 function useGeneratorForm() {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<"laps" | "time">("laps");
-  const [laps, setLaps] = useState(20);
-  const [minutes, setMinutes] = useState(60);
+  const [laps, setLaps] = useState<number | null>(20);
+  const [minutes, setMinutes] = useState<number | null>(60);
   const [submitted, setSubmitted] = useState(false);
   const [noFitKey, setNoFitKey] = useState<string | null>(null);
   return { name, setName, mode, setMode, laps, setLaps, minutes, setMinutes, submitted, setSubmitted, noFitKey, setNoFitKey };
@@ -286,8 +287,9 @@ function GeneratorFields({ catalog, conditions, form, resources, shown, nameErro
   </div>;
 }
 
-function generatorTotalLaps(form: { mode: "laps" | "time"; minutes: number; laps: number }, source: RacePlanBaseline | null) {
-  return form.mode === "time" ? estimateRaceLaps(form.minutes * 60, source?.averageLapSeconds ?? 0) : form.laps;
+function generatorTotalLaps(form: { mode: "laps" | "time"; minutes: number | null; laps: number | null }, source: RacePlanBaseline | null) {
+  if (form.mode === "laps") return form.laps;
+  return form.minutes == null ? null : estimateRaceLaps(form.minutes * 60, source?.averageLapSeconds ?? 0);
 }
 
 type GeneratorSubmissionArgs = {
@@ -335,6 +337,7 @@ function StrategyGenerator({ gameId, onGenerate }: { gameId: GameId; onGenerate(
   const nameErrorId = `${uid}-name-error`;
   const fitErrorId = `${uid}-fit-error`;
   const evidenceErrorId = `${uid}-evidence-error`;
+  const noEvidenceId = `${uid}-no-evidence`;
   const generatorForm: GeneratorForm = { name, mode, minutes, totalLaps, weather, values: resources.values };
   const errors = generatorErrors(m, source, generatorForm, energy);
   const inputsKey = JSON.stringify([trackId, carId, weather, name, mode, minutes, totalLaps, resources.values]);
@@ -347,8 +350,8 @@ function StrategyGenerator({ gameId, onGenerate }: { gameId: GameId; onGenerate(
     <GeneratorAlerts gameId={gameId} catalog={catalog} evidence={evidence} />
     <form noValidate onSubmit={(event) => { event.preventDefault(); generate(); }} className="space-y-3">
       <GeneratorFields catalog={catalog} conditions={conditions} form={form} resources={resources} shown={shown} nameErrorId={nameErrorId} fractional={fractional} energy={energy} disabledResources={!source} onSelect={selectConditions} onWeather={(next) => changeConditions({ weather: next })} />
-      <GeneratorStatus gameId={gameId} weather={weather} source={source} loading={loading} missingEvidence={missingEvidence} mode={mode} totalLaps={totalLaps} safetyMarginFraction={marginFraction(resources.values.margin)} evidenceErrorId={evidenceErrorId} evidenceError={shown.evidence} fitError={fitError} fitErrorId={fitErrorId} />
-      <Button variant="app-primary" type="submit" disabled={blocked} aria-describedby={fitError ? fitErrorId : undefined}>{m.race_plan_generate()}</Button>
+      <GeneratorStatus gameId={gameId} weather={weather} source={source} loading={loading} missingEvidence={missingEvidence} missingEvidenceId={noEvidenceId} mode={mode} totalLaps={totalLaps} safetyMarginFraction={marginFraction(resources.values.margin)} evidenceErrorId={evidenceErrorId} evidenceError={shown.evidence} fitError={fitError} fitErrorId={fitErrorId} />
+      <Button variant="app-primary" type="submit" disabled={blocked} aria-describedby={fitError ? fitErrorId : missingEvidence ? noEvidenceId : undefined}>{m.race_plan_generate()}</Button>
     </form>
   </section>;
 }
@@ -430,8 +433,8 @@ function LatestEvidence({ gameId, sources }: { gameId: GameId; sources: StintSum
   </section>;
 }
 
-function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel, onConfirm, onOpenChange }: {
-  open: boolean; title: string; description: string; confirmLabel: string; cancelLabel: string; onConfirm(): void; onOpenChange(open: boolean): void;
+function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel, destructive = false, onConfirm, onOpenChange }: {
+  open: boolean; title: string; description: string; confirmLabel: string; cancelLabel: string; destructive?: boolean; onConfirm(): void; onOpenChange(open: boolean): void;
 }) {
   const { Button, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } = useRaceStrategyHost();
   return <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
@@ -439,7 +442,7 @@ function ConfirmDialog({ open, title, description, confirmLabel, cancelLabel, on
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="app-outline" onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
-        <Button variant="app-primary" onClick={onConfirm}>{confirmLabel}</Button>
+        <Button variant={destructive ? "app-danger" : "app-outline"} onClick={onConfirm}>{confirmLabel}</Button>
       </div>
     </DialogContent>
   </Dialog>;
@@ -452,7 +455,7 @@ function PlanEditor({ editing, gameId, sessionId, saving, onSavingChange, onClos
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const blocker = useBlocker({ shouldBlockFn: () => dirty, enableBeforeUnload: () => dirty, withResolver: true });
   return <>
-    <Button variant="app-outline" disabled={saving} onClick={() => dirty ? setConfirmingDiscard(true) : onClose()}>{m.race_plan_strategies()}</Button>
+    <Button variant="app-outline" className="max-sm:min-h-11" disabled={saving} onClick={() => dirty ? setConfirmingDiscard(true) : onClose()}><svg aria-hidden="true" className="size-4 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3 5 8l5 5" /></svg>{m.race_plan_back_to_strategies()}</Button>
     <ConfirmDialog open={confirmingDiscard} title={m.race_plan_discard_title()} description={m.race_plan_discard_description()} confirmLabel={m.race_plan_discard_confirm()} cancelLabel={m.race_plan_keep_editing()} onConfirm={onClose} onOpenChange={setConfirmingDiscard} />
     <ConfirmDialog open={blocker.status === "blocked"} title={m.race_plan_discard_title()} description={m.race_plan_discard_description()} confirmLabel={m.race_plan_discard_confirm()} cancelLabel={m.race_plan_keep_editing()} onConfirm={() => blocker.proceed?.()} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} />
     {original && draft && <p data-testid="recalculation-summary" className="text-app-detail tabular-nums">{m.race_plan_recalculated_summary({ beforeLaps: original.totalLaps, afterLaps: draft.totalLaps, beforeStops: original.stints.length - 1, afterStops: draft.stints.length - 1 })}</p>}
@@ -465,18 +468,25 @@ function SavedPlanRow({ plan, carName, trackName, loaded, loadDisabled, deleteDi
   plan: RacePlanSummary; carName: string; trackName: string; loaded: boolean; loadDisabled: boolean; deleteDisabled: boolean; pending: boolean;
   onOpen(): void; onRecalculate(): void; onDuplicate(): void; onToggleLoaded(): void; onDelete(): void;
 }) {
-  const { m, Button } = useRaceStrategyHost();
+  const { m, Button, DropdownMenu } = useRaceStrategyHost();
   return <li className="grid min-w-0 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
     <div className="min-w-0 space-y-1">
-      <button type="button" className="max-w-full break-words text-left text-app-subtext font-semibold text-app-text hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" disabled={pending} onClick={onOpen}>{plan.name}</button>
+      <button type="button" className="max-w-full break-words text-left text-app-subtext font-semibold text-app-text hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent max-sm:min-h-11" disabled={pending} onClick={onOpen}>{plan.name}</button>
       <p className="break-words text-app-detail text-app-text-muted">{m.analyse_car_label()}: {carName} · {m.analyse_track_label()}: {trackName}</p>
-      <p className="text-app-detail tabular-nums">{m.race_plan_laps({ count: plan.totalLaps })} · {m.race_plan_stints()}: {plan.stintCount} · {m.race_plan_updated({ time: new Date(plan.updatedAt).toLocaleString() })}{loaded && <span className="ml-2 text-app-accent">{m.race_plan_loaded()}</span>}{pending && <span role="status" className="ml-2 text-app-text-muted">{m.common_loading()}</span>}</p>
+      <p className="text-app-detail tabular-nums">{m.race_plan_laps({ count: plan.totalLaps })} · {m.race_plan_stints()}: {plan.stintCount} · {m.race_plan_updated({ time: new Date(plan.updatedAt).toLocaleString() })}{pending && <span role="status" className="ml-2 text-app-text-muted">{m.common_loading()}</span>}</p>
     </div>
-    <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label={plan.name}>
-      <Button variant="app-outline" size="app-sm" disabled={pending} onClick={onRecalculate}>{m.race_plan_recalculate()}</Button>
-      <Button variant="app-outline" size="app-sm" disabled={pending} onClick={onDuplicate}>{m.race_plan_duplicate()}</Button>
-      <Button variant="app-outline" size="app-sm" disabled={loadDisabled} onClick={onToggleLoaded}>{loaded ? m.race_plan_unload() : m.race_plan_load()}</Button>
-      <Button variant="app-ghost" size="app-sm" disabled={deleteDisabled} onClick={onDelete}>{m.race_plan_delete()}</Button>
+    <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={plan.name}>
+      {loaded && <span className="rounded-full border border-app-accent px-2 py-0.5 text-app-compact text-app-accent">{m.race_plan_in_use()}</span>}
+      <Button variant="app-outline" size="app-sm" className="max-sm:min-h-11" disabled={loadDisabled} onClick={onToggleLoaded}>{loaded ? m.race_plan_stop_using() : m.race_plan_use_in_race()}</Button>
+      <Button variant="app-outline" size="app-sm" className="max-sm:min-h-11" disabled={pending} onClick={onOpen}>{m.race_plan_edit()}</Button>
+      <DropdownMenu
+        trigger={<Button variant="app-ghost" size="app-sm" className="max-sm:min-h-11 max-sm:min-w-11" aria-label={m.race_plan_more_actions({ name: plan.name })}><svg aria-hidden="true" className="size-4" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" /></svg></Button>}
+        items={[
+          { key: "duplicate", label: m.race_plan_duplicate(), disabled: pending, onClick: onDuplicate },
+          { key: "duplicate-latest", label: m.race_plan_duplicate_latest(), disabled: pending, onClick: onRecalculate },
+          { key: "delete", label: m.race_plan_delete(), disabled: deleteDisabled, className: "text-status-danger", onClick: onDelete },
+        ]}
+      />
     </div>
   </li>;
 }
@@ -570,7 +580,7 @@ function SavedPlans({ gameId, onOpen, onRecalculate, onDuplicate }: { gameId: Ga
       return <SavedPlanRow key={plan.id} plan={plan} carName={carLabel(plan.carId)} trackName={trackLabel(plan.trackId)} loaded={loaded} loadDisabled={loadDisabled} deleteDisabled={actions.deletePending} pending={actions.pendingId === plan.id}
         onOpen={() => void withFullPlan(plan.id, onOpen)} onRecalculate={() => void withFullPlan(plan.id, onRecalculate)} onDuplicate={() => void withFullPlan(plan.id, onDuplicate)} onToggleLoaded={() => actions.toggleLoaded(plan, loaded)} onDelete={() => actions.setDeleting(plan)} />;
     }} />
-    <ConfirmDialog open={deleting != null} title={m.race_plan_delete_confirm_title()} description={m.race_plan_delete_confirm_description({ name: deleting?.name ?? "" })} confirmLabel={m.race_plan_delete()} cancelLabel={m.strategy_cancel()} onConfirm={actions.confirmDelete} onOpenChange={(open) => { if (!open) actions.setDeleting(null); }} />
+    <ConfirmDialog destructive open={deleting != null} title={m.race_plan_delete_confirm_title()} description={m.race_plan_delete_confirm_description({ name: deleting?.name ?? "" })} confirmLabel={m.race_plan_delete()} cancelLabel={m.strategy_cancel()} onConfirm={actions.confirmDelete} onOpenChange={(open) => { if (!open) actions.setDeleting(null); }} />
   </section>;
 }
 
@@ -589,7 +599,7 @@ export function RaceStrategiesPage({ gameId, sessionId }: { gameId: GameId; sess
   }
   return <section className="min-w-0 space-y-4" data-testid="race-strategies-page">
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-app-title font-semibold">{m.race_plan_strategies()}</h1><div className="flex flex-wrap gap-2">
-      <Button variant="app-primary" onClick={() => { setGenerating(true); setRecalculating(null); }}>{m.race_plan_generate()}</Button>
+      {(!generating || recalculating) && <Button variant="app-primary" onClick={() => { setGenerating(true); setRecalculating(null); }}>{m.race_plan_generate()}</Button>}
     </div></header>
     {recalculating && <StrategyRecalculator key={recalculating.id} plan={recalculating} onGenerate={(draft, sources) => openEditor({ draft, sources, baseline: aggregateRacePlanEvidence(sources, draft.weather ?? "any") ?? undefined, original: recalculating })} />}
     {generating && !recalculating && <StrategyGenerator gameId={gameId} onGenerate={(draft, baseline) => openEditor({ draft, baseline })} />}

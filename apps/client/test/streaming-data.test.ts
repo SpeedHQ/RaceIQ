@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { projectOverlayData } from "../src/lib/streaming-data";
+import { hasPaceLap, projectOverlayData } from "../src/lib/streaming-data";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { OverlayConfig } from "../src/lib/streaming-config";
 
 const config: OverlayConfig = { widget: "driving", unit: "metric" };
@@ -69,6 +70,13 @@ describe("streaming data", () => {
     expect(projectOverlayData(schema, { ...frame, sequence: 2 }, view, true, 0, config).status).toBe("waiting");
     expect(projectOverlayData(schema, { ...frame, streamId: "new-stream" }, view, true, 0, config).status).toBe("waiting");
     expect(projectOverlayData(schema, { ...frame, sessionId: 2 }, view, true, 0, config).status).toBe("waiting");
+  });
+
+  it("reports pace laps only for valid, positive, pace-classified laps", () => {
+    const lap = (patch: Partial<LapMeta>) => ({ id: 1, lapTime: 90, isValid: true, classification: "pace", ...patch }) as LapMeta;
+    expect(hasPaceLap([])).toBe(false);
+    expect(hasPaceLap([lap({ isValid: false }), lap({ lapTime: 0 }), lap({ classification: "out_lap" }), lap({ experimentExcluded: true })])).toBe(false);
+    expect(hasPaceLap([lap({}), lap({ isValid: false })])).toBe(true);
   });
 
   it("withholds sparse non-fresh channels independently", () => {

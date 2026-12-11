@@ -11,10 +11,19 @@ type Point = { lap: StrategyLapMetric; value: number; unit: string; compound: st
 type Group = { key: string; label: string; context: string; points: Point[] };
 export type StintContextLabels = { game: string; car(id: string): string; track(id: string): string };
 
-function percentile(values: number[], fraction: number): number | null {
+/** Nearest-rank percentile; matches the server's persisted stint statistics. */
+export function nearestRankPercentile(values: readonly number[], fraction: number): number | null {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(fraction * (sorted.length - 1))]!;
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(fraction * sorted.length) - 1))]!;
+}
+
+export function knownCompoundLabel(compound: string | null, m: RaceStrategyMessages): string | null {
+  return compound == null || compound.trim() === "" ? null : compoundLabel(compound, m);
+}
+
+export function sampleLapsText(count: number, m: RaceStrategyMessages) {
+  return count === 1 ? m.strategy_sample_lap_one() : m.strategy_sample_laps({ count });
 }
 
 function metricContext(stint: StintSummary, metric: StintMetric, unit: string) {
@@ -46,14 +55,17 @@ function groupContext(stint: StintSummary, lap: StrategyLapMetric, metric: Stint
     `${m.strategy_setup()}: ${setupText(stint.compatibility.setupKey, m)}`,
     ...(forza ? [`${m.cars_pi()}: ${stint.pi ?? unknown}`] : []),
     ...(semantic == null ? [`${metric === "fuel" ? m.strategy_fuel_semantics() : m.strategy_tire_semantics()}: ${unknown}`] : []),
-    ...(metric === "fuel" ? [] : [`${wheels[metric]} ${compoundLabel(compound, m)}`]),
+    ...(metric === "fuel" ? [] : [[wheels[metric], knownCompoundLabel(compound, m)].filter(Boolean).join(" ")]),
     ...(semantic == null || forza && stint.pi == null ? [m.strategy_stint({ ordinal: stint.ordinal })] : []),
   ].join(" · ");
 }
 
 function newGroup(key: string, stint: StintSummary, lap: StrategyLapMetric, metric: StintMetric, compound: string | null, unit: string, label: string, names: StintContextLabels, m: RaceStrategyMessages): Group {
-  const compoundText = metric === "fuel" ? "" : ` · ${compoundLabel(compound, m)}`;
-  return { key, label: `${label}${compoundText} · ${unitText(unit, m)}`, context: groupContext(stint, lap, metric, compound, names, m), points: [] };
+  const semantic = metric === "fuel" ? stint.compatibility.fuelSemanticVersion : stint.compatibility.tireSemanticVersions[metric];
+  const known = metric === "fuel" ? null : knownCompoundLabel(compound, m);
+  const compoundText = known ? ` · ${known}` : "";
+  const stintText = semantic == null ? ` · ${m.strategy_stint({ ordinal: stint.ordinal })}` : "";
+  return { key, label: `${label}${compoundText}${stintText} · ${unitText(unit, m)}`, context: groupContext(stint, lap, metric, compound, names, m), points: [] };
 }
 
 function groupPoints(stints: StintSummary[], laps: StrategyLapMetric[], metric: StintMetric, population: ThermalPopulation, selectedCompound: string, label: string, names: StintContextLabels, m: RaceStrategyMessages): Group[] {
@@ -158,8 +170,8 @@ function ScatterContextChart({ group, metricLabel, metric, showP50, showP95, foc
   const first = points[0];
   if (!first) return <EmptyScatter group={group} m={m} />;
   const values = points.map((point) => point.value);
-  const p50 = percentile(values, 0.5);
-  const p95 = percentile(values, 0.95);
+  const p50 = nearestRankPercentile(values, 0.5);
+  const p95 = nearestRankPercentile(values, 0.95);
   const scale = scatterScale(points);
   const { height, xMin, xMax, yMax, x, y } = scale;
   const width = plotWidth;

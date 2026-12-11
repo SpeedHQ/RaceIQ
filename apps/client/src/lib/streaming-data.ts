@@ -2,6 +2,8 @@ import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "
 import { convertSpeed, speedLabel } from "@raceiq/frontend-pure/speed";
 import { indexTelemetrySchema, readIndexedValue } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { OverlayConfig } from "./streaming-config";
 
 export interface OverlayCompetitor {
@@ -33,6 +35,11 @@ export interface OverlayData {
   standings: readonly OverlayCompetitor[];
   nearby: readonly OverlayCompetitor[];
   raceDataStatus: "available" | "unsupported" | "waiting";
+  sessionLaps: LapMeta[];
+}
+
+export function hasPaceLap(laps: readonly LapMeta[]): boolean {
+  return laps.some((lap) => lap.isValid && Number.isFinite(lap.lapTime) && lap.lapTime > 0 && isPaceLap(lap.classification) && !lap.experimentExcluded);
 }
 const ACC_DAMAGE: readonly Omit<OverlayDamageRow, "pct">[] = ["front", "rear", "left", "right", "centre"].map((part) => ({ semanticId: `damage.car-damage-${part}`, labelKey: `streaming_damage_${part}` }));
 const F1_DAMAGE: readonly Omit<OverlayDamageRow, "pct">[] = [
@@ -49,7 +56,7 @@ const positiveInteger = (value: unknown): value is number => finite(value) && Nu
 const empty = (status: OverlayData["status"], config: OverlayConfig, raceDataStatus: OverlayData["raceDataStatus"] = "waiting"): OverlayData => ({
   status,
   speedUnit: speedLabel(config.unit === "metric" ? "kmh" : "mph") as "km/h" | "mph",
-  standings: [], nearby: [], raceDataStatus, damage: [], damageDataStatus: "waiting",
+  standings: [], nearby: [], raceDataStatus, damage: [], damageDataStatus: "waiting", sessionLaps: [],
 });
 
 export function projectOverlayData(
@@ -121,6 +128,6 @@ export function projectOverlayData(
     clutchPct: pedal("inputs.clutch", view.inputs.clutch),
     lapNumber: positiveInteger(view.timing.lapNumber) ? view.timing.lapNumber : undefined,
     currentLapS: finite(view.timing.currentLapS) ? view.timing.currentLapS : undefined,
-    racePosition, deltaToBestS, standings, nearby, raceDataStatus, damage, damageDataStatus,
+    racePosition, deltaToBestS, standings, nearby, raceDataStatus, damage, damageDataStatus, sessionLaps: [],
   };
 }

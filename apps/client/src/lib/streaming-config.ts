@@ -1,4 +1,4 @@
-const OVERLAY_WIDGETS = ["driving", "inputs", "timing", "standings", "nearby", "damage", "distance"] as const;
+const OVERLAY_WIDGETS = ["driving", "inputs", "timing", "standings", "nearby", "damage", "distance", "pace"] as const;
 export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number];
 export type OverlayConfig = { widget: OverlayWidget; unit: "metric" | "imperial" };
 

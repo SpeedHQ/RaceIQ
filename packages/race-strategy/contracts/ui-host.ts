@@ -1,4 +1,4 @@
-import type { ComponentProps, ComponentType } from "react";
+import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { Button as ButtonPrimitive } from "@base-ui/react/button";
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thr
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { RaceStrategyMessages } from "./messages";
 interface RaceStrategySearchOption { value: string; label: string }
-
+export interface RaceStrategyMenuItem { key: string; label: string; onClick(): void; disabled?: boolean; className?: string }
 
 export interface RaceStrategyLiveState {
   telemetryView: LiveTelemetryView | null;
@@ -39,6 +39,7 @@ export interface RaceStrategyApi {
 
 export interface RaceStrategyHost {
   m: RaceStrategyMessages;
+  supportsStrategy: boolean;
   api: RaceStrategyApi;
   useSessions(options?: { allGames?: boolean; gameId?: GameId }): UseQueryResult<SessionMeta[], Error>;
   useTracksForGame(gameId: GameId): UseQueryResult<{ id: string; name: string; variant?: string }[], Error>;
@@ -50,9 +51,10 @@ export interface RaceStrategyHost {
   Textarea: ComponentType<ComponentProps<"textarea">>;
   SearchSelect: ComponentType<{ value: string; onChange(value: string): void; options: RaceStrategySearchOption[]; placeholder?: string; ariaLabel?: string; className?: string; disabled?: boolean; "aria-invalid"?: boolean; "aria-describedby"?: string }>;
   Button: ComponentType<ButtonPrimitive.Props & {
-    variant?: "app-ghost" | "app-primary" | "app-outline" | "outline";
+    variant?: "app-ghost" | "app-primary" | "app-outline" | "app-danger" | "outline";
     size?: "icon-sm" | "app-sm" | "app-md" | "sm";
   }>;
+  DropdownMenu: ComponentType<{ trigger: ReactNode; items: RaceStrategyMenuItem[]; align?: "left" | "right" }>;
   Dialog: ComponentType<DialogPrimitive.Root.Props>;
   DialogContent: ComponentType<DialogPrimitive.Popup.Props & { size?: "lg" | "wide"; showCloseButton?: boolean }>;
   DialogHeader: ComponentType<ComponentProps<"div">>;

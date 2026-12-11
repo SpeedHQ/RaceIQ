@@ -8,7 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useStrategyLapMetrics, useStrategyStints } from "./stint-strategy";
 import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
-import { StintDumbbellChart, type StintContextLabels, type StintMetric, type ThermalPopulation } from "./StintDumbbellChart";
+import { StintDumbbellChart, knownCompoundLabel, sampleLapsText, type StintContextLabels, type StintMetric, type ThermalPopulation } from "./StintDumbbellChart";
 import { useCatalogLabels } from "./catalog-labels";
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
@@ -40,6 +40,14 @@ function hasColdData(stint: StintSummary) {
 
 function hasStintEvidence(stint: StintSummary) {
   return stint.fuel.eligibleLaps + stint.tires.reduce((sum, rate) => sum + rate.eligibleLaps, 0) > 0 || hasColdData(stint);
+}
+
+function hasTireData(stint: StintSummary) {
+  return stint.tires.some((rate) => rate.eligibleLaps > 0 || rate.value != null) || hasColdData(stint);
+}
+
+function wheelHeading(stint: StintSummary, index: number, m: RaceStrategyMessages) {
+  return [wheels[index], knownCompoundLabel(stint.compounds[index] ?? null, m)].filter(Boolean).join(" · ");
 }
 
 function compoundVisible(compound: string | null, selectedCompound: string) {
@@ -222,6 +230,8 @@ function FocusedLapReadout({ lap, m }: { lap: StrategyLapMetric; m: RaceStrategy
 function StintCharts({ stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap }: {
   stints: StintSummary[]; laps: StrategyLapMetric[]; population: ThermalPopulation; selectedCompound: string; showP50: boolean; showP95: boolean; focusedLapId: number | null; onFocusLap(id: number | null): void;
 }) {
+  const { m } = useRaceStrategyHost();
+  const noTireData = laps.every((lap) => lap.tires.every((tire) => tire.value == null));
   const gameId = stints[0]!.gameId;
   const catalog = useCatalogLabels(gameId);
   // Label functions are rebuilt each render; key the memo on the query data they read.
@@ -231,9 +241,11 @@ function StintCharts({ stints, laps, population, selectedCompound, showP50, show
   const shared = { stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap, names };
   return <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-flow-dense xl:grid-cols-2 xl:grid-rows-2">
     <div className="min-w-0 xl:row-span-2"><StintDumbbellChart {...shared} metric="fuel" /></div>
-    <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:col-start-2 xl:row-span-2">
-      {wheels.map((wheel, index) => <div key={wheel} className="min-w-0"><StintDumbbellChart {...shared} metric={index} /></div>)}
-    </div>
+    {noTireData
+      ? <p role="status" className="min-w-0 self-center text-center text-sm text-app-text-muted">{m.strategy_tire_wear_not_recorded()}</p>
+      : <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:col-start-2 xl:row-span-2">
+        {wheels.map((wheel, index) => <div key={wheel} className="min-w-0"><StintDumbbellChart {...shared} metric={index} /></div>)}
+      </div>}
   </div>;
 }
 
@@ -245,25 +257,25 @@ function StintMetricRows({ stint, m }: { stint: StintSummary; m: RaceStrategyMes
   const { strategyRateText: rateValue } = useStrategyFormat();
   return <div className="mt-4 grid min-w-0 grid-cols-1 gap-3">
     <section className="min-w-0" title={rateReason(stint.fuel, stint, m, rateValue)}>
-      <h4 className="text-xs font-semibold text-app-text-muted">{m.strategy_fuel_rate()} · {m.strategy_sample_laps({ count: stint.fuel.eligibleLaps })}</h4>
+      <h4 className="text-xs font-semibold text-app-text-muted">{m.strategy_fuel_rate()} · {sampleLapsText(stint.fuel.eligibleLaps, m)}</h4>
       <p className="mt-1 break-words font-mono text-sm text-app-text">{statsText(stint.fuel, stint.rateStatistics?.fuel, m, rateValue)}</p>
     </section>
-    <section className="grid min-w-0 grid-cols-2 gap-3">
+    {hasTireData(stint) && <section className="grid min-w-0 grid-cols-2 gap-3">
       {stint.tires.map((rate, index) => <div key={wheels[index]} className="min-w-0" title={rateReason(rate, stint, m, rateValue)}>
-        <h4 className="text-xs font-semibold text-app-text-muted">{wheels[index]} · {compoundLabel(stint.compounds[index] ?? null, m)} · {m.strategy_sample_laps({ count: rate.eligibleLaps })}</h4>
+        <h4 className="text-xs font-semibold text-app-text-muted">{wheelHeading(stint, index, m)} · {sampleLapsText(rate.eligibleLaps, m)}</h4>
         <p className="mt-1 break-words font-mono text-sm text-app-text">{statsText(rate, stint.rateStatistics?.tires[index], m, rateValue)}</p>
       </div>)}
-    </section>
+    </section>}
   </div>;
 }
 
 function StintAudit({ stint, showCold, m }: { stint: StintSummary; showCold: boolean; m: RaceStrategyMessages }) {
   const { strategyReasonText: reasonText, strategyRateText: rateValue, strategyFuelUsedText } = useStrategyFormat();
   return <div className="min-w-0 space-y-2 pt-3 break-words">
-    {showCold && <><p>{m.strategy_cold_fuel()}: {statsText(stint.fuel, stint.coldRateStatistics, m, rateValue)} · {m.strategy_sample_laps({ count: stint.coldLaps ?? 0 })}</p>
-      {stint.tires.map((rate, index) => <p key={wheels[index]}>{m.strategy_cold_wear()} · {wheels[index]} · {compoundLabel(stint.compounds[index] ?? null, m)}: {statsText(rate, stint.coldTireRateStatistics?.[index], m, rateValue)}</p>)}</>}
+    {showCold && <><p>{m.strategy_cold_fuel()}: {statsText(stint.fuel, stint.coldRateStatistics, m, rateValue)} · {sampleLapsText(stint.coldLaps ?? 0, m)}</p>
+      {stint.tires.map((rate, index) => <p key={wheels[index]}>{m.strategy_cold_wear()} · {wheelHeading(stint, index, m)}: {statsText(rate, stint.coldTireRateStatistics?.[index], m, rateValue)}</p>)}</>}
     <p>{m.strategy_fuel_rate()}: {rateReason(stint.fuel, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: stint.fuel.eligibleLaps })}</p>
-    {stint.tires.map((rate, index) => <p key={wheels[index]}>{wheels[index]} · {compoundLabel(stint.compounds[index] ?? null, m)} · {rateReason(rate, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })}</p>)}
+    {hasTireData(stint) && stint.tires.map((rate, index) => <p key={wheels[index]}>{wheelHeading(stint, index, m)} · {rateReason(rate, stint, m, rateValue)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })}</p>)}
     <p>{m.strategy_fuel_coverage()}: {stint.measuredFuelUsed == null ? "—" : strategyFuelUsedText(stint.measuredFuelUsed, stint.fuelUnit)} · {coverageText(stint.fuelCoverage, m)}</p>
     <p>{m.strategy_average_lap()}: {stint.averageLapSeconds == null ? "—" : formatLapSeconds(stint.averageLapSeconds)}</p>
     <p>{driverText(stint.driverKey, m)}</p>
@@ -286,7 +298,7 @@ function StintCard({ stint, selectable, checked, selectionFull, showCold, onSele
   <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
     <div className="min-w-0">
       <h3 className="font-semibold text-app-text">{m.strategy_stint({ ordinal: stint.ordinal })}</h3>
-      <p className="text-sm text-app-text-muted">{m.strategy_stint_laps()}: {lapRange} · {statusText(stint.status, m)}</p>
+      <p className="text-sm text-app-text-muted">{m.strategy_stint_lap_range({ range: lapRange })} · {statusText(stint.status, m)}</p>
     {selectable && <label className="flex items-center gap-2 text-sm text-app-text">
       <input type="checkbox" checked={checked} disabled={locked} aria-label={m.strategy_compare_stint({ ordinal: stint.ordinal })} aria-describedby={locked ? "stint-selection-limit" : undefined} onChange={(event) => onSelect(event.target.checked)} className="accent-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" />
       {m.strategy_compare()}
@@ -400,11 +412,11 @@ function StintsStatus({ query, empty, m }: { query: { isLoading: boolean; isErro
 }
 
 function CompareBar({ count, onView, m }: { count: number; onView(): void; m: RaceStrategyMessages }) {
-  return <div className="flex items-center gap-3 text-sm text-app-text-muted"><span role="status">{count}/2 · {m.strategy_compare()}</span>{count === 2 && <button type="button" className="underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={onView}>{m.strategy_view_comparison()}</button>}</div>;
+  return <div className="flex items-center gap-3 text-sm text-app-text-muted"><span role="status">{m.strategy_compare_selected({ count })}</span>{count === 2 && <button type="button" className="underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={onView}>{m.strategy_view_comparison()}</button>}</div>;
 }
 
 export function StrategyStints({ gameId, sessionId }: { gameId: GameId; sessionId: number }) {
-  const { m } = useRaceStrategyHost();
+  const { m, supportsStrategy } = useRaceStrategyHost();
   const query = useStrategyStints(gameId, sessionId);
   const lapQuery = useStrategyLapMetrics(gameId, sessionId);
   const stints = query.data?.stints ?? [];
@@ -419,7 +431,7 @@ export function StrategyStints({ gameId, sessionId }: { gameId: GameId; sessionI
   return <section data-testid="stint-analysis" aria-labelledby="stint-analysis-title" className="border-t border-app-border p-4 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="stint-analysis-title" className="text-sm font-semibold text-app-text">{m.strategy_title()}</h2>
-      <Link className="rounded bg-app-accent px-3 py-2 text-sm text-app-on-filled focus-visible:outline-2 focus-visible:outline-app-accent" to="/$gameid/strategy" params={{ gameid: getGame(gameId).routePrefix }} search={{ sessionId }}>{m.race_plan_generate()}</Link>
+      {supportsStrategy && <Link className="rounded bg-app-accent px-3 py-2 text-sm text-app-on-filled focus-visible:outline-2 focus-visible:outline-app-accent" to="/$gameid/strategy" params={{ gameid: getGame(gameId).routePrefix }} search={{ sessionId }}>{m.race_plan_generate()}</Link>}
     </div>
     <StintsStatus query={query} empty={stints.length === 0} m={m} />
     {stints.length > 0 && <StintChartPanel stintsLoading={query.isLoading} lapQuery={lapQuery} stints={stints} laps={laps} filters={filters} focusedLap={focusedLap} m={m} />}

@@ -23,7 +23,7 @@ test("R7 save locks draft edits and navigation until real API request settles", 
     await page.getByRole("button", { name: "Locked plan", exact: true }).click();
     await expect(planner).toBeVisible();
     await planner.getByRole("button", { name: "Add pit stop" }).click();
-    const stints = planner.getByRole("group", { name: /Stint/ });
+    const stints = planner.getByRole("group", { name: /^Stint \d+$/ });
     await planner.getByLabel("Notes").fill("Update in progress");
     await page.route("**/api/race-plans/**", async (route) => {
       if (route.request().method() === "PUT") {
@@ -35,7 +35,7 @@ test("R7 save locks draft edits and navigation until real API request settles", 
     await planner.getByRole("button", { name: "Save changes" }).click();
     await held.promise;
 
-    await expect(page.getByRole("button", { name: "Strategies", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Back to strategies", exact: true })).toBeDisabled();
     await expect(planner.getByLabel("History session")).toBeDisabled();
     await expect(planner.getByLabel("Plan name")).toBeDisabled();
     await expect(planner.getByLabel("Total laps")).toBeDisabled();
@@ -47,12 +47,12 @@ test("R7 save locks draft edits and navigation until real API request settles", 
     await expect(planner.getByRole("button", { name: "Add pit stop" })).toBeDisabled();
     await expect(stints.nth(0).getByLabel("Pit / finish lap")).toBeDisabled();
     for (const select of await stints.nth(0).locator("select").all()) await expect(select).toBeDisabled();
-    await expect(stints.nth(0).locator('input[type="number"]').nth(1)).toBeDisabled();
+    await expect(stints.nth(0).getByLabel(/^Starting fuel/)).toBeDisabled();
     await expect(stints.nth(0).getByRole("button", { name: "Remove stint" })).toBeDisabled();
-    await expect(planner.getByRole("button", { name: "Unload active plan" })).toBeDisabled();
+    await expect(planner.getByRole("button", { name: "Stop using in race" })).toBeDisabled();
     gate.resolve();
     await expect(planner.getByRole("status")).toContainText("Plan saved");
-    await expect(page.getByRole("button", { name: "Strategies", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Back to strategies", exact: true })).toBeEnabled();
     await expect(planner.getByLabel("Plan name")).toBeEnabled();
     await expect(planner.getByLabel("History session")).toBeEnabled();
     await expect(planner.getByLabel("Car")).toBeEnabled();
@@ -88,7 +88,7 @@ test("Add pit stop splits eligible stints and disables after every stint reaches
     await addStop.click();
     await expect(addStop).toBeDisabled();
     const boundaries = async () => {
-      const stints = planner.getByRole("group", { name: /Stint/ });
+      const stints = planner.getByRole("group", { name: /^Stint \d+$/ });
       const values: number[] = [];
       for (const stint of await stints.all()) values.push(Number(await stint.getByLabel("Pit / finish lap").inputValue()));
       return values;

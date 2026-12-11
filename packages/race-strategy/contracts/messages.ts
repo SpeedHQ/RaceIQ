@@ -1,4 +1,24 @@
 export interface RaceStrategyMessages {
+  race_plan_use_in_race: () => string;
+  race_plan_edit: () => string;
+  race_plan_more_actions: (inputs: { name: string | number }) => string;
+  race_plan_duplicate_latest: () => string;
+  race_plan_in_use: () => string;
+  race_plan_stop_using: () => string;
+  race_plan_summary_label: () => string;
+  race_plan_summary_stops: () => string;
+  race_plan_summary_laps_estimated: () => string;
+  race_plan_summary_fuel_total: () => string;
+  race_plan_summary_fuel_lowest: () => string;
+  race_plan_summary_tire_worst: () => string;
+  race_plan_summary_wheel_stint: (inputs: { wheel: string | number; ordinal: string | number }) => string;
+  race_plan_timeline_label: () => string;
+  race_plan_timeline_stint: (inputs: { ordinal: string | number; start: string | number; end: string | number }) => string;
+  race_plan_timeline_stop: (inputs: { lap: string | number }) => string;
+  race_plan_timeline_low_fuel: () => string;
+  race_plan_timeline_tire_warning: () => string;
+  race_plan_tire_details: () => string;
+  race_plan_tire_digest: (inputs: { wheel: string | number; value: string | number }) => string;
   race_plan_choose_recorded_session: () => string;
   race_plan_choose_recorded_stint: () => string;
   race_plan_generator_no_evidence: () => string;
@@ -15,6 +35,7 @@ export interface RaceStrategyMessages {
   race_plan_latest_evidence: () => string;
   race_plan_recalculated_summary: (inputs: { beforeLaps: string | number; afterLaps: string | number; beforeStops: string | number; afterStops: string | number }) => string;
   race_plan_strategies: () => string;
+  race_plan_back_to_strategies: () => string;
   race_plan_generate: () => string;
   race_plan_capacity: () => string;
   race_plan_reserve: () => string;
@@ -107,9 +128,7 @@ export interface RaceStrategyMessages {
   race_plan_live_fuel: (inputs: { fuel: string | number; compounds: string | number }) => string;
   race_plan_live_source: (inputs: { session: string | number; stint: string | number; laps: string | number }) => string;
   race_plan_live_title: () => string;
-  race_plan_load: () => string;
   race_plan_load_error: () => string;
-  race_plan_loaded: () => string;
   race_plan_manage: () => string;
   race_plan_manual_source: () => string;
   race_plan_mismatch: () => string;
@@ -145,7 +164,6 @@ export interface RaceStrategyMessages {
   race_plan_tire_no_wear: () => string;
   race_plan_title: () => string;
   race_plan_total_laps: () => string;
-  race_plan_unload: () => string;
   race_plan_unloaded: () => string;
   race_plan_use_measured_pace: () => string;
   race_result_provisional: () => string;
@@ -232,7 +250,10 @@ export interface RaceStrategyMessages {
   strategy_status_completed: () => string;
   strategy_status_interrupted: () => string;
   strategy_stint: (inputs: { ordinal: string | number }) => string;
-  strategy_stint_laps: () => string;
+  strategy_stint_lap_range: (inputs: { range: string | number }) => string;
+  strategy_sample_lap_one: () => string;
+  strategy_compare_selected: (inputs: { count: string | number }) => string;
+  strategy_tire_wear_not_recorded: () => string;
   strategy_stint_details: () => string;
   strategy_stints_empty: () => string;
   strategy_stints_error: () => string;
