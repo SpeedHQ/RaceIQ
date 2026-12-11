@@ -11,8 +11,9 @@ const SETTINGS_PATH = resolve(CLIENT, "project.inlang/settings.json");
 const CACHE_DIR = resolve(CLIENT, "project.inlang/.cache");
 const CACHE_PATH = resolve(CACHE_DIR, "raceiq-paraglide-dev.json");
 const OUTDIR = resolve(CLIENT, "src/paraglide");
-const OUTPUT_MARKERS = ["messages.js", "runtime.js", "server.js", "messages/en.js", "messages/de.js", "messages.d.ts", "runtime.d.ts", "server.d.ts", "messages/en.d.ts", "messages/de.d.ts"];
-const COMPILER_FINGERPRINT = "paraglide-dev-v3|locale-modules|localStorage,baseLocale|native-ts-declarations";
+const JS_MARKERS = ["messages.js", "runtime.js", "server.js", "messages/en.js", "messages/de.js"];
+const DECLARATION_MARKERS = ["messages.d.ts", "runtime.d.ts", "server.d.ts", "messages/en.d.ts", "messages/de.d.ts"];
+const COMPILER_FINGERPRINT = "paraglide-dev-v4|locale-modules|localStorage,baseLocale|native-ts-declarations";
 
 let compilePromise: Promise<void> | null = null;
 let debounceTimer: Timer | null = null;
@@ -34,18 +35,34 @@ async function currentHash(): Promise<string> {
   return computeParaglideInputHash(await readInputs(), COMPILER_FINGERPRINT);
 }
 
-async function outputExists(): Promise<boolean> {
-  return Promise.all(OUTPUT_MARKERS.map(async (name) => Bun.file(resolve(OUTDIR, name)).exists())).then((values) => values.every(Boolean));
+interface DevCache {
+  hash?: string;
+  declarationsHash?: string;
 }
 
-async function isFresh(hash: string): Promise<boolean> {
-  if (!(await outputExists())) return false;
+async function markersExist(markers: string[]): Promise<boolean> {
+  return Promise.all(markers.map(async (name) => Bun.file(resolve(OUTDIR, name)).exists())).then((values) => values.every(Boolean));
+}
+
+async function readCache(): Promise<DevCache> {
   try {
-    const cache = JSON.parse(await readFile(CACHE_PATH, "utf8")) as { hash?: string };
-    return cache.hash === hash;
+    return JSON.parse(await readFile(CACHE_PATH, "utf8")) as DevCache;
   } catch {
-    return false;
+    return {};
   }
+}
+
+async function isJsFresh(hash: string): Promise<boolean> {
+  return (await markersExist(JS_MARKERS)) && (await readCache()).hash === hash;
+}
+
+async function areDeclarationsFresh(hash: string): Promise<boolean> {
+  return (await markersExist(DECLARATION_MARKERS)) && (await readCache()).declarationsHash === hash;
+}
+
+async function readLocales(): Promise<{ baseLocale: string; locales: string[] }> {
+  const { baseLocale, locales } = JSON.parse(await Bun.file(SETTINGS_PATH).text()) as { baseLocale: string; locales: string[] };
+  return { baseLocale, locales };
 }
 
 async function syncGeneratedFiles(sourceDir: string, destinationDir: string): Promise<void> {
@@ -68,7 +85,7 @@ async function syncGeneratedFiles(sourceDir: string, destinationDir: string): Pr
   }
 }
 
-async function compile(hash: string): Promise<void> {
+async function compileJs(hash: string): Promise<void> {
   const startedAt = performance.now();
   const elapsed = () => `${((performance.now() - startedAt) / 1000).toFixed(1)}s`;
   console.log("[Paraglide] Compiling translation messages...");
@@ -102,22 +119,55 @@ async function compile(hash: string): Promise<void> {
       compiler = undefined;
     }
     if (exitCode !== 0) throw new Error(`Paraglide compile failed (${exitCode})`);
-    await emitParaglideDeclarations(CLIENT, stagedOutdir, shutdownController.signal);
     if (shuttingDown) return;
     console.log("[Paraglide] Installing generated output...");
     await syncGeneratedFiles(stagedOutdir, OUTDIR);
-    await writeFile(CACHE_PATH, JSON.stringify({ hash }, null, 2) + "\n");
+    await writeFile(CACHE_PATH, JSON.stringify({ hash } satisfies DevCache, null, 2) + "\n");
   } finally {
     await rm(stagedOutdir, { recursive: true, force: true });
   }
-  console.log(`[Paraglide] Complete — ${elapsed()}`);
+  console.log(`[Paraglide] Messages ready — ${elapsed()}`);
 }
 
-async function ensureCompiled(): Promise<void> {
+async function emitDeclarations(hash: string): Promise<void> {
+  const startedAt = performance.now();
+  console.log("[Paraglide] Generating type declarations...");
+  await mkdir(CACHE_DIR, { recursive: true });
+  const stagedOutdir = await mkdtemp(resolve(CACHE_DIR, "paraglide-declarations-"));
+  try {
+    if (shuttingDown) return;
+    await emitParaglideDeclarations(CLIENT, OUTDIR, {
+      outDir: stagedOutdir,
+      localeModules: await readLocales(),
+      signal: shutdownController.signal,
+    });
+    if (shuttingDown) return;
+    await syncGeneratedFiles(stagedOutdir, OUTDIR);
+    // Messages edited meanwhile: the queued recompile redoes declarations.
+    if (shuttingDown || (await currentHash()) !== hash) return;
+    await writeFile(CACHE_PATH, JSON.stringify({ hash, declarationsHash: hash } satisfies DevCache, null, 2) + "\n");
+  } finally {
+    await rm(stagedOutdir, { recursive: true, force: true });
+  }
+  console.log(`[Paraglide] Type declarations ready — ${((performance.now() - startedAt) / 1000).toFixed(1)}s`);
+}
+
+async function ensureCompiled(jsOnly = false): Promise<void> {
   if (compilePromise) return compilePromise;
   compilePromise = (async () => {
+    const startedAt = performance.now();
     const hash = await currentHash();
-    if (!(await isFresh(hash))) await compile(hash);
+    let worked = false;
+    if (!(await isJsFresh(hash))) {
+      await compileJs(hash);
+      worked = true;
+    }
+    if (jsOnly || shuttingDown) return;
+    if (!(await areDeclarationsFresh(hash))) {
+      await emitDeclarations(hash);
+      worked = true;
+    }
+    if (worked && !shuttingDown) console.log(`[Paraglide] Complete — ${((performance.now() - startedAt) / 1000).toFixed(1)}s`);
   })().finally(() => {
     compilePromise = null;
   });
@@ -149,8 +199,9 @@ async function main(): Promise<void> {
   // A killed terminal cannot forward signals to its surviving children.
   const parentCheck = setInterval(() => { if (process.ppid === 1) shutdown(); }, 1_000);
   try {
-    await ensureCompiled();
-    if (shuttingDown || process.argv.includes("--once")) return;
+    const once = process.argv.includes("--once");
+    await ensureCompiled(once && process.argv.includes("--js-only"));
+    if (shuttingDown || once) return;
     watchers.push(
       watch(MESSAGES_DIR, { recursive: true }, queueCompile),
       watch(SETTINGS_PATH, queueCompile),
