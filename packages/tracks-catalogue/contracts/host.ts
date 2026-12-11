@@ -227,8 +227,8 @@ export interface TracksCatalogueHost {
   F125TrackGuide: ComponentType<{ trackId: string }>;
   F125SetupsWithGuide: ComponentType<{ trackId: string; trackName: string }>;
   F125Leaderboard: ComponentType<{ trackId: string }>;
-  /** The game's 3D scenery around one free-roam route; `points` is the route's driving path in world x/z. */
-  FreeRoamRouteScene: ComponentType<{ map: string; kind: FreeRoamRouteKind; routeId: string; points: readonly { x: number; z: number }[] }>;
+  /** The game's 3D scenery around one free-roam route; `points` is the route's driving path in world x/z. Without the scenery it draws the route's road edges. */
+  FreeRoamRouteScene: ComponentType<{ map: string; kind: FreeRoamRouteKind; routeId: string; points: readonly { x: number; z: number }[]; leftEdge: readonly { x: number; y: number; z: number }[]; rightEdge: readonly { x: number; y: number; z: number }[] }>;
   ProcessingStatus: ComponentType<ProcessingStatusProps>;
   useTracks: () => QueryValue<TrackInfo[]>;
   useCatalogTunes: () => QueryValue<CatalogueTune[]>;

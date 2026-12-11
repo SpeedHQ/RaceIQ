@@ -70,8 +70,11 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
 export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
-const trackId = pair.comparison.lapA.trackId;
-const fetchedBoundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
+const lapA = pair.comparison.lapA;
+const trackId = lapA.trackId;
+// Free-roam runs share their map's track id; the boundary is the run's route.
+const routeId = "freeRoamRun" in lapA ? lapA.freeRoamRun?.routeId : undefined;
+const fetchedBoundaries = useTrackBoundaries(trackId, pair.gameId, routeId).data as TrackMapBoundaries | undefined;
 const hasMeasuredGPS = useMemo(() => pair.a.samples.some((sample) => sample.scenePose?.source === "measured")
   || !!pair.b?.samples.some((sample) => sample.scenePose?.source === "measured"), [pair.a, pair.b]);
 const boundaries = useMemo(() => pair.gameId === "iracing"

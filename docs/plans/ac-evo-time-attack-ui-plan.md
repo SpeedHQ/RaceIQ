@@ -40,6 +40,7 @@ E2E lives in `packages/tracks-catalogue/test/e2e/tracks.spec.ts`. Scenario "AC E
 |Tracks page|Card on top on every tab, narrower than the page, "Interactive map" badge, recordings count; Sprints tab lists 6 `sr_*` routes and Time Attack 11 `ta_*` routes, never mixed; card opens the map (TA-10, TA-11).|
 |Run click|Lands on the lap replay page (TA-4).|
 |Lap deleted|Run disappears after refetch (TA-7).|
+|3D view, scene reader unavailable (stubbed 503)|Road edges drawn (`data-free-roam-road-edges="true"`); status ends "Showing the road edges."; `/api/track-boundaries` with `routeId` returns the route's edges and path, `null` without it (TA-12, TA-13).|
 
 Fixture-only development may use contract-shaped `page.route` stubs; the final run must hit the real backend. Current state: `tracks.spec.ts` lists the 11 routes and checks the route page (map, path, gates, legs, segments) un-stubbed against the real backend; the laps-page scenario stubs only the `runs` of one route (helper `stubTimeAttackRuns`, marked STUBBED DATA; the route and its gates come from the real backend). The integration owner replaces that stub with an imported capture.
 

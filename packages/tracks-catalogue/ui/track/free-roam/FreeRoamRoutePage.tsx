@@ -45,7 +45,7 @@ function RouteInfoPane({ scene, map, kind, routeId, route, track }: { scene: boo
   if (scene) {
     return (
       <div className="min-h-[24rem] flex-1">
-        <FreeRoamRouteScene map={map} kind={kind} routeId={routeId} points={route.path} />
+        <FreeRoamRouteScene map={map} kind={kind} routeId={routeId} points={route.path} leftEdge={route.leftEdge} rightEdge={route.rightEdge} />
       </div>
     );
   }

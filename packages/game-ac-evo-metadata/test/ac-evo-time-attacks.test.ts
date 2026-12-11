@@ -15,6 +15,9 @@ const ROUTE: TimeAttackRoute = {
     { kind: "finish", x: 300, z: 0, radius: 5 },
   ],
   path: Array.from({ length: 57 }, (_, index) => ({ x: 20 + index * 5, z: 0 })),
+  // A 6 m road; left of east-bound travel is -z.
+  leftEdge: Array.from({ length: 57 }, (_, index) => ({ x: 20 + index * 5, y: 0, z: -3 })),
+  rightEdge: Array.from({ length: 57 }, (_, index) => ({ x: 20 + index * 5, y: 0, z: 3 })),
 };
 const OTHER: TimeAttackRoute = { ...ROUTE, id: "ta_other", spawn: { x: 5000, z: 5000 } };
 
@@ -74,6 +77,24 @@ describe("AC EVO Time Attack run matching", () => {
       expect(gates[0]!.kind).toBe("start");
       expect(gates.at(-1)!.kind).toBe("finish");
       expect(gates.slice(1, -1).every(gate => gate.kind === "checkpoint")).toBe(true);
+    }
+  });
+
+  test("every shipped route has a road edge either side of each path point, left of travel on the left", () => {
+    for (const kind of ["time-attack", "sprint-race"] as const) {
+      for (const { id, path, leftEdge, rightEdge } of getAcEvoFreeRoamRoutes(AC_EVO_FREE_ROAM_MAPS[0]!, kind)) {
+        expect(leftEdge, id).toHaveLength(path.length);
+        expect(rightEdge, id).toHaveLength(path.length);
+        let leftSide = 0;
+        for (let i = 1; i < path.length; i++) {
+          const dx = path[i]!.x - path[i - 1]!.x, dz = path[i]!.z - path[i - 1]!.z;
+          const width = Math.hypot(leftEdge[i]!.x - rightEdge[i]!.x, leftEdge[i]!.z - rightEdge[i]!.z);
+          expect(width, id).toBeLessThanOrEqual(30);
+          // Left of travel in the EVO plan: the cross product of travel and the offset to the left edge is negative.
+          if (dx * (leftEdge[i]!.z - path[i]!.z) - dz * (leftEdge[i]!.x - path[i]!.x) < 0) leftSide++;
+        }
+        expect(leftSide / (path.length - 1), id).toBeGreaterThan(0.95);
+      }
     }
   });
 });

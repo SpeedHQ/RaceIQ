@@ -1,5 +1,8 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
+import { z } from "zod";
+import { findAcEvoFreeRoamRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLapMetaById, getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTrackOutline as getDbTrackOutline } from "@raceiq/backend-core/db/track-queries";
@@ -78,17 +81,23 @@ export const trackCalibrationRoutes = new Hono()
 
 export const trackGeometryRoutes = new Hono()
 
-  // GET /api/track-boundaries/:trackId — track boundary edges (left/right + pit lane)
+  // GET /api/track-boundaries/:trackId — track boundary edges (left/right + pit lane). On an AC EVO free-roam
+  // map, `routeId` selects one Time Attack or sprint race route: the map itself has no boundary.
   .get("/api/track-boundaries/:trackId",
     zValidator("param", TrackIdParamSchema),
-    zValidator("query", GameIdQuerySchema),
+    zValidator("query", GameIdQuerySchema.extend({ routeId: z.string().min(1).optional() })),
     async (c) => {
       const { trackId } = c.req.valid("param");
-      const { gameId: validGameId } = c.req.valid("query");
+      const { gameId: validGameId, routeId } = c.req.valid("query");
       if (!validGameId) return c.json({ error: "gameId query parameter is required" }, 400);
       if (validGameId === "lmu") {
         const boundaries = getLMUTrackBoundaries(trackId);
         return c.json(boundaries ? { ...boundaries, coordSystem: "lmu" } : null);
+      }
+      const freeRoamMap = validGameId === "ac-evo" ? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === trackId) : undefined;
+      if (freeRoamMap) {
+        const route = routeId ? findAcEvoFreeRoamRoute(freeRoamMap.key, routeId)?.route : undefined;
+        return c.json(route ? { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, raceLine: null, pitLane: null, coordSystem: "acc" } : null);
       }
       const sharedName = getSharedTrackName(trackId, validGameId);
       const extractedBoundaries = getTrackBoundariesById(trackId, validGameId);

@@ -24,6 +24,7 @@ Contract: [ac-evo-time-attack-contract.md](ac-evo-time-attack-contract.md). UI c
 |B5 Ingest gating by phase.|TA-6|
 |B6 Migration v87, queries, adapter method; insert for every finished run with a matched route, valid or not.|TA-5, TA-7|
 |B7 Two read endpoints with the contract's shapes and errors.|TA-2, TA-3, TA-4|
+|B8 Route `leftEdge`/`rightEdge` from the extractions repo; served on the route detail and, with `routeId`, on `/api/track-boundaries`.|TA-12, TA-13|
 
 ## Edge handling
 

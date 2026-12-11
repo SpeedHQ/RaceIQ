@@ -56,7 +56,7 @@ export const timeAttackRoutes = new Hono()
     const runs = kind === "time-attack" ? await getTimeAttackRuns(map.key, route.id) : [];
     const lapsById = new Map(runs.length ? (await getLapSummariesByTrack(map.id, "ac-evo")).map((lap) => [lap.lapId, lap]) : []);
     const response: TimeAttackRouteResponse = {
-      route: { id: route.id, name: route.name, gates: route.gates, path: route.path, ...facts },
+      route: { id: route.id, name: route.name, gates: route.gates, path: route.path, leftEdge: route.leftEdge, rightEdge: route.rightEdge, ...facts },
       laps: runs.flatMap((run) => {
         const lap = lapsById.get(run.lapId);
         return lap ? [{ ...toTrackLap(lap), sectorTimes: runSectorTimes(route, run.splitsMs, run.totalMs) }] : [];

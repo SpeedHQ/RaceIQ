@@ -1,5 +1,5 @@
 /** API shapes of AC EVO free-roam Time Attack history; see docs/plans/ac-evo-time-attack-contract.md. */
-import type { FreeRoamRouteKind, TimeAttackGate, TimeAttackLeg, TimeAttackSector, TimeAttackSegment } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
+import type { FreeRoamRouteKind, TimeAttackGate, TimeAttackLeg, TimeAttackRoute, TimeAttackSector, TimeAttackSegment } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import type { TrackLap } from "./laps";
 
 export type { FreeRoamRouteKind, TimeAttackGate };
@@ -37,6 +37,9 @@ export interface TimeAttackRouteResponse {
     gates: TimeAttackGate[];
     /** Driving line along the roads, world x/z, points about 5 m apart. */
     path: { x: number; z: number }[];
+    /** Road edges left and right of the driving direction, one per path point, world x/y/z. */
+    leftEdge: TimeAttackRoute["leftEdge"];
+    rightEdge: TimeAttackRoute["rightEdge"];
     lengthM: number;
     /** Corners and straights in driving order, covering the whole path. */
     segments: TimeAttackSegment[];

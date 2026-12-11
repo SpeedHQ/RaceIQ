@@ -36,7 +36,9 @@ The extractions repo ships `free-roam/<map>.time-attacks.json` (`ta_*` routes) a
         { "kind": "checkpoint", "x": 4355.8, "z": 5738.7, "radius": 3.4 },
         { "kind": "finish", "x": 2714.3, "z": 6758, "radius": 6.6 }
       ],
-      "path": [{ "x": 4496.3, "z": 5574.6 }, { "x": 4493.1, "z": 5578.5 }]
+      "path": [{ "x": 4496.3, "z": 5574.6 }, { "x": 4493.1, "z": 5578.5 }],
+      "leftEdge": [{ "x": 4494.1, "y": 612.4, "z": 5573.2 }, { "x": 4490.9, "y": 612.5, "z": 5577.1 }],
+      "rightEdge": [{ "x": 4498.5, "y": 612.4, "z": 5576 }, { "x": 4495.3, "y": 612.5, "z": 5579.9 }]
     }
   ]
 }
@@ -48,6 +50,7 @@ The extractions repo ships `free-roam/<map>.time-attacks.json` (`ta_*` routes) a
 - `gates`: one `start`, then `checkpoint`s in driving order, then one `finish`. World `x`/`z`, the same frame as the road map SVG and the shared-memory car coordinates.
 - `radius`: metres from the gate centre to its farthest corner (the gate spans the road).
 - `path`: the driving line from the start gate to the finish along the roads, points about 5 m apart. The game ships gates only, so the extraction infers it: the shortest path through the gates in order on a graph of the venue's road splines, with spline ends joined to nearby roads. Checked against a real run on Meuspath–Nürburg Bergauf: the median distance from the car to the path is 1.8 m.
+- `leftEdge`/`rightEdge`: the drivable road edges left and right of the driving direction, one point per `path` point, world `x`/`y`/`z` (`y` is the road height). The extraction probes the game's generated road surface meshes (tarmac, shoulder, side and dirt road materials; not sidewalks, gutters or verge blends) square to the path, on the road layer under the path so bridges and underpasses do not count. A running median over 9 points removes junction mouths; points over a gap in the road network take interpolated widths. They let RaceIQ draw the route without the installed game's scenery.
 - 11 routes ship today; dev and retired routes are not exported.
 
 Route facts are generated in RaceIQ from `path` (`timeAttackRouteFacts` in `@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks`), by a road-tuned curvature pass (`roadCorners`): a corner starts tighter than a 200 m radius, lasts until wider than 350 m or the road turns the other way, merges with a same-direction bend within 50 m, and turns at least 15° in total. A straight shorter than 50 m is not kept: the corners either side share it, meeting halfway, and at a route end the corner takes it. The circuit detector (`detectCornerRegions`) is not used: it trims corners to their core, which splits one road bend into corner, straight and corner.
@@ -116,6 +119,8 @@ Every shipped route of the kind in asset order, including routes without runs. S
     "name": "Meuspath–Nürburg Bergauf",
     "gates": [{ "kind": "start", "x": 4496.3, "z": 5574.6, "radius": 5.1 }],
     "path": [{ "x": 4496.3, "z": 5574.6 }],
+    "leftEdge": [{ "x": 4494.1, "y": 612.4, "z": 5573.2 }],
+    "rightEdge": [{ "x": 4498.5, "y": 612.4, "z": 5576 }],
     "lengthM": 4024,
     "segments": [
       { "kind": "straight", "startM": 0, "endM": 61.2, "startIndex": 0, "endIndex": 13 },
@@ -139,6 +144,10 @@ Every shipped route of the kind in asset order, including routes without runs. S
 - `sectors`: three sectors running checkpoint to checkpoint (`fromGate`, `toGate` index `gates`; 0 is the start, the last the finish), cut at the checkpoint nearest each third of the start-to-finish distance, each keeping at least one leg. A run's sector time is its timer at `toGate` less its timer at `fromGate` (0 at the start, `totalMs` at the finish, `splitsMs` between); a missed checkpoint leaves that sector untimed. Each lists the numbers of the corners starting in it. Empty when the route has fewer than three legs.
 - `legs`: one per gate after the start (start → checkpoint 1, …, last checkpoint → finish). `corners` counts corners whose apex lies on the leg; `longestStraightM` is the longest straight clipped to the leg.
 
+### `GET /api/track-boundaries/:trackId?gameId=ac-evo&routeId=<routeId>`
+
+On a free-roam map's track id the existing boundary endpoint serves one route's edges, so replays of a run draw its road without the game's scenery: `{ "leftEdge", "rightEdge", "centerLine": <path>, "raceLine": null, "pitLane": null, "coordSystem": "acc" }`. Without `routeId`, or with a route the map does not ship, it returns `null`: the map itself has no boundary. Replays pass the run's `freeRoamRun.routeId`.
+
 ## Integration acceptance criteria
 
 - **TA-1** The Eifel free-roam page is a map only; Time Attack routes are listed on the Tracks page at `/ac-evo/tracks/time-attack`.
@@ -152,3 +161,5 @@ Every shipped route of the kind in asset order, including routes without runs. S
 - **TA-9** The route page shows the route's length and corner count, each leg's distance, corners and longest straight, the generated corner/straight `segments`, and three `sectors` of roughly equal distance.
 - **TA-10** The AC EVO Tracks page shows each free-roam map as a card on top (not full width) marked **Interactive map**, counting its recordings, that opens its interactive map; then **Circuits** (`/ac-evo/tracks`), **Time Attack** (`/ac-evo/tracks/time-attack`) and **Sprints** (`/ac-evo/tracks/sprint-race`) tabs. Circuits lists every non-free-roam track; Time Attack and Sprints list the routes of their kind on every free-roam map, never mixed. Games without free roam show circuits only.
 - **TA-11** A sprint race route opens `/ac-evo/tracks/<eifel id>/sprint-race/<routeId>` with the same Info view as a Time Attack route and no Runs tab; Back returns to the Sprints tab.
+- **TA-12** Without the installed game's scenery (scene reader 404/503/error), a route's **3D** view draws the road between the route's `leftEdge` and `rightEdge`, and its status says the road edges are shown.
+- **TA-13** A free-roam run's replay without the game's scenery draws its route's road edges from `/api/track-boundaries` with the run's `routeId`.

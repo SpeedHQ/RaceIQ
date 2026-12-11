@@ -18,6 +18,12 @@ export interface TimeAttackRoute {
   gates: TimeAttackGate[];
   /** Driving line from start to finish along the roads, points about 5 m apart (inferred by the extraction; the game ships gates only). */
   path: { x: number; z: number }[];
+  /**
+   * Drivable road edges left and right of the driving direction, one point per `path` point, world `x`/`y`/`z`
+   * with `y` the road height. Measured from the game's road surface by the extraction.
+   */
+  leftEdge: { x: number; y: number; z: number }[];
+  rightEdge: { x: number; y: number; z: number }[];
 }
 
 /** Free-roam activities driven along a route of gates: a solo Time Attack, or a sprint race against AI. */

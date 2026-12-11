@@ -460,6 +460,28 @@ test("AC EVO Eifel sprint race routes open an info page without runs", async ({ 
   await expect(page).toHaveURL(/\/ac-evo\/tracks\/sprint-race\/?$/);
 });
 
+test("AC EVO Eifel route 3D view draws the route's road edges without the game's scenery", async ({ page, request }) => {
+  // A driver without AC EVO installed: the scene reader reports the installation unavailable.
+  await page.route("**/api/replay/evo-scene/free-roam-venue*", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto(`/ac-evo/tracks/${EIFEL_TRACK_ID}/sprint-race/sr_adenau`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "3D", exact: true }).click({ timeout: 20_000 });
+  const scene = page.locator("[data-free-roam-scene-state]");
+  await expect(scene).toHaveAttribute("data-free-roam-scene-state", "unavailable", { timeout: 20_000 });
+  await expect(scene).toHaveAttribute("data-free-roam-road-edges", "true");
+  await expect(scene.getByRole("status")).toHaveText("AC EVO installation or scene reader unavailable. Showing the road edges.");
+
+  // Replays of a run fetch the same edges: the free-roam map's boundary is its route's.
+  const detail = (await (await request.get(`/api/ac-evo/free-roam/eifel/routes/sprint-race/sr_adenau`)).json()) as TimeAttackRouteResponse;
+  const boundaries = (await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_adenau`)).json()) as { leftEdge: unknown[]; rightEdge: unknown[]; centerLine: unknown[]; coordSystem: string };
+  expect(boundaries.leftEdge).toEqual(detail.route.leftEdge);
+  expect(boundaries.rightEdge).toEqual(detail.route.rightEdge);
+  expect(boundaries.centerLine).toEqual(detail.route.path);
+  expect(boundaries.coordSystem).toBe("acc");
+  expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo`)).json()).toBeNull();
+  expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_does_not_exist`)).json()).toBeNull();
+});
+
 test("AC EVO Eifel time attack runs page reuses the track laps view with pace statistics", async ({ page, request }) => {
   const { routes } = (await (await request.get("/api/ac-evo/free-roam/eifel/routes/time-attack")).json()) as { routes: { id: string }[] };
   const routeId = routes[0]!.id;
