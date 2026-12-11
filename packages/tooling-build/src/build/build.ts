@@ -63,11 +63,9 @@ async function main() {
     "--define",
     `process.env.RACEIQ_FEATURE_F1_EXPERIMENTS=${JSON.stringify(process.env.RACEIQ_FEATURE_F1_EXPERIMENTS)}`,
     "--define",
-    "--define",
     `process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER=${JSON.stringify(process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER)}`,
     "--define",
     `process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS=${JSON.stringify(process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS)}`,
-    "--define",
   );
 
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {

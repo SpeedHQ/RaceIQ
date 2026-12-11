@@ -183,49 +183,43 @@ export const triggerOpponents: RaceEngineerTriggerFunction<PreviousValueState> =
   return events.length ? events : null;
 };
 
-type MultiState = { latched: Set<number> };
+type MultiState = { latched: Set<number>; distances: Map<number, number> };
 export const triggerMulticlassWarnings: RaceEngineerTriggerFunction<PreviousValueState> = (input, state) => {
   const cls = input.frame.ok("identity.player-car-class-id");
   const px = input.frame.ok("motion.position-x");
   const pz = input.frame.ok("motion.position-z");
-  const ps = input.frame.ok("motion.speed");
-  const yaw = input.frame.ok("motion.yaw");
   const classes = arr(input.frame.ok("race.competitor.car-class-id"));
   const cars = arr(input.frame.ok("race.competitor.car-index"));
   const connected = arr(input.frame.ok("race.competitor.connected"));
   const pits = arr(input.frame.ok("race.competitor.pit-status"));
   const xs = arr(input.frame.ok("motion.competitor.position-x"));
   const zs = arr(input.frame.ok("motion.competitor.position-z"));
-  const speeds = arr(input.frame.ok("motion.competitor.speed"));
-  if (typeof cls !== "string" || !finite(px) || !finite(pz) || !finite(ps) || !finite(yaw) || !classes || !cars || !connected || !pits || !xs || !zs || !speeds || classes.length > 64 || ![cars, connected, pits, xs, zs, speeds].every(a => a.length === classes.length)) return null;
-  const s = (state.previous && typeof state.previous === "object" && "latched" in state.previous ? state.previous : { latched: new Set<number>() }) as MultiState;
-  const primed = state.armed;
-  state.armed = true;
-  const sin = Math.sin(yaw);
-  const cos = Math.cos(yaw);
-  const next = new Set<number>();
+  if (typeof cls !== "string" || !finite(px) || !finite(pz) || !classes || !cars || !connected || !pits || !xs || !zs || classes.length > 64 || ![cars, connected, pits, xs, zs].every(a => a.length === classes.length)) return null;
+  const s = (state.previous && typeof state.previous === "object" && "distances" in state.previous ? state.previous : { latched: new Set<number>(), distances: new Map<number, number>() }) as MultiState;
+  const latched = new Set<number>();
+  const distances = new Map<number, number>();
   const events: RaceEngineerTriggerDraftV1[] = [];
   for (let i = 0; i < classes.length; i++) {
     const competitorClass = classes[i];
     const car = cars[i];
-    const isConnected = connected[i];
     const pit = pits[i];
     const x = xs[i];
     const z = zs[i];
-    const speed = speeds[i];
-    if (typeof competitorClass !== "string" || competitorClass === cls || !finite(car) || isConnected !== true || !finite(x) || !finite(z) || !finite(speed) || speed < ps + 5 || pit === true || (typeof pit === "string" && pit !== "out")) continue;
-    const dx = x - px;
-    const dz = z - pz;
-    if (Math.hypot(dx, dz) > 25 || cos * dz - sin * dx <= 0) continue;
-    next.add(car);
-    if (primed && !s.latched.has(car)) {
-      events.push({
-        ...draft("multiclass-traffic", { competitorIndex: car }, ["identity.player-car-class-id", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed"]),
-        subjectId: String(car),
-      });
-    }
+    if (typeof competitorClass !== "string" || competitorClass === cls || !finite(car) || connected[i] !== true || !finite(x) || !finite(z) || isPitStatus(pit)) continue;
+    const distance = Math.hypot(x - px, z - pz);
+    const previousDistance = s.distances.get(car);
+    distances.set(car, distance);
+    if (distance > 25) continue;
+    if (s.latched.has(car)) { latched.add(car); continue; }
+    if (previousDistance === undefined || distance >= previousDistance) continue;
+    latched.add(car);
+    events.push({
+      ...draft("multiclass-traffic", { competitorIndex: car }, ["identity.player-car-class-id", "motion.position-x", "motion.position-z", "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id", "motion.competitor.position-x", "motion.competitor.position-z"]),
+      subjectId: String(car),
+    });
   }
-  s.latched = next;
+  s.latched = latched;
+  s.distances = distances;
   state.previous = s;
   return events.length ? events : null;
 };

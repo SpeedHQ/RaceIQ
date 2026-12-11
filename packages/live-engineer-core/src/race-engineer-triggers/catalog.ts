@@ -154,9 +154,9 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   unavailable("FrozenOrderMonitor", triggerFrozenOrderMonitor),
   unavailable("Ratings", triggerRatings),
   descriptor("MulticlassWarnings", triggerMulticlassWarnings, [
-    "identity.player-car-class-id", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw",
+    "identity.player-car-class-id", "motion.position-x", "motion.position-z",
     "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id",
-    "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed",
+    "motion.competitor.position-x", "motion.competitor.position-z",
   ], "partial", undefined, "implemented", { "f1-2025": null }),
   implementedFor("DriverSwaps", triggerDriverSwaps, {
     acc: ["race.competitor.car-index", "race.competitor.driver-id", "race.competitor.connected"],

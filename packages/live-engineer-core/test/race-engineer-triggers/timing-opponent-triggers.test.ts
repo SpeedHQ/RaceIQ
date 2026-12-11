@@ -118,22 +118,39 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
     expect(events(catalog, frame(3, { "race.competitor.laps-complete": [2] })).filter((event) => event.family === "Opponents")).toHaveLength(0);
   });
 
-  test("latches multiclass traffic for faster different-class competitor inside spatial window", () => {
+  test("calls a different-class car once when it closes inside the window, from any direction and at any speed", () => {
     const catalog = new RaceEngineerTriggerCatalog();
-    events(catalog, frame(0, { "race.competitor.car-class-id": ["gt4"] }));
-    const emitted = events(catalog, frame(1, {
+    const multiclass = (sequence: number, x: number, z: number) => events(catalog, frame(sequence, {
       "race.competitor.car-class-id": ["gt4"],
-      "motion.competitor.position-x": [2],
-      "motion.competitor.position-z": [2],
-      "motion.competitor.speed": [70],
-    }));
-    expect(emitted.filter((event) => event.family === "MulticlassWarnings")).toEqual([
-      expect.objectContaining({ eventKey: "multiclass-traffic", payload: expect.any(Object) }),
+      "motion.competitor.position-x": [x],
+      "motion.competitor.position-z": [z],
+      "motion.competitor.speed": [10],
+    })).filter((event) => event.family === "MulticlassWarnings");
+    expect(multiclass(0, 0, -30)).toHaveLength(0);
+    expect(multiclass(1, 0, -20)).toEqual([
+      expect.objectContaining({ eventKey: "multiclass-traffic", payload: { competitorIndex: 1 } }),
     ]);
-    expect(events(catalog, frame(2, {
+    expect(multiclass(2, 0, -10)).toHaveLength(0);
+    expect(multiclass(3, 0, -15)).toHaveLength(0);
+    expect(multiclass(4, 0, -40)).toHaveLength(0);
+    expect(multiclass(100, 0, 24)).toHaveLength(1);
+  });
+
+  test("ignores multiclass cars that are opening, same class, or in the pits", () => {
+    const catalog = new RaceEngineerTriggerCatalog();
+    const multiclass = (sequence: number, z: number, extra: Record<string, unknown> = {}) => events(catalog, frame(sequence, {
       "race.competitor.car-class-id": ["gt4"],
-      "motion.competitor.speed": [70],
-    })).filter((event) => event.family === "MulticlassWarnings")).toHaveLength(0);
+      "motion.competitor.position-x": [0],
+      "motion.competitor.position-z": [z],
+      ...extra,
+    })).filter((event) => event.family === "MulticlassWarnings");
+    expect(multiclass(0, 5)).toHaveLength(0);
+    expect(multiclass(1, 10)).toHaveLength(0);
+    expect(multiclass(2, 8, { "race.competitor.car-class-id": ["gt3"] })).toHaveLength(0);
+    expect(multiclass(3, 9)).toHaveLength(0);
+    expect(multiclass(4, 7, { "race.competitor.pit-status": ["in_pit"] })).toHaveLength(0);
+    expect(multiclass(5, 8)).toHaveLength(0);
+    expect(multiclass(6, 6)).toHaveLength(1);
   });
 
   test("keeps unconfigured or source-incomplete families silent", () => {

@@ -40,8 +40,6 @@ export interface DisplaySettings {
   wsRefreshRate: string;
   /** Max 3D Canvas render rate for the analyse wireframe (15–120 fps). */
   renderFpsCap: number;
-  /** Preserve opponent grid snapshots in compressed recordings. */
-  storeOpponentGrid: boolean;
   /** Max in-memory parsed-lap cache, in megabytes. */
   cacheMaxMB: number;
   radioSpotterEnabled: boolean;

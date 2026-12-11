@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { LiveEngineerReplayAnnotationV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { ReplayAudioTimeline, audioEventDurationMs, audioEventSlices } from "../../ui/dev/ReplayAudioTimeline";
@@ -75,7 +75,8 @@ test("queues simultaneous callouts and trims clips crossing the visible window",
 });
 
 test("scheduled clip edges follow decoded duration across a mid-clip speed change", () => {
-  const now = performance.now();
+  const now = 1_000_000;
+  const clock = spyOn(performance, "now").mockReturnValue(now);
   const line = { ...event, timelineMs: 0, segmentIds: ["first", "second"] };
   const markup = renderToStaticMarkup(
     <ReplayAudioTimeline events={[line]} durationsMs={{ first: 4000, second: 4000 }}
@@ -86,6 +87,7 @@ test("scheduled clip edges follow decoded duration across a mid-clip speed chang
       ]]])}
       startTimeMs={0} endTimeMs={20_000} currentTimeMs={0} playingId={line.id} onSeek={() => undefined} />,
   );
+  clock.mockRestore();
   expect(markup).toContain("left:2.5%;width:10.5%");
   expect(markup).toContain("left:13%;width:22%");
   expect(markup.match(/aria-current="time"/g)).toHaveLength(1);
