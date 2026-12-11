@@ -44,10 +44,10 @@ describe("racing line route contract", () => {
   });
 
   test("IC3: an unsupported game is unavailable/unsupported-game and writes no cache row", async () => {
-    const response = await getRacingLine("f1-2025", "monza", "ferrari");
+    const response = await getRacingLine("iracing", "monza", "ferrari");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "unavailable", reason: "unsupported-game" });
-    expect(await getRacingLineCache("f1-2025", "monza", "ferrari")).toBeNull();
+    expect(await getRacingLineCache("iracing", "monza", "ferrari")).toBeNull();
   });
 
   test("IC3: too few laps is insufficient-data/too-few-laps without a cache row", async () => {

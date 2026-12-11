@@ -96,6 +96,17 @@ export interface ReplayMessages {
   racing_line_hint_no_drive: () => string;
   racing_line_hint_too_few_laps: () => string;
   racing_line_corner_name: (input: { index: number }) => string;
+  racing_line_banner_brake: (input: { index: number; distance: string }) => string;
+  racing_line_banner_throttle: (input: { index: number; distance: string }) => string;
+  racing_line_banner_apex: (input: { speed: string }) => string;
+  racing_line_banner_brake_later: (input: { distance: string }) => string;
+  racing_line_banner_brake_earlier: (input: { distance: string }) => string;
+  racing_line_banner_brake_on_target: () => string;
+  racing_line_banner_throttle_later: (input: { distance: string }) => string;
+  racing_line_banner_throttle_earlier: (input: { distance: string }) => string;
+  racing_line_banner_throttle_on_target: () => string;
+  racing_line_banner_loses: (input: { seconds: string }) => string;
+  racing_line_banner_gains: (input: { seconds: string }) => string;
   review_range: () => string;
   spectate_b_sampled_at_time: (input: { time: string }) => string;
   spectate_b_unavailable: () => string;

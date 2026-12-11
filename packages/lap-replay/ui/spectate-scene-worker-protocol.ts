@@ -9,9 +9,19 @@ import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import type { GeneratedLine, LapExcursion } from "@raceiq/shared/racing/tracks/racing-line-contract";
 
 export type SpectateSceneFetch = (path: string, init?: RequestInit) => Promise<Response>;
+export interface PersonalLineBanner {
+  heading: string;
+  value: string;
+  detail: string | null;
+}
+export interface PersonalLineMarker {
+  at: number;
+  kind: "brake" | "throttle";
+  banner: PersonalLineBanner;
+}
 export interface PersonalLineScene {
   line: Pick<GeneratedLine, "points" | "distance" | "phase">;
-  brakeAt: readonly number[];
+  markers: readonly PersonalLineMarker[];
   excursions: readonly Pick<LapExcursion, "startFrame" | "endFrame" | "maxWheelsOut">[];
 }
 type Theme = Record<string, string>;

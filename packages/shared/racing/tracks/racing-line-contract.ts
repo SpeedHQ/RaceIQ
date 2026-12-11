@@ -2,7 +2,8 @@ import { z } from "zod";
 
 /** Wire schemas for docs/plans/personal-racing-line-contract.md. SI units throughout. */
 
-export const RACING_LINE_GAMES = ["acc", "ac-evo", "fm-2023"] as const;
+/** Every game whose telemetry carries world positions; iRacing reports lap distance only. */
+export const RACING_LINE_GAMES = ["acc", "ac-evo", "fm-2023", "f1-2025", "ams2", "lmu"] as const;
 
 export const RacingLineQuerySchema = z.object({
   trackId: z.string().min(1),
@@ -90,6 +91,7 @@ export const LapCornerComparisonSchema = z.object({
   brakeDelta: z.number().nullable(),
   apexSpeedDelta: z.number().nullable(),
   fullThrottleDelta: z.number().nullable(),
+  timeDelta: z.number().nullable(),
   wheelsOut: WheelsOutSchema,
 });
 

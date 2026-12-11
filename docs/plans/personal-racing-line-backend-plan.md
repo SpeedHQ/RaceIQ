@@ -96,5 +96,5 @@ Contract: [personal racing line](personal-racing-line-contract.md). UI counterpa
   - Braking-only envelope (B3).
   - Unsupported game and too few laps (IC3).
 - **Unit, only where E2E is too coarse:** knee detection on synthetic slip curves; the zone merge in `cornerTargets`.
-- **Timing:** `bun run tracks:racing-line-bench` over every bundled track for the three games, run once at the end (B7). Document it in this plan and in `CLAUDE.md` commands.
+- **Timing:** `bun run tracks:racing-line-bench` over every bundled track for every supported game, run once at the end (B7). Document it in this plan and in `CLAUDE.md` commands.
 - **Gates:** `bun run typecheck`, `bun run lint`, the changed test files, and `bun test packages/tooling-release/test/changelog.test.ts`.

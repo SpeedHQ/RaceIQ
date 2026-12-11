@@ -58,6 +58,20 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => sceneCount(page, "data-personal-line-points")).toBeGreaterThan(0);
   expect(await sceneCount(page, "data-personal-line-brake-markers")).toBeGreaterThan(0);
+  expect(await sceneCount(page, "data-personal-line-throttle-markers")).toBeGreaterThan(0);
+  const canvas = page.locator(`${SCENE} canvas[data-renderer-backend]`).first();
+  for (let step = 0; step < 32 && await canvas.getAttribute("data-native-view-visible") !== "true"; step++) {
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.48);
+    await page.mouse.wheel(0, -360);
+    await page.evaluate(() => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      return promise;
+    });
+  }
+  await expect(canvas).toHaveAttribute("data-native-view-visible", "true");
+  await expect(canvas).toHaveAttribute("data-personal-line-banner", /^(brake|throttle)$/);
 
   const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
   if ((await telemetryToggle.getAttribute("aria-pressed")) !== "true") await telemetryToggle.click();
@@ -81,6 +95,8 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await expect.poll(() => sceneCount(page, "data-personal-line-points")).toBe(0);
   expect(await sceneCount(page, "data-personal-line-brake-markers")).toBe(0);
+  expect(await sceneCount(page, "data-personal-line-throttle-markers")).toBe(0);
+  await expect(page.locator(`${SCENE} canvas[data-renderer-backend]`).first()).toHaveAttribute("data-personal-line-banner", "");
   expect(await sceneCount(page, "data-excursion-segments")).toBe(0);
 });
 
@@ -104,6 +120,8 @@ test("ACC lap: computing state precedes ready corner targets and grip envelope",
   await expect(panel.getByTestId("corner-targets-computing")).toBeVisible({ timeout: BUILD_TIMEOUT });
   await expect(panel.getByTestId("corner-targets")).toBeVisible({ timeout: BUILD_TIMEOUT });
   expect(await panel.locator("[data-corner-index]").count()).toBe(9);
+  const lastBrakeCell = await panel.locator("[data-corner-index]").last().locator("td").nth(1).innerText();
+  expect(Number(lastBrakeCell.match(/\d+/)?.[0]), "brake point shown in metres").toBeGreaterThan(1000);
 
   await panel.getByRole("tab").nth(1).click();
   const grip = panel.getByTestId("grip-envelope");
@@ -147,11 +165,10 @@ test("AC Evo track-limits lap shows excursion segments with overlay on", async (
   expect(await sceneCount(page, "data-personal-line-points")).toBeGreaterThan(0);
 });
 
-test("F1 lap exposes neither the personal line toggle nor the racing line panel", async ({ page, request }) => {
+test("F1 lap exposes the personal line toggle and the racing line panel", async ({ page, request }) => {
   test.setTimeout(60_000);
   const lap = await getSeededLapMeta(request, "f1-2025");
   await openAnalyseLap(page, lap, "f125");
-  await expect(page.locator('[data-panel-toggle="replay-insights-panel"]')).toBeVisible();
-  await expect(page.locator(PERSONAL_TOGGLE)).toHaveCount(0);
-  await expect(page.locator('[data-panel-toggle="replay-racing-line-panel"]')).toHaveCount(0);
+  await expect(page.locator('[data-panel-toggle="replay-racing-line-panel"]')).toBeVisible();
+  await expect(page.locator(PERSONAL_TOGGLE)).toHaveCount(1);
 });

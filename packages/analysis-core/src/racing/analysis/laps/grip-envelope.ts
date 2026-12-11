@@ -10,7 +10,9 @@ import { calibratedWheelStates } from "./physics/vehicle";
  *
  * A bin value is `saturated` when it comes from samples where the tyres were
  * past their peak (lateral slip beyond the knee of the slip/accel curve, a
- * locked wheel or a fully pressed pedal into ABS). Those samples sit on the real
+ * locked wheel or a fully pressed pedal into ABS). Games that report no slip
+ * at all fall back to the friction circle: lateral- or braking-dominant samples
+ * in the top decile of the bin's combined acceleration. Those samples sit on the real
  * limit. Otherwise it is `demonstrated`: the most the driver used, which is a
  * lower bound on what the car can do.
  */
@@ -49,6 +51,7 @@ const RAD_TO_DEG = 180 / Math.PI;
 const MEDIAN_WINDOW = 5;
 const IQR_FENCE = 3;
 const SATURATED_RATIO = 1;
+const FRICTION_CIRCLE_EDGE = 0.9;
 
 export interface GripLapInput {
   packets: readonly TelemetryPacket[];
@@ -170,6 +173,7 @@ function lapFrames(lap: GripLapInput, angle: SlipAngleSemantic, combinedAvailabl
 export function fitGripEnvelope(laps: readonly GripLapInput[], gameId: GameId): GripEnvelope {
   const angle = slipAngleSemantic(gameId);
   const combinedAvailable = hasCombinedSlip(gameId);
+  const frictionCircleOnly = angle === "none" && !combinedAvailable;
   const framesByLap = laps.map((lap) => lapFrames(lap, angle, combinedAvailable));
 
   let knee: number | undefined;
@@ -183,17 +187,19 @@ export function fitGripEnvelope(laps: readonly GripLapInput[], gameId: GameId): 
     knee = lateralKnee(samples);
   }
 
-  type Pool = { lateral: number[]; lateralSaturated: number[]; braking: number[]; brakingSaturated: number[]; drive: number[]; combined: number[] };
+  type Pool = { lateral: number[]; lateralSaturated: number[]; braking: number[]; brakingSaturated: number[]; drive: number[]; combined: number[]; frictionCircle: { lateral: number; longitudinal: number; combined: number }[] };
   const pools: Pool[] = [];
   let topSpeed = 0;
   for (const frames of framesByLap) {
     for (const f of frames) {
       if (!f) continue;
       topSpeed = Math.max(topSpeed, f.speed);
-      const pool = (pools[Math.floor(f.speed / BIN_WIDTH)] ??= { lateral: [], lateralSaturated: [], braking: [], brakingSaturated: [], drive: [], combined: [] });
+      const pool = (pools[Math.floor(f.speed / BIN_WIDTH)] ??= { lateral: [], lateralSaturated: [], braking: [], brakingSaturated: [], drive: [], combined: [], frictionCircle: [] });
       const lateralG = f.lateral;
       pool.lateral.push(lateralG);
-      pool.combined.push(Math.hypot(lateralG, f.longitudinal));
+      const combinedG = Math.hypot(lateralG, f.longitudinal);
+      pool.combined.push(combinedG);
+      if (frictionCircleOnly) pool.frictionCircle.push({ lateral: lateralG, longitudinal: f.longitudinal, combined: combinedG });
       const slipSaturated =
         angle === "radians" ? knee !== undefined && f.slip * RAD_TO_DEG >= knee : angle === "ratio" && f.slip >= SATURATED_RATIO;
       const combinedSaturated = f.combined >= SATURATED_RATIO;
@@ -210,6 +216,14 @@ export function fitGripEnvelope(laps: readonly GripLapInput[], gameId: GameId): 
   for (let b = 0; b < pools.length; b++) {
     const pool = pools[b];
     if (!pool) continue;
+    if (frictionCircleOnly) {
+      const edge = quantile(pool.combined, FRICTION_CIRCLE_EDGE);
+      for (const sample of pool.frictionCircle) {
+        if (edge === undefined || sample.combined < edge) continue;
+        if (sample.lateral > Math.abs(sample.longitudinal)) pool.lateralSaturated.push(sample.lateral);
+        else if (sample.longitudinal < 0) pool.brakingSaturated.push(-sample.longitudinal);
+      }
+    }
     const bin: GripBin = { speed: (b + 0.5) * BIN_WIDTH, samples: pool.lateral.length };
     const lateralSaturated = quantile(pool.lateralSaturated, 0.9);
     bin.lateral = lateralSaturated ?? quantile(pool.lateral, 0.98);

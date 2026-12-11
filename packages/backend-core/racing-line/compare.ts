@@ -74,6 +74,23 @@ export function offsetPercentile(offsets: ArrayLike<number>, fraction: number): 
   return finite[Math.min(finite.length - 1, Math.floor(finite.length * fraction))];
 }
 
+function lineTimes(distance: readonly number[], speed: readonly number[]): Float64Array {
+  const time = new Float64Array(distance.length);
+  for (let i = 1; i < distance.length; i++) time[i] = time[i - 1] + (distance[i] - distance[i - 1]) / Math.max(1, (speed[i] + speed[i - 1]) / 2);
+  return time;
+}
+
+function timeAtDistance(distance: readonly number[], time: Float64Array, at: number): number {
+  let low = 0, high = distance.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (distance[mid] <= at) low = mid; else high = mid - 1;
+  }
+  if (low === distance.length - 1) return time[low];
+  const span = distance[low + 1] - distance[low];
+  return time[low] + (span > 0 ? (time[low + 1] - time[low]) * (at - distance[low]) / span : 0);
+}
+
 export function compareLapToLine(
   line: ReadyRacingLine,
   lap: { gameId: string; trackId: string; telemetry: readonly TelemetryPacket[] },
@@ -86,6 +103,15 @@ export function compareLapToLine(
   const boundary = getTrackBoundariesById(lap.trackId, lap.gameId);
   const wheels = wheelsOutside(packets as TelemetryPacket[], { leftEdge: boundary?.leftEdge ?? [], rightEdge: boundary?.rightEdge ?? [], pitLane: boundary?.pitLane ?? null });
   const dt = frameDt(packets as TelemetryPacket[]);
+  const elapsed = new Float64Array(packets.length);
+  for (let frame = 1; frame < packets.length; frame++) elapsed[frame] = elapsed[frame - 1] + dt[frame - 1];
+  const targetTime = lineTimes(stationDistance, line.line.speed);
+  const lastStation = stationDistance.length - 1;
+  const targetLapTime = targetTime[lastStation] + (length - stationDistance[lastStation]) / Math.max(1, (line.line.speed[lastStation] + line.line.speed[0]) / 2);
+  const targetElapsed = (from: number, to: number) => {
+    const start = timeAtDistance(stationDistance, targetTime, from), end = timeAtDistance(stationDistance, targetTime, to);
+    return to >= from ? end - start : targetLapTime - start + end;
+  };
 
   const offsetPoints = Array.from(projection.offset).filter((_, i) => !wheels.pit[i]);
   const offset = { median: offsetPercentile(offsetPoints, 0.5), p95: offsetPercentile(offsetPoints, 0.95) };
@@ -104,9 +130,15 @@ export function compareLapToLine(
     window.sort((a, b) => a.w - b.w || a.frame - b.frame);
     let wheelsOut = 0;
     for (const { frame } of window) if (!wheels.pit[frame] && wheels.count[frame] > wheelsOut) wheelsOut = wheels.count[frame];
+    const brakeW = wrap(target.brakeAt, origin), throttleW = wrap(target.fullThrottleAt, origin);
+    const brakeEntry = window.find((candidate) => candidate.w >= brakeW);
+    const throttleEntry = window.find((candidate) => candidate.w >= throttleW);
+    const timeDelta = brakeEntry && throttleEntry && throttleEntry.frame > brakeEntry.frame
+      ? elapsed[throttleEntry.frame] - elapsed[brakeEntry.frame] - targetElapsed(target.brakeAt, target.fullThrottleAt)
+      : null;
     const apexWindow = window.filter((entry) => entry.w >= lookBack);
     if (apexWindow.length === 0) {
-      return { index: target.index, brakeAt: null, apexSpeed: null, fullThrottleAt: null, brakeDelta: null, apexSpeedDelta: null, fullThrottleDelta: null, wheelsOut: wheelsOut as 0 | 1 | 2 | 3 | 4 };
+      return { index: target.index, brakeAt: null, apexSpeed: null, fullThrottleAt: null, brakeDelta: null, apexSpeedDelta: null, fullThrottleDelta: null, timeDelta, wheelsOut: wheelsOut as 0 | 1 | 2 | 3 | 4 };
     }
     const apex = apexWindow.reduce((low, entry) => (packets[entry.frame].Speed < packets[low.frame].Speed ? entry : low));
     const brake = window.find((entry) => packets[entry.frame].Brake > BRAKE_ON && entry.w <= apex.w);
@@ -117,9 +149,10 @@ export function compareLapToLine(
       brakeAt: brake ? distance[brake.frame] : null,
       apexSpeed,
       fullThrottleAt: throttle ? distance[throttle.frame] : null,
-      brakeDelta: brake ? brake.w - wrap(target.brakeAt, origin) : null,
+      brakeDelta: brake ? brake.w - brakeW : null,
       apexSpeedDelta: apexSpeed - target.apexSpeed,
-      fullThrottleDelta: throttle ? throttle.w - wrap(target.fullThrottleAt, origin) : null,
+      fullThrottleDelta: throttle ? throttle.w - throttleW : null,
+      timeDelta,
       wheelsOut: wheelsOut as 0 | 1 | 2 | 3 | 4,
     };
   });

@@ -35,7 +35,8 @@ The per-lap page is the lap replay (`/$gameid/sessions/$sessionId/replay/$lapId`
    - Types come from the backend contract schemas through `AppType`; no hand-written duplicates.
    - `computing` polls; `ready`, `insufficient-data` and `unavailable` stop polling.
 2. **Track map overlay "Your optimal line".**
-   - Draw `line.points` coloured by `phase`: brake, corner, throttle, full. Brake markers sit at each `corners[].brakeAt`.
+   - Draw `line.points` coloured by `phase`: brake, corner, throttle, full. Red brake markers sit at each `corners[].brakeAt` and green full-throttle markers at each `corners[].fullThrottleAt`, both ringed in white.
+   - One callout banner, on the next marker ahead of the car: heading `BRAKE ZONE n · distance` or `THROTTLE ZONE n · distance`; value entry → apex speed (brake) or apex speed (throttle); detail the lap's brake or throttle offset and `timeDelta` from the lap comparison.
    - Shown only when the line is `ready`; the menu entry is disabled with a reason otherwise.
    - The bundled `racingLine` overlay stays separate, and both can be on at once.
 3. **Target speed trace.**
@@ -75,7 +76,7 @@ The per-lap page is the lap replay (`/$gameid/sessions/$sessionId/replay/$lapId`
 
 ## Acceptance criteria
 
-- U1 (IC5): with the overlay on, the personal line draws inside the track boundaries and is coloured by phase, with one brake marker per corner.
+- U1 (IC5): with the overlay on, the personal line draws inside the track boundaries and is coloured by phase, with one brake and one full-throttle marker per corner and a callout on the next marker.
 - U2 (IC5): the target speed trace and the driven speed agree in distance: the minimum of each lines up within one corner window at every corner.
 - U3 (IC2): the corner table shows one row per corner with the documented sign colours and "—" for `null`.
 - U4: the grip chart distinguishes saturated and demonstrated bins, and honours the unit setting.

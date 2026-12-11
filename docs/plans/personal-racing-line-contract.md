@@ -71,7 +71,7 @@ Header `X-Game-Id`. Compares one lap with the personal line for that lap's key.
 | `basisLapSetHash` | `string` | Which line was compared against. |
 | `offset` | `{ median: number, p95: number }` | Driven distance from the line, in metres. |
 | `distance` | `number[]` | Distance along the line for every telemetry frame of the lap, so charts can align on distance. |
-| `corners[]` | `{ index, brakeAt: number \| null, apexSpeed: number \| null, fullThrottleAt: number \| null, brakeDelta: number \| null, apexSpeedDelta: number \| null, fullThrottleDelta: number \| null, wheelsOut: 0 \| 1 \| 2 \| 3 \| 4 }` | The driver's values. Deltas are the driver's value minus the target: positive brake or throttle delta means later, positive speed delta means faster. `null` when the driver did not brake, or did not reach full throttle, inside the corner window. `wheelsOut` is the most wheels outside the track at any frame in the corner window. |
+| `corners[]` | `{ index, brakeAt: number \| null, apexSpeed: number \| null, fullThrottleAt: number \| null, brakeDelta: number \| null, apexSpeedDelta: number \| null, fullThrottleDelta: number \| null, timeDelta: number \| null, wheelsOut: 0 \| 1 \| 2 \| 3 \| 4 }` | The driver's values. Deltas are the driver's value minus the target: positive brake or throttle delta means later, positive speed delta means faster. `null` when the driver did not brake, or did not reach full throttle, inside the corner window. `timeDelta` is the driver's time from the target brake point to the target full-throttle point minus the line's, in seconds: positive means time lost; `null` when the lap does not cover that stretch in one pass. `wheelsOut` is the most wheels outside the track at any frame in the corner window. |
 | `excursions[]` | `{ startDistance: number, endDistance: number, startFrame: number, endFrame: number, maxWheelsOut: 1 \| 2 \| 3 \| 4 }` | Runs of at least 3 frames with one or more wheels outside the track edges, in lap order. |
 
 ### Errors
@@ -105,7 +105,7 @@ Expected non-results are never errors; they are statuses.
   - Offsets are ±1.35 m along and ±0.8 m across the car, unless car dimensions are known.
   - Frames with 2 or more wheels out, padded by 0.5 s each side, are excluded from fitting. Kerbs and grass change grip, and two wheels over the line is still legal racing.
   - Spike agreement: on both track-limit-invalid AC Evo laps, the native invalid frame (205, 361) falls inside a detected 4-wheel excursion (168–468, 348–429). The clean ACC and FM laps showed no excursions mid-lap.
-- D2: the first release is `acc`, `ac-evo` and `fm-2023`. Every other game returns `unavailable/unsupported-game`.
+- D2: every game with world-space telemetry is supported: `acc`, `ac-evo`, `fm-2023`, `f1-2025`, `ams2` and `lmu`. `iracing` reports lap distance rather than world positions and returns `unavailable/unsupported-game`. A track without bundled or installed boundaries returns `unavailable/no-track-boundaries`.
 - D3: saturation is read from telemetry semantics, not from game ids in the fitting code. `tires.tire-slip-angle` (rad) uses the data-driven knee of the slip/lateral curve. `tires.normalized-tire-slip-angle` and `tires.tire-combined-slip` (ratio) are saturated at `|value| ≥ 1`. Braking is saturated at full pedal, a locked wheel, or combined slip ≥ 1.
 
 ## Integration acceptance criteria

@@ -9,6 +9,7 @@ import { SpectateSceneWorker } from "./SpectateSceneWorker";
 import { RACING_LINE_GAMES, type LapRacingLineComparison, type PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { ReplayMessages } from "../contracts/messages";
 import type { PersonalLineScene } from "./spectate-scene-worker-protocol";
+import { personalLineMarkers } from "./racing-line/personal-line-markers";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
@@ -134,12 +135,13 @@ const personalScene = useMemo<PersonalLineScene | null>(() => {
   const data = personalQuery.data;
   if (!personalLineOn || data?.status !== "ready") return null;
   const lapLine: LapRacingLineComparison | undefined = lapLineQuery.data;
+  const ready = lapLine?.status === "ready" ? lapLine : null;
   return {
     line: data.line,
-    brakeAt: data.corners.map((corner) => corner.brakeAt),
-    excursions: lapLine?.status === "ready" ? lapLine.excursions.filter((excursion) => excursion.maxWheelsOut >= 2) : [],
+    markers: personalLineMarkers(data.corners, ready?.corners ?? [], m, units, locale),
+    excursions: ready ? ready.excursions.filter((excursion) => excursion.maxWheelsOut >= 2) : [],
   };
-}, [personalLineOn, personalQuery.data, lapLineQuery.data]);
+}, [personalLineOn, personalQuery.data, lapLineQuery.data, m, units, locale]);
 const [positionLockPreferred, setPositionLockPreferred] = useToolbarToggle("spectate-position-lock", true);
 const [overviewVisible, setOverviewVisible] = useToolbarToggle("spectate-track-overview", true);
 const [carModelMode, setCarModelMode] = useSceneMode<CarModelMode>("spectate-car-model-mode", "solid", CAR_MODEL_MODES);
@@ -291,7 +293,8 @@ return (
     data-side-a-state={sideAState}
     data-evo-scene-state={sceneGame ? (showEvoScene ? evoSceneState : "off") : undefined}
     data-personal-line-points={personalScene?.line.points.length ?? 0}
-    data-personal-line-brake-markers={personalScene?.brakeAt.length ?? 0}
+    data-personal-line-brake-markers={personalScene?.markers.filter((marker) => marker.kind === "brake").length ?? 0}
+    data-personal-line-throttle-markers={personalScene?.markers.filter((marker) => marker.kind === "throttle").length ?? 0}
     data-excursion-segments={personalScene?.excursions.length ?? 0}
     data-side-b-state={pair.b ? sideBState : undefined}
   >

@@ -70,9 +70,8 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
   }
 
   const signed = (value: number) => `${value > 0 ? "+" : ""}${value}`;
-  const meters = (value: number) => Math.round(units.distance(value));
-  const distance = (value: number | null) => (value === null ? null : String(meters(value)));
-  const distanceDelta = (value: number | null) => (value === null ? null : signed(meters(value)));
+  const distance = (value: number | null) => (value === null ? null : String(Math.round(value)));
+  const distanceDelta = (value: number | null) => (value === null ? null : signed(Math.round(value)));
   const speed = (value: number | null) => (value === null ? null : String(Math.round(units.speed(value))));
   const speedDelta = (value: number | null) => (value === null ? null : signed(Math.round(units.speed(value))));
 
@@ -82,9 +81,9 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
         <thead>
           <tr className="text-left font-medium">
             <th scope="col" className="px-2 py-1">{m.racing_line_col_corner()}</th>
-            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_brake()} ({units.distanceLabel})</th>
+            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_brake()}</th>
             <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_min_speed()} ({units.speedLabel})</th>
-            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_full_throttle()} ({units.distanceLabel})</th>
+            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_full_throttle()}</th>
           </tr>
           <tr>
             <td />

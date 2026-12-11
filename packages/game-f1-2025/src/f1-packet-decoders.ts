@@ -98,7 +98,7 @@ export function decodeF1Event(data: Buffer): F1EventData | null {
 export function decodeF1Motion(data: Buffer, playerCarIndex: number): F1MotionData | null {
   const size = 60; const o = playerCarIndex * size;
   if (data.length < o + size) return null;
-  return { posX: data.readFloatLE(o), posY: data.readFloatLE(o + 4), posZ: data.readFloatLE(o + 8), velX: data.readFloatLE(o + 12), velY: data.readFloatLE(o + 16), velZ: data.readFloatLE(o + 20), gForceX: data.readFloatLE(o + 36), gForceY: data.readFloatLE(o + 40), gForceZ: data.readFloatLE(o + 44), yaw: data.readFloatLE(o + 48), pitch: data.readFloatLE(o + 52), roll: data.readFloatLE(o + 56) };
+  return { posX: data.readFloatLE(o), posY: data.readFloatLE(o + 4), posZ: data.readFloatLE(o + 8), velX: data.readFloatLE(o + 12), velY: data.readFloatLE(o + 16), velZ: data.readFloatLE(o + 20), gForceX: data.readFloatLE(o + 36), gForceY: data.readFloatLE(o + 44), gForceZ: data.readFloatLE(o + 40), yaw: data.readFloatLE(o + 48), pitch: data.readFloatLE(o + 52), roll: data.readFloatLE(o + 56) };
 }
 export function decodeF1Session(data: Buffer): F1SessionData | null {
   if (data.length < 8) return null;

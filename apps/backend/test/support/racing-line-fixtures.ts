@@ -1,3 +1,4 @@
+import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync } from "node:fs";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
@@ -24,6 +25,8 @@ export const RACING_LINE_FIXTURES = {
   acc: { gameId: "acc", file: "acc-2026-04-23T16-42-16-158Z.bin.gz" },
   "ac-evo": { gameId: "ac-evo", file: "session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz" },
   "fm-2023": { gameId: "fm-2023", file: "fm-2023-2026-04-09T21-55-03-186Z.bin.gz" },
+  "f1-2025": { gameId: "f1-2025", file: "f1-2025-2026-04-09T21-34-10-190Z.bin.gz" },
+  ams2: { gameId: "ams2", file: "ams2-time-trial.bin.gz" },
 } as const satisfies Record<string, { gameId: GameId; file: string }>;
 
 export type RacingLineFixtureName = keyof typeof RACING_LINE_FIXTURES;
@@ -51,8 +54,9 @@ function convertedFixture(name: RacingLineFixtureName) {
   let pending = converted.get(name);
   if (!pending) {
     const { gameId, file } = RACING_LINE_FIXTURES[name];
-    const bytes = decompressIfGzipSync(Buffer.from(readFileSync(`${SESSIONS_DIR}/${file}`)));
-    pending = convertSeedFramesToSparse(gameId, seedCaptureFrames(bytes));
+    const path = `${SESSIONS_DIR}/${file}`;
+    const frames = gameId === "ams2" ? readAMS2DumpFrames(path) : seedCaptureFrames(decompressIfGzipSync(Buffer.from(readFileSync(path))));
+    pending = convertSeedFramesToSparse(gameId, frames);
     process.once("exit", () => void pending?.then((value) => value.cleanup()));
     converted.set(name, pending);
   }
