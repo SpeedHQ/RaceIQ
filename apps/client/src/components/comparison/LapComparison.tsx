@@ -1,9 +1,9 @@
 import type { ComparisonRangeData } from "@raceiq/shared/racing/comparison/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary } from "@raceiq/lap-replay/contracts";
+import { Sparkles } from "lucide-react";
 import { useLapComparison, useLapComparisonRange, useLaps } from "@/hooks/laps";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePrefetchReplayTrackBoundaries, useTrackOutline, useTrackSectors } from "@/hooks/track-queries";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useUnits } from "@/hooks/useUnits";
@@ -28,9 +28,9 @@ import { CompareOverview } from "./CompareOverview";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CompareOverviewPicker } from "./CompareOverviewPicker";
 
-import { OpponentQueryError, useOpponentLapCatalog, useOpponentLapComparison } from "@/hooks/opponents";
-import { exportLapsZip } from "@/lib/lap-export";
+import { useOpponentLapCatalog, useOpponentLapComparison } from "@/hooks/opponents";
 import { Button } from "@/components/ui/button";
+import { LapProcessingNotice, OpponentComparisonPanel, OpponentState, lapProcessingMessage } from "./OpponentComparisonPanel";
 interface TrackGroup {
   trackId: string;
   trackName: string;
@@ -46,24 +46,6 @@ export function ComparisonLoadStatus({ loading, error, hasComparison }: { loadin
     </div>
   );
 }
-function lapProcessingMessage(lap: LapMeta) {
-  return lap.processing.state === "queued" ? m.recording_processing_queued()
-    : lap.processing.state === "processing" ? m.recording_processing_running()
-      : lap.processing.state === "failed" ? m.recording_processing_failed({ error: lap.processing.error })
-        : null;
-}
-
-function LapProcessingNotice({ lap, onRefresh }: { lap: LapMeta; onRefresh: () => void }) {
-  const processing = lap.processing;
-  if (processing.state === "ready") return null;
-  const pending = processing.state === "queued" || processing.state === "processing";
-  return <div className="flex flex-wrap items-center gap-2 text-sm text-app-text-secondary" data-processing-state={processing.state}>
-    {pending && <span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-app-border-input border-t-app-accent motion-safe:animate-spin" />}
-    <span role={pending ? "status" : "alert"} aria-live={pending ? "polite" : "assertive"}>{lapProcessingMessage(lap)}</span>
-    {!pending && <Button type="button" variant="app-outline" size="app-sm" onClick={onRefresh}>{m.recording_processing_refresh()}</Button>}
-  </div>;
-}
-
 
 function ComparisonCursorLoadingIndicator({ loading, position }: { loading: boolean; position: { x: number; y: number } | null }) {
   return <PointerLoadingIndicator loading={loading} position={position} label={m.compare_fetching_higher_fidelity_datapoints()} />;
@@ -274,7 +256,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   const mapRedrawRef = useRef<(() => void) | null>(null);
   const aiPanelRef = useRef<CompareAiPanelHandle | null>(null);
   const comparisonLayoutRef = useRef<HTMLDivElement>(null);
-  const mapResizeCleanupRef = useRef<(() => void) | null>(null);
+  const mapResizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
   const spectateDistanceRef = useMemo(() => ({ current: null as number | null }), [gameId, visibleLapAId, visibleLapBId]);
   const [spectateTelemetryOpen, setSpectateTelemetryOpen] = usePanelOpen("spectate-telemetry-open");
   const [spectateCarPanelOpen, setSpectateCarPanelOpen] = usePanelOpen("spectate-car-panel-open");
@@ -340,13 +322,6 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     observer.observe(layout);
     return () => observer.disconnect();
   }, [comparison, mountCompare]);
-  useEffect(
-    () => () => {
-      mapResizeCleanupRef.current?.();
-      mapResizeCleanupRef.current = null;
-    },
-    [],
-  );
   const handleRangeSelect = useCallback(
     (start: number, end: number) => {
       if (!comparison || fullDistance <= 0) return;
@@ -608,6 +583,11 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     });
   }, [trackSegments, comparison]);
 
+  const overviewHint = referenceMode === "opponent" ? m.compare_page_overview_hint_opponent()
+    : !selectedTrack ? m.compare_page_overview_hint_no_track()
+      : !playerComparisonReady ? m.compare_page_overview_hint_not_ready()
+        : null;
+
   return (
     <div data-testid="lap-compare-workspace" className="flex min-h-full min-w-0 flex-col gap-4 p-3 @3xl/workspace:p-4 @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:overflow-hidden">
       <ComparisonCursorLoadingIndicator loading={detailLoading} position={pointerPosition} />
@@ -648,10 +628,11 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
       />
         </div>
           <Dialog open={overviewOpen} onOpenChange={setOverviewOpen}>
-            <DialogTrigger disabled={!selectedTrack || referenceMode === "opponent" || !playerComparisonReady}
+            <DialogTrigger disabled={overviewHint != null} title={overviewHint ?? undefined} aria-describedby={overviewHint ? "compare-overview-hint" : undefined}
               className="shrink-0 rounded-sm border border-app-border px-3 py-2 text-app-label text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent disabled:cursor-not-allowed disabled:opacity-50">
               {m.compare_overview_title()}
             </DialogTrigger>
+            {overviewHint && <span id="compare-overview-hint" className="sr-only">{overviewHint}</span>}
             {overviewOpen && (
               <DialogContent size="wide" className="flex max-h-[90vh] flex-col gap-0 overflow-hidden bg-app-bg p-0">
                 <DialogHeader className="shrink-0 border-b border-app-border px-4 py-3 pr-12 sm:px-6">
@@ -695,7 +676,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
         : <>
       <ComparisonLoadStatus loading={loading} error={error} hasComparison={comparison != null} />
       {processingLap && <LapProcessingNotice lap={processingLap} onRefresh={() => { void lapsQuery.refetch(); }} />}
-      <div className="-mt-2 -mb-4 flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-app-border text-app-label">
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-app-border text-app-label">
         <div role="tablist" aria-label={m.spectate_body_views()} className="flex gap-4">
           {(["spectate", "compare"] as const).map((view) => (
             <button key={view} id={`compare-tab-${view}`} type="button" role="tab" aria-controls={`compare-body-${view}`} aria-selected={view === (spectateActive ? "spectate" : "compare")} tabIndex={view === (spectateActive ? "spectate" : "compare") ? 0 : -1}
@@ -708,14 +689,12 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
         </div>
         <div className="relative ml-auto flex max-w-full min-w-0 flex-wrap items-end justify-end gap-2">
           {spectateActive && <div ref={setSpectatePanelHeader} className="flex min-w-0 max-w-full flex-wrap items-end justify-end" />}
-          {!spectateActive && <div data-panel-header="compare-ai-panel"
-            className={`flex h-10 max-w-[88vw] shrink-0 items-center border-b-2 border-l border-l-app-border bg-app-bg ${aiPanelOpen ? "border-b-app-accent" : "border-b-transparent"}`}
-            style={{ width: aiPanelOpen ? aiPanelWidth : 112 }}>
-            <button data-panel-toggle="compare-ai-panel" type="button" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={!comparison} onClick={toggleAiPanel}
-              className={`flex h-full min-w-0 flex-1 items-center px-3 text-left text-app-label focus-visible:outline-2 focus-visible:outline-app-accent disabled:cursor-not-allowed disabled:opacity-50 ${aiPanelOpen ? "text-app-accent" : "text-app-text-secondary hover:text-app-text"}`}>
-              <span className="truncate">{m.label_ai_analysis()}</span>
-            </button>
-            {aiPanelOpen && <div ref={setCompareAiHeaderControls} className="shrink-0 pr-3" />}
+          {!spectateActive && <div data-panel-header="compare-ai-panel" className="flex items-center gap-2">
+            <Button data-panel-toggle="compare-ai-panel" type="button" variant="app-outline" aria-pressed={aiPanelOpen} aria-expanded={aiPanelOpen} aria-controls={aiPanelOpen ? "compare-ai-panel" : undefined} disabled={!comparison} onClick={toggleAiPanel}
+              className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${aiPanelOpen ? "bg-app-accent text-app-bg hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
+              <Sparkles size={14} aria-hidden="true" /><span className="truncate">{m.label_ai_analysis()}</span>
+            </Button>
+            {aiPanelOpen && <div ref={setCompareAiHeaderControls} className="shrink-0" />}
           </div>}
         </div>
       </div>
@@ -727,9 +706,9 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
 
       {/* No selection prompt */}
       {!visibleLapAId || !visibleLapBId ? (
-        <div className="flex-1 flex items-center justify-center text-app-text-dim text-sm">{m.compare_select_two_laps()}</div>
+        <OpponentState tone="info" title={m.compare_page_select_two_laps_title()} className="flex-1 items-center justify-center">{m.compare_select_two_laps()}</OpponentState>
       ) : visibleLapAId === visibleLapBId ? (
-        <div className="flex-1 flex items-center justify-center text-app-text-dim text-sm">{m.compare_select_different_laps()}</div>
+        <OpponentState tone="info" title={m.compare_page_select_different_laps_title()} className="flex-1 items-center justify-center">{m.compare_select_different_laps()}</OpponentState>
       ) : comparison?.traces.distance.length ? (
         mountCompare && (
         <div
@@ -765,41 +744,37 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
             />
           </div>
 
-          <hr
+          <div
+            role="separator"
             aria-label={m.compare_resize_track_map()}
             aria-orientation="vertical"
             aria-valuemin={COMPARE_MAP_MIN_WIDTH}
             aria-valuemax={comparisonLayoutWidth > 0 ? clampCompareMapWidth(Number.MAX_SAFE_INTEGER, comparisonLayoutWidth, aiPanelOpen) : COMPARE_MAP_DEFAULT_WIDTH}
             aria-valuenow={Math.round(mapWidth)}
             tabIndex={0}
-            className="-mx-2 hidden h-full w-2 shrink-0 cursor-col-resize border-x border-app-border bg-app-surface-alt/80 transition-colors hover:bg-app-accent/30 focus-visible:bg-app-accent/30 @5xl/workspace:block"
+            className="-mx-2 hidden h-full w-2 shrink-0 cursor-col-resize touch-none border-x border-app-border bg-app-surface-alt/80 transition-colors hover:bg-app-accent/30 focus-visible:bg-app-accent/30 focus-visible:outline-2 focus-visible:outline-app-accent @5xl/workspace:block"
             onKeyDown={(event) => {
               if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
               event.preventDefault();
               const delta = event.key === "ArrowLeft" ? -16 : 16;
               setSavedMapWidth(clampCompareMapWidth(mapWidth + delta, comparisonLayoutWidth, aiPanelOpen));
             }}
-            onMouseDown={(event) => {
+            onPointerDown={(event) => {
               event.preventDefault();
-              mapResizeCleanupRef.current?.();
-              const startX = event.clientX;
-              const startWidth = mapWidth;
-              const onMove = (moveEvent: MouseEvent) => {
-                setSavedMapWidth(clampCompareMapWidth(startWidth + moveEvent.clientX - startX, comparisonLayoutWidth, aiPanelOpen));
-              };
-              const onUp = () => {
-                window.removeEventListener("mousemove", onMove);
-                window.removeEventListener("mouseup", onUp);
-                mapResizeCleanupRef.current = null;
-              };
-              const cleanup = () => {
-                window.removeEventListener("mousemove", onMove);
-                window.removeEventListener("mouseup", onUp);
-              };
-              mapResizeCleanupRef.current = cleanup;
-              window.addEventListener("mousemove", onMove);
-              window.addEventListener("mouseup", onUp);
+              event.currentTarget.setPointerCapture(event.pointerId);
+              mapResizeRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: mapWidth };
             }}
+            onPointerMove={(event) => {
+              const drag = mapResizeRef.current;
+              if (!drag || drag.pointerId !== event.pointerId) return;
+              setSavedMapWidth(clampCompareMapWidth(drag.startWidth + event.clientX - drag.startX, comparisonLayoutWidth, aiPanelOpen));
+            }}
+            onPointerUp={(event) => {
+              if (mapResizeRef.current?.pointerId !== event.pointerId) return;
+              event.currentTarget.releasePointerCapture(event.pointerId);
+              mapResizeRef.current = null;
+            }}
+            onPointerCancel={() => { mapResizeRef.current = null; }}
           />
           <ComparisonCharts
             comparison={chartComparison ?? comparison}
@@ -839,116 +814,4 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
       </>}
     </div>
   );
-}
-
-function OpponentComparisonPanel({
-  catalog,
-  summary,
-  comparison,
-  loading,
-  error,
-  playerLap,
-  processingLap,
-  selectionValid,
-  hasSelection,
-  onRefreshStatus,
-  onProcessingRefresh,
-  replay,
-}: {
-  catalog: OpponentLapCatalog | undefined;
-  summary: OpponentLapSummary | undefined;
-  comparison: OpponentLapComparison | undefined;
-  loading: boolean;
-  error: Error | null;
-  playerLap: LapMeta | null;
-  processingLap: LapMeta | null;
-  selectionValid: boolean;
-  hasSelection: boolean;
-  onRefreshStatus: () => void;
-  onProcessingRefresh: () => void;
-  replay: ReactNode;
-}) {
-  const [exporting, setExporting] = useState(false);
-  const resolved = (value: { state: string; value: number | null } | undefined) =>
-    value?.state === "ok" && typeof value.value === "number" && Number.isFinite(value.value) ? value.value : null;
-  const delta = resolved(comparison?.lapDeltaSeconds);
-  if (loading) return processingLap
-    ? <LapProcessingNotice lap={processingLap} onRefresh={onProcessingRefresh} />
-    : <div className="flex min-h-48 items-center justify-center text-app-text-secondary">{m.compare_loading()}</div>;
-  if (error instanceof OpponentQueryError && error.code === "OPPONENT_DATA_REMOVED") {
-    return <div role="status" data-opponent-state="removed" className="p-4 text-app-text-secondary">{m.compare_opponent_removed()}</div>;
-  }
-  if (error instanceof OpponentQueryError && ["SOURCE_CHANGED", "OPPONENT_LAP_NOT_FOUND", "OPPONENT_DATA_UNAVAILABLE"].includes(error.code ?? "")) {
-    return <div role="status" data-opponent-state={error.code === "SOURCE_CHANGED" ? "source-changed" : "unavailable"} className="p-4 text-app-text-secondary">{m.analyse_unavailable()}</div>;
-  }
-  if (catalog?.opponentRetention === "removed") return <div role="status" data-opponent-state="removed" className="p-4 text-app-text-secondary">{m.compare_opponent_removed()}</div>;
-  if (catalog?.opponentRetention === "not-recorded") return <div role="status" data-opponent-state="not-recorded" className="p-4 text-app-text-secondary">{m.compare_opponent_not_recorded()}</div>;
-  if (catalog?.opponentAvailability === "missing" || catalog?.opponentAvailability === "corrupt") return <div role="status" data-opponent-state={catalog.opponentAvailability} className="p-4 text-app-text-secondary">{catalog.opponentAvailability === "corrupt" ? m.storage_opponents_skip_invalid_source() : m.lmu_state_missing()}</div>;
-  if (error instanceof OpponentQueryError && error.code === "OPPONENT_INDEX_FAILED") return <div role="alert" data-opponent-state="failed" className="flex flex-wrap items-center gap-2 p-4 text-status-danger">
-    <span>{m.compare_opponent_index_failed()}</span><span>{error.message}</span>
-    <Button type="button" variant="app-outline" size="app-sm" onClick={onRefreshStatus}>{m.recording_processing_refresh()}</Button>
-  </div>;
-  if (error instanceof OpponentQueryError && error.code === "OPPONENT_INDEX_NOT_READY") return <div role="status" data-opponent-state="not-ready" className="p-4 text-app-text-secondary">{m.compare_loading()}</div>;
-  if (error) return <div role="alert" className="flex min-h-48 items-center justify-center text-status-danger">{m.compare_load_failed()}</div>;
-  if (!catalog) return processingLap
-    ? <LapProcessingNotice lap={processingLap} onRefresh={onProcessingRefresh} />
-    : <div role="status" className="p-4 text-app-text-secondary">{m.compare_select_two_laps()}</div>;
-  if (catalog.indexState === "waiting-finalization") return <div role="status" data-opponent-state="waiting-finalization" className="p-4 text-app-text-secondary">{m.compare_opponent_index_waiting()}</div>;
-  if (catalog.indexState === "queued") return <div role="status" data-opponent-state="queued" className="p-4 text-app-text-secondary">{m.compare_opponent_index_queued()}</div>;
-  if (catalog.indexState === "building") return <div role="status" data-opponent-state="building" className="p-4 text-app-text-secondary">{m.compare_opponent_index_building()}</div>;
-  if (catalog.indexState === "failed") return <div role="alert" data-opponent-state="failed" className="flex flex-wrap items-center gap-2 p-4 text-status-danger">
-    <span>{m.compare_opponent_index_failed()}</span>
-    {playerLap?.processing.state === "failed" && playerLap.processing.stage === "opponent-index" && <span>{playerLap.processing.error}</span>}
-    <Button type="button" variant="app-outline" size="app-sm" onClick={onRefreshStatus}>{m.recording_processing_refresh()}</Button>
-  </div>;
-  if (catalog.indexState === "not-required") return <div role="status" data-opponent-state="not-required" className="p-4 text-app-text-secondary">{m.sessions_opponents_unavailable()}</div>;
-  if (processingLap) return <LapProcessingNotice lap={processingLap} onRefresh={onProcessingRefresh} />;
-  if (hasSelection && !selectionValid) return <div role="status" data-opponent-state="source-changed" className="p-4 text-app-text-secondary">{m.analyse_unavailable()}</div>;
-  if (!summary && catalog.laps.length === 0) return <div role="status" data-opponent-state="ready-empty" className="p-4 text-app-text-secondary">{m.compare_opponent_no_laps()}</div>;
-  if (!summary) return <div role="status" data-opponent-state="ready" className="p-4 text-app-text-secondary">{m.compare_opponent_lap()}</div>;
-  const reasons: Record<OpponentLapSummary["reasons"][number], string> = {
-    "partial-lap": m.compare_opponent_coverage_partial(),
-    "invalid-lap": m.sessions_cleanup_invalid(),
-    "unknown-validity": `${m.driver_validity()}: ${m.common_unknown()}`,
-    "restricted-channels": m.compare_opponent_restricted_channels(),
-    "missing-timing": `${m.label_lap_time()}: ${m.analyse_unavailable()}`,
-    "missing-distance": m.compare_telemetry_unavailable(),
-    "missing-position": m.spectate_pose_unavailable(),
-    "no-comparable-data": m.compare_telemetry_unavailable(),
-  };
-  return <section className="min-h-48 p-4" data-testid="opponent-comparison" data-opponent-state="ready" data-mode={comparison?.mode ?? summary.mode}>
-    <header className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-app-border pb-3">
-      <h2 className="text-app-subtext font-semibold">{summary.driverName ?? m.compare_reference_opponents()} · {summary.carName ?? m.compare_car_fallback()}</h2>
-      <span className="text-app-caption text-app-text-secondary">{m.compare_lap_label()} {summary.lapNumber ?? "?"} · {summary.coverage === "complete" ? m.compare_opponent_coverage_complete() : m.compare_opponent_coverage_partial()} · {summary.validity === "valid" ? m.sessions_cleanup_valid() : summary.validity === "invalid" ? m.sessions_cleanup_invalid() : m.common_unknown()}</span>
-    </header>
-    <dl className="mt-3 grid grid-cols-1 gap-3 @md/workspace:grid-cols-3">
-      <div><dt className="text-app-caption text-app-text-muted">{m.compare_lap_a()}</dt><dd className="tabular-nums">{playerLap ? formatLapTime(playerLap.lapTime) : "—"}</dd></div>
-      <div><dt className="text-app-caption text-app-text-muted">{m.compare_opponent_lap()}</dt><dd className="tabular-nums">{resolved(summary.lapTime) == null ? "—" : formatLapTime(resolved(summary.lapTime)!)}</dd></div>
-      <div><dt className="text-app-caption text-app-text-muted">{m.compare_time_delta()}</dt><dd className="tabular-nums">{delta == null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(3)} s`}</dd></div>
-    </dl>
-    <Button type="button" variant="app-outline" size="app-sm" className="mt-3"
-      disabled={exporting || !playerLap || !selectionValid}
-      onClick={async () => {
-        if (!playerLap || !selectionValid) return;
-        setExporting(true);
-        try {
-          await exportLapsZip({ lapIds: [playerLap.id], opponent: { opponentLapId: summary.opponentLapId, sourceRevision: catalog.sourceRevision } });
-        } catch (cause) { window.alert(cause instanceof Error ? cause.message : String(cause)); }
-        finally { setExporting(false); }
-      }}>{exporting ? m.analyse_exporting() : m.label_export()}</Button>
-    {comparison?.sectorDeltas.length ? <section className="mt-4" aria-label={m.compare_overview_title()}>
-      <h3 className="mb-2 text-app-caption font-semibold text-app-text-muted">{m.compare_overview_title()}</h3>
-      <ul className="grid grid-cols-1 gap-2 @md/workspace:grid-cols-2">
-        {comparison.sectorDeltas.map((sector) => {
-          const value = resolved(sector.deltaSeconds);
-          const sectorNumber = sector.semanticId.match(/\.s(\d+)$/)?.[1];
-          return <li key={sector.semanticId} data-semantic-id={sector.semanticId} className="flex justify-between gap-3 rounded border border-app-border px-3 py-2">
-            <span>{sectorNumber ? m.tunes_sector_title({ number: sectorNumber }) : sector.semanticId}</span><span className="tabular-nums">{value == null ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(3)} s`}</span>
-          </li>;
-        })}
-      </ul>
-    </section> : null}
-    {replay}
-    {summary.reasons.length > 0 && <p className="mt-3 text-app-caption text-app-text-muted">{[...new Set(summary.reasons.map((reason) => reasons[reason]))].join(" · ")}</p>}
-  </section>;
 }

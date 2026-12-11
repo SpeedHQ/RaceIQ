@@ -71,7 +71,11 @@ export function LayeredCanvas({ base, overlay, label, children }: { base: Draw; 
   </div>;
 }
 
-const TICK_FONT = "10px sans-serif";
+/** 11px at the default root size, scaled with the user's root font size, in the canvas element's own family. */
+export function tickFont(canvas: HTMLCanvasElement): string {
+  const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return `${Math.round(root * 11 / 16 * 10) / 10}px ${getComputedStyle(canvas).fontFamily || "system-ui"}`;
+}
 function ticks(extent: Extent, count: number): number[] {
   const raw = (extent.max - extent.min) / count;
   const power = 10 ** Math.floor(Math.log10(raw || 1));
@@ -89,7 +93,7 @@ export function drawAxes(ctx: CanvasRenderingContext2D, width: number, height: n
   const frame = plotFrame(width, height);
   const scale = linearScale(frame, x, y);
   ctx.lineWidth = 1;
-  ctx.font = TICK_FONT;
+  ctx.font = tickFont(ctx.canvas);
   ctx.strokeStyle = "var(--app-border)";
   ctx.fillStyle = "var(--app-text-muted)";
   ctx.textAlign = "center";

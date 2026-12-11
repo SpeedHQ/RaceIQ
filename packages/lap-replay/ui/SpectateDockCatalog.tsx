@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import { GripVertical, Search } from "lucide-react";
 import { Button, useMessages } from "./host";
 import { DOCK_CATEGORIES, dockCategoryHints, dockCategoryLabels, type DockCategory } from "./dock-widgets/catalog";
 
@@ -33,10 +33,17 @@ function DockCatalogCard({ entry, onAdd, onCardPointerDown }: {
   const m = useMessages();
   const [previewRef, visible, scale] = useOnScreenScale<HTMLDivElement>();
   return (
-    <div data-dock-card={entry.id} data-dock-card-category={entry.category} onPointerDown={(event) => { if (!(event.target as Element).closest("button")) onCardPointerDown(entry.id, event); }}
-      className="flex cursor-grab flex-col gap-2 rounded-md border border-app-border bg-app-bg p-2 select-none" style={{ touchAction: "none" }}>
+    <div data-dock-card={entry.id} data-dock-card-category={entry.category}
+      onPointerDown={(event) => {
+        const target = event.target as Element;
+        if (target.closest("button")) return;
+        if (event.pointerType === "touch" && !target.closest("[data-dock-handle]")) return;
+        onCardPointerDown(entry.id, event);
+      }}
+      className="flex cursor-grab flex-col gap-2 rounded-md border border-app-border bg-app-bg p-2 select-none">
       <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-sm font-medium">{entry.label}</span>
+        <span data-dock-handle aria-hidden="true" className="-my-1 -ml-1 flex h-8 w-6 shrink-0 touch-none items-center justify-center text-app-text-muted"><GripVertical size={14} /></span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{entry.label}</span>
         <Button type="button" variant="app-outline" onClick={() => onAdd(entry.id)} aria-label={m.spectate_dock_add({ panel: entry.label })}>+</Button>
       </div>
       <div ref={previewRef} data-dock-preview className="relative w-full overflow-hidden rounded border border-app-border"
@@ -92,7 +99,7 @@ export function SpectateDockCatalog({ entries, onAdd, onCancel, onDone, onCardPo
           <label className="relative flex min-w-48 flex-1 items-center sm:max-w-64">
             <Search aria-hidden className="pointer-events-none absolute left-2 size-3.5 text-app-text-muted" />
             <input type="search" data-dock-search value={query} onChange={(event) => setQuery(event.target.value)} placeholder={m.spectate_dock_search()} aria-label={m.spectate_dock_search()}
-              className="h-7 w-full rounded-md border border-app-border bg-app-bg pr-2 pl-7 text-app-label outline-none placeholder:text-app-text-muted focus-visible:border-app-accent" />
+              className="h-7 w-full rounded-md border border-app-border bg-app-bg pr-2 pl-7 text-app-label placeholder:text-app-text-muted focus-visible:border-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" />
           </label>
           <div role="group" aria-label={m.spectate_dock_categories()} className="flex flex-wrap gap-1">
             {chip("all", m.spectate_dock_category_all(), entries.length)}

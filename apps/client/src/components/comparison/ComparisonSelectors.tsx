@@ -73,10 +73,10 @@ export function ComparisonSelectors({
       </div>
       <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[120px] @sm/workspace:flex-1 @3xl/workspace:max-w-[220px]">
         <div className="flex items-center gap-1.5">
-          <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "var(--comparison-lap-a)" }} />
+          <div aria-hidden="true" className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "var(--comparison-lap-a)" }} />
           <label htmlFor="compare-car-a" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.compare_car_a()}</label>
         </div>
-        <SearchSelect value={carAId ?? ""} onChange={(value) => setCarAId(value || null)}
+        <SearchSelect id="compare-car-a" value={carAId ?? ""} onChange={(value) => setCarAId(value || null)}
           options={trackCars.map((carId) => ({ value: carId, label: carNames.get(carId) || `${m.compare_car_fallback()} ${carId}` }))}
           placeholder={m.compare_search_cars()} disabled={!selectedTrack} />
       </div>
@@ -99,7 +99,10 @@ export function ComparisonSelectors({
         laps={opponentLaps} value={opponentLapId} onChange={onOpponentLapChange}
       /> : <>
         <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[120px] @sm/workspace:flex-1 @3xl/workspace:max-w-[220px]">
-          <label htmlFor="compare-car-b" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.compare_car_b()}</label>
+          <div className="flex items-center gap-1.5">
+            <div aria-hidden="true" className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "var(--comparison-lap-b)" }} />
+            <label htmlFor="compare-car-b" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.compare_car_b()}</label>
+          </div>
           <SearchSelect id="compare-car-b" value={carBId ?? ""} onChange={(value) => setCarBId(value || null)}
             options={trackCars.map((carId) => ({ value: carId, label: carNames.get(carId) || `${m.compare_car_fallback()} ${carId}` }))}
             placeholder={m.compare_search_cars()} disabled={!selectedTrack} />
@@ -161,7 +164,7 @@ export function OpponentLapSelector({ laps: recordedLaps, sessions: recordedSess
   };
   return <>
     {savedSessions && <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[180px]">
-      <label htmlFor="replay-saved-session" className="text-app-caption text-app-text-muted">{m.label_sessions()}</label>
+      <label htmlFor="replay-saved-session" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_sessions()}</label>
       <SearchSelect id="replay-saved-session" value={selectedSavedSessionId == null ? "" : String(selectedSavedSessionId)} ariaLabel={m.label_sessions()}
         placeholder={m.label_sessions()} options={[...savedSessions].sort((a, b) => {
           const delta = parseUtcTimestamp(b.createdAt).getTime() - parseUtcTimestamp(a.createdAt).getTime();
@@ -175,16 +178,16 @@ export function OpponentLapSelector({ laps: recordedLaps, sessions: recordedSess
         onChange={(next) => { const id = Number(next); if (Number.isSafeInteger(id)) onSavedSessionChange?.(id); }} />
     </div>}
     {!savedSessions && <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[120px] @sm/workspace:flex-1 @3xl/workspace:max-w-[160px]">
-    <label htmlFor="compare-opponent-session" className="text-app-caption text-app-text-muted">{m.label_sessions()}</label>
+    <label htmlFor="compare-opponent-session" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_sessions()}</label>
     <SearchSelect id="compare-opponent-session" value={sessionKey} ariaLabel={m.label_sessions()}
-      placeholder={m.label_sessions()} options={[{ value: "", label: m.label_sessions() },
+      placeholder={m.label_sessions()} options={[{ value: "", label: m.compare_ui_all_sessions() },
         ...sessions.map((key, index) => ({ value: key, label: m.race_result_session_number({ id: index + 1 }) }))]}
       onChange={(next) => { setSessionKey(next); setDriver(""); setPendingId(""); }} />
     </div>}
     <div className="flex w-full min-w-0 flex-col gap-1 @sm/workspace:w-auto @sm/workspace:min-w-[180px] @sm/workspace:flex-1 @3xl/workspace:max-w-[220px]">
-    <label htmlFor="compare-opponent-driver" className="text-app-caption text-app-text-muted">{m.label_driver()}</label>
+    <label htmlFor="compare-opponent-driver" className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_driver()}</label>
     <SearchSelect id="compare-opponent-driver" value={driver} ariaLabel={m.label_driver()} placeholder={m.label_driver()}
-      options={[...(playerLaps.length ? [{ value: "me", label: "Me" }] : []),
+      options={[...(playerLaps.length ? [{ value: "me", label: m.compare_ui_driver_me() }] : []),
         ...drivers.map((lap) => ({ value: identity(lap), label: lap.driverName ?? m.label_driver() }))]}
       onChange={(next) => {
         setDriver(next);
@@ -212,7 +215,7 @@ export function OpponentLapSelector({ laps: recordedLaps, sessions: recordedSess
     {!selectImmediately && <div className="flex gap-2">
       <Button type="button" variant="app-outline" size="app-sm"
         disabled={!pending || pendingId === value}
-        onClick={() => { if (pending) onChange?.(pending.opponentLapId); }}>{m.lapcompare_feature_name()}</Button>
+        onClick={() => { if (pending) onChange?.(pending.opponentLapId); }}>{m.compare_ui_compare_this_lap()}</Button>
       <Button type="button" variant="app-outline" size="app-sm"
         onClick={() => { setPendingId(value ?? ""); setSessionKey(committed?.sessionKey ?? ""); setDriver(committed ? identity(committed) : ""); }}>{m.common_cancel()}</Button>
     </div>}

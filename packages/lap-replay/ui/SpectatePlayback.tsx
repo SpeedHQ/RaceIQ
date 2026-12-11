@@ -1,7 +1,11 @@
 import { useMemo, useSyncExternalStore, type CSSProperties } from "react";
 import { Pause, Play } from "lucide-react";
-import { useMessages } from "./host"
+import { useMessages } from "./host";
+import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
+import { useMeasuredSize } from "./dock-widgets/charts";
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
+const CHAR_WIDTH = 6.5;
+const LABEL_GAP = 4;
 function stamp(seconds: number) {
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${(seconds - minutes * 60).toFixed(3).padStart(6, "0")}`;
@@ -9,6 +13,7 @@ function stamp(seconds: number) {
 export function SpectatePlayback({ controller, pair }: { controller: SpectateController; pair: ReplaySession }) { const m = useMessages(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const duration = Number.isFinite(snapshot.duration) ? Math.max(0, snapshot.duration) : 0;
 const time = Math.max(0, Math.min(duration, snapshot.time));
+const [bar, { width }] = useMeasuredSize<HTMLDivElement>();
 // The replay clock always follows A's elapsed time, including position-lock mode.
 const sectors = useMemo(() => {
   const times = pair.comparison.lapA.sectorTimes;
@@ -37,33 +42,45 @@ return (
     data-a-time={snapshot.a?.time ?? ""}
     data-b-time={snapshot.b?.time ?? ""}
   >
-    <div className="relative flex h-8 items-center">
-      {sectors.map((sector) => sector.start < duration && duration > 0 && (
-        <span
-          key={sector.sector}
-          data-sector-duration={sector.sector}
-          className="pointer-events-none absolute top-0 -translate-x-full whitespace-nowrap text-app-compact tracking-tight tabular-nums text-app-text-muted"
-          style={{
-            left: `calc(8px + (100% - 16px) * ${Math.min(sector.time, duration) / duration})`,
-          }}
-        >
-          <span style={{ color: sector.delta === null || sector.delta === 0 ? undefined : sector.delta < 0 ? "var(--status-success)" : "var(--status-danger)" }}>
-            {sector.seconds.toFixed(3)}
+    <div ref={bar} className="relative flex h-8 items-center">
+      {sectors.map((sector) => {
+        if (!(sector.start < duration && duration > 0)) return null;
+        const gainLoss = sector.delta === null || sector.delta === 0 ? undefined : sector.delta < 0 ? "var(--delta-gain)" : "var(--delta-loss)";
+        const label = m.spectate_playback_sector_short({ sector: sector.sector });
+        const timeText = sector.seconds.toFixed(3);
+        const deltaText = sector.delta === null ? null : formatSignedSeconds(sector.delta);
+        const fullText = deltaText ? `${timeText} (${deltaText}) ${label}` : `${timeText} ${label}`;
+        const available = ((Math.min(sector.time, duration) - sector.start) / duration) * Math.max(0, width - 16) - LABEL_GAP;
+        const fits = (text: string) => text.length * CHAR_WIDTH <= available;
+        const form = fits(fullText) ? "full" : deltaText && fits(`${deltaText} ${label}`) ? "delta" : fits(label) ? "label" : "none";
+        return (
+          <span
+            key={sector.sector}
+            data-sector-duration={sector.sector}
+            title={fullText}
+            className="pointer-events-none absolute top-0 -translate-x-full whitespace-nowrap text-app-compact tracking-tight tabular-nums text-app-text-muted"
+            style={{
+              left: `calc(8px + (100% - 16px) * ${Math.min(sector.time, duration) / duration})`,
+            }}
+          >
+            <span className="sr-only">{fullText}</span>
+            {form !== "none" && <span aria-hidden="true">
+              {form === "full" && <span style={{ color: gainLoss }}>{timeText}</span>}
+              {form === "full" && deltaText && <span style={{ color: gainLoss }}>{` (${deltaText})`}</span>}
+              {form === "delta" && deltaText && <span style={{ color: gainLoss }}>{deltaText}</span>}
+              {form !== "label" && " "}<span style={{ color: `var(--sector-${sector.sector}, var(--app-text-muted))` }}>{label}</span>
+            </span>}
           </span>
-          {sector.delta !== null && <span style={{ color: sector.delta === 0 ? undefined : sector.delta < 0 ? "var(--status-success)" : "var(--status-danger)" }}>
-            {` (${sector.delta > 0 ? "+" : ""}${sector.delta.toFixed(3)} s)`}
-          </span>}
-          {" "}<span style={{ color: `var(--sector-${sector.sector}, var(--app-text-muted))` }}>S{sector.sector}</span>
-        </span>
-      ))}
+        );
+      })}
       {sectors.map((split, index) => index < sectors.length - 1 && split.time > 0 && split.time < duration && (
         <button
           key={split.sector}
           type="button"
           data-sector-split={split.sector}
           data-split-time={split.time}
-          title={`S${split.sector} · ${stamp(split.time)}${pair.b ? " (A)" : ""}`}
-          aria-label={`S${split.sector} · ${stamp(split.time)}${pair.b ? " (A)" : ""}`}
+          title={pair.b ? m.spectate_playback_split_a({ sector: split.sector, time: stamp(split.time) }) : m.spectate_playback_split({ sector: split.sector, time: stamp(split.time) })}
+          aria-label={pair.b ? m.spectate_playback_split_a({ sector: split.sector, time: stamp(split.time) }) : m.spectate_playback_split({ sector: split.sector, time: stamp(split.time) })}
           onClick={() => controller.scrub(split.time)}
           className="absolute top-1/2 z-10 flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center text-app-label tabular-nums text-app-text-secondary hover:text-app-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:h-3 sm:w-4"
           style={{ left: `calc(8px + (100% - 16px) * ${split.time / duration})` }}

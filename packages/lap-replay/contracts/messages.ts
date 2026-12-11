@@ -316,4 +316,27 @@ export interface ReplayMessages {
   recording_processing_queued: () => string;
   recording_processing_running: () => string;
   recording_processing_failed: (input: { error: string }) => string;
+  spectate_playback_sector_short: (input: { sector: string | number }) => string;
+  spectate_playback_split: (input: { sector: string | number; time: string }) => string;
+  spectate_playback_split_a: (input: { sector: string | number; time: string }) => string;
+  spectate_view_focus_mode: () => string;
+  spectate_view_line_legend: () => string;
+  spectate_view_focus_title: (input: { mode: string }) => string;
+  spectate_view_track_sides: () => string;
+  spectate_view_overview_lines: () => string;
+  spectate_view_opponent: () => string;
+  spectate_view_reference_lap_residual: (input: { lap: string | number; residual: string | number }) => string;
+  spectate_view_calibration_unavailable: () => string;
+  spectate_view_uncalibrated_frame: () => string;
+  spectate_chassis_state_lock: () => string;
+  spectate_chassis_state_spin: () => string;
+  spectate_chassis_state_slide: () => string;
+  spectate_basics_lap_summary: (input: { lap: string; details: string }) => string;
+  spectate_basics_gain_loss_hint: () => string;
+  spectate_basics_section_label: (input: { name: string; delta: string }) => string;
+  spectate_plot_bin_aria: (input: { lane: string; range: string; values: string }) => string;
+  spectate_live_travel_share: () => string;
+  spectate_dock_page_deleted: (input: { name: string }) => string;
+  spectate_dock_undo: () => string;
+  spectate_stats_scope_split: (input: { a: string; b: string }) => string;
 }

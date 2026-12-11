@@ -7,7 +7,7 @@ import {
   type AnalyticsWidget, type BasicsWidget as BasicsWidgetId, type DockCategory, type DockWidgetKey, type LiveWidget as LiveWidgetId, type SegmentPlot, type SegmentTrace,
 } from "./catalog";
 import { BasicsWidget } from "./BasicsWidgets";
-import { DockScope } from "./DockScope";
+import { DockLapKey, DockScope } from "./DockScope";
 import { DockWidget } from "./DockWidget";
 import { LiveWidget } from "./LiveWidgets";
 import { SegmentWidget } from "./SegmentWidgets";
@@ -54,7 +54,7 @@ export function DockWidgetPanel({ pair, controller, segments, widget, title }: D
 }
 
 /** Panels for the dock widgets the session recorded channels for, the per-game page presets built from them, and the section header their pages share. */
-export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: readonly DockWidgetPanelEntry[]; presets: readonly DockWidgetPreset[]; scope: ReactNode } {
+export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: readonly DockWidgetPanelEntry[]; presets: readonly DockWidgetPreset[]; scope: ReactNode; lapKey: ReactNode | null } {
   const m = useMessages();
   const single = dock ? dock.pair.b === null : false;
   const prefix = single ? "replay" : "spectate";
@@ -69,16 +69,16 @@ export function useDockWidgets(dock: DockWidgetsInput | undefined): { panels: re
       return { id: presetId, label: labels[presetId], ...briefs[presetId], docked: shown.flat(), stacks: shown.filter((column) => column.length > 1) };
     });
   }, [prefix, m, pair, available]);
-  if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null };
+  if (!pair || !controller || !segments || !available) return { panels: NO_PANELS, presets, scope: null, lapKey: null };
   const titles = dockWidgetTitles(m);
   const panels = dockWidgetKeys.filter((widget) => available.has(widget)).map((widget): DockWidgetPanelEntry => {
     const id = dockWidgetPanelId(prefix, widget);
     const kind = splitDockWidgetKey(widget).kind;
     return {
-      id, label: titles[widget], category: kind, defaultDocked: false, ...dockWidgetSize(widget), scoped: kind !== "live", open: open.includes(id), width: 384,
+      id, label: titles[widget], category: kind, defaultDocked: false, ...dockWidgetSize(widget, !single), scoped: kind !== "live", open: open.includes(id), width: 384,
       toggle: (next) => setOpen((current) => next ? [...current.filter((item) => item !== id), id] : current.filter((item) => item !== id)),
       content: <DockWidgetPanel pair={pair} controller={controller} segments={segments} widget={widget} title={titles[widget]} />,
     };
   });
-  return { panels, presets, scope: <DockScope pair={pair} controller={controller} segments={segments} /> };
+  return { panels, presets, scope: <DockScope pair={pair} controller={controller} segments={segments} />, lapKey: single ? null : <DockLapKey /> };
 }

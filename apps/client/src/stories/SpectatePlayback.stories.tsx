@@ -13,8 +13,8 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false,
 queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
 
 const SECTOR_SHARES = [0.36, 0.38, 0.26];
-function withSectors(pair: ReplaySession): ReplaySession {
-  const sectors = (duration: number) => SECTOR_SHARES.map((share) => duration * share);
+function withSectors(pair: ReplaySession, shares: readonly number[] = SECTOR_SHARES): ReplaySession {
+  const sectors = (duration: number) => shares.map((share) => duration * share);
   return {
     ...pair,
     comparison: {
@@ -80,4 +80,16 @@ export const Playing: Story = {
 
 export const AtLapStart: Story = {
   args: { pair: withSectors(session(lapB)), initial: { time: 0 } },
+};
+
+const NARROW: Story["decorators"] = [(Story) => <div style={{ width: 360 }}><Story /></div>];
+
+export const NarrowShortSector: Story = {
+  args: { pair: withSectors(session(lapB), [0.46, 0.08, 0.46]) },
+  decorators: NARROW,
+};
+
+export const NarrowManySectors: Story = {
+  args: { pair: withSectors(session(lapB), [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]) },
+  decorators: NARROW,
 };

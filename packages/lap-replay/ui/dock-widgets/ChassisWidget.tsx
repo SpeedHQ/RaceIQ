@@ -1,12 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
-import { frontRearHeave, leftRightHeave, suspensionHeave } from "@raceiq/scene-3d/suspension";
+import { frontRearHeave, leftRightHeave, normalizeTravelToStops, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
 import { resolveTireStatuses, tireTempColor, type TireState } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useUnits } from "../host";
 import type { ReplaySession, SpectateLap, SpectateReading, SpectateSnapshot } from "../../contracts/spectate";
-import { replaySpringTravel, resolveLapSuspension, type LapSuspension } from "../replay-suspension";
+import { resolveLapSuspension, type LapSuspension } from "../replay-suspension";
+import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { LAP_COLORS, SINGLE_COLOR, WHEEL_LABELS } from "./charts";
 
 interface Props { pair: ReplaySession; snapshot: SpectateSnapshot }
@@ -24,6 +25,7 @@ const TIRES = [
   { x: 148, y: 128, springX: 198, armFrom: 189, armTo: 168 },
 ] as const;
 const UNKNOWN = "var(--app-border-hover)";
+const SLIDING: Partial<Record<TireState["label"], true>> = { LOCK: true, SPIN: true, SLIDE: true };
 
 interface LapSwing { suspension: LapSuspension; swing: number | null }
 const swingByLap = new WeakMap<SpectateLap, LapSwing>();
@@ -58,8 +60,18 @@ interface CarState {
 
 const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
 
-function wheelTemps(raw: unknown): readonly number[] | null {
+/** Per-wheel temperatures from the channel the game's analysis model binds; none when the game records no tire temperature. */
+function wheelTemps(values: SpectateReading["values"] | undefined, analysis: AnalysisTelemetryModel): readonly number[] | null {
+  const metric = analysis.tireTemperature;
+  const raw = values && metric.source !== "unavailable" && metric.binding?.kind === "value" ? values[metric.binding.semanticId] : undefined;
   return Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every((value) => typeof value === "number" && Number.isFinite(value)) ? raw as number[] : null;
+}
+
+/** Only a recorded bumpstop position (AC EVO setups) marks a wheel on its stop; a display travel range alone does not. */
+function bumpStops(raw: unknown, lap: SpectateLap, profile: SuspensionHeaveProfile | null): readonly boolean[] {
+  const stops = "suspensionStops" in lap.replay ? lap.replay.suspensionStops : null;
+  const travel = stops ? normalizeTravelToStops(raw, profile, stops.bumpstopM) : null;
+  return [0, 1, 2, 3].map((wheel) => travel !== null && travel[wheel]! >= BUMP_STOP);
 }
 
 /** frontRear and leftRight are heave differences as shares of the lap's usual swing. */
@@ -72,20 +84,20 @@ const NO_WHEELS = [null, null, null, null] as const;
 
 function carState(reading: SpectateReading | undefined, lap: SpectateLap | null, gameId: ReplaySession["gameId"], analysis: AnalysisTelemetryModel): CarState {
   const values = reading?.values;
-  const temps = wheelTemps(values?.["tire.temperature.surface.representative"]);
+  const temps = wheelTemps(values, analysis);
   const statuses = reading ? resolveTireStatuses(reading, analysis) : NO_WHEELS;
   const empty: CarState = { springs: NO_WHEELS, heaveMm: NO_WHEELS, bumpStop: [false, false, false, false], weight: null, lean: null, temps, statuses };
   if (!values || !lap) return empty;
   const { suspension, swing } = lapSwing(lap, gameId);
   const heave = [0, 0, 0, 0];
-  if (!swing || !suspensionHeave(values["suspension.suspension-travel-m"], suspension.profile, heave)) return empty;
-  const travel = replaySpringTravel(values, lap, gameId, suspension.profile);
+  const raw = values["suspension.suspension-travel-m"];
+  if (!swing || !suspensionHeave(raw, suspension.profile, heave)) return empty;
   // Front-minus-rear and left-minus-right heave, as shares of the lap's usual swing.
   const frontRear = clampUnit(frontRearHeave(heave) / swing), leftRight = clampUnit(leftRightHeave(heave) / swing);
   return {
     springs: heave.map((value) => clampUnit(value / swing)),
     heaveMm: heave.map((value) => value * 1000),
-    bumpStop: [0, 1, 2, 3].map((wheel) => travel !== null && travel[wheel]! >= BUMP_STOP),
+    bumpStop: bumpStops(raw, lap, suspension.profile),
     weight: { x: -leftRight, y: -frontRear },
     lean: leanOf(frontRear, leftRight), temps, statuses,
   };
@@ -105,36 +117,63 @@ function Spring({ x, base, compression, color }: { x: number; base: number; comp
   </g>;
 }
 
-/** A wheel's spring with its connecting arm and its heave in mm, or the bump-stop warning. */
-function SpringCorner({ wheel, state, bumpLabel }: { wheel: number; state: CarState; bumpLabel: string }) {
+/** A wheel's spring with its connecting arm. */
+function SpringCorner({ wheel, state }: { wheel: number; state: CarState }) {
   const { springX, armFrom, armTo, y } = TIRES[wheel]!;
   const base = y + 36;
-  const bump = state.bumpStop[wheel]!;
   const compression = state.springs[wheel] ?? null;
-  const heave = state.heaveMm[wheel] ?? null;
   const idleColor = compression === null ? UNKNOWN : "var(--app-text-secondary)";
-  const heaveLabel = heave === null ? "—" : `${heave > 0 ? "+" : ""}${Math.round(heave)} mm`;
   return <>
-    <Spring x={springX} base={base} compression={compression} color={bump ? "var(--balance-negative)" : idleColor} />
+    <Spring x={springX} base={base} compression={compression} color={state.bumpStop[wheel] ? "var(--balance-negative)" : idleColor} />
     <path d={`M${armFrom} ${base - 2}H${armTo}`} stroke="var(--app-border-hover)" strokeWidth="1" />
-    <text x={springX} y={base + 12} textAnchor="middle" fontSize="10" fill={bump ? "var(--balance-negative)" : "var(--app-text-muted)"} style={{ fontVariantNumeric: "tabular-nums" }}>{bump ? bumpLabel : heaveLabel}</text>
   </>;
 }
 
-interface TireProps { wheel: number; status: TireState | null; temp: number | null; tireColor: (temp: number) => string; formatTemp: (temp: number) => number }
+interface TireProps { wheel: number; status: TireState | null; temp: number | null; tireColor: (temp: number) => string }
 
-/** A tire colored by temperature, outlined and labeled while it locks, spins or slides. */
-function Tire({ wheel, status, temp, tireColor, formatTemp }: TireProps) {
+/** A tire colored by temperature and outlined while it locks, spins or slides. */
+function Tire({ wheel, status, temp, tireColor }: TireProps) {
   const { x, y } = TIRES[wheel]!;
-  const slip = status !== null && status.label !== "GRIP" && status.label !== "IDLE" ? status : null;
+  const slip = status !== null && SLIDING[status.label] ? status : null;
   return <>
     <rect x={x} y={y} width="20" height="36" rx="5" fill={temp === null ? UNKNOWN : tireColor(temp)} />
-    {temp !== null && <text x={x + 10} y={y - 8} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--app-text)" style={{ fontVariantNumeric: "tabular-nums" }}>{Math.round(formatTemp(temp))}°</text>}
-    {slip && <>
-      <rect x={x - 4} y={y - 4} width="28" height="44" rx="8" fill="none" stroke={slip.color} strokeWidth="2" strokeDasharray="4 3" />
-      <text x={x + 10} y={y + 52} textAnchor="middle" fontSize="10" fontWeight="700" fill={slip.color}>{slip.label}</text>
-    </>}
+    {slip && <rect x={x - 4} y={y - 4} width="28" height="44" rx="8" fill="none" stroke={slip.color} strokeWidth="2" strokeDasharray="4 3" />}
   </>;
+}
+
+interface ReadoutProps { wheel: number; state: CarState; formatTemp: (temp: number) => number; bumpLabel: string; slipText: (label: TireState["label"]) => string }
+
+/** HTML text for one wheel, level with its tire: temperature and slip state, then heave in mm or the bump-stop warning. */
+function WheelReadout({ wheel, state, formatTemp, bumpLabel, slipText }: ReadoutProps) {
+  const left = wheel % 2 === 0;
+  const temp = state.temps?.[wheel] ?? null;
+  const status = state.statuses[wheel] ?? null;
+  const slip = status !== null && SLIDING[status.label] ? status : null;
+  const heave = state.heaveMm[wheel] ?? null;
+  const bump = state.bumpStop[wheel]!;
+  return <div className={`absolute inset-x-0 flex -translate-y-1/2 flex-col gap-0.5 text-[11px] leading-[13px] ${left ? "items-end pr-1 text-right" : "items-start pl-1 text-left"}`} style={{ top: wheel < 2 ? "35%" : "73%", fontVariantNumeric: "tabular-nums" }}>
+    <span className={`flex flex-wrap gap-x-1 ${left ? "justify-end" : "justify-start"}`}>
+      <span className="font-semibold text-app-text">{temp === null ? EMPTY_VALUE : `${Math.round(formatTemp(temp))}°`}</span>
+      {slip && <span className="font-bold" style={{ color: slip.color }}>{slipText(slip.label)}</span>}
+    </span>
+    <span style={{ color: bump ? "var(--balance-negative)" : "var(--app-text-muted)" }}>{bump ? bumpLabel : heave === null ? EMPTY_VALUE : `${heave > 0 ? "+" : ""}${Math.round(heave)} mm`}</span>
+  </div>;
+}
+
+/** Screen-reader text for one car: its lean, then each wheel's temperature, heave or bump stop, and tire state. */
+function carSummary(state: CarState, lean: string, formatTemp: (temp: number) => number, bumpLabel: string, slipText: (label: TireState["label"]) => string): string {
+  const wheels = WHEEL_LABELS.map((name, wheel) => {
+    const temp = state.temps?.[wheel];
+    const heave = state.heaveMm[wheel];
+    const spring = state.bumpStop[wheel] ? bumpLabel : heave == null ? null : `${Math.round(heave)} mm`;
+    const status = state.statuses[wheel];
+    return [name, temp == null ? null : `${Math.round(formatTemp(temp))}°`, spring, status ? slipText(status.label) : null].filter(Boolean).join(" ");
+  });
+  return [lean, ...wheels].join("; ");
+}
+
+function Swatch({ className, style }: { className: string; style: CSSProperties }) {
+  return <span aria-hidden className={`inline-block shrink-0 ${className}`} style={style} />;
 }
 
 /** One top-down car per lap: springs drawn to their compression, tires colored by temperature and labeled when they slip, and a dot where the weight sits. */
@@ -151,27 +190,49 @@ export function Chassis({ pair, snapshot }: Props) {
   const leans: Record<Lean, string> = {
     front: m.spectate_chassis_load_front(), rear: m.spectate_chassis_load_rear(), left: m.spectate_chassis_load_left(), right: m.spectate_chassis_load_right(), level: m.spectate_chassis_load_level(),
   };
-  return <div className="flex min-h-0 flex-1 flex-col">
-    <div className="flex min-h-0 flex-1 gap-4">
-      {cars.map(({ side, label, color, state }) => <div key={side} data-chassis-car={side} data-chassis-lean={state.lean ?? "unavailable"} className="flex min-w-0 flex-1 flex-col">
-        {label && <span className="shrink-0 text-center text-app-caption font-bold tracking-[0.06em]" style={{ color }}>{label}</span>}
-        <svg aria-hidden viewBox="0 0 240 200" preserveAspectRatio="xMidYMid meet" className="min-h-32 w-full flex-1">
-          <path d="M120 6l-7 10h14z" fill="var(--app-border-hover)" />
-          <rect x="100" y="22" width="40" height="164" rx="16" fill="var(--app-surface)" stroke="var(--app-border-hover)" strokeWidth="1.5" />
-          <path d="M92 70h56M92 146h56" stroke="var(--app-border-hover)" strokeWidth="1.5" />
-          <path d="M120 40v128M104 104h32" stroke="var(--app-border)" strokeWidth="1" strokeDasharray="2 3" />
-          {state.weight && <g data-chassis-weight="">
-            <circle cx={120 + state.weight.x * 14} cy={104 + state.weight.y * 56} r="8" fill={color} fillOpacity="0.25" stroke={color} strokeWidth="2" />
-            <circle cx={120 + state.weight.x * 14} cy={104 + state.weight.y * 56} r="2.5" fill={color} />
-          </g>}
-          {TIRES.map((_, wheel) => <g key={wheel} data-chassis-wheel={WHEEL_LABELS[wheel]} data-chassis-tire-state={state.statuses[wheel]?.label ?? "unavailable"} data-chassis-bump-stop={state.bumpStop[wheel] ? "" : undefined}>
-            <SpringCorner wheel={wheel} state={state} bumpLabel={m.spectate_chassis_bump_stop()} />
-            <Tire wheel={wheel} status={state.statuses[wheel] ?? null} temp={state.temps?.[wheel] ?? null} tireColor={tireColor} formatTemp={units.temp} />
-          </g>)}
-        </svg>
-        <span data-chassis-value="lean" className="shrink-0 truncate text-center font-semibold text-app-text">{state.lean ? leans[state.lean] : "—"}</span>
+  const slipTexts: Record<TireState["label"], string> = {
+    LOCK: m.spectate_chassis_state_lock(), SPIN: m.spectate_chassis_state_spin(), SLIDE: m.spectate_chassis_state_slide(),
+    IDLE: "", SLIP: "", GRIP: "",
+  };
+  const slipText = (label: TireState["label"]) => slipTexts[label];
+  const bumpLabel = m.spectate_chassis_bump_stop();
+  return <div className="@container flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 @[30rem]:flex-row @[30rem]:gap-4">
+      {cars.map(({ side, label, color, state }) => <div key={side} data-chassis-car={side} data-chassis-lean={state.lean ?? "unavailable"} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex shrink-0 items-baseline justify-center gap-1.5 text-[11px] leading-4">
+          {label && <span className="font-bold tracking-[0.06em]" style={{ color }}>{label}</span>}
+          <span data-chassis-value="lean" className="truncate font-semibold text-app-text">{state.lean ? leans[state.lean] : EMPTY_VALUE}</span>
+        </div>
+        <div className="flex min-h-20 flex-1 justify-center">
+          <div className="relative min-w-0 flex-1">
+            {[0, 2].map((wheel) => <WheelReadout key={wheel} wheel={wheel} state={state} formatTemp={units.temp} bumpLabel={bumpLabel} slipText={slipText} />)}
+          </div>
+          <div className="aspect-[9/10] h-full max-w-[46%] shrink-0">
+            <svg role="img" aria-label={carSummary(state, state.lean ? leans[state.lean] : EMPTY_VALUE, units.temp, bumpLabel, slipText)} viewBox="30 0 180 200" preserveAspectRatio="xMidYMid meet" className="h-full w-full">
+              <path d="M120 6l-7 10h14z" fill="var(--app-border-hover)" />
+              <rect x="100" y="22" width="40" height="164" rx="16" fill="var(--app-surface)" stroke="var(--app-border-hover)" strokeWidth="1.5" />
+              <path d="M92 70h56M92 146h56" stroke="var(--app-border-hover)" strokeWidth="1.5" />
+              <path d="M120 40v128M104 104h32" stroke="var(--app-border)" strokeWidth="1" strokeDasharray="2 3" />
+              {state.weight && <g data-chassis-weight="">
+                <circle cx={120 + state.weight.x * 14} cy={104 + state.weight.y * 56} r="8" fill={color} fillOpacity="0.25" stroke={color} strokeWidth="2" />
+                <circle cx={120 + state.weight.x * 14} cy={104 + state.weight.y * 56} r="2.5" fill={color} />
+              </g>}
+              {TIRES.map((_, wheel) => <g key={wheel} data-chassis-wheel={WHEEL_LABELS[wheel]} data-chassis-tire-state={state.statuses[wheel]?.label ?? "unavailable"} data-chassis-bump-stop={state.bumpStop[wheel] ? "" : undefined}>
+                <SpringCorner wheel={wheel} state={state} />
+                <Tire wheel={wheel} status={state.statuses[wheel] ?? null} temp={state.temps?.[wheel] ?? null} tireColor={tireColor} />
+              </g>)}
+            </svg>
+          </div>
+          <div className="relative min-w-0 flex-1">
+            {[1, 3].map((wheel) => <WheelReadout key={wheel} wheel={wheel} state={state} formatTemp={units.temp} bumpLabel={bumpLabel} slipText={slipText} />)}
+          </div>
+        </div>
       </div>)}
     </div>
-    <p className="shrink-0 truncate pt-1 text-center text-app-caption text-app-text-muted">{m.spectate_chassis_compressed()} · {m.spectate_chassis_extended()} · <span aria-hidden>●</span> {m.spectate_chassis_weight()}</p>
+    <p className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-0.5 pt-1 text-center text-[11px] leading-4 text-app-text-muted">
+      <span className="inline-flex items-center gap-1"><Swatch className="h-1.5 w-3 rounded-sm" style={{ background: "var(--app-text-secondary)" }} />{m.spectate_chassis_compressed()}</span>
+      <span className="inline-flex items-center gap-1"><Swatch className="h-3.5 w-3 rounded-sm" style={{ background: "var(--app-text-secondary)" }} />{m.spectate_chassis_extended()}</span>
+      <span className="inline-flex items-center gap-1">{cars.map(({ side, color }) => <Swatch key={side} className="size-2 rounded-full" style={{ background: color }} />)}{m.spectate_chassis_weight()}</span>
+    </p>
   </div>;
 }

@@ -1,12 +1,15 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Disc, TrendingDown, TrendingUp, Wind, Zap, type LucideIcon } from "lucide-react";
 import { getGame } from "@raceiq/shared/games/registry";
+import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-format";
+import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
+import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { balanceColor, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useUnits } from "../host";
 import type { ReplaySession, SpectateController, SpectateSegment, SpectateSnapshot } from "../../contracts/spectate";
 import { combinedG, PEDAL_SCALE, windowIndexAt } from "../spectate-analytics";
 import type { BasicsWidget as BasicsWidgetId } from "./catalog";
-import { ChartArea, LAP_COLORS, LayeredCanvas, ScopeHeading, SINGLE_COLOR, WIDGET_ROOT, type Draw } from "./charts";
+import { ChartArea, LAP_COLORS, LayeredCanvas, ScopeHeading, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, type Draw } from "./charts";
 import { coachVerdict, type CoachFindingKind } from "./coach";
 import { liveReading, sharedReadings, sharedWindows, type LiveBalance, type LiveReading } from "./readings";
 import { readNumber, segmentOffset, segmentSpan, type Values } from "./segment-data";
@@ -32,7 +35,7 @@ function useCursor({ pair, segments, snapshot }: Props) {
   return { windows, index, a, b, distanceA, distanceB, cars };
 }
 
-const HISTORY_SECONDS = 4, HISTORY_STEPS = 72, VALUE_GUTTER = 52, LANE_TOP = 18, LANE_BOTTOM = 8;
+const HISTORY_SECONDS = 4, HISTORY_STEPS = 72, VALUE_GUTTER = 62, LANE_TOP = 18, LANE_BOTTOM = 8;
 interface PedalLane { id: "throttle" | "brake" | "steer"; label: string; tint: string; centered: boolean; read: (values: Values) => number | null; text: (values: Values) => string | null }
 /** The last few seconds of each pedal and the steering as traces, so the shape of an input reads as well as its value. */
 function Pedals(props: Props) {
@@ -97,9 +100,8 @@ function Pedals(props: Props) {
         ctx.lineWidth = 1.75;
         ctx.globalAlpha = 1;
         ctx.stroke();
-        if (side !== "a") continue;
         ctx.lineTo(points.at(-1)![0], floor); ctx.lineTo(points[0]![0], floor); ctx.closePath();
-        ctx.fillStyle = lane.tint;
+        ctx.fillStyle = pair.b ? LAP_COLORS[side] : lane.tint;
         ctx.globalAlpha = 0.14;
         ctx.fill();
         ctx.globalAlpha = 1;
@@ -113,7 +115,7 @@ function Pedals(props: Props) {
           {lanes.map((lane) => <div key={lane.id} className="flex items-start justify-between gap-2">
             <span className="text-app-label text-app-text-secondary">{lane.label}</span>
             <span className="grid justify-items-end pt-4 text-app-detail font-semibold tabular-nums leading-tight" style={{ width: VALUE_GUTTER }}>
-              {cars.map((car) => <span key={car.side} data-basics-car={car.side} data-basics-value={lane.id} style={{ color: pair.b ? car.color : undefined }}>{(car.values && lane.text(car.values)) ?? "—"}</span>)}
+              {cars.map((car) => <span key={car.side} data-basics-car={car.side} data-basics-value={lane.id} style={{ color: pair.b ? car.color : undefined }}>{car.label && <span className="pr-1">{car.label}</span>}{(car.values && lane.text(car.values)) ?? EMPTY_VALUE}</span>)}
             </span>
           </div>)}
         </div>
@@ -183,7 +185,7 @@ function GripGauge(props: Props) {
       {cars.map((car) => {
         const usage = car.live?.gripUsage ?? null;
         return <div key={car.side} data-basics-car={car.side} className="flex min-w-0 items-baseline gap-2 even:flex-row-reverse">
-          <span className="text-2xl font-semibold leading-none tabular-nums" data-basics-value="grip" style={{ color: car.color }}>{usage === null ? "—" : `${Math.round(usage * 100)}%`}</span>
+          <span className="text-2xl font-semibold leading-none tabular-nums" data-basics-value="grip" style={{ color: car.color }}>{usage === null ? EMPTY_VALUE : `${Math.round(usage * 100)}%`}</span>
           <span className="truncate text-app-text-secondary" data-basics-value="grip-zone">{usage === null ? "" : zone(usage)}</span>
         </div>;
       })}
@@ -194,7 +196,7 @@ function GripGauge(props: Props) {
         <span className="rounded-sm opacity-40" style={{ width: mark(GRIP_LIMIT - GRIP_NEAR), background: "var(--status-warning)" }} />
         <span className="flex-1 rounded-sm opacity-60" style={{ background: "var(--status-danger)" }} />
       </div>
-      {cars.map((car) => car.live?.gripUsage == null ? null : <span key={car.side} className="absolute -inset-y-1 w-[3px] -translate-x-1/2 rounded-full" style={{ left: mark(car.live.gripUsage), background: car.color }} />)}
+      {cars.map((car) => car.live?.gripUsage == null ? null : <span key={car.side} className="absolute w-[3px] -translate-x-1/2 rounded-full" style={{ left: mark(car.live.gripUsage), background: car.color, ...(pair.b ? (car.side === "a" ? { top: -4, bottom: "50%" } : { top: "50%", bottom: -4 }) : { top: -4, bottom: -4 }) }} />)}
     </div>
     <div aria-hidden className="relative h-4 shrink-0 pt-1 text-app-caption text-app-text-muted">
       <span className="absolute left-0">{m.spectate_grip_spare()}</span>
@@ -204,6 +206,12 @@ function GripGauge(props: Props) {
 }
 
 const TIRES = [{ x: 62, y: 34, left: true }, { x: 118, y: 34, left: false }, { x: 62, y: 118, left: true }, { x: 118, y: 118, left: false }] as const;
+/** Per-wheel temperatures from the channel the game's analysis model binds; none when the game records no tire temperature. */
+function wheelTemps(values: Readonly<Record<string, unknown>> | undefined, analysis: AnalysisTelemetryModel): readonly number[] | null {
+  const metric = analysis.tireTemperature;
+  const raw = values && metric.source !== "unavailable" && metric.binding?.kind === "value" ? values[metric.binding.semanticId] : undefined;
+  return Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every((value) => typeof value === "number" && Number.isFinite(value)) ? raw as number[] : null;
+}
 const UNKNOWN_TIRE = "var(--app-border-hover)";
 /** One top-down car per lap: each tire coloured by temperature, the sliding axle outlined, and every tire placed on the game's temperature scale. */
 function TirePicture(props: Props) {
@@ -213,6 +221,12 @@ function TirePicture(props: Props) {
   const thresholds = getGame(props.pair.gameId).tireTempThresholds;
   const names: Record<LiveBalance, string> = { understeer: m.dynamics_state_understeer(), neutral: m.dynamics_state_neutral(), oversteer: m.dynamics_state_oversteer() };
   const hints: Record<LiveBalance, string> = { understeer: m.spectate_balance_hint_understeer(), neutral: m.spectate_balance_hint_neutral(), oversteer: m.spectate_balance_hint_oversteer() };
+  const analysis = useMemo(() => resolveAnalysisTelemetry(getGame(props.pair.gameId)), [props.pair.gameId]);
+  const summary = (label: string, temps: readonly number[] | null, balance: LiveBalance | null) => {
+    const wheels = temps ? WHEEL_LABELS.map((name, wheel) => `${name} ${Math.round(units.temp(temps[wheel]!))}°`).join(", ") : EMPTY_VALUE;
+    const details = [wheels, balance ? `${names[balance]}. ${hints[balance]}` : null].filter(Boolean).join("; ");
+    return label ? m.spectate_basics_lap_summary({ lap: label, details }) : details;
+  };
   const band = thresholds.warm - thresholds.cold;
   const scaleMin = thresholds.cold - band, scaleSpan = thresholds.hot + band - scaleMin;
   const at = (temp: number) => `${Math.max(0, Math.min(1, (temp - scaleMin) / scaleSpan)) * 100}%`;
@@ -223,13 +237,13 @@ function TirePicture(props: Props) {
   ];
   return <div className="flex min-h-0 flex-1 gap-4">
     {cars.map((car) => {
-      const raw = car.values?.["tire.temperature.surface.representative"];
-      const temps = Array.isArray(raw) && raw.length >= 4 && raw.slice(0, 4).every((value) => typeof value === "number" && Number.isFinite(value)) ? raw as number[] : null;
+      const temps = wheelTemps(car.values, analysis);
       const balance = car.live?.balance ?? null;
       // Understeer is the front axle sliding and oversteer the rear.
       const sliding = (wheel: number) => (balance === "understeer" && wheel < 2) || (balance === "oversteer" && wheel >= 2);
       return <div key={car.side} data-basics-car={car.side} className="flex min-w-0 flex-1 flex-col">
         {car.label && <span className="shrink-0 text-center text-app-caption font-bold tracking-[0.06em]" style={{ color: car.color }}>{car.label}</span>}
+        <span className="sr-only" data-basics-value="tire-summary">{summary(car.label, temps, balance)}</span>
         <svg aria-hidden viewBox="20 0 160 186" preserveAspectRatio="xMidYMid meet" className="min-h-24 w-full flex-1">
           <path d="M100 6l-6 9h12z" fill="var(--app-border-hover)" />
           <rect x="84" y="18" width="32" height="150" rx="14" fill="var(--app-surface)" stroke="var(--app-border-hover)" strokeWidth="1.5" />
@@ -240,8 +254,8 @@ function TirePicture(props: Props) {
             {temps && <text x={tire.left ? tire.x - 9 : tire.x + 29} y={tire.y + 24} textAnchor={tire.left ? "end" : "start"} fontSize="17" fontWeight="600" fill="var(--app-text)" style={{ fontVariantNumeric: "tabular-nums" }}>{Math.round(units.temp(temps[wheel]!))}°</text>}
           </g>)}
         </svg>
-        <span className="shrink-0 truncate text-center font-semibold" data-basics-value="balance" style={balance ? { color: balanceColor(balance) } : undefined}>{balance ? names[balance] : "—"}</span>
-        <p className="line-clamp-2 h-8 shrink-0 text-center text-app-caption leading-4 text-app-text-muted" data-basics-value="balance-hint">{balance ? hints[balance] : ""}</p>
+        <span className="shrink-0 truncate text-center font-semibold" data-basics-value="balance" style={balance ? { color: balanceColor(balance) } : undefined}>{balance ? names[balance] : EMPTY_VALUE}</span>
+        <p className="shrink-0 text-center text-app-caption leading-4 text-app-text-muted" data-basics-value="balance-hint">{balance ? hints[balance] : ""}</p>
         {temps && <div aria-hidden className="relative mt-1 h-1.5 shrink-0">
           <div className="absolute inset-0 flex gap-0.5">
             {zones.map((zone) => <span key={zone.label} className="rounded-sm opacity-50" style={{ width: `${(zone.to - zone.from) / scaleSpan * 100}%`, background: tireTempColor((zone.from + zone.to) / 2, thresholds) }} />)}
@@ -300,12 +314,12 @@ function Coach(props: Props) {
         {verdict.findings.map(({ kind, amount }) => {
           const { color, icon: Icon } = FINDINGS[kind];
           const row = finding(kind, amount);
-          return <li key={kind} data-coach-finding={kind} className="flex max-h-20 min-h-11 flex-1 items-center gap-3 border-t border-app-border/60">
+          return <li key={kind} data-coach-finding={kind} className="flex max-h-20 min-h-14 flex-1 items-center gap-3 border-t border-app-border/60">
             <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-md text-app-bg" style={{ background: color }}><Icon size={14} strokeWidth={2.5} /></span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{row.text}</span>
+              <span className="line-clamp-2">{row.text}</span>
               <span className="block text-app-caption tabular-nums text-app-text-muted">
-                <span style={{ color: LAP_COLORS.a }}>A</span> {row.a ?? "—"} <span className="px-1">·</span> <span style={{ color: LAP_COLORS.b }}>B</span> {row.b ?? "—"}
+                <span style={{ color: LAP_COLORS.a }}>A</span> {row.a ?? EMPTY_VALUE} <span className="px-1">·</span> <span style={{ color: LAP_COLORS.b }}>B</span> {row.b ?? EMPTY_VALUE}
               </span>
             </span>
             <strong className="shrink-0 text-app-body font-semibold tabular-nums" style={verdict.faster ? { color: LAP_COLORS[verdict.faster] } : undefined}>{row.amount}</strong>
@@ -317,7 +331,6 @@ function Coach(props: Props) {
   </>;
 }
 
-const signedSeconds = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(3)} s`;
 const deltaColor = (value: number | null) => value === null || value === 0 ? "var(--app-border-hover)" : value < 0 ? "var(--delta-gain)" : "var(--delta-loss)";
 /** One bar per section in lap order: up and green where lap A gained, down and red where it lost, as tall as the gap. */
 function GainLoss(props: Props) {
@@ -326,7 +339,7 @@ function GainLoss(props: Props) {
   const sections = useMemo(() => !b ? [] : windows.flatMap((window, at) => {
     if (!Number.isFinite(window.start)) return [];
     const timeA = a.stats[at]?.time ?? null, timeB = b.stats[at]?.time ?? null;
-    return [{ at, name: window.name, delta: timeA === null || timeB === null ? null : Math.round((timeA - timeB) * 1000) / 1000 }];
+    return [{ at, name: window.name || m.label_lap(), start: window.start, delta: timeA === null || timeB === null ? null : Math.round((timeA - timeB) * 1000) / 1000 }];
   }), [windows, a, b]);
   if (!sections.length) return <p role="status" className="text-app-text-muted">{m.spectate_dock_no_data()}</p>;
   const timed = sections.filter((section): section is typeof section & { delta: number } => section.delta !== null);
@@ -336,18 +349,20 @@ function GainLoss(props: Props) {
   const current = sections.find((section) => section.at === index);
   const row = (id: string, label: string, section: { name: string; delta: number | null } | null | undefined) => <div data-gain-loss-row={id} className="flex min-h-6 items-baseline justify-between gap-2 border-t border-app-border/60 pt-1">
     <span className="shrink-0 text-app-text-secondary">{label}</span>
-    <span className="flex min-w-0 items-baseline gap-2"><span className="truncate">{section?.name ?? "—"}</span>
-      <span className="shrink-0 font-semibold tabular-nums" style={{ color: section?.delta ? deltaColor(section.delta) : undefined }}>{section?.delta == null ? "" : signedSeconds(section.delta)}</span></span>
+    <span className="flex min-w-0 items-baseline gap-2"><span className="truncate">{section?.name ?? EMPTY_VALUE}</span>
+      <span className="shrink-0 font-semibold tabular-nums" style={{ color: section?.delta ? deltaColor(section.delta) : undefined }}>{section?.delta == null ? "" : formatSignedSeconds(section.delta)}</span></span>
   </div>;
   return <>
-    <div className="flex shrink-0 justify-between pb-1 text-app-caption tabular-nums text-app-text-muted"><span>A − B</span><span>±{reach.toFixed(2)} s</span></div>
-    <div aria-hidden className="relative flex min-h-14 flex-1 gap-0.5" data-gain-loss-strip="">
-      <span className="absolute inset-x-0 top-1/2 h-px bg-app-border" />
+    <div className="flex shrink-0 flex-wrap justify-between gap-x-2 pb-1 text-app-caption tabular-nums text-app-text-muted">
+      <span>A − B <span className="text-app-text-secondary">· {m.spectate_basics_gain_loss_hint()}</span></span><span>±{reach.toFixed(2)} s</span>
+    </div>
+    <div className="relative flex min-h-14 flex-1 gap-0.5" data-gain-loss-strip="">
+      <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-app-border" />
       {sections.map((section) => {
         const size = section.delta === null ? 0 : Math.max(section.delta === 0 ? 0 : 3, Math.abs(section.delta) / reach * 50);
-        return <span key={section.at} data-gain-loss-section={section.at} title={section.name} className={`relative min-w-0 flex-1 rounded-sm ${section.at === index ? "bg-app-surface-hover outline outline-1 outline-app-border-hover" : ""}`}>
-          <span className="absolute inset-x-px rounded-[2px]" style={{ height: `${size}%`, background: deltaColor(section.delta), opacity: section.at === index ? 1 : 0.6, ...(section.delta !== null && section.delta > 0 ? { top: "50%" } : { bottom: "50%" }) }} />
-        </span>;
+        return <button key={section.at} type="button" data-gain-loss-section={section.at} title={section.name} aria-label={m.spectate_basics_section_label({ name: section.name, delta: formatSignedSeconds(section.delta) })} onClick={() => props.controller.seekDistance(section.start - a.origin)} className={`relative min-w-0 flex-1 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-accent ${section.at === index ? "bg-app-surface-hover outline outline-1 outline-app-border-hover" : "hover:bg-app-surface-hover"}`}>
+          <span aria-hidden className="absolute inset-x-px rounded-[2px]" style={{ height: `${size}%`, background: deltaColor(section.delta), opacity: section.at === index ? 1 : 0.6, ...(section.delta !== null && section.delta > 0 ? { top: "50%" } : { bottom: "50%" }) }} />
+        </button>;
       })}
     </div>
     <div className="grid shrink-0 gap-1 pt-2.5">

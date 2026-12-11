@@ -11,11 +11,11 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false,
 queryClient.setQueryData(queryKeys.settings, DEFAULT_DISPLAY_SETTINGS);
 const withoutSprings = lapWithout(lapA, ["suspension.suspension-travel-m"]);
 
-function ChassisStory({ comparing, distance, springs }: { comparing: boolean; distance: number; springs: boolean }) {
+function ChassisStory({ comparing, distance, springs, width = "w-[28rem]" }: { comparing: boolean; distance: number; springs: boolean; width?: string }) {
   // The fixture records travel as compression-positive, which is Forza's convention (AMS2 reports extension).
   const pair = { ...session(comparing ? lapB : null, springs ? lapA : withoutSprings), gameId: "fm-2023" as const };
   return (
-    <div className="flex h-80 w-[28rem] flex-col border border-app-border bg-app-bg px-3.5 pb-3 pt-3 text-app-detail">
+    <div className={`flex h-80 ${width} flex-col border border-app-border bg-app-bg px-3.5 pb-3 pt-3 text-app-detail`}>
       <Chassis pair={pair} snapshot={snapshotAt(distance)} />
     </div>
   );
@@ -47,6 +47,12 @@ export const ExitWheelspin: Story = {
   },
 };
 export const SingleLap: Story = { args: { comparing: false } };
+export const NarrowCompare: Story = {
+  args: { width: "w-[270px]", distance: 612 },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll("[data-chassis-car]")).toHaveLength(2);
+  },
+};
 export const NoSuspensionRecorded: Story = {
   args: { comparing: false, springs: false },
   play: async ({ canvasElement }) => {

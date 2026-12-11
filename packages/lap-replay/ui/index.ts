@@ -20,3 +20,5 @@ export { Chassis } from "./dock-widgets/ChassisWidget";
 export { DockWidgetPanel } from "./dock-widgets/useDockWidgets";
 export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";
+export { SpectateFocusToolbar } from "./SpectateFocusToolbar";
+export { availableSpectateFocusModes, buildSpectateFocus } from "./spectate-focus";

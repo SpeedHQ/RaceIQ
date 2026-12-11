@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { availableDockWidgets, dockWidgetKeys, dockWidgetPanelId, ReplayProvider, SpectateWorkspace, useReplayHost } from "@raceiq/lap-replay/ui";
 import type { ReplaySession, ReplayPanelLayout, SpectateController } from "@raceiq/lap-replay/contracts";
@@ -156,6 +156,34 @@ export const LiveWidget: Story = {
     slider.focus();
     for (let step = 0; step < 20; step++) await userEvent.keyboard("{ArrowRight}");
     await expect(live.textContent).not.toBe(before);
+  },
+};
+
+export const DeletePageUndo: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const active = () => canvasElement.querySelector("[data-dock-pages] [aria-pressed=\"true\"]")!.textContent;
+    const name = active();
+    const menu = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Actions" }));
+    await userEvent.click(await menu.findByRole("menuitem", { name: "Delete page" }));
+    await expect(await canvas.findByText(/^Deleted/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await expect(canvas.queryByText(/^Deleted/)).toBeNull();
+    await expect(active()).toBe(name);
+  },
+};
+
+export const EditModeKeepsPageTabs: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const menu = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Actions" }));
+    await userEvent.click(await menu.findByRole("menuitem", { name: "New page" }));
+    await expect(canvasElement.querySelector("[data-dock-page-name]")).not.toBeNull();
+    const tabs = canvasElement.querySelectorAll<HTMLButtonElement>("[data-dock-page]");
+    await expect(tabs.length).toBeGreaterThan(0);
+    const target = tabs[0]!.dataset.dockPage!;
+    await userEvent.click(tabs[0]!);
+    await expect(canvasElement.querySelector(`[data-dock-page="${target}"]`)).toHaveAttribute("aria-pressed", "true");
   },
 };
 

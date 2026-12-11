@@ -1,10 +1,11 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
+import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { useMessages, useUnits } from "../host";
 import type { ReplaySession, SpectateController, SpectateSnapshot } from "../../contracts/spectate";
 import { G } from "../spectate-analytics";
 import { SUSPENSION_CHANNELS, type LiveWidget as LiveWidgetId } from "./catalog";
-import { ChartArea, LAP_COLORS, LayeredCanvas, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, type Draw } from "./charts";
+import { ChartArea, LAP_COLORS, LayeredCanvas, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, tickFont, type Draw } from "./charts";
 import { plotPoints, plotPointsAt, RAD_TO_DEG, readNumber, rpmOf, type Values } from "./segment-data";
 import { Chassis } from "./ChassisWidget";
 
@@ -21,11 +22,18 @@ function sides(pair: ReplaySession, snapshot: SpectateSnapshot): { side: Side; v
     : [{ side: "a", values: snapshot.a?.values, color: SINGLE_COLOR }];
 }
 
+function LapLetter({ side, color }: { side: Side; color: string }) {
+  return <span className="text-app-caption font-semibold" style={{ color }}>{side.toUpperCase()}</span>;
+}
+
 function Readout({ label, compare, values, stacked }: { label: string; compare: boolean; values: { side: Side; text: string | null; color: string }[]; stacked?: boolean }) {
   return <div className={`py-0.5 text-app-detail ${stacked ? "grid gap-0.5" : "flex items-baseline justify-between gap-2"}`} data-live-readout={label}>
     <span className="truncate text-app-text-muted">{label}</span>
     <span className={`flex shrink-0 gap-2 tabular-nums font-semibold ${stacked ? "text-app-body" : ""}`}>
-      {values.map(({ side, text, color }) => <span key={side} data-live-value={side} style={compare ? { color } : undefined}>{text ?? "—"}</span>)}
+      {values.map(({ side, text, color }) => <span key={side} className="inline-flex items-baseline gap-1">
+        {compare && <LapLetter side={side} color={color} />}
+        <span data-live-value={side} style={compare ? { color } : undefined}>{text ?? EMPTY_VALUE}</span>
+      </span>)}
     </span>
   </div>;
 }
@@ -41,12 +49,16 @@ function MeterBar({ value, color, centered }: { value: number | null; color: str
 }
 
 function MeterRow({ label, entries }: { label: string; entries: { side: Side; value: number | null; text: string | null; color: string; centered?: boolean }[] }) {
+  const compare = entries.length > 1;
   return <div className="grid grid-cols-[5rem_1fr] items-center gap-2 py-1" data-live-meter={label}>
     <span className="truncate text-app-detail text-app-text-muted">{label}</span>
     <div className="grid gap-1">
-      {entries.map((entry) => <div key={entry.side} className="grid grid-cols-[1fr_3.5rem] items-center gap-2">
+      {entries.map((entry) => <div key={entry.side} className="grid grid-cols-[1fr_4.25rem] items-center gap-2">
         <MeterBar value={entry.value} color={entry.color} centered={entry.centered} />
-        <span className="text-right text-app-detail tabular-nums" data-live-value={entry.side}>{entry.text ?? "—"}</span>
+        <span className="flex justify-end gap-1 text-app-detail tabular-nums">
+          {compare && <LapLetter side={entry.side} color={entry.color} />}
+          <span data-live-value={entry.side}>{entry.text ?? EMPTY_VALUE}</span>
+        </span>
       </div>)}
     </div>
   </div>;
@@ -78,7 +90,7 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
     const { cx, cy, radius } = geometry(width, height);
     ctx.strokeStyle = "var(--app-border)";
     ctx.fillStyle = "var(--app-text-muted)";
-    ctx.font = "10px sans-serif";
+    ctx.font = tickFont(ctx.canvas);
     ctx.lineWidth = 1;
     // Half-g rings for an ordinary lap; a lap with a recording spike gets few enough rings to stay readable.
     const step = reach <= 3 ? 0.5 : Math.ceil(reach / 4);
@@ -86,7 +98,7 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
       const labelled = step > 0.5 || Number.isInteger(ring);
       ctx.globalAlpha = labelled ? 1 : 0.45;
       ctx.beginPath(); ctx.arc(cx, cy, radius * ring / reach, 0, Math.PI * 2); ctx.stroke();
-      if (labelled) ctx.fillText(`${ring}g`, cx + 3, cy - radius * ring / reach + 10);
+      if (labelled) ctx.fillText(`${ring} g`, cx + 3, cy - radius * ring / reach + 10);
     }
     ctx.globalAlpha = 1;
     ctx.beginPath(); ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy); ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius); ctx.stroke();
@@ -134,9 +146,9 @@ function GCircle({ pair, controller, snapshot, title }: Props) {
     const value = values ? readNumber(values, id) : null;
     return { side, color, text: value === null ? null : `${(value / G).toFixed(2)} g` };
   });
-  return <div className="flex min-h-0 flex-1 items-stretch gap-3">
+  return <div className="flex min-h-0 flex-1 flex-col gap-2 @[20rem]:flex-row @[20rem]:items-stretch @[20rem]:gap-3">
     <ChartArea minHeight={120}><LayeredCanvas base={base} overlay={overlay} label={title} /></ChartArea>
-    <div className="grid w-28 shrink-0 content-center gap-3">
+    <div className="grid shrink-0 grid-cols-2 content-center gap-3 @[20rem]:grid-cols-1">
       <Readout stacked label={m.cars_lateral_g()} compare={!!pair.b} values={read("motion.acceleration-x")} />
       <Readout stacked label={m.iracing_live_longitudinal_g()} compare={!!pair.b} values={read("motion.acceleration-z")} />
     </div>
@@ -156,7 +168,7 @@ function Inputs({ pair, snapshot }: Props) {
     { id: "inputs.clutch", label: m.streaming_clutch(), entries: pedal("inputs.clutch", "var(--app-text-muted)") },
     { id: "inputs.steer", label: m.analyse_chart_steering(), entries: sides(pair, snapshot).map(({ side, values, color }) => {
       const steer = values ? readNumber(values, "inputs.steer") : null;
-      return { side, color: pair.b ? color : "var(--ch-steer)", centered: true, value: steer === null ? null : steer / steerReach, text: steer === null ? null : steer.toFixed(Math.abs(steer) < 10 ? 2 : 0) };
+      return { side, color: pair.b ? color : "var(--ch-steer)", centered: true, value: steer === null ? null : steer / steerReach, text: steer === null ? null : `${Math.round(steer / steerReach * 100)}%` };
     }) },
   ].filter((row) => row.entries.some((entry) => entry.value !== null));
   return <div className="flex min-h-0 flex-1 flex-col justify-evenly">{rows.map((row) => <MeterRow key={row.id} label={row.label} entries={row.entries} />)}</div>;
@@ -189,23 +201,36 @@ function Engine({ pair, snapshot }: Props) {
   </div>;
 }
 
-interface WheelRow { id: string; label: string; format: (value: number) => string }
+interface WheelRow { id: string; label: string; display: (value: number) => number; digits: number; suffix: string }
+const formatRow = (row: WheelRow, value: number) => `${row.display(value).toFixed(row.digits)}${row.suffix}`;
+const formatRowDelta = (row: WheelRow, a: number, b: number) => {
+  const diff = row.display(a) - row.display(b), text = Math.abs(diff).toFixed(row.digits);
+  return `${Number(text) === 0 ? "" : diff < 0 ? "−" : "+"}${text}${row.suffix}`;
+};
 /** One cell per wheel; each row is a native four-wheel channel, never averaged across wheels. */
 function WheelGrid({ pair, snapshot, rows }: { pair: ReplaySession; snapshot: SpectateSnapshot; rows: readonly WheelRow[] }) {
   const all = sides(pair, snapshot).map((entry) => ({ ...entry, rows: rows.map((row) => fourWheels(entry.values, row.id)) }));
   const shown = rows.filter((_, index) => all.some((entry) => entry.rows[index] !== null));
   return <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-x-4">
     {WHEEL_LABELS.map((wheel, wheelIndex) => <div key={wheel} data-live-wheel={wheel} className="flex flex-col justify-center border-t border-app-border/60 py-1.5">
-      <div className="text-app-label font-medium text-app-text-secondary">{wheel}</div>
+      <div className="flex items-baseline justify-between gap-2 text-app-label font-medium text-app-text-secondary">
+        <span>{wheel}</span>
+        {pair.b && <span className="hidden text-app-caption font-normal text-app-text-muted @[20rem]:inline">A − B</span>}
+      </div>
       {shown.map((row) => {
         const rowIndex = rows.indexOf(row);
-        return <div key={row.id} className="flex items-baseline justify-between gap-2 text-app-detail">
-          <span className="truncate text-app-text-muted">{row.label}</span>
-          <span className="flex shrink-0 gap-1.5 tabular-nums">
+        const valueA = all[0]?.rows[rowIndex]?.[wheelIndex], valueB = pair.b ? all[1]?.rows[rowIndex]?.[wheelIndex] : undefined;
+        return <div key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-2 text-app-detail">
+          <span className="shrink-0 text-app-text-muted">{row.label}</span>
+          <span className="ml-auto flex gap-1.5 tabular-nums">
             {all.map((entry) => {
               const value = entry.rows[rowIndex]?.[wheelIndex];
-              return <span key={entry.side} data-live-value={entry.side} style={pair.b ? { color: entry.color } : undefined}>{value === undefined ? "—" : row.format(value)}</span>;
+              return <span key={entry.side} className="inline-flex gap-0.5">
+                {pair.b && <LapLetter side={entry.side} color={entry.color} />}
+                <span data-live-value={entry.side} style={pair.b ? { color: entry.color } : undefined}>{value === undefined ? EMPTY_VALUE : formatRow(row, value)}</span>
+              </span>;
             })}
+            {pair.b && <span className="hidden text-app-text-muted @[20rem]:inline" data-live-delta>{valueA === undefined || valueB === undefined ? EMPTY_VALUE : formatRowDelta(row, valueA, valueB)}</span>}
           </span>
         </div>;
       })}
@@ -216,12 +241,12 @@ function WheelGrid({ pair, snapshot, rows }: { pair: ReplaySession; snapshot: Sp
 function Tires({ pair, snapshot }: Props) {
   const m = useMessages();
   const units = useUnits(pair.gameId);
-  const temperature = (value: number) => `${Math.round(units.temp(value))}°`;
+  const temperature = (value: number) => units.temp(value);
   return <>
     <p className="shrink-0 pb-1 text-app-caption text-app-text-muted">{units.tempLabel}</p>
     <WheelGrid pair={pair} snapshot={snapshot} rows={[
-      { id: "tire.temperature.surface.representative", label: m.label_surface(), format: temperature },
-      { id: "tire.temperature.core", label: m.label_core(), format: temperature },
+      { id: "tire.temperature.surface.representative", label: m.label_surface(), display: temperature, digits: 0, suffix: "°" },
+      { id: "tire.temperature.core", label: m.label_core(), display: temperature, digits: 0, suffix: "°" },
     ]} />
   </>;
 }
@@ -230,8 +255,8 @@ function Suspension({ pair, snapshot }: Props) {
   const m = useMessages();
   return <>
     <WheelGrid pair={pair} snapshot={snapshot} rows={[
-      { id: SUSPENSION_CHANNELS[0], label: m.dataguide_travel(), format: (value) => `${Math.round(value * 1000)} mm` },
-      { id: SUSPENSION_CHANNELS[1], label: m.dataguide_travel(), format: (value) => `${Math.round(value * 100)}%` },
+      { id: SUSPENSION_CHANNELS[0], label: m.dataguide_travel(), display: (value) => value * 1000, digits: 0, suffix: " mm" },
+      { id: SUSPENSION_CHANNELS[1], label: m.spectate_live_travel_share(), display: (value) => value * 100, digits: 0, suffix: "%" },
     ]} />
   </>;
 }
@@ -240,8 +265,8 @@ function WheelSlip({ pair, snapshot }: Props) {
   const m = useMessages();
   return <>
     <WheelGrid pair={pair} snapshot={snapshot} rows={[
-      { id: "tires.tire-slip-ratio", label: m.chart_slip_ratio(), format: (value) => value.toFixed(2) },
-      { id: "tires.tire-slip-angle", label: m.chart_slip_angle(), format: (value) => `${(value * RAD_TO_DEG).toFixed(1)}°` },
+      { id: "tires.tire-slip-ratio", label: m.chart_slip_ratio(), display: (value) => value, digits: 2, suffix: "" },
+      { id: "tires.tire-slip-angle", label: m.chart_slip_angle(), display: (value) => value * RAD_TO_DEG, digits: 1, suffix: "°" },
     ]} />
   </>;
 }

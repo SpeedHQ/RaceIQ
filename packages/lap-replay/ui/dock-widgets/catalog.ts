@@ -148,7 +148,7 @@ export function availableDockWidgets(pair: ReplaySession): ReadonlySet<DockWidge
   add("basics:gain-loss", pair.b !== null);
   add("basics:grip-gauge", lateral && longitudinal);
   add("basics:tire-picture", has("tire.temperature.surface.representative") || recordedChannels(pair).balance);
-  add("live:chassis", has("suspension.suspension-travel-m", "tire.temperature.surface.representative", "tires.tire-slip-ratio"));
+  add("live:chassis", has("suspension.suspension-travel-m", "tire.temperature.surface.representative", "tire.temperature.core", "tires.wheel-rotation-speed"));
   add("live:g-circle", lateral && longitudinal);
   add("live:inputs", has("inputs.accel", "inputs.brake", "inputs.steer", "inputs.clutch"));
   add("live:engine", has("inputs.gear", ...RPM_CHANNELS));
@@ -186,7 +186,11 @@ const STATS_SIZES: Record<AnalyticsWidget, DockWidgetSize> = {
   phases: { grow: 1.2, minHeight: 250 }, apex: { grow: 1, minHeight: 200 }, coasting: { grow: 0.9, minHeight: 172 }, shifts: { grow: 1.2, minHeight: 250 },
   handling: { grow: 1.2, minHeight: 250 }, slip: { grow: 1.1, minHeight: 190 }, ers: { grow: 1.1, minHeight: 230 }, tires: { grow: 1.2, minHeight: 230 },
 };
-export function dockWidgetSize(key: DockWidgetKey): DockWidgetSize {
+const COMPARE_ROW_EXTRA = 56;
+const STACKS_SECOND_ROW: Partial<Record<DockWidgetKey, true>> = {
+  "basics:pedals": true, "live:chassis": true, "live:inputs": true, "live:tires": true, "live:suspension": true, "live:wheel-slip": true,
+};
+function baseDockWidgetSize(key: DockWidgetKey): DockWidgetSize {
   const { kind, name } = splitDockWidgetKey(key);
   switch (kind) {
     case "basics": return BASICS_SIZES[name as BasicsWidget];
@@ -195,6 +199,12 @@ export function dockWidgetSize(key: DockWidgetKey): DockWidgetSize {
     case "plots": return { grow: 1.4, minHeight: 210 };
     case "traces": return name === "histograms" ? { grow: 1.5, minHeight: 280 } : { grow: 1.5, minHeight: 210 };
   }
+}
+/** `comparing` raises the minimum for widgets that stack a second row per value for lap B. */
+export function dockWidgetSize(key: DockWidgetKey, comparing = false): DockWidgetSize {
+  const size = baseDockWidgetSize(key);
+  const stacks = STACKS_SECOND_ROW[key] === true || (splitDockWidgetKey(key).kind === "stats" && key !== "stats:delta");
+  return comparing && stacks ? { ...size, minHeight: size.minHeight + COMPARE_ROW_EXTRA } : size;
 }
 
 /**

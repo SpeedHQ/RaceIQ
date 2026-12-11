@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, PanelRightClose, PanelRightOpen, Sparkles } from "lucide-react";
+import { ChevronDown, PanelRightClose, PanelRightOpen, Sparkles, X } from "lucide-react";
 import { Button, DropdownMenu, useMessages, usePanelLayout } from "./host";
 import type { ReplayPanelLayout, ReplayPanelPage } from "../contracts/host";
 import { SpectateDockCatalog } from "./SpectateDockCatalog";
@@ -551,7 +551,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   };
   const goToPage = (index: number) => {
     if (!editSnapshot.current && dockHidden) setDockHidden(false);
-    if (editSnapshot.current || !visiblePageIndexes(desktopRef.current, pagePresets).includes(index) || index === activePageIndex(desktopRef.current, pagePresets)) return;
+    if (!visiblePageIndexes(desktopRef.current, pagePresets).includes(index) || index === activePageIndex(desktopRef.current, pagePresets)) return;
     const next = setActivePage(desktopRef.current, pagePresets, index);
     applyDesktop(next);
   };
@@ -624,7 +624,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
       {panel.headerControls && <span data-panel-titlebar-controls="" className="flex shrink-0 items-center gap-1">{panel.headerControls}</span>}
       {draggable && <button data-dock-remove={panel.id} type="button" aria-label={m.spectate_dock_remove({ panel: panel.label })}
         onClick={() => undockPanel(panel.id)}
-        className="flex h-8 w-8 shrink-0 items-center justify-center text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">×</button>}
+        className="flex h-8 w-8 shrink-0 items-center justify-center text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent"><X size={14} aria-hidden="true" /></button>}
     </div>;
   };
   const activeIndex = activePageIndex(desktopLayout, pagePresets);
@@ -635,6 +635,30 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   });
   const activePreset = pagePresets.find((preset) => preset.id === pages[activeIndex]?.preset);
   const panelLabel = (id: string) => panels.find((panel) => panel.id === id)?.label ?? id;
+  const [undo, setUndo] = useState<{ name: string; before: PanelLayout; after: PanelLayout } | null>(null);
+  const [undoPaused, setUndoPaused] = useState(false);
+  useEffect(() => {
+    if (undo && desktopLayout !== undo.after) setUndo(null);
+  }, [undo, desktopLayout]);
+  useEffect(() => {
+    if (!undo || undoPaused) return;
+    const timer = window.setTimeout(() => setUndo(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [undo, undoPaused]);
+  const deleteActivePage = () => {
+    const before = desktopRef.current;
+    const after = deletePage(before, pagePresets, activeIndex);
+    if (after === before) return;
+    const name = pageTabs.find(({ index }) => index === activeIndex)?.label ?? "";
+    applyDesktop(after);
+    setUndoPaused(false);
+    setUndo({ name, before, after });
+  };
+  const undoDelete = () => {
+    if (!undo) return;
+    applyDesktop(undo.before);
+    setUndo(null);
+  };
   const pageCards = !editActive || pages.length >= MAX_DOCK_PAGES ? [] : [
     { id: BLANK_CARD, label: m.spectate_dock_page_blank(), category: "pages" as const, preview: <div className="size-full bg-app-bg" /> },
     ...removedPresets(desktopLayout, pagePresets).map((preset) => ({
@@ -650,12 +674,12 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   }))];
   const pagesFull = pages.length >= MAX_DOCK_PAGES;
   const pageLimit = m.spectate_dock_page_limit({ max: MAX_DOCK_PAGES });
-  const dockActions: DockAction[] = narrow || editing ? [] : [
-    ...(pageLocked ? [] : [{ key: "dock-edit", label: m.spectate_dock_edit(), onClick: beginEdit }]),
-    { key: "dock-page-add", label: m.spectate_dock_page_add(), title: pagesFull ? pageLimit : undefined, disabled: pagesFull, onClick: () => { applyDesktop(addPage(desktopRef.current, pagePresets)); beginEdit(); } },
+  const dockActions: DockAction[] = editing ? [] : [
+    ...(pageLocked || narrow ? [] : [{ key: "dock-edit", label: m.spectate_dock_edit(), onClick: beginEdit }]),
+    ...(narrow ? [] : [{ key: "dock-page-add", label: m.spectate_dock_page_add(), title: pagesFull ? pageLimit : undefined, disabled: pagesFull, onClick: () => { applyDesktop(addPage(desktopRef.current, pagePresets)); beginEdit(); } }]),
     { key: "dock-page-duplicate", label: m.spectate_dock_page_duplicate(), title: pagesFull ? pageLimit : pageLocked ? m.spectate_dock_page_locked() : undefined, disabled: pagesFull, onClick: () => applyDesktop(duplicatePage(desktopRef.current, pagePresets, activeIndex)) },
     { key: "dock-page-separator", type: "separator" },
-    { key: "dock-page-delete", label: m.spectate_dock_page_delete(), disabled: pageTabs.length <= 1, onClick: () => applyDesktop(deletePage(desktopRef.current, pagePresets, activeIndex)) },
+    { key: "dock-page-delete", label: m.spectate_dock_page_delete(), disabled: pageTabs.length <= 1, onClick: deleteActivePage },
   ];
   const dockActionsRef = useRef(dockActions);
   dockActionsRef.current = dockActions;
@@ -667,20 +691,20 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     }));
   }, [publishActions, dockActionsKey]);
   useEffect(() => () => publishActions?.([]), [publishActions]);
-  const headers = <div className="flex h-10 min-w-0 items-center justify-end gap-1 px-1">
+  const headerRow = <div className="flex h-10 min-w-0 items-center justify-end gap-1 px-1">
     <div role="group" aria-label={m.spectate_dock_pages()} data-dock-pages="" className="flex h-8 min-w-0 gap-0.5 overflow-x-auto whitespace-nowrap rounded-lg bg-app-surface-alt p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {editActive
-        ? <input data-dock-page-name="" type="text" aria-label={m.spectate_dock_page_name()} value={layout.name ?? ""} placeholder={pageTabs.find(({ index }) => index === activeIndex)?.label} maxLength={40}
+      {pageTabs.map(({ index, label, question }) => editActive && index === activeIndex
+        ? <input key={index} data-dock-page-name="" type="text" aria-label={m.spectate_dock_page_name()} value={layout.name ?? ""} placeholder={label} maxLength={40}
           onChange={(event) => persistLayout({ ...layout, name: event.target.value || undefined })}
-          className="w-40 min-w-0 rounded-md bg-app-surface-hover px-3 text-app-label font-medium text-app-text placeholder:text-app-text-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent" />
-        : pageTabs.map(({ index, label, question }) => <button key={index} data-dock-page={index} type="button" title={question} aria-pressed={index === activeIndex} onClick={() => goToPage(index)}
+          className="w-40 min-w-0 shrink-0 rounded-md bg-app-surface-hover px-3 text-app-label font-medium text-app-text placeholder:text-app-text-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent" />
+        : <button key={index} data-dock-page={index} type="button" title={question} aria-pressed={index === activeIndex} onClick={() => goToPage(index)}
           className={`flex shrink-0 items-center rounded-md px-3 text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${index === activeIndex ? "bg-app-surface-hover font-medium text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>{label}</button>)}
     </div>
     {editActive && <button data-dock-edit="" type="button" aria-pressed="true" onClick={finishEdit}
       className="flex h-8 shrink-0 items-center rounded-md bg-app-accent/10 px-3 text-app-label text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent">
       {m.spectate_dock_done()}
     </button>}
-    {!narrow && !editing && !publishActions && <DropdownMenu align="right"
+    {!editing && !publishActions && <DropdownMenu align="right"
       trigger={<button data-dock-actions="" type="button" className="flex h-8 shrink-0 items-center gap-1 rounded-md px-3 text-app-label text-app-text-secondary hover:bg-app-surface-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">
         {m.label_actions()}<ChevronDown size={14} aria-hidden="true" />
       </button>}
@@ -696,8 +720,17 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
       <Sparkles size={14} aria-hidden="true" /><span className="truncate">{panel.label}</span>
     </Button>)}
   </div>;
+  const undoBar = undo && <div role="status" data-dock-page-undo="" className="flex h-8 min-w-0 items-center justify-end gap-2 px-2 text-app-label text-app-text-secondary"
+    onMouseEnter={() => setUndoPaused(true)} onMouseLeave={() => setUndoPaused(false)}
+    onFocus={() => setUndoPaused(true)} onBlur={() => setUndoPaused(false)}>
+    <span className="min-w-0 truncate">{m.spectate_dock_page_deleted({ name: undo.name })}</span>
+    <button data-dock-page-undo-action="" type="button" onClick={undoDelete}
+      className="flex h-7 shrink-0 items-center rounded-md px-2 font-medium text-app-accent hover:bg-app-accent/10 focus-visible:outline-2 focus-visible:outline-app-accent">{m.spectate_dock_undo()}</button>
+  </div>;
+  const headers = <>{headerRow}{undoBar}</>;
   // One header names the section for every section widget on the page, instead of each widget repeating it.
   const scope = panelTabs.some((panel) => panel.scoped) ? dockWidgets.scope : null;
+  const keySlot = scope ?? (panelTabs.length > 0 ? dockWidgets.lapKey : null);
   const panelSection = (panel: SpectateWorkspacePanel, sectionClass: string, inline = false) => <section id={panel.id} aria-label={panel.label} className={sectionClass}>
     {renderTitleBar(panel, inline)}
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">{panel.content}</div>
@@ -706,7 +739,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     data-spectate-workspace="" data-spectate-view="" data-panel-width={railWidth} data-panel-collapsed={!panels.some((panel) => panel.collapseOnNarrow && panel.open)}>
     {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className="flex shrink-0 justify-end border-b border-app-border">{headers}</div>}
     <div className={`relative flex min-h-0 flex-1 ${narrow ? "flex-col overflow-y-auto" : "overflow-hidden"}`}>
-      <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[42rem] flex-none" : "flex-1"}`}>
+      <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none" : "flex-1"}`}>
         {children}
         {editActive && <div className="absolute inset-0 z-[70]">
           <SpectateDockCatalog
@@ -719,18 +752,18 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
       </main>
       {narrow ? <div data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="flex shrink-0 flex-col" aria-label={m.spectate_telemetry()}>
         <DockBrief preset={activePreset} border="border-t" />
-        {scope && <div className="sticky top-0 z-20 border-y border-app-border bg-app-bg">{scope}</div>}
+        {keySlot && <div className="sticky top-0 z-20 border-y border-app-border bg-app-bg">{keySlot}</div>}
         {[...panelTabs, ...panels.filter((panel) => panel.pinned && panel.open)].map((panel) => <div key={panel.id} className="flex flex-col border-t border-app-border" style={{ height: panel.minHeight ? panel.minHeight + TITLE_BAR_HEIGHT : undefined }}>
-          {panelSection(panel, `relative flex flex-col overflow-hidden border-l border-app-border bg-app-bg ${panel.minHeight ? "min-h-0 flex-1" : "h-[28rem]"}`)}
+          {panelSection(panel, `relative flex flex-col overflow-hidden border-l border-app-border bg-app-bg ${panel.minHeight ? "min-h-0 flex-1" : "h-[min(28rem,80svh)]"}`)}
         </div>)}
       </div> : <>
       <div data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="relative z-30 flex min-h-0 shrink-0 flex-col" style={{ width: shownRailWidth }}>
         {columns.length > 0 && <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_panel()}
           aria-valuemin={railMinimum} aria-valuemax={railMaximum} aria-valuenow={railWidth}
-          className="absolute inset-y-0 -left-1.5 z-50 w-3 cursor-col-resize touch-none outline-none focus-visible:bg-app-accent/30"
+          className="absolute inset-y-0 -left-1.5 z-50 w-3 cursor-col-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
           onPointerDown={(event) => beginResize(event)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize} onKeyDown={(event) => keyboardResize(event)} />}
         <DockBrief preset={activePreset} border="border-b border-l" />
-        {scope && <div className="shrink-0 border-b border-l border-app-border bg-app-bg">{scope}</div>}
+        {keySlot && <div className="shrink-0 border-b border-l border-app-border bg-app-bg">{keySlot}</div>}
         <aside className="flex min-h-0 min-w-0 flex-1 overflow-y-hidden overflow-x-auto border-l border-app-border bg-app-bg" aria-label={m.spectate_telemetry()}>
           {columns.map((column, index) => <Fragment key={column.id}>
             {/* Outside the column so it stays put while a column of fixed-size panels scrolls. */}
@@ -739,7 +772,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
                 aria-valuemin={clampWidth(0, available)}
                 aria-valuemax={clampWidth(available, available)}
                 aria-valuenow={columns[index - 1]!.width}
-                className="absolute inset-y-0 left-0 w-3 cursor-col-resize touch-none outline-none focus-visible:bg-app-accent/30"
+                className="absolute inset-y-0 left-0 w-3 cursor-col-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
                 onPointerDown={(event) => beginResize(event, columns[index - 1]!.id)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}
                 onKeyDown={(event) => keyboardResize(event, columns[index - 1]!.id)} />
             </div>}
@@ -754,7 +787,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
               return <div key={panel.id} data-panel-drop={panel.id} className="relative flex flex-col" style={{ flex: stretch, minHeight }}>
                 {upper && <div role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={m.spectate_resize_between({ left: upper.label, right: panel.label })}
                   aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * weightOf(upper.id) / (weightOf(upper.id) + weightOf(panel.id)))}
-                  className="absolute inset-x-0 -top-1.5 z-40 h-3 cursor-row-resize touch-none outline-none focus-visible:bg-app-accent/30"
+                  className="absolute inset-x-0 -top-1.5 z-40 h-3 cursor-row-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
                   onPointerDown={(event) => beginStackResize(event, upper.id, panel.id)} onPointerMove={moveStack} onPointerUp={endStackResize} onPointerCancel={endStackResize} onLostPointerCapture={endStackResize}
                   onKeyDown={(event) => keyboardStackResize(event, upper.id, panel.id)} />}
                 {panelSection(panel, "relative flex min-h-0 flex-1 flex-col overflow-hidden border-l border-app-border bg-app-bg", row > 0)}
@@ -771,7 +804,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
               aria-valuemax={clampWidth(available, available)}
               aria-valuenow={columns.at(-1)!.width}
               data-panel-end-resize=""
-              className="absolute inset-y-0 right-0 w-2 cursor-col-resize touch-none outline-none before:absolute before:inset-y-0 before:right-0 before:w-px before:bg-app-border hover:before:w-0.5 hover:before:bg-app-accent focus-visible:bg-app-accent/30"
+              className="absolute inset-y-0 right-0 w-2 cursor-col-resize touch-none outline-none before:absolute before:inset-y-0 before:right-0 before:w-px before:bg-app-border hover:before:w-0.5 hover:before:bg-app-accent after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-0.5 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
               onPointerDown={(event) => beginResize(event, columns.at(-1)!.id)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}
               onKeyDown={(event) => keyboardResize(event, columns.at(-1)!.id)} />
           </div>}
@@ -780,7 +813,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
         {pinnedColumns.map((panel) => <aside key={panel.id} data-panel-pinned={panel.id} aria-label={panel.label} className="relative z-30 flex h-full min-h-0 shrink-0 flex-col bg-app-bg" style={{ width: panel.width }}>
           <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_column({ panel: panel.label })}
             aria-valuemin={clampWidth(0, available)} aria-valuemax={clampWidth(available, available)} aria-valuenow={panel.width}
-            className="absolute inset-y-0 left-0 z-40 w-3 cursor-col-resize touch-none outline-none focus-visible:bg-app-accent/30"
+            className="absolute inset-y-0 left-0 z-40 w-3 cursor-col-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
             onPointerDown={(event) => beginPinnedResize(event, panel.id, panel.width)} onPointerMove={movePinned} onPointerUp={endPinned} onPointerCancel={endPinned} onLostPointerCapture={endPinned}
             onKeyDown={(event) => keyboardPinned(event, panel.id, panel.width)} />
           {panelSection(panel, "relative flex min-h-0 flex-1 flex-col overflow-hidden border-l border-app-border bg-app-bg")}

@@ -1,11 +1,12 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { WHEEL_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { useMessages, useUnits } from "../host";
 import type { ReplaySession, SpectateLap, SpectateSample, SpectateSegment, SpectateSnapshot } from "../../contracts/spectate";
 import type { ReplayMessages } from "../../contracts/messages";
 import { lapDistanceOrigin, PEDAL_SCALE, type AnalyticsWindow } from "../spectate-analytics";
 import type { SegmentPlot, SegmentTrace } from "./catalog";
-import { ChartArea, drawAxes, LAP_COLORS, LapLegend, LayeredCanvas, Legend, linearScale, padded, plotFrame, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, ScopeHeading, type Draw } from "./charts";
+import { ChartArea, drawAxes, LAP_COLORS, LapLegend, LayeredCanvas, Legend, linearScale, padded, plotFrame, SINGLE_COLOR, tickFont, WHEEL_LABELS, WIDGET_ROOT, ScopeHeading, type Draw } from "./charts";
 import { sharedReadings } from "./readings";
 import {
   evenEdges, extentOf, PLOT_SERIES, RAD_TO_DEG, plotPoints, plotPointsAt, readNumber, replayWindows, segmentIndexAt, segmentOffset, segmentSamples, segmentSpan, timeHistogram,
@@ -45,6 +46,14 @@ function plotAxes(plot: SegmentPlot, m: ReplayMessages, speed: (value: number) =
   }
 }
 
+/** Lap A draws as a solid mark and lap B as a ring, so the laps differ by shape and not by colour or opacity. */
+function LapMarkKey() {
+  return <div data-lap-mark-key className="flex items-center gap-3 pb-1 text-app-caption text-app-text-muted">
+    <span className="flex items-center gap-1"><span aria-hidden className="size-2 rounded-full bg-app-text" /><b className="font-semibold" style={{ color: LAP_COLORS.a }}>A</b></span>
+    <span className="flex items-center gap-1"><span aria-hidden className="size-2 rounded-full border-2 border-app-text" /><b className="font-semibold" style={{ color: LAP_COLORS.b }}>B</b></span>
+  </div>;
+}
+
 /** Every sample of the cursor's segment as a scatter, on lap-wide axes so segments compare at a glance. */
 export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot; plot: SegmentPlot; title: string }) {
   const m = useMessages();
@@ -69,15 +78,23 @@ export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { p
 
   const base = useCallback<Draw>((ctx, width, height) => {
     const scale = linearScale(drawAxes(ctx, width, height, extents.x, extents.y, axes), extents.x, extents.y);
-    for (const lap of segment.laps) {
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 1;
+    // B is drawn first as hollow rings, A on top as solid squares, so both laps stay legible where they overlap.
+    for (const lap of [...segment.laps].reverse()) {
       const points = plotPoints(lap.samples, plot);
-      ctx.globalAlpha = wheelSeries && lap.side === "b" ? 0.3 : 0.6;
+      const hollow = lap.side === "b";
       for (let series = 0; series < PLOT_SERIES[plot]; series++) {
-        ctx.fillStyle = wheelSeries ? WHEEL_COLOR_VARS[series]! : lap.color;
+        const color = wheelSeries ? WHEEL_COLOR_VARS[series]! : lap.color;
+        ctx.fillStyle = color;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
         for (let index = 0; index < points.length; index++) {
           if (points.series[index] !== series) continue;
-          ctx.fillRect(scale.toX(axes.mapX(points.x[index]!)) - 1, scale.toY(points.y[index]!) - 1, 2, 2);
+          const x = scale.toX(axes.mapX(points.x[index]!)), y = scale.toY(points.y[index]!);
+          if (hollow) ctx.rect(x - 2, y - 2, 4, 4); else ctx.fillRect(x - 1, y - 1, 2, 2);
         }
+        if (hollow) ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;
@@ -87,15 +104,23 @@ export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { p
   const overlay = useCallback<Draw>((ctx, width, height) => {
     if (!segment.window) return;
     const scale = linearScale(plotFrame(width, height), extents.x, extents.y);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "var(--app-text)";
     for (const [side, values] of [["a", valuesA], ["b", pair.b ? valuesB : undefined]] as const) {
       if (!values) continue;
       for (const point of plotPointsAt(values, plot)) {
-        ctx.fillStyle = wheelSeries ? WHEEL_COLOR_VARS[point.series]! : pair.b ? LAP_COLORS[side] : SINGLE_COLOR;
+        const color = wheelSeries ? WHEEL_COLOR_VARS[point.series]! : pair.b ? LAP_COLORS[side] : SINGLE_COLOR;
         ctx.beginPath();
-        ctx.arc(scale.toX(axes.mapX(point.x)), scale.toY(point.y), 4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(scale.toX(axes.mapX(point.x)), scale.toY(point.y), side === "b" ? 5 : 4, 0, Math.PI * 2);
+        if (side === "b") {
+          ctx.fillStyle = "var(--app-bg)";
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.5;
+          ctx.fill();
+        } else {
+          ctx.fillStyle = color;
+          ctx.strokeStyle = "var(--app-text)";
+          ctx.lineWidth = 2;
+          ctx.fill();
+        }
         ctx.stroke();
       }
     }
@@ -103,7 +128,10 @@ export function SegmentPlotWidget({ pair, segments, snapshot, plot, title }: { p
 
   return <section data-dock-segment-widget={plot} data-segment-points={segment.laps.reduce((sum, lap) => sum + plotPoints(lap.samples, plot).length, 0)} className={WIDGET_ROOT}>
     <ScopeHeading scope={segment.scope} />
-    {wheelSeries ? <Legend items={WHEEL_LABELS.map((label, wheel) => ({ label, color: WHEEL_COLOR_VARS[wheel]! }))} /> : <LapLegend compare={!!pair.b} />}
+    <div className="flex flex-wrap items-center gap-x-3">
+      {wheelSeries ? <Legend items={WHEEL_LABELS.map((label, wheel) => ({ label, color: WHEEL_COLOR_VARS[wheel]! }))} /> : <LapLegend compare={!!pair.b} />}
+      {pair.b && <LapMarkKey />}
+    </div>
     <ChartArea minHeight={140} className="-mx-1.5"><LayeredCanvas base={base} overlay={overlay} label={`${title}: ${axes.x} / ${axes.y}`} /></ChartArea>
   </section>;
 }
@@ -157,7 +185,7 @@ export function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair:
   const base = useCallback<Draw>((ctx, width, height) => {
     if (!segment.window || span <= 0 || !lanes.length) return;
     const laneHeight = height / lanes.length;
-    ctx.font = "10px sans-serif";
+    ctx.font = tickFont(ctx.canvas);
     ctx.textBaseline = "top";
     lanes.forEach((lane, row) => {
       const top = row * laneHeight;
@@ -220,6 +248,55 @@ export function SegmentTracesWidget({ pair, segments, snapshot, title }: { pair:
 }
 
 const HISTOGRAM_BINS = 10;
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+const signedPercent = (points: number) => points > 0 ? `+${points}%` : points < 0 ? `−${-points}%` : "0%";
+
+function binOf(edges: readonly number[], value: number): number {
+  const bin = edges.findIndex((edge, at) => at > 0 && value <= edge) - 1;
+  return bin < 0 ? (value < edges[0]! ? 0 : edges.length - 2) : bin;
+}
+
+interface HistogramLaps { lap: SegmentLap; shares: readonly number[] }
+function HistogramLane({ lane, edges, laps, compare, cursorBin, edgeText }: { lane: Lane; edges: readonly number[]; laps: readonly HistogramLaps[]; compare: boolean; cursorBin: number | null; edgeText: (lane: Lane, value: number) => string }) {
+  const m = useMessages();
+  const [pointed, setPointed] = useState<number | null>(null);
+  const active = pointed ?? cursorBin;
+  const peak = Math.max(0.0001, ...laps.flatMap(({ shares }) => shares));
+  const range = (bin: number) => `${edgeText(lane, edges[bin]!)}–${edgeText(lane, edges[bin + 1]!)}`;
+  const share = (side: Side, bin: number) => laps.find(({ lap }) => lap.side === side)?.shares[bin];
+  const difference = (bin: number) => {
+    const a = share("a", bin), b = share("b", bin);
+    return a === undefined || b === undefined ? null : Math.round(a * 100) - Math.round(b * 100);
+  };
+  const values = (bin: number) => {
+    if (!compare) return percent(share("a", bin) ?? 0);
+    const delta = difference(bin);
+    return `A ${percent(share("a", bin) ?? 0)}, B ${percent(share("b", bin) ?? 0)}, A − B ${delta === null ? EMPTY_VALUE : signedPercent(delta)}`;
+  };
+  return <div data-histogram={lane.id} className="flex min-h-16 flex-1 flex-col">
+    <div className="shrink-0 text-app-caption text-app-text-secondary">{lane.label}</div>
+    <div className="flex min-h-0 flex-1 items-end gap-px border-b border-app-border pt-3" onPointerLeave={() => setPointed(null)}>
+      {Array.from({ length: HISTOGRAM_BINS }, (_, bin) => <div key={bin} role="group" tabIndex={0} data-histogram-bin={bin} data-active={active === bin ? "" : undefined}
+        aria-label={m.spectate_plot_bin_aria({ lane: lane.label, range: range(bin), values: values(bin) })}
+        onPointerEnter={() => setPointed(bin)} onFocus={() => setPointed(bin)} onBlur={() => setPointed(null)}
+        className="flex h-full flex-1 items-end gap-px rounded-t-sm outline-none focus-visible:ring-1 focus-visible:ring-app-accent data-[active]:bg-app-text/10">
+        {laps.map(({ lap, shares }) => <div key={lap.side} className="relative flex-1 rounded-t-sm" title={`${lap.side.toUpperCase()} ${percent(shares[bin]!)}`}
+          style={{ height: `${shares[bin]! / peak * 100}%`, background: compare ? lap.color : lane.color }}>
+          {shares[bin]! >= 0.005 && <span aria-hidden className={`absolute inset-x-0 bottom-full hidden text-center text-[0.6875rem] leading-none tabular-nums text-app-text-muted ${compare ? "@[24rem]:block" : "@[16rem]:block"}`}>{Math.round(shares[bin]! * 100)}</span>}
+        </div>)}
+      </div>)}
+    </div>
+    <div className="flex shrink-0 justify-between text-app-caption tabular-nums text-app-text-muted"><span>{edgeText(lane, lane.extent.min)}</span><span>{edgeText(lane, lane.extent.max)}</span></div>
+    <div data-histogram-readout className="flex min-h-5 shrink-0 flex-wrap items-center gap-x-2.5 text-app-detail tabular-nums text-app-text-secondary">
+      {active === null ? <span className="text-app-text-muted">{EMPTY_VALUE}</span> : <>
+        <span className="text-app-text-muted">{range(active)}</span>
+        {laps.map(({ lap, shares }) => <span key={lap.side}>{compare && <b className="mr-0.5 font-semibold" style={{ color: lap.color }}>{lap.side.toUpperCase()}</b>}{percent(shares[active]!)}</span>)}
+        {compare && <span><span className="text-app-text-muted">A − B </span>{difference(active) === null ? EMPTY_VALUE : signedPercent(difference(active)!)}</span>}
+      </>}
+    </div>
+  </div>;
+}
+
 /** Share of segment time spent at each input level and speed. */
 export function SegmentHistogramsWidget({ pair, segments, snapshot }: { pair: ReplaySession; segments: readonly SpectateSegment[]; snapshot: SpectateSnapshot }) {
   const m = useMessages();
@@ -227,26 +304,18 @@ export function SegmentHistogramsWidget({ pair, segments, snapshot }: { pair: Re
   const lanes = useInputLanes(pair);
   const histograms = useMemo(() => lanes.map((lane) => {
     const edges = evenEdges(lane.extent.min, lane.extent.max, HISTOGRAM_BINS);
-    return { lane, laps: segment.laps.map((lap) => ({ lap, shares: timeHistogram(lap.samples, lane.read, edges) })) };
+    return { lane, edges, laps: segment.laps.map((lap) => ({ lap, shares: timeHistogram(lap.samples, lane.read, edges) })) };
   }), [lanes, segment.laps]);
   const edgeText = (lane: Lane, value: number) => lane.extent.max === PEDAL_SCALE ? `${Math.round(value / PEDAL_SCALE * 100)}%` : String(Math.round(value));
+  const cursorValues = snapshot.a?.values;
   return <section data-dock-segment-widget="histograms" className={WIDGET_ROOT}>
     <ScopeHeading scope={segment.scope} />
     <LapLegend compare={!!pair.b} />
     <p className="shrink-0 pb-1 text-app-caption text-app-text-muted">{m.spectate_widget_time_share()}</p>
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {histograms.map(({ lane, laps }) => {
-        const peak = Math.max(0.0001, ...laps.flatMap(({ shares }) => shares));
-        return <div key={lane.id} data-histogram={lane.id} className="flex min-h-12 flex-1 flex-col">
-          <div className="shrink-0 text-app-caption text-app-text-secondary">{lane.label}</div>
-          <div className="flex min-h-0 flex-1 items-end gap-px border-b border-app-border">
-            {Array.from({ length: HISTOGRAM_BINS }, (_, bin) => <div key={bin} className="flex h-full flex-1 items-end gap-px">
-              {laps.map(({ lap, shares }) => <div key={lap.side} className="flex-1 rounded-t-sm" title={`${lap.side.toUpperCase()} ${Math.round(shares[bin]! * 100)}%`}
-                style={{ height: `${shares[bin]! / peak * 100}%`, background: pair.b ? lap.color : lane.color }} />)}
-            </div>)}
-          </div>
-          <div className="flex shrink-0 justify-between text-app-caption tabular-nums text-app-text-muted"><span>{edgeText(lane, lane.extent.min)}</span><span>{edgeText(lane, lane.extent.max)}</span></div>
-        </div>;
+      {histograms.map(({ lane, edges, laps }) => {
+        const value = segment.window && cursorValues ? lane.read(cursorValues) : null;
+        return <HistogramLane key={lane.id} lane={lane} edges={edges} laps={laps} compare={!!pair.b} cursorBin={value === null ? null : binOf(edges, value)} edgeText={edgeText} />;
       })}
     </div>
   </section>;

@@ -7,9 +7,9 @@ import { LapReplayHostProvider } from "../features/lap-replay-host";
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 type Widget = (typeof ANALYTICS_WIDGETS)[number];
 
-function AnalyticsStory({ comparing, distance, widget }: { comparing: boolean; distance: number; widget: Widget }) {
+function AnalyticsStory({ comparing, distance, widget, width = 384 }: { comparing: boolean; distance: number; widget: Widget; width?: number }) {
   return (
-    <div className="w-96 border border-app-border bg-app-bg">
+    <div className="border border-app-border bg-app-bg" style={{ width }}>
       <DockWidget pair={session(comparing ? lapB : null)} segments={segments} snapshot={snapshotAt(distance)} widget={widget} />
     </div>
   );
@@ -42,3 +42,5 @@ export const Handling: Story = { args: { widget: "handling" } };
 export const WheelSlip: Story = { args: { widget: "slip" } };
 export const Ers: Story = { args: { widget: "ers" } };
 export const TireTemperatures: Story = { args: { widget: "tires" } };
+export const NarrowCompareStat: Story = { args: { widget: "braking", width: 270 } };
+export const NarrowComparePhases: Story = { args: { widget: "phases", width: 270 } };

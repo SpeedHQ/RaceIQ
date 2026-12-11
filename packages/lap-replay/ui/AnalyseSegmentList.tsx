@@ -1,3 +1,4 @@
+import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { lapWrappedSegmentGroup, segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { memo, useMemo } from "react";
 import { useMessages } from "./host";
@@ -166,7 +167,7 @@ export const AnalyseSegmentList = memo(function AnalyseSegmentList({ telemetry, 
             <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: seg.type === "corner" ? "var(--track-corner-marker)" : "var(--track-straight-marker)" }} />
             <span className={seg.active ? "text-app-text" : "text-app-text-secondary"}>{seg.name}</span>
           </div>
-          <span className={seg.active ? "text-app-text" : "text-app-text-muted"}>{seg.time !== null && seg.time > 0 ? `${seg.time.toFixed(3)}s` : "-"}</span>
+          <span className={seg.active ? "text-app-text" : "text-app-text-muted"}>{seg.time !== null && seg.time > 0 ? `${seg.time.toFixed(3)} s` : EMPTY_VALUE}</span>
         </div>
       ))}
     </div>
