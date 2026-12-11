@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useTracksCatalogueHost } from "../host";
+import { FreeRoamDetail } from "./FreeRoamDetail";
 import { TrackDetail } from "./TrackDetail";
 
 /**
@@ -36,5 +37,6 @@ export function TrackDetailRoute({ tab }: { tab: string }) {
   if (isLoading) return <div className="p-4 text-app-text-dim">{m.trackviewer_loading()}</div>;
   if (!track) return <div className="p-4 text-app-text-dim">{m.trackdetailroute_not_found()}</div>;
 
+  if (track.category === "free-roam" && track.mapUrl) return <FreeRoamDetail track={{ ...track, mapUrl: track.mapUrl }} onBack={onBack} />;
   return <TrackDetail track={track} onBack={onBack} tab={tab} onTabChange={onTabChange} />;
 }

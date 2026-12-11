@@ -12,6 +12,28 @@ export interface AcEvoTrack extends Omit<KunosTrack, "id"> {
   id: string;
 }
 
+export interface AcEvoFreeRoamMap {
+  id: string;
+  /** URL-safe map key, the game's venue folder (`eifel`). */
+  key: string;
+  name: string;
+  variant: string;
+  /** Road-network SVG under the game's asset root. */
+  mapSvg: string;
+  /** Time Attack routes JSON under the game's asset root. */
+  timeAttacks: string;
+  /** Sprint race routes JSON under the game's asset root. */
+  sprintRaces: string;
+}
+
+/** Free-roam worlds: drivable maps without a circuit layout. Only Time Attack runs are recorded. */
+export const AC_EVO_FREE_ROAM_MAPS: readonly AcEvoFreeRoamMap[] = [
+  {
+    id: acEvoTrackId("Eifel", "Freeroam"), key: "eifel", name: "Eifel", variant: "Freeroam",
+    mapSvg: "free-roam/eifel.map.svg", timeAttacks: "free-roam/eifel.time-attacks.json", sprintRaces: "free-roam/eifel.sprint-races.json",
+  },
+];
+
 let tracks: Map<number, KunosTrack> | undefined;
 const discoveredTracksById = new Map<string, AcEvoTrack>();
 const discoveredTracksBySource = new Map<string, AcEvoTrack>();
@@ -64,7 +86,7 @@ function asNativeTrack(track: KunosTrack): AcEvoTrack {
 }
 
 export function getAcEvoTrackName(id: string): string {
-  const track = getAcEvoTrackById(id);
+  const track = getAcEvoTrackById(id) ?? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === id);
   if (!track) return id;
   return `${track.name} - ${track.variant}`;
 }
@@ -136,9 +158,10 @@ export function getAcEvoTrackBySetupFolder(key: string): AcEvoTrack | undefined 
 
 export function getAcEvoTrackByLegacyName(trackName: string): AcEvoTrack | undefined {
   const needle = trackName.trim().normalize("NFC").toLowerCase();
-  const matches = [...getTracks().values()].filter((track) =>
-    track.name.trim().normalize("NFC").toLowerCase() === needle
-    || track.commonTrackName.trim().normalize("NFC").toLowerCase() === needle);
+  const tracks = [...getTracks().values()];
+  // A venue name spans every layout; its shared slug names exactly one.
+  const bySlug = tracks.filter((track) => track.commonTrackName.trim().normalize("NFC").toLowerCase() === needle);
+  const matches = bySlug.length ? bySlug : tracks.filter((track) => track.name.trim().normalize("NFC").toLowerCase() === needle);
   return matches.length === 1 ? asNativeTrack(matches[0]!) : undefined;
 }
 

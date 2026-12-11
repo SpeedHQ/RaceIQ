@@ -1,10 +1,15 @@
 import { AccSharedMemoryReader } from "@raceiq/game-acc/shared-memory";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
+import { IRacingSdkReader } from "@raceiq/game-iracing/sdk-reader";
+import { IRacingRawDumpReader, IRACING_MEMORY_MAP_NAME } from "@raceiq/game-iracing/raw-dump-reader";
+import { iracingRecorder } from "@raceiq/game-iracing/recorder";
+import { RawSectionTap } from "@raceiq/game-sdk/session-capture/raw-section-tap";
 import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { iracingCaptureManager } from "./iracing-capture";
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
+import { createLMUDumpReader } from "@raceiq/game-lmu/dump-reader";
 import { isGameRunning } from "@raceiq/backend-core/games/running-game";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import {
@@ -65,6 +70,10 @@ export function startNativeSourceSupervisor(
       "iRacing",
       () => new IRacingTelemetrySource({
         recordingEnabled: recordingGameId === "iracing",
+        // Dump mode only: raw irsdk memory is copied alongside the unchanged reader.
+        reader: recordingGameId === "iracing"
+          ? new IRacingRawDumpReader(new IRacingSdkReader(), iracingRecorder, new RawSectionTap(IRACING_MEMORY_MAP_NAME))
+          : undefined,
         ports: backendGameHostPorts,
         registerIdentity: dumpMode ? undefined : (session) => registerLiveIRacingIdentity(backendGameHostPorts.identities, session),
         onSnapshot: dumpMode ? undefined : (snapshot, frameTimeMs) => iracingCaptureManager.observe(snapshot, frameTimeMs),
@@ -82,6 +91,8 @@ export function startNativeSourceSupervisor(
       recordingGameId === "lmu" && !isGameRunning("lmu") ? "LMU recording" : "LMU",
       () => new LMUTelemetrySource({
         recordingEnabled: recordingGameId === "lmu",
+        // Dump mode also copies raw game memory; the production reader is wrapped, not changed.
+        reader: recordingGameId === "lmu" ? createLMUDumpReader() : undefined,
         ports: backendGameHostPorts,
       }),
       getLmuSource,

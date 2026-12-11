@@ -183,6 +183,7 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   } else {
     strategy = "replace";
     const available = [...existingLaps];
+    const runsByCapturedLap = new Map(capturingDb.timeAttackRuns.map(({ lapId, map, routeId, splitsMs }) => [lapId, { map, routeId, splitsMs }]));
     const replacements = detectedLaps.map((detected) => {
       const detectedWindow = frameInterval(detected.rawByteOffset, detected.rawFrameCount);
       const candidates = detectedWindow == null ? [] : available
@@ -208,6 +209,7 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         nativeSectors: detected.nativeSectors ?? null,
         classification: detected.classification,
         versionIdentity,
+        timeAttackRun: detected.id === undefined ? null : runsByCapturedLap.get(detected.id) ?? null,
       };
     });
     await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined);

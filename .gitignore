@@ -58,7 +58,9 @@ apps/e2e/screenshots/
 .ui-diff/
 
 # Dev dump recordings — track gzipped fixtures only
+*.riqdump
 packages/test-fixtures/artifacts/sessions/*.bin
+packages/test-fixtures/artifacts/laps/*.bin
 packages/game-lmu/test/fixtures/**/*.bin
 .claude/scheduled_tasks.lock
 .claude/worktrees/

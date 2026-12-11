@@ -4,7 +4,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TrackMapBoundaries } from "../../contracts/host"
 import type { SpectatePair, SpectateReading } from "../../contracts/spectate";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
-import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/venue-stream";
 import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
 import { createSpectateController } from "../../ui/spectate-replay";
@@ -63,7 +63,7 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
     renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
-    edgePool: createRibbonPool(), centerLinePool: createRibbonPool(),
+    edgePool: createRibbonPool(), gatePool: createRibbonPool(), gateRuns: [], centerLinePool: createRibbonPool(),
     linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()], inputWalls: [createInputWall(), createInputWall()],
     targetScratch: new THREE.Vector3(), positionScratch: new THREE.Vector3(), deltaScratch: new THREE.Vector3(),
     separationScratch: new THREE.Vector3(), quaternionScratch: new THREE.Quaternion(), sphericalScratch: new THREE.Spherical(),

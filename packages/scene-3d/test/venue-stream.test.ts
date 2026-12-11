@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { BufferGeometry, Group, Matrix4, Mesh, type MeshBasicMaterial, OrthographicCamera } from "three";
-import { streamVenue } from "../src/rendering/evo-venue-stream";
+import { streamVenue } from "../src/rendering/venue-stream";
 
 function meshPacket(...kerbs: (boolean | "tree")[]) {
   const header = new TextEncoder().encode(JSON.stringify({
@@ -89,14 +89,14 @@ test("overview prioritizes the current venue-space view and drains without anoth
     expect(requests.map(({ id }) => id)).toEqual(["base"]);
     requests[0]!.reply();
     await until(() => requests.length >= 4 && progress.at(-1)?.resident.includes("base") === true);
-    expect(requests.map(({ id }) => id)).toEqual(["base", "8,-2", "8,-3", "9,-2"]);
+    expect(requests.map(({ id }) => id)).toEqual(["base", "0,-2", "8,-2", "8,-3"]);
     expect(progress.at(-1)).toMatchObject({ state: "loading", resident: ["base"] });
 
     camera.position.x = 100;
     stream.update(0, 0, true, camera);
     requests[1]!.reply();
     await until(() => requests.length >= 5);
-    expect(requests[4]!.id).toBe("0,-2");
+    expect(requests[4]!.id).toBe("-1,-2");
 
     for (let i = 2; i < cells.length; i++) {
       await until(() => requests.length > i);
@@ -195,9 +195,9 @@ test("leaving overview cancels distant work but keeps driving cells within the r
     expect(requests).toHaveLength(4);
     expect(progress.at(-1)).toMatchObject({ resident: ["base", "0,-2", "1,-2"] });
 
-    stream.update(350, 0);
+    stream.update(60, 0);
     expect(progress.at(-1)).toMatchObject({ state: "ready", resident: ["base", "0,-2", "1,-2"] });
-    stream.update(500, 0);
+    stream.update(80, 0);
     expect(progress.at(-1)).toMatchObject({ state: "ready", resident: ["base"] });
     stream.update(1000, 0);
     await until(() => requests.length >= 7);

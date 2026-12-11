@@ -1,6 +1,8 @@
-export { TrackViewer } from "./TrackViewer";
+export { FreeRoamRouteTab, TrackViewer, type TrackViewerTab } from "./TrackViewer";
+export { TrackCircuits } from "./TrackCircuits";
 export { TrackCard, TrackCardVisual, TRACK_CARD_SHELL_CLASS } from "./track/TrackCard";
 export { TrackDetailRoute } from "./track/TrackDetailRoute";
+export { FreeRoamRoutePage } from "./track/free-roam/FreeRoamRoutePage";
 export { TrackDetail } from "./track/TrackDetail";
 export { TrackInfoPanel } from "./track/TrackInfoPanel";
 export { InlineTrackMap } from "./track/InlineTrackMap";

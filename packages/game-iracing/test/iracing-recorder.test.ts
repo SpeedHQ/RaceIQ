@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { IRACING_DUMP_MAGIC, IRACING_DUMP_VERSION, readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
+import { IRACING_DUMP_LEGACY_VERSION, IRACING_DUMP_MAGIC, IRACING_DUMP_VERSION, readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { IRacingRecorder } from "../src/recorder";
 import {
   IRACING_MAX_SOURCE_FRAME_SIZE,
@@ -80,7 +80,7 @@ describe("iRacing recorder container", () => {
 
     expect(raw.subarray(0, 8)).toEqual(IRACING_DUMP_MAGIC);
     expect(raw.subarray(0, 8).toString("ascii")).not.toBe("ACCTEST\0");
-    expect(raw.readUInt32LE(8)).toBe(IRACING_DUMP_VERSION);
+    expect(raw.readUInt32LE(8)).toBe(IRACING_DUMP_LEGACY_VERSION);
     expect(raw.readUInt32LE(12)).toBe(138);
     expect(readIRacingFrames(FIXTURE)).toHaveLength(138);
   });

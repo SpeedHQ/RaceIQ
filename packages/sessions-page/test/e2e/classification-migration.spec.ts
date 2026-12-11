@@ -81,10 +81,12 @@ test("migration dialogs keep priority, report limited results, and repair throug
       await trackPage.goto("/f125/tracks/0/laps", { waitUntil: "domcontentloaded" });
       const race = trackPage.getByRole("button", { name: "Race", exact: true }).filter({ visible: true });
       const quali = trackPage.getByRole("button", { name: "Quali", exact: true }).filter({ visible: true });
+      // Race laps stay listed but are all non-pace, so the stats exclude them; the quali pace lap restores them.
+      const paceEmpty = trackPage.getByTestId("pace-empty").filter({ visible: true });
       await race.click();
-      await expect(trackPage.getByText("No laps recorded yet", { exact: true })).toBeVisible();
+      await expect(paceEmpty).toHaveText("No laps match the selected filters");
       await quali.click();
-      await expect(trackPage.getByText("No laps recorded yet", { exact: true })).toBeHidden();
+      await expect(paceEmpty).toBeHidden();
       await expect(trackPage.getByText("Best", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     }
 

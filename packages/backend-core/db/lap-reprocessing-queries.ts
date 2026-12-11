@@ -6,7 +6,7 @@ import { clearSessionCaptureCache, loadCaptureManifest } from "../session-captur
 import type { DownsampleCaptureBundle } from "../session-capture/downsample-bundles";
 import { and, eq, isNotNull, or, inArray, sql } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
-import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers } from "@raceiq/db/schema";
+import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers, timeAttackRuns } from "@raceiq/db/schema";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -252,6 +252,8 @@ export async function replaceLapsForSession(
     nativeSectors?: number[] | null;
     classification: LapClassification | null;
     versionIdentity?: TelemetryVersionIdentity;
+    /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
+    timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
   }>,
   sessionIdentity?: { carId: string; trackId: string },
 ): Promise<void> {
@@ -317,8 +319,9 @@ export async function replaceLapsForSession(
         classification: replacement.classification,
         ...replacement.versionIdentity,
       };
-      if (replacement.lapId !== null) {
-        await tx.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, replacement.lapId));
+      let lapId = replacement.lapId;
+      if (lapId !== null) {
+        await tx.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, lapId));
       } else {
         const inserted = await tx.insert(laps).values({
           sessionId,
@@ -327,7 +330,14 @@ export async function replaceLapsForSession(
           tuneId: replacement.tuneId,
           notes: replacement.notes,
         }).returning({ id: laps.id }).get();
+        lapId = inserted.id;
         invalidated.push(inserted.id);
+      }
+      if (replacement.timeAttackRun !== undefined) {
+        await tx.delete(timeAttackRuns).where(eq(timeAttackRuns.lapId, lapId));
+        if (replacement.timeAttackRun) {
+          await tx.insert(timeAttackRuns).values({ ...replacement.timeAttackRun, lapId, splitsMs: JSON.stringify(replacement.timeAttackRun.splitsMs) }).run();
+        }
       }
     }
     if (sessionIdentity) {

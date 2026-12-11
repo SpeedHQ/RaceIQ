@@ -1,15 +1,15 @@
 id,name,variant,commonTrackName,setupFolder
 0,Monza,GP,monza,monza
-1,Nurburgring,GP,nurburgring,nurburgring
+1,Nurburgring,Gp Strecke,nurburgring,nurburgring
 2,Brands Hatch,GP,brands-hatch,brands_hatch
 3,Mount Panorama,GP,mount-panorama,mount_panorama
 4,Misano,GP,misano,misano
 5,Spa-Francorchamps,GP,spa,spa
 6,Silverstone,GP,silverstone,silverstone
 7,Imola,GP,imola,imola
-8,Paul Ricard,GP,paul-ricard,paul_ricard
+8,Paul Ricard,Layout 1A-V2,paul-ricard,paul_ricard
 9,Laguna Seca,GP,laguna-seca,laguna_seca
-10,Nurburgring Nordschleife,24h,nordschleife,nordschleife
+10,Nurburgring,24h,nordschleife,nordschleife
 11,Suzuka,GP,suzuka,suzuka
 12,Kyalami,GP,kyalami,kyalami
 13,Red Bull Ring,GP,spielberg,red_bull_ring
@@ -18,9 +18,27 @@ id,name,variant,commonTrackName,setupFolder
 16,Zandvoort,GP,zandvoort,zandvoort
 17,Brands Hatch,Indy,brands-hatch-indy,brands_hatch_indy
 18,Fuji Speedway,GP,fuji,fuji
-19,Oulton Park,GP,oulton-park,oulton_park
+19,Oulton Park,International,oulton-park,oulton_park
 20,Road Atlanta,GP,road-atlanta,road_atlanta
-21,Sebring,GP,sebring,sebring
-22,Watkins Glen,GP,watkins-glen,watkins_glen
+21,Sebring International Raceway,GP,sebring,sebring
+22,Watkins Glen International,GP,watkins-glen,watkins_glen
 23,Circuit Of The Americas,GP,austin,cota
 24,Donington Park,GP,donington,donington
+25,Circuit Of The Americas,Club,austin-club,cota
+26,Circuit Of The Americas,National,austin-national,cota
+27,Donington Park,National,donington-national,donington
+28,Fuji Speedway,GP Short,fuji-short,fuji
+29,Nurburgring,Mullenbachschleife,nurburgring-mullenbachschleife,nurburgring
+30,Nurburgring,Nordschleife,nurburgring-nord,nurburgring
+31,Nurburgring,Oldtimer,nurburgring-oldtimer,nurburgring
+32,Nurburgring,Sprint,nurburgring-s,nurburgring
+33,Oulton Park,Fosters,oulton-park-fosters,oulton_park
+34,Paul Ricard,Layout 1C-V2,paul-ricard-1c-v2,paul_ricard
+35,Paul Ricard,Layout 3A,paul-ricard-3a,paul_ricard
+36,Paul Ricard,Layout 3C,paul-ricard-3c,paul_ricard
+37,Red Bull Ring,National,spielberg-national,red_bull_ring
+38,Suzuka,East,suzuka-east,suzuka
+39,Suzuka,West,suzuka-west,suzuka
+40,Watkins Glen International,GP Inner Loop,watkins-glen-inner-loop,watkins_glen
+41,Watkins Glen International,Short,watkins-glen-s,watkins_glen
+42,Watkins Glen International,Short Inner Loop,watkins-glen-s-inner-loop,watkins_glen

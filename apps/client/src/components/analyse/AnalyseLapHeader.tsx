@@ -227,7 +227,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
         <div className="order-2 flex w-full min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2">
           {sessionFocused && (
             <div className="flex min-w-0 max-w-full flex-col text-app-caption text-app-text-muted @3xl/workspace:max-w-xs">
-              <span className="truncate">Track: {trackNames[selectedTrack ?? ""] ?? selectedLap?.trackId ?? ""}</span>
+              <span className="truncate">Track: {selectedLap?.freeRoamRun?.routeName ?? trackNames[selectedTrack ?? ""] ?? selectedLap?.trackId ?? ""}</span>
               <span className="truncate">Car: {carNames[selectedCar ?? ""] ?? selectedLap?.carId ?? ""}</span>
             </div>
           )}

@@ -19,7 +19,7 @@ export function useLocalStorage<T>(key: string, fallback: T) { return useReplayH
 export function usePanelLayout(key: string) { return useReplayHost().usePanelLayout(key); }
 export function useLapSemanticTelemetry(id: number | null, motionOnly = false) { return useReplayHost().useLapSemanticTelemetry(id, undefined, motionOnly); }
 export function useCompareLineSpread(gameId: GameId, lapIds: readonly number[]) { return useReplayHost().useCompareLineSpread(gameId, lapIds); }
-export function useTrackBoundaries(id: string | undefined, gameId?: GameId) { return useReplayHost().useTrackBoundaries(id, gameId); }
+export function useTrackBoundaries(id: string | undefined, gameId?: GameId, routeId?: string) { return useReplayHost().useTrackBoundaries(id, gameId, routeId); }
 
 export function Button(props: ComponentProps<ReplayHost["Button"]>) { const Component = useReplayHost().Button; return <Component {...props} />; }
 export function Tabs(props: ComponentProps<ReplayHost["Tabs"]>) { const Component = useReplayHost().Tabs; return <Component {...props} />; }

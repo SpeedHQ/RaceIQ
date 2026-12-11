@@ -16,6 +16,8 @@
     "@raceiq/runtime-config": "workspace:*"
   },
   "exports": {
+    "./data/create-recording-fixture": "./src/data/create-recording-fixture.ts",
+    "./data/dump-source-frames": "./src/data/dump-source-frames.ts",
     "./data/materialize-recording-fixtures": "./src/data/materialize-recording-fixtures.ts",
     "./data/preload-recording-fixtures": "./src/data/preload-recording-fixtures.ts",
     "./data/recording-fixture": "./src/data/recording-fixture.ts",
