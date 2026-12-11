@@ -87,19 +87,24 @@ test("F1 MoTeC import searches team cars and tracks without a setup picker", asy
 });
 
 test("Replay shows line similarity only with a track racing line", async ({ page, request }) => {
-  const observed = new Set<boolean>();
-  for (const [gameId, prefix] of [["fm-2023", "fm23"], ["ac-evo", "ac-evo"]] as const) {
+  for (const [gameId, prefix, withoutLine] of [["fm-2023", "fm23", false], ["ac-evo", "ac-evo", false], ["fm-2023", "fm23", true]] as const) {
     const target = await getSeededLapTarget(request, gameId);
     const response = await request.get(`/api/track-boundaries/${encodeURIComponent(target.trackId)}?gameId=${gameId}`);
     expect(response.ok()).toBe(true);
     const boundaries = await response.json() as { raceLine?: unknown[] } | null;
-    const hasRacingLine = (boundaries?.raceLine?.length ?? 0) > 1;
+    // Every seeded track has a game or generated racing line; drop it to cover the empty state.
+    expect(boundaries?.raceLine?.length ?? 0, `${gameId} racing line`).toBeGreaterThan(1);
+    await page.unrouteAll();
+    if (withoutLine) await page.route("**/api/track-boundaries/**", async (route) => {
+      const served = await route.fetch();
+      await route.fulfill({ response: served, json: { ...(await served.json()), raceLine: null } });
+    });
     await openAnalyseLap(page, target, prefix);
     const scene = page.locator("[data-replay-scene]");
     const canvas = scene.locator("canvas[data-renderer-backend]");
-    await expect(canvas).toHaveAttribute("data-track-racing-line-dots", hasRacingLine ? /^[1-9]\d*$/ : "0");
+    await expect(canvas).toHaveAttribute("data-track-racing-line-dots", withoutLine ? "0" : /^[1-9]\d*$/);
     const widget = scene.getByRole("region", { name: "Line similarity · Racing line" });
-    if (hasRacingLine) {
+    if (!withoutLine) {
       await expect(widget).toBeVisible();
       const seek = page.getByRole("slider", { name: "Replay position" });
       const box = (await seek.boundingBox())!;
@@ -110,9 +115,7 @@ test("Replay shows line similarity only with a track racing line", async ({ page
       await expect(scene).toHaveAttribute("data-scene-ready", "true");
       await expect(widget).toHaveCount(0);
     }
-    observed.add(hasRacingLine);
   }
-  expect(observed).toEqual(new Set([true, false]));
 });
 
 test("Replay cycles tire trail modes and remembers full-lap trails", async ({ page, request }, testInfo) => {

@@ -8,6 +8,7 @@ import { getLapMetaById, getLapById } from "@raceiq/backend-core/db/lap-read-que
 import { getTrackOutline as getDbTrackOutline } from "@raceiq/backend-core/db/track-queries";
 import { getBundledOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/geometry/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
+import { acEvoFreeRoamRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
 import {
   getTrackOutlineById,
   getTrackRacelineById,
@@ -92,12 +93,13 @@ export const trackGeometryRoutes = new Hono()
       if (!validGameId) return c.json({ error: "gameId query parameter is required" }, 400);
       if (validGameId === "lmu") {
         const boundaries = getLMUTrackBoundaries(trackId);
-        return c.json(boundaries ? { ...boundaries, coordSystem: "lmu" } : null);
+        return c.json(boundaries ? { ...boundaries, raceLine: boundaries.raceLine?.length ? boundaries.raceLine : getGeneratedRaceline("lmu", trackId, boundaries.leftEdge, boundaries.rightEdge), coordSystem: "lmu" } : null);
       }
       const freeRoamMap = validGameId === "ac-evo" ? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === trackId) : undefined;
       if (freeRoamMap) {
         const route = routeId ? findAcEvoFreeRoamRoute(freeRoamMap.key, routeId)?.route : undefined;
-        return c.json(route ? { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, raceLine: null, pitLane: null, coordSystem: "acc" } : null);
+        const raceLine = route ? getGeneratedRaceline("ac-evo", acEvoFreeRoamRacelineKey(freeRoamMap.key, route.id), route.leftEdge, route.rightEdge) : null;
+        return c.json(route ? { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, raceLine, pitLane: null, coordSystem: "acc" } : null);
       }
       const sharedName = getSharedTrackName(trackId, validGameId);
       const extractedBoundaries = getTrackBoundariesById(trackId, validGameId);
@@ -121,10 +123,10 @@ export const trackGeometryRoutes = new Hono()
           leftEdge,
           rightEdge,
           centerLine,
-          // Game reference racing line, if the game shipped one (ACC/AC Evo only).
+          // Racing line the game ships, else the committed minimum-curvature line.
           // A driving line, not track geometry — the analyse map may draw it as an
-          // overlay on top of leftEdge/rightEdge. Null for every other game.
-          raceLine: getTrackRacelineById(trackId, validGameId),
+          // overlay on top of leftEdge/rightEdge.
+          raceLine: getTrackRacelineById(trackId, validGameId) ?? getGeneratedRaceline(validGameId, trackId, leftEdge, rightEdge),
           pitLane,
           ...(extractedBoundaries.additionalSections ? { additionalSections: extractedBoundaries.additionalSections } : {}),
           coordSystem: validGameId === "ams2" ? "ams2-world" : validGameId === "f1-2025" ? "f1-2025" : (validGameId === "acc" || validGameId === "ac-evo") ? "acc" : "forza",

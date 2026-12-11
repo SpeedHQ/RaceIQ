@@ -91,7 +91,8 @@ bun run mastra:studio          # Studio UI (localhost:3000) reading the running 
 bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
-bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM line; fails over 2 s or outside the corridor
+bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor
+bun run tracks:racelines          # regenerate committed racing lines for tracks/routes the game ships none for; rerun after boundary data changes
 ```
 
 ### Environment Variables

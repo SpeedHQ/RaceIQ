@@ -2,12 +2,13 @@ import type { Point } from "./geometry/types";
 import type { RacingLinePhase } from "./racing-line-contract";
 
 /**
- * Minimum-curvature racing line inside a closed track corridor.
+ * Minimum-curvature racing line inside a track corridor: a closed circuit, or an open
+ * point-to-point route whose line starts and finishes on the middle of the road.
  *
  * Each station i is a cross-section from right edge R_i to left edge L_i; the line
  * point is p_i = R_i + t_i (L_i - R_i) with t_i in [0, 1] minus a car margin.
  * Σ‖p_{i-1} - 2p_i + p_{i+1}‖² is quadratic in t, so the problem is a box-constrained
- * QP with a cyclic pentadiagonal Hessian, solved by a primal-dual active set whose
+ * QP with a pentadiagonal (cyclic when closed) Hessian, solved by a primal-dual active set whose
  * free subproblems reuse an O(n) banded Cholesky factor, warm-started across passes.
  * The second difference only approximates curvature at uniform spacing, so each outer
  * iteration re-stations the corridor at uniform arc length along the previous solution.
@@ -20,6 +21,8 @@ export interface MinCurvatureOptions {
   margin?: number;
   /** Re-stationing passes; the first solves on centreline stations. */
   iterations?: number;
+  /** False for a point-to-point route; its ends are pinned to the middle of the road. */
+  closed?: boolean;
 }
 
 export interface MinCurvatureLine {
@@ -38,20 +41,23 @@ function openLoop(points: Point[]): Point[] {
   return points.length > 1 && distance(points[0], points[points.length - 1]) < 1e-6 ? points.slice(0, -1) : points;
 }
 
-function restation(left: Point[], right: Point[], guide: Point[], spacing: number, fractions: Float64Array) {
+function restation(left: Point[], right: Point[], guide: Point[], spacing: number, fractions: Float64Array, closed: boolean) {
   const n = guide.length;
-  const cumulative = new Float64Array(n + 1);
-  for (let i = 0; i < n; i++) cumulative[i + 1] = cumulative[i] + distance(guide[i], guide[(i + 1) % n]);
-  const count = Math.max(8, Math.round(cumulative[n] / spacing));
+  const segments = closed ? n : n - 1;
+  const cumulative = new Float64Array(segments + 1);
+  for (let i = 0; i < segments; i++) cumulative[i + 1] = cumulative[i] + distance(guide[i], guide[(i + 1) % n]);
+  const length = cumulative[segments];
+  const count = Math.max(8, Math.round(length / spacing)) + (closed ? 0 : 1);
+  const step = length / (closed ? count : count - 1);
   const outLeft: Point[] = [];
   const outRight: Point[] = [];
   const warmStart = new Float64Array(count);
   let segment = 0;
   for (let k = 0; k < count; k++) {
-    const s = (k * cumulative[n]) / count;
-    while (cumulative[segment + 1] < s) segment++;
+    const s = Math.min(k * step, length);
+    while (segment < segments - 1 && cumulative[segment + 1] < s) segment++;
     const span = cumulative[segment + 1] - cumulative[segment];
-    const t = span > 0 ? (s - cumulative[segment]) / span : 0;
+    const t = span > 0 ? Math.min(1, (s - cumulative[segment]) / span) : 0;
     const next = (segment + 1) % n;
     outLeft.push(lerp(left[segment], left[next], t));
     outRight.push(lerp(right[segment], right[next], t));
@@ -113,15 +119,16 @@ class CyclicPentaCholesky {
   }
 }
 
-function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean) {
+function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean, closed: boolean) {
   const n = left.length;
+  const isEnd = (i: number) => !closed && (i === 0 || i === n - 1);
   const dx = new Float64Array(n), dz = new Float64Array(n);
   const lower = new Float64Array(n), upper = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     dx[i] = left[i].x - right[i].x;
     dz[i] = left[i].z - right[i].z;
     const width = Math.hypot(dx[i], dz[i]);
-    const prev = (i - 1 + n) % n, next = (i + 1) % n;
+    const prev = closed ? (i - 1 + n) % n : Math.max(0, i - 1), next = closed ? (i + 1) % n : Math.min(n - 1, i + 1);
     // Clearance is the distance to the edge polyline, not along the cross-section:
     // a section crossing an edge at angle θ needs margin / sin θ of travel.
     const sine = (edge: Point[]) => {
@@ -129,7 +136,7 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
       const length = Math.hypot(tx, tz);
       return width > 0 && length > 0 ? Math.max(0.2, Math.abs(dx[i] * tz - dz[i] * tx) / (width * length)) : 1;
     };
-    if (!(width > 0) || !Number.isFinite(width)) {
+    if (!(width > 0) || !Number.isFinite(width) || isEnd(i)) {
       lower[i] = upper[i] = 0.5;
       continue;
     }
@@ -150,6 +157,7 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   const offsets = [-1, 0, 1];
   const weights = [1, -2, 1];
   for (let i = 0; i < n; i++) {
+    if (isEnd(i)) continue;
     const cols = offsets.map((o) => (i + o + n) % n);
     const ax = right[cols[0]].x - 2 * right[i].x + right[cols[2]].x;
     const az = right[cols[0]].z - 2 * right[i].z + right[cols[2]].z;
@@ -176,8 +184,8 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
 
   const entry = (i: number, j: number) => {
     if (state[i] !== 0 || state[j] !== 0) return i === j ? 1 : 0;
-    let offset = (j - i + n) % n;
-    if (offset > n / 2) offset -= n;
+    let offset = closed ? (j - i + n) % n : j - i;
+    if (closed && offset > n / 2) offset -= n;
     if (Math.abs(offset) > 2) return 0;
     return hessian[i * 5 + offset + 2] + (offset === 0 ? ridge : 0);
   };
@@ -220,9 +228,10 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   };
 
   const rawCount = rawLeft.length;
+  const rawIndex = (k: number) => (closed ? ((k % rawCount) + rawCount) % rawCount : Math.min(rawCount - 1, Math.max(0, k)));
   const rawSpacing = (edge: Point[]) => {
     let length = 0;
-    for (let i = 0; i < edge.length; i++) length += distance(edge[i], edge[(i + 1) % edge.length]);
+    for (let i = 0; i < edge.length - (closed ? 0 : 1); i++) length += distance(edge[i], edge[(i + 1) % edge.length]);
     return length / edge.length;
   };
   const reach = (edge: Point[]) => Math.ceil(30 / Math.max(rawSpacing(edge), 1e-6)) + 2;
@@ -232,7 +241,7 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
     const nearest = (point: Point, from: number, to: number) => {
       let best = Infinity, index = 0;
       for (let k = from; k <= to; k++) {
-        const candidate = ((k % rawCount) + rawCount) % rawCount;
+        const candidate = rawIndex(k);
         const d = distance(point, edge[candidate]);
         if (d < best) { best = d; index = candidate; }
       }
@@ -247,7 +256,7 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   const clearance = (point: Point, edge: Point[], hint: number, span: number, width: number, i: number) => {
     let best = Infinity, bestSine = 1;
     for (let o = -span; o < span; o++) {
-      const a = edge[(((hint + o) % rawCount) + rawCount) % rawCount], b = edge[(((hint + o + 1) % rawCount) + rawCount) % rawCount];
+      const a = edge[rawIndex(hint + o)], b = edge[rawIndex(hint + o + 1)];
       const vx = b.x - a.x, vz = b.z - a.z;
       const lengthSquared = vx * vx + vz * vz;
       const t = lengthSquared > 0 ? Math.min(1, Math.max(0, ((point.x - a.x) * vx + (point.z - a.z) * vz) / lengthSquared)) : 0;
@@ -286,22 +295,22 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
 const MAX_STATIONS_AT_FINE_SPACING = 6000;
 
 export function minimumCurvatureLine(leftEdge: Point[], rightEdge: Point[], options: MinCurvatureOptions = {}): MinCurvatureLine {
-  const { margin = 1.2, iterations = 5 } = options;
+  const { margin = 1.2, iterations = 5, closed = true } = options;
   let { spacing = 3 } = options;
-  const leftRaw = openLoop(leftEdge), rightRaw = openLoop(rightEdge);
+  const leftRaw = closed ? openLoop(leftEdge) : leftEdge, rightRaw = closed ? openLoop(rightEdge) : rightEdge;
   if (leftRaw.length !== rightRaw.length) throw new Error("racing-line corridor edges must be paired station-for-station");
   let guide = leftRaw.map((p, i) => lerp(p, rightRaw[i], 0.5));
   let perimeter = 0;
-  for (let i = 0; i < guide.length; i++) perimeter += distance(guide[i], guide[(i + 1) % guide.length]);
+  for (let i = 0; i < guide.length - (closed ? 0 : 1); i++) perimeter += distance(guide[i], guide[(i + 1) % guide.length]);
   if (perimeter / spacing > MAX_STATIONS_AT_FINE_SPACING) spacing = Math.max(spacing, 5);
   let result: MinCurvatureLine | undefined;
   let left = leftRaw, right = rightRaw;
   let fractions = new Float64Array(left.length).fill(0.5);
   const passes = Math.max(1, iterations);
   for (let pass = 0; pass < passes; pass++) {
-    const stationed = restation(left, right, guide, spacing, fractions);
+    const stationed = restation(left, right, guide, spacing, fractions, closed);
     ({ left, right } = stationed);
-    const solved = solveStations(left, right, margin, stationed.warmStart, leftRaw, rightRaw, pass === passes - 1);
+    const solved = solveStations(left, right, margin, stationed.warmStart, leftRaw, rightRaw, pass === passes - 1, closed);
     fractions = solved.fractions;
     guide = right.map((p, i) => lerp(p, left[i], fractions[i]));
     result = { points: guide, left, right, fractions, activeSetIterations: solved.iterations };
