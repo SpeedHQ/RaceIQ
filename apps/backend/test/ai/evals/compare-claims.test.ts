@@ -39,7 +39,7 @@ const prompt = `[Paddock Hill Bend (1)] (corner, 0-457m) Δ=+0.000s A=0.000s B=0
   B: thr avg 51.0%/max 100.0%/full 30.6%
   B events: brake_on @474m, full_throttle @458m, lift_off_throttle @471m`;
 function report(name: string, throttle: string, deltaSeconds = 0): InputsCompareResult {
-  return { verdict: "", coaching: [], segments: [{ name, deltaSeconds, throttle, action: "", brake: "", steering: "", severity: "minor" }] };
+  return { verdict: "", coaching: [], segments: [{ name, deltaSeconds, throttle, action: "", brake: "", steering: "", severity: "minor" }], actions: [] };
 }
 
 test("rejects the reversed Paddock Hill comparison despite correctly quoted percentages", () => {

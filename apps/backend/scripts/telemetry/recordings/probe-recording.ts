@@ -38,7 +38,7 @@ function latestForGame(gameId: string): string | null {
   if (gameId === "acc") {
     const dir = "packages/test-fixtures/artifacts/sessions";
     if (!existsSync(dir)) return null;
-    const files = readdirSync(dir).filter((f) => f.endsWith(".bin")).sort().reverse();
+    const files = readdirSync(dir).filter((f) => f.endsWith(".riqdump") || f.endsWith(".bin")).sort().reverse();
     return files.length > 0 ? join(dir, files[0]) : null;
   }
   const dir = "packages/test-fixtures/artifacts/sessions";

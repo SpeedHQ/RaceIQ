@@ -39,6 +39,7 @@ const child = Bun.spawn([
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
   "packages/lap-replay/server/scene-worker.ts",
+  "packages/lap-replay/server/scene-engine/decode-worker.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "--outfile",
   "dist/raceiq.exe",

@@ -18,6 +18,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { invalidateClassificationMigrationSource } from "../session-capture/classification-migration";
 import { tryGetGame } from "@raceiq/shared/games/registry";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import type { RecapLapInput, RecapSessionInput } from "../lap-analysis/recap";
@@ -918,6 +919,7 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
       processing: processingBySession.get(session.id) ?? READY_PROCESSING,
       ...sessionMetadata,
       sessionType: session.sessionType ?? undefined,
+      ...(session.gameId === "ac-evo" && AC_EVO_FREE_ROAM_MAPS.some((map) => map.id === session.trackId) ? { freeRoam: true } : {}),
       telemetryAvailable: Boolean(session.telemetryAvailable),
       isFavorite: Boolean(session.isFavorite),
       captureSplit: splitJob

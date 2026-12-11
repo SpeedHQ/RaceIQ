@@ -83,6 +83,11 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "f1.motionEx.chassisYaw": "motion.yaw",
   "f1.motionEx.chassisPitch": "motion.pitch",
   "acc.brakePadWear": "damage.brake-pad-wear",
+  "acc.carDamage.front": "damage.car-damage-front",
+  "acc.carDamage.rear": "damage.car-damage-rear",
+  "acc.carDamage.left": "damage.car-damage-left",
+  "acc.carDamage.right": "damage.car-damage-right",
+  "acc.carDamage.centre": "damage.car-damage-centre",
   "acc.tireRadius": "tires.tire-radius",
   "acc.tireCamber": "tires.tire-camber",
   "acc.tireCoreTemp": "tire.temperature.core",
@@ -223,6 +228,10 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     unit: "mm",
     description: "Brake pad wear in millimetres, FL/FR/RL/RR.",
   },
+  ...Object.fromEntries(["front", "rear", "left", "right", "centre"].map((zone) => [`acc.carDamage.${zone}`, {
+    unit: "unitless",
+    description: `Native Kunos carDamage ${zone} magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.`,
+  }])),
   "acc.tireRadius": {
     unit: "m",
     description: "Tire radius in metres, FL/FR/RL/RR.",

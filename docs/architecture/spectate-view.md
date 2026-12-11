@@ -53,6 +53,27 @@ Zooming out shows the full circuit without the distant city backdrop. Terrain an
 
 The driving surface and supported apex kerbs load together and stay visible while nearby scenery streams. RaceIQ prioritizes their installed textures over trackside detail. Unsupported materials use a flat color; unsupported debris and skid overlays are omitted rather than covering the asphalt. The replay does not reproduce the game's full lighting or layered shaders. Unsupported layouts and missing or unreadable circuit files leave the standard replay available. The scenery switch shares its saved preference with AC EVO.
 
+### Shared track scene engine
+
+AC EVO and F1 25 scenes run on one engine, so another game joins by supplying only what is specific to its installed files.
+
+| Part | Location | Owns |
+|---|---|---|
+| Wire contract | `packages/lap-replay/server/scene-engine/packet.ts` | Manifest directory, `cell`/`mesh`/`material` packet layout, response headers and errors (`SceneResources`). |
+| Venue lifecycle | `packages/lap-replay/server/scene-engine/venues.ts` | One open installation per game, token-addressed venue generations, least-recently-used eviction, and expiry when installed files change (`createSceneVenues`). |
+| Decode pool | `packages/lap-replay/server/scene-engine/decode-pool.ts`, `decode-worker.ts`, `decoders.ts` | Worker threads that run a game's CPU-bound decoders (`decodeOnPool`). |
+| Viewer | `packages/scene-3d/src/rendering/venue-stream.ts` | Loads the manifest and streams cells, meshes and materials into the 3D scene for every game. |
+
+To add a game's track scene:
+
+1. Describe its installation with `createSceneVenues({ name, prefix, maxScenes, open })`. `open` returns the installed content with a `current()` check, or nothing when the game is not installed.
+2. In its venue route, validate the request, then call `venues.serve(install => ({ key, build, buildError }))`. `build` returns the venue's `SceneResources` and any extra manifest fields. Mount `venues.routes` for the asset requests.
+3. Register CPU-bound decoding as a `SceneDecoder` in `scene-engine/decoders.ts` and call it with `decodeOnPool`. Decoders must not keep state the scene worker depends on; any pool worker may run any job.
+4. Mount the game's routes in `packages/lap-replay/server/scene-worker.ts` under an `/api/replay/<name>-scene` prefix.
+5. Add the game's prefix to `sceneApis` in `packages/lap-replay/ui/replay-scenery-source.ts`.
+
+The viewer needs no per-game code while the game serves the shared packet layout.
+
 ## Focus modes
 
 The separate vertical **Focus** toolbar on the right side of the scene changes the meaning of both cars' lines in the scene and circuit overview. Its icon buttons match the compact left-side toolbar; hover a button for its mode label. It does not change replay timing, alignment, or the recorded telemetry.

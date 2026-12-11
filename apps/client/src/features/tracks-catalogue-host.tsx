@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { TracksCatalogueProvider } from "@raceiq/tracks-catalogue/ui";
-import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries } from "@raceiq/tracks-catalogue/contracts";
+import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import { AppInput } from "@/components/ui/AppInput";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,11 @@ import { isDevelopment } from "@/lib/env";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { client } from "@/lib/rpc";
+import { FreeRoamRouteScene as FreeRoamRouteSceneView } from "@raceiq/lap-replay/ui";
+
+interface RoadChartRpc {
+  "evo-scene": { "road-chart": { $get: (args: { query: { map: string } }) => Promise<Response> } };
+}
 
 const operations: TracksCatalogueOperations = {
   f125Tracks: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackCounts[]),
@@ -77,6 +82,16 @@ const operations: TracksCatalogueOperations = {
   calibrationComparison: (id) => client.api["track-calibration"][":trackId"].comparison
     .$get({ param: { trackId: encodeURIComponent(id) } })
     .then((r) => r.ok ? r.json() : null),
+  freeRoamRoutes: (map, kind) => client.api["ac-evo"]["free-roam"][":map"].routes[":kind"]
+    .$get({ param: { map, kind } })
+    .then((r) => r.json() as Promise<TimeAttackRoutesResponse>),
+  freeRoamRoute: (map, kind, routeId) => client.api["ac-evo"]["free-roam"][":map"].routes[":kind"][":routeId"]
+    .$get({ param: { map, kind, routeId } })
+    .then((r) => r.ok ? (r.json() as Promise<TimeAttackRouteResponse>) : null),
+  // The scene routes are mounted under a wildcard source segment, so AppType has no typed path for this one.
+  roadChartIndex: (map) => (client.api.replay as unknown as RoadChartRpc)["evo-scene"]["road-chart"]
+    .$get({ query: { map } })
+    .then((r) => r.ok ? (r.json() as unknown as RoadChartIndex) : Promise.reject(new Error(`HTTP ${r.status}`))),
 };
 
 function useCatalogueNavigate(): CatalogueNavigate {
@@ -95,11 +110,25 @@ function useSelectSetup() {
   const navigate = useNavigate();
   return (id: string) => { void navigate({ to: ".", search: (previous) => ({ ...previous, setup: id }), replace: true }); };
 }
+const FREE_ROAM_GAME = "AC EVO";
+function FreeRoamRouteScene(props: Omit<ComponentProps<typeof FreeRoamRouteSceneView>, "labels">) {
+  return (
+    <FreeRoamRouteSceneView
+      {...props}
+      labels={{
+        loading: m.spectate_track_scene_loading({ game: FREE_ROAM_GAME }),
+        "not-found": m.free_roam_scene_not_found({ game: FREE_ROAM_GAME }),
+        unavailable: m.free_roam_scene_unavailable({ game: FREE_ROAM_GAME }),
+        error: m.free_roam_scene_error({ game: FREE_ROAM_GAME }),
+      }}
+    />
+  );
+}
 const host: TracksCatalogueHost = {
   m, AppInput, Button, Card, Tabs, TabsContent, TabsList, TabsTrigger,
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead,
   InfoTooltip, ConsistencyCard, SearchSelect, SearchMultiSelect, SetupSettingsPanel, TyreCompoundIcon, ToggleGroup03,
-  AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, F125Leaderboard,
+  AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, F125Leaderboard, FreeRoamRouteScene,
   useTracks, useResolveNames, useCatalogTunes, useUserTunes, useLaptimes, useBulkDeleteLaps, ProcessingStatus,
   useGameId, useUnits, useNavigate: useCatalogueNavigate, useParams: useCatalogueParams, useSetupSearch, useSelectSetup,
   countryName, trackRoutePath, tracksIndexPath, getGameRoute, tuneMatchesTrack, tracksMatch,

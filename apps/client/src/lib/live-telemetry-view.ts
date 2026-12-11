@@ -90,6 +90,11 @@ export interface LiveTelemetryView {
     floorPct?: number;
     diffuserPct?: number;
     sidepodPct?: number;
+    tyresPct?: WheelValues<number>;
+    brakesPct?: WheelValues<number>;
+    enginePct?: number;
+    drsFault?: number;
+    ersFault?: number;
   };
   session: { type?: number | string };
   race: { pitStatus?: number | boolean | string };
@@ -351,6 +356,11 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       floorPct: number("damage.floor-damage"),
       diffuserPct: number("damage.diffuser-damage"),
       sidepodPct: number("damage.sidepod-damage"),
+      tyresPct: wheel("damage.tyres-damage"),
+      brakesPct: wheel("damage.brakes-damage"),
+      enginePct: number("damage.engine-damage"),
+      drsFault: number("damage.drs-fault"),
+      ersFault: number("damage.ers-fault"),
     },
     session: { type: numberOrString("session.session-type") },
     race: { pitStatus },

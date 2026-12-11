@@ -2,16 +2,16 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { link, mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { readRecordingFixtureIndex, restoreRawRecordingFixture } from "./recording-fixture";
+import { rawFixtureFileName, readRecordingFixtureIndex, restoreRawRecordingFixture } from "./recording-fixture";
 import { FIXTURES } from "./seed-db-options";
 
 const root = resolve(import.meta.dir, "../../../..");
 
 export async function materializeRawFixture(relativeIndex: string): Promise<string> {
   const indexPath = resolve(root, relativeIndex);
-  const { rawSha256 } = await readRecordingFixtureIndex(indexPath);
+  const index = await readRecordingFixtureIndex(indexPath);
   const name = basename(dirname(indexPath));
-  const destination = join(root, "packages/test-fixtures/artifacts/.raw", rawSha256, `${name}.bin.gz`);
+  const destination = join(root, "packages/test-fixtures/artifacts/.raw", index.rawSha256, rawFixtureFileName(name, index));
   if (existsSync(destination)) return destination;
   await mkdir(dirname(destination), { recursive: true });
   const temporary = `${destination}.${randomUUID()}`;

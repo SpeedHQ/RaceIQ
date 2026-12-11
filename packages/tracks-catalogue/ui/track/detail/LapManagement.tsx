@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
 import type { TrackInfo } from "../../../contracts/types";
@@ -54,11 +53,16 @@ interface LapManagementProps {
   sortBy: TrackLapSortKey;
   sortAsc: boolean;
   handleSort: (column: TrackLapSortKey) => void;
+  /** Heading of the lap list, e.g. "Laps" or "Sprints". */
+  title: string;
+  /** Offer the community leaderboard beside the stats. */
+  showCommunity: boolean;
+  /** Refetch the laps, e.g. after a lap finishes processing. */
+  onRefresh: () => void;
 }
 
 export function LapManagement(props: LapManagementProps) {
   const { useNavigate, F125Leaderboard, SortableTableHead, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Button, SearchMultiSelect, Tabs, TabsContent, TabsList, TabsTrigger, formatLapTime, m, getGameRoute, parseUtcTimestamp, VISUALIZATION_COLOR_VARS, ProcessingStatus, TyreCompoundIcon, ToggleGroup03 } = useTracksCatalogueHost();
-  const queryClient = useQueryClient();
   const {
     track,
     gameId,
@@ -100,13 +104,13 @@ export function LapManagement(props: LapManagementProps) {
     sortBy,
     sortAsc,
     handleSort,
+    title,
+    showCommunity,
+    onRefresh,
   } = props;
   const hasCarClasses = classOptions.length > 0;
   const hasTyreCompounds = useMemo(() => trackLaps.some((lap) => lap.tyreCompound), [trackLaps]);
   const lapProcessingById = useMemo(() => new Map(trackLaps.map(({ lapId, processing }) => [lapId, processing] as const)), [trackLaps]);
-  const refreshProcessing = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ["track-laps", track.id, gameId] });
-  }, [gameId, queryClient, track.id]);
   const selectedLapsReady = useMemo(
     () => selectedLaps.size === 2 && [...selectedLaps].every((id) => lapProcessingById.get(id)?.state === "ready"),
     [lapProcessingById, selectedLaps],
@@ -228,7 +232,7 @@ export function LapManagement(props: LapManagementProps) {
                 </div>
                 {Array.from({ length: splitCount }, (_, index) => splitTimes(lap)?.[index]).map((time, index) => (
                   <div key={index} className="flex items-center gap-1">
-                    <span style={{ color: isBestSector(lap, index) ? "var(--lap-record)" : undefined }}>{time != null ? formatLapTime(time) : "—"}</span>
+                    <span style={{ color: isBestSector(lap, index) ? "var(--lap-record)" : undefined }}>{time ? formatLapTime(time) : "—"}</span>
                     <span className="w-6 text-center">S{index + 1}</span>
                   </div>
                 ))}
@@ -236,7 +240,7 @@ export function LapManagement(props: LapManagementProps) {
             </div>
           </div>
         </div>
-        {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={refreshProcessing} className="mt-2" />}
+        {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={onRefresh} className="mt-2" />}
       </div>
     );
   };
@@ -273,7 +277,7 @@ export function LapManagement(props: LapManagementProps) {
           >
             {m.sessions_replay_lap()}
           </Button>
-          {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={refreshProcessing} className="mt-1" />}
+          {!openingReady && <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={onRefresh} className="mt-1" />}
         </TableCell>
         <TableCell className="text-right whitespace-nowrap">
           <div className="flex items-center justify-end gap-1">
@@ -295,7 +299,7 @@ export function LapManagement(props: LapManagementProps) {
         </TableCell>
         {Array.from({ length: splitCount }, (_, index) => splitTimes(lap)?.[index]).map((time, index) => (
           <TableCell key={index} className="text-right font-mono tabular-nums text-app-text" style={{ color: isBestSector(lap, index) ? "var(--lap-record)" : undefined }}>
-            {time != null ? formatLapTime(time) : "—"}
+            {time ? formatLapTime(time) : "—"}
           </TableCell>
         ))}
         <TableCell className="whitespace-nowrap text-right font-mono tabular-nums">{lap.createdAt ? formatDateTime(lap.createdAt) : "—"}</TableCell>
@@ -312,12 +316,15 @@ export function LapManagement(props: LapManagementProps) {
       <TabsContent value="stats">
         <PacePanel laps={filteredLaps} sectorCount={sectorCount} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} />
       </TabsContent>
-      <TabsContent value="community" className="flex h-[400px] min-h-0 flex-col overflow-hidden">
-        {leaderboard}
-      </TabsContent>
+      {showCommunity && (
+        <TabsContent value="community" className="flex h-[400px] min-h-0 flex-col overflow-hidden">
+          {leaderboard}
+        </TabsContent>
+      )}
     </>
   );
-  const referenceTabs = (
+  // Without a community leaderboard the stats stand alone, untabbed.
+  const referenceTabs = showCommunity && (
     <TabsList className="shrink-0">
       <TabsTrigger value="stats">{m.track_detail_stats()}</TabsTrigger>
       <TabsTrigger value="community">{m.leaderboard_community()}</TabsTrigger>
@@ -383,7 +390,7 @@ export function LapManagement(props: LapManagementProps) {
   const filterRow = (
     <div className="flex items-center gap-3 flex-wrap">
       <div className="text-app-label text-app-text-muted uppercase tracking-wider" data-testid="track-lap-count">
-        {m.label_laps()} ({filteredLaps.length})
+        {title} ({filteredLaps.length})
       </div>
       {/* Division filter — Forza only */}
       {hasForzaTunes && uniqueDivisions.length > 1 && (
@@ -487,7 +494,7 @@ export function LapManagement(props: LapManagementProps) {
         <div className="sticky -top-4 z-20 -mx-4 flex flex-col gap-2 bg-app-bg px-4 pt-2">
           {filterRow}
           <div className="flex items-center gap-1 border-b border-app-border">
-            {[m.trackdetail_stats_page(), m.label_laps()].map((label, i) => (
+            {[m.trackdetail_stats_page(), title].map((label, i) => (
               <Button
                 type="button"
                 key={label}

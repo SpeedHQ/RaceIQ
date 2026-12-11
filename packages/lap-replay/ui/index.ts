@@ -22,3 +22,5 @@ export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";
 export { SpectateFocusToolbar } from "./SpectateFocusToolbar";
 export { availableSpectateFocusModes, buildSpectateFocus } from "./spectate-focus";
+export { CornerFocusProvider, useCornerFocusController, type CornerFocusController, type CornerFocusActive } from "./corner-focus-react";
+export { FreeRoamRouteScene, type FreeRoamRouteSceneProps, type FreeRoamSceneState } from "./FreeRoamRouteScene";

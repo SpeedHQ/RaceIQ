@@ -1,6 +1,7 @@
 import type { ComparisonRangeData } from "@raceiq/shared/racing/comparison/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { Sparkles } from "lucide-react";
+import type { SpectateSegment } from "@raceiq/lap-replay/contracts";
 import { useLapComparison, useLapComparisonRange, useLaps } from "@/hooks/laps";
 import { useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -224,8 +225,8 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
     return { leftEdge, rightEdge, centerLine, pitLane: null, coordSystem: "official-map" };
   }, [outlineData, gameId]);
   const { data: sectorsData } = useTrackSectors(selectedTrack ?? undefined);
-  const trackSegments = useMemo((): { type: string; name: string; startFrac: number; endFrac: number }[] | null => {
-    const s = sectorsData as { segments?: { type: string; name: string; startFrac: number; endFrac: number }[] } | undefined;
+  const trackSegments = useMemo((): SpectateSegment[] | null => {
+    const s = sectorsData as { segments?: SpectateSegment[] } | undefined;
     return s?.segments ?? null;
   }, [sectorsData]);
   const prevTrackRef = useRef<string | null | undefined>(undefined);
