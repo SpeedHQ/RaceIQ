@@ -7,6 +7,7 @@
 - OBS stream overlays have a sharper broadcast look and add lap times, a pace chart, steering inputs, sectors, tyres, fuel, ERS, track map, g-force, weather and a post-session recap.
 - Car damage on the F1 live dashboard and the OBS damage overlay now shows a labelled top-down car, with damaged parts highlighted by severity.
 ### Fixes
+- On the Sessions page, show a hand cursor over desktop rows that can expand.
 - On the Sessions page, Replay works again for laps from recent recordings instead of showing "Raw telemetry removed".
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 - Track pages and Compare no longer fail to load corner sections for tracks with a very short or broken recorded outline.
