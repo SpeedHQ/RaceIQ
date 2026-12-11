@@ -51,6 +51,8 @@ export type DerivationResult<T = unknown> =
 export interface DerivationContext {
   number(semanticId: string): number | undefined;
   boolean(semanticId: string): boolean | undefined;
+  /** Indexed per-competitor (or other collection) values; entries are untouched source values. */
+  array(semanticId: string): ArrayLike<unknown> | undefined;
   text(semanticId: string): string | undefined;
   unavailable(reason?: string): DerivationResult;
   value<T>(value: T): DerivationResult<T>;

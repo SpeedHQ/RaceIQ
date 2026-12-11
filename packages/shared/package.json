@@ -23,6 +23,7 @@
     "./integrations/ai/providers": "./integrations/ai/providers.ts",
     "./integrations/iracing-capture": "./integrations/iracing-capture.ts",
     "./integrations/motec": "./integrations/motec.ts",
+    "./overlays/layout": "./overlays/layout.ts",
     "./platform/http/route-schemas": "./platform/http/route-schemas.ts",
     "./platform/i18n/locales": "./platform/i18n/locales.ts",
     "./platform/runtime/app-version": "./platform/runtime/app-version.ts",

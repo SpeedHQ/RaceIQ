@@ -177,6 +177,8 @@ export interface F1ExtendedData {
   sector3LapDistanceStart?: number;
   pitStopWindowIdealLap?: number;
   pitStopWindowLatestLap?: number;
+  /** Session.sessionTimeLeft (native whole seconds) converted to milliseconds. */
+  sessionTimeLeftMs?: number;
   grid: F1GridEntry[];
   // Car setup (from PacketCarSetupData, packet ID 5)
   setup?: F1CarSetup;

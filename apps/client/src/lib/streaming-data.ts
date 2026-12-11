@@ -4,9 +4,11 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount, getFuelDisplaySemantic, type FuelDisplay } from "@raceiq/shared/games/telemetry";
 import { getF1ErsDeployModeName, type F1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { convertSpeed, speedLabel } from "@raceiq/frontend-pure/speed";
-import { indexTelemetrySchema, primaryTireTemperatureC, readIndexedValue } from "./live-telemetry-view";
+import { indexTelemetrySchema, readIndexedValue } from "./live-telemetry-view";
 import type { LiveTelemetryView } from "./live-telemetry-view";
 import { hasDamageReading, type CarDamage } from "./car-damage";
+import { hasSemantic } from "./overlay-widgets/timing-common";
+import { FUEL_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
 import type { OverlayConfig } from "./streaming-config";
 
 export interface OverlayCompetitor {
@@ -18,12 +20,27 @@ export interface OverlayCompetitor {
 }
 const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
 export type OverlayCorner = (typeof OVERLAY_CORNERS)[number];
-interface OverlayWheel { tempC?: number; healthPct?: number; pressurePsi?: number; brakeTempC?: number }
+export type OverlayPressureUnit = "kPa" | "psi";
+export interface OverlayPressure { value: number; unit: OverlayPressureUnit }
+/** Each temperature band is its own channel; none stands in for another. */
+interface OverlayWheel {
+  /** Representative surface temperature. */
+  tempC?: number;
+  coreTempC?: number;
+  /** Single carcass temperature when the game reports no left/middle/right split. */
+  carcassTempC?: number;
+  carcassBandsC?: readonly [number, number, number];
+  healthPct?: number;
+  pressure?: OverlayPressure;
+  brakeTempC?: number;
+}
 interface OverlayTires {
   wheels: Readonly<Record<OverlayCorner, OverlayWheel>>;
   compound?: string;
   thresholdsC?: { cold: number; warm: number; hot: number };
 }
+export type OverlayDataAvailability = "available" | "unsupported" | "waiting";
+export const MAX_SECTOR_COLUMNS = 8;
 interface OverlaySectors {
   count: number;
   /** Zero-based index of the sector being driven. */
@@ -33,6 +50,8 @@ interface OverlaySectors {
   bestTimes: readonly (number | undefined)[];
 }
 interface OverlayFuel extends FuelDisplay {
+  /** Tank capacity in litres; only when the capacity channel declares litres. */
+  capacityL?: number;
   perLap?: number;
   lapsRemaining?: number;
   pitInLaps?: number;
@@ -60,7 +79,10 @@ export interface OverlayData {
   simulator?: GameId;
   damage?: CarDamage;
   distanceDrivenM?: number;
-  damageDataStatus: "available" | "unsupported" | "waiting";
+  damageDataStatus: OverlayDataAvailability;
+  sectorsDataStatus: OverlayDataAvailability;
+  tiresDataStatus: OverlayDataAvailability;
+  fuelDataStatus: OverlayDataAvailability;
   speed?: number;
   speedUnit: "km/h" | "mph";
   gear?: string;
@@ -101,25 +123,54 @@ const positiveInteger = (value: unknown): value is number => finite(value) && Nu
 const empty = (status: OverlayData["status"], config: OverlayConfig, raceDataStatus: OverlayData["raceDataStatus"] = "waiting"): OverlayData => ({
   status,
   speedUnit: speedLabel(config.unit === "metric" ? "kmh" : "mph") as "km/h" | "mph",
-  standings: [], nearby: [], raceDataStatus, damageDataStatus: "waiting", weather: {},
+  standings: [], nearby: [], raceDataStatus, damageDataStatus: "waiting",
+  sectorsDataStatus: "waiting", tiresDataStatus: "waiting", fuelDataStatus: "waiting", weather: {},
 });
 
+/** No sector context yet is "waiting"; a sector count the overlay cannot lay out is "unsupported". */
+function sectorsAvailability(sectors: LiveTelemetryFrameMessageV1["context"]["sectors"]): OverlayDataAvailability {
+  if (!sectors) return "waiting";
+  return positiveInteger(sectors.sectorCount) && sectors.sectorCount <= MAX_SECTOR_COLUMNS ? "available" : "unsupported";
+}
+
 function projectSectors(sectors: LiveTelemetryFrameMessageV1["context"]["sectors"]): OverlaySectors | undefined {
-  if (!sectors || !positiveInteger(sectors.sectorCount) || sectors.sectorCount > 6) return undefined;
+  if (!sectors || sectorsAvailability(sectors) !== "available") return undefined;
   const count = sectors.sectorCount;
   const times = (values: readonly number[] | undefined) => Array.from({ length: count }, (_, index) => positive(values?.[index]));
   const current = Number.isInteger(sectors.currentSector) && sectors.currentSector >= 0 && sectors.currentSector < count ? sectors.currentSector : 0;
   return { count, current, currentTimes: times(sectors.currentTimes), lastTimes: times(sectors.lastTimes), bestTimes: times(sectors.bestTimes) };
 }
 
-function projectTires(view: LiveTelemetryView): OverlayTires | undefined {
+export const KPA_PER_PSI = 6.894757293168361;
+export const KPA_PER_BAR = 100;
+
+/** Converts a pressure from its declared unit; undefined for an unrecognised unit. */
+export function convertPressure(value: number, from: string | null | undefined, to: OverlayPressureUnit): number | undefined {
+  const declared = from?.trim();
+  if (declared === to) return value;
+  const kpa = declared === "psi" ? value * KPA_PER_PSI
+    : declared === "kPa" ? value
+      : declared === "bar" ? value * KPA_PER_BAR
+        : undefined;
+  if (kpa === undefined) return undefined;
+  return to === "kPa" ? kpa : kpa / KPA_PER_PSI;
+}
+
+function projectTires(view: LiveTelemetryView, pressureUnit: string | null | undefined, unit: OverlayConfig["unit"]): OverlayTires | undefined {
   const tires = view.tires;
+  const target: OverlayPressureUnit = unit === "metric" ? "kPa" : "psi";
   const wheels = Object.fromEntries(OVERLAY_CORNERS.map((corner) => {
     const wear = tires.wear?.[corner];
+    const rawPressure = positive(tires.pressurePsi?.[corner]);
+    const pressure = rawPressure === undefined ? undefined : convertPressure(rawPressure, pressureUnit, target);
+    const carcass = tires.carcassTemperatureC?.[corner];
     const wheel: OverlayWheel = {
-      tempC: primaryTireTemperatureC(tires, corner),
+      tempC: tires.surfaceTemperatureC?.[corner].representative,
+      coreTempC: tires.coreTemperatureC?.[corner],
+      carcassTempC: tires.carcassAverageTemperatureC?.[corner],
+      carcassBandsC: carcass && finite(carcass.left) && finite(carcass.middle) && finite(carcass.right) ? [carcass.left, carcass.middle, carcass.right] : undefined,
       healthPct: finite(wear) ? Math.max(0, Math.min(100, (1 - wear) * 100)) : undefined,
-      pressurePsi: positive(tires.pressurePsi?.[corner]),
+      pressure: pressure === undefined ? undefined : { value: pressure, unit: target },
       brakeTempC: finite(tires.brakeTemperatureC?.[corner]) ? tires.brakeTemperatureC[corner] : undefined,
     };
     return [corner, wheel];
@@ -130,11 +181,12 @@ function projectTires(view: LiveTelemetryView): OverlayTires | undefined {
   return { wheels, compound, thresholdsC: tryGetGame(view.simulator)?.tireTempThresholds };
 }
 
-function projectFuel(view: LiveTelemetryView, pit: LiveTelemetryFrameMessageV1["context"]["pit"]): OverlayFuel | undefined {
+function projectFuel(view: LiveTelemetryView, pit: LiveTelemetryFrameMessageV1["context"]["pit"], capacityUnit: string | null | undefined): OverlayFuel | undefined {
   const spec = tryGetGame(view.simulator)?.telemetry.fuel;
   const amount = nonNegative(view.fuel.amount);
   if (!spec || amount === undefined) return undefined;
-  const display = getFuelDisplaySemantic(amount, positive(view.fuel.capacity), spec);
+  const capacity = positive(view.fuel.capacity);
+  const display: OverlayFuel = { ...getFuelDisplaySemantic(amount, capacity, spec), capacityL: capacityUnit?.trim() === "L" ? capacity : undefined };
   if (!pit) return display;
   const perLap = positive(pit.fuelPerLap);
   return {
@@ -212,6 +264,8 @@ export function projectOverlayData(
   const deltaToBestS = hasProjectionReference && finite(sectors.deltaToBest) ? sectors.deltaToBest : undefined;
   const acceleration = view.motion.acceleration;
   const weather = view.weather;
+  const tires = projectTires(view, schema.definitions.find((item) => item.semanticId === "tires.tire-pressure")?.unit, config.unit);
+  const fuel = projectFuel(view, frame.context.pit, schema.definitions.find((item) => item.semanticId === "fuel.fuel-capacity")?.unit);
 
   let standings: OverlayCompetitor[] = [];
   let nearby: OverlayCompetitor[] = [];
@@ -243,8 +297,11 @@ export function projectOverlayData(
     bestLapS: positive(view.timing.bestLapS),
     estimatedLapS: hasProjectionReference ? sectors.estimatedLap : undefined,
     sectors: projectSectors(sectors),
-    tires: projectTires(view),
-    fuel: projectFuel(view, frame.context.pit),
+    sectorsDataStatus: sectorsAvailability(sectors),
+    tires,
+    tiresDataStatus: !TIRES_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id)) ? "unsupported" : tires ? "available" : "waiting",
+    fuel,
+    fuelDataStatus: !FUEL_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id)) || !tryGetGame(view.simulator)?.telemetry.fuel ? "unsupported" : fuel ? "available" : "waiting",
     gLat: finite(acceleration?.x) ? -acceleration.x / STANDARD_GRAVITY : undefined,
     gLon: finite(acceleration?.z) ? -acceleration.z / STANDARD_GRAVITY : undefined,
     weather: {

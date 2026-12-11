@@ -1,0 +1,13 @@
+/** Semantic ids whose mapping decides whether a merged overlay widget has anything to show for a game. */
+export const TIRES_WIDGET_SEMANTICS = [
+  "tires.tire-wear",
+  "tires.tire-pressure",
+  "tire.temperature.surface.representative",
+  "tire.temperature.core",
+  "tire.temperature.carcass.left",
+  "tire.temperature.carcass.middle",
+  "tire.temperature.carcass.right",
+  "brakes.brake-temp",
+] as const;
+export const FUEL_WIDGET_SEMANTICS = ["fuel.fuel"] as const;
+export const TRACKMAP_WIDGET_SEMANTICS = ["motion.position-x", "motion.position-z", "timing.lap-fraction"] as const;

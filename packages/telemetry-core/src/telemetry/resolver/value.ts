@@ -83,6 +83,7 @@ function indexedValue(value: unknown, index: number): unknown {
 function structuredValueAccepts(
   variable: TelemetryVariableDefinition,
   input: unknown,
+  allowNullEntries: boolean,
 ): boolean {
   const schema = variable.structuredSchema;
   if (!schema) return input !== null && typeof input === "object";
@@ -102,6 +103,7 @@ function structuredValueAccepts(
       return true;
     }
 
+    if (value === null && allowNullEntries) return true;
     if (schema.fields.length === 1 && schema.fields[0].id === "value") {
       const field = schema.fields[0];
       let leaf = value;
@@ -148,6 +150,7 @@ function canonicalEnum(
 export function canonicalValue(
   variable: TelemetryVariableDefinition,
   input: unknown,
+  allowNullEntries = false,
 ): unknown | typeof INVALID_VALUE {
   const expectsCollection =
     variable.shape === "per-wheel" ||
@@ -162,7 +165,7 @@ export function canonicalValue(
     return INVALID_VALUE;
   }
   if (variable.shape === "structured") {
-    return structuredValueAccepts(variable, input) ? input : INVALID_VALUE;
+    return structuredValueAccepts(variable, input, allowNullEntries) ? input : INVALID_VALUE;
   }
   if (Array.isArray(input)) {
     if (

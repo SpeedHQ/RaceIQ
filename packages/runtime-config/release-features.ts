@@ -2,4 +2,5 @@ import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-fea
 
 export const serverReleaseFeatures = releaseFeatureFlags({
   RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
+  RACEIQ_FEATURE_GAME_OVERLAYS: process.env.RACEIQ_FEATURE_GAME_OVERLAYS,
 });

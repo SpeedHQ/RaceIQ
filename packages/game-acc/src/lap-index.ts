@@ -2,7 +2,7 @@ import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { PHYSICS as ACC_PHYSICS, GRAPHICS as ACC_GRAPHICS, STATIC as ACC_STATIC, FLAG_STATUS } from "@raceiq/capture-formats/acc/structs";
 import { readWString } from "./utils";
 import { getAccParserCarByModel, getAccParserTrackByName } from "@raceiq/game-acc-metadata/parser-data-resolver";
-import { SESSION_TYPE_NAMES } from "./parser";
+import { SESSION_TYPE_NAMES, accSessionTimeLeftMs, accTotalLaps } from "./parser";
 
 /** Direct detector projection for packed ACC frames. No TelemetryPacket allocation. */
 export function parseAccLapIndex(physics: Buffer, graphics: Buffer, stat: Buffer, carId: string, trackId: string, timestampMs = 0): LapIndexPacket | null {
@@ -36,7 +36,7 @@ export function parseAccLapIndex(physics: Buffer, graphics: Buffer, stat: Buffer
     Yaw: f(ACC_PHYSICS.heading.offset), Fuel: f(ACC_PHYSICS.fuel.offset),
     TireWearFL: f(ACC_PHYSICS.tyreWearFL.offset), TireWearFR: f(ACC_PHYSICS.tyreWearFR.offset), TireWearRL: f(ACC_PHYSICS.tyreWearRL.offset), TireWearRR: f(ACC_PHYSICS.tyreWearRR.offset),
     RacePosition: i(ACC_GRAPHICS.position.offset), WheelOnRumbleStripFL: 0, WheelOnRumbleStripFR: 0, WheelOnRumbleStripRL: 0, WheelOnRumbleStripRR: 0,
-    acc: { sessionType: SESSION_TYPE_NAMES[sessionType] ?? "unknown", flagStatus: FLAG_STATUS[flagStatus] ?? "none", pitStatus: i(ACC_GRAPHICS.isInPit.offset) ? "in_pit" : i(ACC_GRAPHICS.isInPitLane.offset) ? "pit_lane" : "out", currentSectorIndex: i(ACC_GRAPHICS.currentSectorIndex.offset), lastSectorTime: i(ACC_GRAPHICS.lastSectorTime.offset), isValidLap: graphics.length >= ACC_GRAPHICS.isValidLap.offset + 4 ? (i(ACC_GRAPHICS.isValidLap.offset) === 1 ? true : i(ACC_GRAPHICS.isValidLap.offset) === 0 ? false : null) : null } as never,
+    acc: { sessionType: SESSION_TYPE_NAMES[sessionType] ?? "unknown", sessionTimeLeftMs: accSessionTimeLeftMs(graphics), totalLaps: accTotalLaps(graphics), flagStatus: FLAG_STATUS[flagStatus] ?? "none", pitStatus: i(ACC_GRAPHICS.isInPit.offset) ? "in_pit" : i(ACC_GRAPHICS.isInPitLane.offset) ? "pit_lane" : "out", currentSectorIndex: i(ACC_GRAPHICS.currentSectorIndex.offset), lastSectorTime: i(ACC_GRAPHICS.lastSectorTime.offset), isValidLap: graphics.length >= ACC_GRAPHICS.isValidLap.offset + 4 ? (i(ACC_GRAPHICS.isValidLap.offset) === 1 ? true : i(ACC_GRAPHICS.isValidLap.offset) === 0 ? false : null) : null } as never,
   };
   return packet;
 }

@@ -5,9 +5,11 @@ import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-fea
 const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
 releaseFeatureFlags({
   RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
+  RACEIQ_FEATURE_GAME_OVERLAYS: productionEnv.RACEIQ_FEATURE_GAME_OVERLAYS,
 });
 const featureDefines = Object.entries({
   RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS ?? "false",
+  RACEIQ_FEATURE_GAME_OVERLAYS: productionEnv.RACEIQ_FEATURE_GAME_OVERLAYS ?? "false",
 }).flatMap(([name, value]) => ["--define", `process.env.${name}=${JSON.stringify(value)}`]);
 
 const version = process.argv[2] ?? "";

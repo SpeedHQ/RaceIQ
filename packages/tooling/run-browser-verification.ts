@@ -15,6 +15,7 @@ if (affected && kind !== "e2e") throw new Error("--affected applies only to the 
 if (force && !affected) throw new Error("--force applies only with --affected");
 const flags = {
   RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
+  RACEIQ_FEATURE_GAME_OVERLAYS: "true",
 };
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const projectArgs = (names: readonly string[]) => names.map((name) => `--project=${name}`);

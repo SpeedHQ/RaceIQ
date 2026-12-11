@@ -58,6 +58,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: compute-version
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write # Infisical OIDC login for the desktop update signing keys
     steps:
       - uses: actions/checkout@v7
 
@@ -134,6 +137,73 @@ jobs:
         env:
           SKIP_TESTS: ${{ inputs.skip_tests }}
         run: bun packages/tooling/ci/workflow-ops.ts release-summary
+
+      # RaceIQ Desktop is a separate Windows release. It wraps the same server build, so it runs
+      # after the standalone artifacts above are uploaded (its build regenerates dist/).
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Update signing keys live in Infisical. Without the repo variables (forks, local
+      # clones) the desktop installer still builds, just unsigned and without self-update.
+      - name: Fetch desktop update signing keys
+        id: infisical
+        if: vars.INFISICAL_IDENTITY_ID != ''
+        uses: Infisical/secrets-action@v1.0.9
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-id: ${{ vars.INFISICAL_PROJECT_ID }}
+          env-slug: prod
+          secret-path: ${{ vars.INFISICAL_SECRET_PATH || '/' }}
+
+      - name: Build Windows desktop app
+        shell: bash
+        env:
+          APP_VERSION: ${{ needs.compute-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Stamp the desktop app version; the updater compares it with latest-desktop.json.
+          config=$(jq -nc --arg v "$APP_VERSION" '{version: $v}')
+          if [ -n "${TAURI_SIGNING_PUBLIC_KEY:-}" ] && [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            config=$(jq -nc --arg v "$APP_VERSION" --arg k "$TAURI_SIGNING_PUBLIC_KEY" \
+              '{version: $v, bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $k}}}')
+          else
+            echo "::warning::Desktop update signing keys unavailable; building an unsigned desktop installer without self-update."
+          fi
+          TAURI_CONFIG="$config" bun run desktop:build
+
+      - name: Stage desktop installer
+        shell: bash
+        env:
+          APP_VERSION: ${{ needs.compute-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p desktop-release
+          installers=(apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if [ "${#installers[@]}" -ne 1 ] || [ ! -f "${installers[0]}" ]; then
+            echo "Expected exactly one NSIS installer, found: ${installers[*]}" >&2
+            exit 1
+          fi
+          cp "${installers[0]}" desktop-release/raceiq-desktop-windows-x64-setup.exe
+          # Tauri updater manifest. Named so it can never match the server updater's
+          # /RaceIQ-Setup-v.*\.exe$/ asset pattern.
+          if [ -f "${installers[0]}.sig" ]; then
+            jq -n \
+              --arg version "$APP_VERSION" \
+              --arg notes "RaceIQ Desktop v$APP_VERSION" \
+              --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --arg signature "$(cat "${installers[0]}.sig")" \
+              --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$APP_VERSION/raceiq-desktop-windows-x64-setup.exe" \
+              '{version: $version, notes: $notes, pub_date: $date, platforms: {"windows-x86_64": {signature: $signature, url: $url}}}' \
+              > desktop-release/latest-desktop.json
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup
+          path: |
+            desktop-release/raceiq-desktop-windows-x64-setup.exe
+            desktop-release/latest-desktop.json
+          if-no-files-found: ignore
 
   build-linux:
     if: github.event_name == 'workflow_dispatch'
@@ -267,8 +337,19 @@ jobs:
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-setup/RaceIQ-Setup-v${{ needs.compute-version.outputs.version }}.exe
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup/raceiq-desktop-windows-x64-setup.exe
           fail_on_unmatched_files: true
           body_path: artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-release-note/releasenote.md
+          draft: true
+
+      # Present only when the desktop build was signed; self-update stays off otherwise.
+      - name: Attach desktop update manifest
+        if: hashFiles(format('artifacts/raceiq-v{0}-desktop-setup/latest-desktop.json', needs.compute-version.outputs.version)) != ''
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ needs.compute-version.outputs.version }}
+          files: artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup/latest-desktop.json
+          fail_on_unmatched_files: true
           draft: true
 
   # --- Triggered when draft is published: commit version bump + tag ---

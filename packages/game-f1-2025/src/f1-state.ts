@@ -293,6 +293,7 @@ function validF1StateObject(key: string, value: unknown): boolean {
   };
   const record = value as Record<string, unknown>;
   if (!fields[key] || !hasFiniteFields(value, fields[key], booleans[key] ?? [])) return false;
+  if (key === "session") return optionalFinite(value, ["sessionTimeLeft"]);
   if (key === "lapData")
     return (
       Array.isArray(record.allCars) && record.allCars.every((car) =>
@@ -757,6 +758,7 @@ export class F1StateAccumulator {
       sector3LapDistanceStart: sess?.sector3LapDistanceStart,
       pitStopWindowIdealLap: sess?.pitStopWindowIdealLap,
       pitStopWindowLatestLap: sess?.pitStopWindowLatestLap,
+      sessionTimeLeftMs: sess?.sessionTimeLeft === undefined ? undefined : sess.sessionTimeLeft * 1000,
       grid,
       setup: this.carSetup ?? undefined,
       motionEx: mx

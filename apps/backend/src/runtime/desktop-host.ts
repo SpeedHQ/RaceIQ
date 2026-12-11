@@ -11,3 +11,17 @@ export function readDesktopHostOptions(env: NodeJS.ProcessEnv = process.env): { 
   }
   return { httpPort, hostname: "127.0.0.1" };
 }
+
+export type StdinLine = { kind: "shutdown" } | { kind: "overlay"; message: Record<string, unknown> } | null;
+
+/** Classifies one stdin line from the desktop host: the shutdown command, an `overlay-*` message, or noise. */
+export function classifyStdinLine(line: string): StdinLine {
+  const trimmed = line.trim();
+  if (trimmed === "shutdown") return { kind: "shutdown" };
+  if (!trimmed.startsWith("{")) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(trimmed); } catch { return null; }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const message = parsed as Record<string, unknown>;
+  return typeof message.type === "string" && message.type.startsWith("overlay-") ? { kind: "overlay", message } : null;
+}

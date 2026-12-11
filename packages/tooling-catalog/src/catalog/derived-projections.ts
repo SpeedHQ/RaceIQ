@@ -495,4 +495,26 @@ function addCrossSourceProjections(
       );
     }
   }
+
+  addDefinedVariable(variables, groups, "timing.competitor.relative-gap", {
+    "fm-2023": unavailable("source-not-provided", "Forza provides no competitor timing."),
+    "f1-2025": unavailable("source-not-provided", "F1 25 reports native competitor gaps; no on-track relative gap is derived."),
+    acc: unavailable("source-not-provided", "ACC provides no competitor timing."),
+    "ac-evo": unavailable("source-not-provided", "AC Evo provides no competitor timing."),
+    iracing: derivedLink(
+      "s",
+      [
+        "iRacing.CarIdxEstTime",
+        "iRacing.CarIdxLapDistPct",
+        "iRacing.CarIdxTrackSurface",
+        "iRacing.SessionInfo.DriverInfo.Drivers[].CarIsPaceCar",
+        "iRacing.SessionInfo.DriverInfo.Drivers[].CarClassEstLapTime",
+        "iRacing.PlayerCarIdx",
+      ],
+      "-(CarIdxEstTime[i] - CarIdxEstTime[player]), wrapped by the player's class estimated lap time when the lap-fraction difference exceeds 0.5; null for pace car and cars with track location <= 0",
+      "RaceIQ derives the signed on-track time gap to each car from native estimated lap-position time; negative means ahead of the player.",
+    ),
+    ams2: unavailable("source-not-provided", "AMS2 provides no competitor timing."),
+    lmu: unavailable("source-not-provided", "LMU provides no competitor timing."),
+  });
 }

@@ -9,6 +9,8 @@ export interface F1SessionData {
   sessionType: number; totalLaps: number; rainPercentage: number;
   safetyCarStatus: number; trackLength: number; pitSpeedLimit: number;
   formula: number; sector2LapDistanceStart: number; sector3LapDistanceStart: number;
+  /** Native Session.sessionTimeLeft, whole seconds. */
+  sessionTimeLeft: number;
   pitStopWindowIdealLap: number; pitStopWindowLatestLap: number;
 }
 export interface F1LapCarData {
@@ -104,11 +106,18 @@ export function decodeF1Motion(data: Buffer, playerCarIndex: number): F1MotionDa
   if (data.length < o + size) return null;
   return { posX: data.readFloatLE(o), posY: data.readFloatLE(o + 4), posZ: data.readFloatLE(o + 8), velX: data.readFloatLE(o + 12), velY: data.readFloatLE(o + 16), velZ: data.readFloatLE(o + 20), gForceX: data.readFloatLE(o + 36), gForceY: data.readFloatLE(o + 40), gForceZ: data.readFloatLE(o + 44), yaw: data.readFloatLE(o + 48), pitch: data.readFloatLE(o + 52), roll: data.readFloatLE(o + 56) };
 }
+// Offsets (bytes after the 29-byte header) from EA's official "Data Output from F1 25" UDP
+// specification (v3): https://forums.ea.com/t5/s/tghpe58374/attachments/tghpe58374/f1-games-game-info-hub-en/61/4/Data%20Output%20from%20F1%2025%20v3.pdf
+// - PacketSessionData: sessionType u8 @6, trackId i8 @7, formula u8 @8, sessionTimeLeft u16 @9 (seconds),
+//   sessionDuration u16 @11, pitSpeedLimit u8 @13.
+// - LapData (57 B/car): sector2TimeMinutesPart u8 @13, deltaToCarInFrontMSPart u16 @14,
+//   deltaToCarInFrontMinutesPart u8 @16, deltaToRaceLeaderMSPart u16 @17,
+//   deltaToRaceLeaderMinutesPart u8 @19, lapDistance f32 @20.
 export function decodeF1Session(data: Buffer): F1SessionData | null {
   if (data.length < 8) return null;
   const samples = data.length >= 127 ? data.readUInt8(126) : 0;
   const rainPercentage = samples > 0 && data.length >= 135 ? data.readUInt8(134) : 0;
-  return { weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), trackId: data.readInt8(7), formula: data.readUInt8(8), pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 646 ? data.readUInt8(645) : 0, pitStopWindowLatestLap: data.length >= 647 ? data.readUInt8(646) : 0 };
+  return { weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), trackId: data.readInt8(7), formula: data.readUInt8(8), sessionTimeLeft: data.length >= 11 ? data.readUInt16LE(9) : 0, pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 646 ? data.readUInt8(645) : 0, pitStopWindowLatestLap: data.length >= 647 ? data.readUInt8(646) : 0 };
 }
 // Offsets (bytes after the 29-byte header) from EA's official "Data Output from F1 25" UDP
 // specification (v3): https://forums.ea.com/t5/s/tghpe58374/attachments/tghpe58374/f1-games-game-info-hub-en/61/4/Data%20Output%20from%20F1%2025%20v3.pdf

@@ -22,7 +22,7 @@ const COMPILE_ENTRIES = [
 ];
 
 /** Build-time environment that reaches the compiled binary or the copied files. */
-const KEYED_ENVIRONMENT = ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_DOCKER_BUILD"];
+const KEYED_ENVIRONMENT = ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS", "RACEIQ_DOCKER_BUILD"];
 
 /** Every file under repo-relative `directory` (empty when absent), forward-slash paths. */
 function directoryFiles(root: string, directory: string): string[] {
