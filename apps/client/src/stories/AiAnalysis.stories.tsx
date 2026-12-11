@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
-import { AnalysisDisplay, AnalysisModalShell, AnalysisSummaryRow, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
+import { AnalysisDisplay, CornerActionMarkdown, AnalysisModalShell, AnalysisSummaryRow, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
+import { CornerFocusProvider, type CornerFocusController } from "@raceiq/lap-replay/ui";
+import type { CornerAction } from "@raceiq/lap-replay/contracts";
 import { AssistantUiHostProvider } from "../features/assistant-ui-host";
 
 // Fixed, deterministic analysis for a Forza lap at Spa. Covers every section
@@ -8,7 +10,7 @@ import { AssistantUiHostProvider } from "../features/assistant-ui-host";
 // coaching, setup) plus the usage/actions bar, so the stories exercise the
 // full card rather than a happy-path subset.
 const analysis: AnalysisData = {
-  verdict: "Strong sector 1, but you're losing roughly 0.9s through the middle sector — mostly late throttle out of the slow corners and an over-slow entry into Les Combes.",
+  verdict: "Strong sector 1, but you're losing roughly 0.9s through the middle sector — mostly late throttle out of the slow corners and an over-slow entry into T4 (Les Combes).",
   pace: [
     { label: "Top speed", value: "287 km/h", assessment: "good", detail: "Reached on the Kemmel straight, in line with the car's potential." },
     { label: "Min corner speed", value: "78 km/h", assessment: "warning", detail: "La Source is 6 km/h slower than your best lap on this setup." },
@@ -156,4 +158,67 @@ export const RowOpensModal: StoryObj = {
       </SidebarFrame>
     );
   },
+};
+
+function spanOf(text: string, phrase: string) {
+  const start = text.indexOf(phrase);
+  return { start, end: start + phrase.length };
+}
+
+const cornerActions: CornerAction[] = [
+  { id: "a1", cornerKey: "les-combes", label: "T4 (Les Combes)", target: "solo", path: "verdict", span: spanOf(analysis.verdict, "T4 (Les Combes)") },
+];
+
+/** Replay controller stand-in: records the last focus request so clicks are visible. */
+function FocusRecorder({ children }: { children: React.ReactNode }) {
+  const [active, setActive] = useState<CornerAction | null>(null);
+  const [loop, setLoop] = useState(false);
+  const controller: CornerFocusController = {
+    focus: (action, options) => {
+      setActive(action);
+      setLoop(options.loop);
+      return true;
+    },
+    clear: () => setActive(null),
+    active: null,
+    running: active !== null,
+    enabled: true,
+  };
+  return (
+    <CornerFocusProvider value={controller}>
+      {children}
+      <p className="mt-3 text-app-compact text-app-text-secondary" data-testid="focus-readout">
+        {active ? `Focused ${active.label} (${active.target})${loop ? " — looping" : ""}` : "Click a corner reference in the verdict. Shift-click loops."}
+      </p>
+    </CornerFocusProvider>
+  );
+}
+
+/** Corner names in AI text render as links; clicking focuses the replay on that corner. */
+export const ActionableCornerReferences: StoryObj = {
+  render: () => (
+    <div className="w-[600px]">
+      <FocusRecorder>
+        <AnalysisDisplay analysis={{ ...analysis, actions: cornerActions }} segments={segments} usage={usage} onJumpToFrac={() => {}} />
+      </FocusRecorder>
+    </div>
+  ),
+};
+
+const chatReply = "Your **T4 (Les Combes)** entry is the biggest loss: trail brake deeper there. Compare it with T8 (Pouhon), where the car is already well balanced.";
+
+const chatActions: CornerAction[] = [
+  { id: "c1", cornerKey: "les-combes", label: "T4 (Les Combes)", target: "solo", span: spanOf(chatReply, "T4 (Les Combes)") },
+  { id: "c2", cornerKey: "pouhon", label: "T8 (Pouhon)", target: "solo", span: spanOf(chatReply, "T8 (Pouhon)") },
+];
+
+/** Chat reply: corner names in assistant markdown become links; other markdown is untouched. */
+export const ChatCornerReferences: StoryObj = {
+  render: () => (
+    <div className="w-[22rem]">
+      <FocusRecorder>
+        <CornerActionMarkdown text={chatReply} actions={chatActions} />
+      </FocusRecorder>
+    </div>
+  ),
 };

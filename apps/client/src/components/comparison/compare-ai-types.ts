@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import type { CornerAction } from "@raceiq/lap-replay/contracts";
 
 export interface LapHeader {
   id: number;
@@ -30,6 +31,9 @@ export interface InputsAnalysis {
   verdict: string;
   segments: InputsSegment[];
   coaching: { tip: string; detail: string; targetLap: "A" | "B" }[];
+  actions?: CornerAction[];
+  /** Lap pair this analysis was fetched for. */
+  pair?: { lapAId: number; lapBId: number };
 }
 
 export interface CompareAiPanelHandle {
