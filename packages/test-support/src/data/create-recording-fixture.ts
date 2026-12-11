@@ -2,8 +2,9 @@
  * Convert a dump-mode recording into a committed recording fixture:
  *   bun run fixtures:create <dump> [--name <fixture-name>] [--game <gameId>] [--out <dir>]
  *
- * Accepts `.riqdump` raw dumps (raw records are kept byte-for-byte) and legacy
- * `.bin` dumps, gzipped or not. Writes `<out>/<name>/fixture.json` plus the
+ * Accepts only dump-mode `.riqdump` recordings, gzipped or not; raw records are
+ * kept byte-for-byte. Legacy `.bin` dumps are rejected: they stay committed only
+ * for the tests already built on them. Writes `<out>/<name>/fixture.json` plus the
  * gzipped dump split into parts, then restores it to prove it round-trips.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -13,9 +14,12 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createGunzip, createGzip } from "node:zlib";
 import { parseArgs } from "node:util";
+import { AMS2_DUMP_MAGIC } from "@raceiq/capture-formats/ams2/dump";
+import { IRACING_DUMP_MAGIC, IRACING_DUMP_VERSION } from "@raceiq/capture-formats/iracing/dump-decoder";
+import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 import { type GameId, KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { dumpSourceFramesAsync } from "./dump-source-frames";
+import { dumpSourceFramesAsync, KUNOS_DUMP_MAGIC } from "./dump-source-frames";
 import {
   RECORDING_FIXTURE_PART_BYTES,
   type RecordingFixtureIndexV3,
@@ -31,6 +35,19 @@ export interface CreateRecordingFixtureOptions {
   name?: string;
   gameId?: GameId;
 }
+
+/**
+ * Header that dump mode writes for games with a native dump format: magic plus the current version, whose
+ * files carry raw records. UDP games write capture framing, which the `.riqdump` name alone identifies.
+ */
+const DUMP_MODE_HEADERS: Partial<Record<GameId, { magic: Buffer; version: number }>> = {
+  // KunosRecorder's RECORDER_VERSION.
+  acc: { magic: KUNOS_DUMP_MAGIC, version: 3 },
+  "ac-evo": { magic: KUNOS_DUMP_MAGIC, version: 3 },
+  lmu: { magic: LMU_DUMP_MAGIC, version: LMU_DUMP_VERSION },
+  iracing: { magic: IRACING_DUMP_MAGIC, version: IRACING_DUMP_VERSION },
+  ams2: { magic: AMS2_DUMP_MAGIC, version: 1 },
+};
 
 function fixtureNameFromPath(path: string): string {
   return basename(path).replace(/\.(?:riqdump|bin)(?:\.gz)?$/i, "");
@@ -63,10 +80,30 @@ function dumpBytes(path: string, gzipped: boolean): AsyncIterable<Uint8Array> {
   return input.pipe(decoded);
 }
 
+/** Rejects anything dump mode does not write today: legacy `.bin` dumps and older native dump versions. */
+async function assertDumpModeRecording(path: string, gameId: GameId, gzipped: boolean): Promise<void> {
+  const legacy = `${path} is not a dump-mode ${RAW_DUMP_EXTENSION} recording; new fixtures must be recorded with bun run dev:dump:*`;
+  if (!/\.riqdump(?:\.gz)?$/i.test(path)) throw new Error(legacy);
+  const expected = DUMP_MODE_HEADERS[gameId];
+  if (!expected) return;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of dumpBytes(path, gzipped)) {
+    chunks.push(Buffer.from(chunk));
+    size += chunk.length;
+    if (size >= 12) break;
+  }
+  const header = Buffer.concat(chunks);
+  if (header.length < 12 || !header.subarray(0, 8).equals(expected.magic) || header.readUInt32LE(8) !== expected.version) {
+    throw new Error(legacy);
+  }
+}
+
 export async function createRecordingFixture(options: CreateRecordingFixtureOptions): Promise<string> {
   const name = options.name ?? fixtureNameFromPath(options.dumpPath);
   const gameId = options.gameId ?? gameIdFromName(name);
   const gzipped = await isGzip(options.dumpPath);
+  await assertDumpModeRecording(options.dumpPath, gameId, gzipped);
   let frameCount = 0;
   for await (const _ of dumpSourceFramesAsync(gameId, dumpBytes(options.dumpPath, gzipped))) frameCount++;
   if (frameCount === 0) throw new Error(`No ${gameId} frames in ${options.dumpPath}`);

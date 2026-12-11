@@ -432,19 +432,49 @@ test("omits ambiguous or invalid optional lines and can read the archive's AI id
 
 test("a free-roam venue serves sprint routes, not only Time Attack routes", async () => {
   const [map] = AC_EVO_FREE_ROAM_MAPS;
-  const sprintIds = getAcEvoFreeRoamRoutes(map!, "sprint-race").map(route => route.id);
-  expect(sprintIds.length).toBeGreaterThan(0);
+  const sprints = getAcEvoFreeRoamRoutes(map!, "sprint-race");
+  expect(sprints.length).toBeGreaterThan(0);
+  // One generated road surface on the first sprint route's path: only that route's corridor can reach it.
+  const start = sprints[0]!.path[0] ?? sprints[0]!.gates[0]!;
+  const worldRoot = `content/tracks/${map!.key}/`;
+  const roadMesh = `${worldRoot}generated/roadmeshes/road_mesh_1.mesh`;
+  const placedRoad = field(2, Buffer.concat([
+    field(4, field(1, point([start.x, 0, start.z]))),
+    field(50, field(100, field(1, roadMesh))),
+  ]));
+  // Flat terrain under the start: a 4352 px heightmap tiled 128 px, with zeroed tiles for mips 2-5 (coarse enough for a sprint-sized grid).
+  const heightmap = `${worldRoot}generated/terrain/splatmap_${Math.floor(start.x / 2048)}_${Math.floor(start.z / 2048)}.texture`;
+  const varint = (id: number, value: number) => Buffer.from([...uint(id * 8), ...uint(value)]);
+  const mipTiles = [2, 3, 4, 5].map(mip => Math.ceil((4352 >> mip) / 128) ** 2);
+  const mipStarts = [0, 0, ...mipTiles.map((_, i) => mipTiles.slice(0, i).reduce((sum, n) => sum + n, 0))];
+  const heightmapHeader = Buffer.concat([
+    varint(1, 4352), varint(2, 4352),
+    field(12, Buffer.concat([varint(1, 128), varint(2, 128), field(4, Buffer.from(mipStarts.flatMap(uint)))])),
+  ]);
+  const { entries, read } = makeArchive(0, {
+    [`${worldRoot}${map!.key}.scene`]: placedRoad,
+    [roadMesh]: boundsMesh("asphalt.material"),
+    [heightmap]: heightmapHeader,
+    [`${heightmap}mips`]: Buffer.alloc(mipTiles.reduce((sum, n) => sum + n, 0) * 128 * 128 * 4),
+  });
   const dir = mkdtempSync(join(tmpdir(), "evo-scene-sprint-"));
+  const file = join(dir, "content.kspkg");
+  writeKspkg(file, entries, read);
   const previous = process.env.AC_EVO_KSPKG;
   const venue = (routeIds: string) => evoSceneRoutes.request(`/api/replay/evo-scene/venue?trackId=${encodeURIComponent(map!.id)}&routeIds=${routeIds}`);
   try {
-    // No installed game: a route that resolves reaches the installation check (503); an unknown one is a 404.
-    process.env.AC_EVO_KSPKG = join(dir, "absent.kspkg");
-    expect((await venue(sprintIds.join(","))).status).toBe(503);
+    process.env.AC_EVO_KSPKG = file;
+    // Sprint routes alone index scenery and reach the manifest with the path and gates the scenery follows.
+    const response = await venue(sprints.map(route => route.id).join(","));
+    expect(response.status).toBe(200);
+    const manifest = await response.json();
+    expect(manifest.routes).toEqual(sprints.map(({ gates, path }) => ({ gates, path })));
+    expect(manifest.meshCount).toBeGreaterThan(0);
     expect((await venue("no_such_route")).status).toBe(404);
   } finally {
     if (previous === undefined) delete process.env.AC_EVO_KSPKG;
     else process.env.AC_EVO_KSPKG = previous;
+    retireDecodeArchives();
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });

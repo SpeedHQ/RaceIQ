@@ -49,17 +49,20 @@ function record(type: number, payload: Buffer): Buffer {
 }
 
 describe("fixtures:create", () => {
-  test("converts a legacy .bin dump and still reads legacy fixtures", async () => {
+  test("rejects legacy dumps for new fixtures while legacy fixtures still read", async () => {
     directory = await mkdtemp(join(tmpdir(), "raceiq-fixture-"));
     const legacyFrames = await fixtureFrames(LEGACY_INDEX);
+    expect(legacyFrames.length).toBeGreaterThan(0);
     const legacyDump = await materializeRawFixture(LEGACY_INDEX);
+    expect(await restoredDump(LEGACY_INDEX)).toEqual(gunzipSync(await readFile(legacyDump)));
 
-    const indexPath = await createRecordingFixture({ dumpPath: legacyDump, outDir: directory, name: "iracing-legacy" });
-
-    const index = await readRecordingFixtureIndex(indexPath);
-    expect(index).toMatchObject({ version: 3, gameId: "iracing", file: "iracing-legacy.riqdump.gz", frameCount: legacyFrames.length });
-    expect(await fixtureFrames(indexPath)).toEqual(legacyFrames);
-    expect(await restoredDump(indexPath)).toEqual(gunzipSync(await readFile(legacyDump)));
+    // A legacy `.bin` dump, and the same bytes renamed to `.riqdump`: its iRacing v2 header carries no raw records.
+    await expect(createRecordingFixture({ dumpPath: legacyDump, outDir: directory, name: "iracing-legacy" }))
+      .rejects.toThrow("is not a dump-mode .riqdump recording");
+    const renamed = join(directory, "iracing-renamed.riqdump.gz");
+    await writeFile(renamed, await readFile(legacyDump));
+    await expect(createRecordingFixture({ dumpPath: renamed, outDir: directory }))
+      .rejects.toThrow("is not a dump-mode .riqdump recording");
   });
 
   test("converts a .riqdump with raw records and keeps them byte-for-byte", async () => {

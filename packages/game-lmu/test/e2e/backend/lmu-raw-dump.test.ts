@@ -75,10 +75,13 @@ describe("LMU raw dump", () => {
       pollIntervalMs: 60_000,
     });
     source.start();
-    for (const seconds of [1, 2, 2, 3]) {
+    // The third poll repeats game time 2 (paused) while a field past the known layout still changes.
+    const PAUSED_OFFSET = LMU_SHARED_MEMORY_SIZE + 2048;
+    for (const [index, seconds] of [1, 2, 2, 3].entries()) {
       memory.writeDoubleLE(seconds, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
       memory.writeDoubleLE(seconds, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.currentElapsedTime);
       mapping.set(memory.subarray(0, LMU_SHARED_MEMORY_SIZE));
+      mapping.writeUInt8(index, PAUSED_OFFSET);
       await source.pollOnce();
     }
     await source.stop();
@@ -91,13 +94,14 @@ describe("LMU raw dump", () => {
     expect(readRecordedTelemetry("lmu", path).packets.length).toBeGreaterThan(0);
 
     const raw = [...iterateLMURawMemory(readFileSync(path))];
-    expect(raw).toHaveLength(3);
+    expect(raw).toHaveLength(4);
     for (const record of raw) {
       expect(record.memory.length).toBe(LMU_SHARED_MEMORY_SIZE + 4096);
       expect(record.memory.subarray(LMU_SHARED_MEMORY_SIZE + 100, LMU_SHARED_MEMORY_SIZE + 100 + SENTINEL.length).equals(SENTINEL)).toBe(true);
       expect(record.wallMs).toBeGreaterThan(0);
     }
-    expect(raw.map((record) => record.memory.readDoubleLE(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime))).toEqual([1, 2, 3]);
+    expect(raw.map((record) => record.memory.readDoubleLE(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime))).toEqual([1, 2, 2, 3]);
+    expect(raw.map((record) => record.memory.readUInt8(PAUSED_OFFSET))).toEqual([0, 1, 2, 3]);
   });
 
   test("legacy v1 dumps decode as before", () => {

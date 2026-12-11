@@ -198,7 +198,7 @@ test("track lap deletion uses imported disposable data and cleans imported sessi
 test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   // STUBBED DATA: the catalogue as the real backend returns it, except the Eifel card reports one saved run.
-  // The server-side count itself is covered by the real Time Attack run storage tests.
+  // The server-side count from real saved runs is covered by apps/backend/test/runtime/ac-evo-time-attack.test.ts.
   await page.route(/\/api\/tracks(\?.*)?$/, async (route) => {
     const response = await route.fetch();
     const tracks = (await response.json()) as { category?: string; lapCount?: number }[];

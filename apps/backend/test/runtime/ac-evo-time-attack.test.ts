@@ -69,6 +69,12 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     // The invalid run counts as a run but never as the route's best.
     expect(route).toMatchObject({ name: "Meuspath–Nürburg Bergauf", checkpointCount: 11, runCount: 1, best: null });
 
+    // The catalogue's free-roam card counts saved runs on the map: the finished run, never the aborted attempt.
+    const catalogue: { category?: string; lapCount: number }[] = await (await app.request("/api/tracks?gameId=ac-evo")).json();
+    const eifelRuns = await db.select().from(timeAttackRuns).where(eq(timeAttackRuns.map, "eifel")).all();
+    expect(eifelRuns.map(row => row.lapId)).toContain(finished.id);
+    expect(catalogue.find(track => track.category === "free-roam")?.lapCount).toBe(eifelRuns.length);
+
     // Home's recent list shows the run itself, labelled with its route and activity, instead of the free-roam visit.
     const now = Date.now();
     const dashboard = await getDashboard({ from: new Date(now - 86_400_000).toISOString(), to: new Date(now + 86_400_000).toISOString(), gameId: "ac-evo" as GameId });

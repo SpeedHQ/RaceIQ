@@ -20,7 +20,7 @@ import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-fr
 import { iterateSessionCaptureRecords, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import type { GameId } from "@raceiq/shared/games/ids";
 
-const KUNOS_DUMP_MAGIC = Buffer.from("ACCTEST\0", "ascii");
+export const KUNOS_DUMP_MAGIC = Buffer.from("ACCTEST\0", "ascii");
 const DUMP_HEADER_SIZE = 16;
 const TYPED_RECORD_HEADER_SIZE = 5;
 const AMS2_MAX_FRAME_BYTES = 1024 * 1024 + 24;
