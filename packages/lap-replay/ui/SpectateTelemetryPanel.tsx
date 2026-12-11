@@ -10,8 +10,65 @@ import { DELTA_COLOR_VARS, deltaColor, WHEEL_COLOR_VARS } from "@raceiq/scene-3d
 import type { SpectateController, ReplaySession, SpectateReading, SpectateSnapshot } from "../contracts/spectate";
 import { ERS_DEPLOY_MODES, readERSDeployMode, buildERSModeRuns } from "./spectate-ers-mode";
 import { buildSpectateChannels, channelValue, type SpectateChannel } from "./spectate-channels";
+import { RACING_LINE_GAMES, type LapRacingLineComparison, type PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 const A_COLOR = "var(--comparison-lap-a)";
 const B_COLOR = "var(--comparison-lap-b)";
+const TARGET_COLOR = "var(--app-text)";
+type TargetSpeed = ((reading: SpectateReading | null) => number | null) & {
+  minima: (driven: (reading: SpectateReading) => number | null) => string;
+};
+
+function interpolateAt(xs: readonly number[], ys: readonly number[], at: number): number {
+  let low = 0, high = xs.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (xs[mid]! < at) low = mid + 1; else high = mid;
+  }
+  if (low === 0 || xs[low] === at) return ys[low]!;
+  const span = xs[low]! - xs[low - 1]!;
+  return span > 0 ? ys[low - 1]! + (ys[low]! - ys[low - 1]!) * ((at - xs[low - 1]!) / span) : ys[low]!;
+}
+function lineDistanceAt(lapDistances: readonly number[], lineDistances: readonly number[], at: number, lineLength: number): number {
+  let low = 0, high = lapDistances.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (lapDistances[mid]! < at) low = mid + 1; else high = mid;
+  }
+  if (low === 0) return lineDistances[0]!;
+  const jump = Math.abs(lineDistances[low]! - lineDistances[low - 1]!);
+  return jump > lineLength / 2 ? lineDistances[low - 1]! : interpolateAt(lapDistances, lineDistances, at);
+}
+function buildTargetSpeed(pair: ReplaySession, line: PersonalRacingLine | undefined, lapLine: LapRacingLineComparison | undefined, convert: (speed: number) => number): TargetSpeed | null {
+  if (line?.status !== "ready" || lapLine?.status !== "ready") return null;
+  const frameIndex = new Map(pair.a.replay.envelopes.map((frame, index) => [frame, index] as const));
+  const lapDistances: number[] = [], lineDistances: number[] = [], readings: SpectateReading[] = [];
+  for (const sample of pair.a.samples) {
+    const index = sample.frame ? frameIndex.get(sample.frame) : undefined;
+    const lineDistance = index === undefined ? undefined : lapLine.distance[index];
+    if (lineDistance === undefined || !Number.isFinite(lineDistance) || !Number.isFinite(sample.distance)) continue;
+    lapDistances.push(sample.distance);
+    lineDistances.push(lineDistance);
+    readings.push({ time: sample.time, distance: sample.distance, pose: null, values: sample.values });
+  }
+  if (!lapDistances.length || !line.line.distance.length) return null;
+  const at: (reading: SpectateReading | null) => number | null = (reading) => reading?.distance == null ? null : convert(interpolateAt(line.line.distance, line.line.speed, lineDistanceAt(lapDistances, lineDistances, reading.distance, line.line.length)));
+  const minima = (driven: (reading: SpectateReading) => number | null) => JSON.stringify(line.corners.map((corner) => {
+    let drivenMin: { at: number; v: number } | null = null;
+    let targetMin: { at: number; v: number } | null = null;
+    for (let i = 0; i < readings.length; i++) {
+      const reading = readings[i]!;
+      const lineAt = lineDistances[i]!;
+      if (lineAt < corner.brakeAt || lineAt > corner.fullThrottleAt) continue;
+      const d = driven(reading);
+      const t = at(reading);
+      if (d !== null && (!drivenMin || d < drivenMin.v)) drivenMin = { at: lineAt, v: d };
+      if (t !== null && (!targetMin || t < targetMin.v)) targetMin = { at: lineAt, v: t };
+    }
+    const found = (min: { at: number } | null) => (min ? min.at : null);
+    return { index: corner.index, driven: found(drivenMin), target: found(targetMin) };
+  }));
+  return Object.assign(at, { minima });
+}
 
 export type Category = "inputs" | "motion" | "engine" | "fuel" | "tires" | "suspension" | "brakes" | "other";
 export const CATEGORY_LABELS = {
@@ -70,6 +127,7 @@ function ChartRow({
   convert,
   single = false,
   groupComponents = false,
+  targetSpeed = null,
 }: {
   channel: SpectateChannel;
   windowSeconds: 5 | 10;
@@ -78,10 +136,13 @@ function ChartRow({
   convert: (id: string, value: number) => number;
   single?: boolean;
   groupComponents?: boolean;
+  targetSpeed?: TargetSpeed | null;
 }) { const { syncCanvasSize } = useReplayHost(); const m = useMessages(); const root = useRef<HTMLDivElement>(null);
 const canvas = useRef<HTMLCanvasElement>(null);
 const [visible, setVisible] = useState(false);
 const [width, setWidth] = useState(0);
+const target = single && channel.id === "motion.speed" ? targetSpeed : null;
+const speedMinima = useMemo(() => target?.minima((reading) => value(reading, channel, "a")), [target, channel]);
 const primaryColor = !single ? A_COLOR : channel.id === "inputs.brake" ? "var(--ch-brake)" : channel.id === "inputs.accel" ? "var(--ch-throttle)" : "var(--app-accent)";
 const points = useMemo(() => (visible ? sampleWindow(controller, snapshot, windowSeconds) : []), [visible, controller, windowSeconds, snapshot.time, snapshot.generation, snapshot.positionLock]);
 useEffect(() => {
@@ -116,7 +177,7 @@ useEffect(() => {
     : single || channel.derived === "delta"
       ? [{ side: "a" as const, component, color: primaryColor }]
       : [{ side: "a" as const, component, color: A_COLOR }, { side: "b" as const, component, color: B_COLOR }];
-  const vals = points.flatMap(({ a, b }) => series.map(({ side, component }) => value(side === "a" ? a : b, channel, side, component.key))).filter((v): v is number => v !== null);
+  const vals = [...points.flatMap(({ a, b }) => series.map(({ side, component }) => value(side === "a" ? a : b, channel, side, component.key))), ...(target ? points.map(({ a }) => target(a)) : [])].filter((v): v is number => v !== null);
   const min = vals.length ? Math.min(...vals) : -1;
   const max = vals.length ? Math.max(...vals) : 1;
   const span = max - min || 1;
@@ -192,8 +253,23 @@ useEffect(() => {
       }
     } else ctx.stroke();
   }
+  if (target) {
+    ctx.strokeStyle = TARGET_COLOR;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    let drawing = false;
+    for (const p of points) {
+      const v = target(p.a);
+      if (v === null) { drawing = false; continue; }
+      const x = left + ((p.time - snapshot.time + windowSeconds) / (windowSeconds * 2)) * (right - left);
+      if (drawing) ctx.lineTo(x, y(v)); else { ctx.moveTo(x, y(v)); drawing = true; }
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.restore();
-}, [visible, points, channel, convert, width, windowSeconds, snapshot.time, groupComponents, single, primaryColor]);
+}, [visible, points, channel, convert, width, windowSeconds, snapshot.time, groupComponents, single, primaryColor, target]);
 const nowA = value(snapshot.a, channel, "a");
 const nowB = channel.derived === "delta" ? null : value(snapshot.b, channel, "b");
 const label = channel.label + (!groupComponents && channel.components[0]?.label ? ` ${channel.components[0].label}` : "");
@@ -206,6 +282,8 @@ return (
   <div
     ref={root}
     data-channel-id={channel.id}
+    data-target-speed-series={target ? "on" : undefined}
+    data-speed-minima={speedMinima}
     data-component={groupComponents ? "" : channel.components[0]?.key ?? ""}
     data-component-count={groupComponents ? channel.components.length : 1}
     data-axis-start={-windowSeconds}
@@ -216,6 +294,7 @@ return (
   >
     <div className="flex items-center justify-between gap-2 text-app-compact text-app-text-secondary">
       <span>{label}</span>
+      {target && <span className="text-app-compact" style={{ color: TARGET_COLOR }}>- - {m.racing_line_target_speed()}</span>}
       <span className="text-app-text-dim">{channel.unit}</span>
       <span className="ml-auto flex gap-2 tabular-nums">
         {groupComponents
@@ -305,6 +384,11 @@ return (
 
 export function SpectateTelemetryPanel({ pair, controller, headerTarget }: { pair: ReplaySession; controller: SpectateController; headerTarget: HTMLDivElement | null }) { const { getLocale } = useReplayHost(); const m = useMessages(); const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 const units = useUnits(pair.gameId);
+const { usePersonalRacingLine, useLapRacingLine } = useReplayHost();
+const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
+const personalQuery = usePersonalRacingLine(pair.gameId, personalLap?.trackId, personalLap?.carId);
+const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id);
+const targetSpeed = useMemo(() => buildTargetSpeed(pair, personalQuery.data, lapLineQuery.data, units.speed), [pair, personalQuery.data, lapLineQuery.data, units.speed]);
 const channels = useMemo(
   () =>
     buildSpectateChannels(pair)
@@ -415,7 +499,7 @@ return (
       {activeCategory === "fuel" && hasERSModeData && <ERSModeChartRow windowSeconds={windowSeconds} controller={controller} snapshot={snapshot} single={!pair.b} />}
       {categorized.filter(({ category: item }) => item === activeCategory).map(({ channel }) => (
         <ChartRow key={`${channel.id}:${channel.components[0]?.key}`} channel={channel} windowSeconds={windowSeconds} controller={controller} snapshot={snapshot} convert={convert}
-          single={!pair.b} groupComponents={!pair.b && isFourWheelChannel(channel)} />
+          single={!pair.b} groupComponents={!pair.b && isFourWheelChannel(channel)} targetSpeed={targetSpeed} />
       ))}
     </div>
   </div>

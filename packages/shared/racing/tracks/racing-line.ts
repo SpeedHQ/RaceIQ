@@ -1,0 +1,452 @@
+import type { Point } from "./geometry/types";
+import type { RacingLinePhase } from "./racing-line-contract";
+
+/**
+ * Minimum-curvature racing line inside a closed track corridor.
+ *
+ * Each station i is a cross-section from right edge R_i to left edge L_i; the line
+ * point is p_i = R_i + t_i (L_i - R_i) with t_i in [0, 1] minus a car margin.
+ * Σ‖p_{i-1} - 2p_i + p_{i+1}‖² is quadratic in t, so the problem is a box-constrained
+ * QP with a cyclic pentadiagonal Hessian, solved by a primal-dual active set whose
+ * free subproblems reuse an O(n) banded Cholesky factor, warm-started across passes.
+ * The second difference only approximates curvature at uniform spacing, so each outer
+ * iteration re-stations the corridor at uniform arc length along the previous solution.
+ */
+
+export interface MinCurvatureOptions {
+  /** Station spacing along the line in metres. */
+  spacing?: number;
+  /** Distance kept between the car's centre and each track edge in metres. */
+  margin?: number;
+  /** Re-stationing passes; the first solves on centreline stations. */
+  iterations?: number;
+}
+
+export interface MinCurvatureLine {
+  points: Point[];
+  left: Point[];
+  right: Point[];
+  /** Lateral fraction from right (0) to left (1) edge per station. */
+  fractions: Float64Array;
+  admmIterations: number;
+}
+
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+
+function openLoop(points: Point[]): Point[] {
+  return points.length > 1 && distance(points[0], points[points.length - 1]) < 1e-6 ? points.slice(0, -1) : points;
+}
+
+function restation(left: Point[], right: Point[], guide: Point[], spacing: number, fractions: Float64Array) {
+  const n = guide.length;
+  const cumulative = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) cumulative[i + 1] = cumulative[i] + distance(guide[i], guide[(i + 1) % n]);
+  const count = Math.max(8, Math.round(cumulative[n] / spacing));
+  const outLeft: Point[] = [];
+  const outRight: Point[] = [];
+  const warmStart = new Float64Array(count);
+  let segment = 0;
+  for (let k = 0; k < count; k++) {
+    const s = (k * cumulative[n]) / count;
+    while (cumulative[segment + 1] < s) segment++;
+    const span = cumulative[segment + 1] - cumulative[segment];
+    const t = span > 0 ? (s - cumulative[segment]) / span : 0;
+    const next = (segment + 1) % n;
+    outLeft.push(lerp(left[segment], left[next], t));
+    outRight.push(lerp(right[segment], right[next], t));
+    warmStart[k] = fractions[segment] + (fractions[next] - fractions[segment]) * t;
+  }
+  return { left: outLeft, right: outRight, warmStart };
+}
+
+/** Cyclic pentadiagonal SPD matrix factored as band rows plus two dense tail rows. */
+class CyclicPentaCholesky {
+  private readonly n: number;
+  private readonly band: Float64Array;
+  private readonly tail: [Float64Array, Float64Array];
+
+  constructor(n: number, entry: (i: number, j: number) => number) {
+    this.n = n;
+    this.band = new Float64Array(n * 3);
+    this.tail = [new Float64Array(n), new Float64Array(n)];
+    for (let i = 0; i < n; i++) {
+      for (let j = this.rowStart(i); j <= i; j++) {
+        let sum = entry(i, j);
+        for (let p = this.rowStart(j); p < j; p++) sum -= this.get(i, p) * this.get(j, p);
+        if (j === i) {
+          if (!(sum > 0)) throw new Error(`racing-line QP matrix not positive definite at ${i}`);
+          this.set(i, i, Math.sqrt(sum));
+        } else {
+          this.set(i, j, sum / this.get(j, j));
+        }
+      }
+    }
+  }
+
+  private isTail(i: number) { return i >= this.n - 2; }
+  private rowStart(i: number) { return this.isTail(i) ? 0 : Math.max(0, i - 2); }
+
+  private get(i: number, j: number): number {
+    if (this.isTail(i)) return this.tail[i - (this.n - 2)][j];
+    return j <= i && i - j <= 2 ? this.band[i * 3 + j - i + 2] : 0;
+  }
+
+  private set(i: number, j: number, value: number) {
+    if (this.isTail(i)) this.tail[i - (this.n - 2)][j] = value;
+    else this.band[i * 3 + j - i + 2] = value;
+  }
+
+  solve(rhs: Float64Array, out: Float64Array) {
+    const n = this.n;
+    for (let i = 0; i < n; i++) {
+      let sum = rhs[i];
+      for (let p = this.rowStart(i); p < i; p++) sum -= this.get(i, p) * out[p];
+      out[i] = sum / this.get(i, i);
+    }
+    for (let j = n - 1; j >= 0; j--) {
+      let sum = out[j];
+      for (let i = j + 1; i <= Math.min(j + 2, n - 3); i++) sum -= this.get(i, j) * out[i];
+      for (let i = Math.max(j + 1, n - 2); i < n; i++) sum -= this.get(i, j) * out[i];
+      out[j] = sum / this.get(j, j);
+    }
+  }
+}
+
+function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean) {
+  const n = left.length;
+  const dx = new Float64Array(n), dz = new Float64Array(n);
+  const lower = new Float64Array(n), upper = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    dx[i] = left[i].x - right[i].x;
+    dz[i] = left[i].z - right[i].z;
+    const width = Math.hypot(dx[i], dz[i]);
+    const prev = (i - 1 + n) % n, next = (i + 1) % n;
+    // Clearance is the distance to the edge polyline, not along the cross-section:
+    // a section crossing an edge at angle θ needs margin / sin θ of travel.
+    const sine = (edge: Point[]) => {
+      const tx = edge[next].x - edge[prev].x, tz = edge[next].z - edge[prev].z;
+      const length = Math.hypot(tx, tz);
+      return width > 0 && length > 0 ? Math.max(0.2, Math.abs(dx[i] * tz - dz[i] * tx) / (width * length)) : 1;
+    };
+    const slackRight = margin / (width * sine(right));
+    const slackLeft = margin / (width * sine(left));
+    if (slackRight + slackLeft >= 1) {
+      lower[i] = upper[i] = slackRight / (slackRight + slackLeft);
+    } else {
+      lower[i] = slackRight;
+      upper[i] = 1 - slackLeft;
+    }
+  }
+
+  // Row i of the second-difference operator touches columns i-1, i, i+1 with
+  // coefficient vectors d_{i-1}, -2 d_i, d_{i+1}; H = AᵀA, f = Aᵀa.
+  const hessian = new Float64Array(n * 5);
+  const linear = new Float64Array(n);
+  const offsets = [-1, 0, 1];
+  const weights = [1, -2, 1];
+  for (let i = 0; i < n; i++) {
+    const cols = offsets.map((o) => (i + o + n) % n);
+    const ax = right[cols[0]].x - 2 * right[i].x + right[cols[2]].x;
+    const az = right[cols[0]].z - 2 * right[i].z + right[cols[2]].z;
+    for (let a = 0; a < 3; a++) {
+      const ja = cols[a];
+      const cax = weights[a] * dx[ja], caz = weights[a] * dz[ja];
+      linear[ja] += cax * ax + caz * az;
+      for (let b = 0; b < 3; b++) {
+        const jb = cols[b];
+        hessian[ja * 5 + offsets[b] - offsets[a] + 2] += cax * weights[b] * dx[jb] + caz * weights[b] * dz[jb];
+      }
+    }
+  }
+
+  let diagonalMean = 0;
+  for (let i = 0; i < n; i++) diagonalMean += hessian[i * 5 + 2] / n;
+  const ridge = diagonalMean * 1e-7;
+
+  const x = new Float64Array(n);
+  const state = new Int8Array(n);
+  const rhs = new Float64Array(n);
+  const gradient = new Float64Array(n);
+  for (let i = 0; i < n; i++) x[i] = Math.min(upper[i], Math.max(lower[i], warmStart[i]));
+
+  const entry = (i: number, j: number) => {
+    if (state[i] !== 0 || state[j] !== 0) return i === j ? 1 : 0;
+    let offset = (j - i + n) % n;
+    if (offset > n / 2) offset -= n;
+    if (Math.abs(offset) > 2) return 0;
+    return hessian[i * 5 + offset + 2] + (offset === 0 ? ridge : 0);
+  };
+
+  // Primal-dual active set: stations whose Newton step would leave the box are
+  // pinned to the bound, the rest solve exactly on the same cyclic banded factor.
+  const activeSet = () => {
+  state.fill(0);
+  let iterations = 0;
+  for (; iterations < 100; iterations++) {
+    for (let i = 0; i < n; i++) {
+      let g = linear[i];
+      for (let o = -2; o <= 2; o++) g += hessian[i * 5 + o + 2] * x[(i + o + n) % n];
+      gradient[i] = g;
+    }
+    let changed = false;
+    for (let i = 0; i < n; i++) {
+      const trial = x[i] - gradient[i] / diagonalMean;
+      const next = trial < lower[i] ? -1 : trial > upper[i] ? 1 : 0;
+      if (next !== state[i]) changed = true;
+      state[i] = next;
+    }
+    if (!changed && iterations > 0) break;
+    for (let i = 0; i < n; i++) {
+      if (state[i] !== 0) {
+        rhs[i] = state[i] < 0 ? lower[i] : upper[i];
+        continue;
+      }
+      let sum = -linear[i];
+      for (let o = -2; o <= 2; o++) {
+        const j = (i + o + n) % n;
+        if (o !== 0 && state[j] !== 0) sum -= hessian[i * 5 + o + 2] * (state[j] < 0 ? lower[j] : upper[j]);
+      }
+      rhs[i] = sum;
+    }
+    new CyclicPentaCholesky(n, entry).solve(rhs, x);
+  }
+  for (let i = 0; i < n; i++) x[i] = Math.min(upper[i], Math.max(lower[i], x[i]));
+  return iterations;
+  };
+
+  const rawCount = rawLeft.length;
+  const rawSpacing = (edge: Point[]) => {
+    let length = 0;
+    for (let i = 0; i < edge.length; i++) length += distance(edge[i], edge[(i + 1) % edge.length]);
+    return length / edge.length;
+  };
+  const reach = (edge: Point[]) => Math.ceil(30 / Math.max(rawSpacing(edge), 1e-6)) + 2;
+  const leftReach = reach(rawLeft), rightReach = reach(rawRight);
+  const anchors = (edge: Point[], stations: Point[]) => {
+    const hints = new Int32Array(n);
+    const nearest = (point: Point, from: number, to: number) => {
+      let best = Infinity, index = 0;
+      for (let k = from; k <= to; k++) {
+        const candidate = ((k % rawCount) + rawCount) % rawCount;
+        const d = distance(point, edge[candidate]);
+        if (d < best) { best = d; index = candidate; }
+      }
+      return index;
+    };
+    const step = Math.ceil(10 / Math.max(rawSpacing(edge), 1e-6)) + 3;
+    hints[0] = nearest(stations[0], 0, rawCount - 1);
+    for (let i = 1; i < n; i++) hints[i] = nearest(stations[i], hints[i - 1] - 3, hints[i - 1] + step);
+    return hints;
+  };
+  const leftHints = anchors(rawLeft, left), rightHints = anchors(rawRight, right);
+  const clearance = (point: Point, edge: Point[], hint: number, span: number, width: number, i: number) => {
+    let best = Infinity, bestSine = 1;
+    for (let o = -span; o < span; o++) {
+      const a = edge[(((hint + o) % rawCount) + rawCount) % rawCount], b = edge[(((hint + o + 1) % rawCount) + rawCount) % rawCount];
+      const vx = b.x - a.x, vz = b.z - a.z;
+      const lengthSquared = vx * vx + vz * vz;
+      const t = lengthSquared > 0 ? Math.min(1, Math.max(0, ((point.x - a.x) * vx + (point.z - a.z) * vz) / lengthSquared)) : 0;
+      const h = Math.hypot(point.x - a.x - t * vx, point.z - a.z - t * vz);
+      if (h < best) {
+        best = h;
+        const length = Math.sqrt(lengthSquared);
+        bestSine = length > 0 && width > 0 ? Math.abs(dx[i] * vz - dz[i] * vx) / (width * length) : 1;
+      }
+    }
+    return { distance: best, sine: bestSine };
+  };
+  // The per-station slack assumes a straight edge; tighten any station whose true
+  // distance to an edge polyline still falls short and re-solve from the last answer.
+  let iterations = activeSet();
+  for (let round = 0; enforceClearance && round < 12; round++) {
+    let tightened = false;
+    for (let i = 0; i < n; i++) {
+      if (upper[i] - lower[i] <= 0) continue;
+      const point = lerp(right[i], left[i], x[i]);
+      const width = Math.hypot(dx[i], dz[i]);
+      const nearRight = clearance(point, rawRight, rightHints[i], rightReach, width, i), nearLeft = clearance(point, rawLeft, leftHints[i], leftReach, width, i);
+      const shortRight = margin - nearRight.distance, shortLeft = margin - nearLeft.distance;
+      if (shortRight > 1e-3) { lower[i] += (shortRight * 1.2) / (width * Math.max(0.15, nearRight.sine)); tightened = true; }
+      if (shortLeft > 1e-3) { upper[i] -= (shortLeft * 1.2) / (width * Math.max(0.15, nearLeft.sine)); tightened = true; }
+      if (lower[i] > upper[i]) lower[i] = upper[i] = (lower[i] + upper[i]) / 2;
+    }
+    if (!tightened) break;
+    for (let i = 0; i < n; i++) x[i] = Math.min(upper[i], Math.max(lower[i], x[i]));
+    iterations += activeSet();
+  }
+  return { fractions: x, iterations };
+}
+
+/** Maximum stations before the default 3 m spacing relaxes to 5 m. */
+const MAX_STATIONS_AT_FINE_SPACING = 6000;
+
+export function minimumCurvatureLine(leftEdge: Point[], rightEdge: Point[], options: MinCurvatureOptions = {}): MinCurvatureLine {
+  const { margin = 1.2, iterations = 5 } = options;
+  let { spacing = 3 } = options;
+  const leftRaw = openLoop(leftEdge), rightRaw = openLoop(rightEdge);
+  if (leftRaw.length !== rightRaw.length) throw new Error("racing-line corridor edges must be paired station-for-station");
+  let guide = leftRaw.map((p, i) => lerp(p, rightRaw[i], 0.5));
+  let perimeter = 0;
+  for (let i = 0; i < guide.length; i++) perimeter += distance(guide[i], guide[(i + 1) % guide.length]);
+  if (perimeter / spacing > MAX_STATIONS_AT_FINE_SPACING) spacing = Math.max(spacing, 5);
+  let result: MinCurvatureLine | undefined;
+  let left = leftRaw, right = rightRaw;
+  let fractions = new Float64Array(left.length).fill(0.5);
+  for (let pass = 0; pass < iterations; pass++) {
+    const stationed = restation(left, right, guide, spacing, fractions);
+    ({ left, right } = stationed);
+    const solved = solveStations(left, right, margin, stationed.warmStart, leftRaw, rightRaw, pass === iterations - 1);
+    fractions = solved.fractions;
+    guide = right.map((p, i) => lerp(p, left[i], fractions[i]));
+    result = { points: guide, left, right, fractions, admmIterations: solved.iterations };
+  }
+  return result!;
+}
+
+/** Acceleration limits in m/s², each a function of speed in m/s (aero, power). */
+export interface VehicleLimits {
+  lateral(speed: number): number;
+  braking(speed: number): number;
+  drive(speed: number): number;
+  topSpeed: number;
+}
+
+/** Roughly GT3: ~1.5 g cornering, 1.4 g braking, ~300 W/kg up to 7 m/s² traction. */
+export const GT3_LIMITS: VehicleLimits = {
+  lateral: () => 15,
+  braking: () => 14,
+  drive: (speed) => Math.min(7, 300 / Math.max(speed, 1)),
+  topSpeed: 75,
+};
+
+function curvatureAt(a: Point, b: Point, c: Point) {
+  const cross = (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x);
+  const denominator = distance(a, b) * distance(b, c) * distance(a, c);
+  return denominator > 0 ? (2 * cross) / denominator : 0;
+}
+
+export interface SpeedProfile {
+  speed: Float64Array;
+  curvature: Float64Array;
+  /** Distance from station 0 in metres. */
+  distance: Float64Array;
+  length: number;
+  lapTime: number;
+}
+
+/**
+ * Quasi-steady-state speed profile on a closed line with a friction ellipse.
+ * Curvature uses a ±`stencil` metre chord so sample jitter on recorded or
+ * hand-traced lines does not read as kinks.
+ */
+export function speedProfile(line: Point[], limits: VehicleLimits = GT3_LIMITS, stencil = 6): SpeedProfile {
+  const points = openLoop(line);
+  const n = points.length;
+  const curvature = new Float64Array(n), step = new Float64Array(n), speed = new Float64Array(n), along = new Float64Array(n);
+  let length = 0;
+  for (let i = 0; i < n; i++) {
+    along[i] = length;
+    step[i] = distance(points[i], points[(i + 1) % n]);
+    length += step[i];
+  }
+  const reach = Math.max(1, Math.round((stencil * n) / length));
+  let start = 0;
+  for (let i = 0; i < n; i++) {
+    curvature[i] = curvatureAt(points[(i - reach + n) % n], points[i], points[(i + reach) % n]);
+    const k = Math.max(Math.abs(curvature[i]), 1e-9);
+    // Lateral grip rises with speed (aero), so v = √(a_y(v)/κ) is a fixed point.
+    let v = limits.topSpeed;
+    for (let iteration = 0; iteration < 8; iteration++) v = Math.min(limits.topSpeed, Math.sqrt(limits.lateral(v) / k));
+    speed[i] = v;
+    if (speed[i] < speed[start]) start = i;
+  }
+  const remaining = (v: number, i: number) => Math.sqrt(Math.max(0, 1 - ((v * v * Math.abs(curvature[i])) / limits.lateral(v)) ** 2));
+  for (let k = 0; k < 2 * n; k++) {
+    const i = (start + k) % n, j = (i + 1) % n;
+    speed[j] = Math.min(speed[j], Math.sqrt(speed[i] ** 2 + 2 * step[i] * limits.drive(speed[i]) * remaining(speed[i], i)));
+  }
+  for (let k = 0; k < 2 * n; k++) {
+    const j = (start - k + 2 * n) % n, i = (j - 1 + n) % n;
+    speed[i] = Math.min(speed[i], Math.sqrt(speed[j] ** 2 + 2 * step[i] * limits.braking(speed[j]) * remaining(speed[j], j)));
+  }
+  let lapTime = 0;
+  for (let i = 0; i < n; i++) lapTime += (2 * step[i]) / (speed[i] + speed[(i + 1) % n]);
+  return { speed, curvature, distance: along, length, lapTime };
+}
+
+export interface CornerTargets {
+  /** Station indices into the profiled line. */
+  brakeIndex: number;
+  apexIndex: number;
+  fullThrottleIndex: number;
+  /** Distances along the line in metres. */
+  brakeAt: number;
+  apexAt: number;
+  fullThrottleAt: number;
+  entrySpeed: number;
+  apexSpeed: number;
+}
+
+/**
+ * Brake point, minimum speed and full-throttle point for every braking zone that
+ * sheds at least `minimumDrop` m/s. Full throttle is the first station after the
+ * apex where acceleration reaches 90% of the drive limit, i.e. the friction
+ * ellipse no longer holds the car back. Zones linked without reaching full
+ * throttle, or in which the car never regains `minimumDrop` of speed from the
+ * previous apex (chicanes, esses, hairpin complexes), form one complex: first
+ * brake point, slowest apex, last full-throttle point. Ordered from the start line.
+ */
+export function cornerTargets(profile: SpeedProfile, limits: VehicleLimits, minimumDrop = 3): CornerTargets[] {
+  const { speed, distance: along, length } = profile;
+  const n = speed.length;
+  const next = (i: number) => (i + 1) % n;
+  const step = (i: number) => (i === n - 1 ? length - along[i] : along[i + 1] - along[i]);
+  const decelerating = (i: number) => speed[next(i)] < speed[i] - 1e-6;
+  let origin = 0;
+  while (origin < n && decelerating(origin)) origin++;
+  const targets: CornerTargets[] = [];
+  for (let k = 0; k < n; k++) {
+    const i = (origin + k) % n;
+    if (!decelerating(i) || decelerating((i - 1 + n) % n)) continue;
+    let apex = i;
+    while (decelerating(apex)) apex = next(apex);
+    if (speed[i] - speed[apex] < minimumDrop) continue;
+    let full = apex;
+    for (let guard = 0; guard < n; guard++) {
+      const v = speed[full];
+      const acceleration = (speed[next(full)] ** 2 - v * v) / (2 * step(full));
+      if (acceleration >= 0.9 * limits.drive(v) || v >= limits.topSpeed - 0.5 || decelerating(full)) break;
+      full = next(full);
+    }
+    const previous = targets.at(-1);
+    if (previous && (previous.fullThrottleIndex === i || speed[i] - previous.apexSpeed < minimumDrop)) {
+      if (speed[apex] < previous.apexSpeed) Object.assign(previous, { apexIndex: apex, apexAt: along[apex], apexSpeed: speed[apex] });
+      Object.assign(previous, { fullThrottleIndex: full, fullThrottleAt: along[full] });
+      continue;
+    }
+    targets.push({
+      brakeIndex: i, apexIndex: apex, fullThrottleIndex: full,
+      brakeAt: along[i], apexAt: along[apex], fullThrottleAt: along[full],
+      entrySpeed: speed[i], apexSpeed: speed[apex],
+    });
+  }
+  return targets;
+}
+
+
+/** Per-station driving phase around each corner target; `full` outside any corner complex. */
+export function linePhases(profile: SpeedProfile, targets: readonly CornerTargets[]): RacingLinePhase[] {
+  const n = profile.speed.length;
+  const phases = new Array<RacingLinePhase>(n).fill("full");
+  const fill = (from: number, to: number, phase: RacingLinePhase) => {
+    const count = (to - from + n) % n;
+    for (let k = 0; k < count; k++) phases[(from + k) % n] = phase;
+  };
+  for (const target of targets) {
+    fill(target.brakeIndex, target.apexIndex, "brake");
+    fill(target.apexIndex + 1, target.fullThrottleIndex, "throttle");
+    phases[target.apexIndex] = "corner";
+  }
+  return phases;
+}

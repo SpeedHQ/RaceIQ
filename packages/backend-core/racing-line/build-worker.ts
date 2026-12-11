@@ -1,0 +1,132 @@
+import { parentPort } from "node:worker_threads";
+import { frameDt } from "@raceiq/analysis-core/racing/analysis/laps/frame-time";
+import { envelopeInsufficiency, envelopeLimits, fitGripEnvelope, type GripLapInput } from "@raceiq/analysis-core/racing/analysis/laps/grip-envelope";
+import { fittingMask, wheelsOutside } from "@raceiq/analysis-core/racing/analysis/laps/track-excursions";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { cornerKey } from "@raceiq/shared/racing/tracks/keys";
+import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
+import { cornerTargets, linePhases, minimumCurvatureLine, speedProfile } from "@raceiq/shared/racing/tracks/racing-line";
+import {
+  GripEnvelopeSchema,
+  PersonalRacingLineSchema,
+  type CornerTarget,
+  type PersonalRacingLine,
+} from "@raceiq/shared/racing/tracks/racing-line-contract";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { offsetPercentile, projectOntoLine } from "./compare";
+
+export interface RacingLineBuildInput {
+  gameId: GameId;
+  lapIds: number[];
+  lapSetHash: string;
+  algorithmVersion: number;
+  telemetry: TelemetryPacket[][];
+  leftEdge: Point[];
+  rightEdge: Point[];
+  pitLane: Point[] | null;
+  segments: NamedSegment[];
+}
+
+const COORDINATE_MISMATCH_METRES = 8;
+const LONG_TRACK_STATIONS = 6000;
+
+function round(value: number, digits: number): number {
+  const scale = 10 ** digits;
+  return Math.round(value * scale) / scale;
+}
+
+function polylineLength(points: readonly Point[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+  return total;
+}
+
+function segmentKeyAt(segments: readonly NamedSegment[], fraction: number): string | null {
+  const corners = segments.filter((segment) => segment.type === "corner" && segment.number !== undefined);
+  if (corners.length === 0) return null;
+  const containing = corners.find((segment) => fraction >= segment.startFrac && fraction <= segment.endFrac);
+  const chosen = containing ?? corners.reduce((best, segment) => {
+    const gap = (s: NamedSegment) => Math.abs((s.startFrac + s.endFrac) / 2 - fraction);
+    return gap(segment) < gap(best) ? segment : best;
+  });
+  return cornerKey([chosen.number!, ...(chosen.covers ?? [])]);
+}
+
+export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine {
+  const corridor = { leftEdge: input.leftEdge, rightEdge: input.rightEdge, pitLane: input.pitLane };
+  const inputs: GripLapInput[] = [];
+  const kept: { packets: TelemetryPacket[]; exclude: Uint8Array; pit: Uint8Array }[] = [];
+  for (const packets of input.telemetry) {
+    const wheels = wheelsOutside(packets, corridor);
+    const exclude = fittingMask(wheels, frameDt(packets));
+    inputs.push({ packets, exclude });
+    kept.push({ packets, exclude, pit: wheels.pit });
+  }
+
+  const spacing = polylineLength(input.leftEdge) / 3 > LONG_TRACK_STATIONS ? 5 : 3;
+  const solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, { spacing });
+  const linePoints = solved.points.map((p) => [p.x, p.z] as const);
+  const offsets: number[] = [];
+  for (const lap of kept) {
+    const projection = projectOntoLine(lap.packets, linePoints);
+    for (let i = 0; i < projection.offset.length; i++) {
+      if (!lap.pit[i] && Number.isFinite(projection.offset[i])) offsets.push(projection.offset[i]);
+    }
+  }
+  if (offsetPercentile(offsets, 0.5) > COORDINATE_MISMATCH_METRES) return { status: "unavailable", reason: "coordinate-mismatch" };
+
+  const fitted = fitGripEnvelope(inputs, input.gameId);
+  const envelope = GripEnvelopeSchema.parse(fitted);
+  const missing = envelopeInsufficiency(fitted);
+  if (missing) return { status: "insufficient-data", reason: missing, envelope };
+  const limits = envelopeLimits(fitted);
+  if (!limits) return { status: "insufficient-data", reason: "no-drive", envelope };
+
+  const profile = speedProfile(solved.points, limits);
+  const targets = cornerTargets(profile, limits);
+  const phase = linePhases(profile, targets);
+
+  const corners: CornerTarget[] = targets.map((target, index) => ({
+    index: index + 1,
+    segmentKey: segmentKeyAt(input.segments, target.apexAt / profile.length),
+    brakeAt: round(target.brakeAt, 1),
+    apexAt: round(target.apexAt, 1),
+    fullThrottleAt: round(target.fullThrottleAt, 1),
+    entrySpeed: round(target.entrySpeed, 2),
+    apexSpeed: round(target.apexSpeed, 2),
+  }));
+
+  return PersonalRacingLineSchema.parse({
+    status: "ready",
+    line: {
+      points: linePoints.map(([x, z]) => [round(x, 2), round(z, 2)]),
+      distance: Array.from(profile.distance, (d) => round(d, 1)),
+      speed: Array.from(profile.speed, (v) => round(v, 2)),
+      phase,
+      length: round(profile.length, 1),
+    },
+    corners,
+    envelope,
+    predictedLapTime: round(profile.lapTime, 3),
+    basis: {
+      lapIds: input.lapIds,
+      lapSetHash: input.lapSetHash,
+      algorithmVersion: input.algorithmVersion,
+      computedAt: new Date().toISOString(),
+    },
+  });
+}
+
+if (parentPort) {
+  initGameAdapters();
+  const port = parentPort;
+  port.on("message", (input: RacingLineBuildInput) => {
+    try {
+      port.postMessage({ result: solveRacingLine(input) });
+    } catch (error) {
+      port.postMessage({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+}

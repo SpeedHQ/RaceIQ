@@ -110,7 +110,9 @@
     "./racing/tuning/types": "./racing/tuning/types.ts",
     "./data/tracks/fm-2023/*.csv": "./data/tracks/fm-2023/*.csv",
     "./data/tunes/f1-25/f1laps/*/setups.json": "./data/tunes/f1-25/f1laps/*/setups.json",
-    "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts"
+    "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts",
+    "./racing/tracks/racing-line": "./racing/tracks/racing-line.ts",
+    "./racing/tracks/racing-line-contract": "./racing/tracks/racing-line-contract.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

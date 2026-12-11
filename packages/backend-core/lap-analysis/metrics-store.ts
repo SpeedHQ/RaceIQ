@@ -7,7 +7,7 @@ import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { lapMetrics, laps } from "@raceiq/db/schema";
 import { getLapById, getLapsByIds } from "../db/lap-read-queries";
-import { resolveLapSegments, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
+import { loadGeneratedRacingLineReference, resolveLapSegments, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
 import {
   computeLapMetrics,
   scanRecordedLap,
@@ -161,7 +161,7 @@ async function rerunLapInsights(lapId: number, existing?: MetricsRow): Promise<L
   const lap = await getLapById(lapId);
   if (!lap || lap.telemetry.length === 0 || !lap.gameId) return null;
   const gameId = lap.gameId as GameId;
-  const scan = scanRecordedLap(lap.telemetry, gameId, lap.trackId);
+  const scan = scanRecordedLap(lap.telemetry, gameId, lap.trackId, await loadGeneratedRacingLineReference(gameId, lap.trackId, lap.carId));
   if (row) {
     await persistInsights(lapId, scan);
     const refreshed = { ...row, insightVersion: STATIC_LAP_ANALYSIS_VERSION, insights: JSON.stringify(scan.insights), unavailableDetectors: JSON.stringify(scan.unavailableDetectors), computedAt: new Date().toISOString() };
@@ -242,7 +242,7 @@ export async function getOrComputeLapInsightsBatch(lapIds: number[]): Promise<Ma
       const hit = current ? rowInsights(current) : null;
       if (hit) return hit;
       const gameId = lap.gameId as GameId;
-      const scan = scanRecordedLap(lap.telemetry, gameId, lap.trackId);
+      const scan = scanRecordedLap(lap.telemetry, gameId, lap.trackId, await loadGeneratedRacingLineReference(gameId, lap.trackId, lap.carId));
       if (current) await persistInsights(lap.id, scan);
       else await persist(computeForLap(lap, scan));
       return localizeInsightSpeeds(scan.insights, loadSettings().unit);

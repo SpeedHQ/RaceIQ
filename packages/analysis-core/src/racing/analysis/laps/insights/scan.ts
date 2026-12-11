@@ -9,6 +9,7 @@ import { createElectronicScan } from './electronics';
 import { createCoreDrivingScan } from './driving-core';
 import { createAdvancedDrivingScan } from './driving-advanced';
 import { createMechanicalScan } from './mechanical';
+import { createTrackLimitsScan } from './track-limits';
 import { INSIGHT_DETECTORS, INSIGHT_ORDER, type LapDetectorCoverage, type LapAnalysisContext, type LapInsight, type OrderedInsight, type TimeLossCtx } from './types';
 
 export interface InsightAccumulator {
@@ -112,7 +113,9 @@ export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], g
   const core = createCoreDrivingScan(telemetry, ctx, states);
   const advanced = createAdvancedDrivingScan(telemetry, { ctx, physicalSlipAngles, racingLine: context?.racingLine });
   const mechanical = createMechanicalScan(telemetry, { packetUnit: game.telemetry.fuel.packetUnit });
-  const detectors: InsightAccumulator[] = [buffered, tires, electronic, core, advanced, mechanical];
+  const trackLimits = createTrackLimitsScan(telemetry, context?.trackBoundaries, context?.segments);
+  if (trackLimits.unavailableReason) unavailableReason[INSIGHT_ORDER.wheelsOffTrack] = trackLimits.unavailableReason;
+  const detectors: InsightAccumulator[] = [buffered, tires, electronic, core, advanced, mechanical, trackLimits];
   const calibration = createWheelCalibration();
   const acceleration = createAccelReferenceCollector();
   let usableSeconds = 0;

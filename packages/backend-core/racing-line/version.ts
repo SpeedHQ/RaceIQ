@@ -1,0 +1,1 @@
+export const RACING_LINE_ALGORITHM_VERSION = 1;

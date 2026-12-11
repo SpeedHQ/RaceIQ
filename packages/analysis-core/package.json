@@ -30,7 +30,9 @@
     "./racing/laps/trace/sample": "./src/racing/laps/trace/sample.ts",
     "./racing/laps/trace/types": "./src/racing/laps/trace/types.ts",
     "./racing/laps/semantic-tune": "./src/racing/laps/semantic-tune.ts",
-    "./racing/laps/consistency-types": "./src/racing/laps/consistency-types.ts"
+    "./racing/laps/consistency-types": "./src/racing/laps/consistency-types.ts",
+    "./racing/analysis/laps/grip-envelope": "./src/racing/analysis/laps/grip-envelope.ts",
+    "./racing/analysis/laps/track-excursions": "./src/racing/analysis/laps/track-excursions.ts"
   },
   "scripts": {
     "lint": "oxlint .",

@@ -6,8 +6,14 @@ import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate
 import type { RaceLineSpread } from "./spectate-line-spread";
 import type { ReplaySceneryPreload } from "./replay-scenery-source";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import type { GeneratedLine, LapExcursion } from "@raceiq/shared/racing/tracks/racing-line-contract";
 
 export type SpectateSceneFetch = (path: string, init?: RequestInit) => Promise<Response>;
+export interface PersonalLineScene {
+  line: Pick<GeneratedLine, "points" | "distance" | "phase">;
+  brakeAt: readonly number[];
+  excursions: readonly Pick<LapExcursion, "startFrame" | "endFrame" | "maxWheelsOut">[];
+}
 type Theme = Record<string, string>;
 type Outline = Parameters<SpectateSceneRuntime["setOutline"]>[0];
 export type TireInfoSettings = Omit<Parameters<SpectateSceneRuntime["setTireInfo"]>[1], "fmtTemp"> & {
@@ -24,7 +30,8 @@ export type SpectateSceneRequest =
   | { type: "controller-ack"; id: number; playback: SpectatePlaybackUpdate; error?: string }
   | { type: "outline"; outline: Outline; boundaries: TrackMapBoundaries | null }
   | { type: "focus"; mode: SpectateFocusMode }
-  | { type: "indicator-setting"; setting: "direction-lock" | "racing-line" | "input-wall"; enabled: boolean }
+  | { type: "indicator-setting"; setting: "direction-lock" | "racing-line" | "input-wall" | "personal-line"; enabled: boolean }
+  | { type: "personal-line"; scene: PersonalLineScene | null }
   | { type: "tire-trail-mode"; mode: TireTrailMode }
   | { type: "car-model-mode"; mode: CarModelMode }
   | { type: "tire-info"; enabled: boolean; options: TireInfoSettings }

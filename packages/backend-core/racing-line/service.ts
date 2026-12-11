@@ -1,0 +1,52 @@
+import { getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
+import type { GameId } from "@raceiq/shared/games/ids";
+import {
+  PersonalRacingLineSchema,
+  RACING_LINE_GAMES,
+  type LapRacingLineComparison,
+  type PersonalRacingLine,
+} from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { getLapById } from "../db/lap-read-queries";
+import { lapSetHash, selectBasisLaps } from "./build";
+import { compareLapToLine } from "./compare";
+import { RACING_LINE_ALGORITHM_VERSION } from "./version";
+import { enqueueRacingLineBuild } from "./worker";
+
+const RETRY_AFTER_MS = 1500;
+
+/** `status` is the HTTP status the route should answer with. */
+export class RacingLineRequestError extends Error {
+  readonly status: 404 | 409;
+  constructor(status: 404 | 409, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function supportsRacingLine(gameId: string): boolean {
+  return (RACING_LINE_GAMES as readonly string[]).includes(gameId);
+}
+
+export async function getPersonalRacingLine(gameId: GameId, trackId: string, carId: string): Promise<PersonalRacingLine> {
+  if (!supportsRacingLine(gameId)) return { status: "unavailable", reason: "unsupported-game" };
+  const basis = await selectBasisLaps(gameId, trackId, carId);
+  if (basis.length < 2) return { status: "insufficient-data", reason: "too-few-laps" };
+  const hash = lapSetHash(basis);
+  const row = await getRacingLineCache(gameId, trackId, carId);
+  if (row && row.lapSetHash === hash && row.algorithmVersion === RACING_LINE_ALGORITHM_VERSION) {
+    const parsed = PersonalRacingLineSchema.safeParse(JSON.parse(row.payload));
+    if (parsed.success && parsed.data.status !== "computing") return parsed.data;
+  }
+  enqueueRacingLineBuild(gameId, trackId, carId);
+  return { status: "computing", retryAfterMs: RETRY_AFTER_MS };
+}
+
+export async function compareLapToRacingLine(lapId: number, gameId: GameId): Promise<LapRacingLineComparison> {
+  const lap = await getLapById(lapId);
+  if (!lap) throw new RacingLineRequestError(404, "Lap not found");
+  if (lap.gameId !== gameId) throw new RacingLineRequestError(409, "Lap belongs to a different game");
+  const line = await getPersonalRacingLine(gameId, String(lap.trackId), String(lap.carId));
+  if (line.status !== "ready") return line;
+  const comparison = compareLapToLine(line, { gameId, trackId: String(lap.trackId), telemetry: lap.telemetry });
+  return { status: "ready", basisLapSetHash: line.basis.lapSetHash, ...comparison };
+}

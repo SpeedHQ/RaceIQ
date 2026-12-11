@@ -34,8 +34,24 @@ const color = (name: string) => resolveCssColor(`var(${name})`);
 import { hasTelemetryGap } from "./telemetry-gap";
 import { buildRaceLineSpread, type RaceLineSpread } from "./spectate-line-spread";
 import { loadReplaySceneryVenue, replaySceneryFailure, replayScenerySource, sceneApis, type ReplaySceneryFailure, type ReplaySceneryPreload } from "./replay-scenery-source";
-import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
+import type { PersonalLineScene, SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
+const PERSONAL_PHASE_INDEX = { brake: 0, corner: 1, throttle: 2, full: 3 } as const;
+const PERSONAL_PHASE_COLORS = [0xef4444, 0xf59e0b, 0x22c55e, 0x38bdf8].map((hex) => new THREE.Color(hex));
+const BRAKE_MARKER_COLOR = new THREE.Color(0xffffff);
+const EXCURSION_COLOR = new THREE.Color(0xff3b30);
+const BRAKE_MARKER_SCALE = 2.6;
+const PERSONAL_LINE_LIFT = 0.15;
+const ELEVATION_SAMPLE_LIMIT = 2000;
+interface PersonalLineSpecial { offset: number; scale: number; color: THREE.Color }
+function nearestLineIndex(distance: readonly number[], at: number): number {
+  let low = 0, high = distance.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (distance[mid]! < at) low = mid + 1; else high = mid;
+  }
+  return distance.length ? low : -1;
+}
 const CHASE_CAMERA_PHI = 1.15;
 const OVERHEAD_CAMERA_PHI = 0.35;
 
@@ -246,6 +262,120 @@ export class SpectateSceneRuntime {
   setRacingLine(enabled: boolean) {
     this.racingLine = enabled;
     this.wake();
+  }
+  private personalLineEnabled = false;
+  private personalLineScene: PersonalLineScene | null = null;
+  private personalLineMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }), 1);
+  private personalLinePositions: number[] = [];
+  private personalLinePhases: number[] = [];
+  private personalLineSpecialPositions: number[] = [];
+  private personalLineSpecials: PersonalLineSpecial[] = [];
+  setPersonalLine(enabled: boolean) {
+    this.personalLineEnabled = enabled;
+    this.rebuildPersonalLine();
+  }
+  setPersonalLineScene(scene: PersonalLineScene | null) {
+    this.personalLineScene = scene;
+    this.rebuildPersonalLine();
+  }
+  private nearestElevations(points: readonly (readonly [number, number])[]): number[] {
+    const samples = this.pair.a.samples;
+    const step = Math.max(1, Math.ceil(samples.length / ELEVATION_SAMPLE_LIMIT));
+    const reference: { x: number; y: number; z: number }[] = [];
+    for (let i = 0; i < samples.length; i += step) {
+      const position = spectateSamplePosition(samples[i]!);
+      if (position) reference.push(position);
+    }
+    return points.map(([x, z]) => {
+      let best = this.origin.y, bestDistance = Infinity;
+      for (const position of reference) {
+        const distance = (position.x - x) ** 2 + (position.z - z) ** 2;
+        if (distance < bestDistance) { bestDistance = distance; best = position.y; }
+      }
+      return best;
+    });
+  }
+  private rebuildPersonalLine() {
+    const scene = this.personalLineEnabled ? this.personalLineScene : null;
+    const positions: number[] = [], phases: number[] = [], specialPositions: number[] = [], specials: PersonalLineSpecial[] = [];
+    let brakeMarkers = 0, excursionSegments = 0;
+    if (scene) {
+      const xSign = this.flipSceneX ? -1 : 1;
+      const { points, phase, distance } = scene.line;
+      const elevations = this.nearestElevations(points);
+      for (let i = 0; i < points.length; i++) {
+        const [x, z] = points[i]!;
+        positions.push(xSign * x - this.origin.x, elevations[i]! - this.origin.y + PERSONAL_LINE_LIFT, z - this.origin.z);
+        phases.push(PERSONAL_PHASE_INDEX[phase[i]!]);
+      }
+      for (const at of scene.brakeAt) {
+        const index = nearestLineIndex(distance, at);
+        if (index < 0) continue;
+        specials.push({ offset: specialPositions.length, scale: BRAKE_MARKER_SCALE, color: BRAKE_MARKER_COLOR });
+        specialPositions.push(positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!);
+        brakeMarkers++;
+      }
+      const { frameScenePoses } = this.pair.a;
+      const envelopes = this.pair.a.replay.envelopes;
+      for (const excursion of scene.excursions) {
+        if (excursion.maxWheelsOut < 2) continue;
+        let drawn = false;
+        for (let frame = excursion.startFrame; frame <= excursion.endFrame; frame++) {
+          const pose = envelopes[frame] ? frameScenePoses?.get(envelopes[frame]!) : null;
+          if (!pose) continue;
+          specials.push({ offset: specialPositions.length, scale: excursion.maxWheelsOut === 4 ? 2.6 : 1.6, color: EXCURSION_COLOR });
+          specialPositions.push(xSign * pose.x - this.origin.x, pose.y - this.origin.y + PERSONAL_LINE_LIFT, pose.z - this.origin.z);
+          drawn = true;
+        }
+        if (drawn) excursionSegments++;
+      }
+    }
+    this.personalLinePositions = positions;
+    this.personalLinePhases = phases;
+    this.personalLineSpecialPositions = specialPositions;
+    this.personalLineSpecials = specials;
+    const previous = this.personalLineMesh;
+    previous.removeFromParent();
+    previous.dispose();
+    const capacity = phases.length + specials.length;
+    this.personalLineMesh = new THREE.InstancedMesh(previous.geometry, previous.material, Math.max(1, capacity));
+    this.personalLineMesh.count = capacity;
+    this.personalLineMesh.frustumCulled = false;
+    this.personalLineMesh.visible = false;
+    this.overlayWindow.add(this.personalLineMesh);
+    this.canvas.dataset.personalLinePoints = String(phases.length);
+    this.canvas.dataset.personalLineBrakeMarkers = String(brakeMarkers);
+    this.canvas.dataset.excursionSegments = String(excursionSegments);
+    this.wake();
+  }
+  private updatePersonalLine(nativeViewVisible: boolean) {
+    if (!this.personalLineEnabled) {
+      if (this.personalLineMesh) this.personalLineMesh.visible = false;
+      return;
+    }
+    const mesh = this.personalLineMesh;
+    const lineCount = this.personalLinePhases.length;
+    mesh.visible = nativeViewVisible && lineCount + this.personalLineSpecials.length > 0;
+    if (!mesh.visible) return;
+    this.dotView.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    this.dotTransform.quaternion.copy(this.camera.quaternion);
+    const pixelScale = 4 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) / Math.max(1, this.canvas.clientHeight);
+    const stride = Math.max(1, Math.ceil(this.sphericalScratch.radius * pixelScale * 4 / 3));
+    let index = 0;
+    const place = (positions: readonly number[], offset: number, multiplier: number, tint: THREE.Color) => {
+      this.dotTransform.position.fromArray(positions, offset);
+      const depth = this.dotOffset.copy(this.dotTransform.position).sub(this.camera.position).dot(this.dotView);
+      this.dotTransform.scale.setScalar(depth > this.camera.near ? depth * pixelScale * multiplier : 0);
+      this.dotTransform.updateMatrix();
+      mesh.setMatrixAt(index, this.dotTransform.matrix);
+      mesh.setColorAt(index, tint);
+      index++;
+    };
+    for (const special of this.personalLineSpecials) place(this.personalLineSpecialPositions, special.offset, special.scale, special.color);
+    for (let i = 0; i < lineCount; i += stride) place(this.personalLinePositions, i * 3, 1, PERSONAL_PHASE_COLORS[this.personalLinePhases[i]!]!);
+    mesh.count = index;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
   private linePools: [RibbonPool, RibbonPool] = [createRibbonPool({ depthTest: false, opacity: SCENE_PRESENTATION.inputOpacity }), createRibbonPool({ depthTest: false, opacity: SCENE_PRESENTATION.inputOpacity })];
   private centerLinePool: RibbonPool = createRibbonPool({ depthTest: false, opacity: 1 });
@@ -1923,6 +2053,7 @@ export class SpectateSceneRuntime {
           this.racingLinePoints.instanceMatrix.needsUpdate = true;
         }
         this.canvas.dataset.trackRacingLineVisible = String(this.racingLinePoints.visible);
+        this.updatePersonalLine(nativeViewVisible);
         if (this.schematicLinesActive) {
           const elements = this.camera.matrixWorld.elements;
           this.laneRight.set(elements[0], elements[1], elements[2]);
@@ -2167,6 +2298,9 @@ export class SpectateSceneRuntime {
     this.racingLinePoints.geometry.dispose();
     this.racingLinePoints.dispose();
     this.racingLinePoints.material.dispose();
+    this.personalLineMesh.geometry.dispose();
+    this.personalLineMesh.dispose();
+    this.personalLineMesh.material.dispose();
     for (const line of this.estimatedLines) {
       line.geometry.dispose();
       line.material.dispose();

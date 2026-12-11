@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Navigation, Footprints, CarFront, Route, Map, Info, Mountain, Grid3x3, X } from "lucide-react";
+import { Navigation, Footprints, CarFront, Route, Spline, Map, Info, Mountain, Grid3x3, X } from "lucide-react";
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
 import type { TrackMapBoundaries } from "../contracts/host"
 import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./host"
 import { useTrackBoundaries } from "./host"
 import { useMessages } from "./host"
 import { SpectateSceneWorker } from "./SpectateSceneWorker";
+import { RACING_LINE_GAMES, type LapRacingLineComparison, type PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import type { ReplayMessages } from "../contracts/messages";
+import type { PersonalLineScene } from "./spectate-scene-worker-protocol";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
@@ -20,6 +23,14 @@ import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
+
+function personalLineStatus(m: ReplayMessages, line: PersonalRacingLine | undefined): string {
+  if (!line || line.status === "computing") return m.racing_line_status_computing();
+  if (line.status === "ready") return m.racing_line_overlay_label();
+  if (line.status === "insufficient-data") return line.reason === "too-few-laps" ? m.racing_line_status_too_few_laps() : m.racing_line_status_insufficient_data();
+  if (line.reason === "unsupported-game") return m.racing_line_status_unsupported_game();
+  return line.reason === "no-track-boundaries" ? m.racing_line_status_no_track_boundaries() : m.racing_line_status_coordinate_mismatch();
+}
 
 type ToolbarTooltipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   tooltip: string;
@@ -69,7 +80,7 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale, usePersonalRacingLine, useLapRacingLine } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
 const trackId = pair.comparison.lapA.trackId;
 const fetchedBoundaries = useTrackBoundaries(trackId, pair.gameId).data as TrackMapBoundaries | undefined;
 const hasMeasuredGPS = useMemo(() => pair.a.samples.some((sample) => sample.scenePose?.source === "measured")
@@ -109,6 +120,23 @@ const pressureA = useTirePressureOptimal(pair.gameId, pair.comparison.lapA.carId
 const pressureB = useTirePressureOptimal(pair.gameId, pair.comparison.lapB?.carId, tireInfo && !!pair.b);
 const opponentReplay = pair.b === null && "kind" in pair.comparison.lapA && pair.comparison.lapA.kind === "opponent";
 const [racingLine, setRacingLine] = useToolbarToggle(opponentReplay ? "spectate-opponent-racing-line" : "spectate-racing-line", opponentReplay);
+const [personalLinePreferred, setPersonalLinePreferred] = useToolbarToggle("spectate-personal-line", false);
+const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
+const personalQuery = usePersonalRacingLine(pair.gameId, personalLap?.trackId, personalLap?.carId);
+const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id);
+const personalReady = personalQuery.data?.status === "ready";
+const personalLineOn = personalLinePreferred && personalReady;
+const personalStatus = personalLineStatus(m, personalQuery.data);
+const personalScene = useMemo<PersonalLineScene | null>(() => {
+  const data = personalQuery.data;
+  if (!personalLineOn || data?.status !== "ready") return null;
+  const lapLine: LapRacingLineComparison | undefined = lapLineQuery.data;
+  return {
+    line: data.line,
+    brakeAt: data.corners.map((corner) => corner.brakeAt),
+    excursions: lapLine?.status === "ready" ? lapLine.excursions.filter((excursion) => excursion.maxWheelsOut >= 2) : [],
+  };
+}, [personalLineOn, personalQuery.data, lapLineQuery.data]);
 const [positionLockPreferred, setPositionLockPreferred] = useToolbarToggle("spectate-position-lock", true);
 const [overviewVisible, setOverviewVisible] = useToolbarToggle("spectate-track-overview", true);
 const [carModelMode, setCarModelMode] = useSceneMode<CarModelMode>("spectate-car-model-mode", "solid", CAR_MODEL_MODES);
@@ -209,6 +237,10 @@ useEffect(() => {
   runtime.current?.setRacingLine(racingLine);
 }, [racingLine, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
+  runtime.current?.setPersonalLineScene(personalScene);
+  runtime.current?.setPersonalLine(personalLineOn);
+}, [personalScene, personalLineOn, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+useEffect(() => {
   runtime.current?.setInputWall(inputWall);
 }, [inputWall, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
@@ -255,6 +287,9 @@ return (
     data-scene-error={error ?? ""}
     data-side-a-state={sideAState}
     data-evo-scene-state={sceneGame ? (showEvoScene ? evoSceneState : "off") : undefined}
+    data-personal-line-points={personalScene?.line.points.length ?? 0}
+    data-personal-line-brake-markers={personalScene?.brakeAt.length ?? 0}
+    data-excursion-segments={personalScene?.excursions.length ?? 0}
     data-side-b-state={pair.b ? sideBState : undefined}
   >
     {sceneGame && (
@@ -408,6 +443,19 @@ return (
           >
             <Route size={16} className={trackRacingLine?.available ? undefined : "opacity-40"} aria-hidden="true" />
           </ToolbarTooltip>
+          {personalLap && <ToolbarTooltip
+            type="button"
+            role="switch"
+            data-personal-line-toggle=""
+            aria-checked={personalLineOn}
+            disabled={!personalReady}
+            aria-label={personalReady ? m.racing_line_overlay_label() : `${m.racing_line_overlay_label()}: ${personalStatus}`}
+            tooltip={personalStatus}
+            onClick={() => setPersonalLinePreferred((shown) => !shown)}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent disabled:cursor-not-allowed disabled:opacity-50 sm:size-7 ${personalLineOn ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+          >
+            <Spline size={16} aria-hidden="true" />
+          </ToolbarTooltip>}
           {pair.b && <ToolbarTooltip
             type="button"
             role="switch"

@@ -34,6 +34,7 @@ const child = Bun.spawn([
   ...featureDefines,
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",
+  "packages/backend-core/racing-line/build-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",

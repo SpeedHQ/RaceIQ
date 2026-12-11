@@ -415,6 +415,20 @@ export const lineSpreadCache = sqliteTable(
 	(table) => [primaryKey({ columns: [table.experimentId, table.lapSetHash] })],
 );
 
+export const racingLineCache = sqliteTable(
+	"racing_line_cache",
+	{
+		gameId: text("game_id").notNull(),
+		trackId: text("track_id").notNull(),
+		carId: text("car_id").notNull(),
+		lapSetHash: text("lap_set_hash").notNull(),
+		algorithmVersion: integer("algorithm_version").notNull(),
+		payload: text("payload").notNull(),
+		computedAt: text("computed_at").notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.gameId, table.trackId, table.carId] })],
+);
+
 /**
  * Community tunes synced from the SpeedHQ CDN (Cloudflare Pages).
  * Populated by a replace-all sync per game_id — see packages/backend-core/tunes/community-sync.ts.

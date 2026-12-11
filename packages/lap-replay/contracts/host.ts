@@ -7,6 +7,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import type { TrackBoundaries, Point } from "@raceiq/tracks-catalogue/contracts";
+import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { SemanticLapTelemetry } from "./replay";
 import type { ReplayMessages } from "./messages";
 type OpponentReference = Extract<OpponentLapReference, { kind: "opponent" }>;
@@ -87,6 +88,8 @@ export interface ReplayHost {
   useOpponentLapSemanticTelemetry: (reference: OpponentReference | null) => { data: OpponentSemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useCompareLineSpread: (gameId: GameId, lapIds: readonly number[]) => { data: ReplayLineSpread | null | undefined };
   useTrackBoundaries: (id: string | undefined, gameId?: GameId) => { data: unknown };
+  usePersonalRacingLine: (gameId: GameId, trackId: string | undefined, carId: string | undefined) => { data: PersonalRacingLine | undefined };
+  useLapRacingLine: (gameId: GameId, lapId: number | undefined) => { data: LapRacingLineComparison | undefined };
   spectateWorker: {
     create: () => Worker;
     requestScenery: (path: string, init?: RequestInit) => Promise<Response>;

@@ -93,6 +93,8 @@ export const ALL_DETECTOR_IDS: readonly string[] = [
   "driving-steering-sawing",
   "driving-throttle-micro-lifts",
   "driving-kerb-riding",
+  "driving-wheels-off-track",
+  "driving-wheels-off-track-partial",
   "mech-fuel",
   "mech-peak-power",
   "mech-boost-anomaly",

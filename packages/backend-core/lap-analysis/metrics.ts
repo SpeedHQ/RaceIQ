@@ -309,9 +309,9 @@ export function computeLapSegmentStats(
 }
 
 /** Compute (but do not persist) metrics for an already-decoded lap. */
-export function scanRecordedLap(packets: TelemetryPacket[], gameId: GameId, trackId: string | null | undefined) {
+export function scanRecordedLap(packets: TelemetryPacket[], gameId: GameId, trackId: string | null | undefined, generatedLine?: Parameters<typeof resolveLapAnalysisContext>[3]) {
   const processed = processLap(packets, gameId);
-  const { insights, detectorCoverage } = runInsightScanWithCoverage(processed.packets, gameId, resolveLapAnalysisContext(gameId, trackId, processed.packets));
+  const { insights, detectorCoverage } = runInsightScanWithCoverage(processed.packets, gameId, resolveLapAnalysisContext(gameId, trackId, processed.packets, generatedLine));
   restoreFrameIndices(insights, processed.sourceIndices);
   return { insights, unavailableDetectors: detectorCoverage.filter(check => check.status === "unavailable").map(check => check.id) };
 }
