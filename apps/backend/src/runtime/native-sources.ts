@@ -1,3 +1,4 @@
+import { accBroadcastClient } from "@raceiq/game-acc/broadcast-client";
 import { AccSharedMemoryReader } from "@raceiq/game-acc/shared-memory";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
@@ -49,8 +50,16 @@ export function startNativeSourceSupervisor(
 
   // E2E harnesses inject their own sources; they must still be stopped on shutdown.
   const pollingEnabled = IS_WINDOWS && process.env.RACEIQ_E2E !== "1";
+  let wasAccRunning = false;
   if (pollingEnabled) console.log(`[Supervisor] Watching for native telemetry games (acc, ac-evo, iracing, lmu, ams2) — 2s poll`);
   const pollTimer = pollingEnabled ? setInterval(() => {
+    const accRunning = isGameRunning("acc");
+    if (accRunning) {
+      void accBroadcastClient.start().catch((error) => console.error("[ACC Broadcast] Start failed:", error));
+    } else if (wasAccRunning) {
+      void accBroadcastClient.stop().catch((error) => console.error("[ACC Broadcast] Stop failed:", error));
+    }
+    wasAccRunning = accRunning;
     trackStop(superviseSource(
       isGameRunning("acc") || (dumpMode && recordingGameId === "acc"),
       "ACC",
@@ -113,6 +122,7 @@ export function startNativeSourceSupervisor(
       setAccReader(null);
       setAcEvoReader(null);
       setIracingSource(null);
+      trackStop(accBroadcastClient.stop());
       setLmuSource(null);
       setAms2Source(null);
       const stopped = await Promise.allSettled([

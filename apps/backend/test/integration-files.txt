@@ -44,6 +44,7 @@ apps/backend/test/routes/session-identity-repair.test.ts
 apps/backend/test/routes/storage-routes.test.ts
 apps/backend/test/runtime/chatgpt-mac-accounts.test.ts
 apps/backend/test/runtime/http-server.test.ts
+apps/backend/test/runtime/live-engineer-audio-proxy.test.ts
 apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/ac-evo-time-attack.test.ts
@@ -110,6 +111,11 @@ apps/backend/test/session-capture/live-worker-catchup.test.ts
 apps/backend/test/session-capture/direct-recorder.test.ts
 apps/backend/test/session-capture/f1-rewind-live.test.ts
 apps/backend/test/session-capture/direct-recording-ingress.test.ts
+apps/backend/test/live-strategy/acc-opponent-replay.test.ts
+apps/backend/test/live-strategy/acc-fuel-scenarios.test.ts
+apps/backend/test/live-strategy/live-engineer-audio-catalog.test.ts
+apps/backend/test/telemetry/live-pipeline-capture-prefix.test.ts
 apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
 apps/backend/test/lap-analysis/ac-evo-overview-reference.test.ts
+apps/backend/test/routes/engineer-recording-presets.test.ts

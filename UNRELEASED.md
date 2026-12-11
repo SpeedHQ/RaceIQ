@@ -14,6 +14,9 @@
 - Exported iRacing laps now import with their lap and correct lap time, instead of 0 laps or the previous lap's time.
 - iRacing laps now show the same three sectors as other games, with a Laps tab switch to view the track's own iRacing splits; reprocess existing iRacing sessions to update them.
 - New Le Mans Ultimate recordings that keep opponent data load and process faster. Older RaceIQ versions cannot read opponent data from these recordings.
+- Recordings save, close and replay correctly on Windows.
+- Recording storage upgrades on Windows no longer fail while showing progress.
+- Keep ACC laps readable and exportable when recordings include opponent data.
 
 ### Internal
 - Dump mode writes `.riqdump` files that also hold the game's raw output 1:1 (full shared-memory pages for ACC, AC Evo and LMU, raw SDK bytes for iRacing), so fields a game adds later can be extracted from old dumps. Raw capture is dump-only; production processing is unchanged, and legacy `.bin` dumps still replay. New recording fixtures must be `.riqdump` captures: `bun run fixtures:create` rejects legacy dumps, and existing `.bin` fixtures stay only for the tests that already use them.
@@ -25,3 +28,4 @@
 - `bun run db:seed` takes under half as long: LMU capture verification, session processing and opponent indexing run alongside each other, LMU frame checks use a fast hash, and LMU recording parses a stable session context once instead of per frame. A default seed into a fresh `DATA_DIR` is cached locally and later runs restore it; `--no-cache` forces an import.
 - Assetto Corsa EVO and F1 25 track scenes share one scene engine (wire contract, venue lifecycle, viewer stream) and decode on a pool of worker threads, so venue indexing and cell requests no longer wait behind decoding and another game's scene needs only its own file readers.
 - The CI telemetry catalog check no longer fails when the base branch moves during a pull request run.
+- Live Spotter and Race Engineer radio (voice packs, damage, pace and opponent callouts, Engineer Replay) is development-only behind `RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER`; production builds keep it off and hide its UI, routes and voice-pack checks. Its server routes and UI live in the `@raceiq/live-engineer` feature package and the callout engine and wire contracts in `@raceiq/live-engineer-core`.

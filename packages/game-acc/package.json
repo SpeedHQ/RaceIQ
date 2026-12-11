@@ -11,6 +11,8 @@
     "./replay": "./src/replay.ts",
     "./shared-memory": "./src/shared-memory.ts",
     "./utils": "./src/utils.ts",
+    "./broadcast-capture": "./src/broadcast-capture.ts",
+    "./broadcast-client": "./src/broadcast-client.ts",
     "./test-support/recordings": "./test/support/recordings.ts"
   },
   "dependencies": {

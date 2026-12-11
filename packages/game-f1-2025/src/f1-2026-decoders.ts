@@ -15,13 +15,25 @@ export function decode2026Session(data: Buffer): F1SessionData {
 /** The 2026 layout compresses g-force to signed thousandths of g. */
 export function decode2026Motion(data: Buffer, index: number): F1MotionData {
   const o = index * 54;
+  const stride = 54;
+  const allCars = Array.from({ length: Math.floor(data.length / stride) }, (_, carIndex) => {
+    const car = carIndex * stride;
+    return {
+      carIndex,
+      posX: data.readFloatLE(car), posY: data.readFloatLE(car + 4), posZ: data.readFloatLE(car + 8),
+      velX: data.readFloatLE(car + 12), velY: data.readFloatLE(car + 16), velZ: data.readFloatLE(car + 20),
+      yaw: data.readFloatLE(car + 42),
+    };
+  });
   return {
+    carIndex: index,
     posX: data.readFloatLE(o), posY: data.readFloatLE(o + 4), posZ: data.readFloatLE(o + 8),
     velX: data.readFloatLE(o + 12), velY: data.readFloatLE(o + 16), velZ: data.readFloatLE(o + 20),
     gForceX: data.readInt16LE(o + 36) / 1000,
     gForceY: data.readInt16LE(o + 40) / 1000,
     gForceZ: data.readInt16LE(o + 38) / 1000,
     yaw: data.readFloatLE(o + 42), pitch: data.readFloatLE(o + 46), roll: data.readFloatLE(o + 50),
+    allCars,
   };
 }
 

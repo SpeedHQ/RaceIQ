@@ -92,9 +92,12 @@ export async function detectCaptureLaps(
       } else {
         segmentHasFrames = true;
         lastOwnedPacket = packet;
-        ownedOrdinals.set(record.offset, ordinal);
+        const byteOffset = record.prefixOffset ?? record.offset;
+        ownedOrdinals.set(byteOffset, ordinal);
         const lapCount = db.laps.length;
-        await detector.feed(packet, record.offset, ordinal);
+        const startingSession = !detector.session;
+        await detector.feed(packet, byteOffset, ordinal);
+        if (startingSession) detector.setCurrentLapByteOffset?.(byteOffset);
         for (const lap of db.laps.slice(lapCount)) {
           const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
           if (startOrdinal === undefined) continue;

@@ -16,7 +16,7 @@ import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "jso
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
-const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess });
+const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined });
 const sessionIds: number[] = [];
 
 async function createProcessingLap(status: "queued" | "failed", gameId: "acc" | "fm-2023" = "acc") {

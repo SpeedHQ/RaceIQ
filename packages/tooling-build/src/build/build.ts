@@ -23,6 +23,8 @@ async function run(cmd: string[], opts: { cwd?: string; env?: Record<string, str
 async function main() {
   releaseFeatureFlags({
     RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
+    RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER,
+    RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS,
   });
   // Skip the clean + compile when dist/ was produced from exactly these inputs. RACEIQ_FORCE_BUILD=1 bypasses.
   const key = existsSync(join(root, "apps", "client", "dist", "index.html")) ? buildInputKey(root) : undefined;
@@ -60,7 +62,12 @@ async function main() {
   compileArgs.push(
     "--define",
     `process.env.RACEIQ_FEATURE_F1_EXPERIMENTS=${JSON.stringify(process.env.RACEIQ_FEATURE_F1_EXPERIMENTS)}`,
+    "--define",
+    `process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER=${JSON.stringify(process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER)}`,
+    "--define",
+    `process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS=${JSON.stringify(process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS)}`,
   );
+
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {
     compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"');
   }

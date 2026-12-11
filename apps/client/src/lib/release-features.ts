@@ -1,26 +1,34 @@
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { client } from "./rpc";
 
-export let clientReleaseFeatures = releaseFeatureFlags({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: import.meta.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
-});
+const resolvedClientReleaseFeatures = {
+  f1Experiments: false,
+  liveSpotterEngineer: false,
+  liveSpotterEngineerGameIds: [] as GameId[],
+};
 
-function isReleaseFeatureFlags(value: unknown): value is typeof clientReleaseFeatures {
-  if (typeof value !== "object" || value === null) return false;
+export const clientReleaseFeatures: ReleaseFeatureFlags = resolvedClientReleaseFeatures;
+
+function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
+  if (!value || typeof value !== "object") return false;
   const flags = value as Record<string, unknown>;
   return (
-    typeof flags.f1Experiments === "boolean"
+    typeof flags.f1Experiments === "boolean" &&
+    typeof flags.liveSpotterEngineer === "boolean" &&
+    Array.isArray(flags.liveSpotterEngineerGameIds) &&
+    flags.liveSpotterEngineerGameIds.every((gameId) => typeof gameId === "string")
   );
 }
 
-export async function loadClientReleaseFeatures(): Promise<void> {
-  const response = await client.api.auth.status.$get();
-  if (!response.ok) {
-    throw new Error(`Failed to load runtime feature flags (${response.status})`);
-  }
-  const flags: unknown = (await response.json()).features;
-  if (!isReleaseFeatureFlags(flags)) {
-    throw new Error("Runtime feature flags response has invalid shape");
-  }
-  clientReleaseFeatures = flags;
+export async function loadClientReleaseFeatures(requestStatus: () => Promise<Pick<Response, "ok" | "status" | "json">> = () => client.api.auth.status.$get()): Promise<ReleaseFeatureFlags> {
+  const response = await requestStatus();
+  if (!response.ok) throw new Error(`Failed to load runtime feature flags (${response.status})`);
+  const status: unknown = await response.json();
+  const value = status && typeof status === "object" ? (status as Record<string, unknown>).features : undefined;
+  if (!isReleaseFeatureFlags(value)) throw new Error("Runtime feature flags response has invalid shape");
+  resolvedClientReleaseFeatures.f1Experiments = value.f1Experiments;
+  resolvedClientReleaseFeatures.liveSpotterEngineer = value.liveSpotterEngineer;
+  resolvedClientReleaseFeatures.liveSpotterEngineerGameIds = [...value.liveSpotterEngineerGameIds];
+  return resolvedClientReleaseFeatures;
 }

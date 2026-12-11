@@ -37,6 +37,7 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
     parentId: "race.competitor.results",
     canonicalUnit: "enum",
     shape: "structured",
+    valueType: "string",
   },
   "race.competitor.pit-stops": {
     label: "Competitor pit-stop count",
@@ -184,6 +185,7 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
     parentId: "identity",
     canonicalUnit: "id",
     shape: "scalar",
+    valueType: "string",
   },
   "race.player-class-position": {
     label: "Player class position",
@@ -599,6 +601,13 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
     "%",
     "structured",
   ),
+  "timing.competitor.last-lap-valid": semanticDefinition(
+    "Competitor last-lap validity",
+    "Whether each competitor's most recently completed lap is valid.",
+    "race.competitor.timing",
+    "boolean",
+    "structured",
+  ),
   "identity.competitor.driver-name": semanticDefinition("Scoring snapshot competitor driver name", "Native scoring driver name.", "race.competitor.identity", "text", "scalar"),
   "identity.competitor.car-name": semanticDefinition("Scoring snapshot competitor car name", "Native scoring vehicle name.", "race.competitor.identity", "text", "scalar"),
   "identity.competitor.vehicle-class": semanticDefinition("Competitor vehicle class", "Native scoring class label.", "race.competitor.identity", "text", "scalar"),
@@ -623,7 +632,6 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
   "motion.competitor.local-velocity.z": semanticDefinition("Competitor local velocity Z", "Native scoring local velocity Z.", "motion", "m/s", "scalar"),
   "motion.competitor.speed": semanticDefinition("Competitor derived speed", "Magnitude of native scoring local velocity.", "motion", "m/s", "scalar"),
   "race.competitor.total-laps": semanticDefinition("Competitor total laps", "Native scoring completed laps count.", "race.competitor.results", "count", "scalar"),
-  "race.competitor.class-position": semanticDefinition("Competitor class position", "Derived position among vehicles sharing native class label.", "race.competitor.results", "count", "scalar"),
   "race.competitor.scoring-time": semanticDefinition("Competitor scoring observation time", "Native shared scoring elapsed time for this snapshot.", "race.competitor.timing", "s", "scalar"),
   "race.competitor.count-lap-flag": semanticDefinition("Competitor count-lap flag", "Native lap counting and timing eligibility code.", "race.competitor.results", "index", "scalar"),
   "race.competitor.lap-fraction": semanticDefinition("Scoring snapshot competitor lap fraction", "Distance divided by native track length.", "race.competitor.timing", "fraction", "scalar"),

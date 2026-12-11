@@ -3,6 +3,8 @@ import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
+import { isLiveEngineerAudioPath, serveLiveEngineerAudio } from "@raceiq/live-engineer/server";
+import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
@@ -25,6 +27,7 @@ export interface HttpServerOptions {
   staticDir: string | null;
   devPublicDir: string | null;
   access?: HttpAccess;
+  liveEngineerAudio?: boolean;
 }
 
 export function clearHttpPort(port: number): void {
@@ -42,7 +45,7 @@ export function clearHttpPort(port: number): void {
   }
 }
 
-export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
+export function startHttpServer({ app, port, staticDir, devPublicDir, liveEngineerAudio = serverReleaseFeatures.liveSpotterEngineer, access = {
   ...httpAccess,
   authorize: (request) => httpAccess.authorize(request),
   allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
@@ -85,6 +88,10 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
         return withDirectLocalAiAccess(req, () => app.fetch(req));
+      }
+
+      if (isLiveEngineerAudioPath(url.pathname)) {
+        return liveEngineerAudio ? serveLiveEngineerAudio(url.pathname) : new Response("Not Found", { status: 404 });
       }
 
       if (staticDir) {

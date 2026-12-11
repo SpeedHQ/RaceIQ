@@ -132,6 +132,7 @@ apps/backend/test/setups/tuning/tune-symptoms.test.ts
 apps/backend/test/telemetry/analysis-metric-values.test.ts
 apps/backend/test/telemetry/analysis-telemetry.test.ts
 apps/backend/test/telemetry/catalog/artifacts.test.ts
+apps/backend/test/telemetry/catalog/semantic-definition-ids.test.ts
 apps/backend/test/telemetry/catalog/contracts.test.ts
 apps/backend/test/telemetry/catalog/iracing-sources.test.ts
 apps/backend/test/telemetry/catalog/semantics.test.ts
@@ -155,3 +156,6 @@ apps/backend/test/tracks/model/track-roster.test.ts
 apps/backend/test/tracks/model/track-sectors.test.ts
 apps/backend/test/tracks/model/track-segment-generate.test.ts
 apps/backend/test/ai/corner-actions-schema.test.ts
+apps/backend/test/live-strategy/live-engineer-contracts.test.ts
+apps/backend/test/telemetry/catalog/race-engineer-callout-coverage.test.ts
+apps/backend/test/runtime/live-engineer-websocket.test.ts

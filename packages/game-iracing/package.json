@@ -25,12 +25,12 @@
     "./game-parser": "./src/game-parser.ts"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.4",
     "@raceiq/capture-formats": "workspace:*",
-    "@raceiq/shared": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/game-sdk": "workspace:*"
+    "drizzle-orm": "^0.45.4"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -41,9 +41,10 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-iracing"
   },
   "devDependencies": {
-    "@raceiq/test-support": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
-    "@raceiq/db": "workspace:*"
+    "@raceiq/db": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {

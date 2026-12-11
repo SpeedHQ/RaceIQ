@@ -6,14 +6,17 @@
     "./build/copy-duckdb-runtime": "./src/build/copy-duckdb-runtime.ts"
   },
   "dependencies": {
-    "@raceiq/shared": "workspace:*",
+    "@duckdb/node-api": "2.0.1-r.1",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",
+    "@raceiq/live-engineer": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "fflate": "^0.8.3",
+    "libsql": "^0.5.29",
     "meshoptimizer": "1.3.0",
-    "sharp": "^0.35.5",
-    "@duckdb/node-api": "2.0.1-r.1",
-    "libsql": "^0.5.29"
+    "sharp": "^0.35.5"
   },
   "scripts": {
     "lint": "oxlint .",

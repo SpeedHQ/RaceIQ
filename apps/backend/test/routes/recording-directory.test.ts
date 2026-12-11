@@ -324,15 +324,16 @@ describe("recording-directory relocation", () => {
       saveSettings({ ...loadSettings(), recordingDirectory: originalDirectory ?? null });
     }
   });
-  test("does not rebase or copy DB references through file or directory symlinks", async () => {
+  test("does not rebase or copy external file references through native filesystem links", async () => {
     const root = await mkdtemp(join(tmpdir(), "raceiq-recording-symlink-"));
     const source = join(root, "source");
     const destination = join(source, "raceiq");
     const gameDirectory = join(source, "test-game");
     const externalDirectory = join(root, "external");
     const externalFile = join(externalDirectory, "capture.bin");
-    const fileLink = join(gameDirectory, "file-link.bin");
     const directoryLink = join(gameDirectory, "directory-link");
+    // Windows follows a junction to a real file; POSIX additionally covers a leaf file symlink.
+    const fileLink = process.platform === "win32" ? join(directoryLink, "capture.bin") : join(gameDirectory, "file-link.bin");
     const externalCapture = join(externalDirectory, "nested", "capture.bin");
     const bytes = Buffer.from("external symlink target");
     const sessionIds: number[] = [];

@@ -42,6 +42,10 @@ export interface DisplaySettings {
   renderFpsCap: number;
   /** Max in-memory parsed-lap cache, in megabytes. */
   cacheMaxMB: number;
+  radioSpotterEnabled: boolean;
+  radioRaceEngineerEnabled: boolean;
+  radioTextCalloutsEnabled: boolean;
+  radioVolume: number;
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;
@@ -334,6 +338,8 @@ export interface SettingsAppComponents {
   ProcessingMaintenance: ComponentType;
   AccessSection: ComponentType;
   AccessSetupForm: ComponentType<{ setup?: boolean; protectedAccess?: boolean; overridden?: boolean; language?: string; submitContainer?: HTMLElement | null; onComplete: () => Promise<void> }>;
+  LiveEngineerSection: ComponentType;
+  LiveEngineerPackageStep: ComponentType;
 }
 
 /** App-owned data hooks. */
@@ -352,11 +358,14 @@ export interface SettingsDataHooks {
   useSessions: (options?: { allGames?: boolean }) => UseQueryResult<SessionMeta[], Error>;
   useOpponentRemovalStatus: () => UseQueryResult<OpponentRemovalStatus, Error>;
   useStartOpponentRemoval: () => UseMutationResult<unknown, Error, OpponentRemovalRequest>;
+  /** Voice-pack state while the onboarding package step is active: `busy` blocks navigation, `ready` means installed. */
+  useLiveEngineerVoicePackOnboarding: (active: boolean) => { busy: boolean; ready: boolean };
 }
 
 export interface SettingsHost extends SettingsPrimitives, SettingsAppComponents, SettingsDataHooks {
   m: SettingsMessages;
   getLocale: () => string;
+  liveEngineerEnabled: () => boolean;
   client: SettingsRpcClient;
   authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   queryKeys: SettingsQueryKeys;

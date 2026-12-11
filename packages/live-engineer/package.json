@@ -1,0 +1,41 @@
+{
+  "name": "@raceiq/live-engineer",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tailwind.css": "./tailwind.css",
+    "./ui": "./ui/index.ts",
+    "./ui/dev": "./ui/dev/index.ts",
+    "./server": "./server/index.ts",
+    "./contracts": "./contracts/index.ts"
+  },
+  "scripts": {
+    "lint": "bun ../../client/node_modules/oxlint/bin/oxlint .",
+    "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/live-engineer",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/live-engineer",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/live-engineer",
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts live-engineer"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "0.9.1",
+    "@raceiq/frontend-pure": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-router": "^1.170.46",
+    "hono": "4.13.22",
+    "lucide-react": "^1.80.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19.3.0",
+    "fflate": "^0.8.3"
+  }
+}
