@@ -89,7 +89,7 @@ export function ImportDumpPanel() {
     <div className="h-full overflow-y-auto p-6 max-w-2xl">
       <h2 className="text-lg font-semibold mb-1">{m.dev_import_dump_title()}</h2>
       <p className="text-sm text-app-text-muted mb-4">
-        Upload a recorded <code className="text-xs bg-app-surface-alt px-1 py-0.5 rounded">.bin</code> or <code className="text-xs bg-app-surface-alt px-1 py-0.5 rounded">.bin.gz</code> dump. It's fed
+        Upload a recorded <code className="text-xs bg-app-surface-alt px-1 py-0.5 rounded">.riqdump</code> or <code className="text-xs bg-app-surface-alt px-1 py-0.5 rounded">.riqdump.gz</code> dump. It's fed
         through the full pipeline so detected laps are saved to the database just like a live session.
       </p>
 
@@ -103,7 +103,7 @@ export function ImportDumpPanel() {
           if (f) handleSelect(f);
         }}
       >
-        <input id="dump-file-input" ref={inputRef} type="file" accept=".bin,.bin.gz" className="hidden" onChange={(e) => handleSelect(e.target.files?.[0] ?? null)} />
+        <input id="dump-file-input" ref={inputRef} type="file" accept=".riqdump,.gz,.bin" className="hidden" onChange={(e) => handleSelect(e.target.files?.[0] ?? null)} />
         {file ? (
           <div className="text-center">
             <div className="text-sm font-medium">{file.name}</div>

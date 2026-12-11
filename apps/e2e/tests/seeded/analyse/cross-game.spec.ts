@@ -334,7 +334,7 @@ test("F1 scene venue API rejects foreign origins and serves bounded, well-formed
   }
 });
 
-// Whole-layout residency in overview is covered deterministically by packages/scene-3d/test/evo-venue-stream.test.ts.
+// Whole-layout residency in overview is covered deterministically by packages/scene-3d/test/venue-stream.test.ts.
 test("F1 replay renders installed circuit scenery in a worker or keeps the recorded replay when unavailable", async ({ page, request, baseURL }, testInfo) => {
   test.setTimeout(60_000);
   const target = await getSeededLapMeta(request, "f1-2025");

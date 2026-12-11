@@ -5,7 +5,7 @@ import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";
 import type { RaceLineSpread } from "./spectate-line-spread";
 import type { ReplaySceneryPreload } from "./replay-scenery-source";
-import type { VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 
 export type SpectateSceneFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Theme = Record<string, string>;

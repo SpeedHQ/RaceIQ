@@ -2,16 +2,16 @@ import { readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { resolve, basename } from "node:path";
 
-// Gzips a single raw .bin dump next to itself (like `gzip -k` — original
-// kept, .bin.gz created). The raw .bin stays gitignored; the .bin.gz is what
-// you commit as a test fixture.
+// Gzips a single raw dump (.riqdump, or legacy .bin) next to itself (like
+// `gzip -k` — original kept, .gz created). The raw dump stays gitignored; the
+// .gz is what you commit as a test fixture.
 //
 // Usage:
-//   bun run gzip:recording packages/test-fixtures/artifacts/sessions/fm-2023-2026-…-.bin
+//   bun run gzip:recording packages/test-fixtures/artifacts/sessions/fm-2023-2026-…-.riqdump
 
 const target = process.argv[2];
 if (!target) {
-  console.error("Usage: bun run gzip:recording <path/to/file.bin>");
+  console.error("Usage: bun run gzip:recording <path/to/file.riqdump>");
   process.exit(1);
 }
 
@@ -20,8 +20,8 @@ if (!existsSync(binPath)) {
   console.error(`[err]  ${binPath} not found`);
   process.exit(1);
 }
-if (!binPath.endsWith(".bin")) {
-  console.error(`[err]  expected a .bin file, got ${binPath}`);
+if (!binPath.endsWith(".riqdump") && !binPath.endsWith(".bin")) {
+  console.error(`[err]  expected a .riqdump or .bin file, got ${binPath}`);
   process.exit(1);
 }
 

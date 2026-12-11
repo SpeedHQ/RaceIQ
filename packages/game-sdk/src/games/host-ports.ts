@@ -12,6 +12,8 @@ export interface GameIngestPort {
   parsePacket(buf: Buffer, timestampMs?: number): TelemetryPacket | null;
   /** Feed a parsed packet (and its raw source frame) into the live pipeline. */
   processPacket(packet: TelemetryPacket, rawFrame?: Buffer, frameTimeMs?: number): Promise<void>;
+  /** Parse a raw source frame and publish it to live clients without capture, lap detection, or session persistence. */
+  publishLiveFrame(buf: Buffer, frameTimeMs?: number): Promise<void>;
   /** Reset mutable parser state and its replay anchor at an explicit source boundary. */
   resetParserState(gameId: string): void;
   /** Track ingress for frame-local parsers that bypass `parsePacket`. */

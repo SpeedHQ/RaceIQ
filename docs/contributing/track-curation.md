@@ -99,8 +99,8 @@ Generated — do not hand-edit. This doc is the only place the numbers live; CLA
 | Forza Motorsport (fm-2023) | 71 | 68/71 (96%) | 0/71 (0%) | 0/71 (0%) | daytona-oval, fujimi-kaido, fujimi-kaido-r |
 | F1 25 (f1-2025) | 24 | 24/24 (100%) | 0/24 (0%) | 0/24 (0%) | — |
 | ACC (acc) | 25 | 25/25 (100%) | 0/25 (0%) | 0/25 (0%) | — |
-| AC Evo (ac-evo) | 20 | 20/20 (100%) | 0/20 (0%) | 0/20 (0%) | — |
-| **Total** | **140** | **137/140 (98%)** | **0/140 (0%)** | **0/140 (0%)** | |
+| AC Evo (ac-evo) | 36 | 23/36 (64%) | 0/36 (0%) | 0/36 (0%) | austin-club, austin-national, donington-national, fuji-short, oulton-park-fosters, paul-ricard-1c-v2, paul-ricard-3a, paul-ricard-3c, spielberg-national, suzuka-east, suzuka-west, watkins-glen-inner-loop, watkins-glen-s-inner-loop |
+| **Total** | **156** | **140/156 (90%)** | **0/156 (0%)** | **0/156 (0%)** | |
 <!-- track-coverage:end -->
 
 Both verified columns read 0 on purpose. Sebring and Suzuka were curated carefully
@@ -293,15 +293,19 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 
 #### AC Evo (ac-evo)
 
-20/20 (100%) curated · 0/20 (0%) meta-verified · 0/20 (0%) segments-verified
+23/36 (64%) curated · 0/36 (0%) meta-verified · 0/36 (0%) segments-verified
 
 | Track | Curated roster | Meta verified | Segments verified |
 |-------|----------------|---------------|-------------------|
 | austin | ✅ | — | — |
+| austin-club | — | — | — |
+| austin-national | — | — | — |
 | brands-hatch | ✅ | — | — |
 | brands-hatch-indy | ✅ | — | — |
 | donington | ✅ | — | — |
+| donington-national | — | — | — |
 | fuji | ✅ | — | — |
+| fuji-short | — | — | — |
 | imola | ✅ | — | — |
 | kyalami | ✅ | — | — |
 | laguna-seca | ✅ | — | — |
@@ -309,14 +313,26 @@ Generated — do not hand-edit. `✅` = signed off and unchanged since; `⚠️ 
 | mount-panorama | ✅ | — | — |
 | nordschleife | ✅ | — | — |
 | nurburgring | ✅ | — | — |
+| nurburgring-nord | ✅ | — | — |
+| nurburgring-s | ✅ | — | — |
 | oulton-park | ✅ | — | — |
+| oulton-park-fosters | — | — | — |
 | paul-ricard | ✅ | — | — |
+| paul-ricard-1c-v2 | — | — | — |
+| paul-ricard-3a | — | — | — |
+| paul-ricard-3c | — | — | — |
 | road-atlanta | ✅ | — | — |
 | sebring | ✅ | — | — |
 | spa | ✅ | — | — |
 | spielberg | ✅ | — | — |
+| spielberg-national | — | — | — |
 | suzuka | ✅ | — | — |
+| suzuka-east | — | — | — |
+| suzuka-west | — | — | — |
 | watkins-glen | ✅ | — | — |
+| watkins-glen-inner-loop | — | — | — |
+| watkins-glen-s | ✅ | — | — |
+| watkins-glen-s-inner-loop | — | — | — |
 <!-- track-detail:end -->
 
 ### Signing off

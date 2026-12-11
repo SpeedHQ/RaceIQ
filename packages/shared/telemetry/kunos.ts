@@ -142,6 +142,8 @@ export interface AcEvoExtendedData {
   timingIsInvalid: boolean;
 
   // Session-state block (GRAPHICS_EVO embedded SESSION_STATE)
+  /** Native session phase name, e.g. "Session", "Waiting_For_PitBox" (Time Attack finish). */
+  sessionPhase: string;
   sessionTimeLeftMs: number;
   sessionTotalLaps: number;
   sessionCurrentLap: number;

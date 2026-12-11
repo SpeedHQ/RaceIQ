@@ -294,6 +294,18 @@ export function parsePacket(buf: Buffer, timestampMs?: number): TelemetryPacket 
   return null;
 }
 
+/**
+ * Parse a recognized frame for live display only. The frame is not offered to
+ * capture listeners or replay history; callers reset parser state before
+ * returning the source to captured parsing.
+ */
+export function parseLiveOnlyPacket(buf: Buffer, timestampMs?: number): TelemetryPacket | null {
+  lastParsedFrame = null;
+  ensureStates();
+  const adapter = _cachedGame?.canHandle(buf) ? _cachedGame : getAllServerGames().find((candidate) => candidate.canHandle(buf));
+  return adapter ? adapter.tryParse(buf, parserStates.get(adapter.id), timestampMs) : null;
+}
+
 /** Get the game currently being detected from UDP packets. Returns null if no game detected yet. */
 export function getCurrentDetectedGame(): ReturnType<typeof getRunningGame> {
   return _cachedGame;

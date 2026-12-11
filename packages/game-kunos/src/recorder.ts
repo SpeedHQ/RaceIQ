@@ -24,6 +24,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
+import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 // Header: magic(8) + version(4) + frameCount(4) = 16 bytes (same layout v2 and v3)
 const HEADER_SIZE = 16;
@@ -61,7 +62,7 @@ export class KunosRecorder {
     }
 
     const outDir = dir ?? defaultRecordingDir();
-    const filename = `${prefix}-${timestampForFilename()}-${randomUUID()}.bin`;
+    const filename = `${prefix}-${timestampForFilename()}-${randomUUID()}${RAW_DUMP_EXTENSION}`;
     this._path = resolve(outDir, filename);
     this._writer = new WorkerSessionRecorder("acc", {
       headerCountOffset: 12,

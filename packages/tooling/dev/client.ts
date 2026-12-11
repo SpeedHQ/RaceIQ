@@ -46,7 +46,7 @@ const watcher = Bun.spawn(["bun", "packages/tooling/dev/paraglide-dev.ts"], {
 children.push(watcher);
 
 const vite = Bun.spawn(["portless", "run", "--name", process.env.RACEIQ_DEV_PORTLESS_NAME ?? "raceiq", "bun", "run", "dev", "--host", "127.0.0.1"], {
-  cwd: `${process.cwd()}/apps/client`,
+  cwd: join(process.cwd(), "apps", "client"),
   env: { ...process.env, RACEIQ_DEV_HTTP_HOSTS: JSON.stringify(dashboardHosts) },
   stdin: "inherit",
   stdout: "inherit",

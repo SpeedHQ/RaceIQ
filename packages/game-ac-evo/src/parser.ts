@@ -385,6 +385,7 @@ export function parseAcEvoBuffers(
     idealLapTime: readCString(graphicsBuf, timBase + TIMING_STATE.ideal_laptime, 15),
     timingIsInvalid: graphicsBuf.readUInt8(timBase + TIMING_STATE.is_invalid) !== 0,
 
+    sessionPhase: readCString(graphicsBuf, sessBase + SESSION_STATE.phase_name, 33),
     sessionTimeLeftMs: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.time_left_ms),
     sessionTotalLaps: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.total_lap),
     sessionCurrentLap: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.current_lap),

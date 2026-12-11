@@ -8,7 +8,7 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator@0.25.0`
 - Generator source SHA-256: `0456f07a88ccb44dbc5b9a788012a363360f9411ebe83c1eb8a34ab90e07f9c0`
-- Content SHA-256: `b510b0d21cbd5ced18e77e8057c83e0c707b402b4402107657b96ffcc3c6d725`
+- Content SHA-256: `3bb0b0d7fdda59af8f069b0171327e53e54649d7b59f5b4d7e841aab053cf564`
 
 ## Coverage
 
@@ -17,7 +17,7 @@
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
 | f1-2025 | 303 | 303 | 120 | 183 | 0 | 0 | 0 |
 | acc | 206 | 173 | 125 | 48 | 0 | 0 | 33 |
-| ac-evo | 260 | 228 | 127 | 101 | 0 | 0 | 32 |
+| ac-evo | 261 | 229 | 127 | 102 | 0 | 0 | 32 |
 | iracing | 957 | 707 | 116 | 18 | 328 | 495 | 0 |
 | lmu | 251 | 251 | 127 | 124 | 0 | 0 | 0 |
 | ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
@@ -581,6 +581,7 @@
 | `session.session-joker-laps-remain` | Session Joker Laps Remain | number | dimensionless | count | scalar |  |  |  |
 | `session.session-km` | Session Km | number | dimensionless | count | scalar |  |  |  |
 | `session.session-num` | Session Num | number | dimensionless | count | scalar |  |  |  |
+| `session.session-phase` | Session Phase | string | dimensionless | text | scalar |  |  |  |
 | `session.session-state` | Session State | number | unit:irsdk_sessionstate | irsdk_SessionState | scalar |  |  |  |
 | `session.session-tick` | Session Tick | number | dimensionless | count | scalar |  |  |  |
 | `session.session-type` | Session Type | string | dimensionless | text | scalar |  |  |  |

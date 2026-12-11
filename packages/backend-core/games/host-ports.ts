@@ -3,14 +3,18 @@ import { getDiscoveredCarName, registerDiscoveredCar } from "@raceiq/db/discover
 import { getDiscoveredTrackName, registerDiscoveredTrack } from "@raceiq/db/discovered-tracks";
 import { logger } from "../runtime/logger";
 import { wsManager } from "../runtime/websocket-manager";
-import { lapDetector, processPacket } from "../telemetry/live-pipeline";
-import { parsePacket, resetParserState, trackFrameLocalParserInput } from "./packet-dispatch";
+import { lapDetector, processPacket, publishLivePacket } from "../telemetry/live-pipeline";
+import { parseLiveOnlyPacket, parsePacket, resetParserState, trackFrameLocalParserInput } from "./packet-dispatch";
 
 /** Production ports game sources use to reach the packet registry, live pipeline, and discovered-identity store. */
 export const backendGameHostPorts = {
   ingest: {
     parsePacket,
     processPacket,
+    async publishLiveFrame(buf, frameTimeMs) {
+      const packet = parseLiveOnlyPacket(buf, frameTimeMs ?? Date.now());
+      if (packet) await publishLivePacket(packet, frameTimeMs);
+    },
     resetParserState,
     trackFrameLocalParserInput,
     async finalizeActiveSession(gameId) {
