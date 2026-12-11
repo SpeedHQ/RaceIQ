@@ -1,9 +1,12 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { LiveEngineerDevHostProvider } from "@/features/live-engineer-dev-host";
 
 function DevLayout() {
   return (
     <div className="h-full overflow-hidden bg-app-surface">
-      <Outlet />
+      <LiveEngineerDevHostProvider>
+        <Outlet />
+      </LiveEngineerDevHostProvider>
     </div>
   );
 }

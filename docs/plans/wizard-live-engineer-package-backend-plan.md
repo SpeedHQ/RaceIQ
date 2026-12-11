@@ -4,7 +4,7 @@ Contract: [shared API, release metadata and enablement](wizard-live-engineer-pac
 
 ## Ownership/tasks
 
-Package slice: Node-only `@raceiq/live-engineer/audio-installation` owns `validatePack(root, expectedPackageVersion?)` and `installPack(archive, installRoot, expectedPackageVersion?, expectedArchiveSha256?)`; preserve safe staged replacement, hash/path/version checks and cleanup. Migrate CLI/tests and remove old tooling-owned implementation/exports. Expected selected revision/digest checked in addition to compatible minimum revision. Update release builder/workflow to publish small metadata JSON alongside ZIP. No browser-safe leaf imports Node code.
+Package slice: Node-only `@raceiq/live-engineer-core/audio-installation` owns `validatePack(root, expectedPackageVersion?)` and `installPack(archive, installRoot, expectedPackageVersion?, expectedArchiveSha256?)`; preserve safe staged replacement, hash/path/version checks and cleanup. Migrate CLI/tests and remove old tooling-owned implementation/exports. Expected selected revision/digest checked in addition to compatible minimum revision. Update release builder/workflow to publish small metadata JSON alongside ZIP. No browser-safe leaf imports Node code.
 
 App slice: backend service/routes/startup schedule and existing settings hooks. GET enriched status; POST fixed-source install and manual check; trusted stable-release discovery/metadata validation/newest-compatible selection; single-flight checks/install; real downloader; event invalidation; no public URL/version/path inputs. Inject local source/fetch and clock only at private test composition seam; production hardcodes trusted GitHub repository/derived asset URLs.
 

@@ -159,7 +159,7 @@ Engineer Replay reconstructs ACC through a replay-local instance of the same sta
 
 ## Browser delivery triggers
 
-Audio is an optional external download, not an application asset. `packages/live-engineer/audio-package.json` pins engine compatibility, pack revision and language; `shared/racing/live/audio-catalog-version.json` independently versions the semantic catalog. Generator, installer, status gate, voice-line producer and browser player consume those authoritative versions. Source clips remain in `assets/live-engineer/qwen-v3` (`qwen-v3` identifies generation/storage only). Independent voice releases publish immutable locale/version ZIPs. Runtime serves installed files at `/audio/live-engineer/qwen-v3/*`; missing assets return 404. Radio exposes download/update requirements before a simulator connects. Unsupported manifest catalogs block voice playback; unsupported wire catalogs fail with catalog-mismatch before audio starts. Text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and [Windows installation](../installation/windows.md#optional-live-engineer-voice-pack).
+Audio is an optional external download, not an application asset. `packages/live-engineer-core/audio-package.json` pins engine compatibility, pack revision and language; `packages/live-engineer-core/contracts/audio-catalog-version.json` independently versions the semantic catalog. Generator, installer, status gate, voice-line producer and browser player consume those authoritative versions. Source clips remain in `assets/live-engineer/qwen-v3` (`qwen-v3` identifies generation/storage only). Independent voice releases publish immutable locale/version ZIPs. Runtime serves installed files at `/audio/live-engineer/qwen-v3/*`; missing assets return 404. Radio exposes download/update requirements before a simulator connects. Unsupported manifest catalogs block voice playback; unsupported wire catalogs fail with catalog-mismatch before audio starts. Text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and [Windows installation](../installation/windows.md#optional-live-engineer-voice-pack).
 
 A server voice line does not guarantee audible output. The browser applies these gates:
 
@@ -183,7 +183,7 @@ The inventory distinguishes implemented detectors from unavailable families and 
 
 ### Damage announcements
 
-`shared/racing/live/damage-callouts.json` owns component identifiers, source semantics, supported games, and exact transcripts. The detector, renderer, and audio generator consume this vocabulary; regions never imply a more specific mechanical diagnosis.
+`packages/live-engineer-core/contracts/damage-callouts.json` owns component identifiers, source semantics, supported games, and exact transcripts. The detector, renderer, and audio generator consume this vocabulary; regions never imply a more specific mechanical diagnosis.
 
 | Game | Supported damage/fault announcements | Interpretation |
 | --- | --- | --- |
@@ -216,17 +216,19 @@ Do not add a line by reading raw game packets in the renderer or by making the b
 
 ## Source map
 
-- `packages/live-engineer/src/live-engineer-voice-engine.ts` — orchestration and trigger dispatch
-- `packages/live-engineer/src/opponent-pace-tracker.ts` — completed-lap benchmark and relation classification
-- `packages/live-engineer/src/spotter-tracker.ts` — overlap state machine and hysteresis
-- `packages/live-engineer/src/live-engineer-renderer.ts` — text and segment rendering
-- `packages/live-engineer/src/live-engineer-runtime.ts` — queue, priority, expiry, dedupe, cooldown
-- `packages/live-engineer/src/race-engineer-triggers/` — event trigger catalog and implementations
-- `shared/racing/live/engineer-contracts.ts` — WebSocket message contracts
+- `packages/live-engineer-core/src/live-engineer-voice-engine.ts` — orchestration and trigger dispatch
+- `packages/live-engineer-core/src/opponent-pace-tracker.ts` — completed-lap benchmark and relation classification
+- `packages/live-engineer-core/src/spotter-tracker.ts` — overlap state machine and hysteresis
+- `packages/live-engineer-core/src/live-engineer-renderer.ts` — text and segment rendering
+- `packages/live-engineer-core/src/live-engineer-runtime.ts` — queue, priority, expiry, dedupe, cooldown
+- `packages/live-engineer-core/src/race-engineer-triggers/` — event trigger catalog and implementations
+- `packages/live-engineer-core/contracts/engineer-contracts.ts` — WebSocket message contracts
 - `packages/telemetry-core/src/telemetry/live/semantics.ts` — per-game semantic requirements
 - `packages/tooling-catalog/src/catalog/race-engineer-callout-coverage.ts` — reference event/group coverage matrix
 - `packages/capture-formats/src/acc/broadcast-protocol.ts` — ACC Broadcasting Network Protocol v4 binary parser/encoder
 - `packages/game-acc/src/broadcast-client.ts` — ACC UDP registration and receive lifecycle
 - `packages/capture-formats/src/acc/broadcast-state.ts` — ACC entry-list/realtime join and semantic snapshot
-- `client/src/stores/live-engineer.ts` — browser callout and voice queues
-- `client/src/lib/live-engineer-playback-session.ts` — playback status transitions
+- `packages/live-engineer/server/` — voice-pack service and routes, dev preview and Engineer Replay routes, installed voice-pack file serving; the backend injects WebSocket broadcast and session storage
+- `packages/live-engineer/ui/store.ts` — browser callout and voice queues
+- `packages/live-engineer/ui/audio/playback-session.ts` — playback status transitions
+- `packages/live-engineer/ui/` — radio dock, settings section and onboarding step, rendered through a client-supplied host (`contracts/ui-host.ts`); `ui/dev/` holds the development speech and Engineer Replay tools (`contracts/dev-host.ts`)

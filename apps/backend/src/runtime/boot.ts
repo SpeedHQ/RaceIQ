@@ -40,7 +40,7 @@ import { readDesktopHostOptions } from "./desktop-host";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 
-import { startLiveEngineerVoicePackChecks } from "../routes/live-engineer-voice-pack-routes";
+import { liveEngineerVoicePack } from "./live-engineer";
 export interface BootOptions {
   httpPort?: number;
   udpPort?: number;
@@ -176,7 +176,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
     );
-    stopLiveEngineerVoicePackChecks = startLiveEngineerVoicePackChecks();
+    stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
   }
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);

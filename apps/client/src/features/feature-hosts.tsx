@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AssistantUiHostProvider } from "./assistant-ui-host";
 import { CarsCatalogueHostProvider } from "./cars-catalogue-host";
+import { LiveEngineerHostProvider } from "./live-engineer-host";
 import { LapReplayHostProvider } from "./lap-replay-host";
 import { SessionAnalyseHostProvider } from "./session-analyse-host";
 import { SessionsPageHostProvider } from "./sessions-page-host";
@@ -11,6 +12,7 @@ import { TracksCatalogueHostProvider } from "./tracks-catalogue-host";
 /** Every feature package's host binding. Mounted once by the app root and by Storybook. */
 export function FeatureHostsProvider({ children }: { children: ReactNode }) {
   return (
+    <LiveEngineerHostProvider>
     <SettingsHostProvider>
       <TracksCatalogueHostProvider>
         <CarsCatalogueHostProvider>
@@ -26,5 +28,6 @@ export function FeatureHostsProvider({ children }: { children: ReactNode }) {
         </CarsCatalogueHostProvider>
       </TracksCatalogueHostProvider>
     </SettingsHostProvider>
+    </LiveEngineerHostProvider>
   );
 }

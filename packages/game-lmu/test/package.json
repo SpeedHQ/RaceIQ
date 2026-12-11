@@ -53,6 +53,6 @@
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/db": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
-    "@raceiq/live-engineer": "workspace:*"
+    "@raceiq/live-engineer-core": "workspace:*"
   }
 }

@@ -9,13 +9,13 @@
     "./test-support/recordings": "./test/support/recordings.ts"
   },
   "dependencies": {
-    "@raceiq/shared": "workspace:*",
-    "@raceiq/capture-formats": "workspace:*",
-    "@raceiq/capture-downsampling": "workspace:*",
-    "@raceiq/game-f1-2025-metadata": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
-    "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/game-sdk": "workspace:*"
+    "@raceiq/capture-downsampling": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/game-f1-2025-metadata": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -26,9 +26,9 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-f1-2025"
   },
   "devDependencies": {
-    "@raceiq/test-support": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
-    "@raceiq/live-engineer": "workspace:*"
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {

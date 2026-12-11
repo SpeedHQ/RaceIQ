@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
-import { installPack } from "@raceiq/live-engineer/audio-installation";
-import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer/audio-package";
+import { installPack } from "@raceiq/live-engineer-core/audio-installation";
+import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer-core/audio-package";
 
 const temporaryDirectories: string[] = [];
 afterEach(() => {

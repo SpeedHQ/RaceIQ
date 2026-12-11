@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { DevLiveEngineerReplay } from "../../../components/dev/DevLiveEngineerReplay";
+import { DevLiveEngineerReplay } from "@raceiq/live-engineer/ui/dev";
 
 export const Route = createFileRoute("/dev/speech/engineer-replay")({
   validateSearch: (search: Record<string, unknown>) => ({

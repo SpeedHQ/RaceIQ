@@ -34,7 +34,7 @@ import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
-import { checkAutomaticLiveEngineerVoicePackUpdate, liveEngineerVoicePackRoutes } from "./live-engineer-voice-pack-routes";
+import { liveEngineerVoicePack, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 
 const app = new Hono()
   .use("/*", async (c, next) => {
@@ -61,7 +61,7 @@ const app = new Hono()
     service: chatGptAccounts,
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
   }))
-  .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate }))
+  .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate: () => liveEngineerVoicePack.checkAutomatic() }))
   .route("/", liveEngineerVoicePackRoutes)
   .route("/", lapRoutes)
   .route("/", driverRoutes)

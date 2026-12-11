@@ -1,6 +1,6 @@
 # Live Engineer package management contract
 
-Plans: [UI](wizard-live-engineer-package-ui-plan.md), [backend](wizard-live-engineer-package-backend-plan.md). Versions and wire catalog remain owned by `@raceiq/live-engineer/audio-package` and `shared/racing/live/audio-catalog-version.json`.
+Plans: [UI](wizard-live-engineer-package-ui-plan.md), [backend](wizard-live-engineer-package-backend-plan.md). Versions and wire catalog remain owned by `@raceiq/live-engineer/audio-package` and `packages/live-engineer-core/contracts/audio-catalog-version.json`.
 
 ## Agreed behavior
 

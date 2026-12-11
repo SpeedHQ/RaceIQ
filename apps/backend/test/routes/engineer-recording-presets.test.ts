@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { LiveEngineerSessionReplayV1 } from "@raceiq/shared/racing/live/engineer-replay-contracts";
-import { ENGINEER_REPLAY_PRESETS } from "@raceiq/shared/racing/live/engineer-replay-contracts";
+import type { LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
+import { ENGINEER_REPLAY_PRESETS } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { initServerGameAdapters } from "../../src/games/init";
-import { liveEngineerReplayRoutes } from "../../src/routes/dev/live-engineer-replay-routes";
+import { liveEngineerReplayRoutes } from "../../src/runtime/live-engineer";
 
 initServerGameAdapters();
 

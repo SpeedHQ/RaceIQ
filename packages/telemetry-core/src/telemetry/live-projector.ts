@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { compileTelemetryResolver } from "./resolver/compile";
-import type { CompiledTelemetryResolver, ResolvedValue, TelemetryFrameView, TelemetryTimestamp, SemanticSlot } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { CompiledTelemetryResolver, ResolvedValue, TelemetryFrameView, SemanticSlot } from "@raceiq/shared/telemetry/resolver/contracts";
 import { isEngineerSupportedGameId, liveEngineerRequiredSemanticIds, liveSemanticIds } from "./live/semantics";
+import type { LiveResolvedSemanticFrame } from "./live/semantic-frame";
 import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
@@ -12,16 +13,6 @@ import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/teleme
 import { encodeLiveFrame, encodeLiveSchema } from "./live-wire";
 import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 export interface LiveProjectionInput { packet: TelemetryPacket; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; receivedAtMs: number; }
-export interface LiveResolvedSemanticFrame {
-  simulator: GameId;
-  sessionId: number | null;
-  streamId: string;
-  sequence: number;
-  observedAt: TelemetryTimestamp;
-  ids: readonly string[];
-  values: readonly ResolvedValue<unknown>[];
-  opponentSource?: LiveTelemetryFrameMessageV1["context"]["opponentSource"];
-}
 export interface LiveTelemetryProjectorOptions { engineerSemanticIds?: readonly string[]; engineerEnabled?: boolean | ((gameId: GameId) => boolean); allowUnsupportedGame?: boolean; }
 export interface LiveProjection { schema?: LiveTelemetrySchemaMessageV1; frame?: LiveTelemetryFrameMessageV1; semanticFrame: LiveResolvedSemanticFrame; }
 const hash = (parts: readonly string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);

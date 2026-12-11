@@ -115,7 +115,6 @@ apps/backend/test/live-strategy/acc-opponent-replay.test.ts
 apps/backend/test/live-strategy/acc-fuel-scenarios.test.ts
 apps/backend/test/live-strategy/live-engineer-audio-catalog.test.ts
 apps/backend/test/telemetry/live-pipeline-capture-prefix.test.ts
-apps/backend/test/routes/live-engineer-voice-pack.test.ts
 apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
 apps/backend/test/lap-analysis/ac-evo-overview-reference.test.ts

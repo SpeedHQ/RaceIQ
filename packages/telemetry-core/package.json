@@ -12,6 +12,7 @@
     "./telemetry/replay/canonicalize": "./src/telemetry/replay/canonicalize.ts",
     "./telemetry/live/history": "./src/telemetry/live/history.ts",
     "./telemetry/live/semantics": "./src/telemetry/live/semantics.ts",
+    "./telemetry/live/semantic-frame": "./src/telemetry/live/semantic-frame.ts",
     "./telemetry/normalization": "./src/telemetry/normalization.ts",
     "./telemetry/live-wire": "./src/telemetry/live-wire.ts",
     "./telemetry/live-projector": "./src/telemetry/live-projector.ts",

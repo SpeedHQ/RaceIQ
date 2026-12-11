@@ -8,7 +8,7 @@ import { ForzaLiveDashboard } from "./ForzaLiveDashboard";
 import { F1LiveDashboard } from "./f1/F1LiveDashboard";
 import { AccLiveDashboard } from "./acc/AccLiveDashboard";
 import { LMULiveDashboard } from "./lmu/LMULiveDashboard";
-import { RadioDock } from "./live-engineer/RadioDock";
+import { RadioDock } from "@raceiq/live-engineer/ui";
 import { clientReleaseFeatures } from "../lib/release-features";
 import { IRacingLiveDashboard } from "./iracing/IRacingLiveDashboard";
 import type { DashboardMode } from "./LiveTelemetry";

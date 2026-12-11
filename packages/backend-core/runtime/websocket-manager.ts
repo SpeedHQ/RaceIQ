@@ -29,7 +29,7 @@ import {
   type LiveEngineerVoiceRequestV3,
   type LiveEngineerDeliveryStatusV3,
   type LiveEngineerVoiceLineMessageV3,
-} from "@raceiq/shared/racing/live/engineer-contracts";
+} from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 

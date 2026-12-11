@@ -3,9 +3,9 @@ import { normalizeIRacingFrame, createIRacingParserState } from "@raceiq/game-ir
 import { parseIRacingDrivers, parseIRacingSessionType } from "@raceiq/capture-formats/iracing/session-info";
 import { sampleFrameV3 } from "./support/games/iracing-sdk";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { extractLiveEngineerSemanticInput } from "@raceiq/live-engineer/live-engineer-semantic-input";
-import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer/live-engineer-voice-engine";
-import type { LiveEngineerCalloutMessageV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/shared/racing/live/engineer-contracts";
+import { extractLiveEngineerSemanticInput } from "@raceiq/live-engineer-core/live-engineer-semantic-input";
+import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
+import type { LiveEngineerCalloutMessageV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 
 test("parses and aligns source-backed iRacing competitor snapshots", () => {
   const yaml = `DriverInfo:\n  Drivers:\n  - CarIdx: 0\n    UserID: 11\n    UserName: Player\n    CarClassID: 1\n    CarClassShortName: GT3\n    IsSpectator: 0\n    CarIsPaceCar: 0\n  - CarIdx: 7\n    UserID: 22\n    AbbrevName: Opponent\n    CarClassID: 1\n    CarClassShortName: GT3\n    IsSpectator: 0\n    CarIsPaceCar: 0\n`;

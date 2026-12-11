@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { flushLiveEngineerOutbound } from "../src/hooks/useWebSocket";
-import { useLiveEngineerStore } from "../src/stores/live-engineer";
+import { useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 
 const status = (deliveryId: string) => ({ type: "live-engineer-delivery-status" as const, protocolVersion: 2 as const, deliveryId, status: "completed" as const });
 const reset = () => useLiveEngineerStore.setState({ outbound: [] });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isLiveEngineerCalloutMessageV3, isOpponentPaceRenderParametersV1 } from "@raceiq/shared/racing/live/engineer-contracts";
+import { isLiveEngineerCalloutMessageV3, isOpponentPaceRenderParametersV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 
 describe("Live Engineer v3 contracts", () => {
   const parameters = { relation: "within-class-pace" as const, scope: "class" as const, playerLapNumber: 2, playerLapTimeMs: 60_120, benchmarkLapTimeMs: 60_000, deltaMs: 120, benchmarkKind: "session-best" as const };

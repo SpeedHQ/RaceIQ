@@ -4,10 +4,10 @@ import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { fmRecordingSupport } from "@raceiq/game-fm-2023/test-support/recordings";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer/race-engineer-triggers/catalog";
+import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { runLiveEngineerSessionReplay, type LiveEngineerReplayScenario } from "@raceiq/live-engineer/live-engineer-replay";
-import type { LiveEngineerSessionReplayV1 } from "@raceiq/shared/racing/live/engineer-replay-contracts";
+import { runLiveEngineerSessionReplay, type LiveEngineerReplayScenario } from "@raceiq/live-engineer-core/live-engineer-replay";
+import type { LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 
 
 const RECORDING = join("packages", "test-fixtures", "artifacts", "sessions", "acc-2026-04-12T21-16-07-841Z.bin.gz");

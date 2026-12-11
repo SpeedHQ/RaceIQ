@@ -14,9 +14,9 @@ import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC_PATH = ROOT / "scripts/live-engineer/live-engineer-v3-spec.json"
-DAMAGE_PATH = ROOT / "shared/racing/live/damage-callouts.json"
-AUDIO_PACKAGE_PATH = ROOT / "packages/live-engineer/audio-package.json"
-CATALOG_VERSION_PATH = ROOT / "shared/racing/live/audio-catalog-version.json"
+DAMAGE_PATH = ROOT / "packages/live-engineer-core/contracts/damage-callouts.json"
+AUDIO_PACKAGE_PATH = ROOT / "packages/live-engineer-core/audio-package.json"
+CATALOG_VERSION_PATH = ROOT / "packages/live-engineer-core/contracts/audio-catalog-version.json"
 OUT = ROOT / "assets/live-engineer/qwen-v3"
 WORK_DEFAULT = ROOT / ".cache/live-engineer/qwen-v3"
 MODEL = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
@@ -74,7 +74,7 @@ def check_spec(spec: dict) -> dict:
     clips = expand_spec(spec); ids = [clip["id"] for clip in clips]
     if len(ids) != spec["expectedClipCount"]: raise SystemExit(f"spec expansion count {len(ids)} != {spec['expectedClipCount']}")
     if len(set(ids)) != len(ids): raise SystemExit("spec contains duplicate clip IDs")
-    full_lines = read_json(ROOT / "shared/racing/live/full-lines.json")
+    full_lines = read_json(ROOT / "packages/live-engineer-core/contracts/full-lines.json")
     if len(full_lines) != 21: raise SystemExit(f"full-line count {len(full_lines)} != 21")
     return {"clipCount": len(ids), "fullLineCount": len(full_lines), "uniqueIds": len(ids), "catalogVersion": spec["catalogVersion"]}
 
@@ -114,7 +114,7 @@ def synthesize(spec: dict, device: str, dtype: str, work_dir: Path, regenerate_p
         if index % 100 == 0: print(f"generated {index}/{len(expand_spec(spec))}", flush=True)
     existing_full_lines = {line["lineId"]: line for line in existing_manifest.get("fullLines", [])}
     full_lines = []
-    for line in read_json(ROOT / "shared/racing/live/full-lines.json"):
+    for line in read_json(ROOT / "packages/live-engineer-core/contracts/full-lines.json"):
         line_id, text = line["lineId"], line["spokenText"]; seed = int(fingerprint(f"full/{line_id}")[:8], 16); destination = OUT / "full" / f"{line_id}.flac"
         old = existing_full_lines.get(line_id, {})
         if old.get("spokenText") == text and old.get("sha256") and destination.is_file() and sha256(destination) == old["sha256"]:

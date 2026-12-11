@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { createHttpAccess } from "../../src/runtime/http-access";
-import { createLiveEngineerRoutes } from "../../src/routes/dev/live-engineer-routes";
+import { createLiveEngineerDevRoutes } from "@raceiq/live-engineer/server";
 import { startHttpServer } from "../../src/runtime/http-server";
 
 const { createServer: createViteServer } = createRequire(new URL("../../../client/package.json", import.meta.url))("vite");
@@ -55,7 +55,7 @@ test("development proxy serves authenticated installed voice assets without SPA 
     devPublicDir: null,
     liveEngineerAudio: true,
     access: await createHttpAccess({ NODE_ENV: "production", SERVER_PASSWORD: password }),
-    app: { fetch: (request) => createLiveEngineerRoutes(source).fetch(request) },
+    app: { fetch: (request) => createLiveEngineerDevRoutes({ broadcast: () => {}, qwenAudioRoot: source }).fetch(request) },
   });
   const previousTarget = process.env.PROXY_TARGET;
   process.env.PROXY_TARGET = `http://127.0.0.1:${backend.port}`;

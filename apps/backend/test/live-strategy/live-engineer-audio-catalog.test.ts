@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import * as renderer from "@raceiq/live-engineer/live-engineer-renderer";
-import { renderLapTime, renderOpponentLapPace, renderOpponentPace, renderSpotter } from "@raceiq/live-engineer/live-engineer-renderer";
-import { SPOTTER_STATES } from "@raceiq/shared/racing/live/spotter-contracts";
-import { raceEngineerSource } from "@raceiq/live-engineer/race-engineer-triggers/contracts";
-import damageCallouts from "@raceiq/shared/racing/live/damage-callouts.json";
+import * as renderer from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { renderLapTime, renderOpponentLapPace, renderOpponentPace, renderSpotter } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { SPOTTER_STATES } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
+import { raceEngineerSource } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
+import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 
 type Manifest = {
   clips: Array<{ segmentId: string; path: string; spokenText: string }>;

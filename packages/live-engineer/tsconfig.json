@@ -1,6 +1,4 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "composite": true },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.json"],
-  "exclude": ["**/node_modules/**", "**/dist/**"]
+  "files": [],
+  "references": [{ "path": "./tsconfig.ui.json" }, { "path": "./tsconfig.server.json" }]
 }

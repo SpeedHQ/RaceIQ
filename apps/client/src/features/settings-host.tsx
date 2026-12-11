@@ -38,9 +38,7 @@ import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { uiStore } from "@/stores/ui";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
-import { LiveEngineerPackageStep } from "@/components/live-engineer/LiveEngineerPackageStep";
-import { LiveEngineerSection } from "@/components/live-engineer/LiveEngineerSection";
-import { useLiveEngineerVoicePackOnboarding } from "@/hooks/live-engineer-voice-pack";
+import { LiveEngineerPackageStep, LiveEngineerSection, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
 import { clientReleaseFeatures } from "@/lib/release-features";
 
 const settingsHost: SettingsHost = {

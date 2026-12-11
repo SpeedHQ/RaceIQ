@@ -1,0 +1,42 @@
+/** Paraglide messages used by the Live Engineer UI, supplied by the host. Signatures mirror `apps/client/src/paraglide/messages`. */
+export type ZeroArgMessageKey =
+  | "common_disabled"
+  | "common_enabled"
+  | "label_live_engineer"
+  | "label_radio"
+  | "label_retry"
+  | "live_engineer_package_check"
+  | "live_engineer_package_description"
+  | "live_engineer_package_error"
+  | "live_engineer_package_install"
+  | "live_engineer_package_installing"
+  | "live_engineer_package_title"
+  | "live_engineer_package_up_to_date"
+  | "live_engineer_package_update"
+  | "radio_voice_pack_check_again"
+  | "radio_voice_pack_checking"
+  | "radio_voice_pack_download_link"
+  | "radio_voice_pack_download_required"
+  | "radio_voice_pack_install_docs"
+  | "radio_voice_pack_install_guidance"
+  | "radio_voice_pack_status_failed"
+  | "radio_voice_pack_update_required"
+  | "settings_radio_desc"
+  | "settings_radio_race_engineer"
+  | "settings_radio_race_engineer_desc"
+  | "settings_radio_save_failed"
+  | "settings_radio_spotter"
+  | "settings_radio_spotter_desc"
+  | "settings_radio_text_callouts"
+  | "settings_radio_text_callouts_desc"
+  | "settings_radio_volume";
+
+export type LiveEngineerMessages = Record<ZeroArgMessageKey, () => string> & {
+  live_engineer_package_contract: (inputs: { engine: NonNullable<unknown>; catalog: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
+  live_engineer_package_installed: (inputs: { version: NonNullable<unknown> }) => string;
+  live_engineer_package_last_checked: (inputs: { time: NonNullable<unknown> }) => string;
+  live_engineer_package_latest: (inputs: { version: NonNullable<unknown> }) => string;
+  live_engineer_package_required: (inputs: { version: NonNullable<unknown> }) => string;
+  live_engineer_package_required_contract: (inputs: { engine: NonNullable<unknown>; catalog: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
+  radio_voice_pack_required_version: (inputs: { version: NonNullable<unknown>; engineVersion: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
+};

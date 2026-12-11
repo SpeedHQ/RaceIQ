@@ -4,8 +4,8 @@ import {
   isLiveEngineerDeliveryStatusV3,
   isLiveEngineerVoiceLineMessageV3,
   isLiveEngineerVoiceRequestV3,
-} from "@raceiq/shared/racing/live/engineer-contracts";
-import { raceEngineerSource } from "@raceiq/live-engineer/race-engineer-triggers/contracts";
+} from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { raceEngineerSource } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
 import { WebSocketManager } from "@raceiq/backend-core/runtime/websocket-manager";
 
 const v3Voice = {

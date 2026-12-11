@@ -3,7 +3,7 @@ import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
-import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { isLiveEngineerAudioPath, serveLiveEngineerAudio } from "@raceiq/live-engineer/server";
 import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
@@ -90,20 +90,8 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, liveEngine
         return withDirectLocalAiAccess(req, () => app.fetch(req));
       }
 
-      if (url.pathname === "/audio/live-engineer" || url.pathname.startsWith("/audio/live-engineer/")) {
-        if (!liveEngineerAudio) return new Response("Not Found", { status: 404 });
-        const relative = url.pathname.slice("/audio/live-engineer/".length);
-        if (!relative || relative.split("/").some((part) => !part || part === "." || part === "..")) {
-          return new Response("Not Found", { status: 404 });
-        }
-        const filePath = resolve(USER_VOICE_PACKS_DIR, "live-engineer", ...relative.split("/"));
-        if (!filePath.startsWith(resolve(USER_VOICE_PACKS_DIR, "live-engineer") + sep)) {
-          return new Response("Not Found", { status: 404 });
-        }
-        const file = Bun.file(filePath);
-        return await file.exists()
-          ? new Response(file, { headers: { "Cache-Control": "public, max-age=3600" } })
-          : new Response("Not Found", { status: 404 });
+      if (isLiveEngineerAudioPath(url.pathname)) {
+        return liveEngineerAudio ? serveLiveEngineerAudio(url.pathname) : new Response("Not Found", { status: 404 });
       }
 
       if (staticDir) {

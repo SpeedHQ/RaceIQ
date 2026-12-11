@@ -1,0 +1,48 @@
+{
+  "name": "@raceiq/live-engineer-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contracts/engineer-contracts": "./contracts/engineer-contracts.ts",
+    "./contracts/engineer-replay-contracts": "./contracts/engineer-replay-contracts.ts",
+    "./contracts/spotter-contracts": "./contracts/spotter-contracts.ts",
+    "./contracts/time-text": "./contracts/time-text.ts",
+    "./contracts/full-lines.json": "./contracts/full-lines.json",
+    "./contracts/damage-callouts.json": "./contracts/damage-callouts.json",
+    "./contracts/audio-catalog-version.json": "./contracts/audio-catalog-version.json",
+    "./audio-installation": "./src/audio-installation.ts",
+    "./audio-package": "./src/audio-package.ts",
+    "./live-engineer-renderer": "./src/live-engineer-renderer.ts",
+    "./live-engineer-replay": "./src/live-engineer-replay.ts",
+    "./live-engineer-runtime": "./src/live-engineer-runtime.ts",
+    "./live-engineer-semantic-input": "./src/live-engineer-semantic-input.ts",
+    "./live-engineer-voice-engine": "./src/live-engineer-voice-engine.ts",
+    "./opponent-pace-tracker": "./src/opponent-pace-tracker.ts",
+    "./spotter-tracker": "./src/spotter-tracker.ts",
+    "./race-engineer-triggers/catalog": "./src/race-engineer-triggers/catalog.ts",
+    "./race-engineer-triggers/common": "./src/race-engineer-triggers/common.ts",
+    "./race-engineer-triggers/contracts": "./src/race-engineer-triggers/contracts.ts",
+    "./race-engineer-triggers/car-health-triggers": "./src/race-engineer-triggers/car-health-triggers.ts",
+    "./race-engineer-triggers/race-control-triggers": "./src/race-engineer-triggers/race-control-triggers.ts",
+    "./race-engineer-triggers/session-triggers": "./src/race-engineer-triggers/session-triggers.ts",
+    "./race-engineer-triggers/spotter-trigger": "./src/race-engineer-triggers/spotter-trigger.ts",
+    "./race-engineer-triggers/strategy-triggers": "./src/race-engineer-triggers/strategy-triggers.ts",
+    "./race-engineer-triggers/timing-opponent-triggers": "./src/race-engineer-triggers/timing-opponent-triggers.ts"
+  },
+  "scripts": {
+    "lint": "bun ../../client/node_modules/oxlint/bin/oxlint .",
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/live-engineer-core",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/live-engineer-core",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/live-engineer-core"
+  },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "@raceiq/capture-formats": "workspace:*"
+  }
+}

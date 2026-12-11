@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readUdpPackets } from "@raceiq/test-support/recordings/parse-dump";
 import { f1ServerAdapter } from "@raceiq/game-f1-2025";
-import { runLiveEngineerSessionReplay } from "@raceiq/live-engineer/live-engineer-replay";
+import { runLiveEngineerSessionReplay } from "@raceiq/live-engineer-core/live-engineer-replay";
 
 
 const RECORDING = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz";

@@ -4,7 +4,7 @@ import { sessions, laps } from "@raceiq/db/schema";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
-import type { LiveEngineerReplaySourceProfileV1 } from "@raceiq/shared/racing/live/engineer-replay-contracts";
+import type { LiveEngineerReplaySourceProfileV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { parseAccBroadcastMessage } from "@raceiq/capture-formats/acc/broadcast-protocol";
 import { AccBroadcastState, attachAccBroadcastSnapshot } from "@raceiq/capture-formats/acc/broadcast-state";

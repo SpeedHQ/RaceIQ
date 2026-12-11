@@ -1,0 +1,41 @@
+import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import { getSessions } from "@raceiq/backend-core/db/session-queries";
+import { getSessionRawFile, getSessionTelemetryReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import {
+  LiveEngineerReplaySourceError,
+  createLiveEngineerDevRoutes,
+  createLiveEngineerReplayRoutes,
+  createLiveEngineerVoicePackRoutes,
+  createLiveEngineerVoicePackService,
+} from "@raceiq/live-engineer/server";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { readRecordedTelemetry } from "../session-capture/replay-packets";
+
+async function loadSession(gameId: GameId, sessionId: number) {
+  const session = (await getSessions(gameId)).find((candidate) => candidate.id === sessionId);
+  if (!session) throw new LiveEngineerReplaySourceError("Session not found", 404);
+  if (!await getSessionRawFile(sessionId, gameId)) {
+    throw new LiveEngineerReplaySourceError("Session has no replayable raw capture", 409);
+  }
+  const [source, laps] = await Promise.all([
+    getSessionTelemetryReplaySource(sessionId, gameId),
+    getSessionLaps(gameId, sessionId),
+  ]);
+  if (source.packets.length === 0) {
+    throw new LiveEngineerReplaySourceError("Session has no replayable raw capture", 409);
+  }
+  return { ...source, session, laps };
+}
+
+export const liveEngineerVoicePack = createLiveEngineerVoicePackService({
+  broadcast: (event) => wsManager.broadcastNotification(event),
+});
+export const liveEngineerVoicePackRoutes = createLiveEngineerVoicePackRoutes(liveEngineerVoicePack);
+export const liveEngineerDevRoutes = createLiveEngineerDevRoutes({
+  broadcast: (message) => wsManager.broadcastNotification(message),
+});
+export const liveEngineerReplayRoutes = createLiveEngineerReplayRoutes({
+  readRecording: readRecordedTelemetry,
+  loadSession,
+});

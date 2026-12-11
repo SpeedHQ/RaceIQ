@@ -1,4 +1,4 @@
-import type { LiveEngineerReplayFrameV1, LiveEngineerSessionReplayV1 } from "@raceiq/shared/racing/live/engineer-replay-contracts";
+import type { LiveEngineerReplayFrameV1, LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 
 export const opponentSessions: SessionMeta[] = [91001, 91002].map((id) => ({
