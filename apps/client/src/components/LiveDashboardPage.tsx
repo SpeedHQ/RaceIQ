@@ -9,6 +9,7 @@ import { F1LiveDashboard } from "./f1/F1LiveDashboard";
 import { AccLiveDashboard } from "./acc/AccLiveDashboard";
 import { LMULiveDashboard } from "./lmu/LMULiveDashboard";
 import { RadioDock } from "./live-engineer/RadioDock";
+import { clientReleaseFeatures } from "../lib/release-features";
 import { IRacingLiveDashboard } from "./iracing/IRacingLiveDashboard";
 import type { DashboardMode } from "./LiveTelemetry";
 
@@ -33,5 +34,5 @@ export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
       case "lmu": return <LMULiveDashboard />;
     }
   })();
-  return <div className="relative h-full"><RadioDock />{dashboard}</div>;
+  return <div className="relative h-full">{clientReleaseFeatures.liveSpotterEngineer && <RadioDock />}{dashboard}</div>;
 }

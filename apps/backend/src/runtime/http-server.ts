@@ -4,6 +4,7 @@ import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-m
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
@@ -26,6 +27,7 @@ export interface HttpServerOptions {
   staticDir: string | null;
   devPublicDir: string | null;
   access?: HttpAccess;
+  liveEngineerAudio?: boolean;
 }
 
 export function clearHttpPort(port: number): void {
@@ -43,7 +45,7 @@ export function clearHttpPort(port: number): void {
   }
 }
 
-export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
+export function startHttpServer({ app, port, staticDir, devPublicDir, liveEngineerAudio = serverReleaseFeatures.liveSpotterEngineer, access = {
   ...httpAccess,
   authorize: (request) => httpAccess.authorize(request),
   allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
@@ -89,6 +91,7 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       }
 
       if (url.pathname === "/audio/live-engineer" || url.pathname.startsWith("/audio/live-engineer/")) {
+        if (!liveEngineerAudio) return new Response("Not Found", { status: 404 });
         const relative = url.pathname.slice("/audio/live-engineer/".length);
         if (!relative || relative.split("/").some((part) => !part || part === "." || part === "..")) {
           return new Response("Not Found", { status: 404 });

@@ -53,6 +53,7 @@ test("development proxy serves authenticated installed voice assets without SPA 
     port: 0,
     staticDir: null,
     devPublicDir: null,
+    liveEngineerAudio: true,
     access: await createHttpAccess({ NODE_ENV: "production", SERVER_PASSWORD: password }),
     app: { fetch: (request) => createLiveEngineerRoutes(source).fetch(request) },
   });

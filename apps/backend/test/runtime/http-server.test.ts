@@ -148,6 +148,7 @@ test("serves installed live-engineer assets and returns 404 without SPA fallback
     port: 0,
     staticDir: directory,
     devPublicDir: null,
+    liveEngineerAudio: true,
     access: await createHttpAccess({ NODE_ENV: "production" }),
     app: { fetch: () => Response.json({ ok: true }) },
   });
@@ -166,6 +167,30 @@ test("serves installed live-engineer assets and returns 404 without SPA fallback
     else rmSync(fixture, { force: true });
     if (!hadInstallDir) rmSync(install, { recursive: true, force: true });
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("does not serve live-engineer audio when the feature is disabled", async () => {
+  const install = join(USER_VOICE_PACKS_DIR, "live-engineer", "qwen-v3");
+  const hadInstallDir = existsSync(install);
+  mkdirSync(install, { recursive: true });
+  const fixture = join(install, "fixture-disabled-test.flac");
+  const server = startHttpServer({
+    port: 0,
+    staticDir: null,
+    devPublicDir: null,
+    liveEngineerAudio: false,
+    access: await createHttpAccess({ NODE_ENV: "production" }),
+    app: { fetch: () => Response.json({ ok: true }) },
+  });
+  try {
+    await Bun.write(fixture, new Uint8Array([1, 2, 3]));
+    const response = await fetch(`http://127.0.0.1:${server.port}/audio/live-engineer/qwen-v3/fixture-disabled-test.flac`);
+    expect(response.status).toBe(404);
+  } finally {
+    server.stop(true);
+    rmSync(fixture, { force: true });
+    if (!hadInstallDir) rmSync(install, { recursive: true, force: true });
   }
 });
 
