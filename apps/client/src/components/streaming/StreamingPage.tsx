@@ -7,6 +7,7 @@ import { buildOverlayUrl, OVERLAY_WIDGET_SIZES, OVERLAY_WIDGETS, type OverlayCon
 import { useOverlayData } from "@/hooks/useOverlayData";
 import { StreamOverlay } from "./StreamOverlay";
 import type { OverlayData } from "@/lib/streaming-data";
+import type { RecapSample } from "./widgets/RecapWidget";
 
 const SAMPLE_STANDINGS: OverlayData["standings"] = [
   { sourceIndex: 0, position: 1, name: "A. Driver", gapToLeaderS: 0, isPlayer: false },
@@ -15,6 +16,38 @@ const SAMPLE_STANDINGS: OverlayData["standings"] = [
   { sourceIndex: 3, position: 4, name: "D. Speed", gapToLeaderS: 4.103, isPlayer: false },
   { sourceIndex: 4, position: 5, name: "E. Apex", gapToLeaderS: 5.776, isPlayer: false },
 ];
+
+const SAMPLE_RECAP_LAP_TIMES = [98.742, 97.315, 96.904, 96.488, 101.902, 96.231, 96.105, 95.977, 96.312, 95.844, 96.02, 96.158];
+
+const SAMPLE_RECAP: RecapSample = {
+  session: { finishingPosition: 3 },
+  recap: {
+    sessionId: 0,
+    gameId: "fm-2023",
+    carName: "2023 Cadillac V-Series.R",
+    trackName: "Hakone Club",
+    carId: "sample",
+    trackId: "sample",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    lapsValid: 11,
+    lapsTotal: 12,
+    bestLapSec: 95.844,
+    bestLapId: 10,
+    timeOnTrackSec: 1062.096,
+    distanceM: 11_880,
+    sparkline: SAMPLE_RECAP_LAP_TIMES.map((lapTimeSec, index) => ({ lapId: index + 1, lapNumber: index + 1, lapTimeSec, isValid: index !== 4 })),
+    theoretical: { bestSectorTimes: [31.781, 32.044, 31.812], sumSec: 95.637, deltaToBestSec: 0.207 },
+    sectorStarts: [0, 1 / 3, 2 / 3],
+    improvementSec: 2.898,
+    consistency: { stdDevSec: 0.642, rating: 4 },
+    personalBest: { isNew: true, previousBestSec: 96.201 },
+    sectors: [
+      { index: 1, bestLapSec: 31.9, sessionBestSec: 31.781, allTimeBestSec: 31.84, status: "record" },
+      { index: 2, bestLapSec: 32.044, sessionBestSec: 32.044, allTimeBestSec: 31.98, status: "session-best" },
+      { index: 3, bestLapSec: 31.9, sessionBestSec: 31.812, allTimeBestSec: 31.75, status: "lost" },
+    ],
+  },
+};
 
 function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
   return {
@@ -26,6 +59,7 @@ function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     rpmFraction: 0.84,
     throttlePct: 82,
     brakePct: 0,
+    steerPct: -18,
     clutchPct: 15,
     lapNumber: 8,
     totalLaps: 20,
@@ -39,13 +73,7 @@ function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     standings: SAMPLE_STANDINGS,
     nearby: SAMPLE_STANDINGS.slice(1, 4),
     raceDataStatus: "available",
-    damage: [
-      { semanticId: "damage.car-damage-front", labelKey: "streaming_damage_front", pct: 12 },
-      { semanticId: "damage.car-damage-rear", labelKey: "streaming_damage_rear", pct: 0 },
-      { semanticId: "damage.car-damage-left", labelKey: "streaming_damage_left", pct: 4 },
-      { semanticId: "damage.car-damage-right", labelKey: "streaming_damage_right", pct: 18 },
-      { semanticId: "damage.car-damage-centre", labelKey: "streaming_damage_centre", pct: 7 },
-    ],
+    damage: { variant: "closed-wheel", front: 109.7, rear: 49, left: 0, right: 12.9, centre: 171.7 },
     damageDataStatus: "available",
     sectors: { count: 3, current: 2, currentTimes: [30.112, 31.004, undefined], lastTimes: [30.288, 31.102, 31.221], bestTimes: [30.112, 30.951, 31.034] },
     tires: {
@@ -69,8 +97,10 @@ function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
 const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => string }> = {
   driving: { title: m.streaming_driving_title, explain: m.streaming_driving_description },
   inputs: { title: m.streaming_inputs_title, explain: m.streaming_inputs_description },
+  steering: { title: m.streaming_steering_title, explain: m.streaming_steering_description },
   timing: { title: m.streaming_timing_title, explain: m.streaming_timing_description },
   laps: { title: m.streaming_laps_title, explain: m.streaming_laps_description },
+  pace: { title: m.streaming_pace_title, explain: m.streaming_pace_description },
   sectors: { title: m.streaming_sectors_title, explain: m.streaming_sectors_description },
   standings: { title: m.streaming_standings_title, explain: m.streaming_standings_description },
   nearby: { title: m.streaming_nearby_title, explain: m.streaming_nearby_description },
@@ -91,7 +121,7 @@ function OverlayPreview({ config }: { config: OverlayConfig }) {
   const liveData = useOverlayData(config);
   const isSample = liveData.status !== "live" && config.widget !== "recap";
   const data = isSample ? sampleOverlayData(config.unit) : liveData;
-  return <div className="relative aspect-video overflow-hidden rounded-md" style={{ backgroundColor: "transparent", backgroundImage: "linear-gradient(45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(-45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%),linear-gradient(-45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%)", backgroundSize: "16px 16px", backgroundPosition: "0 0,0 8px,8px -8px,-8px 0" }}><div className="absolute inset-0 origin-top-left" style={{ transform: "scale(.55)", width: "182%", height: "182%" }}><StreamOverlay config={config} data={data} /></div>{isSample && <span className="absolute right-2 top-2 rounded bg-app-surface/90 px-2 py-1 text-xs font-medium text-app-text">{m.streaming_sample_data()}</span>}</div>;
+  return <div className="relative aspect-video overflow-hidden rounded-md" style={{ backgroundColor: "transparent", backgroundImage: "linear-gradient(45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(-45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%),linear-gradient(-45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%)", backgroundSize: "16px 16px", backgroundPosition: "0 0,0 8px,8px -8px,-8px 0" }}><div className="absolute inset-0 origin-top-left" style={{ transform: "scale(.55)", width: "182%", height: "182%" }}><StreamOverlay config={config} data={data} recapSample={SAMPLE_RECAP} /></div>{isSample && <span className="absolute right-2 top-2 rounded bg-app-surface/90 px-2 py-1 text-xs font-medium text-app-text">{m.streaming_sample_data()}</span>}</div>;
 }
 
 export function StreamingPage() {

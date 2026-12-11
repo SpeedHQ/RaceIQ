@@ -75,7 +75,12 @@ function LapChart({ recap }: { recap: SessionRecap }) {
   );
 }
 
-function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: SessionMeta; unit: OverlayConfig["unit"] }) {
+export interface RecapSample {
+  recap: SessionRecap;
+  session: Pick<SessionMeta, "sessionType" | "finishingPosition">;
+}
+
+function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: RecapSample["session"]; unit: OverlayConfig["unit"] }) {
   const distance = recap.distanceM === null ? undefined : unit === "imperial" ? `${(recap.distanceM / 1609.344).toFixed(1)} mi` : `${(recap.distanceM / 1000).toFixed(1)} km`;
   const position = session.finishingPosition;
   const newPb = recap.personalBest?.isNew === true;
@@ -160,13 +165,21 @@ function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: Ses
   );
 }
 
-export function RecapWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
+/** `sample` is shown only by the setup preview, when the driver has no finished session yet. */
+export function RecapWidget({ data, unit, sample }: { data: OverlayData; unit: OverlayConfig["unit"]; sample?: RecapSample }) {
   const storedGameId = useGameId();
   const liveGameId = data.simulator ?? storedGameId;
   // OBS browser sources have no selected game, so without live telemetry the newest session of any game is shown.
   const sessions = useSessions({ allGames: !liveGameId, gameId: liveGameId, pollMs: SESSION_POLL_MS });
   const session = latestFinishedSession(sessions.data, data.inputFrame?.sessionId);
   const recap = useSessionRecap(session?.id, session?.gameId ?? liveGameId);
+  if (!session && sample && !sessions.isLoading) {
+    return (
+      <OverlayPanel title={m.streaming_recap_title()} className="text-app-body" meta={m.streaming_sample_data()}>
+        <RecapBody recap={sample.recap} session={sample.session} unit={unit} />
+      </OverlayPanel>
+    );
+  }
   return (
     <OverlayPanel title={m.streaming_recap_title()} className="text-app-body" meta={session ? parseUtcTimestamp(session.createdAt).toLocaleString() : undefined}>
       {!session ? <OverlayNotice>{sessions.isLoading ? m.streaming_waiting() : m.streaming_recap_no_session()}</OverlayNotice>

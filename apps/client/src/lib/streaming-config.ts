@@ -1,8 +1,10 @@
 export const OVERLAY_WIDGET_SIZES = {
   driving: { width: 640, height: 200 },
   inputs: { width: 640, height: 260 },
+  steering: { width: 640, height: 260 },
   timing: { width: 640, height: 120 },
   laps: { width: 420, height: 200 },
+  pace: { width: 420, height: 260 },
   sectors: { width: 640, height: 150 },
   standings: { width: 420, height: 900 },
   nearby: { width: 420, height: 260 },

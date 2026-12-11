@@ -6,6 +6,7 @@ import { getF1ErsDeployModeName, type F1ErsDeployModeName } from "@raceiq/shared
 import { convertSpeed, speedLabel } from "@raceiq/frontend-pure/speed";
 import { indexTelemetrySchema, primaryTireTemperatureC, readIndexedValue } from "./live-telemetry-view";
 import type { LiveTelemetryView } from "./live-telemetry-view";
+import { hasDamageReading, type CarDamage } from "./car-damage";
 import type { OverlayConfig } from "./streaming-config";
 
 export interface OverlayCompetitor {
@@ -15,7 +16,6 @@ export interface OverlayCompetitor {
   gapToLeaderS?: number;
   isPlayer: boolean;
 }
-export interface OverlayDamageRow { semanticId: string; labelKey: string; pct?: number; }
 export const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
 export type OverlayCorner = (typeof OVERLAY_CORNERS)[number];
 export interface OverlayWheel { tempC?: number; healthPct?: number; pressurePsi?: number; brakeTempC?: number }
@@ -58,7 +58,7 @@ export interface OverlayWeather {
 export interface OverlayData {
   status: "live" | "waiting" | "disconnected" | "stale";
   simulator?: GameId;
-  damage: readonly OverlayDamageRow[];
+  damage?: CarDamage;
   distanceDrivenM?: number;
   damageDataStatus: "available" | "unsupported" | "waiting";
   speed?: number;
@@ -68,6 +68,8 @@ export interface OverlayData {
   rpmFraction?: number;
   throttlePct?: number;
   brakePct?: number;
+  /** −100 full left lock … +100 full right lock, from the game adapter steering centre and range. */
+  steerPct?: number;
   clutchPct?: number;
   inputFrame?: { streamId: string; sessionId: number | null; sequence: number };
   lapNumber?: number;
@@ -89,15 +91,6 @@ export interface OverlayData {
   nearby: readonly OverlayCompetitor[];
   raceDataStatus: "available" | "unsupported" | "waiting";
 }
-const ACC_DAMAGE: readonly Omit<OverlayDamageRow, "pct">[] = ["front", "rear", "left", "right", "centre"].map((part) => ({ semanticId: `damage.car-damage-${part}`, labelKey: `streaming_damage_${part}` }));
-const F1_DAMAGE: readonly Omit<OverlayDamageRow, "pct">[] = [
-  { semanticId: "damage.front-left-wing-damage", labelKey: "f1live_damage_fl_wing" },
-  { semanticId: "damage.front-right-wing-damage", labelKey: "f1live_damage_fr_wing" },
-  { semanticId: "damage.rear-wing-damage", labelKey: "f1live_damage_rear_wing" },
-  { semanticId: "damage.floor-damage", labelKey: "f1live_damage_floor" },
-  { semanticId: "damage.diffuser-damage", labelKey: "f1live_damage_diffuser" },
-  { semanticId: "damage.sidepod-damage", labelKey: "f1live_damage_sidepod" },
-];
 const STANDARD_GRAVITY = 9.81;
 const F1_ERS_MAX_ENERGY_J = 4_000_000;
 
@@ -107,7 +100,7 @@ const positiveInteger = (value: unknown): value is number => finite(value) && Nu
 const empty = (status: OverlayData["status"], config: OverlayConfig, raceDataStatus: OverlayData["raceDataStatus"] = "waiting"): OverlayData => ({
   status,
   speedUnit: speedLabel(config.unit === "metric" ? "kmh" : "mph") as "km/h" | "mph",
-  standings: [], nearby: [], raceDataStatus, damage: [], damageDataStatus: "waiting", weather: {},
+  standings: [], nearby: [], raceDataStatus, damageDataStatus: "waiting", weather: {},
 });
 
 function projectSectors(sectors: LiveTelemetryFrameMessageV1["context"]["sectors"]): OverlaySectors | undefined {
@@ -150,6 +143,13 @@ function projectFuel(view: LiveTelemetryView, pit: LiveTelemetryFrameMessageV1["
   };
 }
 
+function projectSteer(view: LiveTelemetryView): number | undefined {
+  const steer = view.inputs.steer;
+  const adapter = tryGetGame(view.simulator);
+  if (!finite(steer) || !adapter || !(adapter.steeringRange > 0)) return undefined;
+  return Math.max(-100, Math.min(100, (steer - adapter.steeringCenter) / adapter.steeringRange * 100));
+}
+
 function projectErs(view: LiveTelemetryView, wireFormat: unknown): OverlayErs | undefined {
   if (view.simulator !== "f1-2025") return undefined;
   const format = finite(wireFormat) ? wireFormat : undefined;
@@ -179,20 +179,17 @@ export function projectOverlayData(
   if (!schema || !frame || !view || schema.schemaId !== frame.schemaId ||
     view.streamId !== frame.streamId || view.sessionId !== frame.sessionId || view.sequence !== frame.sequence) return empty("waiting", config);
   if (ageMs > 2000) return empty("stale", config);
-  const damageSchema = view.simulator === "acc" || view.simulator === "ac-evo"
-    ? ACC_DAMAGE
-    : view.simulator === "f1-2025" ? F1_DAMAGE : [];
   const indexed = indexTelemetrySchema(schema);
-  const damage = damageSchema.map(({ semanticId, labelKey }) => {
+  const kunosDamage = (zone: "front" | "rear" | "left" | "right" | "centre") => {
+    const semanticId = `damage.car-damage-${zone}`;
     const definition = schema.definitions.find((item) => item.semanticId === semanticId);
     const candidate = readIndexedValue(indexed, frame, semanticId);
-    const pct = (definition?.mappingStatus === "direct" || definition?.mappingStatus === "normalized") && definition.unit?.trim() === "%" &&
-      finite(candidate) && candidate >= 0 && candidate <= 100 ? candidate : undefined;
-    return { semanticId, labelKey, pct };
-  });
-  const damageDataStatus: OverlayData["damageDataStatus"] = damage.length === 0
-    ? "unsupported"
-    : damage.some((row) => row.pct !== undefined) ? "available" : "waiting";
+    return (definition?.mappingStatus === "direct" || definition?.mappingStatus === "normalized") && finite(candidate) && candidate >= 0 ? candidate : undefined;
+  };
+  const damage: CarDamage | undefined = view.simulator === "acc" || view.simulator === "ac-evo"
+    ? { variant: "closed-wheel", front: kunosDamage("front"), rear: kunosDamage("rear"), left: kunosDamage("left"), right: kunosDamage("right"), centre: kunosDamage("centre") }
+    : view.simulator === "f1-2025" ? { variant: "open-wheel", ...view.damage } : undefined;
+  const damageDataStatus: OverlayData["damageDataStatus"] = !damage ? "unsupported" : hasDamageReading(damage) ? "available" : "waiting";
   const speedUnit = speedLabel(config.unit === "metric" ? "kmh" : "mph") as "km/h" | "mph";
   const speed = finite(view.motion.speedMps) ? Math.round(convertSpeed(view.motion.speedMps, config.unit === "metric" ? "kmh" : "mph")) : undefined;
   const gearValue = view.inputs.gear;
@@ -234,6 +231,7 @@ export function projectOverlayData(
     status: "live", simulator: view.simulator, speed, speedUnit, gear, rpm, rpmFraction,
     throttlePct: pedal("inputs.accel", view.inputs.throttle),
     brakePct: pedal("inputs.brake", view.inputs.brake),
+    steerPct: projectSteer(view),
     clutchPct: pedal("inputs.clutch", view.inputs.clutch),
     lapNumber: positiveInteger(view.timing.lapNumber) ? view.timing.lapNumber : undefined,
     totalLaps: positiveInteger(view.timing.totalLaps) ? view.timing.totalLaps : undefined,

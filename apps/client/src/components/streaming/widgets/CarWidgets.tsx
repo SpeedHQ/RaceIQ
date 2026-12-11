@@ -1,56 +1,65 @@
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
-import { tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { OverlayConfig } from "@/lib/streaming-config";
-import { OVERLAY_CORNERS, type OverlayCorner, type OverlayData } from "@/lib/streaming-data";
+import type { OverlayCorner, OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
-import { CarDamageDiagram, damageColor } from "../../f1/CarDamageDiagram";
-import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
+import { isUndamaged } from "@/lib/car-damage";
+import { CarDamageDiagram } from "../../telemetry/CarDamageDiagram";
+import { WheelCard } from "../../telemetry/WheelCard";
+import { DASH, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 
-const CORNER_LABELS: Record<OverlayCorner, () => string> = {
-  fl: m.streaming_tire_fl,
-  fr: m.streaming_tire_fr,
-  rl: m.streaming_tire_rl,
-  rr: m.streaming_tire_rr,
-};
+const AXLES: readonly (readonly [OverlayCorner, OverlayCorner])[] = [["fl", "fr"], ["rl", "rr"]];
+const IDLE_WHEEL = { state: "idle" as const, slipRatio: 0 };
+const FALLBACK_THRESHOLDS_C = { cold: 75, warm: 115, hot: 150 };
 
 export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const tires = data.tires;
   const tempUnit = unit === "imperial" ? "F" : "C";
-  const temp = (celsius: number | undefined) => celsius === undefined ? DASH : Math.round(convertTemp(celsius, tempUnit, "C"));
+  const tempFn = (celsius: number) => convertTemp(celsius, tempUnit, "C");
+  const healthAvailable = !!tires && Object.values(tires.wheels).some((wheel) => wheel.healthPct !== undefined);
+  const wheel = (corner: OverlayCorner, outerSide: "left" | "right") => {
+    const state = tires!.wheels[corner];
+    return (
+      <WheelCard
+        label={corner.toUpperCase()}
+        readable
+        temperatureReadings={[{ kind: "surface", value: state.tempC ?? null }]}
+        carcassBands={[null, null, null]}
+        wear={state.healthPct === undefined ? 0 : 1 - state.healthPct / 100}
+        tireStatus={null}
+        outerSide={outerSide}
+        wheelState={IDLE_WHEEL}
+        steerAngle={0}
+        thresholds={tires!.thresholdsC ?? FALLBACK_THRESHOLDS_C}
+        tempFn={tempFn}
+        tempUnit={tempUnit}
+        onRumble={false}
+        puddleDepth={0}
+        brakeTemp={state.brakeTempC}
+        showWheelState={false}
+        tempCaption={m.analyse_wheels_temp()}
+        healthCaption={m.streaming_health()}
+        healthAvailable={healthAvailable}
+      />
+    );
+  };
+  const pressure = (corner: OverlayCorner) => {
+    const psi = tires!.wheels[corner].pressurePsi;
+    return <span className="self-center font-mono text-app-label tabular-nums text-app-text-muted">{psi === undefined ? DASH : `${psi.toFixed(1)} psi`}</span>;
+  };
   return (
     <OverlayPanel title={m.streaming_tires_title()} meta={tires?.compound}>
       {!tires ? <OverlayNotice>{m.streaming_tires_waiting()}</OverlayNotice> : (
-        <div className="grid h-full grid-cols-2 grid-rows-2 gap-2 p-2.5">
-          {OVERLAY_CORNERS.map((corner) => {
-            const wheel = tires.wheels[corner];
-            const tempColor = wheel.tempC === undefined || !tires.thresholdsC ? undefined : tireTempColor(wheel.tempC, tires.thresholdsC);
-            const healthColor = wheel.healthPct === undefined ? "var(--app-text-dim)" : severityRangeColor(100 - wheel.healthPct, [30, 50, 70]);
-            return (
-              <div key={corner} className="flex min-w-0 flex-col justify-between rounded border border-app-border bg-app-surface p-2.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-app-label font-bold text-app-text-secondary">{CORNER_LABELS[corner]()}</span>
-                  <span className="font-mono text-app-label tabular-nums text-app-text-muted">{wheel.pressurePsi === undefined ? DASH : `${wheel.pressurePsi.toFixed(1)} psi`}</span>
-                </div>
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono text-app-visualization-emphasis font-bold leading-none tabular-nums" style={tempColor ? { color: tempColor } : undefined}>{temp(wheel.tempC)}</span>
-                  <span className="text-app-label text-app-text-muted">°{tempUnit}</span>
-                </div>
-                <div>
-                  <div className="mb-1 flex items-baseline justify-between">
-                    <OverlayLabel>{m.streaming_health()}</OverlayLabel>
-                    <span className="font-mono text-app-label font-semibold tabular-nums" style={{ color: healthColor }}>{wheel.healthPct === undefined ? DASH : `${Math.round(wheel.healthPct)}%`}</span>
-                  </div>
-                  <OverlayMeter label={m.streaming_health()} value={wheel.healthPct} color={healthColor} />
-                </div>
-                <div className="flex items-baseline justify-between font-mono text-app-caption tabular-nums text-app-text-muted">
-                  <span className="font-sans uppercase tracking-(--tracking-app-label)">{m.streaming_brake_temp()}</span>
-                  <span>{wheel.brakeTempC === undefined ? DASH : `${temp(wheel.brakeTempC)}°${tempUnit}`}</span>
-                </div>
-              </div>
-            );
-          })}
+        <div className="grid h-full grid-rows-2 px-2">
+          {AXLES.map(([left, right]) => (
+            <div key={left} className="flex items-start justify-between gap-2">
+              {wheel(left, "left")}
+              {pressure(left)}
+              {pressure(right)}
+              {wheel(right, "right")}
+            </div>
+          ))}
         </div>
       )}
     </OverlayPanel>
@@ -87,68 +96,13 @@ export function FuelWidget({ data }: { data: OverlayData }) {
   );
 }
 
-const DAMAGE_LABELS: Record<string, () => string> = {
-  f1live_damage_fl_wing: m.f1live_damage_fl_wing,
-  f1live_damage_fr_wing: m.f1live_damage_fr_wing,
-  f1live_damage_rear_wing: m.f1live_damage_rear_wing,
-  f1live_damage_floor: m.f1live_damage_floor,
-  f1live_damage_diffuser: m.f1live_damage_diffuser,
-  f1live_damage_sidepod: m.f1live_damage_sidepod,
-  streaming_damage_front: m.streaming_damage_front,
-  streaming_damage_rear: m.streaming_damage_rear,
-  streaming_damage_left: m.streaming_damage_left,
-  streaming_damage_right: m.streaming_damage_right,
-  streaming_damage_centre: m.streaming_damage_centre,
-};
-
-function BodyDamageDiagram({ pct }: { pct: (semanticId: string) => number | undefined }) {
-  return (
-    <svg viewBox="0 0 100 200" className="h-full w-28 shrink-0" aria-hidden="true">
-      <rect x="18" y="28" width="12" height="28" rx="3" fill="var(--app-surface-alt)" stroke="var(--app-border)" />
-      <rect x="70" y="28" width="12" height="28" rx="3" fill="var(--app-surface-alt)" stroke="var(--app-border)" />
-      <rect x="18" y="144" width="12" height="28" rx="3" fill="var(--app-surface-alt)" stroke="var(--app-border)" />
-      <rect x="70" y="144" width="12" height="28" rx="3" fill="var(--app-surface-alt)" stroke="var(--app-border)" />
-      <rect x="26" y="10" width="48" height="180" rx="14" fill="var(--app-surface)" stroke="var(--app-border)" strokeWidth="1.5" />
-      <path d="M30 38 V24 Q30 14 40 14 H60 Q70 14 70 24 V38 Z" fill={damageColor(pct("damage.car-damage-front"))} />
-      <path d="M30 162 V176 Q30 186 40 186 H60 Q70 186 70 176 V162 Z" fill={damageColor(pct("damage.car-damage-rear"))} />
-      <rect x="29" y="44" width="7" height="112" rx="3" fill={damageColor(pct("damage.car-damage-left"))} />
-      <rect x="64" y="44" width="7" height="112" rx="3" fill={damageColor(pct("damage.car-damage-right"))} />
-      <rect x="39" y="66" width="22" height="68" rx="5" fill={damageColor(pct("damage.car-damage-centre"))} />
-      <path d="M37 60 L40 44 H60 L63 60 Z M37 140 L40 156 H60 L63 140 Z" fill="var(--app-bg)" stroke="var(--app-border)" />
-    </svg>
-  );
-}
-
 export function DamageWidget({ data }: { data: OverlayData }) {
-  const pct = (semanticId: string) => data.damage.find((row) => row.semanticId === semanticId)?.pct;
-  const f1 = data.damage.some((row) => row.semanticId === "damage.front-left-wing-damage");
+  const { damage, damageDataStatus } = data;
   return (
-    <OverlayPanel title={m.streaming_damage_title()}>
-      {data.damageDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
-        : data.damageDataStatus === "waiting" ? <OverlayNotice>{m.streaming_damage_waiting()}</OverlayNotice>
-          : (
-            <div className="flex h-full items-stretch gap-4 p-3">
-              {f1 ? <CarDamageDiagram className="h-full w-28 shrink-0" damage={{
-                frontLeftWingPct: pct("damage.front-left-wing-damage"),
-                frontRightWingPct: pct("damage.front-right-wing-damage"),
-                rearWingPct: pct("damage.rear-wing-damage"),
-                floorPct: pct("damage.floor-damage"),
-                diffuserPct: pct("damage.diffuser-damage"),
-                sidepodPct: pct("damage.sidepod-damage"),
-              }} /> : <BodyDamageDiagram pct={pct} />}
-              <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
-                {data.damage.map(({ semanticId, labelKey, pct: value }) => (
-                  <div key={semanticId}>
-                    <div className="mb-1 flex items-baseline justify-between gap-3">
-                      <span className="truncate text-app-detail text-app-text-secondary">{DAMAGE_LABELS[labelKey]?.() ?? DASH}</span>
-                      <span className="font-mono text-app-detail font-bold tabular-nums" style={{ color: damageColor(value) }}>{value === undefined ? DASH : value === 0 ? m.f1live_damage_ok() : `${value}%`}</span>
-                    </div>
-                    <OverlayMeter label={DAMAGE_LABELS[labelKey]?.()} value={value} color={damageColor(value)} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+    <OverlayPanel title={m.streaming_damage_title()} meta={damage && isUndamaged(damage) ? m.f1live_damage_all_clear() : undefined}>
+      {damageDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
+        : damageDataStatus === "waiting" || !damage ? <OverlayNotice>{m.streaming_damage_waiting()}</OverlayNotice>
+          : <CarDamageDiagram damage={damage} className="h-full w-full" />}
     </OverlayPanel>
   );
 }

@@ -5,6 +5,8 @@ import type { OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { LiveTrackMap } from "../../live-track/LiveTrackMap";
+import { LapTimeChart } from "../../LapTimeChart";
+import { WeatherIcon } from "../../analyse/WeatherWidget";
 import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 
 export function TrackMapWidget({ data }: { data: OverlayData }) {
@@ -13,6 +15,15 @@ export function TrackMapWidget({ data }: { data: OverlayData }) {
   return (
     <OverlayPanel title={m.streaming_trackmap_title()} meta={meta} bodyClassName="p-2">
       {view && data.status === "live" ? <LiveTrackMap view={view} embedded /> : <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>}
+    </OverlayPanel>
+  );
+}
+
+export function PaceWidget() {
+  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
+  return (
+    <OverlayPanel bodyClassName="p-0">
+      <LapTimeChart sessionLaps={sessionLaps} />
     </OverlayPanel>
   );
 }
@@ -82,7 +93,7 @@ export function WeatherWidget({ data, unit }: { data: OverlayData; unit: Overlay
   const temp = (celsius: number | undefined) => celsius === undefined ? DASH : convertTemp(celsius, tempUnit, "C").toFixed(1);
   const condition = weather.f1Kind === undefined ? undefined : (F1_WEATHER_LABELS[weather.f1Kind] ?? m.f1live_weather_unknown)();
   return (
-    <OverlayPanel title={m.streaming_weather_title()} meta={condition} bodyClassName="flex flex-col justify-between gap-3 p-3">
+    <OverlayPanel title={m.streaming_weather_title()} meta={condition && <><WeatherIcon weather={weather.f1Kind} />{condition}</>} bodyClassName="flex flex-col justify-between gap-3 p-3">
       <div className="grid grid-cols-2 gap-4">
         <OverlayStat label={m.streaming_air_temp()} value={temp(weather.airTempC)} unit={`°${tempUnit}`} color="var(--metric-air-temperature)" valueClassName="text-app-visualization-emphasis" />
         <OverlayStat label={m.streaming_track_temp()} value={temp(weather.trackTempC)} unit={`°${tempUnit}`} color="var(--metric-track-temperature)" valueClassName="text-app-visualization-emphasis" />

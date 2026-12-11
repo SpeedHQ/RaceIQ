@@ -2,21 +2,23 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { OVERLAY_WIDGET_SIZES, type OverlayConfig } from "@/lib/streaming-config";
 import type { OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
-import { InputGraph } from "./InputGraph";
+import { PedalInputGraph, SteeringInputGraph } from "./InputGraph";
 import { OverlayPanel } from "./overlay-ui";
 import { DamageWidget, ErsWidget, FuelWidget, TiresWidget } from "./widgets/CarWidgets";
 import { DistanceWidget, DrivingWidget, LapsWidget, SectorsWidget, TimingWidget } from "./widgets/DriverWidgets";
 import { RaceOrderWidget } from "./widgets/RaceWidgets";
-import { RecapWidget } from "./widgets/RecapWidget";
-import { GForceWidget, TrackMapWidget, WeatherWidget } from "./widgets/VisualWidgets";
+import { RecapWidget, type RecapSample } from "./widgets/RecapWidget";
+import { GForceWidget, PaceWidget, TrackMapWidget, WeatherWidget } from "./widgets/VisualWidgets";
 
-function WidgetContent({ config, data }: { config: OverlayConfig; data: OverlayData }): ReactNode {
+function WidgetContent({ config, data, recapSample }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample }): ReactNode {
   const { unit } = config;
   switch (config.widget) {
     case "driving": return <DrivingWidget data={data} />;
-    case "inputs": return <InputGraph data={data} />;
+    case "inputs": return <PedalInputGraph data={data} />;
+    case "steering": return <SteeringInputGraph data={data} />;
     case "timing": return <TimingWidget data={data} />;
     case "laps": return <LapsWidget data={data} />;
+    case "pace": return <PaceWidget />;
     case "sectors": return <SectorsWidget data={data} />;
     case "standings": return <RaceOrderWidget data={data} nearby={false} />;
     case "nearby": return <RaceOrderWidget data={data} nearby />;
@@ -28,7 +30,7 @@ function WidgetContent({ config, data }: { config: OverlayConfig; data: OverlayD
     case "gforce": return <GForceWidget data={data} />;
     case "weather": return <WeatherWidget data={data} unit={unit} />;
     case "distance": return <DistanceWidget data={data} unit={unit} />;
-    case "recap": return <RecapWidget data={data} unit={unit} />;
+    case "recap": return <RecapWidget data={data} unit={unit} sample={recapSample} />;
   }
 }
 
@@ -36,7 +38,7 @@ function statusText(status: OverlayData["status"]): string {
   return status === "disconnected" ? m.streaming_disconnected() : status === "stale" ? m.streaming_stale() : m.streaming_waiting();
 }
 
-export function StreamOverlay({ config, data }: { config: OverlayConfig; data: OverlayData }) {
+export function StreamOverlay({ config, data, recapSample }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample }) {
   const size = OVERLAY_WIDGET_SIZES[config.widget];
   const canvasRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<{ width: number; height: number }>(size);
@@ -59,7 +61,7 @@ export function StreamOverlay({ config, data }: { config: OverlayConfig; data: O
             <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: data.status === "disconnected" ? "var(--severity-critical)" : "var(--severity-caution)" }} />
             <span role="status">{statusText(data.status)}</span>
           </OverlayPanel>
-        ) : <WidgetContent config={config} data={data} />}
+        ) : <WidgetContent config={config} data={data} recapSample={recapSample} />}
       </div>
     </div>
   );
