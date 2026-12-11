@@ -56,7 +56,7 @@ const F1_LIVE_ONLY_KEYS = new Set([
   "engineICEWear", "engineMGUKWear", "engineTCWear",
 ]);
 
-function buildMeta(packets: TelemetryPacket[], storeOpponentGrid: boolean): Record<string, unknown> | null {
+function buildMeta(packets: TelemetryPacket[]): Record<string, unknown> | null {
   if (packets.length === 0) return null;
   const first = packets[0];
   const meta: Record<string, unknown> = {};
@@ -67,24 +67,16 @@ function buildMeta(packets: TelemetryPacket[], storeOpponentGrid: boolean): Reco
   if (first.f1) {
     const stripped: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(first.f1)) {
-      if (k === "grid" && storeOpponentGrid) {
-        stripped[k] = v;
-      } else if (!F1_LIVE_ONLY_KEYS.has(k)) {
-        stripped[k] = v;
-      }
+      if (!F1_LIVE_ONLY_KEYS.has(k)) stripped[k] = v;
     }
     meta.f1 = stripped;
   }
   return Object.keys(meta).length > 0 ? meta : null;
 }
 
-export interface TelemetryCompressionOptions {
-  /** Preserve opponent grid snapshots in compressed telemetry metadata. */
-  storeOpponentGrid: boolean;
-}
 
-export function compressTelemetry(packets: TelemetryPacket[], options: TelemetryCompressionOptions): Buffer {
-  const meta = buildMeta(packets, options.storeOpponentGrid);
+export function compressTelemetry(packets: TelemetryPacket[]): Buffer {
+  const meta = buildMeta(packets);
   const csvHeader = TELEMETRY_FIELDS.join(",");
   const parts: string[] = [];
   if (meta) parts.push(JSON.stringify(meta));
@@ -95,8 +87,6 @@ export function compressTelemetry(packets: TelemetryPacket[], options: Telemetry
   }
   return Buffer.from(Bun.gzipSync(Buffer.from(parts.join("\n"))));
 }
-
-
 
 /**
  * Decompress a stored telemetry blob back to packet array.
