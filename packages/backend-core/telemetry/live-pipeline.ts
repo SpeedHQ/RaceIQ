@@ -27,7 +27,7 @@ import { applyFrameTime } from "../session-capture/frame-time";
 import { wsManager } from "../runtime/websocket-manager";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import { enqueueSessionCaptureSplit } from "../db/session-queries";
-import { materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
+import { liveNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
 
 import { DashboardCaptureObservation } from "../session-capture/dashboard-observation";
@@ -833,6 +833,7 @@ export class LiveTelemetryPipeline {
 
     const projection = this.projector.project({
       packet,
+      nativeValues: liveNativeValuesFor(packet),
       sessionId: detector.session?.sessionId,
       sectors,
       pit,

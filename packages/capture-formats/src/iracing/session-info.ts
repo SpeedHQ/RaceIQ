@@ -185,3 +185,90 @@ export function parseIRacingTrackGeography(
   }
   return result;
 }
+
+interface YamlEntry {
+  readonly fields: Record<string, string>;
+}
+
+/**
+ * Read a top-level `section` > `list` sequence (iRacing's indentationless `- `
+ * form) into entries of their direct scalar fields only.
+ */
+function readYamlList(lines: readonly string[], section: string, list: string): YamlEntry[] {
+  const entries: YamlEntry[] = [];
+  let inSection = false;
+  let listIndent = -1;
+  let fieldIndent = -1;
+  let current: YamlEntry | undefined;
+  for (const line of lines) {
+    if (line.trim() === "") continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent === 0) {
+      inSection = line.trimEnd() === `${section}:`;
+      listIndent = -1;
+      current = undefined;
+      continue;
+    }
+    if (!inSection) continue;
+    const text = line.trim();
+    if (listIndent < 0) {
+      if (text === `${list}:`) listIndent = indent;
+      continue;
+    }
+    if (text.startsWith("- ") && indent >= listIndent && (fieldIndent < 0 || indent === fieldIndent - 2)) {
+      fieldIndent = indent + 2;
+      current = { fields: {} };
+      entries.push(current);
+      const match = text.slice(2).match(/^(\w+):\s*(.*)$/);
+      if (match) current.fields[match[1]] = unquote(match[2]);
+    } else if (current && indent === fieldIndent) {
+      const match = text.match(/^(\w+):\s*(.*)$/);
+      if (match) current.fields[match[1]] = unquote(match[2]);
+    } else if (indent < listIndent || (indent === listIndent && !text.startsWith("- "))) {
+      listIndent = -1;
+      fieldIndent = -1;
+      current = undefined;
+    }
+  }
+  return entries;
+}
+
+/**
+ * Session-info channels the live schema reads, as flat native-value keys.
+ * `Drivers[]` is a list in driver order whose entries carry their own `CarIdx`,
+ * so each array is re-indexed by CarIdx to align with the `CarIdx*` telemetry
+ * arrays. Unoccupied indices hold "", false, and 0.
+ */
+export type IRacingLiveSessionChannels = Readonly<Record<string, string | string[] | boolean[] | number[]>>;
+
+export function parseIRacingLiveSessionChannels(
+  yaml: string,
+  sessionNum: number,
+): Readonly<Record<string, string | string[] | boolean[] | number[]>> {
+  const lines = yaml.split(/\r?\n/);
+  const result: Record<string, string | string[] | boolean[] | number[]> = {};
+  const drivers = readYamlList(lines, "DriverInfo", "Drivers")
+    .map((entry) => ({ entry, carIdx: Number(entry.fields.CarIdx) }))
+    .filter(({ entry, carIdx }) => entry.fields.CarIdx !== undefined && Number.isInteger(carIdx) && carIdx >= 0 && carIdx < 64);
+  if (drivers.length > 0) {
+    const count = Math.max(...drivers.map(({ carIdx }) => carIdx)) + 1;
+    const names: string[] = new Array(count).fill("");
+    const paceCar: boolean[] = new Array(count).fill(false);
+    const classLap: number[] = new Array(count).fill(0);
+    for (const { entry, carIdx } of drivers) {
+      names[carIdx] = entry.fields.UserName ?? "";
+      paceCar[carIdx] = entry.fields.CarIsPaceCar === "1";
+      classLap[carIdx] = toNumber(entry.fields.CarClassEstLapTime, 0);
+    }
+    result["SessionInfo.DriverInfo.Drivers[].UserName"] = names;
+    result["SessionInfo.DriverInfo.Drivers[].CarIsPaceCar"] = paceCar;
+    result["SessionInfo.DriverInfo.Drivers[].CarClassEstLapTime"] = classLap;
+  }
+  const session = readYamlList(lines, "SessionInfo", "Sessions").find(
+    (entry) => Number(entry.fields.SessionNum) === sessionNum,
+  );
+  if (session?.fields.SessionType) {
+    result["SessionInfo.SessionInfo.Sessions[].SessionType"] = session.fields.SessionType;
+  }
+  return result;
+}
