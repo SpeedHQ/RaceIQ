@@ -11,7 +11,7 @@ import type {
   LapDetectorOptions,
 } from "@raceiq/game-sdk/lap-detection/types";
 
-export const LAP_DETECTOR_IRACING_ID = "iracing_lapdetector_v4";
+export const LAP_DETECTOR_IRACING_ID = "iracing_lapdetector_v5";
 
 import { IRacingDetectorEngine } from "@raceiq/telemetry-core/processor/iracing-engine";
 

@@ -25,6 +25,7 @@ export class DashboardCaptureObservation {
   private segmentDomain: TimeDomain | null = null;
   private timeSampleCount = 0;
   private layout: { starts: number[]; trackLengthM?: number } | null = null;
+  private reportedTrackLengthM: number | null = null;
   private readonly gameId: GameId;
   private readonly trackId: string | null;
 
@@ -49,13 +50,14 @@ export class DashboardCaptureObservation {
     } else this.timingKnown = false;
 
     this.weather.add(packet);
-    if (!this.layout && adapter.getNativeSectorLayout) {
+    if (!this.layout && adapter.nativeSectors && adapter.getNativeSectorLayout) {
       const found = adapter.getNativeSectorLayout(packet);
       if (found && found.starts.length >= 2 && found.starts.length <= 16
         && found.starts.every((start) => Number.isFinite(start) && start >= 0 && start < 1)) {
         this.layout = { starts: [...found.starts], trackLengthM: found.trackLengthM };
       }
     }
+    if (this.reportedTrackLengthM === null && (packet.iracing?.trackLengthM ?? 0) > 0) this.reportedTrackLengthM = packet.iracing!.trackLengthM;
   }
 
   finishSegment(): void {
@@ -73,7 +75,7 @@ export class DashboardCaptureObservation {
     this.finishSegment();
     if (this.packetCount === 0) this.timingKnown = false;
     const conditions = this.weather.result();
-    const trackLengthMeters = this.layout?.trackLengthM ?? getTrackLengthMetersById(this.trackId ?? "", this.gameId);
+    const trackLengthMeters = this.layout?.trackLengthM ?? this.reportedTrackLengthM ?? getTrackLengthMetersById(this.trackId ?? "", this.gameId);
     const trackKey = dashboardTrackIdentity(this.gameId, this.trackId);
     const starts = this.layout?.starts ?? null;
     const weatherRevision = conditions ? createHash("sha256").update(JSON.stringify(conditions)).digest("hex") : null;

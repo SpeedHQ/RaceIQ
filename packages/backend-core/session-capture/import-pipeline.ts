@@ -126,9 +126,10 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     sectors: number[] | null,
     classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
+    nativeSectors?: number[] | null,
   ): Promise<number> {
     const pending = super.insertLap(
-      sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity
+      sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors
     ).then((id) => {
       const meta = this._sessionMeta.get(sessionId);
       this.laps.push({
@@ -419,6 +420,7 @@ export function createFrameReplay(gameId: GameId): ImportItemHandler<SessionFram
         return false;
       }
       if (sourceFrame === SESSION_SEGMENT_CONTEXT) {
+        if (lastOwnedPacket === null) pipeline.expectCompleteLapStart();
         inParserContext = true;
         return false;
       }

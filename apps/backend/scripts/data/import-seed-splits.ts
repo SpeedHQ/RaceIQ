@@ -10,9 +10,8 @@ import { discoveredCars, discoveredTracks, laps, sessions } from "@raceiq/db/sch
 import { hydrateDiscoveredAcEvoCars } from "@raceiq/db/discovered-cars";
 import { hydrateDiscoveredAcEvoTracks } from "@raceiq/db/discovered-tracks";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
-import { processDashboardSession } from "@raceiq/backend-core/session-capture/dashboard-processor";
+import { finalizeSeedSessions } from "./finalize-seed-sessions";
 import { SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import type { PreparedSeedFixture } from "./prepare-seed-splits";
 
@@ -41,8 +40,11 @@ export interface PublishedSeedFixture {
   packetCount: number;
   laps: { lapId: number; isValid: boolean }[];
   sessionIds: number[];
-  /** Reconciles results and dashboard projections; independent of opponent indexing, so it may overlap it. */
-  finalize(): Promise<void>;
+  /**
+   * Awaits the worker's verification and reconciles results and dashboard projections; independent of opponent
+   * indexing, so it may overlap it. `isolated` processes in a separate process, leaving this thread responsive.
+   */
+  finalize(isolated?: boolean): Promise<void>;
 }
 
 export interface SeedSplitPreparation {
@@ -57,7 +59,8 @@ export function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number
   const scratch = mkdtempSync(join(tmpdir(), "raceiq-seed-split-"));
   let worker: Bun.Subprocess | null = null;
   let disposed = false;
-  const prepared = (async () => {
+  const prepared = Promise.withResolvers<PreparedSeedFixture>();
+  const verified = (async () => {
     await acquireWorkerSlot();
     try {
       if (disposed) throw new Error(`Seed preparation cancelled for ${path}`);
@@ -65,28 +68,42 @@ export function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number
         env: { ...process.env, DATA_DIR: scratch },
         stdout: "inherit",
         stderr: "inherit",
+        // The worker reports its result before verifying it, so publication overlaps the verification pass.
+        ipc: () => prepared.resolve(readFile(join(scratch, "fixture-result.json"), "utf8").then((json) => JSON.parse(json) as PreparedSeedFixture)),
       });
       const exitCode = await worker.exited;
       if (exitCode !== 0) throw new Error(`Could not prepare splits for ${path} (exit ${exitCode})`);
-      return JSON.parse(await readFile(join(scratch, "fixture-result.json"), "utf8")) as PreparedSeedFixture;
+    } catch (error) {
+      prepared.reject(error);
+      throw error;
     } finally {
       releaseWorkerSlot();
     }
   })();
-  // Failures surface through publish(); a fixture disposed before publication must not raise an unhandled rejection.
-  prepared.catch(() => {});
+  // Failures surface through publish() and finalize(); a fixture disposed first must not raise an unhandled rejection.
+  prepared.promise.catch(() => {});
+  verified.catch(() => {});
   return {
-    publish: async () => publishSeedSplits(await prepared, gameId),
+    publish: async () => publishSeedSplits(await prepared.promise, gameId, verified),
     dispose: async () => {
       disposed = true;
       worker?.kill();
-      await prepared.catch(() => {});
+      await verified.catch(() => {});
       await rm(scratch, { recursive: true, force: true });
     },
   };
 }
 
-async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId): Promise<PublishedSeedFixture> {
+async function finalizeInChildProcess(gameId: GameId, sessionIds: readonly number[]): Promise<void> {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "finalize-seed-sessions.ts"), gameId, ...sessionIds.map(String)], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const exitCode = await child.exited;
+  if (exitCode !== 0) throw new Error(`Could not finalize ${gameId} seed sessions (exit ${exitCode})`);
+}
+
+async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId, verified: Promise<void>): Promise<PublishedSeedFixture> {
     const written = new Set<string>();
     const sessionIds: number[] = [];
     const importedLaps: { lapId: number; isValid: boolean }[] = [];
@@ -161,11 +178,8 @@ async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId):
       packetCount: prepared.packetCount,
       laps: importedLaps,
       sessionIds,
-      finalize: async () => {
-        for (const sessionId of sessionIds) {
-          await reconcileSessionResult(sessionId, gameId);
-          await processDashboardSession(sessionId);
-        }
+      finalize: async (isolated = false) => {
+        await Promise.all([verified, isolated ? finalizeInChildProcess(gameId, sessionIds) : finalizeSeedSessions(gameId, sessionIds)]);
       },
     };
 }

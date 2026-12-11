@@ -13,7 +13,7 @@
  */
 import { zipSync } from "fflate";
 import { readFile, stat } from "node:fs/promises";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { laps as storedLaps } from "@raceiq/db/schema";
@@ -25,7 +25,7 @@ import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
-import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame, isLMUPartitionPrimary, isLMUPartitionCompanion } from "@raceiq/capture-formats/lmu/partition";
+import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame, isLMUPartitionPrimary, isLMUPartitionCompanion, LMU_COMPANION_SHA256_VERSION } from "@raceiq/capture-formats/lmu/partition";
 import { decodeLmuSparseFrame, encodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { canHandleLMUSourceFrame, decodeLMUSourceFrame, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
@@ -67,7 +67,6 @@ import {
   iterateSessionCaptureRecords,
   iterateSessionFrameRecords,
   type SessionCaptureRecord,
-  sessionFrameAt,
 } from "@raceiq/capture-formats/session/framing";
 import {
   createIRacingSourceDecoderState,
@@ -226,7 +225,9 @@ function joinArchiveOpponentCompanion(primaryCapture: Buffer, companionCapture: 
     }
     let frame = primary;
     if (isLMUPartitionPrimary(primary)) {
-      const key = getLMUPartitionKey(primary);
+      let key = getLMUPartitionKey(primary);
+      // Archives exported before companion v2 key their pairs by SHA-256.
+      if (key && !companions.has(key)) key = getLMUPartitionKey(primary, LMU_COMPANION_SHA256_VERSION);
       const companion = key ? companions.get(key) : undefined;
       if (!companion) {
         throw new Error(`Retained archive is missing LMU opponent companion frame for partition ${key ?? "<unidentified>"}`);
@@ -240,7 +241,7 @@ function joinArchiveOpponentCompanion(primaryCapture: Buffer, companionCapture: 
         throw new Error(`Retained archive has duplicate associated LMU primary identity for partition ${key}`);
       }
       associated.add(key!);
-      frame = restoreLMUSourceFrame(primary, companion.frame);
+      frame = restoreLMUSourceFrame(primary, companion.frame, key!);
       previousPrimary = primary;
     } else {
       previousPrimary = null;
@@ -401,35 +402,137 @@ function buildF1ContextRecords(
   }
   return { bootstrap, records };
 }
-function iracingSegmentEnd(
-  buf: Buffer,
-  start: number,
-  frameCount: number,
-  sessionPrefix: Buffer | null,
-  parserBootstrap: Buffer | null,
-): number {
-  let state = createIRacingSourceDecoderState();
-  if (parserBootstrap) {
-    for (const record of iterateSessionCaptureRecords(parserBootstrap)) {
-      if (record.kind === "parser-bootstrap") state = restoreIRacingSourceState(record.payload);
-    }
-  }
-  const prefixFrame = sessionPrefix ? sessionFrameAt(sessionPrefix, 0) : null;
-  if (prefixFrame) decodeIRacingSourceFrame(prefixFrame, state);
+interface IRacingSegmentEnd {
+  end: number;
+  rolled: boolean;
+  /** LapLastLapTime shown while the lap was driven. */
+  staleLastLap: number | undefined;
+  /** Frames after the owned lap that the segment already includes. */
+  trailingFrames: Buffer[];
+}
+function iracingSegmentEnd(buf: Buffer, start: number, frameCount: number): IRacingSegmentEnd {
+  const state = iracingDecoderStateAt(buf, start);
   let end = start;
   let seen = 0;
   let staleLastLap: number | undefined;
+  const trailingFrames: Buffer[] = [];
   for (const record of iterateSessionCaptureRecords(buf, start)) {
-    if (record.kind === "segment-boundary") return end;
+    if (record.kind === "segment-boundary") return { end, rolled: false, staleLastLap, trailingFrames };
     if (record.kind !== "frame") continue;
     const decoded = decodeIRacingSourceFrame(record.frame, state);
     seen++;
     end = record.endOffset;
     const lastLap = decoded?.values.LapLastLapTime;
     if (seen <= frameCount && typeof lastLap === "number") staleLastLap = lastLap;
-    if (seen > frameCount && typeof lastLap === "number" && lastLap > 0 && staleLastLap !== undefined && Math.abs(lastLap - staleLastLap) > 0.000_1) return end;
+    if (seen <= frameCount) continue;
+    trailingFrames.push(record.frame);
+    if (publishesNewLastLap(lastLap, staleLastLap)) {
+      return { end, rolled: true, staleLastLap, trailingFrames };
+    }
   }
-  return end;
+  return { end, rolled: false, staleLastLap, trailingFrames };
+}
+
+const IRACING_FINISH_SEARCH_FRAMES = 1_200;
+
+/**
+ * Live iRacing captures split at the line, but LapLastLapTime updates frames later,
+ * inside the next lap's capture. Returns those next-lap frames up to the update.
+ */
+async function iracingNextLapFinishRecords(row: RawLapRow, own: IRacingSegmentEnd): Promise<Buffer[]> {
+  if (own.rolled || own.staleLastLap === undefined || own.trailingFrames.length === 0) return [];
+  const capture = await loadNextLapCapture(row);
+  if (!capture?.buf) return [];
+  const range = findIRacingFinishRange(capture.buf, capture.start, own.trailingFrames, own.staleLastLap);
+  return range ? sparseLapRecords(capture.buf, range.start, range.end, "iracing", false) : [];
+}
+
+async function loadNextLapCapture(row: RawLapRow) {
+  if (row.captureLayoutVersion == null) return null;
+  const next = await db.select({ id: storedLaps.id }).from(storedLaps)
+    .where(and(eq(storedLaps.sessionId, row.sessionId), eq(storedLaps.lapNumber, row.lapNumber + 1))).get();
+  if (!next) return null;
+  const [nextRow] = await getLapsRaw([next.id]);
+  return nextRow?.captureLayoutVersion == null ? null : loadLapCapture(nextRow);
+}
+
+/** Skips the frames the lap already carries, then ends at the frame publishing a new LastLap. */
+function findIRacingFinishRange(buf: Buffer, start: number, carried: Buffer[], staleLastLap: number): { start: number; end: number } | null {
+  const state = iracingDecoderStateAt(buf, start);
+  let index = 0;
+  let extensionStart: number | null = null;
+  for (const record of iterateSessionCaptureRecords(buf, start)) {
+    if (record.kind === "segment-boundary") return null;
+    if (record.kind !== "frame") continue;
+    const decoded = decodeIRacingSourceFrame(record.frame, state);
+    const carriedFrame = carried[index++];
+    if (carriedFrame) {
+      if (!record.frame.equals(carriedFrame)) return null;
+      continue;
+    }
+    if (index - carried.length > IRACING_FINISH_SEARCH_FRAMES) return null;
+    extensionStart ??= record.offset;
+    if (publishesNewLastLap(decoded?.values.LapLastLapTime, staleLastLap)) return { start: extensionStart, end: record.endOffset };
+  }
+  return null;
+}
+
+/** iRacing republishes float times; treat sub-0.1ms differences as the same LastLap. */
+function publishesNewLastLap(lastLap: unknown, staleLastLap: number | undefined): boolean {
+  return typeof lastLap === "number" && lastLap > 0 && staleLastLap !== undefined && Math.abs(lastLap - staleLastLap) > 0.000_1;
+}
+
+function iracingDecoderStateAt(buf: Buffer, offset: number): IRacingSourceDecoderState {
+  let state = createIRacingSourceDecoderState();
+  for (const record of iterateSessionCaptureRecords(buf)) {
+    if (record.offset >= offset) break;
+    if (record.kind === "segment-boundary") state = createIRacingSourceDecoderState();
+    else if (record.kind === "parser-bootstrap") state = restoreIRacingSourceState(record.payload);
+    else if (record.kind === "frame") decodeIRacingSourceFrame(record.frame, state);
+  }
+  return state;
+}
+
+/** Finish-timing context to append after a published iRacing lap capture exported on its own. */
+export async function iracingLapFinishContext(row: RawLapRow, buf: Buffer, start: number, frameCount: number): Promise<Buffer[]> {
+  const records = await iracingNextLapFinishRecords(row, iracingSegmentEnd(buf, start, frameCount));
+  return records.length > 0 ? [encodeSegmentContextFrame(), ...records, encodeSegmentContextEndFrame()] : [];
+}
+
+function parserBootstrapBefore(buf: Buffer, start: number, gameId: string): Buffer | null {
+  let parserBootstrap: Buffer | null = null;
+  for (const record of iterateSessionCaptureRecords(buf)) {
+    if (record.offset >= start) break;
+    if (record.kind === "segment-boundary") parserBootstrap = null;
+    if (record.kind === "parser-bootstrap") {
+      if (record.gameId !== gameId) throw new Error("Parser bootstrap does not match archive game");
+      parserBootstrap = encodeParserBootstrapFrame(record.gameId, record.payload);
+    }
+  }
+  return parserBootstrap;
+}
+
+async function loadLapCapture(row: RawLapRow): Promise<{ buf: Buffer | null; start: number; frameCount: number; trailingContextFrameCount: number }> {
+  const identity = { source: null, gameId: row.gameId as GameId, carId: row.carId, trackId: row.trackId };
+  if (row.captureLayoutVersion === 3) {
+    const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
+    if (!live) throw new Error(`Live lap capture member for lap ${row.id} is not committed`);
+    const artifact = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
+    return {
+      buf: await loadSessionCapture({ ...identity, rawFile: artifact.path, artifact: artifact.artifact }),
+      start: artifact.chunk.ownedFrameByteOffset!, frameCount: artifact.chunk.ownedFrameCount!,
+      trailingContextFrameCount: artifact.chunk.trailingContextFrameCount ?? 0,
+    };
+  }
+  if (row.captureLayoutVersion === 1 || row.captureLayoutVersion === 2) {
+    const artifact = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
+    return {
+      buf: await loadSessionCapture({ ...identity, rawFile: artifact.path, artifact: artifact.artifact }),
+      start: artifact.chunk.ownedFrameByteOffset!, frameCount: artifact.chunk.ownedFrameCount!,
+      trailingContextFrameCount: artifact.chunk.trailingContextFrameCount ?? 0,
+    };
+  }
+  return { buf: await readCapture(row), start: row.rawByteOffset!, frameCount: row.rawFrameCount!, trailingContextFrameCount: 0 };
 }
 function buildParserContextRecords(buf: Buffer, beforeOffset: number): Buffer[] {
   const context: Buffer[] = [];
@@ -677,47 +780,18 @@ export async function buildLapsZip(
     const segments: Buffer[] = [];
     let sparseFormatMarkerWritten = false;
     for (const row of usable) {
-      let buf: Buffer | null;
-      let start: number;
-      let frameCount: number;
-      let parserBootstrap: Buffer | null = null;
-      let trailingContextFrameCount = 0;
-      if (row.captureLayoutVersion === 3) {
-        const live = await getLiveLapCaptureSnapshot(row.sessionId, row.id);
-        if (!live) throw new Error(`Live lap capture member for lap ${row.id} is not committed`);
-        const artifact = resolveLiveLapCaptureArtifact(live.archivePath, live.snapshot);
-        buf = await loadSessionCapture({ rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: first.gameId as GameId, carId: first.carId, trackId: first.trackId });
-        start = artifact.chunk.ownedFrameByteOffset!;
-        frameCount = artifact.chunk.ownedFrameCount!;
-        trailingContextFrameCount = artifact.chunk.trailingContextFrameCount ?? 0;
-      } else if (row.captureLayoutVersion === 1 || row.captureLayoutVersion === 2) {
-        const artifact = await resolveLapCaptureArtifact(row.captureManifestFile!, row.captureChunkId!, row.id, row);
-        buf = await loadSessionCapture({ rawFile: artifact.path, artifact: artifact.artifact, source: null, gameId: first.gameId as GameId, carId: first.carId, trackId: first.trackId });
-        start = artifact.chunk.ownedFrameByteOffset!;
-        frameCount = artifact.chunk.ownedFrameCount!;
-        trailingContextFrameCount = artifact.chunk.trailingContextFrameCount ?? 0;
-        // Bootstrap and context are extracted uniformly from the selected source below.
-      } else {
-        buf = await readCapture(row);
-        start = row.rawByteOffset!;
-        frameCount = row.rawFrameCount!;
-      }
+      const capture = await loadLapCapture(row);
+      const { buf, start, frameCount } = capture;
+      let trailingContextFrameCount = capture.trailingContextFrameCount;
       if (!buf || start >= buf.length) continue;
-      for (const record of iterateSessionCaptureRecords(buf)) {
-        if (record.offset >= start) break;
-        if (record.kind === "segment-boundary") parserBootstrap = null;
-        if (record.kind === "parser-bootstrap") {
-          if (record.gameId !== first.gameId) throw new Error("Parser bootstrap does not match archive game");
-          parserBootstrap = encodeParserBootstrapFrame(record.gameId, record.payload);
-        }
-      }
+      let parserBootstrap = parserBootstrapBefore(buf, start, first.gameId);
       const prefix =
         first.gameId === "iracing" && !parserBootstrap
           ? buildIRacingContextRecord(buf, start)
           : null;
       const f1Context = first.gameId === "f1-2025" ? buildF1ContextRecords(buf, start) : null;
       if (f1Context) parserBootstrap = f1Context.bootstrap;
-      const context = f1Context?.records ?? (first.gameId === "ac-evo"
+      const context = f1Context?.records ?? (first.gameId === "ac-evo" || (first.gameId === "iracing" && parserBootstrap)
         ? buildParserContextRecords(buf, start)
         : []);
       const ownedEnd = advanceLapFramesAcrossContext(buf, start, frameCount);
@@ -730,12 +804,14 @@ export async function buildLapsZip(
             ? 1
             : 0;
       }
-      const end = first.gameId === "iracing"
-        ? iracingSegmentEnd(buf, start, frameCount, prefix, parserBootstrap)
-        : advanceLapFramesAcrossContext(buf, start, frameCount + trailingContextFrameCount);
+      const iracingEnd = first.gameId === "iracing"
+        ? iracingSegmentEnd(buf, start, frameCount)
+        : null;
+      const end = iracingEnd?.end ?? advanceLapFramesAcrossContext(buf, start, frameCount + trailingContextFrameCount);
       const trailingContext = end > ownedEnd
         ? sparseLapRecords(buf, ownedEnd, end, first.gameId as GameId, false, partitionCompanions, emittedLmuIdentities)
         : [];
+      if (iracingEnd) trailingContext.push(...await iracingNextLapFinishRecords(row, iracingEnd));
       const sparseRecords = first.gameId === "lmu" || first.gameId === "acc" || first.gameId === "ac-evo" ||
         first.gameId === "fm-2023" || first.gameId === "f1-2025" || first.gameId === "iracing" || first.gameId === "ams2"
         ? sparseLapRecords(buf, start, ownedEnd, first.gameId as GameId, !sparseFormatMarkerWritten, partitionCompanions, emittedLmuIdentities)

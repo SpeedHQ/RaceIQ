@@ -1,4 +1,6 @@
-﻿# Dashboard access and security
+# Dashboard access and security reference
+
+Full behaviour reference for contributors and self-hosters. The user guide is [Dashboard access and security](../../user-docs/installation/network-access.md).
 
 New desktop and self-hosted installs listen on loopback only. Page two of setup lets you enable password protection or explicitly continue without a password. Passwords require 8–1024 characters; numbers and special characters are optional. Protected setup signs you in automatically.
 
@@ -135,6 +137,6 @@ Docker recovery:
 docker exec -it raceiq ./raceiq auth reset
 ```
 
-If `SERVER_PASSWORD` is set, recreate the container without it while retaining the same volume before recovery. See the [Docker guide](docker.md).
+If `SERVER_PASSWORD` is set, recreate the container without it while retaining the same volume before recovery. See the [Docker guide](../../user-docs/installation/docker.md).
 
 In development, Vite proxies API and WebSocket requests through the same page origin so they share the login cookie. Dashboard listeners follow the saved backend interface selections, including intentional existing all-interface configurations.

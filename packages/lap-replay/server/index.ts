@@ -178,7 +178,8 @@ export const replayRoutes = new Hono()
           }, rawCapture)
         : undefined;
       const replay = encoder ? undefined : resolveTelemetryReplay(id, replaySource, replayPackets, semanticIds, rawCapture);
-      const nativeLayout = getGame(meta.gameId).getNativeSectorLayout?.(replayPackets[0]);
+      const replayGame = getGame(meta.gameId);
+      const nativeLayout = replayGame.nativeSectors ? replayGame.getNativeSectorLayout?.(replayPackets[0]) : undefined;
       if (motionOnly && encoder && requestedSemanticIds) {
         return c.body(JSON.stringify(encoder.finish({ lapId: id, requestedSemanticIds, sectorTimes: meta.sectorTimes, sectorStarts: nativeLayout?.starts })), 200, { "Content-Type": MOTION_REPLAY_MEDIA_TYPE });
       }

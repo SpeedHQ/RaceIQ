@@ -70,11 +70,12 @@ describe("committed iRacing recorder fixture", () => {
     ]);
   });
 
-  test("persists native three-sector timing from the recording", () => {
+  test("persists RaceIQ sectors and the three native splits from the recording", () => {
     for (const lap of roadAmericaRecording.laps) {
       expect(lap.sectors).not.toBeNull();
       const sectors = lap.sectors!;
       expect(sectors).toHaveLength(3);
+      expect(lap.nativeSectors).toHaveLength(3);
       expect(sectors[0]).toBeGreaterThan(10);
       expect(sectors[1]).toBeGreaterThan(10);
       expect(sectors[2]).toBeGreaterThan(9);
@@ -137,11 +138,12 @@ describe("committed iRacing seed fixture", () => {
     expect(pitLap!.packets.at(-1)?.Fuel).toBeGreaterThan(100);
   });
 
-  test("persists native five-sector timing from the recording", () => {
+  test("persists three RaceIQ sectors and the five native splits from the recording", () => {
     for (const lap of recording.laps) {
       expect(lap.sectors).not.toBeNull();
       const sectors = lap.sectors!;
-      expect(sectors).toHaveLength(5);
+      expect(sectors).toHaveLength(3);
+      expect(lap.nativeSectors).toHaveLength(5);
       expect(sectors.every((sector) => sector > 10)).toBe(true);
       expect(sectors.reduce((sum, time) => sum + time, 0)).toBeCloseTo(
         lap.lapTime,

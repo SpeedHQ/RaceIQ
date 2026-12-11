@@ -1,4 +1,6 @@
-# Spectate View
+# Spectate View behaviour
+
+Detailed behaviour, estimates and rendering rules. The user guide is [Spectate View](../../user-docs/guides/spectate-view.md).
 
 Open **Compare** and select two different laps on the same track. **Spectate** opens by default; select the **Compare** tab for charts. The existing selectors choose the track, cars, and laps. Links with `view=compare` open charts directly; `view=spectate` links remain supported.
 

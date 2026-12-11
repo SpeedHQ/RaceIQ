@@ -14,6 +14,7 @@ import { ToggleGroup03 } from "@/components/shadcn-studio/toggle-group/toggle-gr
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NoteModal } from "@/components/ui/NoteModal";
 import { FavoriteToggleButton } from "@/components/FavoriteToggleButton";
+import { TyreCompoundIcon } from "@/components/TyreCompoundIcon";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
 import { SessionCleanupDialog } from "@/components/SessionCleanupDialog";
 import { RaceResultLedger } from "@/components/race-results/RaceResultLedger";
@@ -45,7 +46,7 @@ function useIbtImport() {
 const sessionsPageHost: SessionsPageHost = {
   m, Button, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   SortableTableHead, AppInput, Toggle, ToggleGroup03, Dialog, DialogContent, DialogHeader, DialogTitle,
-  NoteModal, FavoriteToggleButton, SessionTypeBadge, SessionCleanupDialog, RaceResultLedger,
+  NoteModal, FavoriteToggleButton, TyreCompoundIcon, SessionTypeBadge, SessionCleanupDialog, RaceResultLedger,
   SessionIdentityDialog, MotecImportModal, OwnershipChoice, ImportSetupFile, useAcEvoCars, IbtImportPreviewModal, useIbtImport,
   useGameId, useGameRoute, useSessions, useLaps, useDeleteLap, useResolveNames,
   useOpponentLapCatalog,

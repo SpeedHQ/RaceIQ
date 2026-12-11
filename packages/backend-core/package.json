@@ -30,6 +30,7 @@
     "./lap-analysis/corners": "./lap-analysis/corners.ts",
     "./lap-analysis/insights": "./lap-analysis/insights.ts",
     "./lap-analysis/metrics-store": "./lap-analysis/metrics-store.ts",
+    "./lap-analysis/tyre-compound-backfill": "./lap-analysis/tyre-compound-backfill.ts",
     "./lap-analysis/metrics": "./lap-analysis/metrics.ts",
     "./lap-analysis/recap": "./lap-analysis/recap.ts",
     "./lap-analysis/report": "./lap-analysis/report.ts",

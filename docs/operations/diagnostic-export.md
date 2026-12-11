@@ -1,5 +1,7 @@
 # Diagnostic export
 
+Archive internals for maintainers. Users who need to send an export start with [Get help](../../user-docs/troubleshooting/get-help.md).
+
 ## Contents
 
 - [Find logs without launching RaceIQ](#find-logs-without-launching-raceiq)
