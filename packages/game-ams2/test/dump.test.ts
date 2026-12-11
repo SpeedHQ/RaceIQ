@@ -190,7 +190,7 @@ describe("AMS2 dump-mode capture", () => {
       expect(ended).toBe(1);
       expect(db.laps).toHaveLength(saved);
       await source.stop();
-      const files = new Bun.Glob("ams2-*.bin").scanSync({ cwd: directory, absolute: true });
+      const files = new Bun.Glob("ams2-*.riqdump").scanSync({ cwd: directory, absolute: true });
       const path = [...files][0];
       const bytes = readFileSync(path);
       const frames = [...readAMS2DumpFramesFromBuffer(bytes)];

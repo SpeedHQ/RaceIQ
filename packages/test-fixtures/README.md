@@ -138,6 +138,13 @@ deterministic. `packages/test-fixtures/fixtures/` and `packages/test-fixtures/ai
 recordings. Do not move, rewrite, or describe artifacts as fixtures. Do not
 commit a generated artifact when a small deterministic fixture is sufficient.
 
+New recording fixtures must be dump-mode `.riqdump` captures (`bun run dev:dump:*`),
+committed with `bun run fixtures:create`, which rejects legacy `.bin` dumps. A
+`.riqdump` keeps the raw game data, so recording tests exercise the pipeline from
+what the game actually exposed. Existing `.bin` recordings stay only for the tests
+already built on them; `apps/backend/test/tooling/recording-fixture-policy.test.ts`
+holds their shrink-only ledger.
+
 Filesystem recovery fixtures must capture device/inode identity with
 `stat`/`lstat(path, { bigint: true })`, matching production journals. Number-valued
 inode fields can lose precision on Windows and incorrectly simulate a replaced file.

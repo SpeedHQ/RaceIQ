@@ -14,3 +14,4 @@ export { SpectateInputs } from "./SpectateInputs";
 export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";
 export { CornerFocusProvider, useCornerFocusController, type CornerFocusController, type CornerFocusActive } from "./corner-focus-react";
+export { FreeRoamRouteScene, type FreeRoamRouteSceneProps, type FreeRoamSceneState } from "./FreeRoamRouteScene";

@@ -3,9 +3,10 @@ import { resolveLapCaptureArtifact } from "../session-capture/source-loader";
 import { decodeGameId, mergeLapProcessingMetadata, toLapMeta } from "@raceiq/db/lap-meta";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
-import { sessions, laps, tunes, sessionCaptureSplitJobs } from "@raceiq/db/schema";
+import { sessions, laps, tunes, sessionCaptureSplitJobs, timeAttackRuns } from "@raceiq/db/schema";
+import { findAcEvoFreeRoamRoute, runSectorTimes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
+import type { FreeRoamRunMeta, LapMeta, ProcessingMetadata, SessionCaptureSplitPhase } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getLiveLapCaptureSnapshot } from "./live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "../session-capture/source-loader";
@@ -149,12 +150,16 @@ export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: 
     parserVersion: laps.parserVersion,
     resolverVersion: laps.resolverVersion,
     derivationVersion: laps.derivationVersion,
+    runMap: timeAttackRuns.map,
+    runRouteId: timeAttackRuns.routeId,
+    runSplitsMs: timeAttackRuns.splitsMs,
     standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL AND substr(${sessions.rawFile}, -13) <> 'manifest.json' AND ${laps.rawByteOffset} IS NOT NULL AND ${laps.rawFrameCount} > 0) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,
   })
     .from(laps)
     .innerJoin(sessions, eq(laps.sessionId, sessions.id))
     .leftJoin(tunes, eq(laps.tuneId, tunes.id))
     .leftJoin(sessionCaptureSplitJobs, eq(sessionCaptureSplitJobs.sessionId, sessions.id))
+    .leftJoin(timeAttackRuns, eq(timeAttackRuns.lapId, laps.id))
     .orderBy(sessionId != null ? laps.lapNumber : desc(laps.id))
     .limit(sessionId != null ? 1_000_000 : limit);
 
@@ -164,7 +169,17 @@ export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: 
       ? await query.where(eq(sessions.gameId, gameId)).all()
       : await query.all();
 
-  return (await withLapProcessingMetadata(rows)).map(toLapMeta);
+  return (await withLapProcessingMetadata(rows)).map(({ runMap, runRouteId, runSplitsMs, ...row }) => {
+    const lap = toLapMeta(row);
+    const found = runMap != null && runRouteId != null ? findAcEvoFreeRoamRoute(runMap, runRouteId) : undefined;
+    if (!found) return lap;
+    // Stored JSON written by insertTimeAttackRun.
+    const checkpointsMs: (number | null)[] = JSON.parse(runSplitsMs!);
+    const freeRoamRun: FreeRoamRunMeta = { kind: found.kind, map: runMap!, routeId: runRouteId!, routeName: found.route.name, checkpointsMs };
+    // Route sectors run checkpoint to checkpoint, so time them from the splits like the route's Runs page.
+    const sectorTimes = runSectorTimes(found.route, checkpointsMs, Math.round(lap.lapTime * 1000));
+    return { ...lap, freeRoamRun, sectorTimes: sectorTimes.length ? sectorTimes : lap.sectorTimes };
+  });
 }
 
 export async function getSessionLaps(gameId: GameId, sessionId: number): Promise<LapMeta[]> {

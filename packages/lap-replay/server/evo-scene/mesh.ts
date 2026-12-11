@@ -274,7 +274,7 @@ function decodeGroup(wire: Wire): MeshGroup {
         wire.skip(tag);
     }
   }
-  if (!/\.material$/i.test(material)) throw new Error("Missing EVO mesh section material path");
+  if (count && !/\.material$/i.test(material)) throw new Error("Missing EVO mesh section material path");
   return { start, count, material };
 }
 
@@ -413,10 +413,12 @@ export function decodeMesh(buf: Buffer, treeDetail = false): Mesh {
     if (bytes?.length && bytes.length !== vertexCount * 8) throw new Error(`Invalid EVO mesh UV${channel} length`);
   }
 
-  // Brands Hatch LOD sections partition the triangle list, giving its exact index count.
+  // Brands Hatch LOD sections partition the triangle list, giving its exact index count. Some Eifel road
+  // meshes also carry empty sections; they draw nothing and are dropped.
   let indexCount = 0;
+  for (let i = groups.length - 1; i >= 0; i--) if (groups[i]!.count === 0) groups.splice(i, 1);
   for (const { start, count } of groups) {
-    if (start !== indexCount || count === 0 || count % 3 !== 0) {
+    if (start !== indexCount || count % 3 !== 0) {
       throw new Error("Invalid EVO mesh triangle section range");
     }
     indexCount += count;

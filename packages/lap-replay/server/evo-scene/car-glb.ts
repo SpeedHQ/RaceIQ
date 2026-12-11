@@ -147,15 +147,31 @@ export function evoCarBumpstops(archive: EvoSceneArchive, model: string): [numbe
   return Number.isFinite(front) && Number.isFinite(rear) ? [front, front, rear, rear] : undefined;
 }
 
-export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
-  const { root, entries } = installedCarEntries(archive, model);
-  const body = entries.find(entry => /^meshes\\[^\\]+_exterior\.mesh$/i.test(entry.path.slice(root.length)));
-  if (!body) return;
-  const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));
-  const car = carData.length === 1 && archive.read(carData[0]!.path);
-  const physics = car && block(car, 2);
-  if (!car || !physics) throw new Error("Missing EVO car physics");
-  const wheelbase = numberField(physics, 2);
+interface GlbAccessor { bufferView: number; byteOffset?: number; componentType: number; count: number; type: string; min?: number[]; max?: number[] }
+
+/** Mutable glTF binary-chunk and index tables shared by every primitive of one car. */
+interface GlbState {
+  buffers: Uint8Array[];
+  bufferViews: { buffer: number; byteOffset: number; byteLength: number; target?: number }[];
+  binLength: number;
+  accessors: GlbAccessor[];
+  uvAccessors: Map<number, number>;
+  images: { bufferView: number; mimeType: "image/png" }[];
+  textures: { source: number }[];
+  imagesByPath: Map<string, number>;
+  materials: object[];
+  useTransform: boolean;
+}
+
+function addView(state: GlbState, array: Uint8Array | Float32Array | Uint32Array, target?: number) {
+  const byteOffset = state.binLength;
+  state.binLength += Math.ceil(array.byteLength / 4) * 4;
+  state.buffers.push(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+  return state.bufferViews.push({ buffer: 0, byteOffset, byteLength: array.byteLength, target }) - 1;
+}
+
+/** The track of each active axle, keyed by its physics field (22 front, 23 rear). */
+function axleTracks(archive: EvoSceneArchive, entries: { path: string }[], physics: Buffer) {
   const tracks = new Map<number, number>();
   // The physics record points to the active axle files, not alternate or backup suspensions.
   for (const [field, reference] of fields(physics, 2, 22, 23)) {
@@ -164,123 +180,168 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
     const axle = block(archive.read(path), 1);
     if (axle) tracks.set(field, numberField(axle, 2));
   }
-  const front = tracks.get(22), rear = tracks.get(23);
-  if (!(wheelbase > 1 && wheelbase < 5 && front && front > 0.7 && front < 3 && rear && rear > 0.7 && rear < 3)) {
+  return tracks;
+}
+
+const plausibleTrack = (track: number | undefined): track is number => track !== undefined && track > 0.7 && track < 3;
+
+/** Front and rear track, metres. Current game builds no longer store the track in the axle file; the wheel bones give it directly. */
+function axleDimensions(wheelCenters: readonly (readonly number[])[] | undefined, tracks: Map<number, number>, wheelbase: number) {
+  const [fl, fr, rl, rr] = wheelCenters ?? [];
+  const front = fl && fr ? Math.abs(fr[2]! - fl[2]!) : tracks.get(22);
+  const rear = rl && rr ? Math.abs(rr[2]! - rl[2]!) : tracks.get(23);
+  if (!(wheelbase > 1 && wheelbase < 5 && plausibleTrack(front) && plausibleTrack(rear))) {
     throw new Error("Invalid EVO axle dimensions");
   }
+  return { front, rear };
+}
 
-  const bytes = archive.read(body.path);
-  const { positions, normals, indices, groups, uvChannels } = decodeMesh(bytes);
-  const bounds = meshBounds(bytes);
-  if (!bounds.every(Number.isFinite) || !normals || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
-  const paint = installedBodyPaint(archive, root, model);
-  const bodyLength = bounds[5] - bounds[2];
-  const wheels = evoCarWheels(archive, car, bytes, wheelbase);
-  const evoChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
-  // EVO +Z forward becomes replay +X forward.
-  // Uncalibrated bodies retain 3 cm clearance with default 33 cm virtual tires.
-  const rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
-  const translation = wheels.translation ?? [-(bounds[2] + bounds[5]) / 2, -0.30 - bounds[1], 0];
-  const buffers: Uint8Array[] = [];
-  const bufferViews: { buffer: number; byteOffset: number; byteLength: number; target?: number }[] = [];
-  const addView = (array: Uint8Array | Float32Array | Uint32Array, target?: number) => {
-    const byteOffset = binLength;
-    binLength += Math.ceil(array.byteLength / 4) * 4;
-    buffers.push(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
-    return bufferViews.push({ buffer: 0, byteOffset, byteLength: array.byteLength, target }) - 1;
-  };
-  let binLength = 0;
-  const accessors = [
-    { bufferView: addView(positions, 34962), componentType: 5126, count: positions.length / 3, type: "VEC3", min: bounds.slice(0, 3), max: bounds.slice(3) },
-    { bufferView: addView(normals, 34962), componentType: 5126, count: normals.length / 3, type: "VEC3" },
-  ] as { bufferView: number; byteOffset?: number; componentType: number; count: number; type: string; min?: number[]; max?: number[] }[];
-  const indexView = addView(indices, 34963);
-  const uvAccessors = new Map<number, number>();
-  const images: { bufferView: number; mimeType: "image/png" }[] = [];
-  const textures: { source: number }[] = [];
-  const imagesByPath = new Map<string, number>();
-  const materials: object[] = [];
-  let useTransform = false;
-  const primitives = groups.map(group => {
-    const index = accessors.push({ bufferView: indexView, byteOffset: group.start * 4, componentType: 5125, count: group.count, type: "SCALAR" }) - 1;
-    const attributes: Record<string, number> = { POSITION: 0, NORMAL: 1 };
-    const flat = { attributes, indices: index };
-    const materialPath = group.material.replaceAll("/", "\\").toLowerCase();
-    const applied = paint && (materialPath === paint.material || materialPath === `${root}materials\\ext_skin.material`) ? paint : undefined;
-    let decoded = decodeMaterial(archive.read, applied?.material ?? group.material, archive.exists, carMaps);
-    if (applied && !decoded.surface) decoded = decodeMaterial(archive.read, group.material, archive.exists, carMaps);
-    const { surface, alphaTest, transparent } = decoded;
-    if (!surface && !applied) return flat;
-    const available = (map?: MapImage) => map && uvChannels[map.channel] ? map : undefined;
-    const localChannels = new Map<number, number>();
-    function bind(map: MapImage | undefined, key: string, encode: () => Buffer) {
-      if (!map) return;
-      let texture = imagesByPath.get(key);
-      if (texture === undefined) {
-        const source = images.push({ bufferView: addView(encode()), mimeType: "image/png" }) - 1;
-        texture = textures.push({ source }) - 1;
-        imagesByPath.set(key, texture);
-      }
-      let texCoord = localChannels.get(map.channel);
-      if (texCoord === undefined) {
-        let accessor = uvAccessors.get(map.channel);
-        if (accessor === undefined) {
-          const uv = uvChannels[map.channel]!;
-          accessor = accessors.push({ bufferView: addView(uv, 34962), componentType: 5126, count: uv.length / 2, type: "VEC2" }) - 1;
-          uvAccessors.set(map.channel, accessor);
-        }
-        texCoord = localChannels.size;
-        localChannels.set(map.channel, texCoord);
-        attributes[`TEXCOORD_${texCoord}`] = accessor;
-      }
-      const [u, v] = map.repeat ?? [1, 1];
-      const extensions = u !== 1 || v !== 1 ? { KHR_texture_transform: { scale: [u, v] } } : undefined;
-      if (extensions) useTransform = true;
-      return { index: texture, texCoord, extensions };
+/** Binds a texture map to a primitive, returning its glTF texture reference. */
+function bindMap(
+  state: GlbState,
+  uvChannels: (Float32Array | null)[],
+  localChannels: Map<number, number>,
+  attributes: Record<string, number>,
+  map: MapImage | undefined,
+  key: string,
+  encode: () => Buffer,
+) {
+  if (!map) return;
+  let texture = state.imagesByPath.get(key);
+  if (texture === undefined) {
+    const source = state.images.push({ bufferView: addView(state, encode()), mimeType: "image/png" }) - 1;
+    texture = state.textures.push({ source }) - 1;
+    state.imagesByPath.set(key, texture);
+  }
+  let texCoord = localChannels.get(map.channel);
+  if (texCoord === undefined) {
+    let accessor = state.uvAccessors.get(map.channel);
+    if (accessor === undefined) {
+      const uv = uvChannels[map.channel]!;
+      accessor = state.accessors.push({ bufferView: addView(state, uv, 34962), componentType: 5126, count: uv.length / 2, type: "VEC2" }) - 1;
+      state.uvAccessors.set(map.channel, accessor);
     }
-    const color = available(surface?.color);
-    const opacity = alphaTest || transparent ? available(surface?.opacity) : undefined;
-    const mask = opacity && (!color || sameBinding(opacity, color)) ? opacity : undefined;
-    const albedo = color ?? mask;
-    const baseColorTexture = bind(albedo, `color\0${color?.path ?? ""}\0${mask?.path ?? ""}`, () => colorPng(albedo!, mask, !color));
-    const normal = available(surface?.normal);
-    const normalTexture = bind(normal, `normal\0${normal?.path}`, () => colorPng(normal!));
-    const roughness = available(surface?.roughness);
-    const metalness = available(surface?.metalness);
-    const packedMetalness = metalness && (!roughness || sameBinding(roughness, metalness)) ? metalness : undefined;
-    const physical = roughness ?? packedMetalness;
-    const metallicRoughnessTexture = bind(physical, `mr\0${roughness?.path ?? ""}\0${packedMetalness?.path ?? ""}`,
-      () => scalarPng(physical!, [undefined, roughness, packedMetalness]));
-    const occlusion = available(surface?.occlusion);
-    const occlusionTexture = bind(occlusion, `ao\0${occlusion?.path}`, () => scalarPng(occlusion!, [occlusion]));
-    const emissive = available(surface?.emissive);
-    const emissiveTexture = bind(emissive, `emissive\0${emissive?.path}`, () => colorPng(emissive!));
-    if (!localChannels.size && !applied) return flat;
-    const material = materials.push({
-      name: applied?.material.split("\\").at(-1),
-      doubleSided: true,
-      alphaMode: alphaTest ? "MASK" : transparent ? "BLEND" : "OPAQUE",
-      alphaCutoff: alphaTest || undefined,
-      extras: applied ? { evoInstalledPaint: true } : !color ? { evoReplayTint: true } : undefined,
-      normalTexture, occlusionTexture, emissiveTexture,
-      emissiveFactor: emissiveTexture ? (surface?.emissiveColor ?? [1, 1, 1]).map(unit) : undefined,
-      pbrMetallicRoughness: {
-        baseColorFactor: applied?.factor,
-        baseColorTexture, metallicRoughnessTexture,
-        metallicFactor: unit(surface?.metalnessFactor ?? (packedMetalness ? 1 : 0)),
-        roughnessFactor: unit(surface?.roughnessFactor ?? 1),
-      },
-    }) - 1;
-    return { ...flat, material };
-  });
-  const json = Buffer.from(JSON.stringify({
-    asset: { version: "2.0" }, scene: 0,
-    scenes: [{ nodes: [0], extras: { evoChassis } }], nodes: [{ mesh: 0, rotation, translation }],
-    meshes: [{ primitives }], buffers: [{ byteLength: binLength }], bufferViews, accessors,
-    ...(materials.length ? { materials } : {}),
-    ...(textures.length ? { textures, images } : {}),
-    extensionsUsed: useTransform ? ["KHR_texture_transform"] : undefined,
-  }));
+    texCoord = localChannels.size;
+    localChannels.set(map.channel, texCoord);
+    attributes[`TEXCOORD_${texCoord}`] = accessor;
+  }
+  const [u, v] = map.repeat ?? [1, 1];
+  const extensions = u !== 1 || v !== 1 ? { KHR_texture_transform: { scale: [u, v] } } : undefined;
+  if (extensions) state.useTransform = true;
+  return { index: texture, texCoord, extensions };
+}
+
+interface Paint { material: string; factor: [number, number, number, number] }
+
+interface PrimitiveContext {
+  archive: EvoSceneArchive;
+  state: GlbState;
+  uvChannels: (Float32Array | null)[];
+  root: string;
+  paint: Paint | undefined;
+  indexView: number;
+}
+
+interface TextureRef { index: number; texCoord: number; extensions?: object }
+type Bind = (map: MapImage | undefined, key: string, encode: () => Buffer) => TextureRef | undefined;
+type Available = (map?: MapImage) => MapImage | undefined;
+
+/** Joins the paths of the maps that share one texture, so equal bindings reuse one image. */
+const pathKey = (...maps: (MapImage | undefined)[]) => maps.map(map => map?.path ?? "").join("\0");
+
+function bindColor(bind: Bind, available: Available, surface: Surface | undefined, masked: boolean) {
+  const color = available(surface?.color);
+  const opacity = masked ? available(surface?.opacity) : undefined;
+  const mask = opacity && (!color || sameBinding(opacity, color)) ? opacity : undefined;
+  const albedo = color ?? mask;
+  const baseColorTexture = bind(albedo, `color\0${pathKey(color, mask)}`, () => colorPng(albedo!, mask, !color));
+  const normal = available(surface?.normal);
+  const normalTexture = bind(normal, `normal\0${pathKey(normal)}`, () => colorPng(normal!));
+  return { baseColorTexture, normalTexture, hasColor: !!color };
+}
+
+function bindPhysical(bind: Bind, available: Available, surface: Surface | undefined) {
+  const roughness = available(surface?.roughness);
+  const metalness = available(surface?.metalness);
+  const packedMetalness = metalness && (!roughness || sameBinding(roughness, metalness)) ? metalness : undefined;
+  const physical = roughness ?? packedMetalness;
+  const metallicRoughnessTexture = bind(physical, `mr\0${pathKey(roughness, packedMetalness)}`,
+    () => scalarPng(physical!, [undefined, roughness, packedMetalness]));
+  return { metallicRoughnessTexture, hasPackedMetalness: !!packedMetalness };
+}
+
+function bindOcclusionEmissive(bind: Bind, available: Available, surface: Surface | undefined) {
+  const occlusion = available(surface?.occlusion);
+  const occlusionTexture = bind(occlusion, `ao\0${pathKey(occlusion)}`, () => scalarPng(occlusion!, [occlusion]));
+  const emissive = available(surface?.emissive);
+  const emissiveTexture = bind(emissive, `emissive\0${pathKey(emissive)}`, () => colorPng(emissive!));
+  return { occlusionTexture, emissiveTexture };
+}
+
+/** The texture bindings of one material group, plus the flags that decide its material. */
+function bindSurface(context: PrimitiveContext, surface: Surface | undefined, masked: boolean, attributes: Record<string, number>) {
+  const { state, uvChannels } = context;
+  const available: Available = map => map && uvChannels[map.channel] ? map : undefined;
+  const localChannels = new Map<number, number>();
+  const bind: Bind = (map, key, encode) => bindMap(state, uvChannels, localChannels, attributes, map, key, encode);
+  const color = bindColor(bind, available, surface, masked);
+  const physical = bindPhysical(bind, available, surface);
+  const extra = bindOcclusionEmissive(bind, available, surface);
+  return { boundChannels: localChannels.size, ...color, ...physical, ...extra };
+}
+
+type SurfaceBindings = ReturnType<typeof bindSurface>;
+
+/** The group's material, or the installed paint's when this group is the car's painted skin. */
+function groupMaterial(archive: EvoSceneArchive, group: { material: string }, applied: Paint | undefined) {
+  const decoded = decodeMaterial(archive.read, applied?.material ?? group.material, archive.exists, carMaps);
+  return applied && !decoded.surface ? decodeMaterial(archive.read, group.material, archive.exists, carMaps) : decoded;
+}
+
+function pushMaterial(
+  state: GlbState,
+  applied: Paint | undefined,
+  surface: Surface | undefined,
+  alphaTest: boolean | number | undefined,
+  transparent: boolean | undefined,
+  bound: SurfaceBindings,
+) {
+  const { baseColorTexture, normalTexture, metallicRoughnessTexture, occlusionTexture, emissiveTexture } = bound;
+  return state.materials.push({
+    name: applied?.material.split("\\").at(-1),
+    doubleSided: true,
+    alphaMode: alphaTest ? "MASK" : transparent ? "BLEND" : "OPAQUE",
+    alphaCutoff: alphaTest || undefined,
+    extras: applied ? { evoInstalledPaint: true } : !bound.hasColor ? { evoReplayTint: true } : undefined,
+    normalTexture, occlusionTexture, emissiveTexture,
+    emissiveFactor: emissiveTexture ? (surface?.emissiveColor ?? [1, 1, 1]).map(unit) : undefined,
+    pbrMetallicRoughness: {
+      baseColorFactor: applied?.factor,
+      baseColorTexture, metallicRoughnessTexture,
+      metallicFactor: unit(surface?.metalnessFactor ?? (bound.hasPackedMetalness ? 1 : 0)),
+      roughnessFactor: unit(surface?.roughnessFactor ?? 1),
+    },
+  }) - 1;
+}
+
+/** One primitive per mesh group, with a material when the group has textures or the installed paint applies. */
+function buildPrimitive(context: PrimitiveContext, group: { start: number; count: number; material: string }) {
+  const { archive, state, root, paint, indexView } = context;
+  const index = state.accessors.push({ bufferView: indexView, byteOffset: group.start * 4, componentType: 5125, count: group.count, type: "SCALAR" }) - 1;
+  const attributes: Record<string, number> = { POSITION: 0, NORMAL: 1 };
+  const flat = { attributes, indices: index };
+  const materialPath = group.material.replaceAll("/", "\\").toLowerCase();
+  const applied = paint && (materialPath === paint.material || materialPath === `${root}materials\\ext_skin.material`) ? paint : undefined;
+  const { surface, alphaTest, transparent } = groupMaterial(archive, group, applied);
+  if (!surface && !applied) return flat;
+  const bound = bindSurface(context, surface, !!(alphaTest || transparent), attributes);
+  if (!bound.boundChannels && !applied) return flat;
+  return { ...flat, material: pushMaterial(state, applied, surface, alphaTest, transparent, bound) };
+}
+
+/** Wraps the JSON chunk and the packed buffers into a binary glTF container. */
+function packGlb(json: Buffer, state: GlbState): Buffer<ArrayBuffer> {
+  const { buffers, bufferViews, binLength } = state;
   const jsonLength = Math.ceil(json.length / 4) * 4;
   const bin = 20 + jsonLength;
   const glb = Buffer.allocUnsafe(bin + 8 + binLength);
@@ -299,4 +360,52 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
     glb.fill(0, bin + 8 + byteOffset + byteLength, bin + 8 + byteOffset + Math.ceil(byteLength / 4) * 4);
   }
   return glb;
+}
+
+export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
+  const { root, entries } = installedCarEntries(archive, model);
+  const body = entries.find(entry => /^meshes\\[^\\]+_exterior\.mesh$/i.test(entry.path.slice(root.length)));
+  if (!body) return;
+  const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));
+  const car = carData.length === 1 && archive.read(carData[0]!.path);
+  const physics = car && block(car, 2);
+  if (!car || !physics) throw new Error("Missing EVO car physics");
+  const wheelbase = numberField(physics, 2);
+  const tracks = axleTracks(archive, entries, physics);
+
+  const bytes = archive.read(body.path);
+  const wheels = evoCarWheels(archive, car, bytes, wheelbase);
+  const { front, rear } = axleDimensions(wheels.wheelCenters, tracks, wheelbase);
+
+  const { positions, normals, indices, groups, uvChannels } = decodeMesh(bytes);
+  const bounds = meshBounds(bytes);
+  if (!bounds.every(Number.isFinite) || !normals || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
+  const paint = installedBodyPaint(archive, root, model);
+  const bodyLength = bounds[5] - bounds[2];
+  const evoChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
+  // EVO +Z forward becomes replay +X forward.
+  // Uncalibrated bodies retain 3 cm clearance with default 33 cm virtual tires.
+  const rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+  const translation = wheels.translation ?? [-(bounds[2] + bounds[5]) / 2, -0.30 - bounds[1], 0];
+  const state: GlbState = {
+    buffers: [], bufferViews: [], binLength: 0, accessors: [], uvAccessors: new Map(),
+    images: [], textures: [], imagesByPath: new Map(), materials: [], useTransform: false,
+  };
+  state.accessors.push(
+    { bufferView: addView(state, positions, 34962), componentType: 5126, count: positions.length / 3, type: "VEC3", min: bounds.slice(0, 3), max: bounds.slice(3) },
+    { bufferView: addView(state, normals, 34962), componentType: 5126, count: normals.length / 3, type: "VEC3" },
+  );
+  const indexView = addView(state, indices, 34963);
+  const context: PrimitiveContext = { archive, state, uvChannels, root, paint, indexView };
+  const primitives = groups.map(group => buildPrimitive(context, group));
+  const { materials, textures, images, useTransform, binLength, bufferViews, accessors } = state;
+  const json = Buffer.from(JSON.stringify({
+    asset: { version: "2.0" }, scene: 0,
+    scenes: [{ nodes: [0], extras: { evoChassis } }], nodes: [{ mesh: 0, rotation, translation }],
+    meshes: [{ primitives }], buffers: [{ byteLength: binLength }], bufferViews, accessors,
+    ...(materials.length ? { materials } : {}),
+    ...(textures.length ? { textures, images } : {}),
+    extensionsUsed: useTransform ? ["KHR_texture_transform"] : undefined,
+  }));
+  return packGlb(json, state);
 }

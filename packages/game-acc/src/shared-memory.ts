@@ -17,6 +17,7 @@ import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-re
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { accRecorder, KunosRecorder } from "@raceiq/game-kunos/recorder";
 import { TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
+import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
   TripletPipeline,
@@ -60,7 +61,7 @@ export class AccSharedMemoryReader {
       ? { recordingEnabled: options }
       : options;
     this._recordingEnabled = config.recordingEnabled ?? false;
-    this._bufferedReader = config.memoryReader ?? new BufferedKunosMemoryReader({
+    this._bufferedReader = config.memoryReader ?? withKunosRawDumpTap(this._recordingEnabled, new BufferedKunosMemoryReader({
       physicsSize: PHYSICS.SIZE,
       graphicsSize: GRAPHICS.SIZE,
       staticSize: STATIC.SIZE,
@@ -72,7 +73,7 @@ export class AccSharedMemoryReader {
       sessionIdOffset: GRAPHICS.status.offset,
       staticRefreshMs: 1000,
       logPrefix: "ACC",
-    });
+    }), { physics: "Local\\acpmf_physics", graphics: "Local\\acpmf_graphics", staticData: "Local\\acpmf_static" });
     const enableMetrics = config.enableMetrics ??
       (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
     this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "ACC", config.ports?.logger);

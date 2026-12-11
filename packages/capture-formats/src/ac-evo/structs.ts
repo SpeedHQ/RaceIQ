@@ -278,7 +278,9 @@ const POST_ASSISTS = ASSISTS_BASE + ASSISTS_STATE_SIZE;    // 3928
 
 export const GRAPHICS_EVO = {
   // Last field use_single_compound (bool) ends at 3937. Aligned up to 8
-  // (largest member is uint64) = 3944. Stays well within one 4KB page.
+  // (largest member is uint64) = 3944. SIZE is the minimum page parsers decode;
+  // dump mode reads the whole mapped page (0.10 writes a 16-byte car-ID pair
+  // at 3940 that is not decoded yet).
   SIZE: 3944,
 
   // --- Header ---

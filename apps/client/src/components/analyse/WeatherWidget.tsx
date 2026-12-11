@@ -15,6 +15,10 @@ const weatherLabel = (weather: number | undefined) => weather == null
   ? m.f1live_weather_unknown()
   : [m.f1live_weather_clear(), m.f1live_weather_light_cloud(), m.f1live_weather_overcast(), m.f1live_weather_light_rain(), m.f1live_weather_heavy_rain(), m.f1live_weather_storm()][weather] ?? m.f1live_weather_unknown();
 
+export function WeatherIcon({ weather }: { weather: number | undefined }) {
+  return <span aria-hidden className="text-sm leading-none">{weather == null ? "\u2601\uFE0F" : WEATHER_ICONS[weather] ?? "\u2601\uFE0F"}</span>;
+}
+
 export function WeatherWidget({
   weather,
   rainPercentage,
@@ -35,7 +39,7 @@ export function WeatherWidget({
       className={`absolute bottom-2 ${position === "bottom-right" ? "right-2" : "left-2"} bg-app-surface-alt/80 backdrop-blur border border-app-border-input/50 rounded-lg px-2.5 py-1.5 text-app-caption space-y-0.5`}
     >
       <div className="flex items-center gap-1.5">
-        <span className="text-sm leading-none">{weather == null ? "\u2601\uFE0F" : WEATHER_ICONS[weather] ?? "\u2601\uFE0F"}</span>
+        <WeatherIcon weather={weather} />
         <span className="text-app-text font-medium">{weatherLabel(weather)}</span>
         {rainPercentage != null && (
           <span className="ml-auto inline-flex items-center gap-1 text-(--metric-rain)">

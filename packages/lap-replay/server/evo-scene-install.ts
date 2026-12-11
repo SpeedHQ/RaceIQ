@@ -11,6 +11,7 @@ export interface EvoSceneArchive {
   read(path: string): Buffer;
   /** Read mesh metadata for indexing; return full data for other entries. */
   readIndex?(path: string): Buffer;
+  readRange(path: string, offset: number, length: number): Buffer;
   exists(path: string): boolean;
   close(): void;
 }
@@ -92,6 +93,12 @@ export function openEvoSceneArchive(path: string): EvoSceneArchive {
       const mesh = archive.find(key);
       if (!mesh || mesh.isDirectory) return archive.readFile(mesh ?? key);
       return readMeshMetadata(mesh.size, (offset, length) => archive.readRange(mesh, offset, length));
+    },
+    readRange: (entry, offset, length) => {
+      const key = evoArchivePath(entry);
+      const found = archive.find(key);
+      if (!found) throw new Error(`kspkg entry not found: ${key}`);
+      return archive.readRange(found, offset, length);
     },
     exists: entry => archive.find(evoArchivePath(entry))?.isDirectory === false,
     close: () => archive.close(),

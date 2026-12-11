@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { SceneRuntime } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import { attachReplay } from "./evo-indy-replay";
-import { loadVenue, streamVenue } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, streamVenue } from "@raceiq/scene-3d/rendering/venue-stream";
 
 const movementKeys: Readonly<Record<string, true>> = { KeyW: true, KeyA: true, KeyS: true, KeyD: true };
 const status = document.querySelector<HTMLElement>("#status")!;

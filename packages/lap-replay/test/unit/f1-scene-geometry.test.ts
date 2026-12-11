@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { loadVenue, streamVenue, type VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
-import { packet, type EvoSceneResources } from "../../server/evo-scene-resources";
+import { loadVenue, streamVenue, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
+import { packet, type SceneResources } from "../../server/scene-engine/packet";
 import { decodeF1Terrain, type F1SceneMesh } from "../../server/f1-scene-geometry";
 import { f1SceneResources, meshBounds } from "../../server/f1-scene-resources";
 import { treeModel } from "../../server/f1-scene-scenery";
@@ -209,7 +209,7 @@ function corridorMesh(kind: F1SceneMesh["kind"], positions: number[], indices = 
   return { name: kind, kind, positions: new Float32Array(positions), indices: new Uint32Array(indices) };
 }
 
-async function withStreamedMeshes({ directory, resource }: EvoSceneResources, style: VenueStyle, check: (meshes: THREE.Mesh[]) => void) {
+async function withStreamedMeshes({ directory, resource }: SceneResources, style: VenueStyle, check: (meshes: THREE.Mesh[]) => void) {
   const venue = await loadVenue("/venue", new AbortController().signal, async () => Response.json(directory));
   const root = new THREE.Group();
   const ready = Promise.withResolvers<void>();

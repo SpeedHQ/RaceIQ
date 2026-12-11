@@ -1,5 +1,5 @@
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
 import { Button } from "@/components/ui/button";
 import { client } from "@/lib/rpc";
@@ -12,9 +12,11 @@ interface Props {
   view: LiveTelemetryView | null;
   /** Live Tuning Dashboard issues positioned by canonical lap fraction. */
   issues?: TuneIssue[];
+  /** Fills the parent's height and hides map management, for broadcast overlays. */
+  embedded?: boolean;
 }
 
-export function LiveTrackMap({ view, issues }: Props) {
+export function LiveTrackMap({ view, issues, embedded = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sample = useMemo(() => (view ? liveTrackSampleFromView(view) : null), [view]);
   const gameId = sample?.simulator ?? null;
@@ -217,13 +219,17 @@ export function LiveTrackMap({ view, issues }: Props) {
     } catch {}
   }
 
+  return <TrackMapFrame canvasRef={canvasRef} embedded={embedded} onDelete={isRecorded ? handleDeleteMap : undefined} />;
+}
+
+function TrackMapFrame({ canvasRef, embedded, onDelete }: { canvasRef: RefObject<HTMLCanvasElement | null>; embedded: boolean; onDelete?: () => void }) {
   return (
-    <div className="relative">
-      <canvas ref={canvasRef} className="w-full" style={{ height: 250 }} />
-      {isRecorded && (
+    <div className={embedded ? "relative h-full" : "relative"}>
+      <canvas ref={canvasRef} className={embedded ? "h-full w-full" : "w-full"} style={embedded ? undefined : { height: 250 }} />
+      {onDelete && !embedded && (
         <Button
           type="button"
-          onClick={handleDeleteMap}
+          onClick={onDelete}
           className="absolute top-2 right-2 px-2 py-1 text-xs text-app-text-secondary hover:text-status-danger rounded border border-app-border-input hover:border-status-danger/60 hover:bg-status-danger/10 transition-colors"
           title={m.live_track_delete_title()}
         >

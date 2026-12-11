@@ -40,15 +40,16 @@ export function indexProcessingById<T extends { id: number; processing: Processi
 }
 
 
-export function useSessions(options?: { allGames?: boolean }) {
-  const gameId = useGameId();
-  const { allGames = false } = options ?? {};
+export function useSessions(options?: { allGames?: boolean; gameId?: GameId | null; pollMs?: number }) {
+  const routeGameId = useGameId();
+  const { allGames = false, gameId = routeGameId, pollMs } = options ?? {};
   const queryGameId = allGames ? null : gameId;
+  const pendingInterval = usePendingMetadataRefetchInterval<SessionMeta>();
   return useQuery({
     queryKey: ["sessions", queryGameId],
     queryFn: async () => rpcJson<SessionMeta[]>(await client.api.sessions.$get({ query: { gameId: queryGameId ?? undefined } })),
-    refetchInterval: usePendingMetadataRefetchInterval<SessionMeta>(),
-    refetchIntervalInBackground: false,
+    refetchInterval: pollMs ?? pendingInterval,
+    refetchIntervalInBackground: pollMs !== undefined,
   });
 }
 
