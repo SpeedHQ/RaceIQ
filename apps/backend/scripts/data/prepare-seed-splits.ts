@@ -63,10 +63,12 @@ export interface PreparedSeedFixture {
   tracks: ReplayTrack[];
 }
 
-async function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number): Promise<PreparedSeedFixture> {
+/** `verify` re-reads retained captures; it only reads prepared files, so the caller may publish them while it runs. */
+async function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number): Promise<{ fixture: PreparedSeedFixture; verify(): Promise<void> }> {
   const { capture, packetCount } = await detectSeedFixture(path, gameId, maxLaps);
   if (!capture.sessions.length) throw new Error(`No ${gameId} telemetry detected in ${path}`);
   const preparedSessions: PreparedSeedFixture["sessions"] = [];
+  const verifications: Array<() => Promise<void>> = [];
   for (const session of capture.sessions) {
     const sessionLaps = Array.from(capture.laps.values()).filter(lap => lap.sessionId === session.id);
     const rawFile = session.rawFile;
@@ -77,11 +79,13 @@ async function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number)
     if (manifestPath) {
       const existing = await loadCaptureManifest(manifestPath);
       if (existing.version !== 3 || existing.gameId !== gameId) throw new Error(`Invalid prepared capture ${manifestPath}`);
-      for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
-        if (existing.opponentRetention === "retained" && record.kind === "frame" && isLMUPartitionPrimary(record.frame)) {
-          throw new Error(`Incomplete LMU opponent data in ${manifestPath}`);
+      verifications.push(async () => {
+        for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
+          if (existing.opponentRetention === "retained" && record.kind === "frame" && isLMUPartitionPrimary(record.frame)) {
+            throw new Error(`Incomplete LMU opponent data in ${manifestPath}`);
+          }
         }
-      }
+      });
       manifest = existing;
     } else if (rawFile && sessionLaps.length) {
       const windows = sessionLaps.map(lap => {
@@ -104,10 +108,13 @@ async function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number)
     preparedSessions.push({ session, laps: sessionLaps, manifestPath, manifest });
   }
   return {
-    packetCount,
-    sessions: preparedSessions,
-    cars: [...capture.cars.values()],
-    tracks: [...capture.tracks.values()],
+    fixture: {
+      packetCount,
+      sessions: preparedSessions,
+      cars: [...capture.cars.values()],
+      tracks: [...capture.tracks.values()],
+    },
+    verify: async () => { for (const verification of verifications) await verification(); },
   };
 }
 
@@ -119,7 +126,11 @@ if (import.meta.main) {
   try {
     initGameAdapters();
     initServerGameAdapters();
-    await writeFile(join(directory, "fixture-result.json"), JSON.stringify(await prepareSeedSplits(path, game as GameId, maxLaps)), { flag: "wx" });
+    const { fixture, verify } = await prepareSeedSplits(path, game as GameId, maxLaps);
+    await writeFile(join(directory, "fixture-result.json"), JSON.stringify(fixture), { flag: "wx" });
+    // The seeder publishes on this message; a failed verification still fails the fixture through the exit code.
+    process.send?.("prepared");
+    await verify();
   } finally {
     stopMaintenanceTasks();
   }

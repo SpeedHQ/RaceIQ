@@ -8,6 +8,7 @@
     "./data/seed-capture-conversion": "./src/data/seed-capture-conversion.ts",
     "./data/seed-db-reset": "./src/data/seed-db-reset.ts",
     "./data/seed-db-safety": "./src/data/seed-db-safety.ts",
+    "./data/seed-snapshot": "./src/data/seed-snapshot.ts",
     "./lib/compression": "./src/lib/compression.ts",
     "./tracks/track-coverage": "./src/tracks/track-coverage.ts",
     "./telemetry/generate-demo-fixture": "./src/telemetry/generate-demo-fixture.ts"
@@ -33,6 +34,7 @@
     "@raceiq/test-support": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/db": "workspace:*",
-    "@raceiq/runtime-config": "workspace:*"
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/e2e-support": "workspace:*"
   }
 }

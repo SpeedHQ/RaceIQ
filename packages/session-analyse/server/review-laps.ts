@@ -32,7 +32,7 @@ export async function getReviewLaps(
     ownership: sessions.ownership, source: sessions.source, experimentId: laps.experimentId,
     experimentVersionId: laps.experimentVersionId, experimentExcluded: laps.experimentExcluded,
     experimentExcludedSource: laps.experimentExcludedSource, fuelPerLap: laps.fuelPerLap,
-    tyreWear: laps.tyreWear, catalogVersion: laps.catalogVersion, catalogHash: laps.catalogHash,
+    tyreWear: laps.tyreWear, tyreCompound: laps.tyreCompound, catalogVersion: laps.catalogVersion, catalogHash: laps.catalogHash,
     catalogSchemaVersion: laps.catalogSchemaVersion, parserVersion: laps.parserVersion,
     resolverVersion: laps.resolverVersion, derivationVersion: laps.derivationVersion,
     standaloneCaptureReady: sql<boolean>`(${sessions.captureLayoutVersion} IS NULL AND ${sessions.rawFile} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 1 AND ${sessions.captureManifestFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 2 AND ${sessions.captureManifestFile} IS NOT NULL AND ${sessions.captureArchiveFile} IS NOT NULL AND ${laps.captureChunkId} IS NOT NULL) OR (${sessions.captureLayoutVersion} = 3 AND ${laps.captureChunkId} IS NOT NULL AND EXISTS (SELECT 1 FROM live_capture_members m JOIN live_captures c ON c.capture_epoch = m.capture_epoch WHERE m.lap_id = ${laps.id} AND c.session_id = ${sessions.id} AND json_extract(m.descriptor, '$.id') = ${laps.captureChunkId}))`,

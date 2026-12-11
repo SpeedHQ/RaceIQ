@@ -14,6 +14,7 @@ test("sessions sort laps and compare selected seeded laps", async ({ page, reque
   await first.click();
   const lapTable = page.locator("[data-slot='table-container'] table").last();
   await expect(lapTable.getByRole("columnheader", { name: "Time" })).toBeVisible();
+  await expect(lapTable.getByRole("columnheader", { name: "Tires", exact: true })).toHaveCount(0);
   await expect(lapTable.getByRole("button", { name: "Replay", exact: true }).first()).toBeVisible();
   await expect(lapTable.getByRole("columnheader", { name: /^S\d+$/ }).first()).toBeVisible();
   await expect(lapTable.getByRole("button", { name: /Add note/ }).first()).toBeVisible();
@@ -31,6 +32,24 @@ test("sessions sort laps and compare selected seeded laps", async ({ page, reque
   await lapRows.nth(1).getByRole("checkbox").check();
   await page.getByRole("button", { name: "Compare 2 laps", exact: true }).click();
   await expect(page).toHaveURL(/\/fm23\/compare\?/);
+  expect(browserErrors.errors).toEqual([]);
+});
+
+test("session lap table shows the tyre compound the game recorded", async ({ page, request }) => {
+  const browserErrors = collectBrowserErrors(page);
+  const sessions = await sessionsFor(request, "f1-2025");
+  const laps = await lapsFor(request, "f1-2025");
+  const lap = laps.find((candidate) => candidate.tyreCompound);
+  if (!lap?.tyreCompound) throw new Error("seeded F1 25 lap with a tyre compound is missing");
+  const sessionIndex = sessions.findIndex((session) => session.id === lap.sessionId);
+  expect(sessionIndex, "compound lap's session must be on first page").toBeGreaterThanOrEqual(0);
+  expect(sessionIndex).toBeLessThan(25);
+  await page.goto("/f125/sessions", { waitUntil: "domcontentloaded" });
+  await (await sessionRows(page)).nth(sessionIndex).click();
+  const lapTable = page.locator("[data-slot='table-container'] table").last();
+  await expect(lapTable.getByRole("columnheader", { name: "Tires", exact: true })).toBeVisible();
+  const compound = lap.tyreCompound.charAt(0).toUpperCase() + lap.tyreCompound.slice(1).replaceAll("_", " ");
+  await expect(lapTable.getByRole("cell", { name: compound, exact: true }).first()).toBeVisible();
   expect(browserErrors.errors).toEqual([]);
 });
 

@@ -153,7 +153,7 @@ export async function commitSessionDownsample(input: {
     }
     const ids = checked.lapRows.map(({ id }) => id);
     if (ids.length) {
-      await tx.update(laps).set({ fuelPerLap: null, tyreWear: null }).where(inArray(laps.id, ids));
+      await tx.update(laps).set({ fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(inArray(laps.id, ids));
       await tx.delete(lapMetrics).where(inArray(lapMetrics.lapId, ids));
       await tx.delete(lapAnalyses).where(inArray(lapAnalyses.lapId, ids));
       await tx.delete(compareAnalyses).where(or(inArray(compareAnalyses.lapAId, ids), inArray(compareAnalyses.lapBId, ids)));
@@ -220,6 +220,7 @@ export async function updateLapRawIndex(
   sectors: number[] | null,
   classification: LapClassification | null,
   versionIdentity: TelemetryVersionIdentity | undefined,
+  nativeSectors: number[] | null,
   transaction: Transaction,
 ): Promise<void> {
   await executeTransactionStatement(transaction, db.update(laps).set({
@@ -229,6 +230,7 @@ export async function updateLapRawIndex(
     isValid,
     invalidReason,
     sectorTimes: sectors,
+    nativeSectorTimes: nativeSectors,
     classification,
     ...versionIdentity,
   }).where(eq(laps.id, lapId)));
@@ -249,6 +251,7 @@ export async function replaceLapsForSession(
     notes: string | null;
     invalidReason: string | null;
     sectors: number[] | null;
+    nativeSectors?: number[] | null;
     classification: LapClassification | null;
     versionIdentity?: TelemetryVersionIdentity;
   }>,
@@ -316,11 +319,12 @@ export async function replaceLapsForSession(
       rawFrameCount: replacement.rawFrameCount,
       invalidReason: replacement.invalidReason,
       sectorTimes: replacement.sectors,
+      nativeSectorTimes: replacement.nativeSectors ?? null,
       classification: replacement.classification,
       ...replacement.versionIdentity,
     };
     if (replacement.lapId !== null) {
-      await executeTransactionStatement(transaction, db.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null }).where(eq(laps.id, replacement.lapId)));
+      await executeTransactionStatement(transaction, db.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, replacement.lapId)));
     } else {
       const inserted = await executeTransactionStatement(transaction, db.insert(laps).values({
         sessionId,

@@ -24,7 +24,8 @@ import { db } from "@raceiq/db";
 import { sessions, laps } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { META_FRAME_BYTES, iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { META_FRAME_BYTES, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
@@ -183,6 +184,33 @@ describe("lap export → import round-trip (real capture)", () => {
 
     const match = result.laps.find((l) => Math.abs(l.lapTime - exported.lapTime) < 0.001);
     expect(match).toBeDefined();
+  }, 120000);
+
+  test("iRacing single-lap bundle opening with parser context imports its lap", async () => {
+    const { rows } = await seedSession({ capture: IRACING_CAPTURE, gameId: "iracing", minimumLaps: 1 });
+    const exported = rows.at(-1)!;
+    const { bytes: zip, manifest } = await buildLapsZip([exported.id]);
+    const member = Buffer.from(gunzipSync(Buffer.from(unzipSync(zip)[manifest.entries[0]!.file]!)));
+    // Rebuild the /export-bin per-lap bundle shape: no boundary, previous-lap frames as leading context.
+    const game = getServerGame("iracing");
+    const parserState = game.createParserState?.() ?? null;
+    const records = [...iterateSessionCaptureRecords(member)];
+    const boundary = records.find((record) => record.kind === "segment-boundary")!;
+    const lapStart = records.find((record) =>
+      record.kind === "frame" && game.tryParse(record.frame, parserState)?.LapNumber === exported.lapNumber,
+    )!;
+    expect(lapStart.offset).toBeGreaterThan(boundary.endOffset);
+    const bundle = Buffer.concat([
+      member.subarray(0, boundary.offset),
+      encodeSegmentContextFrame(),
+      member.subarray(boundary.endOffset, lapStart.offset),
+      encodeSegmentContextEndFrame(),
+      member.subarray(lapStart.offset),
+    ]);
+
+    const result = await importSessionBin(bundle, "iracing");
+    for (const lap of result.laps) createdSessions.push(lap.sessionId);
+    expect(result.laps.map((lap) => [lap.lapNumber, lap.lapTime])).toEqual([[exported.lapNumber, exported.lapTime]]);
   }, 120000);
   test("IBT ZIP export and import retain original source bytes", async () => {
     const rows = drivenRows();

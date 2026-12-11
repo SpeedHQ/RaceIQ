@@ -11,7 +11,7 @@ export function markOnboardingComplete(): void {
 
 export async function insertDemoRows(profileId: number, importedLapIds: number[]): Promise<void> {
   const importedLaps = await db.select({ id: laps.id, gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId })
-    .from(laps).innerJoin(sessions, eq(laps.sessionId, sessions.id)).where(inArray(laps.id, importedLapIds)).all();
+    .from(laps).innerJoin(sessions, eq(laps.sessionId, sessions.id)).where(inArray(laps.id, importedLapIds)).orderBy(laps.id).all();
   await db.update(laps).set({ profileId }).where(inArray(laps.id, importedLapIds)).run();
 
   const fmLaps = importedLaps.filter((lap) => lap.gameId === "fm-2023");
@@ -36,12 +36,6 @@ export async function insertDemoRows(profileId: number, importedLapIds: number[]
       await db.insert(tuneAssignments).values({ gameId: "fm-2023", carId: secondCar, trackId: fm.trackId, tuneId: tuneB.id }).run();
     }
     await db.update(laps).set({ tuneId: tuneA.id }).where(inArray(laps.id, fmLaps.map((lap) => lap.id))).run();
-    await saveChatMessages(chatThreadId(fm.id), [
-      {
-        role: "user",
-        markdown: "Where can I improve this lap?",
-      },
-    ]);
   }
 
   const f1Laps = importedLaps.filter((lap) => lap.gameId === "f1-2025");
@@ -74,11 +68,22 @@ export async function insertDemoRows(profileId: number, importedLapIds: number[]
     const marker = `<!-- ${SEED_MARKER} -->`;
     await db.insert(lapAnalyses).values({ lapId: faster, analysis: `${marker}\n## Demo lap analysis\nThis seeded lap is available for local UI development.`, model: "seed", inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: 0 }).run();
     await db.insert(compareAnalyses).values({ lapAId: Math.min(faster, slower), lapBId: Math.max(faster, slower), kind: "inputs", analysis: `${marker}\n## Demo comparison\nThe seeded laps provide a faster/slower comparison for local development.`, model: "seed", inputTokens: 0, outputTokens: 0, costUsd: 0, durationMs: 0 }).run();
-    await saveChatMessages(compareChatThreadId(faster, slower), [
-      {
-        role: "user",
-        markdown: "What changed between these laps?",
-      },
-    ]);
+  }
+  await insertDemoChats();
+}
+
+/**
+ * Saves the demo chat threads. Seed snapshots carry no chat memory, so the seeder repeats this after restoring one;
+ * like an import, it adds to whatever chat memory the data directory already holds.
+ */
+export async function insertDemoChats(): Promise<void> {
+  const fmLaps = await db.select({ id: laps.id }).from(laps).innerJoin(tunes, eq(laps.tuneId, tunes.id))
+    .where(eq(tunes.source, SEED_MARKER)).orderBy(laps.id).all();
+  const first = fmLaps[0]?.id;
+  if (first === undefined) return;
+  await saveChatMessages(chatThreadId(first), [{ role: "user", markdown: "Where can I improve this lap?" }]);
+  const faster = fmLaps.at(-1)!.id;
+  if (faster !== first) {
+    await saveChatMessages(compareChatThreadId(faster, first), [{ role: "user", markdown: "What changed between these laps?" }]);
   }
 }

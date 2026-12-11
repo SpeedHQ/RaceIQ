@@ -12,7 +12,7 @@ Verification coordinator: typecheck backend/shared; run targeted tests; execute 
 
 ## Outcome
 
-Implemented with SQLite migration v85, validated source snapshots and durable active-plan selection. Backend regressions, typecheck and the production integration scenarios pass; see [contract verification](race-strategy-contract.md#verification).
+Implemented with SQLite migration v87, validated source snapshots and durable active-plan selection. Backend regressions, typecheck and the production integration scenarios pass; see [contract verification](race-strategy-contract.md#verification).
 
 Review corrections [R6–R8](race-strategy-contract.md#review-corrections) leave HTTP shapes unchanged; transactional source/PI validation remains authoritative. The UI corrections pass real production-route integration; see the [review-fix verification](race-strategy-contract.md#review-fix-verification-2026-10-21).
 

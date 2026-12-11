@@ -111,10 +111,10 @@ export interface GameAdapter {
   /** World X runs opposite the replay scene / overview X, so scenes mirror X for this game. */
   sceneFlipX: boolean;
 
-  /** Sector boundaries and lap fraction are supplied authoritatively by telemetry. */
+  /** Lap sectors are the telemetry-supplied layout (getNativeSectorLayout) rather than RaceIQ geometry. */
   nativeSectors: boolean;
 
-  /** Read the source-defined sector layout from a normalized telemetry frame. */
+  /** Read the source-defined sector layout from a normalized telemetry frame. When `nativeSectors` is false, it only feeds the lap's separate native split times. */
   getNativeSectorLayout?(packet: TelemetryPacket):
     | {
         starts: number[];

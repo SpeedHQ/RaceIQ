@@ -71,6 +71,7 @@
     "./racing/sessions/session-type": "./racing/sessions/session-type.ts",
     "./racing/lap-classification": "./racing/lap-classification.ts",
     "./racing/laps/classification-migration": "./racing/laps/classification-migration.ts",
+    "./racing/laps/tyre-compound": "./racing/laps/tyre-compound.ts",
     "./racing/sessions/types": "./racing/sessions/types.ts",
     "./racing/setups/ac-evo-content": "./racing/setups/ac-evo-content.ts",
     "./racing/setups/content": "./racing/setups/content.ts",

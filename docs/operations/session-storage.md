@@ -1,5 +1,7 @@
 # Session storage maintenance
 
+Maintenance internals. The user guide is [Recordings and disk space](../../user-docs/guides/recordings-and-storage.md).
+
 RaceIQ keeps retained raw session recordings under the configured recording
 directory, defaulting to `<DATA_DIR>/sessions/<gameId>/`, with `own` and `others`
 ownership folders. `sessions.rawFile` continues to identify the retained source.

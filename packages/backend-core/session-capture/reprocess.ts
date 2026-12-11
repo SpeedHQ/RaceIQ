@@ -227,6 +227,7 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false)
         sectors,
         detected.classification,
         versionIdentity,
+        detected.nativeSectors ?? null,
         transaction,
       );
       lapsUpdated++;
@@ -257,6 +258,7 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false)
         notes: preserved?.notes ?? null,
         invalidReason: detected.invalidReason,
         sectors: detected.sectors ? [...detected.sectors] : null,
+        nativeSectors: detected.nativeSectors ?? null,
         classification: detected.classification,
         versionIdentity,
       };
