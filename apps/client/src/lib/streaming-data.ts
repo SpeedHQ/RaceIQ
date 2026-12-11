@@ -16,15 +16,15 @@ export interface OverlayCompetitor {
   gapToLeaderS?: number;
   isPlayer: boolean;
 }
-export const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
+const OVERLAY_CORNERS = ["fl", "fr", "rl", "rr"] as const;
 export type OverlayCorner = (typeof OVERLAY_CORNERS)[number];
-export interface OverlayWheel { tempC?: number; healthPct?: number; pressurePsi?: number; brakeTempC?: number }
-export interface OverlayTires {
+interface OverlayWheel { tempC?: number; healthPct?: number; pressurePsi?: number; brakeTempC?: number }
+interface OverlayTires {
   wheels: Readonly<Record<OverlayCorner, OverlayWheel>>;
   compound?: string;
   thresholdsC?: { cold: number; warm: number; hot: number };
 }
-export interface OverlaySectors {
+interface OverlaySectors {
   count: number;
   /** Zero-based index of the sector being driven. */
   current: number;
@@ -32,13 +32,13 @@ export interface OverlaySectors {
   lastTimes: readonly (number | undefined)[];
   bestTimes: readonly (number | undefined)[];
 }
-export interface OverlayFuel extends FuelDisplay {
+interface OverlayFuel extends FuelDisplay {
   perLap?: number;
   lapsRemaining?: number;
   pitInLaps?: number;
   limitedBy?: "fuel" | "tires";
 }
-export interface OverlayErs {
+interface OverlayErs {
   format2026: boolean;
   storePct?: number;
   storeJ?: number;
@@ -48,7 +48,7 @@ export interface OverlayErs {
   drsActive?: boolean;
   drsAvailable?: boolean;
 }
-export interface OverlayWeather {
+interface OverlayWeather {
   airTempC?: number;
   trackTempC?: number;
   rainPct?: number;
@@ -96,6 +96,7 @@ const F1_ERS_MAX_ENERGY_J = 4_000_000;
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const positive = (value: unknown): number | undefined => finite(value) && value > 0 ? value : undefined;
+const nonNegative = (value: unknown): number | undefined => finite(value) && value >= 0 ? value : undefined;
 const positiveInteger = (value: unknown): value is number => finite(value) && Number.isInteger(value) && value > 0;
 const empty = (status: OverlayData["status"], config: OverlayConfig, raceDataStatus: OverlayData["raceDataStatus"] = "waiting"): OverlayData => ({
   status,
@@ -131,15 +132,17 @@ function projectTires(view: LiveTelemetryView): OverlayTires | undefined {
 
 function projectFuel(view: LiveTelemetryView, pit: LiveTelemetryFrameMessageV1["context"]["pit"]): OverlayFuel | undefined {
   const spec = tryGetGame(view.simulator)?.telemetry.fuel;
-  if (!spec || !finite(view.fuel.amount) || view.fuel.amount < 0) return undefined;
-  const display = getFuelDisplaySemantic(view.fuel.amount, positive(view.fuel.capacity), spec);
-  const perLap = positive(pit?.fuelPerLap);
+  const amount = nonNegative(view.fuel.amount);
+  if (!spec || amount === undefined) return undefined;
+  const display = getFuelDisplaySemantic(amount, positive(view.fuel.capacity), spec);
+  if (!pit) return display;
+  const perLap = positive(pit.fuelPerLap);
   return {
     ...display,
     perLap: perLap === undefined ? undefined : getFuelAmount(perLap, spec).amount,
-    lapsRemaining: finite(pit?.fuelLapsRemaining) && pit.fuelLapsRemaining >= 0 ? pit.fuelLapsRemaining : undefined,
-    pitInLaps: finite(pit?.pitInLaps) && pit.pitInLaps >= 0 ? pit.pitInLaps : undefined,
-    limitedBy: pit?.limitedBy ?? undefined,
+    lapsRemaining: nonNegative(pit.fuelLapsRemaining),
+    pitInLaps: nonNegative(pit.pitInLaps),
+    limitedBy: pit.limitedBy ?? undefined,
   };
 }
 

@@ -80,46 +80,87 @@ export interface RecapSample {
   session: Pick<SessionMeta, "sessionType" | "finishingPosition">;
 }
 
-function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: RecapSample["session"]; unit: OverlayConfig["unit"] }) {
-  const distance = recap.distanceM === null ? undefined : unit === "imperial" ? `${(recap.distanceM / 1609.344).toFixed(1)} mi` : `${(recap.distanceM / 1000).toFixed(1)} km`;
+type RecapSession = RecapSample["session"];
+
+function RecapHeader({ recap, session }: { recap: SessionRecap; session: RecapSession }) {
   const position = session.finishingPosition;
-  const newPb = recap.personalBest?.isNew === true;
+  const previousBest = recap.personalBest?.previousBestSec;
+  return (
+    <div className="flex items-stretch gap-6">
+      {position != null && (
+        <div className="flex w-44 shrink-0 flex-col items-center justify-center rounded border border-app-accent bg-app-surface">
+          <OverlayLabel>{m.streaming_finish()}</OverlayLabel>
+          <div className="font-mono text-8xl font-bold leading-none tabular-nums text-app-accent">P{position}</div>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
+        <OverlayLabel>{session.sessionType ?? m.recap_latest_session()}</OverlayLabel>
+        <h1 className="truncate text-6xl font-bold leading-tight">{recap.trackName}</h1>
+        <p className="truncate text-3xl text-app-text-secondary">{recap.carName}</p>
+      </div>
+      <div className="flex w-[30rem] shrink-0 flex-col justify-center rounded border border-app-border bg-app-surface px-6">
+        <div className="flex items-center gap-3">
+          <OverlayLabel>{m.recap_best_lap()}</OverlayLabel>
+          {recap.personalBest?.isNew === true && <span className="rounded px-2 py-0.5 text-app-label font-bold" style={{ backgroundColor: "var(--lap-record)", color: "var(--app-bg)" }}>{m.recap_new_pb()}</span>}
+        </div>
+        <div className="mt-2 font-mono text-7xl font-bold leading-none tabular-nums" style={{ color: "var(--lap-record)" }}>{formatOverlayLapTime(recap.bestLapSec ?? undefined)}</div>
+        {previousBest != null && recap.bestLapSec !== null && (
+          <div className="mt-2 font-mono text-app-heading tabular-nums text-app-text-muted">{m.streaming_previous_best()} {formatOverlayLapTime(previousBest)} ({formatOverlayDelta(recap.bestLapSec - previousBest)})</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function recapStats(recap: SessionRecap, unit: OverlayConfig["unit"]): { label: string; value: string; color?: string; unit?: string }[] {
+  const distance = recap.distanceM === null ? undefined : unit === "imperial" ? `${(recap.distanceM / 1609.344).toFixed(1)} mi` : `${(recap.distanceM / 1000).toFixed(1)} km`;
   const average = recap.lapsValid > 0 ? recap.timeOnTrackSec / recap.lapsValid : undefined;
+  return [
+    { label: m.recap_laps(), value: `${recap.lapsValid}/${recap.lapsTotal}` },
+    { label: m.streaming_average_lap(), value: formatOverlayLapTime(average) },
+    { label: m.recap_theoretical_best(), value: formatOverlayLapTime(recap.theoretical?.sumSec) },
+    { label: m.recap_consistency(), value: recap.consistency ? `±${recap.consistency.stdDevSec.toFixed(2)}s` : DASH },
+    { label: m.recap_improvement(), value: recap.improvementSec === null ? DASH : formatOverlayDelta(-recap.improvementSec, 2), color: recap.improvementSec ? "var(--delta-gain)" : undefined },
+    { label: m.recap_time_on_track(), value: formatDuration(recap.timeOnTrackSec), unit: distance },
+  ];
+}
+
+function RecapSectors({ recap }: { recap: SessionRecap }) {
+  if (!recap.sectors) return <OverlayNotice>{m.streaming_sectors_waiting()}</OverlayNotice>;
+  return (
+    <div className="mt-3 flex flex-1 flex-col justify-center gap-3">
+      {recap.sectors.map((sector) => {
+        const status = SECTOR_STATUS[sector.status];
+        return (
+          <div key={sector.index} className="grid grid-cols-[4rem_minmax(0,1fr)_8rem] items-center gap-4 border-b border-app-border pb-3 last:border-b-0">
+            <span className="font-mono text-2xl font-bold text-app-text-secondary">S{sector.index}</span>
+            <div className="min-w-0">
+              <div className="font-mono text-3xl font-bold tabular-nums" style={{ color: status.color }}>{sector.bestLapSec.toFixed(3)}</div>
+              <div className="truncate text-app-detail font-semibold uppercase tracking-(--tracking-app-label)" style={{ color: status.color }}>{status.label()}</div>
+            </div>
+            <div className="text-right">
+              <OverlayLabel>{m.streaming_session_best()}</OverlayLabel>
+              <div className="font-mono text-app-heading tabular-nums">{sector.sessionBestSec.toFixed(3)}</div>
+            </div>
+          </div>
+        );
+      })}
+      {recap.theoretical && recap.theoretical.deltaToBestSec > 0 && (
+        <p className="text-app-subtext text-app-text-muted">
+          <span className="font-mono font-bold text-app-text">{recap.theoretical.deltaToBestSec.toFixed(3)}s</span> {m.recap_left_on_table()}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: RecapSession; unit: OverlayConfig["unit"] }) {
   return (
     <div className="flex h-full flex-col gap-6 p-8">
-      <div className="flex items-stretch gap-6">
-        {position != null && (
-          <div className="flex w-44 shrink-0 flex-col items-center justify-center rounded border border-app-accent bg-app-surface">
-            <OverlayLabel>{m.streaming_finish()}</OverlayLabel>
-            <div className="font-mono text-8xl font-bold leading-none tabular-nums text-app-accent">P{position}</div>
-          </div>
-        )}
-        <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
-          <OverlayLabel>{session.sessionType ?? m.recap_latest_session()}</OverlayLabel>
-          <h1 className="truncate text-6xl font-bold leading-tight">{recap.trackName}</h1>
-          <p className="truncate text-3xl text-app-text-secondary">{recap.carName}</p>
-        </div>
-        <div className="flex w-[30rem] shrink-0 flex-col justify-center rounded border border-app-border bg-app-surface px-6">
-          <div className="flex items-center gap-3">
-            <OverlayLabel>{m.recap_best_lap()}</OverlayLabel>
-            {newPb && <span className="rounded px-2 py-0.5 text-app-label font-bold" style={{ backgroundColor: "var(--lap-record)", color: "var(--app-bg)" }}>{m.recap_new_pb()}</span>}
-          </div>
-          <div className="mt-2 font-mono text-7xl font-bold leading-none tabular-nums" style={{ color: "var(--lap-record)" }}>{formatOverlayLapTime(recap.bestLapSec ?? undefined)}</div>
-          {recap.personalBest?.previousBestSec != null && recap.bestLapSec !== null && (
-            <div className="mt-2 font-mono text-app-heading tabular-nums text-app-text-muted">{m.streaming_previous_best()} {formatOverlayLapTime(recap.personalBest.previousBestSec)} ({formatOverlayDelta(recap.bestLapSec - recap.personalBest.previousBestSec)})</div>
-          )}
-        </div>
-      </div>
+      <RecapHeader recap={recap} session={session} />
 
       <div className="grid grid-cols-6 gap-4">
-        {[
-          { label: m.recap_laps(), value: `${recap.lapsValid}/${recap.lapsTotal}` },
-          { label: m.streaming_average_lap(), value: formatOverlayLapTime(average) },
-          { label: m.recap_theoretical_best(), value: formatOverlayLapTime(recap.theoretical?.sumSec) },
-          { label: m.recap_consistency(), value: recap.consistency ? `±${recap.consistency.stdDevSec.toFixed(2)}s` : DASH },
-          { label: m.recap_improvement(), value: recap.improvementSec === null ? DASH : formatOverlayDelta(-recap.improvementSec, 2), color: recap.improvementSec ? "var(--delta-gain)" : undefined },
-          { label: m.recap_time_on_track(), value: formatDuration(recap.timeOnTrackSec), unit: distance },
-        ].map((stat) => (
+        {recapStats(recap, unit).map((stat) => (
           <div key={stat.label} className="rounded border border-app-border bg-app-surface px-5 py-4">
             <OverlayStat label={stat.label} value={stat.value} color={stat.color} valueClassName="text-4xl" />
             {stat.unit && <div className="mt-1 font-mono text-app-detail tabular-nums text-app-text-muted">{stat.unit}</div>}
@@ -134,31 +175,7 @@ function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: Rec
         </div>
         <div className="flex w-[36rem] shrink-0 flex-col rounded border border-app-border bg-app-surface p-4">
           <OverlayLabel>{m.recap_sectors()}</OverlayLabel>
-          {!recap.sectors ? <OverlayNotice>{m.streaming_sectors_waiting()}</OverlayNotice> : (
-            <div className="mt-3 flex flex-1 flex-col justify-center gap-3">
-              {recap.sectors.map((sector) => {
-                const status = SECTOR_STATUS[sector.status];
-                return (
-                  <div key={sector.index} className="grid grid-cols-[4rem_minmax(0,1fr)_8rem] items-center gap-4 border-b border-app-border pb-3 last:border-b-0">
-                    <span className="font-mono text-2xl font-bold text-app-text-secondary">S{sector.index}</span>
-                    <div className="min-w-0">
-                      <div className="font-mono text-3xl font-bold tabular-nums" style={{ color: status.color }}>{sector.bestLapSec.toFixed(3)}</div>
-                      <div className="truncate text-app-detail font-semibold uppercase tracking-(--tracking-app-label)" style={{ color: status.color }}>{status.label()}</div>
-                    </div>
-                    <div className="text-right">
-                      <OverlayLabel>{m.streaming_session_best()}</OverlayLabel>
-                      <div className="font-mono text-app-heading tabular-nums">{sector.sessionBestSec.toFixed(3)}</div>
-                    </div>
-                  </div>
-                );
-              })}
-              {recap.theoretical && recap.theoretical.deltaToBestSec > 0 && (
-                <p className="text-app-subtext text-app-text-muted">
-                  <span className="font-mono font-bold text-app-text">{recap.theoretical.deltaToBestSec.toFixed(3)}s</span> {m.recap_left_on_table()}
-                </p>
-              )}
-            </div>
-          )}
+          <RecapSectors recap={recap} />
         </div>
       </div>
     </div>

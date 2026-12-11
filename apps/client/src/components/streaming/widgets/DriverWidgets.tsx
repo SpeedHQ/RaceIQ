@@ -2,7 +2,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import type { OverlayConfig } from "@/lib/streaming-config";
 import type { OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
-import { DASH, deltaColor, formatOverlayDelta, formatOverlayLapTime, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
+import { DASH, deltaColor, formatOverlayDelta, formatOverlayFixed, formatOverlayLapTime, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 
 const SHIFT_LIGHTS = 15;
 const SHIFT_LIGHT_START = 0.6;
@@ -127,28 +127,30 @@ function sectorColor(time: number, best: number | undefined, last: number | unde
   return "var(--severity-caution)";
 }
 
+function SectorCell({ sectors, index }: { sectors: NonNullable<OverlayData["sectors"]>; index: number }) {
+  const active = index === sectors.current;
+  const time = index < sectors.current ? sectors.currentTimes[index] : undefined;
+  const best = sectors.bestTimes[index];
+  const color = time === undefined ? undefined : sectorColor(time, best, sectors.lastTimes[index]);
+  return (
+    <div className={cn("flex min-w-0 flex-col overflow-hidden rounded border bg-app-surface", active ? "border-app-accent" : "border-app-border")}>
+      <span aria-hidden="true" className="h-1 w-full" style={{ backgroundColor: active ? "var(--app-accent)" : color ?? "var(--app-surface-alt)" }} />
+      <div className="flex flex-1 flex-col justify-center gap-1 px-3">
+        <OverlayLabel className={cn(active && "text-app-accent")}>{m.streaming_sector({ index: index + 1 })}</OverlayLabel>
+        <div className="font-mono text-app-visualization-value font-bold leading-none tabular-nums" style={{ color }}>{formatOverlayFixed(time, 3)}</div>
+        <div className="truncate font-mono text-app-caption tabular-nums text-app-text-muted">{m.streaming_best_lap()} {formatOverlayFixed(best, 3)}</div>
+      </div>
+    </div>
+  );
+}
+
 export function SectorsWidget({ data }: { data: OverlayData }) {
   const sectors = data.sectors;
   return (
     <OverlayPanel title={m.streaming_sectors_title()} meta={data.lapNumber === undefined ? undefined : `${m.streaming_lap()} ${data.lapNumber}`}>
       {!sectors ? <OverlayNotice>{m.streaming_sectors_waiting()}</OverlayNotice> : (
         <div className="grid h-full gap-2 p-2.5" style={{ gridTemplateColumns: `repeat(${sectors.count}, minmax(0, 1fr))` }}>
-          {Array.from({ length: sectors.count }, (_, index) => {
-            const active = index === sectors.current;
-            const time = index < sectors.current ? sectors.currentTimes[index] : undefined;
-            const best = sectors.bestTimes[index];
-            const color = time === undefined ? undefined : sectorColor(time, best, sectors.lastTimes[index]);
-            return (
-              <div key={index} className={cn("flex min-w-0 flex-col overflow-hidden rounded border bg-app-surface", active ? "border-app-accent" : "border-app-border")}>
-                <span aria-hidden="true" className="h-1 w-full" style={{ backgroundColor: active ? "var(--app-accent)" : color ?? "var(--app-surface-alt)" }} />
-                <div className="flex flex-1 flex-col justify-center gap-1 px-3">
-                  <OverlayLabel className={active ? "text-app-accent" : undefined}>{m.streaming_sector({ index: index + 1 })}</OverlayLabel>
-                  <div className="font-mono text-app-visualization-value font-bold leading-none tabular-nums" style={color ? { color } : undefined}>{time === undefined ? DASH : time.toFixed(3)}</div>
-                  <div className="truncate font-mono text-app-caption tabular-nums text-app-text-muted">{m.streaming_best_lap()} {best === undefined ? DASH : best.toFixed(3)}</div>
-                </div>
-              </div>
-            );
-          })}
+          {Array.from({ length: sectors.count }, (_, index) => <SectorCell key={index} sectors={sectors} index={index} />)}
         </div>
       )}
     </OverlayPanel>

@@ -7,7 +7,7 @@ import { m } from "@/paraglide/messages";
 import { isUndamaged } from "@/lib/car-damage";
 import { CarDamageDiagram } from "../../telemetry/CarDamageDiagram";
 import { WheelCard } from "../../telemetry/WheelCard";
-import { DASH, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
+import { DASH, formatOverlayFixed, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 
 const AXLES: readonly (readonly [OverlayCorner, OverlayCorner])[] = [["fl", "fr"], ["rl", "rr"]];
 const IDLE_WHEEL = { state: "idle" as const, slipRatio: 0 };
@@ -66,32 +66,40 @@ export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayCo
   );
 }
 
+const FUEL_LIMIT_LABEL = { fuel: m.streaming_pit_limited_fuel, tires: m.streaming_pit_limited_tires } as const;
+
+function fuelLapsColor(laps: number | undefined): string | undefined {
+  if (laps === undefined || laps >= 5) return undefined;
+  return severityColor(laps < 1.5 ? 3 : laps < 3 ? 2 : 1);
+}
+
+function FuelReadout({ fuel }: { fuel: NonNullable<OverlayData["fuel"]> }) {
+  const fillPct = fuel.fillRatio === undefined ? undefined : fuel.fillRatio * 100;
+  const levelColor = fillPct === undefined ? "var(--app-accent)" : severityRangeColor(100 - fillPct, [70, 85, 92]);
+  return (
+    <div className="flex h-full flex-col justify-between gap-3 p-3">
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex items-baseline gap-1.5">
+          <span className="font-mono text-5xl font-bold leading-none tabular-nums">{fuel.amount.toFixed(1)}</span>
+          <span className="text-app-subtext font-medium text-app-text-muted">{fuel.unit}</span>
+        </div>
+        {fillPct !== undefined && fuel.unit !== "%" && <span className="font-mono text-app-detail tabular-nums text-app-text-secondary">{Math.round(fillPct)}%</span>}
+      </div>
+      <OverlayMeter label={m.streaming_fuel_title()} value={fillPct} color={levelColor} className="h-2.5" />
+      <div className="grid grid-cols-3 gap-3 border-t border-app-border pt-3">
+        <OverlayStat label={m.streaming_fuel_per_lap()} value={formatOverlayFixed(fuel.perLap, 2)} unit={fuel.perLap === undefined ? undefined : fuel.unit} valueClassName="text-app-heading" />
+        <OverlayStat label={m.streaming_fuel_laps_left()} value={formatOverlayFixed(fuel.lapsRemaining, 1)} color={fuelLapsColor(fuel.lapsRemaining)} valueClassName="text-app-heading" />
+        <OverlayStat label={m.streaming_pit_in()} value={formatOverlayFixed(fuel.pitInLaps, 1)} unit={fuel.pitInLaps === undefined ? undefined : m.streaming_laps_unit()} valueClassName="text-app-heading" />
+      </div>
+    </div>
+  );
+}
+
 export function FuelWidget({ data }: { data: OverlayData }) {
   const fuel = data.fuel;
-  const fillPct = fuel?.fillRatio === undefined ? undefined : fuel.fillRatio * 100;
-  const laps = fuel?.lapsRemaining;
-  const lapsColor = laps === undefined || laps >= 5 ? undefined : severityColor(laps < 1.5 ? 3 : laps < 3 ? 2 : 1);
-  const levelColor = fillPct === undefined ? "var(--app-accent)" : severityRangeColor(100 - fillPct, [70, 85, 92]);
-  const limitedBy = fuel?.limitedBy === "fuel" ? m.streaming_pit_limited_fuel() : fuel?.limitedBy === "tires" ? m.streaming_pit_limited_tires() : undefined;
   return (
-    <OverlayPanel title={m.streaming_fuel_title()} meta={limitedBy}>
-      {!fuel ? <OverlayNotice>{m.streaming_fuel_waiting()}</OverlayNotice> : (
-        <div className="flex h-full flex-col justify-between gap-3 p-3">
-          <div className="flex items-end justify-between gap-4">
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-mono text-5xl font-bold leading-none tabular-nums">{fuel.amount.toFixed(1)}</span>
-              <span className="text-app-subtext font-medium text-app-text-muted">{fuel.unit}</span>
-            </div>
-            {fillPct !== undefined && fuel.unit !== "%" && <span className="font-mono text-app-detail tabular-nums text-app-text-secondary">{Math.round(fillPct)}%</span>}
-          </div>
-          <OverlayMeter label={m.streaming_fuel_title()} value={fillPct} color={levelColor} className="h-2.5" />
-          <div className="grid grid-cols-3 gap-3 border-t border-app-border pt-3">
-            <OverlayStat label={m.streaming_fuel_per_lap()} value={fuel.perLap === undefined ? DASH : fuel.perLap.toFixed(2)} unit={fuel.perLap === undefined ? undefined : fuel.unit} valueClassName="text-app-heading" />
-            <OverlayStat label={m.streaming_fuel_laps_left()} value={fuel.lapsRemaining === undefined ? DASH : fuel.lapsRemaining.toFixed(1)} color={lapsColor} valueClassName="text-app-heading" />
-            <OverlayStat label={m.streaming_pit_in()} value={fuel.pitInLaps === undefined ? DASH : fuel.pitInLaps.toFixed(1)} unit={fuel.pitInLaps === undefined ? undefined : m.streaming_laps_unit()} valueClassName="text-app-heading" />
-          </div>
-        </div>
-      )}
+    <OverlayPanel title={m.streaming_fuel_title()} meta={fuel?.limitedBy && FUEL_LIMIT_LABEL[fuel.limitedBy]()}>
+      {fuel ? <FuelReadout fuel={fuel} /> : <OverlayNotice>{m.streaming_fuel_waiting()}</OverlayNotice>}
     </OverlayPanel>
   );
 }
@@ -115,28 +123,48 @@ const ERS_MODE_STYLE = {
   boost: { label: m.live_boost, color: "var(--telemetry-ers-mode-overtake)" },
 } as const;
 
+type OverlayErsData = NonNullable<OverlayData["ers"]>;
+
+const kj = (joules: number | undefined) => formatOverlayFixed(joules === undefined ? undefined : joules / 1000, 0);
+
+function drsLabel(ers: OverlayErsData): string {
+  if (ers.drsActive) return m.streaming_drs_open();
+  if (ers.drsAvailable) return m.streaming_drs_available();
+  return ers.drsActive === false || ers.drsAvailable === false ? m.streaming_drs_closed() : DASH;
+}
+
+function drsClassName(ers: OverlayErsData): string {
+  if (ers.drsActive) return "border-app-accent bg-app-accent text-app-on-filled";
+  return ers.drsAvailable ? "border-app-accent text-app-accent" : "border-app-border text-app-text-dim";
+}
+
+function ErsModeBadge({ mode }: { mode: OverlayErsData["mode"] }) {
+  const style = mode ? ERS_MODE_STYLE[mode] : undefined;
+  return (
+    <span className="rounded border px-2.5 py-1 text-app-label font-bold uppercase" style={{ color: style?.color ?? "var(--app-text-dim)", borderColor: style?.color ?? "var(--app-border)" }}>
+      {style?.label() ?? DASH}
+    </span>
+  );
+}
+
+function ErsBattery({ ers, chargeColor }: { ers: OverlayErsData; chargeColor: string }) {
+  if (ers.format2026) return <OverlayStat label={m.streaming_battery()} value={kj(ers.storeJ)} unit="kJ" valueClassName="text-5xl" />;
+  const value = ers.storePct === undefined ? DASH : Math.round(ers.storePct);
+  return <OverlayStat label={m.streaming_battery()} value={value} unit="%" color={chargeColor} valueClassName="text-5xl" />;
+}
+
 export function ErsWidget({ data }: { data: OverlayData }) {
   const ers = data.ers;
   if (!ers) return <OverlayPanel title={m.streaming_ers_title()}><OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice></OverlayPanel>;
-  const kj = (joules: number | undefined) => joules === undefined ? DASH : (joules / 1000).toFixed(0);
-  const mode = ers.mode ? ERS_MODE_STYLE[ers.mode] : undefined;
   const chargeColor = ers.storePct === undefined ? "var(--app-text-dim)" : severityRangeColor(100 - ers.storePct, [50, 80, 90]);
-  const drsLabel = ers.drsActive ? m.streaming_drs_open() : ers.drsAvailable ? m.streaming_drs_available() : ers.drsActive === false || ers.drsAvailable === false ? m.streaming_drs_closed() : DASH;
   return (
     <OverlayPanel title={m.streaming_ers_title()} bodyClassName="flex flex-col justify-between gap-3 p-3">
       <div className="flex items-end justify-between gap-3">
-        <OverlayStat
-          label={m.streaming_battery()}
-          value={ers.format2026 ? kj(ers.storeJ) : ers.storePct === undefined ? DASH : Math.round(ers.storePct)}
-          unit={ers.format2026 ? "kJ" : "%"}
-          color={ers.format2026 ? undefined : chargeColor}
-          valueClassName="text-5xl"
-        />
+        <ErsBattery ers={ers} chargeColor={chargeColor} />
         <div className="flex shrink-0 items-center gap-2">
-          <span className="rounded border px-2.5 py-1 text-app-label font-bold uppercase" style={{ color: mode?.color ?? "var(--app-text-dim)", borderColor: mode?.color ?? "var(--app-border)" }}>{mode?.label() ?? DASH}</span>
-          <span className={cn("rounded border px-2.5 py-1 text-app-label font-bold uppercase",
-            ers.drsActive ? "border-app-accent bg-app-accent text-app-on-filled" : ers.drsAvailable ? "border-app-accent text-app-accent" : "border-app-border text-app-text-dim")}>
-            {m.streaming_drs()} {drsLabel}
+          <ErsModeBadge mode={ers.mode} />
+          <span className={cn("rounded border px-2.5 py-1 text-app-label font-bold uppercase", drsClassName(ers))}>
+            {m.streaming_drs()} {drsLabel(ers)}
           </span>
         </div>
       </div>

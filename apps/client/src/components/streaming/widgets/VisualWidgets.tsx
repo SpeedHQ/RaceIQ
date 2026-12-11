@@ -87,7 +87,7 @@ const F1_WEATHER_LABELS = [
   m.f1live_weather_storm,
 ] as const;
 
-export function WeatherWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
+export function WeatherConditionsWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const weather = data.weather;
   const tempUnit = unit === "imperial" ? "F" : "C";
   const temp = (celsius: number | undefined) => celsius === undefined ? DASH : convertTemp(celsius, tempUnit, "C").toFixed(1);

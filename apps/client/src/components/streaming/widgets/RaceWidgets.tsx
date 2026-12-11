@@ -9,17 +9,40 @@ function gapText(seconds: number | undefined): string {
   return seconds === undefined ? DASH : `+${seconds.toFixed(3)}`;
 }
 
-function CompetitorRow({ row, ahead }: { row: OverlayCompetitor; ahead: OverlayCompetitor | undefined }) {
-  const leader = row.position === 1;
-  const interval = !leader && ahead?.position === row.position - 1 && row.gapToLeaderS !== undefined && ahead.gapToLeaderS !== undefined
-    ? row.gapToLeaderS - ahead.gapToLeaderS
-    : undefined;
+const ROW_TONE = {
+  player: { row: "bg-app-surface-alt", position: "bg-app-accent text-app-on-filled", name: "text-app-accent" },
+  field: { row: "bg-app-bg", position: "bg-app-surface text-app-text", name: "text-app-text" },
+} as const;
+
+function intervalToAhead(row: OverlayCompetitor, ahead: OverlayCompetitor | undefined): number | undefined {
+  if (ahead?.position !== row.position - 1 || row.gapToLeaderS === undefined || ahead.gapToLeaderS === undefined) return undefined;
+  return row.gapToLeaderS - ahead.gapToLeaderS;
+}
+
+function GapCells({ row, ahead }: { row: OverlayCompetitor; ahead: OverlayCompetitor | undefined }) {
+  if (row.position === 1) {
+    return (
+      <>
+        <span />
+        <span className="text-right"><span className="font-sans text-app-label font-semibold uppercase text-app-text-muted">{m.streaming_leader()}</span></span>
+      </>
+    );
+  }
   return (
-    <div className={cn("grid h-9 items-center gap-3 border-b border-app-border/60 pr-3 text-app-detail", ROW_COLUMNS, row.isPlayer ? "bg-app-surface-alt" : "bg-app-bg")}>
-      <span className={cn("flex h-full items-center justify-center font-mono font-bold tabular-nums", row.isPlayer ? "bg-app-accent text-app-on-filled" : "bg-app-surface text-app-text")}>{row.position}</span>
-      <span className={cn("truncate font-semibold", row.isPlayer ? "text-app-accent" : "text-app-text")}>{row.name || DASH}</span>
-      <span className="text-right font-mono tabular-nums text-app-text-secondary">{leader ? "" : gapText(interval)}</span>
-      <span className="text-right font-mono tabular-nums text-app-text">{leader ? <span className="font-sans text-app-label font-semibold uppercase text-app-text-muted">{m.streaming_leader()}</span> : gapText(row.gapToLeaderS)}</span>
+    <>
+      <span className="text-right font-mono tabular-nums text-app-text-secondary">{gapText(intervalToAhead(row, ahead))}</span>
+      <span className="text-right font-mono tabular-nums text-app-text">{gapText(row.gapToLeaderS)}</span>
+    </>
+  );
+}
+
+function CompetitorRow({ row, ahead }: { row: OverlayCompetitor; ahead: OverlayCompetitor | undefined }) {
+  const tone = row.isPlayer ? ROW_TONE.player : ROW_TONE.field;
+  return (
+    <div className={cn("grid h-9 items-center gap-3 border-b border-app-border/60 pr-3 text-app-detail", ROW_COLUMNS, tone.row)}>
+      <span className={cn("flex h-full items-center justify-center font-mono font-bold tabular-nums", tone.position)}>{row.position}</span>
+      <span className={cn("truncate font-semibold", tone.name)}>{row.name || DASH}</span>
+      <GapCells row={row} ahead={ahead} />
     </div>
   );
 }

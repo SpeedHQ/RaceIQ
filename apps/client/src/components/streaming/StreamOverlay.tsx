@@ -8,31 +8,30 @@ import { DamageWidget, ErsWidget, FuelWidget, TiresWidget } from "./widgets/CarW
 import { DistanceWidget, DrivingWidget, LapsWidget, SectorsWidget, TimingWidget } from "./widgets/DriverWidgets";
 import { RaceOrderWidget } from "./widgets/RaceWidgets";
 import { RecapWidget, type RecapSample } from "./widgets/RecapWidget";
-import { GForceWidget, PaceWidget, TrackMapWidget, WeatherWidget } from "./widgets/VisualWidgets";
+import { GForceWidget, PaceWidget, TrackMapWidget, WeatherConditionsWidget } from "./widgets/VisualWidgets";
 
-function WidgetContent({ config, data, recapSample }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample }): ReactNode {
-  const { unit } = config;
-  switch (config.widget) {
-    case "driving": return <DrivingWidget data={data} />;
-    case "inputs": return <PedalInputGraph data={data} />;
-    case "steering": return <SteeringInputGraph data={data} />;
-    case "timing": return <TimingWidget data={data} />;
-    case "laps": return <LapsWidget data={data} />;
-    case "pace": return <PaceWidget />;
-    case "sectors": return <SectorsWidget data={data} />;
-    case "standings": return <RaceOrderWidget data={data} nearby={false} />;
-    case "nearby": return <RaceOrderWidget data={data} nearby />;
-    case "tires": return <TiresWidget data={data} unit={unit} />;
-    case "fuel": return <FuelWidget data={data} />;
-    case "damage": return <DamageWidget data={data} />;
-    case "ers": return <ErsWidget data={data} />;
-    case "trackmap": return <TrackMapWidget data={data} />;
-    case "gforce": return <GForceWidget data={data} />;
-    case "weather": return <WeatherWidget data={data} unit={unit} />;
-    case "distance": return <DistanceWidget data={data} unit={unit} />;
-    case "recap": return <RecapWidget data={data} unit={unit} sample={recapSample} />;
-  }
-}
+interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample }
+
+const WIDGETS: Record<OverlayConfig["widget"], (props: WidgetProps) => ReactNode> = {
+  driving: ({ data }) => <DrivingWidget data={data} />,
+  inputs: ({ data }) => <PedalInputGraph data={data} />,
+  steering: ({ data }) => <SteeringInputGraph data={data} />,
+  timing: ({ data }) => <TimingWidget data={data} />,
+  laps: ({ data }) => <LapsWidget data={data} />,
+  pace: () => <PaceWidget />,
+  sectors: ({ data }) => <SectorsWidget data={data} />,
+  standings: ({ data }) => <RaceOrderWidget data={data} nearby={false} />,
+  nearby: ({ data }) => <RaceOrderWidget data={data} nearby />,
+  tires: ({ data, unit }) => <TiresWidget data={data} unit={unit} />,
+  fuel: ({ data }) => <FuelWidget data={data} />,
+  damage: ({ data }) => <DamageWidget data={data} />,
+  ers: ({ data }) => <ErsWidget data={data} />,
+  trackmap: ({ data }) => <TrackMapWidget data={data} />,
+  gforce: ({ data }) => <GForceWidget data={data} />,
+  weather: ({ data, unit }) => <WeatherConditionsWidget data={data} unit={unit} />,
+  distance: ({ data, unit }) => <DistanceWidget data={data} unit={unit} />,
+  recap: ({ data, unit, recapSample }) => <RecapWidget data={data} unit={unit} sample={recapSample} />,
+};
 
 function statusText(status: OverlayData["status"]): string {
   return status === "disconnected" ? m.streaming_disconnected() : status === "stale" ? m.streaming_stale() : m.streaming_waiting();
@@ -61,7 +60,7 @@ export function StreamOverlay({ config, data, recapSample }: { config: OverlayCo
             <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: data.status === "disconnected" ? "var(--severity-critical)" : "var(--severity-caution)" }} />
             <span role="status">{statusText(data.status)}</span>
           </OverlayPanel>
-        ) : <WidgetContent config={config} data={data} recapSample={recapSample} />}
+        ) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample })}
       </div>
     </div>
   );

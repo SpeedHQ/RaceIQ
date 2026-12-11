@@ -8,6 +8,10 @@ export function formatOverlayLapTime(seconds: number | undefined): string {
   return seconds === undefined || seconds <= 0 ? DASH : formatLapTime(seconds);
 }
 
+export function formatOverlayFixed(value: number | undefined, digits: number): string {
+  return value === undefined ? DASH : value.toFixed(digits);
+}
+
 export function formatOverlayDelta(seconds: number | undefined, digits = 3): string {
   if (seconds === undefined) return DASH;
   return `${seconds > 0 ? "+" : seconds < 0 ? "−" : "±"}${Math.abs(seconds).toFixed(digits)}`;
