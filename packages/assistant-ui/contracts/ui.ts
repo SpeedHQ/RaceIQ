@@ -10,7 +10,7 @@ import type { ChatGptPricingSnapshot } from "@raceiq/shared/integrations/ai/chat
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import type { AssistantUiMessages } from "./messages";
 
-export type AssistantUiButtonVariant = "default" | "outline" | "ghost" | "destructive" | "app-outline" | "app-primary" | "app-ghost" | "ai-action" | "close-action" | "destructive-outline" | "analysis-summary";
+export type AssistantUiButtonVariant = "default" | "outline" | "ghost" | "destructive" | "app-outline" | "app-primary" | "app-ghost" | "ai-action" | "close-action" | "destructive-outline" | "analysis-summary" | "link";
 export type AssistantUiButtonSize = "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg" | "icon-destructive" | "app-sm" | "app-md";
 
 export interface AssistantUiDisplaySettings {

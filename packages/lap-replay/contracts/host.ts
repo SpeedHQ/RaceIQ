@@ -87,7 +87,8 @@ export interface ReplayHost {
   useLapSemanticTelemetry: (id: number | null, sessionId?: number, motionOnly?: boolean) => { data: SemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useOpponentLapSemanticTelemetry: (reference: OpponentReference | null) => { data: OpponentSemanticLapTelemetry | undefined; error: Error | null; refetch: () => Promise<unknown> };
   useCompareLineSpread: (gameId: GameId, lapIds: readonly number[]) => { data: ReplayLineSpread | null | undefined };
-  useTrackBoundaries: (id: string | undefined, gameId?: GameId) => { data: unknown };
+  /** `routeId` selects one route of an AC EVO free-roam map, whose runs share the map's track id. */
+  useTrackBoundaries: (id: string | undefined, gameId?: GameId, routeId?: string) => { data: unknown };
   usePersonalRacingLine: (gameId: GameId, trackId: string | undefined, carId: string | undefined) => { data: PersonalRacingLine | undefined };
   useLapRacingLine: (gameId: GameId, lapId: number | undefined) => { data: LapRacingLineComparison | undefined };
   spectateWorker: {

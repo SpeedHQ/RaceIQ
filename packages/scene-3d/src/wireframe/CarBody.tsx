@@ -9,6 +9,7 @@ import { classifyMesh, DEFAULT_HIDDEN_MESHES } from "./classify-mesh";
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = new Map<string, Promise<GLTF>>();
+const WIRE_BODY_COLOR = new THREE.Color(0xffffff);
 
 
 export function loadCarBodyModel(path: string): Promise<GLTF> {
@@ -65,10 +66,10 @@ export async function createCarBody(
             side: THREE.DoubleSide,
           })
         : new THREE.MeshBasicMaterial({
-            color: THREE_COLORS.wireframeStructure,
+            color: WIRE_BODY_COLOR,
             wireframe: true,
             transparent: true,
-            opacity: 0.03,
+            opacity: 0.1,
           });
   const toRemove: THREE.Object3D[] = [];
   const ownedMaterials: THREE.Material[] = [];
@@ -120,7 +121,7 @@ export async function createCarBody(
 
   let tint: (() => THREE.Color) | null = null;
   function refreshTheme(): void {
-    replacement?.color.copy(tint?.() ?? (solid === "solid" ? THREE_COLORS.appTextDim : THREE_COLORS.wireframeStructure));
+    replacement?.color.copy(tint?.() ?? (solid === "solid" ? THREE_COLORS.appTextDim : WIRE_BODY_COLOR));
   }
   let selected: string | null = null;
   let highlighted: THREE.Mesh[] = [];

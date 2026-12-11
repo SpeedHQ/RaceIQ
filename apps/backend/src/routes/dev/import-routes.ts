@@ -27,6 +27,7 @@ import { NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/tele
 import { detectGameIdFromFilename } from "@raceiq/backend-core/session-capture/import-capture";
 import { ImportCaptureAdapter } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { OwnershipSchema } from "../laps/support";
+import { isRawDumpFileName, RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 export const importRoutes = new Hono();
 
@@ -44,10 +45,9 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
       return c.json({ error: "ownership must be exactly mine or others" }, 400);
     }
 
-    const uploadName = file.name || "upload.bin";
-    const lowerName = uploadName.toLowerCase();
-    if (!lowerName.endsWith(".bin") && !lowerName.endsWith(".bin.gz")) {
-      return c.json({ error: "Expected a .bin or .bin.gz file" }, 400);
+    const uploadName = file.name || `upload${RAW_DUMP_EXTENSION}`;
+    if (!isRawDumpFileName(uploadName)) {
+      return c.json({ error: `Expected a ${RAW_DUMP_EXTENSION}[.gz] or .bin[.gz] dump file` }, 400);
     }
 
     const gameId = detectGameIdFromFilename(uploadName);

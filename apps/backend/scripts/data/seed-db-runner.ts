@@ -15,7 +15,7 @@ import {
 } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
-import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
+import { LMU_DUMP_LEGACY_VERSION, LMU_DUMP_MAGIC, LMU_DUMP_RAW_MEMORY_TYPE, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -48,7 +48,7 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
     if (!headerRead) {
       if (pending.length < 16) continue;
       if (!pending.subarray(0, 8).equals(LMU_DUMP_MAGIC) ||
-          pending.readUInt32LE(8) !== LMU_DUMP_VERSION) {
+          ![LMU_DUMP_LEGACY_VERSION, LMU_DUMP_VERSION].includes(pending.readUInt32LE(8))) {
         throw new Error(`Invalid LMU seed recording: ${path}`);
       }
       declaredCount = pending.readUInt32LE(12);
@@ -58,7 +58,8 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
     while (offset + 5 <= pending.length && (!declaredCount || count < declaredCount)) {
       const type = pending.readUInt8(offset);
       const size = pending.readUInt32LE(offset + 1);
-      if (type !== 0 || size === 0 || size > LMU_MAX_SOURCE_FRAME_SIZE) {
+      const raw = type === LMU_DUMP_RAW_MEMORY_TYPE;
+      if (!raw && (type !== 0 || size === 0 || size > LMU_MAX_SOURCE_FRAME_SIZE)) {
         throw new Error(`Invalid LMU seed frame ${count}`);
       }
       if (offset + 5 + size > pending.length) break;
@@ -66,7 +67,8 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
       const frame = pending.subarray(offset, offset + size);
       offset += size;
       count++;
-      yield frame;
+      // Raw game-memory records are for reprocessing; seeding uses the processed frames.
+      if (!raw) yield frame;
     }
     pending = pending.subarray(offset);
     offset = 0;

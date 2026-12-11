@@ -15,3 +15,5 @@ export { SingleReplaySession } from "./SingleReplaySession";
 export { isReplaySceneryEnabled, useReplaySceneryPreload } from "./useReplaySceneryPreload";
 export { CornerTargetsPanel } from "./racing-line/CornerTargetsPanel";
 export { GripEnvelopePanel } from "./racing-line/GripEnvelopePanel";
+export { CornerFocusProvider, useCornerFocusController, type CornerFocusController, type CornerFocusActive } from "./corner-focus-react";
+export { FreeRoamRouteScene, type FreeRoamRouteSceneProps, type FreeRoamSceneState } from "./FreeRoamRouteScene";

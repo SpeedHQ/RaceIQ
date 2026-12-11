@@ -8,7 +8,7 @@ import type { ComparisonResult } from "@raceiq/backend-core/lap-analysis/compari
 import type { UnitSystem, TemperatureUnit } from "@raceiq/backend-core/lap-analysis/report";
 import { getPromptCarName, getPromptTrackName, compareEngineerPersona, compareLapHeader } from "./compare-engineer";
 import { buildSegmentTimingTable, type PromptSegment } from "./inputs-compare-prompt";
-import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CHAT_CORNER_ACTIONS_PROMPT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 
 interface LapInfo {
   id: number;
@@ -94,5 +94,5 @@ export function buildCompareChatSystemPrompt(
 
 Answer the driver's comparison question from the measured telemetry. Use get_lap_analysis only if the driver asks about an existing report. Never generate a report unless explicitly requested.
 
-${buildCompareChatContext(lapA, lapB, comparison)}`;
+${buildCompareChatContext(lapA, lapB, comparison)}${CHAT_CORNER_ACTIONS_PROMPT}`;
 }

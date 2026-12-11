@@ -22,6 +22,7 @@
     "./migrations": "./migrations.ts",
     "./schema": "./schema.ts",
     "./session-result-queries": "./session-result-queries.ts",
+    "./time-attack-queries": "./time-attack-queries.ts",
     "./telemetry-codec": "./telemetry-codec.ts",
     "./tune-queries": "./tune-queries.ts",
     "./worker-sql": "./worker-sql.ts",

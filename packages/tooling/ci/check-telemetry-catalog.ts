@@ -13,7 +13,8 @@ function run(command: string[], inherit = true) {
 
 let args = ["run", "telemetry:catalog:check"];
 if (isPullRequest && baseRef) {
-  const fetchResult = run(["git", "fetch", "--no-tags", "--depth=1", "origin", `${baseRef}:refs/remotes/origin/${baseRef}`]);
+  // Force the refspec: with shallow history a moved base branch is never a fast-forward of the local ref.
+  const fetchResult = run(["git", "fetch", "--no-tags", "--depth=1", "origin", `+${baseRef}:refs/remotes/origin/${baseRef}`]);
   if (fetchResult.exitCode !== 0) process.exit(fetchResult.exitCode);
 
   let baseline = run(["git", "show", `origin/${baseRef}:${generatedPath}`], false);

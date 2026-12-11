@@ -1,5 +1,5 @@
 import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
-import type { VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
 import type { ReplaySession, SpectateController } from "../contracts/spectate";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";

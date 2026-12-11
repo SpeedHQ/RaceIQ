@@ -14,7 +14,7 @@ Contract: [personal racing line](personal-racing-line-contract.md). UI counterpa
 - `packages/shared/racing/tracks/racing-line.ts`: solver, speed profile, `cornerTargets` (spike, promoted).
 - `packages/analysis-core/src/racing/analysis/laps/grip-envelope.ts`: envelope fit (spike, promoted and reworked for D3).
 - `packages/backend-core/racing-line/` (new): `build.ts` (basis selection, fit, solve), `compare.ts` (lap projection and deltas), `worker.ts`.
-- `packages/db/schema.ts`, `packages/db/migrations.ts` (v87), `packages/db/racing-line-cache-queries.ts` (new).
+- `packages/db/schema.ts`, `packages/db/migrations.ts` (v88), `packages/db/racing-line-cache-queries.ts` (new).
 - `packages/session-analyse/contracts/racing-line.ts` (new Zod schemas for the contract), `packages/session-analyse/server/routes.ts`.
 - `packages/backend-core/lap-analysis/insights.ts`: generated-line fallback.
 - `packages/assistant/src/mastra/tools/lap-evidence.ts`: corner deltas.

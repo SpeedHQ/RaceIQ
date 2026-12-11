@@ -20,6 +20,10 @@ export interface KunosEngineOptions {
   backfillSessionIdentifiers(packet: TelemetryPacket): void | Promise<void>;
   isPitOnly(packets: readonly TelemetryPacket[]): boolean;
   isOpenRoute?(packet: TelemetryPacket): boolean;
+  /** The game ended the open-route run on this packet without a lap counter change (AC EVO Time Attack finish). */
+  openRouteFinished?(packet: TelemetryPacket): boolean;
+  /** Open-route laps follow a road network, where a car reset keeps the run instead of aborting it. */
+  isRoadNetwork?(packet: TelemetryPacket): boolean;
   emitLap(capture: KunosLapCapture): Promise<void>;
   now?(): number;
 }
@@ -220,6 +224,13 @@ export class KunosDetectorEngine {
         }
         return;
       }
+      if (this.options.openRouteFinished?.(packet)) {
+        // The run timer froze at the finish, so the lap time is the buffer's peak timer.
+        await this.emit(false);
+        this.openRouteActive = false;
+        this.openRoutePendingFinish = false;
+        return;
+      }
       if (this.openRoutePendingFinish) {
         if (packet.LastLap > 0) {
           await this.emit(false, packet, true);
@@ -232,7 +243,8 @@ export class KunosDetectorEngine {
         return;
       }
       const previousTimed = this.lapBuffer[this.lapBuffer.length - 1];
-      if (previousTimed && packet.DistanceTraveled < previousTimed.DistanceTraveled - 100) {
+      // Road-network routes teleport on a car reset; the lap classifier marks those laps, so a distance drop must not abort the run.
+      if (previousTimed && !this.options.isRoadNetwork?.(packet) && packet.DistanceTraveled < previousTimed.DistanceTraveled - 100) {
         this.lapFrameCount = Math.max(0, this.lapFrameCount - (rawByteOffset === undefined ? 0 : 1));
         await this.emit(false, undefined, false, "car reset");
         this.openRouteActive = false;

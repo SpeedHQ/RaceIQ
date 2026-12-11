@@ -16,7 +16,7 @@ type TrackIdRoutes = {
   "track-sectors": { ":trackId": { $get: TrackIdGet } };
   "track-sector-boundaries": { ":trackId": { $get: TrackIdGet } };
   "track-outline": { ":trackId": { $get: (input: { param: { trackId: string }; query: { gameId?: string; optional?: "1" } }) => Promise<Response> } };
-  "track-boundaries": { ":trackId": { $get: TrackIdGet } };
+  "track-boundaries": { ":trackId": { $get: (input: { param: { trackId: string }; query: { gameId?: string; routeId?: string } }) => Promise<Response> } };
   tracks: { ":trackId": { corners: { $get: TrackIdGet } } };
 };
 const trackIdRoutes = client.api as unknown as TrackIdRoutes;
@@ -80,20 +80,21 @@ export function useTrackOutline(trackId: string | undefined, gameIdOverride?: Ga
   });
 }
 
-function trackBoundariesOptions(trackId: string | undefined, gameId: GameId | null) {
+/** `routeId` selects one route of an AC EVO free-roam map, which has no boundary of its own. */
+function trackBoundariesOptions(trackId: string | undefined, gameId: GameId | null, routeId?: string) {
   return {
-    queryKey: ["track-boundaries", trackId, gameId],
+    queryKey: ["track-boundaries", trackId, gameId, ...(routeId ? [routeId] : [])],
     queryFn: async () => {
-      const res = await trackIdRoutes["track-boundaries"][":trackId"].$get({ param: { trackId: encodeURIComponent(trackId!) }, query: { gameId: gameId ?? undefined } });
+      const res = await trackIdRoutes["track-boundaries"][":trackId"].$get({ param: { trackId: encodeURIComponent(trackId!) }, query: { gameId: gameId ?? undefined, routeId } });
       return rpcJson(res);
     },
     enabled: trackId != null && !!gameId && !isUnresolvedLmuDisplayName(trackId, gameId),
   };
 }
 
-export function useTrackBoundaries(trackId: string | undefined, gameIdOverride?: GameId | null) {
+export function useTrackBoundaries(trackId: string | undefined, gameIdOverride?: GameId | null, routeId?: string) {
   const storeGameId = useGameId();
-  return useQuery(trackBoundariesOptions(trackId, gameIdOverride ?? storeGameId));
+  return useQuery(trackBoundariesOptions(trackId, gameIdOverride ?? storeGameId, routeId));
 }
 
 export function usePrefetchReplayTrackBoundaries(gameId: GameId | null, trackId: string | null | undefined) {

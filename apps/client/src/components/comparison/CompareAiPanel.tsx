@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { m } from "../../paraglide/messages";
 import { authenticatedFetch } from "@/lib/rpc";
 import { uiStore } from "../../stores/ui";
-import { ChatPanel } from "@raceiq/assistant-ui/ui";
+import { ChatPanel, LapAnalysisText } from "@raceiq/assistant-ui/ui";
 import { Button } from "../ui/button";
 import { PanelSectionHeader } from "../ui/panel-section-header";
 import { useComparisonAiSettings } from "./compare-ai-hooks";
@@ -66,9 +66,10 @@ export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelPro
             historyQueryKey={["compare-chat-history", lapA.id, lapB.id, chatRemountKey]}
             remountKey={`${lapA.id}:${lapB.id}:${chatRemountKey}`}
             compactThreadId={`compare-${Math.min(lapA.id, lapB.id)}-${Math.max(lapA.id, lapB.id)}`}
+            components={{ Text: LapAnalysisText }}
           />
         </div>
-      {viewing && <InputsModal analysis={viewing} onClose={() => setViewing(null)} trackSegments={trackSegments} onJumpToFrac={onJumpToFrac} />}
+      {viewing && <InputsModal analysis={viewing} onClose={() => setViewing(null)} trackSegments={trackSegments} onJumpToFrac={onJumpToFrac} loadedPair={{ lapAId: lapA.id, lapBId: lapB.id }} />}
     </div>
   );
 });

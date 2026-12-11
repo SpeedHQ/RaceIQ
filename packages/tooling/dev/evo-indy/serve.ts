@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { createEvoSceneResources, evoSceneError, evoSceneHeaders as headers, indexVenue, openEvoSceneArchive } from "@raceiq/lap-replay/dev/evo-scene";
+import { archiveDecoder, createEvoSceneResources, sceneError, sceneHeaders as headers, indexVenue, openEvoSceneArchive } from "@raceiq/lap-replay/dev/evo-scene";
 import { latestIndyRecording } from "./recording";
 
 // This opt-in developer server never mounts the install or exposes arbitrary archive paths.
@@ -7,7 +7,7 @@ const [archivePath] = process.argv.slice(2);
 if (!archivePath || process.argv.length !== 3) throw new Error("Usage: bun packages/tooling/dev/evo-indy/serve.ts <content.kspkg>");
 const archive = openEvoSceneArchive(resolve(archivePath));
 const venue = indexVenue(archive.readIndex ?? archive.read);
-const resources = createEvoSceneResources(venue, archive);
+const resources = createEvoSceneResources(venue, archiveDecoder(archive));
 const recording = latestIndyRecording();
 const directory = JSON.stringify({
   ...resources.directory,
@@ -30,7 +30,7 @@ const server = Bun.serve({ hostname: "127.0.0.1", port, fetch(req) {
     try {
       return resources.resource(resource[1]!, decodeURIComponent(resource[2]!));
     } catch {
-      return evoSceneError(400, "Invalid EVO scene resource");
+      return sceneError(400, "Invalid EVO scene resource");
     }
   }
   if (path === "/recording") return recording
