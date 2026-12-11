@@ -3318,5 +3318,6 @@
   "damage_tyre": "Reifen",
   "damage_brake": "Bremse",
   "damage_fault": "Defekt",
+  "racing_line_grip_summary": "Grip-Hüllkurve: {saturated} Geschwindigkeitsbereiche am Limit, {demonstrated} noch nicht am Limit, Spitze {peak} g",
   "racing_line_error": "Deine Ideallinie konnte nicht geladen werden. Versuche es später erneut."
 }

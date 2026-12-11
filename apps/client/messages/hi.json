@@ -3315,5 +3315,6 @@
   "damage_tyre": "टायर",
   "damage_brake": "ब्रेक",
   "damage_fault": "खराबी",
+  "racing_line_grip_summary": "ग्रिप एनवेलप: {saturated} गति सीमाएँ लिमिट पर, {demonstrated} अभी लिमिट पर नहीं, अधिकतम {peak} g",
   "racing_line_error": "आपकी रेसिंग लाइन लोड नहीं हो सकी। बाद में फिर कोशिश करें।"
 }

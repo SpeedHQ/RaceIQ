@@ -3318,5 +3318,6 @@
   "damage_tyre": "Tyre",
   "damage_brake": "Brake",
   "damage_fault": "Fault",
+  "racing_line_grip_summary": "Grip envelope: {saturated} speed ranges at the limit, {demonstrated} not at the limit yet, peak {peak} g",
   "racing_line_error": "Could not load your racing line. Try again later."
 }

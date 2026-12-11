@@ -46,11 +46,16 @@ function polylineLength(points: readonly Point[]): number {
 function segmentKeyAt(segments: readonly NamedSegment[], fraction: number): string | null {
   const corners = segments.filter((segment) => segment.type === "corner" && segment.number !== undefined);
   if (corners.length === 0) return null;
-  const containing = corners.find((segment) => fraction >= segment.startFrac && fraction <= segment.endFrac);
-  const chosen = containing ?? corners.reduce((best, segment) => {
-    const gap = (s: NamedSegment) => Math.abs((s.startFrac + s.endFrac) / 2 - fraction);
-    return gap(segment) < gap(best) ? segment : best;
-  });
+  const wraps = (segment: NamedSegment) => segment.startFrac > segment.endFrac;
+  const containing = corners.find((segment) => wraps(segment)
+    ? fraction >= segment.startFrac || fraction <= segment.endFrac
+    : fraction >= segment.startFrac && fraction <= segment.endFrac);
+  const gap = (segment: NamedSegment) => {
+    const middle = ((segment.startFrac + segment.endFrac + (wraps(segment) ? 1 : 0)) / 2) % 1;
+    const apart = Math.abs(middle - fraction);
+    return Math.min(apart, 1 - apart);
+  };
+  const chosen = containing ?? corners.reduce((best, segment) => (gap(segment) < gap(best) ? segment : best));
   return cornerKey([chosen.number!, ...(chosen.covers ?? [])]);
 }
 

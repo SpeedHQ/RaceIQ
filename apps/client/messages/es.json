@@ -3315,5 +3315,6 @@
   "damage_tyre": "Neumático",
   "damage_brake": "Freno",
   "damage_fault": "Avería",
+  "racing_line_grip_summary": "Envolvente de agarre: {saturated} rangos de velocidad al límite, {demonstrated} aún no al límite, pico de {peak} g",
   "racing_line_error": "No se pudo cargar tu línea de carrera. Inténtalo de nuevo más tarde."
 }

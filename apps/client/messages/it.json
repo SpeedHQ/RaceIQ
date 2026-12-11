@@ -3315,5 +3315,6 @@
   "damage_tyre": "Gomma",
   "damage_brake": "Freno",
   "damage_fault": "Guasto",
+  "racing_line_grip_summary": "Inviluppo di aderenza: {saturated} intervalli di velocità al limite, {demonstrated} non ancora al limite, picco {peak} g",
   "racing_line_error": "Impossibile caricare la tua traiettoria. Riprova più tardi."
 }

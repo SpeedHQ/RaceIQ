@@ -68,6 +68,23 @@ function createNearestStation(xs: Float64Array, zs: Float64Array) {
   };
 }
 
+function createPitLaneReach(pitLane: readonly Point[] | null | undefined): (x: number, z: number) => boolean {
+  if (!pitLane || pitLane.length < 2) return () => false;
+  const nearest = createNearestStation(Float64Array.from(pitLane, (point) => point.x), Float64Array.from(pitLane, (point) => point.z));
+  let fromX = 0;
+  let fromZ = 0;
+  let clearRadius = 0;
+  return (x, z) => {
+    // The pit lane cannot come within reach until the car has moved `clearRadius` from the last search, so most of a lap skips it.
+    if (Math.hypot(x - fromX, z - fromZ) < clearRadius) return false;
+    const { distance } = nearest(x, z);
+    fromX = x;
+    fromZ = z;
+    clearRadius = distance - PIT_LANE_REACH;
+    return distance <= PIT_LANE_REACH;
+  };
+}
+
 function reportsPit(packet: TelemetryPacket): boolean {
   return (packet.acc?.pitStatus ?? "out") !== "out";
 }
@@ -95,10 +112,7 @@ export function wheelsOutside(
     centreZ[i] = (corridor.leftEdge[i].z + corridor.rightEdge[i].z) / 2;
   }
   const nearest = createNearestStation(centreX, centreZ);
-  const pitLane = corridor.pitLane && corridor.pitLane.length >= 2 ? corridor.pitLane : null;
-  const pitX = pitLane ? Float64Array.from(pitLane, (point) => point.x) : null;
-  const pitZ = pitLane ? Float64Array.from(pitLane, (point) => point.z) : null;
-  const nearestPit = pitX && pitZ ? createNearestStation(pitX, pitZ) : null;
+  const nearPitLane = createPitLaneReach(corridor.pitLane);
   const wheelOffsets = [
     [footprint.halfWheelbase, footprint.halfTrack],
     [footprint.halfWheelbase, -footprint.halfTrack],
@@ -111,7 +125,7 @@ export function wheelsOutside(
     const x = packet.PositionX;
     const z = packet.PositionZ;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(packet.Yaw)) continue;
-    if (reportsPit(packet) || (nearestPit && nearestPit(x, z).distance <= PIT_LANE_REACH)) pit[frame] = 1;
+    if (reportsPit(packet) || nearPitLane(x, z)) pit[frame] = 1;
 
     const { station } = nearest(x, z);
     const left = corridor.leftEdge[station];

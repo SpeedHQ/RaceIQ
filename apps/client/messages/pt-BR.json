@@ -3315,5 +3315,6 @@
   "damage_tyre": "Pneu",
   "damage_brake": "Freio",
   "damage_fault": "Falha",
+  "racing_line_grip_summary": "Envelope de aderência: {saturated} faixas de velocidade no limite, {demonstrated} ainda não no limite, pico de {peak} g",
   "racing_line_error": "Não foi possível carregar sua linha de corrida. Tente novamente mais tarde."
 }

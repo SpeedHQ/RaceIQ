@@ -3315,5 +3315,6 @@
   "damage_tyre": "Pneu",
   "damage_brake": "Frein",
   "damage_fault": "Panne",
+  "racing_line_grip_summary": "Enveloppe d'adhérence : {saturated} plages de vitesse à la limite, {demonstrated} pas encore à la limite, pic de {peak} g",
   "racing_line_error": "Impossible de charger ta ligne de course. Réessaie plus tard."
 }

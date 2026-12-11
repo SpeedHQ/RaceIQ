@@ -3315,5 +3315,6 @@
   "damage_tyre": "Rengas",
   "damage_brake": "Jarru",
   "damage_fault": "Vika",
+  "racing_line_grip_summary": "Pitokäyrä: {saturated} nopeusaluetta rajalla, {demonstrated} ei vielä rajalla, huippu {peak} g",
   "racing_line_error": "Ajolinjaasi ei voitu ladata. Yritä myöhemmin uudelleen."
 }

@@ -81,15 +81,15 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
       <table data-testid="corner-targets" className="w-full min-w-[34rem] text-xs">
         <thead>
           <tr className="text-left font-medium">
-            <th className="px-2 py-1">{m.racing_line_col_corner()}</th>
-            <th className="px-2 py-1 text-right">{m.racing_line_col_brake()} ({units.distanceLabel})</th>
-            <th className="px-2 py-1 text-right">{m.racing_line_col_min_speed()} ({units.speedLabel})</th>
-            <th className="px-2 py-1 text-right">{m.racing_line_col_full_throttle()} ({units.distanceLabel})</th>
+            <th scope="col" className="px-2 py-1">{m.racing_line_col_corner()}</th>
+            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_brake()} ({units.distanceLabel})</th>
+            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_min_speed()} ({units.speedLabel})</th>
+            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_full_throttle()} ({units.distanceLabel})</th>
           </tr>
           <tr>
-            <th />
+            <td />
             {[0, 1, 2].map((column) => (
-              <th key={column} className="px-2 py-1 text-right font-normal text-app-text-muted">
+              <th key={column} scope="col" className="px-2 py-1 text-right font-normal text-app-text-muted">
                 {m.racing_line_target()} · {m.racing_line_yours()} · Δ
               </th>
             ))}

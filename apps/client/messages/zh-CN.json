@@ -3315,5 +3315,6 @@
   "damage_tyre": "轮胎",
   "damage_brake": "刹车",
   "damage_fault": "故障",
+  "racing_line_grip_summary": "抓地力包络：{saturated} 个速度区间已到极限，{demonstrated} 个尚未到极限，峰值 {peak} g",
   "racing_line_error": "无法加载你的赛车线。请稍后重试。"
 }

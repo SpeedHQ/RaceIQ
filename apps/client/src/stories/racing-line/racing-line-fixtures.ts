@@ -36,10 +36,10 @@ export const readyLap: LapRacingLineComparison = {
   offset: { median: 1.2, p95: 3.4 },
   distance: [0, 10],
   corners: [
-    { index: 1, brakeAt: 140, apexSpeed: 26, fullThrottleAt: 350, brakeDelta: -20, apexSpeedDelta: -2, fullThrottleDelta: 20, wheelsOut: 0 },
+    { index: 1, brakeAt: 140, apexSpeed: 26, fullThrottleAt: 350, brakeDelta: 20, apexSpeedDelta: -2, fullThrottleDelta: 20, wheelsOut: 0 },
     { index: 2, brakeAt: null, apexSpeed: 32, fullThrottleAt: null, brakeDelta: null, apexSpeedDelta: 1, fullThrottleDelta: null, wheelsOut: 2 },
-    { index: 3, brakeAt: 2380, apexSpeed: 37, fullThrottleAt: 2600, brakeDelta: 20, apexSpeedDelta: 1, fullThrottleDelta: -20, wheelsOut: 1 },
-    { index: 4, brakeAt: 3100, apexSpeed: null, fullThrottleAt: 3200, brakeDelta: 5, apexSpeedDelta: null, fullThrottleDelta: 0, wheelsOut: 0 },
+    { index: 3, brakeAt: 2380, apexSpeed: 37, fullThrottleAt: 2600, brakeDelta: -20, apexSpeedDelta: 1, fullThrottleDelta: -20, wheelsOut: 1 },
+    { index: 4, brakeAt: 3100, apexSpeed: null, fullThrottleAt: 3200, brakeDelta: 0, apexSpeedDelta: null, fullThrottleDelta: 0, wheelsOut: 0 },
   ],
   excursions: [],
 };

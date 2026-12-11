@@ -3315,5 +3315,6 @@
   "damage_tyre": "Pneu",
   "damage_brake": "Travão",
   "damage_fault": "Avaria",
+  "racing_line_grip_summary": "Envelope de aderência: {saturated} intervalos de velocidade no limite, {demonstrated} ainda não no limite, pico de {peak} g",
   "racing_line_error": "Não foi possível carregar a sua linha de corrida. Tente novamente mais tarde."
 }

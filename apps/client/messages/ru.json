@@ -3315,5 +3315,6 @@
   "damage_tyre": "Шина",
   "damage_brake": "Тормоз",
   "damage_fault": "Неисправность",
+  "racing_line_grip_summary": "Огибающая сцепления: диапазонов скорости на пределе: {saturated}, ещё не на пределе: {demonstrated}, пик {peak} g",
   "racing_line_error": "Не удалось загрузить вашу траекторию. Повторите попытку позже."
 }

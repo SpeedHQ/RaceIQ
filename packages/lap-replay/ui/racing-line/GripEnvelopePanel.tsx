@@ -78,7 +78,7 @@ function EnvelopeChart({ envelope, units, m }: ChartProps) {
 
   return (
     <div data-testid="grip-envelope" data-saturated-bins={saturated} data-demonstrated-bins={demonstrated} className="flex flex-col gap-1">
-      <svg viewBox={`0 0 ${WIDTH} ${height}`} className="w-full" role="img" aria-label={m.racing_line_tab_grip()}>
+      <svg viewBox={`0 0 ${WIDTH} ${height}`} className="w-full" role="img" aria-label={m.racing_line_grip_summary({ saturated, demonstrated, peak: maxG.toFixed(1) })}>
         <defs>
           <pattern id={patternId} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="4" stroke="currentColor" strokeWidth="1.5" />
@@ -90,10 +90,10 @@ function EnvelopeChart({ envelope, units, m }: ChartProps) {
           return (
             <g key={spec.key} className={spec.colorClass} data-series={spec.key}>
               <line x1={PAD_LEFT} x2={WIDTH - 4} y1={top + plotHeight} y2={top + plotHeight} stroke="currentColor" strokeOpacity="0.3" />
-              <text x={PAD_LEFT - 3} y={top + 8} textAnchor="end" className="fill-app-text-muted text-[8px]">
+              <text x={PAD_LEFT - 3} y={top + 10} textAnchor="end" className="fill-app-text-muted text-[10px]">
                 {maxG.toFixed(1)}
               </text>
-              <text x={PAD_LEFT + 2} y={top + 8} className="fill-current text-[8px]">
+              <text x={PAD_LEFT + 2} y={top + 10} className="fill-current text-[10px]">
                 {spec.label(m)} (g)
               </text>
               {bars.map((bar) => {
@@ -115,7 +115,7 @@ function EnvelopeChart({ envelope, units, m }: ChartProps) {
           );
         })}
         {[0, 0.5, 1].map((fraction) => (
-          <text key={fraction} x={PAD_LEFT + fraction * plotWidth} y={height - 4} textAnchor={fraction === 0 ? "start" : fraction === 1 ? "end" : "middle"} className="fill-app-text-muted text-[8px]">
+          <text key={fraction} x={PAD_LEFT + fraction * plotWidth} y={height - 4} textAnchor={fraction === 0 ? "start" : fraction === 1 ? "end" : "middle"} className="fill-app-text-muted text-[10px]">
             {Math.round(units.speed(fraction * maxSpeed))}
             {fraction === 1 ? ` ${units.speedLabel}` : ""}
           </text>

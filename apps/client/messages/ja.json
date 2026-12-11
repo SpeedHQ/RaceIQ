@@ -3315,5 +3315,6 @@
   "damage_tyre": "タイヤ",
   "damage_brake": "ブレーキ",
   "damage_fault": "故障",
+  "racing_line_grip_summary": "グリップエンベロープ：限界に達した速度域 {saturated}、まだ限界に達していない速度域 {demonstrated}、ピーク {peak} g",
   "racing_line_error": "レーシングラインを読み込めませんでした。後でもう一度お試しください。"
 }

@@ -34,6 +34,6 @@ export function useLapRacingLine(gameId: GameId, lapId: number | undefined, pers
     enabled: isRacingLineGame(gameId) && lapId !== undefined,
     refetchInterval: (query) => pollWhileComputing(query.state.data),
     refetchIntervalInBackground: false,
-    staleTime: 0,
+    staleTime: (query) => (query.state.data?.status === "ready" && query.state.data.basisLapSetHash === personalLapSetHash ? Infinity : 0),
   });
 }

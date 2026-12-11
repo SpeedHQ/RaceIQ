@@ -3315,5 +3315,6 @@
   "damage_tyre": "Band",
   "damage_brake": "Rem",
   "damage_fault": "Storing",
+  "racing_line_grip_summary": "Gripenvelop: {saturated} snelheidsbereiken op de limiet, {demonstrated} nog niet op de limiet, piek {peak} g",
   "racing_line_error": "Je racelijn kon niet worden geladen. Probeer het later opnieuw."
 }
