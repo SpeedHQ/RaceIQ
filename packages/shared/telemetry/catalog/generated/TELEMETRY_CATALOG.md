@@ -7,8 +7,8 @@
 - Catalog version: `0.25.0`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator@0.25.0`
-- Generator source SHA-256: `d970016df38cfb60330f60105e6a05bf4e020a65ea0e1643c5322197fa69fe34`
-- Content SHA-256: `d619e85410a0fa9558e7679b577bd6a7c9623d31d9421927300f849490019df2`
+- Generator source SHA-256: `be8531d5f492280835fc556b79e8da9b06441adf88c6ba65cef6eceb6bf1d602`
+- Content SHA-256: `b893b9b045134284bd226803a95fa2e404819b1eaba29f053f793943101776ab`
 
 ## Coverage
 
@@ -353,11 +353,11 @@
 | `motion.competitor.position.x` | Competitor world position X | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.y` | Competitor world position Y | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.z` | Competitor world position Z | number | length | m | scalar |  |  |  |
-| `motion.competitor.speed` | Competitor speed | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.speed` | Competitor derived speed | number | length × time^-1 | m/s | scalar |  |  |  |
 | `motion.competitor.velocity-x` | Competitor velocity X | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-y` | Competitor velocity Y | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-z` | Competitor velocity Z | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `motion.competitor.yaw` | Broadcast Yaw | structured | angle | rad | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
+| `motion.competitor.yaw` | Competitor yaw | structured | angle | rad | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.driver-head-position.x` | Driver head position X | number | length | m | scalar |  |  |  |
 | `motion.driver-head-position.y` | Driver head position Y | number | length | m | scalar |  |  |  |
 | `motion.driver-head-position.z` | Driver head position Z | number | length | m | scalar |  |  |  |
@@ -458,8 +458,6 @@
 | `race.competitor.pit-stop-count` | Scoring snapshot competitor pit-stop count | number | dimensionless | count | scalar |  |  |  |
 | `race.competitor.pit-stops` | Competitor pit-stop count | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.position` | Competitor position | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.position-y` | Grid pos Y | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.position-z` | Grid pos Z | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.primary-sponsor` | Competitor primary sponsor | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.push-to-pass-active` | Competitor push-to-pass active | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.push-to-pass-count` | Competitor push-to-pass count | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -470,7 +468,6 @@
 | `race.competitor.secondary-sponsor` | Competitor secondary sponsor | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.server-scored` | Competitor server-scored report | boolean | dimensionless | boolean | scalar |  |  |  |
 | `race.competitor.session-flags` | Competitor session flags | structured | unit:bitfield | bitfield | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.speed` | Grid speed | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.suit-design` | Competitor suit design | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.team-id` | Competitor team ID | structured | dimensionless | id | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.team-incident-count` | Competitor team incident count | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -481,10 +478,6 @@
 | `race.competitor.total-laps` | Competitor total laps | number | dimensionless | count | scalar |  |  |  |
 | `race.competitor.track-location` | Competitor track location | structured | unit:enum | enum | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
 | `race.competitor.track-surface-material` | Competitor track-surface material | structured | unit:enum | enum | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.velocity-x` | Grid vel X | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.velocity-y` | Grid vel Y | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.velocity-z` | Grid vel Z | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `race.competitor.yaw` | Grid yaw | structured | angle | rad | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.control` | Control | enum | unit:enum | enum | scalar |  | domain: -1, 0, 1, 2, 3 |  |
 | `race.count-lap-flag` | Count Lap Flag | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2 |  |
 | `race.driver-change-lap-status` | Driver-change lap status | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3 |  |
@@ -499,7 +492,6 @@
 | `race.grid-connected` | Grid connected | structured | dimensionless | boolean | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:boolean |  |
 | `race.grid-is-player` | Grid is Player | structured | dimensionless | boolean | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:boolean |  |
 | `race.grid-pit-status` | Grid pit Status | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
-| `race.grid-pos-x` | Grid pos X | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `race.grid-team-id` | Grid team Id | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `race.in-garage-stall` | In Garage Stall | boolean | dimensionless | boolean | scalar |  |  |  |
 | `race.incident-flags` | Player incident flags | number | dimensionless | flags | scalar |  |  |  |
@@ -727,7 +719,7 @@
 | `timing.competitor.gap-to-leader` | Competitor gap to leader | structured | time | s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `timing.competitor.lap-fraction` | Competitor lap fraction | structured | dimensionless | fraction | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `timing.competitor.last-lap-time` | Competitor last lap time | structured | time | s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
-| `timing.competitor.last-lap-valid` | Competitor last lap validity | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
+| `timing.competitor.last-lap-valid` | Competitor last-lap validity | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `timing.competitor.total-time` | Competitor session time | structured | time | s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `timing.current-lap` | Current Lap | number | time | s | scalar |  |  |  |
 | `timing.current-lap-invalid` | Current Lap Invalid | number | time | s | scalar |  |  |  |

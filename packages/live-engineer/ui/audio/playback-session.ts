@@ -1,7 +1,7 @@
 import type { LiveEngineerVoiceLineMessageV3, LiveEngineerDeliveryStatusV3, LiveEngineerVoiceRequestV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { LIVE_ENGINEER_AUDIO_CATALOG_VERSION } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 type Control = LiveEngineerDeliveryStatusV3 | LiveEngineerVoiceRequestV3;
-export interface LiveEngineerAudioPort { play(segmentIds: readonly string[]): Promise<void>; stop(): void; setVolume(value: number): void; }
+export interface LiveEngineerAudioPort { play(segmentIds: readonly string[]): Promise<void>; stop(): void; clearAssets(): void; dispose(): void; setVolume(value: number): void; }
 export interface LiveEngineerPlaybackCallbacks { enqueueControl(message: Control): void; finishVoiceLine(deliveryId: string): void; setPlayback(playback: "idle" | "playing" | "failed"): void; }
 export class LiveEngineerPlaybackSession {
   private generation = 0;
@@ -62,8 +62,19 @@ export class LiveEngineerPlaybackSession {
 
   invalidateAssets(): void {
     this.generation += 1;
+    const deliveryId = this.activeDeliveryId;
     this.activeDeliveryId = null;
-    this.audio.stop();
+    this.audio.clearAssets();
+    if (deliveryId !== null) {
+      this.callbacks.enqueueControl({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId, status: "failed", reason: "asset-missing" });
+      this.callbacks.finishVoiceLine(deliveryId);
+      this.callbacks.setPlayback("failed");
+    }
+  }
+
+  dispose(): void {
+    this.cancel();
+    this.audio.dispose();
   }
 
   cancel(): void {

@@ -21,7 +21,7 @@ test("encodes canonical ACCB envelope and ordered raw and lifecycle evidence", (
   expect(record.readUInt32LE(0)).toBe(0xffffffff);
   expect(record.readUInt32LE(4)).toBe(record.length - 8);
   expect(record.readUInt32LE(8)).toBe(ACC_BROADCAST_CAPTURE_MAGIC);
-  expect(record.readUInt32LE(12)).toBe(1);
+  expect(record.readUInt32LE(12)).toBe(2);
   expect(record.readDoubleLE(16)).toBe(1002);
   expect(record.readUInt32LE(24)).toBe(2);
   expect(decode(record)).toEqual(batch);

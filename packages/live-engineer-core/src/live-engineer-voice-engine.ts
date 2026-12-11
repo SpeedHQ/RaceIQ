@@ -16,6 +16,8 @@ import { OpponentPaceTracker, type OpponentLapFactV1, type PlayerLapForPaceV1 } 
 import { LiveEngineerRuntime, type LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
 import { renderOpponentPace, renderSpotter, renderRaceEngineerEvent } from "./live-engineer-renderer";
 import { SpotterTracker } from "./spotter-tracker";
+import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-engineer-triggers/status";
+import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
 export type LiveEngineerVoiceLineOptions =
   | { mode: "automatic" }
@@ -31,17 +33,12 @@ export interface LiveEngineerVoiceEngineOptions {
 }
 
 
-const OPTIONAL_CONTEXT = ["race.safety-car-status", "race.flag-status", "session.session-flags"] as const;
-const NON_ACTIONABLE_AUTOMATIC_EVENTS = new Set(["position-changed", "opponent-lap-completed"]);
+const NON_ACTIONABLE_AUTOMATIC_EVENTS = new Set(["position-changed", "opponent-lap-completed", "spotter-position"]);
+const PACE_LOSS_RESET_FRAMES = 90;
+const NO_COOLDOWN_EVENTS = new Set(["damage-reported", "lap-completed"]);
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const finitePositive = (value: unknown): value is number => finite(value) && value > 0;
-const isPitStatus = (value: unknown): boolean => typeof value === "string" ? ["in_pit", "pit_lane", "pit", "pit-stall"].includes(value.toLowerCase()) : value === true;
-const isCautionStatus = (semanticId: string, value: unknown): boolean => {
-  if (semanticId === "race.safety-car-status") return finite(value) ? value !== 0 : value === true;
-  if (semanticId === "session.session-flags") return finite(value) ? (value & ((1 << 5) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9))) !== 0 : false;
-  return typeof value === "string" ? ["yellow", "red", "caution"].includes(value.toLowerCase()) : value === true;
-};
 const observedMs = (timestamp: LiveResolvedSemanticFrame["observedAt"]): number => "milliseconds" in timestamp ? timestamp.milliseconds : Number(timestamp.nanoseconds / 1_000_000n);
 
 export function createLiveEngineerVoiceLine(
@@ -71,6 +68,8 @@ export class LiveEngineerVoiceEngine {
   private readonly triggerEvents = new Map<string, RaceEngineerTriggerEventV1>();
   private latest: LiveResolvedSemanticFrame | null = null;
   private slots = new Map<string, number>();
+  private slotIds: readonly string[] | null = null;
+  private paceLossFrames = 0;
   private streamKey = "";
   private timelineEpoch = 0;
   private armed = false;
@@ -105,14 +104,20 @@ export class LiveEngineerVoiceEngine {
     this.runtimeClockMs = observedMs(frame.observedAt);
     const semanticInput = extractLiveEngineerSemanticInput(frame);
     const values = semanticInput.values;
-    if (!this.slots.size) this.slots = new Map(frame.ids.map((id, index) => [id, index]));
+    this.syncSlots(frame.ids);
     this.latest = frame;
     this.paceAvailable = semanticInput.pace !== null;
     if (!this.paceAvailable) {
-      this.tracker.reset(this.timelineEpoch);
-      this.previousCompetitorLaps.clear();
-      this.decisions.clear();
       this.lastPaceLossSequence = frame.sequence;
+      this.paceLossFrames += 1;
+      const sourceLost = frame.opponentSource != null && frame.opponentSource.state !== "available";
+      if (sourceLost || this.paceLossFrames >= PACE_LOSS_RESET_FRAMES) {
+        this.tracker.reset(this.timelineEpoch);
+        this.previousCompetitorLaps.clear();
+        this.decisions.clear();
+      }
+    } else {
+      this.paceLossFrames = 0;
     }
     const batchSelection = !!batch;
     if (batch) {
@@ -120,7 +125,7 @@ export class LiveEngineerVoiceEngine {
         if (NON_ACTIONABLE_AUTOMATIC_EVENTS.has(event.eventKey)) continue;
         // Damage detector owns per-zone debounce and rearming; global cooldown would hide a new impact.
         const candidate: LiveEngineerRuntimeCandidate = {
-          candidateId: event.triggerId, actionKey: event.eventKey, cooldownGroup: event.eventKey === "damage-reported" ? event.triggerId : `race-engineer:${event.family}:${event.eventKey}`, sourceFactIds: [...event.evidenceSemanticIds], policyVersion: "race-engineer-v3",
+          candidateId: event.triggerId, actionKey: event.eventKey, cooldownGroup: NO_COOLDOWN_EVENTS.has(event.eventKey) ? event.triggerId : `race-engineer:${event.family}:${event.eventKey}:${JSON.stringify(event.payload)}`, sourceFactIds: [...event.evidenceSemanticIds], policyVersion: "race-engineer-v3",
           renderParameters: { triggerFamily: event.family, eventKey: event.eventKey, payload: event.payload, source: event.source },
           sessionId: event.sessionId, timelineEpoch: event.timelineEpoch, sourceSequence: event.sourceSequence, priority: event.severity === "critical" ? "high" : event.severity === "warning" ? "normal" : "low", createdSessionTimeMs: event.sessionTimeMs, expiresSessionTimeMs: event.sessionTimeMs + 12_000,
         };
@@ -163,7 +168,7 @@ export class LiveEngineerVoiceEngine {
     }
     if (frame.simulator === "acc") this.processACCSpotter(frame);
     else if (frame.simulator === "iracing") this.processIRacingSpotter(frame);
-    const caution = OPTIONAL_CONTEXT.some((id) => {
+    const caution = CAUTION_SEMANTIC_IDS.some((id) => {
       const resolved = values.get(id);
       return resolved?.state === "ok" && isCautionStatus(id, resolved.value);
     });
@@ -180,7 +185,11 @@ export class LiveEngineerVoiceEngine {
       this.playerLapInvalid ||= !lapState.currentLapValid;
       return;
     }
-    if (lapState.lapNumber < this.previousPlayerLap) return;
+    if (lapState.lapNumber < this.previousPlayerLap) {
+      this.previousPlayerLap = lapState.lapNumber;
+      this.playerLapInvalid = !lapState.currentLapValid;
+      return;
+    }
     const completedLap = this.previousPlayerLap;
     const eligible = !this.playerLapInvalid && !lapState.inPit && !caution;
     this.previousPlayerLap = lapState.lapNumber;
@@ -228,6 +237,8 @@ export class LiveEngineerVoiceEngine {
     this.triggerDiagnostics.length = 0;
     this.latest = null;
     this.slots.clear();
+    this.slotIds = null;
+    this.paceLossFrames = 0;
     this.armed = false;
     this.previousPlayerLap = 0;
     this.playerLapInvalid = false;
@@ -317,7 +328,7 @@ export class LiveEngineerVoiceEngine {
     this.accSpotterCars.clear();
     const pitContext = isPitStatus(playerPit);
     const formationLap = phase === 2 || phase === 3 || phase === 4;
-    const cautionContext = OPTIONAL_CONTEXT.some((id) => {
+    const cautionContext = CAUTION_SEMANTIC_IDS.some((id) => {
       const value = read(id);
       return value?.state === "ok" && isCautionStatus(id, value.value);
     });
@@ -334,24 +345,46 @@ export class LiveEngineerVoiceEngine {
 
 
 
-  private processIRacingSpotter(frame: LiveResolvedSemanticFrame): void {
-    const index = this.slots.get("identity.car-left-right");
+  private syncSlots(ids: readonly string[]): void {
+    const cached = this.slotIds;
+    if (cached === ids) return;
+    let same = cached !== null && cached.length === ids.length;
+    for (let index = 0; same && index < ids.length; index += 1) same = cached![index] === ids[index];
+    this.slotIds = ids;
+    if (same) return;
+    this.slots.clear();
+    for (let index = 0; index < ids.length; index += 1) this.slots.set(ids[index]!, index);
+  }
+
+  private freshValue(frame: LiveResolvedSemanticFrame, id: string): unknown {
+    const index = this.slots.get(id);
     const value = index === undefined ? undefined : frame.values[index];
-    if (value?.state !== "ok" || value.freshness !== "fresh" || !finite(value.value)) {
+    return value?.state === "ok" && value.freshness === "fresh" ? value.value : undefined;
+  }
+
+  private processIRacingSpotter(frame: LiveResolvedSemanticFrame): void {
+    const carLeftRight = this.freshValue(frame, "identity.car-left-right");
+    if (!finite(carLeftRight)) {
       this.spotter.reset();
       return;
     }
+    const phase = this.freshValue(frame, "session.session-state");
+    const speed = this.freshValue(frame, "motion.speed");
     const events = this.spotter.updateNative({
       sessionId: String(frame.sessionId ?? ""),
       timelineEpoch: this.timelineEpoch,
       sourceSequence: frame.sequence,
       sessionTimeMs: this.runtimeClockMs,
-      carLeftRight: value.value,
+      carLeftRight,
+      playerSpeedMps: finite(speed) ? speed : undefined,
+      formationLap: phase === 2 || phase === 3 || phase === 4,
+      pitContext: isPitStatus(this.freshValue(frame, "race.on-pit-road")) || isPitStatus(this.freshValue(frame, "race.pit-status")),
+      cautionContext: CAUTION_SEMANTIC_IDS.some((id) => isCautionStatus(id, this.freshValue(frame, id))),
     });
     this.emitSpotterEvents(events, frame);
   }
 
-  private emitSpotterEvents(events: readonly { state: Exclude<import("@raceiq/live-engineer-core/contracts/spotter-contracts").SpotterStateV1, "clear">; side: "left" | "right"; overlapCount: number; sourceSequence: number; sessionTimeMs: number; opponentIds: readonly string[] }[], frame: LiveResolvedSemanticFrame): void {
+  private emitSpotterEvents(events: readonly { state: Exclude<SpotterStateV1, "clear">; side: "left" | "right"; overlapCount: number; sourceSequence: number; sessionTimeMs: number; opponentIds: readonly string[] }[], frame: LiveResolvedSemanticFrame): void {
     const segments: string[] = [];
     let firstCallout: SpotterCalloutMessageV3 | undefined;
     for (const event of events) {

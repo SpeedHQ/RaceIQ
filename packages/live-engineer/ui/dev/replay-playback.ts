@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 
@@ -22,6 +22,8 @@ export function useLiveEngineerReplayPlayback(replay: LiveEngineerSessionReplayV
   const [cursorIdx, setCursorIdx] = useState(startFrameIndex);
   const [speed, setPlaybackSpeed] = useState(1);
   const frame = replay?.frames[cursorIdx] ?? null;
+  const cursorRef = useRef(cursorIdx);
+  cursorRef.current = cursorIdx;
 
   useEffect(() => {
     setClock([]);
@@ -31,7 +33,7 @@ export function useLiveEngineerReplayPlayback(replay: LiveEngineerSessionReplayV
   useEffect(() => {
     if (!playing || !replay) return;
     let request: number;
-    let index = startFrameIndex;
+    let index = Math.min(Math.max(cursorRef.current, startFrameIndex), endFrameIndex);
     const tick = () => {
       const time = replayTimeAt(clock, performance.now());
       while (index < endFrameIndex && replay.frames[index + 1]!.timelineMs <= time) index++;

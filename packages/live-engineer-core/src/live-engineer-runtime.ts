@@ -18,6 +18,7 @@ export interface LiveEngineerRuntimeOptionsV1 {
   revalidate?: (candidate: LiveEngineerRuntimeCandidate) => boolean;
 }
 const RANK = { high: 0, normal: 1, low: 2 } as const;
+const SEMANTIC_RETENTION_MS = 60_000;
 
 export class LiveEngineerRuntime {
   private readonly now: () => number;
@@ -27,9 +28,9 @@ export class LiveEngineerRuntime {
   private readonly onSelected?: (candidate: LiveEngineerRuntimeCandidate) => void;
   private readonly revalidate: (candidate: LiveEngineerRuntimeCandidate) => boolean;
   private readonly queue: LiveEngineerRuntimeCandidate[] = [];
-  private readonly semantic = new Set<string>();
+  private readonly semantic = new Map<string, number>();
   private readonly cooldown = new Map<string, number>();
-  private readonly fastestBypassUsed = new Set<string>();
+  private readonly fastestBypassUsed = new Map<string, number>();
   private readonly recent: LiveEngineerDecisionV1[] = [];
   private currentSession: string | undefined;
   private currentEpoch = 0;
@@ -48,8 +49,8 @@ export class LiveEngineerRuntime {
     const render = candidate.renderParameters;
     const bypassFastest = "relation" in render && render.relation === "fastest-in-class" && !this.fastestBypassUsed.has(candidate.cooldownGroup);
     if (last !== undefined && now - last < this.cooldownMs && !bypassFastest) return make("cooldown-active");
-    if (bypassFastest) this.fastestBypassUsed.add(candidate.cooldownGroup);
-    this.semantic.add(candidate.candidateId); this.queue.push(candidate); this.queue.sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.sourceSequence - b.sourceSequence);
+    if (bypassFastest) this.fastestBypassUsed.set(candidate.cooldownGroup, now);
+    this.semantic.set(candidate.candidateId, now); this.queue.push(candidate); this.queue.sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.sourceSequence - b.sourceSequence);
     if (this.queue.length > this.maxQueue) { const dropped = this.queue.pop()!; if (dropped.candidateId === candidate.candidateId) return make("queue-capacity"); this.onDecision?.({ candidateId: dropped.candidateId, decisionId: `${dropped.candidateId}/${dropped.policyVersion}`, reason: "queue-capacity", decidedSessionTimeMs: now }); }
     return make("selected");
   }
@@ -62,5 +63,10 @@ export class LiveEngineerRuntime {
   get diagnostics(): readonly LiveEngineerDecisionV1[] { return this.recent; }
   clear(): void { this.reset(this.currentSession, this.currentEpoch); }
   private decide(candidate: LiveEngineerRuntimeCandidate, reason: LiveEngineerDecisionReasonV1, now: number): void { const d = { candidateId: candidate.candidateId, decisionId: `${candidate.candidateId}/${candidate.policyVersion}`, reason, decidedSessionTimeMs: now }; this.recent.push(d); this.onDecision?.(d); }
-  private prune(now: number): void { for (const [key, at] of this.cooldown) if (now - at >= this.cooldownMs) this.cooldown.delete(key); }
+  private prune(now: number): void {
+    for (const [key, at] of this.cooldown) if (now - at >= this.cooldownMs) this.cooldown.delete(key);
+    for (const [key, at] of this.fastestBypassUsed) if (now - at >= this.cooldownMs) this.fastestBypassUsed.delete(key);
+    const retention = Math.max(this.cooldownMs, SEMANTIC_RETENTION_MS);
+    for (const [key, at] of this.semantic) if (now - at >= retention) this.semantic.delete(key);
+  }
 }

@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.25.0",
-      "sourceHash": "d970016df38cfb60330f60105e6a05bf4e020a65ea0e1643c5322197fa69fe34"
+      "sourceHash": "be8531d5f492280835fc556b79e8da9b06441adf88c6ba65cef6eceb6bf1d602"
     },
     "sourceHashes": {
       "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
@@ -14,15 +14,15 @@
       "packages/game-ac-evo/src/parser.ts": "cb5088540144031a2fe0e695966c4c4b0bde094557d1c060c03438386b03ebb8",
       "packages/game-acc/src/parser.ts": "28646e27d9c5e645e483153c9bab8bfe3cf58a03f10da58b4d06439c2880a864",
       "packages/game-ams2/src/normalizer.ts": "216d2d25c44bc2a055ddc0b7c89733e269a3b83807afb0b09b43e69945cd608b",
-      "packages/game-f1-2025/src/f1-state.ts": "360448cb6d87a2d8b956ac6e9e98f3953ab66d2181a6bd1503a2a54200d4f8e8",
+      "packages/game-f1-2025/src/f1-state.ts": "4b8f2cffb093dc906b185668a4dbbe2e676394fc4e4f8edd96bd2912754e2858",
       "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
-      "packages/game-iracing/src/normalizer.ts": "0ccbf741bde56e2d2e29831a0a669192de7d3f1d3cdbe174c4b66d8fb21a0c40",
+      "packages/game-iracing/src/normalizer.ts": "4a49ebe21470522f1ec4a73e1aac5b3b66ed16a8c7d0c9d92e38e722a30ddf39",
       "packages/game-lmu/src/normalizer.ts": "3a15c2c66137fa95b863ffe953064d0ed191f690a461dfc05551e3626d82bd9d",
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "d619e85410a0fa9558e7679b577bd6a7c9623d31d9421927300f849490019df2"
+    "contentHash": "b893b9b045134284bd226803a95fa2e404819b1eaba29f053f793943101776ab"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -517,7 +517,7 @@
         "motion.competitor.position.x",
         "motion.competitor.position.y",
         "motion.competitor.position.z",
-        "motion.competitor.yaw",
+        "motion.competitor.speed",
         "motion.front-axle-roll-angle",
         "motion.lat-accel-st",
         "motion.latitude",
@@ -545,8 +545,6 @@
         "motion.yaw",
         "motion.yaw-north",
         "motion.yaw-rate-st",
-        "race.competitor.speed",
-        "race.competitor.yaw",
         "motion.driver-head-position"
       ]
     },
@@ -572,13 +570,8 @@
         "race.competitor.division-id",
         "race.competitor.joker-laps-complete",
         "race.competitor.laps-driven",
-        "race.competitor.position-y",
-        "race.competitor.position-z",
         "race.competitor.reason-out-id",
         "race.competitor.reason-out-text",
-        "race.competitor.velocity-x",
-        "race.competitor.velocity-y",
-        "race.competitor.velocity-z",
         "race.driver-change-lap-status",
         "race.driver-incident-count",
         "race.driver-marker",
@@ -591,7 +584,6 @@
         "race.grid-connected",
         "race.grid-is-player",
         "race.grid-pit-status",
-        "race.grid-pos-x",
         "race.grid-team-id",
         "race.incident-flags",
         "race.is-online",
@@ -746,10 +738,10 @@
         "motion.competitor.position-x",
         "motion.competitor.position-y",
         "motion.competitor.position-z",
-        "motion.competitor.speed",
         "motion.competitor.velocity-x",
         "motion.competitor.velocity-y",
         "motion.competitor.velocity-z",
+        "motion.competitor.yaw",
         "race.competitor.best-lap-time",
         "race.competitor.best-sector-1",
         "race.competitor.best-sector-2-cumulative",
@@ -26163,9 +26155,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.grid[].posX"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "normalization": "convert count to m",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "f1-2025:motion.competitor.position-x:normalized",
+            "version": "0.25.0",
+            "deterministic": true,
+            "declaredInputs": [
+              "f1.grid[].posX"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "e29b7d5ac8cb502cdef23ae4ba0a1b8d0cc863ab0a038a9f42070221e06faf9e"
+          }
         },
         "acc": {
           "kind": "direct",
@@ -26252,9 +26265,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.grid[].posY"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "normalization": "convert count to m",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "f1-2025:motion.competitor.position-y:normalized",
+            "version": "0.25.0",
+            "deterministic": true,
+            "declaredInputs": [
+              "f1.grid[].posY"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "0b7cc1ebaaf38d3d216737e56e844e722ac427da25ec4138e11bbc75c26df3bb"
+          }
         },
         "acc": {
           "kind": "direct",
@@ -26341,9 +26375,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.grid[].posZ"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "normalization": "convert count to m",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "f1-2025:motion.competitor.position-z:normalized",
+            "version": "0.25.0",
+            "deterministic": true,
+            "declaredInputs": [
+              "f1.grid[].posZ"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "748a4a73d8adbff0957a81ded2513cdcc35e68ad912042c2dde9ef7cd657698e"
+          }
         },
         "acc": {
           "kind": "direct",
@@ -26604,11 +26659,11 @@
     },
     {
       "id": "motion.competitor.speed",
-      "label": "Competitor speed",
-      "description": "Ground speed for each competitor.",
-      "parentId": "race.competitor.timing",
+      "label": "Competitor derived speed",
+      "description": "Magnitude of native scoring local velocity.",
+      "parentId": "motion",
       "canonicalUnit": "m/s",
-      "shape": "structured",
+      "shape": "scalar",
       "games": {
         "fm-2023": {
           "kind": "unavailable",
@@ -26616,9 +26671,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "m/s",
+          "sources": [
+            "f1.grid[].speed"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -26676,41 +26740,13 @@
           "description": "This parser does not expose an equivalent source value."
         }
       },
-      "valueType": "structured",
+      "valueType": "number",
       "dimensions": [
         "length",
         "time^-1"
       ],
       "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "length",
-              "time^-1"
-            ]
-          }
-        ]
+        "kind": "scalar"
       },
       "limitations": []
     },
@@ -26725,37 +26761,58 @@
         "fm-2023": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.grid[].velX"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "normalization": "convert count to m/s",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "f1-2025:motion.competitor.velocity-x:normalized",
+            "version": "0.25.0",
+            "deterministic": true,
+            "declaredInputs": [
+              "f1.grid[].velX"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "41ae1faffd35ca10b6bbbdd32faf9c7eb9dd445462c6e78d5ef03b778d96c63d"
+          }
         },
         "acc": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "iracing": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         }
       },
       "valueType": "structured",
@@ -26807,37 +26864,58 @@
         "fm-2023": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.grid[].velY"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "normalization": "convert count to m/s",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "f1-2025:motion.competitor.velocity-y:normalized",
+            "version": "0.25.0",
+            "deterministic": true,
+            "declaredInputs": [
+              "f1.grid[].velY"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "9ebfe02cdf104279655b0175e88cd29a5713ff8911690325c57bcedad22ab521"
+          }
         },
         "acc": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "iracing": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         }
       },
       "valueType": "structured",
@@ -26889,37 +26967,58 @@
         "fm-2023": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.grid[].velZ"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "normalization": "convert count to m/s",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "f1-2025:motion.competitor.velocity-z:normalized",
+            "version": "0.25.0",
+            "deterministic": true,
+            "declaredInputs": [
+              "f1.grid[].velZ"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "933b1fc34a6678bb9ebdb7d371a41bc14e2915521ab06d0ea55ff5fc7c9d03c7"
+          }
         },
         "acc": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "iracing": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No source mapping is currently exposed by RaceIQ."
+          "description": "This parser does not expose an equivalent source value."
         }
       },
       "valueType": "structured",
@@ -26962,9 +27061,9 @@
     },
     {
       "id": "motion.competitor.yaw",
-      "label": "Broadcast Yaw",
-      "description": "Broadcast Yaw source value reported by acc in rad.",
-      "parentId": "motion",
+      "label": "Competitor yaw",
+      "description": "World yaw for each competitor.",
+      "parentId": "race.competitor.timing",
       "canonicalUnit": "rad",
       "shape": "structured",
       "games": {
@@ -26974,9 +27073,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "rad",
+          "sources": [
+            "f1.grid[].yaw"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -36121,184 +36229,6 @@
       "limitations": []
     },
     {
-      "id": "race.competitor.position-y",
-      "label": "Grid pos Y",
-      "description": "Grid pos Y source value reported by f1-2025 in count.",
-      "parentId": "race",
-      "canonicalUnit": "count",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "count",
-          "sources": [
-            "f1.grid[].posY"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "dimensionless"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "dimensionless"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
-      "id": "race.competitor.position-z",
-      "label": "Grid pos Z",
-      "description": "Grid pos Z source value reported by f1-2025 in count.",
-      "parentId": "race",
-      "canonicalUnit": "count",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "count",
-          "sources": [
-            "f1.grid[].posZ"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "dimensionless"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "dimensionless"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
       "id": "race.competitor.primary-sponsor",
       "label": "Competitor primary sponsor",
       "description": "Primary sponsor identifier for each competitor.",
@@ -37147,97 +37077,6 @@
       "limitations": []
     },
     {
-      "id": "race.competitor.speed",
-      "label": "Grid speed",
-      "description": "Grid speed source value reported by f1-2025 in m/s.",
-      "parentId": "motion",
-      "canonicalUnit": "m/s",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "m/s",
-          "sources": [
-            "f1.grid[].speed"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "length",
-        "time^-1"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "length",
-              "time^-1"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
       "id": "race.competitor.suit-design",
       "label": "Competitor suit design",
       "description": "Source driver-suit design descriptor for each competitor.",
@@ -38060,362 +37899,6 @@
             "valueType": "number",
             "dimensions": [
               "unit:enum"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
-      "id": "race.competitor.velocity-x",
-      "label": "Grid vel X",
-      "description": "Grid vel X source value reported by f1-2025 in count.",
-      "parentId": "race",
-      "canonicalUnit": "count",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "count",
-          "sources": [
-            "f1.grid[].velX"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "dimensionless"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "dimensionless"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
-      "id": "race.competitor.velocity-y",
-      "label": "Grid vel Y",
-      "description": "Grid vel Y source value reported by f1-2025 in count.",
-      "parentId": "race",
-      "canonicalUnit": "count",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "count",
-          "sources": [
-            "f1.grid[].velY"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "dimensionless"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "dimensionless"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
-      "id": "race.competitor.velocity-z",
-      "label": "Grid vel Z",
-      "description": "Grid vel Z source value reported by f1-2025 in count.",
-      "parentId": "race",
-      "canonicalUnit": "count",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "count",
-          "sources": [
-            "f1.grid[].velZ"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "dimensionless"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "dimensionless"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
-      "id": "race.competitor.yaw",
-      "label": "Grid yaw",
-      "description": "Grid yaw source value reported by f1-2025 in rad.",
-      "parentId": "motion",
-      "canonicalUnit": "rad",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "rad",
-          "sources": [
-            "f1.grid[].yaw"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "angle"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0,
-        "max": 64
-      },
-      "ordering": [
-        "competitor-index:numeric-ascending"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "competitor-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0,
-              "max": 64
-            },
-            "ordering": "numeric-ascending"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "angle"
             ]
           }
         ]
@@ -39358,93 +38841,6 @@
           "nativeUnit": "count",
           "sources": [
             "f1.grid[].pitStatus"
-          ],
-          "freshness": "continuous",
-          "description": "f1-2025 parser exposes 1 linked field.",
-          "provenance": {
-            "origin": "parser",
-            "artifact": "packages/game-f1-2025/src/f1-state.ts"
-          },
-          "limitations": []
-        },
-        "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        }
-      },
-      "valueType": "structured",
-      "dimensions": [
-        "dimensionless"
-      ],
-      "cardinality": {
-        "kind": "variable",
-        "min": 0
-      },
-      "ordering": [
-        "grid-index:source-order"
-      ],
-      "structuredSchema": {
-        "indices": [
-          {
-            "id": "grid-index",
-            "cardinality": {
-              "kind": "variable",
-              "min": 0
-            },
-            "ordering": "source-order"
-          }
-        ],
-        "fields": [
-          {
-            "id": "value",
-            "valueType": "number",
-            "dimensions": [
-              "dimensionless"
-            ]
-          }
-        ]
-      },
-      "limitations": []
-    },
-    {
-      "id": "race.grid-pos-x",
-      "label": "Grid pos X",
-      "description": "Grid pos X source value reported by f1-2025 in count.",
-      "parentId": "race",
-      "canonicalUnit": "count",
-      "shape": "structured",
-      "games": {
-        "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
-        },
-        "f1-2025": {
-          "kind": "direct",
-          "nativeUnit": "count",
-          "sources": [
-            "f1.grid[].posX"
           ],
           "freshness": "continuous",
           "description": "f1-2025 parser exposes 1 linked field.",
@@ -57376,8 +56772,8 @@
     },
     {
       "id": "timing.competitor.last-lap-valid",
-      "label": "Competitor last lap validity",
-      "description": "Whether each competitor's last lap was valid.",
+      "label": "Competitor last-lap validity",
+      "description": "Whether each competitor's most recently completed lap is valid.",
       "parentId": "race.competitor.timing",
       "canonicalUnit": "boolean",
       "shape": "structured",
@@ -79629,7 +79025,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid pos X source value reported by f1-2025 in count.",
-        "semanticId": "race.grid-pos-x",
+        "semanticId": "motion.competitor.position-x",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -79641,7 +79037,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid pos Y source value reported by f1-2025 in count.",
-        "semanticId": "race.competitor.position-y",
+        "semanticId": "motion.competitor.position-y",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -79653,7 +79049,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid pos Z source value reported by f1-2025 in count.",
-        "semanticId": "race.competitor.position-z",
+        "semanticId": "motion.competitor.position-z",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -79677,7 +79073,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid speed source value reported by f1-2025 in m/s.",
-        "semanticId": "race.competitor.speed",
+        "semanticId": "motion.competitor.speed",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -79725,7 +79121,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid vel X source value reported by f1-2025 in count.",
-        "semanticId": "race.competitor.velocity-x",
+        "semanticId": "motion.competitor.velocity-x",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -79737,7 +79133,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid vel Y source value reported by f1-2025 in count.",
-        "semanticId": "race.competitor.velocity-y",
+        "semanticId": "motion.competitor.velocity-y",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -79749,7 +79145,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid vel Z source value reported by f1-2025 in count.",
-        "semanticId": "race.competitor.velocity-z",
+        "semanticId": "motion.competitor.velocity-z",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -79761,7 +79157,7 @@
         "dataType": "number",
         "count": 1,
         "description": "Grid yaw source value reported by f1-2025 in rad.",
-        "semanticId": "race.competitor.yaw",
+        "semanticId": "motion.competitor.yaw",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -99179,11 +98575,11 @@
       },
       {
         "path": "LMU.ScoringSnapshot.motion.competitor.speed",
-        "label": "Competitor speed",
+        "label": "Competitor derived speed",
         "unit": "m/s",
         "dataType": "number",
         "count": 1,
-        "description": "Ground speed for each competitor. Per-competitor scoring snapshot.",
+        "description": "Magnitude of native scoring local velocity. Per-competitor scoring snapshot.",
         "semanticId": "motion.competitor.speed",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -103438,7 +102834,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 911,
+    "semanticVariables": 903,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,

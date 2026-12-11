@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { LIVE_ENGINEER_AUDIO_CATALOG_VERSION, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { CHAINED_LAP_PAUSE_MS, DEFAULT_JOIN_GAP_MS, DEFAULT_RADIO_COMPRESSOR, DEFAULT_RADIO_FILTER, getSegmentPauseMs, LiveEngineerAudioPlayer, speechBoundsMs } from "../../ui/audio/live-engineer-audio";
+import { isRadioFamilyEnabled, isVoicePackReady } from "../../ui/radio/radio-playback-gate";
 import { LiveEngineerPlaybackSession } from "../../ui/audio/playback-session";
 
 const line: LiveEngineerVoiceLineMessageV3 = { type: "live-engineer-voice-line", protocolVersion: 3, deliveryId: "delivery-1", decisionId: "decision-1", family: "spotter", mode: "automatic", priority: "high", sourceSequence: 1, sessionId: "session-1", timelineEpoch: 1, createdSessionTimeMs: 1000, expiresSessionTimeMs: 10000, catalogVersion: LIVE_ENGINEER_AUDIO_CATALOG_VERSION, segmentIds: ["spotter.car-left"] };
@@ -8,7 +9,7 @@ const line: LiveEngineerVoiceLineMessageV3 = { type: "live-engineer-voice-line",
 test("expired V3 voice line does not start audio and reports terminal expiry", () => {
   const statuses: string[] = [];
   let plays = 0;
-  const audio = { play: async () => { plays += 1; }, stop: () => {}, setVolume: () => {} };
+  const audio = { play: async () => { plays += 1; }, stop: () => {}, clearAssets: () => {}, dispose: () => {}, setVolume: () => {} };
   const session = new LiveEngineerPlaybackSession(audio, { enqueueControl: (message) => statuses.push(message.type === "live-engineer-delivery-status" ? `${message.status}:${message.reason ?? ""}` : message.type), finishVoiceLine: () => {}, setPlayback: () => {} }, () => 2300);
   session.start({ ...line, protocolVersion: 3, sessionId: "session-1", timelineEpoch: 4, createdSessionTimeMs: 1200, expiresSessionTimeMs: 2200 } as never, true, 0.8);
   expect(plays).toBe(0);
@@ -18,7 +19,7 @@ test("expired V3 voice line does not start audio and reports terminal expiry", (
 test("volume changes update gain without restarting unresolved playback", async () => {
   let resolve!: () => void;
   const statuses: string[] = [];
-  const audio = { plays: 0, stops: 0, volumes: [] as number[], play: async () => { audio.plays += 1; await new Promise<void>((done) => { resolve = done; }); }, stop: () => { audio.stops += 1; }, setVolume: (value: number) => { audio.volumes.push(value); } };
+  const audio = { plays: 0, stops: 0, volumes: [] as number[], play: async () => { audio.plays += 1; await new Promise<void>((done) => { resolve = done; }); }, stop: () => { audio.stops += 1; }, clearAssets: () => {}, dispose: () => {}, setVolume: (value: number) => { audio.volumes.push(value); } };
   const session = new LiveEngineerPlaybackSession(audio, { enqueueControl: (message) => statuses.push(message.type === "live-engineer-delivery-status" ? message.status : message.type), finishVoiceLine: () => statuses.push("finish"), setPlayback: () => {} }, () => 1000);
   session.start(line, true, 0.8);
   session.setVolume(0.3);
@@ -37,7 +38,7 @@ test("unsupported voice-line catalog fails before audio starts and releases the 
   let plays = 0;
   let finished: string | undefined;
   const session = new LiveEngineerPlaybackSession(
-    { play: async () => { plays++; }, stop: () => {}, setVolume: () => {} },
+    { play: async () => { plays++; }, stop: () => {}, clearAssets: () => {}, dispose: () => {}, setVolume: () => {} },
     { enqueueControl: (message) => statuses.push(message), finishVoiceLine: (id) => { finished = id; }, setPlayback: () => {} },
     () => 1000,
   );
@@ -121,4 +122,28 @@ test("replay schedule uses decoded buffers and includes join and phrase gaps", a
   });
   expect.assertions(3);
   await player.play(clips.map(({ segmentId }) => segmentId));
+});
+
+test("voice pack stays ready while a refetch is in flight", () => {
+  expect(isVoicePackReady({ data: { state: "ready" }, isError: false })).toBe(true);
+  expect(isVoicePackReady({ data: { state: "ready" }, isError: true })).toBe(false);
+  expect(isVoicePackReady({ data: undefined, isError: false })).toBe(false);
+});
+
+test("a line's enabled gate ignores the other family's toggle", () => {
+  const settings = (radioSpotterEnabled: boolean, radioRaceEngineerEnabled: boolean) => ({ radioSpotterEnabled, radioRaceEngineerEnabled });
+  expect(isRadioFamilyEnabled("spotter", settings(true, true))).toBe(isRadioFamilyEnabled("spotter", settings(true, false)));
+  expect(isRadioFamilyEnabled("opponent-pace", settings(true, true))).toBe(isRadioFamilyEnabled("opponent-pace", settings(false, true)));
+  expect(isRadioFamilyEnabled("spotter", settings(false, true))).toBe(false);
+});
+
+test("invalidating assets mid-line fails the active delivery and releases it", () => {
+  const statuses: string[] = [];
+  let finished: string | undefined;
+  const audio = { play: () => new Promise<void>(() => {}), stop: () => {}, clearAssets: () => {}, dispose: () => {}, setVolume: () => {} };
+  const session = new LiveEngineerPlaybackSession(audio, { enqueueControl: (m) => statuses.push(m.type === "live-engineer-delivery-status" ? m.status : m.type), finishVoiceLine: (id) => { finished = id; }, setPlayback: () => {} }, () => 1000);
+  session.start(line, true, 0.8);
+  session.invalidateAssets();
+  expect(statuses).toEqual(["started", "failed"]);
+  expect(finished).toBe(line.deliveryId);
 });

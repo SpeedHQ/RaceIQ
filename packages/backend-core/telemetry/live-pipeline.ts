@@ -73,7 +73,8 @@ export class LiveTelemetryPipeline {
   /** Live Tuning Dashboard: gates the per-packet transient issue detector.
    *  Off by default — client opts in via `POST /api/live-analysis`. */
   private _liveIssuesEnabled = false;
-  private _timelineEpoch = 0;
+  private _engineerEnabledGameId: GameId | null = null;
+  private _engineerEnabledCached = false;
   private _voiceEngine: LiveEngineerVoiceEngine;
   private _triggerCatalog = new RaceEngineerTriggerCatalog();
   private _recordingSession: RecordingSession | null = null;
@@ -472,7 +473,17 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private _isEngineerEnabled(gameId: GameId): boolean {
+    if (typeof this._engineerEnabled !== "function") return this._engineerEnabled;
+    if (this._engineerEnabledGameId !== gameId) {
+      this._engineerEnabledCached = this._engineerEnabled(gameId);
+      this._engineerEnabledGameId = gameId;
+    }
+    return this._engineerEnabledCached;
+  }
+
   handleLiveEngineerMessage(message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3) {
+    if (!this._lapDetectorGameId || !this._isEngineerEnabled(this._lapDetectorGameId)) return undefined;
     const line = this._voiceEngine.handle(message);
     if (line) return { ...line, sentAtUnixMs: Date.now() };
   }
@@ -582,7 +593,6 @@ export class LiveTelemetryPipeline {
 
         await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
         this.pitTracker.reset();
-        this._timelineEpoch += 1;
         this._voiceEngine.reset();
         this._triggerCatalog.reset();
         this.pitTracker.setTireThresholds(adapter.tireHealthThresholds.yellow);
@@ -891,12 +901,12 @@ export class LiveTelemetryPipeline {
       receivedAtMs: Date.now(),
     });
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, projection });
-    const engineerEnabled =
-      typeof this._engineerEnabled === "function"
-        ? this._engineerEnabled(packet.gameId as GameId)
-        : this._engineerEnabled;
-    if (engineerEnabled) {
-      this._voiceEngine.consume(this._triggerCatalog.consume(projection.semanticFrame));
+    if (this._isEngineerEnabled(packet.gameId as GameId)) {
+      try {
+        this._voiceEngine.consume(this._triggerCatalog.consume(projection.semanticFrame));
+      } catch (error) {
+        logger.error({ err: error }, "Live engineer voice engine failed");
+      }
     }
 
     if (!this._skipDevState && this.ws.wantsDevState) {

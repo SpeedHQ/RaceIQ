@@ -16,10 +16,10 @@ import type {
   RaceEngineerTriggerResultV1,
 } from "./contracts";
 import { createPreviousValueState, type PreviousValueState } from "./common";
-import { RaceEngineerTriggerFrame } from "./frame";
 import { triggerTyreMonitor, triggerEngineMonitor, triggerDamageReporting } from "./car-health-triggers";
 import { triggerConditionsMonitor } from "./conditions-triggers";
 import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "./race-control-triggers";
+import { RaceEngineerTriggerFrame, buildSemanticSlots } from "./frame";
 import { triggerFrozenOrderMonitor, triggerLapCounter, triggerPosition, triggerRaceTime, triggerSessionEndMessages } from "./session-triggers";
 import { triggerSpotter } from "./spotter-trigger";
 import { triggerBattery, triggerFuel, triggerPitStops, triggerPushNow, triggerStrategy } from "./strategy-triggers";
@@ -154,7 +154,7 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   unavailable("FrozenOrderMonitor", triggerFrozenOrderMonitor),
   unavailable("Ratings", triggerRatings),
   descriptor("MulticlassWarnings", triggerMulticlassWarnings, [
-    "identity.player-car-class-id", "motion.position-x", "motion.position-z", "motion.speed",
+    "identity.player-car-class-id", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw",
     "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id",
     "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed",
   ], "partial", undefined, "implemented", { "f1-2025": null }),
@@ -245,6 +245,7 @@ const capabilityMap = (gameId: GameId, observed?: ReadonlyMap<string, boolean>, 
     }
     return [item.family, { state: "active", reasonCode: observed ? undefined : "semantic-not-projected" }];
   })) as Record<RaceEngineerEventFamily, RaceEngineerCapability>;
+type RaceEngineerCapabilities = Record<RaceEngineerEventFamily, RaceEngineerCapability>;
 export class RaceEngineerTriggerCatalog {
   private readonly options: RaceEngineerTriggerCatalogOptions;
   private readonly states = new Map<RaceEngineerEventFamily, PreviousValueState>(
@@ -252,6 +253,10 @@ export class RaceEngineerTriggerCatalog {
   );
   private readonly observed = new Map<string, boolean>();
   private readonly ready = new Map<RaceEngineerEventFamily, boolean>();
+  private observedVersion = 0;
+  private capabilityCache: { gameId: GameId; version: number; value: RaceEngineerCapabilities } | null = null;
+  private slotIds: readonly string[] | null = null;
+  private slots: Readonly<Record<string, number>> = {};
   private streamKey = "";
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
@@ -262,49 +267,56 @@ export class RaceEngineerTriggerCatalog {
       this.streamKey = key;
       this.timelineEpoch += 1;
       this.observed.clear();
+      this.observedVersion += 1;
       this.ready.clear();
       for (const item of RACE_ENGINEER_TRIGGER_CATALOG) this.states.set(item.family, item.createState());
     }
     this.observedGameId = source.simulator;
-    source.ids.forEach((id, index) => {
+    for (let index = 0; index < source.ids.length; index += 1) {
       const value = source.values[index];
-      this.observed.set(id, value?.state === "ok" && value.freshness === "fresh");
-    });
-    const frame = new RaceEngineerTriggerFrame(source);
+      const fresh = value?.state === "ok" && value.freshness === "fresh";
+      const id = source.ids[index]!;
+      if (this.observed.get(id) !== fresh) {
+        this.observed.set(id, fresh);
+        this.observedVersion += 1;
+      }
+    }
+    const frame = new RaceEngineerTriggerFrame(source, this.slotsFor(source.ids));
     const context = frame.context();
     if (Number.isFinite(distanceToPitEntryM)) context.distanceToPitEntryM = distanceToPitEntryM;
     const now = sessionTime(source);
-    const caps = capabilityMap(source.simulator, this.observed, this.options.allowUnsupportedGame);
-    const drafts = RACE_ENGINEER_TRIGGER_CATALOG.flatMap((item) => {
-      const capability = caps[item.family];
+    const caps = this.currentCapabilities(source.simulator);
+    const sessionId = String(source.sessionId ?? "");
+    const events: RaceEngineerTriggerEventV1[] = [];
+    for (const item of RACE_ENGINEER_TRIGGER_CATALOG) {
       const wasReady = this.ready.get(item.family) === true;
-      const isReady = capability.state === "active";
-      if (!isReady) {
+      if (caps[item.family].state !== "active") {
         if (wasReady) this.states.set(item.family, item.createState());
         this.ready.set(item.family, false);
-        return [];
+        continue;
       }
       if (!wasReady) {
         this.states.set(item.family, item.createState());
         this.ready.set(item.family, true);
         normalize(item.trigger({ frame, context, sessionTimeMs: now }, this.states.get(item.family)!));
-        return [];
+        continue;
       }
-      return normalize(item.trigger({ frame, context, sessionTimeMs: now }, this.states.get(item.family)!))
-        .map((draft) => ({ ...draft, family: item.family }));
-    });
-    const events: RaceEngineerTriggerEventV1[] = drafts.map((draft, ordinal) => ({
-      ...draft,
-      triggerId: `${source.streamId}/${this.timelineEpoch}/${source.sequence}/${draft.family}/${draft.eventKey}/${ordinal}`,
-      sessionId: String(source.sessionId ?? ""),
-      timelineEpoch: this.timelineEpoch,
-      sourceSequence: source.sequence,
-      sessionTimeMs: now,
-      source: RACE_ENGINEER_EVENT_SOURCES[draft.family]![0]!,
-    }));
+      for (const draft of normalize(item.trigger({ frame, context, sessionTimeMs: now }, this.states.get(item.family)!))) {
+        events.push({
+          ...draft,
+          family: item.family,
+          triggerId: `${source.streamId}/${this.timelineEpoch}/${source.sequence}/${item.family}/${draft.eventKey}/${events.length}`,
+          sessionId,
+          timelineEpoch: this.timelineEpoch,
+          sourceSequence: source.sequence,
+          sessionTimeMs: now,
+          source: RACE_ENGINEER_EVENT_SOURCES[item.family]![0]!,
+        });
+      }
+    }
     return {
       streamId: source.streamId,
-      sessionId: String(source.sessionId ?? ""),
+      sessionId,
       timelineEpoch: this.timelineEpoch,
       sourceSequence: source.sequence,
       sessionTimeMs: now,
@@ -317,12 +329,30 @@ export class RaceEngineerTriggerCatalog {
   reset(): void {
     this.streamKey = "";
     this.observed.clear();
+    this.observedVersion += 1;
     this.ready.clear();
     this.observedGameId = null;
     for (const item of RACE_ENGINEER_TRIGGER_CATALOG) this.states.set(item.family, item.createState());
   }
-  capabilities(gameId: GameId): Record<RaceEngineerEventFamily, RaceEngineerCapability> {
+  capabilities(gameId: GameId): RaceEngineerCapabilities {
     return capabilityMap(gameId, this.observedGameId === gameId ? this.observed : undefined, this.options.allowUnsupportedGame);
+  }
+  private currentCapabilities(gameId: GameId): RaceEngineerCapabilities {
+    const cached = this.capabilityCache;
+    if (cached !== null && cached.gameId === gameId && cached.version === this.observedVersion) return cached.value;
+    const value = capabilityMap(gameId, this.observed, this.options.allowUnsupportedGame);
+    this.capabilityCache = { gameId, version: this.observedVersion, value };
+    return value;
+  }
+  private slotsFor(ids: readonly string[]): Readonly<Record<string, number>> {
+    const cached = this.slotIds;
+    if (cached !== ids) {
+      let same = cached !== null && cached.length === ids.length;
+      for (let index = 0; same && index < ids.length; index += 1) same = cached![index] === ids[index];
+      if (!same) this.slots = buildSemanticSlots(ids);
+      this.slotIds = ids;
+    }
+    return this.slots;
   }
 }
 export const capabilities = (gameId: GameId): Record<RaceEngineerEventFamily, RaceEngineerCapability> => capabilityMap(gameId);

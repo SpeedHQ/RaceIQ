@@ -17,7 +17,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 import { useLiveEngineerReplayAudio } from "./replay-audio";
 import { useLiveEngineerReplayPlayback, type ReplayFrameRange } from "./replay-playback";
 import { ReplayAudioTimeline } from "./ReplayAudioTimeline";
-import type { DevTrackPoint as Point } from "../../contracts/dev-host";
+import type { DevTrackPoint as Point, LiveEngineerDevHost } from "../../contracts/dev-host";
 import { AccOpponentStandings, AnalyseDataContent, AnalyseTrackMap, Badge, Button, Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle, F1CarDamageSection, SearchSelect, Tabs, TabsContent, TabsList, TabsTrigger, useUnits, type BadgeProps } from "./bindings";
 import { useLiveEngineerDevHost } from "./host";
 
@@ -66,11 +66,11 @@ async function readReplayStream(response: Response, onProgress: (progress: Repla
   throw new Error("Replay stream ended without result");
 }
 
-async function fetchWithTimeout(url: string, timeoutMs = 60_000): Promise<Response> {
+async function fetchWithTimeout(fetcher: LiveEngineerDevHost["authenticatedFetch"], url: string, timeoutMs = 60_000): Promise<Response> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { signal: controller.signal });
+    return await fetcher(url, { signal: controller.signal });
   } finally {
     window.clearTimeout(timeout);
   }
@@ -258,7 +258,7 @@ export function DevLiveEngineerReplay() {
   const [timelineHeight, setTimelineHeight] = useState(0);
   const audio = useLiveEngineerReplayAudio();
   const units = useUnits();
-  const { normalizeAccCompetitors } = useLiveEngineerDevHost();
+  const { normalizeAccCompetitors, authenticatedFetch } = useLiveEngineerDevHost();
 
   const range = useMemo<ReplayFrameRange | null>(() => {
     if (!replay || lapFilter === "all") return null;
@@ -339,7 +339,7 @@ export function DevLiveEngineerReplay() {
     setSessionsLoading(true);
     setReplay(null);
     setError(null);
-    void fetchWithTimeout(`/api/sessions?gameId=${encodeURIComponent(gameId)}`)
+    void fetchWithTimeout(authenticatedFetch, `/api/sessions?gameId=${encodeURIComponent(gameId)}`)
       .then(async (response) => {
         const body = await readJson(response);
         if (!response.ok || !Array.isArray(body)) throw new Error((body as JsonResponse).error as string ?? `Unable to load sessions (${response.status})`);
@@ -366,7 +366,7 @@ export function DevLiveEngineerReplay() {
       const query = new URLSearchParams({ gameId: requestGameId });
       if (catalogEntry) query.set("scenario", catalogEntry.backendScenario);
       else query.set("sessionId", sessionId);
-      const response = await fetchWithTimeout(`${catalogEntry ? "/api/dev/live-engineer/session-replay-stream" : "/api/dev/live-engineer/session-replay"}?${query.toString()}`);
+      const response = await fetchWithTimeout(authenticatedFetch, `${catalogEntry ? "/api/dev/live-engineer/session-replay-stream" : "/api/dev/live-engineer/session-replay"}?${query.toString()}`);
       const nextReplay = catalogEntry
         ? await readReplayStream(response, (progress) => { if (requestRef.current === request) setReplayProgress(progress); })
         : await (async () => {

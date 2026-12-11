@@ -608,11 +608,11 @@ const SEMANTIC_DEFINITIONS_EXTENDED: Record<string, SemanticDefinition> = {
     "m/s",
     "structured",
   ),
-  "motion.competitor.speed": semanticDefinition(
-    "Competitor speed",
-    "Ground speed for each competitor.",
+  "motion.competitor.yaw": semanticDefinition(
+    "Competitor yaw",
+    "World yaw for each competitor.",
     "race.competitor.timing",
-    "m/s",
+    "rad",
     "structured",
   ),
   "race.competitor.connected": semanticDefinition(
@@ -635,13 +635,6 @@ const SEMANTIC_DEFINITIONS_EXTENDED: Record<string, SemanticDefinition> = {
     "engine",
     "ratio",
     "scalar",
-  ),
-  "timing.competitor.last-lap-valid": semanticDefinition(
-    "Competitor last lap validity",
-    "Whether each competitor's last lap was valid.",
-    "race.competitor.timing",
-    "boolean",
-    "structured",
   ),
 };
 

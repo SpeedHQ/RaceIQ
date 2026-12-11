@@ -623,7 +623,7 @@ export class F1StateAccumulator {
           className: formulaClassName,
           classPosition: car.position,
           isPlayer: i === this.playerCarIndex,
-          connected: true,
+          connected: car.resultStatus === 2 || car.resultStatus === 3,
           currentLapNum: car.currentLapNum,
           completedLapNumber: history?.lastLapNumber ?? Math.max(0, car.currentLapNum - 1),
           completionSourceSequence: header.overallFrameIdentifier,

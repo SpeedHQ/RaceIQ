@@ -84,7 +84,7 @@ export class ParsingProcessor implements TripletProcessor {
         timestampMs,
       });
       if (packet) {
-        const frameReceivedAtMs = Date.now();
+        const frameReceivedAtMs = timestampMs;
         packet.TimestampMS = frameReceivedAtMs;
         const playerCarIndex = triplet.graphics.length >= GRAPHICS.playerCarID.offset + 4
           ? triplet.graphics.readInt32LE(GRAPHICS.playerCarID.offset)

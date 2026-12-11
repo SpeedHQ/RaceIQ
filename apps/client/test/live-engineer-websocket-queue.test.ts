@@ -35,10 +35,10 @@ test("send failure retains current outbound head", () => {
   expect(ids()).toEqual(["a", "b"]);
 });
 
-test("socket closing after send retains current outbound head", () => {
+test("socket closing after send does not resend the delivered head", () => {
   reset();
   useLiveEngineerStore.getState().enqueueControl(status("a"));
   const socket: { readyState: WebSocket["readyState"]; send: () => void } = { readyState: open(), send: () => { socket.readyState = 3; } };
   flushLiveEngineerOutbound(socket);
-  expect(ids()).toEqual(["a"]);
+  expect(ids()).toEqual([]);
 });

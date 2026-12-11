@@ -12,6 +12,7 @@ import { F1CarDamageSection } from "@/components/f1/F1CarDamageSection";
 import { AccOpponentStandings } from "@/components/acc/AccOpponentStandings";
 import { normalizeAccCompetitors, type LiveCompetitorView, type LiveTelemetryView } from "@/lib/live-telemetry-view";
 import { useUnits } from "@/hooks/useUnits";
+import { authenticatedFetch } from "@/lib/rpc";
 
 type Units = ReturnType<typeof useUnits>;
 
@@ -37,6 +38,7 @@ const liveEngineerDevHost: LiveEngineerDevHost = {
   ),
   normalizeAccCompetitors,
   useUnits,
+  authenticatedFetch,
 };
 
 export function LiveEngineerDevHostProvider({ children }: { children: ReactNode }) {

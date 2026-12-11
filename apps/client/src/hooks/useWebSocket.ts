@@ -98,17 +98,23 @@ function refreshCaptureReadiness(terminal: boolean) {
 
 const VERSION_REQUEST_TIMEOUT_MS = 10_000;
 const RACE_RESULT_REPROCESS_ERROR = "One or more race results could not be reconciled.";
+let flushingLiveEngineerOutbound = false;
 export function flushLiveEngineerOutbound(socket: Pick<WebSocket, "readyState" | "send">): void {
-  while (socket.readyState === WebSocket.OPEN) {
-    const message = useLiveEngineerStore.getState().outbound[0];
-    if (!message) return;
-    try {
-      socket.send(JSON.stringify(message));
-    } catch {
-      return;
+  if (flushingLiveEngineerOutbound) return;
+  flushingLiveEngineerOutbound = true;
+  try {
+    while (socket.readyState === WebSocket.OPEN) {
+      const message = useLiveEngineerStore.getState().takeOutbound();
+      if (!message) return;
+      try {
+        socket.send(JSON.stringify(message));
+      } catch {
+        useLiveEngineerStore.getState().requeueOutbound(message);
+        return;
+      }
     }
-    if (socket.readyState !== WebSocket.OPEN) return;
-    useLiveEngineerStore.getState().takeOutbound();
+  } finally {
+    flushingLiveEngineerOutbound = false;
   }
 }
 
@@ -286,6 +292,7 @@ export function useWebSocket() {
         telemetryStore.actions.clearTelemetry();
         telemetryStore.actions.setServerStatus(null);
         devTelemetryStore.actions.clear();
+        useLiveEngineerStore.getState().resetVoice();
         // If update was in progress, transition to reconnecting stage
         // Covers both "installing" and "downloading" (race: server may exit before WS "installing" message arrives)
         const stage = s.updateProgress?.stage;

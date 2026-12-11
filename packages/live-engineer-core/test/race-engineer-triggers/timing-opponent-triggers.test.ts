@@ -33,6 +33,7 @@ const frame = (sequence: number, values: Record<string, unknown>): LiveResolvedS
     ["motion.position-x", 0],
     ["motion.position-z", 0],
     ["motion.speed", 50],
+    ["motion.yaw", 0],
     ["race.competitor.car-index", [1]],
     ["race.competitor.connected", [true]],
     ["race.competitor.pit-status", ["out"]],

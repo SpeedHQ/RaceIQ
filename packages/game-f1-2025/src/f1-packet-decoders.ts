@@ -15,7 +15,7 @@ export interface F1SessionData {
 }
 export interface F1LapCarData {
   currentLapTime: number; lastLapTime: number; bestLapTime: number;
-  currentLapNum: number; position: number; pitStatus: number; numPitStops: number; totalDistance: number;
+  currentLapNum: number; position: number; pitStatus: number; numPitStops: number; totalDistance: number; resultStatus: number;
 }
 export interface F1LapData {
   currentLapTime: number; lastLapTime: number; bestLapTime: number;
@@ -118,7 +118,7 @@ export function decodeF1Session(data: Buffer): F1SessionData | null {
 }
 export function decodeF1LapData(data: Buffer, playerCarIndex: number, maxCars = 22): F1LapData | null {
   const size = 57; const allCars: F1LapCarData[] = [];
-  for (let i = 0; i < maxCars && data.length >= (i + 1) * size; i++) { const o = i * size; allCars.push({ lastLapTime: data.readUInt32LE(o) / 1000, currentLapTime: data.readUInt32LE(o + 4) / 1000, bestLapTime: 0, currentLapNum: data.readUInt8(o + 33), position: data.readUInt8(o + 32), pitStatus: data.readUInt8(o + 34), numPitStops: data.readUInt8(o + 35), totalDistance: data.readFloatLE(o + 24) }); }
+  for (let i = 0; i < maxCars && data.length >= (i + 1) * size; i++) { const o = i * size; allCars.push({ lastLapTime: data.readUInt32LE(o) / 1000, currentLapTime: data.readUInt32LE(o + 4) / 1000, bestLapTime: 0, currentLapNum: data.readUInt8(o + 33), position: data.readUInt8(o + 32), pitStatus: data.readUInt8(o + 34), numPitStops: data.readUInt8(o + 35), totalDistance: data.readFloatLE(o + 24), resultStatus: data.readUInt8(o + 45) }); }
   const o = playerCarIndex * size; if (data.length < o + size) return null;
   const s1 = data.readUInt8(o + 10) * 60000 + data.readUInt16LE(o + 8); const s2 = data.readUInt8(o + 13) * 60000 + data.readUInt16LE(o + 11);
   return { lastLapTime: data.readUInt32LE(o) / 1000, currentLapTime: data.readUInt32LE(o + 4) / 1000, bestLapTime: 0, currentLapNum: data.readUInt8(o + 33), position: data.readUInt8(o + 32), totalDistance: data.readFloatLE(o + 24), lapDistance: data.readFloatLE(o + 20), sector: data.readUInt8(o + 36), sector1Time: s1 / 1000, sector2Time: s2 / 1000, currentLapInvalid: data.readUInt8(o + 37), penalties: data.readUInt8(o + 38), totalWarnings: data.readUInt8(o + 39), cornerCuttingWarnings: data.readUInt8(o + 40), driverStatus: data.readUInt8(o + 44), resultStatus: data.readUInt8(o + 45), pitLaneTimerActive: data.readUInt8(o + 46), pitLaneTimeInLaneInMS: data.readUInt16LE(o + 47), speedTrapFastestSpeed: data.readFloatLE(o + 52), gridPosition: data.readUInt8(o + 4), allCars };
@@ -172,15 +172,25 @@ export function decodeF1SessionHistory(data: Buffer): F1SessionHistoryData | nul
   if (data.length < 7) return null;
   const carIndex = data.readUInt8(0), count = data.readUInt8(1), bestS1Lap = data.readUInt8(4), bestS2Lap = data.readUInt8(5), bestS3Lap = data.readUInt8(6);
   const size = 14, base = 7; const sector = (o: number, ms: number, min: number) => (data.readUInt8(o + min) * 60000 + data.readUInt16LE(o + ms)) / 1000;
-  let bestS1 = 0, bestS2 = 0, bestS3 = 0, bestLapTime = 0, lastS1 = 0, lastS2 = 0, lastS3 = 0, lastLapValidBitFlags = 0;
+  let bestS1 = 0, bestS2 = 0, bestS3 = 0, bestLapTime = 0, lastS1 = 0, lastS2 = 0, lastS3 = 0, lastLapValidBitFlags = 0, lastCompletedLap = 0;
   if (bestS1Lap > 0 && bestS1Lap <= count) { const o = base + (bestS1Lap - 1) * size; if (data.length >= o + size) bestS1 = sector(o, 4, 6); }
   if (bestS2Lap > 0 && bestS2Lap <= count) { const o = base + (bestS2Lap - 1) * size; if (data.length >= o + size) bestS2 = sector(o, 7, 9); }
   if (bestS3Lap > 0 && bestS3Lap <= count) { const o = base + (bestS3Lap - 1) * size; if (data.length >= o + size) bestS3 = sector(o, 10, 12); }
   const lapSectors: F1SessionHistoryData["lapSectors"] = [];
   if (count > 0) {
-    const last = base + (count - 1) * size;
-    if (data.length >= last + size) { const ms = data.readUInt32LE(last); lastS1 = sector(last, 4, 6); lastS2 = sector(last, 7, 9); lastS3 = sector(last, 10, 12); lastLapValidBitFlags = data.readUInt8(last + 13); if (ms > 0) bestLapTime = ms / 1000; }
-    for (let i = 0; i < count; i++) { const o = base + i * size; if (data.length < o + size) break; const sectors = { lapTime: data.readUInt32LE(o) / 1000, s1: sector(o, 4, 6), s2: sector(o, 7, 9), s3: sector(o, 10, 12), lapValidBitFlags: data.readUInt8(o + 13) }; const lapValidBitFlags = data.readUInt8(o + 13); lapSectors.push({ lapNumber: i + 1, sectors, lapValidBitFlags }); if (sectors.lapTime > 0 && (bestLapTime === 0 || sectors.lapTime < bestLapTime)) bestLapTime = sectors.lapTime; }
+    for (let i = 0; i < count; i++) {
+      const o = base + i * size;
+      if (data.length < o + size) break;
+      const lapValidBitFlags = data.readUInt8(o + 13);
+      const sectors = { lapTime: data.readUInt32LE(o) / 1000, s1: sector(o, 4, 6), s2: sector(o, 7, 9), s3: sector(o, 10, 12), lapValidBitFlags };
+      lapSectors.push({ lapNumber: i + 1, sectors, lapValidBitFlags });
+      if (sectors.lapTime > 0) {
+        lastCompletedLap = i + 1;
+        lastS1 = sectors.s1; lastS2 = sectors.s2; lastS3 = sectors.s3;
+        lastLapValidBitFlags = lapValidBitFlags;
+        if (bestLapTime === 0 || sectors.lapTime < bestLapTime) bestLapTime = sectors.lapTime;
+      }
+    }
   }
-  return { carIndex, history: { bestS1, bestS2, bestS3, lastS1, lastS2, lastS3, bestLapTime, lastLapNumber: count, lastLapValidBitFlags }, lapSectors };
+  return { carIndex, history: { bestS1, bestS2, bestS3, lastS1, lastS2, lastS3, bestLapTime, lastLapNumber: lastCompletedLap, lastLapValidBitFlags }, lapSectors };
 }

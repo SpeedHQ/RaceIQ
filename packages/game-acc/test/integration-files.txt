@@ -5,3 +5,4 @@ packages/game-acc/test/acc-broadcast-capture.test.ts
 packages/game-acc/test/acc-broadcast-client.test.ts
 packages/game-acc/test/acc-broadcast-protocol.test.ts
 packages/game-acc/test/acc-broadcast-state.test.ts
+packages/game-acc/test/acc-broadcast-reconnect.test.ts

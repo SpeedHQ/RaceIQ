@@ -2,7 +2,6 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { fillNormSuspension } from "@raceiq/telemetry-core/telemetry/normalization";
-import { loadSettings } from "@raceiq/runtime-config/settings";
 
 // Fixed column order for CSV telemetry storage
 const TELEMETRY_FIELDS: (keyof TelemetryPacket)[] = [
@@ -81,12 +80,11 @@ function buildMeta(packets: TelemetryPacket[], storeOpponentGrid: boolean): Reco
 
 export interface TelemetryCompressionOptions {
   /** Preserve opponent grid snapshots in compressed telemetry metadata. */
-  storeOpponentGrid?: boolean;
+  storeOpponentGrid: boolean;
 }
 
-export function compressTelemetry(packets: TelemetryPacket[], options: TelemetryCompressionOptions = {}): Buffer {
-  const storeOpponentGrid = options.storeOpponentGrid ?? (loadSettings().storeOpponentGrid || process.env.RACEIQ_RECORD_OPPONENT_GRID === "true");
-  const meta = buildMeta(packets, storeOpponentGrid);
+export function compressTelemetry(packets: TelemetryPacket[], options: TelemetryCompressionOptions): Buffer {
+  const meta = buildMeta(packets, options.storeOpponentGrid);
   const csvHeader = TELEMETRY_FIELDS.join(",");
   const parts: string[] = [];
   if (meta) parts.push(JSON.stringify(meta));

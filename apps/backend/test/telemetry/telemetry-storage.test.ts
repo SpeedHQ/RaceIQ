@@ -13,7 +13,7 @@ describe("detailed telemetry storage", () => {
       TireCarcassTempRightFL: 86,
     } as TelemetryPacket;
 
-    const [restored] = decompressTelemetry(compressTelemetry([packet]));
+    const [restored] = decompressTelemetry(compressTelemetry([packet], { storeOpponentGrid: false }));
 
     expect(restored.gameId).toBe("iracing");
     expect(restored.TireTempFL).toBe(84);
@@ -44,7 +44,7 @@ describe("detailed telemetry storage", () => {
       Speed: 42,
     } as TelemetryPacket;
 
-    const [restored] = decompressTelemetry(compressTelemetry([packet]));
+    const [restored] = decompressTelemetry(compressTelemetry([packet], { storeOpponentGrid: false }));
 
     expect(restored.carId).toBe('Porsche, "992"');
     expect(restored.trackId).toBe(trackId);

@@ -1,5 +1,6 @@
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
+import { isPitStatus } from "./race-engineer-triggers/status";
 
 export type LiveEngineerLapStateInput = {
   lapNumber: number;
@@ -65,7 +66,7 @@ export function extractLiveEngineerSemanticInput(frame: LiveResolvedSemanticFram
     if (frame.simulator === "acc") {
       const currentLapValid = scalar(values, "timing.current-lap-valid");
       const pitStatus = scalar(values, "race.pit-status");
-      if (typeof currentLapValid === "boolean" && typeof pitStatus === "string") lapState = { lapNumber, lastLapTimeSeconds, currentLapValid, inPit: pitStatus !== "out" && pitStatus !== "on-track" };
+      if (typeof currentLapValid === "boolean" && typeof pitStatus === "string") lapState = { lapNumber, lastLapTimeSeconds, currentLapValid, inPit: isPitStatus(pitStatus) };
     } else if (frame.simulator === "iracing") {
       const trackSurface = scalar(values, "identity.player-track-surface");
       const onPitRoad = scalar(values, "race.on-pit-road");
@@ -73,7 +74,7 @@ export function extractLiveEngineerSemanticInput(frame: LiveResolvedSemanticFram
     } else if (frame.simulator === "f1-2025") {
       const currentLapValid = scalar(values, "timing.current-lap-valid");
       const pitStatus = scalar(values, "race.pit-status");
-      if (typeof currentLapValid === "boolean" && typeof pitStatus === "string") lapState = { lapNumber, lastLapTimeSeconds, currentLapValid, inPit: pitStatus !== "out" };
+      if (typeof currentLapValid === "boolean" && typeof pitStatus === "string") lapState = { lapNumber, lastLapTimeSeconds, currentLapValid, inPit: isPitStatus(pitStatus) };
     }
   }
 

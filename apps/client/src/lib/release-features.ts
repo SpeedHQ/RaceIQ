@@ -1,5 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { client } from "./rpc";
 
 const resolvedClientReleaseFeatures = {
   f1Experiments: false,
@@ -20,8 +21,8 @@ function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
   );
 }
 
-export async function loadClientReleaseFeatures(fetcher: typeof fetch = fetch): Promise<ReleaseFeatureFlags> {
-  const response = await fetcher("/api/auth/status");
+export async function loadClientReleaseFeatures(requestStatus: () => Promise<Pick<Response, "ok" | "status" | "json">> = () => client.api.auth.status.$get()): Promise<ReleaseFeatureFlags> {
+  const response = await requestStatus();
   if (!response.ok) throw new Error(`Failed to load runtime feature flags (${response.status})`);
   const status: unknown = await response.json();
   const value = status && typeof status === "object" ? (status as Record<string, unknown>).features : undefined;

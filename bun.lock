@@ -936,6 +936,7 @@
         "@gltf-transform/core": "4.5.1",
         "@gltf-transform/extensions": "4.5.1",
         "@gltf-transform/functions": "4.5.1",
+        "@raceiq/live-engineer": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
         "@raceiq/shared": "workspace:*",
         "fflate": "^0.8.3",

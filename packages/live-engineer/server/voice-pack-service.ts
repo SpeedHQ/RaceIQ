@@ -1,6 +1,5 @@
-import { mkdtemp, open, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { dirname, join, resolve, sep } from "node:path";
 import { setTimeout, setInterval, clearTimeout, clearInterval } from "node:timers";
 import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import {
@@ -13,6 +12,7 @@ import {
   type LiveEngineerVoicePackStatus,
 } from "@raceiq/live-engineer-core/audio-package";
 import { installPack } from "@raceiq/live-engineer-core/audio-installation";
+import { voicePackFetchSignal, withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
 
@@ -24,7 +24,7 @@ const INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 type Candidate = LiveEngineerVoicePackageRelease & { metadataUrl: string; archiveUrl: string };
 export interface LiveEngineerVoicePackServiceOptions {
-  fetchImpl?: (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => Promise<Response>;
+  fetchImpl?: VoicePackFetch;
   now?: () => Date;
   root?: string;
   isFeatureEnabled?: () => boolean;
@@ -73,36 +73,6 @@ function parseRelease(value: unknown, locale: string): Candidate | null {
   };
 }
 
-const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
-
-async function downloadBoundedResponse(response: Response, path: string): Promise<void> {
-  const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_ARCHIVE_BYTES) throw new Error("Voice package archive exceeds size limit");
-  const output = await open(path, "w");
-  const reader = response.body?.getReader();
-  try {
-    if (!reader) return;
-    let totalBytes = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      totalBytes += value.byteLength;
-      if (totalBytes > MAX_ARCHIVE_BYTES) {
-        await reader.cancel();
-        throw new Error("Voice package archive exceeds size limit");
-      }
-      let offset = 0;
-      while (offset < value.byteLength) {
-        const { bytesWritten } = await output.write(value, offset, value.byteLength - offset, null);
-        if (bytesWritten === 0) throw new Error("Unable to write voice package archive");
-        offset += bytesWritten;
-      }
-    }
-  } finally {
-    reader?.releaseLock();
-    await output.close();
-  }
-}
 export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePackServiceOptions): LiveEngineerVoicePackService {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => new Date());
@@ -133,7 +103,8 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     if (isCompatibleLiveEngineerAudioManifest(value)) {
       valid = true;
       for (const { path, sha256 } of [...value.clips, ...value.fullLines]) {
-        const file = join(root, path);
+        const file = resolve(root, path);
+        if (!file.startsWith(resolve(root) + sep)) { valid = false; break; }
         try {
           const details = await stat(file, { bigint: true });
           const cached = verified.get(path);
@@ -187,7 +158,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       const possible: Candidate[] = [];
       for (let page = 1; ; page++) {
         if (!featureEnabled() || (automatic && !automaticEnabled())) throw new Error("automatic-check-disabled");
-        const response = await fetchImpl(page === 1 ? API_URL : `${API_URL}&page=${page}`, { headers: { Accept: "application/vnd.github+json" } });
+        const response = await fetchImpl(page === 1 ? API_URL : `${API_URL}&page=${page}`, { headers: { Accept: "application/vnd.github+json" }, signal: voicePackFetchSignal() });
         if (!response.ok) throw new Error(`GitHub releases request failed (${response.status})`);
         const releases: unknown = await response.json();
         if (!Array.isArray(releases)) throw new Error("Invalid GitHub releases response");
@@ -202,7 +173,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       for (const candidate of possible) {
         if (!featureEnabled() || (automatic && !automaticEnabled())) throw new Error("automatic-check-disabled");
         let response: Response;
-        try { response = await fetchImpl(candidate.metadataUrl, { headers: { Accept: "application/json" } }); }
+        try { response = await fetchImpl(candidate.metadataUrl, { headers: { Accept: "application/json" }, signal: voicePackFetchSignal() }); }
         catch { metadataFailures += 1; continue; }
         if (!response.ok) { metadataFailures += 1; continue; }
         let metadata: unknown;
@@ -247,21 +218,15 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     if (installing) throw new Error("install-in-progress");
     installing = true;
     installFlight = (async () => {
-      let temporary: string | null = null;
       try {
         const current = await status();
         const shouldInstallCandidate = current.updateAvailable && latest;
         if (current.state === "ready" && !shouldInstallCandidate) return current;
         const expectedVersion = shouldInstallCandidate ? latest!.packageVersion : LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion;
-        const metadataSha = shouldInstallCandidate ? latest!.sha256 : undefined;
         const url = shouldInstallCandidate ? latest!.archiveUrl : LIVE_ENGINEER_AUDIO_PACKAGE.downloadUrl;
         if (!featureEnabled()) throw new Error("feature-disabled");
-        const response = await fetchImpl(url);
-        if (!response.ok) throw new Error(`Voice package download failed (${response.status})`);
-        temporary = await mkdtemp(join(tmpdir(), "raceiq-live-engineer-"));
-        const archive = join(temporary, "package.zip");
-        await downloadBoundedResponse(response, archive);
-        await installPack(archive, dirname(dirname(root)), expectedVersion, metadataSha);
+        await withVerifiedVoicePackArchive(url, fetchImpl, shouldInstallCandidate ? latest!.sha256 : undefined, (archive, sha256) =>
+          installPack(archive, dirname(dirname(root)), expectedVersion, sha256));
         const installedStatus = await status();
         if (installedStatus.state !== "ready" || installedStatus.installedVersion !== expectedVersion) throw new Error("Installed voice pack failed verification");
         updateError = null;
@@ -270,12 +235,8 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
         updateError = error instanceof Error ? error.message : String(error);
         throw error;
       } finally {
-        try {
-          if (temporary) await rm(temporary, { recursive: true, force: true });
-        } finally {
-          installing = false;
-          broadcast({ type: "live-engineer-package-update" });
-        }
+        installing = false;
+        broadcast({ type: "live-engineer-package-update" });
       }
     })();
     try { await installFlight; } finally { installFlight = null; }

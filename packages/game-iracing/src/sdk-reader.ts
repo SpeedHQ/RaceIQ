@@ -64,6 +64,7 @@ export const IRACING_TELEMETRY_VARIABLES = [
   "EngineWarnings",
   "PitRepairLeft",
   "PitOptRepairLeft",
+  "Pitch",
   "Roll",
   "YawRate",
   "PitchRate",

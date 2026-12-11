@@ -235,7 +235,7 @@ export function* iterateSessionCaptureRecords(
         return;
       }
       const metaPayload = bytes.subarray(offset + 8, offset + 8 + payloadBytes);
-      if (payloadBytes >= 4 && metaPayload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
+      if (payloadBytes !== 8 && payloadBytes >= 4 && metaPayload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
         pendingPrefixOffset ??= recordOffset;
         try {
           const batch = decodeAccBroadcastCaptureRecord(metaPayload);
@@ -406,7 +406,7 @@ export async function* iterateSessionCaptureRecordsAsync(
         const payload = await take(size);
         if (!payload) throw new Error("Truncated session capture record");
         const endOffset = offset;
-        if (size >= 4 && payload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
+        if (size !== 8 && size >= 4 && payload.readUInt32LE(0) === ACC_BROADCAST_CAPTURE_MAGIC) {
           pendingPrefixOffset ??= recordOffset;
           const header = Buffer.allocUnsafe(8);
           header.writeUInt32LE(META_FRAME_MAGIC, 0);

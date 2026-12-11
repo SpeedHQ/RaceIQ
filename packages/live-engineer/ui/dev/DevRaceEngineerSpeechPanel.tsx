@@ -1,3 +1,4 @@
+import { useLiveEngineerDevHost } from "./host";
 import { useMemo, useState } from "react";
 import { Button } from "./bindings";
 import { useDevSpeechAudio, type SpeechClip } from "./DevSpeechAudio";
@@ -69,6 +70,7 @@ const stateDefinitionFor = (state: (typeof relations)[number]) => stateDefinitio
 
 const sampleDeltaText = (deltaMs: number): string => formatLiveEngineerDeltaText(deltaMs);
 export function DevRaceEngineerSpeechPanel() {
+  const { authenticatedFetch } = useLiveEngineerDevHost();
   const [relation, setRelation] = useState<(typeof relations)[number]>("within-class-pace");
   const [voiceMode, setVoiceMode] = useState<"automatic" | "exact-response">("automatic");
   const [sampleDeltaMs, setSampleDeltaMs] = useState(300);
@@ -107,7 +109,7 @@ export function DevRaceEngineerSpeechPanel() {
     await navigator.clipboard.writeText(debugStateJson);
   };
   const renderPace = async (nextRelation: (typeof relations)[number], scope: "class" | "overall" = "class"): Promise<RenderedPace> => {
-    const response = await fetch("/api/dev/live-engineer/preview", {
+    const response = await authenticatedFetch("/api/dev/live-engineer/preview", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -159,11 +161,11 @@ export function DevRaceEngineerSpeechPanel() {
       ? { text: special.text, segmentIds: [`race-engineer.${special.state}`] }
       : side
         ? ((await (
-            await fetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ state: `three-wide-${side}`, overlapCount: 2 }) })
+            await authenticatedFetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ state: `three-wide-${side}`, overlapCount: 2 }) })
           ).json()) as RenderedPace)
         : activeScenarioStates.includes("cross-finish")
           ? ((await (
-              await fetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "lap-time", lapTimeMs: 92_417 }) })
+              await authenticatedFetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "lap-time", lapTimeMs: 92_417 }) })
             ).json()) as RenderedPace)
           : await renderPace(engineState);
     setEngineBusy(false);
@@ -190,7 +192,7 @@ export function DevRaceEngineerSpeechPanel() {
     const isCurrent = audio.beginPreview();
     if (example.kind === "preview-line") {
       const rendered = (await (
-        await fetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "preview-line", lineId: example.id }) })
+        await authenticatedFetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "preview-line", lineId: example.id }) })
       ).json()) as RenderedPace & { lineId?: string };
       if (!isCurrent()) return;
       audio.setResult(rendered);
@@ -201,11 +203,11 @@ export function DevRaceEngineerSpeechPanel() {
     const rendered =
       example.kind === "lap-time"
         ? ((await (
-            await fetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "lap-time", lapTimeMs: 92_417 }) })
+            await authenticatedFetch("/api/dev/live-engineer/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "lap-time", lapTimeMs: 92_417 }) })
           ).json()) as RenderedPace)
         : example.kind === "opponent-lap-pace"
           ? ((await (
-              await fetch("/api/dev/live-engineer/preview", {
+              await authenticatedFetch("/api/dev/live-engineer/preview", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify({

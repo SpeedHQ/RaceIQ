@@ -17,9 +17,10 @@ const equal = (a: unknown, b: unknown): boolean => {
 export const transition = (input: Parameters<RaceEngineerTriggerFunction<PreviousValueState>>[0], state: PreviousValueState, family: string, eventKey: string, id: TelemetryVariableId, severity: RaceEngineerTriggerDraftV1["severity"] = "info"): RaceEngineerTriggerDraftV1 | null => {
   void family;
   const current = input.frame.ok(id);
+  if (current === undefined) return null;
   if (!state.armed) { state.armed = true; state.previous = current; return null; }
   const previous = state.previous;
   state.previous = current;
-  if (current === undefined || equal(current, previous)) return null;
+  if (equal(current, previous)) return null;
   return { eventKey, severity, payload: { previous: previous as RaceEngineerTriggerDraftV1["payload"][string], current: current as RaceEngineerTriggerDraftV1["payload"][string] }, evidenceSemanticIds: [id] };
 };

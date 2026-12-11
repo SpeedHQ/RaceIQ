@@ -212,3 +212,20 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
   expect(repaired.status).toBe(200);
   expect(await repaired.json()).toMatchObject({ state: "ready", installedVersion: version, installing: false });
 });
+
+test("fallback install is refused when no sidecar SHA-256 can be fetched", async () => {
+  const { root } = await fixture();
+  const requested: string[] = [];
+  const service = createLiveEngineerVoicePackService({
+    root,
+    isFeatureEnabled: () => true,
+    broadcast: () => {},
+    fetchImpl: async (input) => {
+      requested.push(String(input));
+      return new Response("not found", { status: 404 });
+    },
+  });
+  await expect(service.install()).rejects.toThrow();
+  expect(requested).toEqual([LIVE_ENGINEER_AUDIO_PACKAGE.downloadUrl.replace(/\.zip$/, ".json")]);
+  expect((await service.getStatus()).state).toBe("download-required");
+});

@@ -104,12 +104,14 @@ export class AccBroadcastClient {
       state.apply(message, at);
       if (state.needsEntryList()) this.requestEntryListIfReady(socket, generation);
     });
+    const connectGate = Promise.withResolvers<void>();
     socket.on("error", () => {
       if (this.socket !== socket || this.generation !== generation) return;
       const overflowed = capture?.recordLifecycle("socket-error", this.options.now()).overflowed;
       state.setSocketConnected(false);
       if (overflowed) state.markMalformed("capture-overflow");
       if (!this.stopped) this.stop().catch(() => {});
+      connectGate.reject(new Error("ACC broadcast socket error"));
     });
     socket.on("close", () => {
       if (this.socket !== socket || this.generation !== generation) return;
@@ -122,15 +124,15 @@ export class AccBroadcastClient {
       this.lastEntryListRequestAt = -Infinity;
       if (!this.stopped) this.generation += 1;
     });
-    const connect = new Promise<void>((resolve) => socket.connect(this.options.port, this.options.host, resolve));
-    const pending = connect.then(() => {
+    socket.connect(this.options.port, this.options.host, connectGate.resolve);
+    const pending = connectGate.promise.then(() => {
       if (this.stopped || this.socket !== socket || this.generation !== generation) {
         socket.close();
         return;
       }
       this.sendRegistration(socket);
     }).finally(() => {
-      if (this.connectPromise) this.connectPromise = null;
+      if (this.connectPromise === pending) this.connectPromise = null;
     });
     this.connectPromise = pending;
     return pending;
@@ -154,6 +156,7 @@ export class AccBroadcastClient {
   async stop(): Promise<void> {
     this.stopped = true;
     this.generation += 1;
+    this.connectPromise = null;
     const socket = this.socket;
     this.socket = null;
     this.registered = false;

@@ -3312,5 +3312,8 @@
   "live_engineer_package_update_prompt": "Live Engineer voice package update available ({version}).",
   "live_engineer_package_required_contract": "Required engine {engine}, catalog {catalog}, language {language}.",
   "live_engineer_package_last_checked": "Last checked: {time}",
-  "live_engineer_package_up_to_date": "Voice package is up to date."
+  "live_engineer_package_up_to_date": "Voice package is up to date.",
+  "live_engineer_overlay_lap_summary": "Lap {lap}: {time}s · benchmark {benchmark}s",
+  "live_engineer_overlay_speak_exact_pace": "Speak exact pace",
+  "live_engineer_overlay_dismiss": "Dismiss"
 }

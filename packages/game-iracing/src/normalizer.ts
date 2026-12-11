@@ -110,6 +110,8 @@ export function restoreIRacingParserCheckpoint(bytes: Uint8Array): IRacingParser
         !Array.isArray(source.session))) ||
       !(source.schemaVersion === undefined || source.schemaVersion === 2 || source.schemaVersion === 3) ||
       !(source.sessionInfo === undefined || typeof source.sessionInfo === "string") ||
+      !(state.sessionInfo === undefined || state.sessionInfo === null || typeof state.sessionInfo === "string") ||
+      !(state.drivers === undefined || Array.isArray(state.drivers)) ||
       !(source.sessionInfoUpdate === undefined || Number.isInteger(source.sessionInfoUpdate))) {
     throw new Error("Invalid or unsupported iRacing parser checkpoint");
   }
@@ -133,6 +135,11 @@ export function restoreIRacingParserCheckpoint(bytes: Uint8Array): IRacingParser
   }
   return {
     ...createIRacingParserState(),
+    sessionInfo: state.sessionInfo ?? null,
+    sessionTypeSessionInfo: state.sessionTypeSessionInfo ?? null,
+    sessionTypeSessionNum: state.sessionTypeSessionNum ?? null,
+    sessionType: state.sessionType ?? "unknown",
+    drivers: state.drivers ?? [],
     sessionKey: state.sessionKey,
     rawLap: state.rawLap,
     lapStartSessionTime: state.lapStartSessionTime,
@@ -167,12 +174,6 @@ function numberArray(values: Record<string, IRacingValue>, name: string): number
   const output = value.map((entry) => typeof entry === "number" && Number.isFinite(entry) ? entry : Number.NaN);
   return output.some(Number.isNaN) ? undefined : output;
 }
-function booleanArray(values: Record<string, IRacingValue>, name: string): boolean[] | undefined {
-  const value = values[name];
-  if (!Array.isArray(value)) return undefined;
-  if (value.some((entry) => typeof entry !== "boolean" && entry !== 0 && entry !== 1)) return undefined;
-  return value.map((entry) => entry === true || (typeof entry === "number" && entry !== 0));
-}
 
 function bool(values: Record<string, IRacingValue>, name: string): boolean {
   const value = values[name];
@@ -186,35 +187,71 @@ const TRACK_LOCATIONS: Readonly<Record<number, IRacingCompetitor["trackLocationN
   3: "track",
 };
 
+const driverIndexValidity = new WeakMap<readonly IRacingDriverSnapshot[], boolean>();
+
+function hasUniqueCarIndexes(drivers: readonly IRacingDriverSnapshot[]): boolean {
+  let valid = driverIndexValidity.get(drivers);
+  if (valid === undefined) {
+    valid = drivers.length <= 64 && new Set(drivers.map((driver) => driver.carIndex)).size === drivers.length;
+    driverIndexValidity.set(drivers, valid);
+  }
+  return valid;
+}
+
+function rawArray(values: Record<string, IRacingValue>, name: string): readonly IRacingValue[] | undefined {
+  const value = values[name];
+  return Array.isArray(value) ? value : undefined;
+}
+
+function finiteAt(array: readonly IRacingValue[], index: number): number | undefined {
+  const value = array[index];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
 function buildCompetitors(
   values: Record<string, IRacingValue>,
   drivers: readonly IRacingDriverSnapshot[],
 ): readonly IRacingCompetitor[] {
-  const positions = numberArray(values, "CarIdxPosition");
-  const classPositions = numberArray(values, "CarIdxClassPosition");
-  const laps = numberArray(values, "CarIdxLapCompleted");
-  const pits = booleanArray(values, "CarIdxOnPitRoad");
-  const lastLaps = numberArray(values, "CarIdxLastLapTime");
-  const bestLaps = numberArray(values, "CarIdxBestLapTime");
-  const locations = numberArray(values, "CarIdxTrackSurface");
+  const positions = rawArray(values, "CarIdxPosition");
+  const classPositions = rawArray(values, "CarIdxClassPosition");
+  const laps = rawArray(values, "CarIdxLapCompleted");
+  const pits = rawArray(values, "CarIdxOnPitRoad");
+  const lastLaps = rawArray(values, "CarIdxLastLapTime");
+  const bestLaps = rawArray(values, "CarIdxBestLapTime");
+  const locations = rawArray(values, "CarIdxTrackSurface");
   if (!positions || !classPositions || !laps || !pits || !lastLaps || !bestLaps || !locations) return [];
-  if (drivers.length > 64 || new Set(drivers.map((driver) => driver.carIndex)).size !== drivers.length) return [];
+  if (!hasUniqueCarIndexes(drivers)) return [];
   const rows: IRacingCompetitor[] = [];
   for (const driver of drivers) {
     if (driver.isSpectator || driver.carIsPaceCar || driver.carClassId === undefined || driver.userId === undefined || !driver.displayName || !driver.carClassShortName) continue;
     const i = driver.carIndex;
-    const row = { position: positions[i], classPosition: classPositions[i], lapsComplete: laps[i], onPitRoad: pits[i], lastLapTime: lastLaps[i], bestLapTime: bestLaps[i], trackLocation: locations[i] };
-    if (![row.position, row.classPosition, row.lapsComplete, row.lastLapTime, row.bestLapTime, row.trackLocation].every((value) => typeof value === "number" && Number.isFinite(value)) || row.onPitRoad === undefined) continue;
-    const trackLocationName = TRACK_LOCATIONS[row.trackLocation!];
+    const position = finiteAt(positions, i);
+    const classPosition = finiteAt(classPositions, i);
+    const lapsComplete = finiteAt(laps, i);
+    const lastLap = finiteAt(lastLaps, i);
+    const bestLap = finiteAt(bestLaps, i);
+    const trackLocation = finiteAt(locations, i);
+    const pit = pits[i];
+    if (position === undefined || classPosition === undefined || lapsComplete === undefined || lastLap === undefined ||
+        bestLap === undefined || trackLocation === undefined ||
+        (typeof pit !== "boolean" && pit !== 0 && pit !== 1)) continue;
+    const trackLocationName = TRACK_LOCATIONS[trackLocation];
     if (!trackLocationName) continue;
+    const onPitRoad = pit === true || pit === 1;
     rows.push({
       ...driver,
-      ...row,
+      position,
+      classPosition,
+      lapsComplete,
+      onPitRoad,
+      lastLapTime: lastLap > 0 ? lastLap : Number.NaN,
+      bestLapTime: bestLap > 0 ? bestLap : Number.NaN,
+      trackLocation,
       driverId: String(driver.userId),
       driverName: driver.displayName,
       carClassIdString: String(driver.carClassId),
       carClassName: driver.carClassShortName,
-      pitStatus: row.onPitRoad ? "in_pit" : "out",
+      pitStatus: onPitRoad ? "in_pit" : "out",
       trackLocationName,
     });
   }
@@ -394,21 +431,7 @@ export function normalizeIRacingFrame(
     drivers = parseIRacingDrivers(frame.sessionInfo);
   }
   const competitors = buildCompetitors(values, drivers);
-  let currentLapTime = sdkCurrentLapTime;
-  if (state) {
-    if (state.sessionKey !== sessionKey || state.rawLap === null) {
-      state.sessionKey = sessionKey;
-      state.rawLap = rawLap;
-      state.lapStartSessionTime = sessionTime - sdkCurrentLapTime;
-    } else if (state.rawLap !== rawLap) {
-      // iRacing's Lap changes at the physical start/finish line, while
-      // LapCurrentLapTime rolls over roughly two seconds later. SessionTime is
-      // monotonic, so anchor elapsed time at the immediate Lap transition.
-      state.rawLap = rawLap;
-      state.lapStartSessionTime = sessionTime;
-    }
-    currentLapTime = Math.max(0, sessionTime - state.lapStartSessionTime);
-  }
+  const currentLapTime = updateCurrentLapClock(state, sessionKey, rawLap, sessionTime, sdkCurrentLapTime);
   const sectorStarts = normalizeSectorStarts(session.sectorStarts);
   const steeringAngle = scalar(values, "SteeringWheelAngle", 0);
   const steeringMax = Math.abs(scalar(values, "SteeringWheelAngleMax", 0));

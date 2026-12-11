@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { zipSync } from "fflate";
+import { withVerifiedVoicePackArchive } from "@raceiq/live-engineer/server";
 import { ROOT_DIR } from "./root";
 import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer-core/audio-package";
 import { installPack, validatePack } from "@raceiq/live-engineer-core/audio-installation";
+import { USER_VOICE_PACKS_DIR as INSTALL_ROOT } from "@raceiq/shared/platform/runtime/data-paths";
 const SOURCE = resolve(ROOT_DIR, "assets/live-engineer/qwen-v3");
-const INSTALL_ROOT = resolve(process.env.DATA_DIR ?? resolve(ROOT_DIR, "data"), "userdata", "voice-packs");
 const PACK_NAME = "live-engineer";
 
 async function main() {
@@ -34,11 +34,7 @@ async function main() {
   } else if (action === "install") {
     if (!argument) throw new Error("Usage: bun packages/tooling-build/src/voice-pack.ts install <zip-path|URL>");
     if (/^https?:\/\//.test(argument)) {
-      const response = await fetch(argument);
-      if (!response.ok) throw new Error(`Voice pack download failed: HTTP ${response.status}`);
-      const temporary = join(tmpdir(), `raceiq-${Date.now()}-${basename(new URL(argument).pathname)}`);
-      try { await writeFile(temporary, new Uint8Array(await response.arrayBuffer())); await installPack(temporary); }
-      finally { await rm(temporary, { force: true }); }
+      await withVerifiedVoicePackArchive(argument, fetch, undefined, (archive, sha256) => installPack(archive, INSTALL_ROOT, undefined, sha256));
     } else await installPack(resolve(argument));
     console.log(`Installed ${PACK_NAME} pack in ${INSTALL_ROOT}`);
   } else throw new Error(`Usage: bun packages/tooling-build/src/voice-pack.ts <build [zip-path]|install <zip-path|URL>>`);

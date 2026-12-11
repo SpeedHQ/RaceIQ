@@ -42,6 +42,9 @@ const accCompetitorFields = [
   ["lastLapValid", "timing.competitor.last-lap-valid", "boolean"],
 ] as const;
 
+let lastAccInputs: readonly unknown[] | null = null;
+let lastAccRows: LiveCompetitorView[] = [];
+
 export function normalizeAccCompetitors(frame: {
   values: Readonly<Record<string, unknown>>;
   states: Readonly<Record<string, ResolutionState>>;
@@ -53,6 +56,15 @@ export function normalizeAccCompetitors(frame: {
   const playerCarIndex = freshValue("identity.player-car-index");
   if (typeof playerCarIndex !== "number" || !Number.isFinite(playerCarIndex)) return [];
   const arrays = accCompetitorFields.map(([, id]) => freshValue(id));
+  const gapArrays = [freshValue("timing.competitor.gap-to-ahead"), freshValue("timing.competitor.gap-to-leader")];
+  const inputs = [playerCarIndex, ...arrays, ...gapArrays];
+  if (lastAccInputs && inputs.every((input, index) => Object.is(input, lastAccInputs![index]))) return lastAccRows;
+  lastAccInputs = inputs;
+  lastAccRows = normalizeAccRows(playerCarIndex, arrays, freshValue);
+  return lastAccRows;
+}
+
+function normalizeAccRows(playerCarIndex: number, arrays: readonly unknown[], freshValue: (id: string) => unknown): LiveCompetitorView[] {
   const indexes = arrays[0];
   if (!Array.isArray(indexes) || indexes.length === 0 || indexes.length > 64 || new Set(indexes).size !== indexes.length || !indexes.includes(playerCarIndex)) return [];
   if (!arrays.every((items, field) => Array.isArray(items) && items.length === indexes.length && items.every((item) => {

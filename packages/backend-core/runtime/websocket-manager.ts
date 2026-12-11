@@ -297,8 +297,9 @@ export class WebSocketManager {
     if (this.clients.size === 0) return;
     const json = JSON.stringify(payload);
     if (payload.type === "live-engineer-voice-line") {
-      const client = this.clients.values().next().value;
-      if (client) { try { client.send(json); } catch {} }
+      for (const client of this.clients) {
+        try { client.send(json); return; } catch { this.dropClient(client); }
+      }
       return;
     }
     for (const client of this.clients) {

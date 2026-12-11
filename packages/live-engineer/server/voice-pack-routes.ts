@@ -12,7 +12,10 @@ export function createLiveEngineerVoicePackRoutes(service: LiveEngineerVoicePack
     .get("/api/live-engineer/voice-pack", (c) => respondStatus(c, service))
     .post("/api/live-engineer/voice-pack/check", async (c) => {
       c.header("Cache-Control", "no-store");
-      try { return c.json(await service.check()); }
+      try {
+        const status = await service.check();
+        return status.updateError ? c.json({ error: "voice-package-check-failed", status }, 502) : c.json(status);
+      }
       catch (error) {
         if (error instanceof Error && error.message === "feature-disabled") return c.json({ error: "feature-disabled" }, 403);
         return respondStatus(c, service);

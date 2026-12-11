@@ -1,3 +1,4 @@
+import { useLiveEngineerDevHost } from "./host";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { LiveEngineerAudioPlayer, type LiveEngineerAudioOptions } from "../audio/live-engineer-audio";
 import { LIVE_ENGINEER_AUDIO_CATALOG_VERSION } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
@@ -27,6 +28,7 @@ export interface DevSpeechAudio {
 }
 
 export function useDevSpeechAudio(spotter: boolean): DevSpeechAudio {
+  const { authenticatedFetch } = useLiveEngineerDevHost();
   const [catalog, setCatalog] = useState<SpeechCatalog | null>(null);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
@@ -46,7 +48,7 @@ export function useDevSpeechAudio(spotter: boolean): DevSpeechAudio {
   };
   const loadCatalog = async (signal?: AbortSignal) => {
     try {
-      const response = await fetch("/api/dev/live-engineer/catalog", { signal });
+      const response = await authenticatedFetch("/api/dev/live-engineer/catalog", { signal });
       if (!response.ok) throw new Error("Qwen audio catalog unavailable");
       const next = await response.json() as SpeechCatalog;
       if (!signal?.aborted) setCatalog(next);

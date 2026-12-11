@@ -15,7 +15,13 @@ export interface NativeSpotterFrame {
   sourceSequence: number;
   sessionTimeMs: number;
   carLeftRight: number;
+  playerSpeedMps?: number;
+  formationLap?: boolean;
+  pitContext?: boolean;
+  cautionContext?: boolean;
 }
+type SpotterClock = Pick<SpotterFrameV1, "sourceSequence" | "sessionTimeMs">;
+const MIN_SPOTTER_SPEED_MPS = 2.78;
 
 type SideState = { ids: Set<string>; lastOverlapMs: number; lastStillThereMs: number; announced: boolean };
 const emptySide = (): SideState => ({ ids: new Set(), lastOverlapMs: -Infinity, lastStillThereMs: -Infinity, announced: false });
@@ -43,7 +49,7 @@ export class SpotterTracker {
 
   update(frame: SpotterFrameV1): SpotterEventV1[] {
     if (this.lastSession !== frame.sessionId || this.lastEpoch !== frame.timelineEpoch) { this.resetSides(); this.lastSession = frame.sessionId; this.lastEpoch = frame.timelineEpoch; }
-    if (frame.formationLap || frame.pitContext || frame.cautionContext || !Number.isFinite(frame.player.speedMps) || frame.player.speedMps < 2.78) return this.suppress(frame);
+    if (frame.formationLap || frame.pitContext || frame.cautionContext || !Number.isFinite(frame.player.speedMps) || frame.player.speedMps < MIN_SPOTTER_SPEED_MPS) return this.suppress(frame);
     const current = { left: new Map<string, number>(), right: new Map<string, number>() };
     for (const opponent of frame.opponents) {
       const relative = aligned(frame, opponent);
@@ -56,10 +62,14 @@ export class SpotterTracker {
     return [this.transition("left", current.left, frame), this.transition("right", current.right, frame)].flat();
   }
 
-  private suppress(frame: SpotterFrameV1): SpotterEventV1[] {
-    const events: SpotterEventV1[] = [];
-    for (const side of ["left", "right"] as const) { const state = this.sides[side]; if (state.ids.size) { state.ids.clear(); state.lastOverlapMs = frame.sessionTimeMs; } }
-    return events;
+  private suppress(frame: SpotterClock): SpotterEventV1[] {
+    for (const side of ["left", "right"] as const) {
+      const state = this.sides[side];
+      if (state.ids.size) state.lastOverlapMs = frame.sessionTimeMs;
+      state.ids.clear();
+      state.announced = false;
+    }
+    return [];
   }
   updateNative(frame: NativeSpotterFrame): SpotterEventV1[] {
     if (this.lastSession !== frame.sessionId || this.lastEpoch !== frame.timelineEpoch) {
@@ -67,7 +77,7 @@ export class SpotterTracker {
       this.lastSession = frame.sessionId;
       this.lastEpoch = frame.timelineEpoch;
     }
-    const meta = { sessionId: frame.sessionId, timelineEpoch: frame.timelineEpoch, sourceSequence: frame.sourceSequence, sessionTimeMs: frame.sessionTimeMs, player: { x: 0, z: 0, rotationRad: 0, speedMps: 20, widthM: 1.8, lengthM: 4.8 }, opponents: [] as SpotterOpponentPoseV1[] };
+    if (frame.formationLap || frame.pitContext || frame.cautionContext || (frame.playerSpeedMps !== undefined && !(frame.playerSpeedMps >= MIN_SPOTTER_SPEED_MPS))) return this.suppress(frame);
     const left = new Map<string, number>();
     const right = new Map<string, number>();
     if (frame.carLeftRight === 2) left.set("native-left", 1);
@@ -76,10 +86,10 @@ export class SpotterTracker {
     else if (frame.carLeftRight === 5) { left.set("native-left-1", 1); left.set("native-left-2", 2); }
     else if (frame.carLeftRight === 6) { right.set("native-right-1", 1); right.set("native-right-2", 2); }
     else if (frame.carLeftRight !== 1) { this.resetSides(); return []; }
-    return [this.transition("left", left, meta), this.transition("right", right, meta)].flat();
+    return [this.transition("left", left, frame), this.transition("right", right, frame)].flat();
   }
 
-  private transition(side: "left" | "right", current: Map<string, number>, frame: SpotterFrameV1): SpotterEventV1[] {
+  private transition(side: "left" | "right", current: Map<string, number>, frame: SpotterClock): SpotterEventV1[] {
     const state = this.sides[side]; const events: SpotterEventV1[] = []; const wasOverlapping = state.ids.size > 0; const nowOverlapping = current.size > 0;
     if (nowOverlapping) {
       const enteredAt = frame.sessionTimeMs;
@@ -95,7 +105,8 @@ export class SpotterTracker {
       state.lastOverlapMs = frame.sessionTimeMs;
       state.ids = new Set(current.keys());
     } else if (wasOverlapping) {
-      if (state.announced && frame.sessionTimeMs - state.lastOverlapMs >= this.options.clearDelayMs) {
+      if (!state.announced) state.ids.clear();
+      else if (frame.sessionTimeMs - state.lastOverlapMs >= this.options.clearDelayMs) {
         events.push(this.event(side === "left" ? "clear-left" : "clear-right", side, new Map(), frame));
         state.announced = false;
         state.ids.clear();
@@ -106,7 +117,7 @@ export class SpotterTracker {
     return events;
   }
 
-  private event(state: SpotterEventV1["state"], side: "left" | "right", ids: Map<string, number>, frame: SpotterFrameV1): SpotterEventV1 {
+  private event(state: SpotterEventV1["state"], side: "left" | "right", ids: Map<string, number>, frame: SpotterClock): SpotterEventV1 {
     return { state, side, overlapCount: ids.size, sourceSequence: frame.sourceSequence, sessionTimeMs: frame.sessionTimeMs, opponentIds: [...ids.keys()].sort() };
   }
 }

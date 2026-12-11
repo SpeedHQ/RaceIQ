@@ -3312,5 +3312,8 @@
   "radio_voice_pack_download_link": "Download exact voice pack ZIP",
   "radio_voice_pack_install_guidance": "Download and install this ZIP using the RaceIQ voice-pack installer, then check again.",
   "radio_voice_pack_install_docs": "Voice-pack installation instructions",
-  "radio_voice_pack_check_again": "Check again"
+  "radio_voice_pack_check_again": "Check again",
+  "live_engineer_overlay_lap_summary": "Коло {lap}: {time} с · еталон {benchmark} с",
+  "live_engineer_overlay_speak_exact_pace": "Озвучити точний темп",
+  "live_engineer_overlay_dismiss": "Закрити"
 }

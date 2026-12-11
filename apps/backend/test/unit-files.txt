@@ -132,6 +132,7 @@ apps/backend/test/setups/tuning/tune-symptoms.test.ts
 apps/backend/test/telemetry/analysis-metric-values.test.ts
 apps/backend/test/telemetry/analysis-telemetry.test.ts
 apps/backend/test/telemetry/catalog/artifacts.test.ts
+apps/backend/test/telemetry/catalog/semantic-definition-ids.test.ts
 apps/backend/test/telemetry/catalog/contracts.test.ts
 apps/backend/test/telemetry/catalog/iracing-sources.test.ts
 apps/backend/test/telemetry/catalog/semantics.test.ts

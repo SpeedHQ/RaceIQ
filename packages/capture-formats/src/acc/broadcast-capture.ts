@@ -1,7 +1,8 @@
 const META_FRAME_MAGIC = 0xffffffff;
 
 export const ACC_BROADCAST_CAPTURE_MAGIC = 0x42434341;
-export const ACC_BROADCAST_CAPTURE_VERSION = 1;
+export const ACC_BROADCAST_CAPTURE_VERSION = 2;
+const ACC_BROADCAST_CAPTURE_MIN_VERSION = 1;
 export const ACC_BROADCAST_CAPTURE_MAX_PENDING_BYTES = 8 * 1024 * 1024;
 
 export type AccBroadcastCaptureEventKind = "datagram" | "socket-open" | "socket-close" | "socket-error" | "explicit-reset" | "queue-overflow";
@@ -35,7 +36,8 @@ export function encodeAccBroadcastCaptureRecord(batch: AccBroadcastCaptureBatch)
 export function decodeAccBroadcastCaptureRecord(bytes: Uint8Array): AccBroadcastCaptureBatch {
   const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (data.length < 20 || data.readUInt32LE(0) !== ACC_BROADCAST_CAPTURE_MAGIC) throw new Error("invalid ACCB magic");
-  if (data.readUInt32LE(4) !== ACC_BROADCAST_CAPTURE_VERSION) throw new Error("unsupported ACCB version");
+  const version = data.readUInt32LE(4);
+  if (version < ACC_BROADCAST_CAPTURE_MIN_VERSION || version > ACC_BROADCAST_CAPTURE_VERSION) throw new Error("unsupported ACCB version");
   const frameReceivedAtMs = data.readDoubleLE(8);
   if (!Number.isFinite(frameReceivedAtMs) || frameReceivedAtMs < 0) throw new Error("invalid ACCB frame timestamp");
   const count = data.readUInt32LE(16);

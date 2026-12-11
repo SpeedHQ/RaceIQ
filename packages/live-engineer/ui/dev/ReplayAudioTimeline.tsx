@@ -1,5 +1,4 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { flushSync } from "react-dom";
 import type { LiveEngineerReplayAnnotationV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { AUDIO_START_LEAD_MS, getSegmentPauseMs, type ScheduledAudioClip } from "../audio/live-engineer-audio";
 import { replayTimeAt, type ReplayClockAnchor } from "./replay-playback";
@@ -11,6 +10,7 @@ export const AUDIO_TIMELINE_WINDOW_MS = 10_000;
 
 type CatalogEntry = { segmentId?: string; lineId?: string; durationMs: number; path?: string };
 type DurationCatalog = { clips?: CatalogEntry[]; fullLines?: CatalogEntry[] };
+let sharedWaveformContext: AudioContext | undefined;
 const waveformCache = new Map<string, Promise<readonly number[]>>();
 
 async function loadWaveform(path: string): Promise<readonly number[]> {
@@ -19,8 +19,8 @@ async function loadWaveform(path: string): Promise<readonly number[]> {
     pending = (async () => {
       const response = await fetch(new URL(path, new URL(DEV_QWEN_CATALOG.url, window.location.href)));
       if (!response.ok) throw new Error(`Audio clip unavailable (${response.status})`);
-      const context = new AudioContext();
-      try {
+      const context = sharedWaveformContext ??= new AudioContext();
+      {
         const buffer = await context.decodeAudioData(await response.arrayBuffer());
         const samples = buffer.getChannelData(0);
         const binCount = 32;
@@ -31,11 +31,12 @@ async function loadWaveform(path: string): Promise<readonly number[]> {
           for (let index = from; index < to; index += 1) peak = Math.max(peak, Math.abs(samples[index] ?? 0));
           return peak;
         });
-      } finally {
-        void context.close();
       }
     })();
     waveformCache.set(path, pending);
+    pending.catch(() => {
+      if (waveformCache.get(path) === pending) waveformCache.delete(path);
+    });
   }
   return pending;
 }
@@ -101,7 +102,7 @@ export function ReplayAudioTimeline({ events, startTimeMs, endTimeMs, currentTim
     if (!running) return;
     let request: number;
     const tick = () => {
-      flushSync(() => setWallMs(performance.now()));
+      setWallMs(performance.now());
       request = requestAnimationFrame(tick);
     };
     request = requestAnimationFrame(tick);

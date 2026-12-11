@@ -85,4 +85,5 @@ export interface LiveEngineerDevHost {
   AccOpponentStandings: ComponentType<DevAccOpponentStandingsProps>;
   normalizeAccCompetitors: (frame: LiveEngineerReplayFrameV1) => readonly DevCompetitor[];
   useUnits: () => DevUnits;
+  authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }
