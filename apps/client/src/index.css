@@ -90,6 +90,22 @@ html.overlay-source #root {
   overflow: hidden;
 }
 
+.overlay-shift-flash {
+  animation: overlay-shift-flash 160ms steps(2, jump-none) infinite;
+}
+
+@keyframes overlay-shift-flash {
+  to {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-shift-flash {
+    animation: none;
+  }
+}
+
 /* Compact markdown for AI chat messages */
 .prose-chat {
   font-size: var(--text-app-compact);

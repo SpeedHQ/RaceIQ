@@ -7,8 +7,8 @@
 - Catalog version: `0.25.0`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator@0.25.0`
-- Generator source SHA-256: `341e205910f5782315a68ddaa87e46cf3fedd24b301ecb4694f6c125a2977104`
-- Content SHA-256: `9934efbe14fee94e2c52612fe9361d241b6c48b08edf8326d8ced99c3c8659ab`
+- Generator source SHA-256: `0456f07a88ccb44dbc5b9a788012a363360f9411ebe83c1eb8a34ab90e07f9c0`
+- Content SHA-256: `3bb0b0d7fdda59af8f069b0171327e53e54649d7b59f5b4d7e841aab053cf564`
 
 ## Coverage
 
@@ -46,11 +46,11 @@
 | `damage.brake-disc-life` | Brake Disc Life | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-pad-wear` | Brake Pad Wear | number | length | mm | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.brakes-damage` | Brakes Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
-| `damage.car-damage-centre` | Car Damage centre | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-front` | Car Damage front | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-left` | Car Damage left | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-rear` | Car Damage rear | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-right` | Car Damage right | number | dimensionless | % | scalar |  |  |  |
+| `damage.car-damage-centre` | Car Damage centre | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-front` | Car Damage front | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-left` | Car Damage left | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-rear` | Car Damage rear | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-right` | Car Damage right | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.diffuser-damage` | Diffuser Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.drs-fault` | DRS Fault | number | dimensionless | count | scalar |  |  |  |
 | `damage.engine-ce-wear` | Engine CE Wear | number | dimensionless | % | scalar |  |  |  |
