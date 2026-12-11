@@ -2219,7 +2219,7 @@
   "trackcalibration_title": "Kalibrierungsvergleich",
   "trackcalibration_unavailable": "Vergleichsdaten nicht verfügbar.",
   "trackdetail_map_alt": "Karte von {track} {variant}",
-  "trackdetail_free_roam_note": "Free Roam wird nicht aufgezeichnet, daher gibt es hier keine Runden. Ziehen zum Verschieben, scrollen zum Zoomen, Ort anklicken zum Hinspringen.",
+  "trackdetail_free_roam_note": "Time-Attack-Läufe stehen auf dem Tab „Time Attack“, daher gibt es hier keine Runden. Ziehen zum Verschieben, scrollen zum Zoomen, Ort anklicken zum Hinspringen.",
   "trackdetail_recent_label": "Zuletzt",
   "trackdetail_reset_zoom": "Zoom zurücksetzen",
   "trackdetail_zoom_in": "Vergrößern",

@@ -91,13 +91,13 @@ describe("LMU raw dump", () => {
     expect(readRecordedTelemetry("lmu", path).packets.length).toBeGreaterThan(0);
 
     const raw = [...iterateLMURawMemory(readFileSync(path))];
-    expect(raw).toHaveLength(4);
+    expect(raw).toHaveLength(3);
     for (const record of raw) {
       expect(record.memory.length).toBe(LMU_SHARED_MEMORY_SIZE + 4096);
       expect(record.memory.subarray(LMU_SHARED_MEMORY_SIZE + 100, LMU_SHARED_MEMORY_SIZE + 100 + SENTINEL.length).equals(SENTINEL)).toBe(true);
       expect(record.wallMs).toBeGreaterThan(0);
     }
-    expect(raw.map((record) => record.memory.readDoubleLE(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime))).toEqual([1, 2, 2, 3]);
+    expect(raw.map((record) => record.memory.readDoubleLE(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime))).toEqual([1, 2, 3]);
   });
 
   test("legacy v1 dumps decode as before", () => {

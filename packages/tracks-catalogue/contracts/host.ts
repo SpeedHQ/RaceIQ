@@ -173,6 +173,13 @@ export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () 
   free_roam_scene_error: (input: { game: string }) => string;
 };
 
+/** The game's road chart pyramid: which transparent tiles exist at each zoom level. */
+export interface RoadChartIndex {
+  tileM: number;
+  tilePx: number;
+  levels: Record<string, [number, number][]>;
+}
+
 export interface TracksCatalogueOperations {
   f125Tracks: () => Promise<F125TrackCounts[]>;
   accSetupCounts: () => Promise<AccSetupCounts>;
@@ -188,6 +195,8 @@ export interface TracksCatalogueOperations {
   freeRoamRoutes: (map: string, kind: FreeRoamRouteKind) => Promise<TimeAttackRoutesResponse>;
   /** `null` when the map or route is unknown (404). */
   freeRoamRoute: (map: string, kind: FreeRoamRouteKind, routeId: string) => Promise<TimeAttackRouteResponse | null>;
+  /** Rejects when the chart is unavailable, e.g. the game is not installed. */
+  roadChartIndex: (map: string) => Promise<RoadChartIndex>;
 }
 
 export interface TracksCatalogueHost {

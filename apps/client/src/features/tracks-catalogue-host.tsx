@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { TracksCatalogueProvider } from "@raceiq/tracks-catalogue/ui";
-import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse } from "@raceiq/tracks-catalogue/contracts";
+import type { TracksCatalogueHost, TracksCatalogueOperations, CatalogueNavigate, TrackOutline, SectorBounds, SourcedTrackSectors, F125TrackCounts, AccSetupCounts, TrackLap, TrackBoundaries, TimeAttackRoutesResponse, TimeAttackRouteResponse, RoadChartIndex } from "@raceiq/tracks-catalogue/contracts";
 import type { ResolvedTrackGuide } from "@raceiq/shared/racing/tracks/guide/types";
 import { AppInput } from "@/components/ui/AppInput";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,10 @@ import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { client } from "@/lib/rpc";
 import { FreeRoamRouteScene as FreeRoamRouteSceneView } from "@raceiq/lap-replay/ui";
+
+interface RoadChartRpc {
+  "evo-scene": { "road-chart": { $get: (args: { query: { map: string } }) => Promise<Response> } };
+}
 
 const operations: TracksCatalogueOperations = {
   f125Tracks: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackCounts[]),
@@ -84,6 +88,10 @@ const operations: TracksCatalogueOperations = {
   freeRoamRoute: (map, kind, routeId) => client.api["ac-evo"]["free-roam"][":map"].routes[":kind"][":routeId"]
     .$get({ param: { map, kind, routeId } })
     .then((r) => r.ok ? (r.json() as Promise<TimeAttackRouteResponse>) : null),
+  // The scene routes are mounted under a wildcard source segment, so AppType has no typed path for this one.
+  roadChartIndex: (map) => (client.api.replay as unknown as RoadChartRpc)["evo-scene"]["road-chart"]
+    .$get({ query: { map } })
+    .then((r) => r.ok ? (r.json() as unknown as RoadChartIndex) : Promise.reject(new Error(`HTTP ${r.status}`))),
 };
 
 function useCatalogueNavigate(): CatalogueNavigate {

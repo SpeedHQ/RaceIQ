@@ -1,4 +1,4 @@
-import { evoAssetDecoder } from "../evo-scene-resources";
+import { evoAssetDecoder, evoGroundTileDecoder, evoSatelliteDecoder } from "../evo-scene-resources";
 import { f1CircuitDecoder } from "../f1-scene-resources";
 
 /**
@@ -16,6 +16,8 @@ export interface SceneDecoder<Input, Result extends object> {
 /** Every decoder a pool worker can run. A game adds its decoders here. */
 export const sceneDecoders = {
   "evo-asset": evoAssetDecoder,
+  "evo-ground-tile": evoGroundTileDecoder,
+  "evo-satellite": evoSatelliteDecoder,
   "f1-circuit": f1CircuitDecoder,
 };
 

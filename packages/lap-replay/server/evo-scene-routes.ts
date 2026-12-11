@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
-import { getAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import { getAcEvoFreeRoamRoutes, getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { groundResponse } from "./evo-scene/ground-tile";
+import { decodeOnPool } from "./scene-engine/decode-pool";
 import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
-import { satellitePng } from "./evo-scene/satellite";
 import { groundDirectory, type GroundField } from "./evo-scene/ground";
 import { evoCarBumpstops, evoCarGlb } from "./evo-scene/car-glb";
 import { indexFreeRoamRoutes } from "./evo-scene/free-roam";
@@ -65,7 +65,7 @@ function requestedCarModel(ids: string[] | undefined): string | Response {
  * driving path and gates, in world x/z.
  */
 function evoVenue(
-  { path, archive }: EvoInstall,
+  { path }: EvoInstall,
   indexed: IndexedVenue & { ground?: GroundField },
   lines?: EvoVenueLines,
   routes?: Pick<TimeAttackRoute, "gates" | "path">[],
@@ -75,7 +75,7 @@ function evoVenue(
   return {
     resources: ground ? {
       directory: resources.directory,
-      resource: (kind, id) => kind === "ground" ? groundResponse(archive, ground, id) : resources.resource(kind, id),
+      resource: (kind, id) => kind === "ground" ? groundResponse(ground, id, async (x, z) => (await decodeOnPool("evo-ground-tile", { archive: path, map: ground.map, x, z })).png) : resources.resource(kind, id),
     } : resources,
     manifest: { lines, ground: ground && groundDirectory(ground), routes },
   };
@@ -99,7 +99,7 @@ function worldNumber(value: string | undefined): number | undefined {
 
 export const evoSceneRoutes = new Hono()
   // The aerial photo of a free-roam map over a world rectangle, for the 2D road map's ground layer.
-  .get(`${scenePrefix}/satellite`, c => {
+  .get(`${scenePrefix}/satellite`, async c => {
     const map = AC_EVO_FREE_ROAM_MAPS.find(candidate => candidate.key === c.req.query("map"));
     const [minX, minZ, maxX, maxZ] = ["minX", "minZ", "maxX", "maxZ"].map(name => worldNumber(c.req.query(name)));
     if (!map || minX === undefined || minZ === undefined || maxX === undefined || maxZ === undefined) {
@@ -108,9 +108,9 @@ export const evoSceneRoutes = new Hono()
     const install = venues.requireInstall();
     if (install instanceof Response) return install;
     try {
-      const png = satellitePng(install.archive, map.key, { minX, minZ, maxX, maxZ });
+      const { png } = await decodeOnPool("evo-satellite", { archive: install.path, map: map.key, rect: { minX, minZ, maxX, maxZ } });
       return png
-        ? new Response(new Uint8Array(png), { headers: { ...sceneHeaders, "Cache-Control": "private, max-age=3600", "Content-Type": "image/png" } })
+        ? new Response(png, { headers: { ...sceneHeaders, "Cache-Control": "private, max-age=3600", "Content-Type": "image/png" } })
         : sceneError(404, "EVO satellite image not found");
     } catch {
       return sceneError(422, "Cannot decode EVO satellite image");
@@ -175,12 +175,12 @@ export const evoSceneRoutes = new Hono()
     if (trackIds?.length !== 1 || !trackId?.trim() || trackId.length > 512) {
       return sceneError(400, "Expected one EVO track ID");
     }
-    // A free-roam world has no circuit layout: scenery follows the Time Attack routes the caller names.
+    // A free-roam world has no circuit layout: scenery follows the Time Attack and sprint routes the caller names.
     const freeRoam = AC_EVO_FREE_ROAM_MAPS.find(candidate => candidate.id === trackId);
     if (freeRoam) {
       const ids = new Set(c.req.query("routeIds")?.split(",").filter(Boolean));
-      const routes = getAcEvoFreeRoamRoutes(freeRoam, "time-attack").filter(route => ids.has(route.id));
-      return routes.length ? serveFreeRoam(freeRoam.key, "time-attack", routes) : sceneError(404, "EVO free-roam route not found");
+      const routes = getAllAcEvoFreeRoamRoutes(freeRoam).filter(route => ids.has(route.id));
+      return routes.length ? serveFreeRoam(freeRoam.key, "all", routes) : sceneError(404, "EVO free-roam route not found");
     }
     return venues.serve(install => ({
       key: trackId,

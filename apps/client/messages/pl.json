@@ -2217,7 +2217,7 @@
   "trackcalibration_title": "Porównanie kalibracji",
   "trackcalibration_unavailable": "Dane porównawcze są niedostępne.",
   "trackdetail_map_alt": "Mapa toru {track} {variant}",
-  "trackdetail_free_roam_note": "Swobodna jazda nie jest nagrywana, więc nie ma tu okrążeń. Przeciągnij, aby przesunąć, przewiń, aby powiększyć, i kliknij miejscowość, aby do niej przejść.",
+  "trackdetail_free_roam_note": "Przejazdy Time Attack są wymienione na karcie Time Attack, więc nie ma tu okrążeń. Przeciągnij, aby przesunąć, przewiń, aby powiększyć, i kliknij miejscowość, aby do niej przejść.",
   "trackdetail_recent_label": "Ostatnie",
   "trackdetail_reset_zoom": "Przywróć powiększenie",
   "trackdetail_zoom_in": "Powiększ",

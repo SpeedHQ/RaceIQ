@@ -2219,7 +2219,7 @@
   "trackcalibration_title": "Порівняння калібрування",
   "trackcalibration_unavailable": "Дані для порівняння недоступні.",
   "trackdetail_map_alt": "Карта траси {track} {variant}",
-  "trackdetail_free_roam_note": "Вільна їзда не записується, тому кіл тут немає. Перетягуйте мапу, прокручуйте для масштабу й натисніть на населений пункт, щоб перейти до нього.",
+  "trackdetail_free_roam_note": "Заїзди Time Attack показано на вкладці Time Attack, тому кіл тут немає. Перетягуйте мапу, прокручуйте для масштабу й натисніть на населений пункт, щоб перейти до нього.",
   "trackdetail_recent_label": "Нещодавні",
   "trackdetail_reset_zoom": "Скинути масштаб",
   "trackdetail_zoom_in": "Збільшити",

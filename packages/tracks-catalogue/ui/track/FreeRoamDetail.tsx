@@ -15,7 +15,7 @@ function MarkerIcon({ type, size }: { type: FreeRoamMarkerType; size: number }) 
   );
 }
 
-/** Detail view of a free-roam world: an explorable road map with the game's points of interest. Free roam is never recorded, so there are no laps. */
+/** Detail view of a free-roam world: an explorable road map with the game's points of interest. Only Time Attack runs and sprints are recorded, and they are listed on their own tabs, so there are no laps here. */
 export function FreeRoamDetail({ track, onBack }: { track: TrackInfo & { mapUrl: string }; onBack: () => void }) {
   const { AppInput, Button, m, getLocale } = useTracksCatalogueHost();
   const [markers, setMarkers] = useState<FreeRoamMarker[]>([]);

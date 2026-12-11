@@ -6,6 +6,8 @@ import { openEvoSceneArchive } from "../../server/evo-scene-install";
 import { archiveDecoder, createEvoSceneResources, kerbSurface } from "../../server/evo-scene-resources";
 import { workerDecoder } from "../../server/evo-scene-worker-decoder";
 import { evoSceneRoutes } from "../../server/evo-scene-routes";
+import { getAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { kspkgPathHash } from "../../server/kspkg";
 import { retireDecodeArchives } from "../../server/scene-engine/decode-pool";
 import { resolveTrackScene } from "../../server/evo-scene/layouts";
@@ -426,4 +428,23 @@ test("omits ambiguous or invalid optional lines and can read the archive's AI id
   expect(generatedIdealLine(() => ai, "layout.ideal_line.aisplinedata")).toEqual([
     { x: 2, y: 5, z: 8 }, { x: 3, y: 6, z: 9 },
   ]);
+});
+
+test("a free-roam venue serves sprint routes, not only Time Attack routes", async () => {
+  const [map] = AC_EVO_FREE_ROAM_MAPS;
+  const sprintIds = getAcEvoFreeRoamRoutes(map!, "sprint-race").map(route => route.id);
+  expect(sprintIds.length).toBeGreaterThan(0);
+  const dir = mkdtempSync(join(tmpdir(), "evo-scene-sprint-"));
+  const previous = process.env.AC_EVO_KSPKG;
+  const venue = (routeIds: string) => evoSceneRoutes.request(`/api/replay/evo-scene/venue?trackId=${encodeURIComponent(map!.id)}&routeIds=${routeIds}`);
+  try {
+    // No installed game: a route that resolves reaches the installation check (503); an unknown one is a 404.
+    process.env.AC_EVO_KSPKG = join(dir, "absent.kspkg");
+    expect((await venue(sprintIds.join(","))).status).toBe(503);
+    expect((await venue("no_such_route")).status).toBe(404);
+  } finally {
+    if (previous === undefined) delete process.env.AC_EVO_KSPKG;
+    else process.env.AC_EVO_KSPKG = previous;
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
 });

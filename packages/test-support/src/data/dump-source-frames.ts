@@ -24,6 +24,8 @@ const KUNOS_DUMP_MAGIC = Buffer.from("ACCTEST\0", "ascii");
 const DUMP_HEADER_SIZE = 16;
 const TYPED_RECORD_HEADER_SIZE = 5;
 const AMS2_MAX_FRAME_BYTES = 1024 * 1024 + 24;
+/** Kunos pages are far below this; it only bounds how much a corrupt length may make the cursor buffer. */
+const KUNOS_MAX_RECORD_BYTES = 16 * 1024 * 1024;
 
 export interface DumpSourceFrame {
   kind: "frame";
@@ -80,7 +82,8 @@ export function* dumpSourceFrames(gameId: GameId, bytes: Buffer): Generator<Dump
 
 /** Bounded pull reader over an uncompressed byte stream. */
 class StreamCursor {
-  private pending: Buffer = Buffer.alloc(0);
+  private chunks: Buffer[] = [];
+  private buffered = 0;
   private done = false;
   private readonly iterator: AsyncIterator<Uint8Array>;
 
@@ -88,31 +91,46 @@ class StreamCursor {
     this.iterator = source[Symbol.asyncIterator]();
   }
 
-  /** Buffers at least `length` bytes; false at end of stream. */
+  /** Buffers at least `length` bytes; false at end of stream. Chunks are only collected, never re-copied per chunk. */
   async fill(length: number): Promise<boolean> {
-    while (this.pending.length < length && !this.done) {
+    while (this.buffered < length && !this.done) {
       const next = await this.iterator.next();
       if (next.done) this.done = true;
-      else this.pending = this.pending.length ? Buffer.concat([this.pending, next.value]) : Buffer.from(next.value);
+      else if (next.value.length) {
+        this.chunks.push(Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength));
+        this.buffered += next.value.length;
+      }
     }
-    return this.pending.length >= length;
+    return this.buffered >= length;
+  }
+
+  /** One contiguous buffer over the buffered bytes: merged once, and only when a read spans chunks. */
+  private head(length: number): Buffer {
+    if (this.chunks.length === 0) return Buffer.alloc(0);
+    if (this.chunks[0]!.length < length && this.chunks.length > 1) this.chunks = [Buffer.concat(this.chunks, this.buffered)];
+    return this.chunks[0]!;
   }
 
   peek(length: number): Buffer {
-    return this.pending.subarray(0, length);
+    return this.head(length).subarray(0, length);
   }
 
   /** Removes and returns `length` buffered bytes (a copy, so callers may keep it). */
   take(length: number): Buffer {
-    const out = Buffer.from(this.pending.subarray(0, length));
-    this.pending = this.pending.subarray(length);
+    const head = this.head(length);
+    const out = Buffer.from(head.subarray(0, length));
+    this.buffered -= out.length;
+    if (out.length >= head.length) this.chunks.shift();
+    else this.chunks[0] = head.subarray(length);
     return out;
   }
 
   /** Remaining stream, starting with whatever is buffered. */
   async *rest(): AsyncGenerator<Uint8Array> {
-    if (this.pending.length) yield this.pending;
-    this.pending = Buffer.alloc(0);
+    const buffered = this.chunks;
+    this.chunks = [];
+    this.buffered = 0;
+    yield* buffered;
     while (!this.done) {
       const next = await this.iterator.next();
       if (next.done) this.done = true;
@@ -125,11 +143,13 @@ class StreamCursor {
   }
 }
 
-async function* typedRecords(cursor: StreamCursor, maxRecords: number): AsyncGenerator<{ type: number; payload: Buffer }> {
+/** Yields typed records; stops at the first record whose declared size exceeds `maxPayload`, before buffering it. */
+async function* typedRecords(cursor: StreamCursor, maxRecords: number, maxPayload: number): AsyncGenerator<{ type: number; payload: Buffer }> {
   for (let count = 0; count < maxRecords && await cursor.fill(TYPED_RECORD_HEADER_SIZE); count++) {
     const header = cursor.peek(TYPED_RECORD_HEADER_SIZE);
     const type = header.readUInt8(0);
     const size = header.readUInt32LE(1);
+    if (size > maxPayload) return;
     if (!await cursor.fill(TYPED_RECORD_HEADER_SIZE + size)) return;
     cursor.take(TYPED_RECORD_HEADER_SIZE);
     yield { type, payload: cursor.take(size) };
@@ -164,7 +184,7 @@ async function* kunosFramesAsync(gameId: GameId, cursor: StreamCursor, { version
   let physics: Buffer | null = null;
   let graphics: Buffer | null = null;
   let staticData: Buffer = Buffer.alloc(0);
-  for await (const { type, payload } of typedRecords(cursor, maxRecords)) {
+  for await (const { type, payload } of typedRecords(cursor, maxRecords, KUNOS_MAX_RECORD_BYTES)) {
     if (type === 0) {
       if (physics && graphics && staticData.length) yield packKunos(gameId, { physics, graphics, staticData });
       physics = payload;
@@ -178,7 +198,7 @@ async function* kunosFramesAsync(gameId: GameId, cursor: StreamCursor, { version
 async function* lmuFramesAsync(cursor: StreamCursor, { version, maxRecords }: DumpHeader): AsyncGenerator<Buffer> {
   if (version !== LMU_DUMP_LEGACY_VERSION && version !== LMU_DUMP_VERSION) return;
   cursor.take(DUMP_HEADER_SIZE);
-  for await (const { type, payload } of typedRecords(cursor, maxRecords)) {
+  for await (const { type, payload } of typedRecords(cursor, maxRecords, LMU_MAX_SOURCE_FRAME_SIZE)) {
     if (type !== 0) {
       if (version === LMU_DUMP_LEGACY_VERSION) return;
       continue;
@@ -193,7 +213,7 @@ async function* iracingFramesAsync(cursor: StreamCursor, { version, maxRecords }
   cursor.take(DUMP_HEADER_SIZE);
   // The declared count covers processed frames only.
   let frames = 0;
-  for await (const { type, payload } of typedRecords(cursor, Number.MAX_SAFE_INTEGER)) {
+  for await (const { type, payload } of typedRecords(cursor, Number.MAX_SAFE_INTEGER, Math.max(IRACING_RAW_MAX_PAYLOAD, IRACING_MAX_SOURCE_FRAME_SIZE))) {
     if (frames >= maxRecords) return;
     if (isIRacingRawRecordType(type) && version === IRACING_DUMP_VERSION) {
       if (payload.length > IRACING_RAW_MAX_PAYLOAD) return;
@@ -236,7 +256,7 @@ function formatFramesAsync(gameId: GameId, cursor: StreamCursor, header: DumpHea
 /**
  * Streaming equivalent of `dumpSourceFrames`: holds one record at a time, so
  * large dumps never sit in memory whole. Kept frame-for-frame identical to the
- * reference decoding (fixture creation checks both).
+ * reference decoding (the recording-fixture tests compare both).
  */
 export async function* dumpSourceFramesAsync(gameId: GameId, source: AsyncIterable<Uint8Array>): AsyncGenerator<DumpSourceFrame> {
   const cursor = new StreamCursor(source);

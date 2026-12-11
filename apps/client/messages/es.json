@@ -2218,7 +2218,7 @@
   "trackcalibration_title": "Comparación de calibraciones",
   "trackcalibration_unavailable": "Datos de comparación no disponibles.",
   "trackdetail_map_alt": "Mapa de {track} {variant}",
-  "trackdetail_free_roam_note": "El modo libre no se graba, así que aquí no hay vueltas. Arrastra para moverte, usa la rueda para hacer zoom y haz clic en un pueblo para ir a él.",
+  "trackdetail_free_roam_note": "Las carreras de Contrarreloj aparecen en la pestaña Contrarreloj, así que aquí no hay vueltas. Arrastra para moverte, usa la rueda para hacer zoom y haz clic en un pueblo para ir a él.",
   "trackdetail_recent_label": "Reciente",
   "trackdetail_reset_zoom": "Restablecer zoom",
   "trackdetail_zoom_in": "Acercar",

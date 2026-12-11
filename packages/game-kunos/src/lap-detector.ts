@@ -69,6 +69,7 @@ export class KunosLapDetector implements ILapDetector {
       isPitOnly: packets => classifyPitCycleLap(packets) === "pit lap",
       isOpenRoute: packet => this.isOpenRoute(packet),
       openRouteFinished: packet => this.isOpenRouteFinished(packet),
+      isRoadNetwork: packet => this.isRoadNetwork(packet),
       emitLap: capture => this.emitLap(capture),
     });
   }

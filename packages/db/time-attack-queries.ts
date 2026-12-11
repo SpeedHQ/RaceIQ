@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { db, readDb } from "./index";
 import { laps, sessions, timeAttackRuns } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
@@ -53,4 +53,16 @@ export async function getTimeAttackRuns(map: string, routeId?: string): Promise<
     // SQLite `datetime('now')` is UTC without a zone marker.
     recordedAt: `${createdAt.replace(" ", "T")}Z`,
   }));
+}
+
+/** How many runs are recorded on a free-roam map (`map` is `AcEvoFreeRoamMap.key`). */
+export async function countTimeAttackRuns(map: string): Promise<number> {
+  const row = await readDb.select({ runs: count() }).from(timeAttackRuns).where(eq(timeAttackRuns.map, map)).get();
+  return row?.runs ?? 0;
+}
+
+/** Distinct routes with at least one recorded run on a free-roam map. */
+export async function getTimeAttackRouteIds(map: string): Promise<string[]> {
+  const rows = await readDb.selectDistinct({ routeId: timeAttackRuns.routeId }).from(timeAttackRuns).where(eq(timeAttackRuns.map, map)).all();
+  return rows.map(row => row.routeId);
 }

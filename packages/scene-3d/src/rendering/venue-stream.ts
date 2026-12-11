@@ -1103,10 +1103,10 @@ export function streamVenue(
     draw();
   }
 
-  // Ground near the track stays visible past the streamed radius: free-roam route paths, or a circuit's edges.
+  // Ground near the track stays visible past the streamed radius: the laps being driven, else the free-roam route
+  // paths or a circuit's edges. Recorded routes are not the lap on screen, so driven laps alone decide when present.
   const lines = venue.lines;
-  const trackLines = [
-    ...drivenLines,
+  const trackLines = drivenLines.length ? drivenLines : [
     ...(venue.routes ?? []).map(route => route.path),
     ...[lines?.leftEdge, lines?.rightEdge, lines?.centerLine].filter(line => line !== undefined),
     ...(lines?.additionalSections ?? []).flatMap(section => [section.leftEdge, section.rightEdge]),

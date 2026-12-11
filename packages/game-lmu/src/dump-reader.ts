@@ -1,6 +1,12 @@
-import { LMU_MAPPING_NAME } from "@raceiq/capture-formats/lmu/layout";
+import {
+  LMU_MAPPING_NAME,
+  LMU_SCORING_INFO,
+  LMU_SCORING_INFO_OFFSET,
+  LMU_TELEMETRY,
+  LMU_TELEMETRY_INFO_OFFSET,
+} from "@raceiq/capture-formats/lmu/layout";
 import { RawSectionTap } from "@raceiq/game-sdk/session-capture/raw-section-tap";
-import { LMUSharedMemoryReader } from "./memory-reader";
+import { LMUSharedMemoryReader, lmuSnapshotsCoherent } from "./memory-reader";
 import { lmuRecorder, type LMURecorderContract } from "./recorder";
 import type { LMUFrameReader } from "./source";
 
@@ -17,6 +23,8 @@ export class LMUDumpFrameReader implements LMUFrameReader {
   private readonly recorder: LMURecorderContract;
   private chain: Promise<void> = Promise.resolve();
   private pending = 0;
+  private lastTelemetryElapsed = Number.NaN;
+  private lastScoringElapsed = Number.NaN;
   private lastErrorLogAt = 0;
 
   constructor(inner: LMUFrameReader, tap: Pick<RawSectionTap, "connect" | "copy" | "close">, recorder: LMURecorderContract) {
@@ -30,11 +38,19 @@ export class LMUDumpFrameReader implements LMUFrameReader {
   readLatest(): Buffer | null {
     const result = this.inner.readLatest();
     const write = this.recorder.writeRawMemory;
-    if (!write || !this.recorder.recording || !this.tap.connect() || this.pending >= MAX_PENDING_RAW_WRITES) return result;
+    // A null result means the production reader saw no coherent snapshot; nothing trustworthy to record.
+    if (!result || !write || !this.recorder.recording || !this.tap.connect() || this.pending >= MAX_PENDING_RAW_WRITES) return result;
+    // Record only when the game advanced; polling at 10 ms would otherwise copy ~320 KB of mostly unchanged memory.
+    const telemetryElapsed = result.readDoubleLE(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
+    const scoringElapsed = result.readDoubleLE(LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.currentElapsedTime);
+    if (telemetryElapsed === this.lastTelemetryElapsed && scoringElapsed === this.lastScoringElapsed) return result;
     const wallMs = Date.now();
     const monotonicMs = performance.now();
     const memory = this.tap.copy();
-    if (!memory) return result;
+    // LMU writes while we read: keep the copy only when it matches the coherent snapshot just consumed.
+    if (!memory || !lmuSnapshotsCoherent(result, memory)) return result;
+    this.lastTelemetryElapsed = telemetryElapsed;
+    this.lastScoringElapsed = scoringElapsed;
     this.pending++;
     this.chain = this.chain
       .then(() => write.call(this.recorder, memory, wallMs, monotonicMs))

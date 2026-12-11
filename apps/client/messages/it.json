@@ -2219,7 +2219,7 @@
   "trackcalibration_title": "Confronto calibrazione",
   "trackcalibration_unavailable": "Dati di confronto non disponibili.",
   "trackdetail_map_alt": "Mappa di {track} {variant}",
-  "trackdetail_free_roam_note": "La guida libera non viene registrata, quindi qui non ci sono giri. Trascina per spostarti, scorri per lo zoom e fai clic su un paese per raggiungerlo.",
+  "trackdetail_free_roam_note": "Le prove a tempo sono elencate nella scheda Prova a tempo, quindi qui non ci sono giri. Trascina per spostarti, scorri per lo zoom e fai clic su un paese per raggiungerlo.",
   "trackdetail_recent_label": "Recente",
   "trackdetail_reset_zoom": "Reimposta zoom",
   "trackdetail_zoom_in": "Ingrandisci",

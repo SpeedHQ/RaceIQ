@@ -2219,7 +2219,7 @@
   "trackcalibration_title": "較正結果の比較",
   "trackcalibration_unavailable": "比較データを利用できません。",
   "trackdetail_map_alt": "{track} {variant}のマップ",
-  "trackdetail_free_roam_note": "フリーロームは記録されないため、ここにラップはありません。ドラッグで移動、スクロールでズーム、町をクリックでその場所へ移動します。",
+  "trackdetail_free_roam_note": "タイムアタックの走行はタイムアタックタブに一覧表示されるため、ここにラップはありません。ドラッグで移動、スクロールでズーム、町をクリックでその場所へ移動します。",
   "trackdetail_recent_label": "最近",
   "trackdetail_reset_zoom": "ズームをリセット",
   "trackdetail_zoom_in": "拡大",

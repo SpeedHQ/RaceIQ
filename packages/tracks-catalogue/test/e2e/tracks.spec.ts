@@ -197,12 +197,20 @@ test("track lap deletion uses imported disposable data and cleans imported sessi
 
 test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
+  // STUBBED DATA: the catalogue as the real backend returns it, except the Eifel card reports one saved run.
+  // The server-side count itself is covered by the real Time Attack run storage tests.
+  await page.route(/\/api\/tracks(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const tracks = (await response.json()) as { category?: string; lapCount?: number }[];
+    await route.fulfill({ response, json: tracks.map((track) => (track.category === "free-roam" ? { ...track, lapCount: 1 } : track)) });
+  });
   await page.goto("/ac-evo/tracks", { waitUntil: "domcontentloaded" });
   // Free roam sits on top as a card, above the Circuits tab; the circuit grid no longer holds it.
   const hero = page.getByTestId("free-roam-hero");
   await expect(hero.locator("[data-track-map-layers=roads] path.road")).toHaveCount(1, { timeout: 20_000 });
   await expect(hero.getByTestId("free-roam-hero-interactive")).toHaveText("Interactive map");
-  await expect(hero).toContainText(/\d+ recordings?/);
+  await expect(hero).toContainText("1 recording");
+  await expect(hero).not.toContainText("1 recordings");
   await expect(hero).not.toContainText(/\d+ laps?\b/);
   // A card, not a full-width banner.
   expect((await hero.boundingBox())!.width).toBeLessThan(page.viewportSize()!.width * 0.6);

@@ -10,7 +10,7 @@ Contract: [ac-evo-time-attack-contract.md](ac-evo-time-attack-contract.md). UI c
 - **Parser**: `packages/game-ac-evo/src/parser.ts` exposes the native phase string as `acc.acEvo.sessionPhase` (`packages/shared/telemetry/kunos.ts`); regenerate the telemetry catalog.
 - **Lap engine**: `packages/telemetry-core/src/processor/kunos-engine.ts` gains an `openRouteFinished(packet)` option; `packages/game-kunos/src/lap-detector.ts` exposes it and an `onLapPersisted` hook; `packages/game-ac-evo/src/lap-detector.ts` treats free roam as an open route, finishes on `Waiting_For_PitBox`, and records the run.
 - **Ingest**: `packages/game-ac-evo/src/shared-memory.ts` free-roam branch feeds `Session` and `Waiting_For_PitBox` frames to the normal parse/process path and everything else to `publishLiveFrame`. Keep peer-owned `withKunosRawDumpTap` and the live-only path intact.
-- **Storage**: `packages/db/schema.ts`, migration v85 in `packages/db/migrations.ts`, `packages/db/time-attack-queries.ts`; `DbAdapter.insertTimeAttackRun` (optional) implemented by `RealDbAdapter` and `CapturingDbAdapter`.
+- **Storage**: `packages/db/schema.ts`, migration v87 in `packages/db/migrations.ts`, `packages/db/time-attack-queries.ts`; `DbAdapter.insertTimeAttackRun` (optional) implemented by `RealDbAdapter` and `CapturingDbAdapter`.
 - **API**: `packages/tracks-catalogue/server/time-attack-routes.ts`, mounted with the other tracks-catalogue routes.
 
 ## Tasks and acceptance mapping
@@ -22,7 +22,7 @@ Contract: [ac-evo-time-attack-contract.md](ac-evo-time-attack-contract.md). UI c
 |B3 `sessionPhase` channel; catalog regenerated.|TA-5, TA-6|
 |B4 Engine finish hook; restart handled by the existing timer-reset path (`car reset`).|TA-5, TA-6|
 |B5 Ingest gating by phase.|TA-6|
-|B6 Migration v85, queries, adapter method; insert for every finished run with a matched route, valid or not.|TA-5, TA-7|
+|B6 Migration v87, queries, adapter method; insert for every finished run with a matched route, valid or not.|TA-5, TA-7|
 |B7 Two read endpoints with the contract's shapes and errors.|TA-2, TA-3, TA-4|
 
 ## Edge handling

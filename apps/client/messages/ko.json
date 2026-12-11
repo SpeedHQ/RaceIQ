@@ -2210,7 +2210,7 @@
   "trackcalibration_title": "교정 비교",
   "trackcalibration_unavailable": "비교 데이터가 없습니다.",
   "trackdetail_map_alt": "{track} {variant} 지도",
-  "trackdetail_free_roam_note": "프리 로밍은 기록되지 않으므로 여기에는 랩이 없습니다. 드래그로 이동하고, 스크롤로 확대/축소하고, 마을을 클릭하면 해당 위치로 이동합니다.",
+  "trackdetail_free_roam_note": "타임 어택 주행은 타임 어택 탭에 표시되므로 여기에는 랩이 없습니다. 드래그로 이동하고, 스크롤로 확대/축소하고, 마을을 클릭하면 해당 위치로 이동합니다.",
   "trackdetail_recent_label": "최근의",
   "trackdetail_reset_zoom": "확대/축소 재설정",
   "trackdetail_zoom_in": "확대",

@@ -21,7 +21,7 @@ const NO_PHOTO_MAX = 20;
 /** Largest rectangle served, in tiles per side; bounds the decode work and the image size. */
 const MAX_TILES = 16;
 
-interface WorldRect { minX: number; minZ: number; maxX: number; maxZ: number }
+export interface WorldRect { minX: number; minZ: number; maxX: number; maxZ: number }
 
 interface Canvas { rgba: Uint8Array; width: number; height: number; minX: number; minZ: number }
 

@@ -134,6 +134,7 @@ export function SessionsPage() {
   const rows = useMemo(() => buildSessionRows(sessions, lapsBySession), [sessions, lapsBySession]);
   const sorted = useMemo(() => sortSessionRows(rows, sortKey, sortDir, { trackNames, carNames }), [rows, sortKey, sortDir, trackNames, carNames]);
   const filtered = useMemo(() => filterSessionRows(sorted, search, tab, { trackNames, carNames }, favoriteOnly, activity), [sorted, search, tab, trackNames, carNames, favoriteOnly, activity]);
+  const filteredSessionCount = useMemo(() => new Set(filtered.map((row) => row.session.id)).size, [filtered]);
   const { items: pageItems, totalPages } = useMemo(() => paginateSessions(filtered, page), [filtered, page]);
   useEffect(() => {
     setPage(0);
@@ -150,7 +151,7 @@ export function SessionsPage() {
     setExpandedSessions((previous) => new Set([...previous, returnSessionId]));
     const returnTab = session.ownership ?? "mine";
     if (tab !== returnTab) {
-      void navigate({ to: ".", search: { tab: returnTab } as never, replace: true, resetScroll: false });
+      void navigate({ to: ".", search: ((previous: Record<string, unknown>) => ({ ...previous, tab: returnTab })) as never, replace: true, resetScroll: false });
     }
     const returnItems = filterSessionRows(sorted, search, returnTab, { trackNames, carNames }, favoriteOnly, activity);
     const index = returnItems.findIndex((item) => item.session.id === returnSessionId);
@@ -274,7 +275,7 @@ export function SessionsPage() {
       <SessionToolbar
         sessions={sessions}
         allLaps={allLaps}
-        filteredCount={filtered.length}
+        filteredCount={filteredSessionCount}
         isLoading={isLoading}
         sessionsError={sessionsError}
         tab={tab}

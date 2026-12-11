@@ -144,7 +144,7 @@ export function TrackCard({
     drawTrack(canvasRef.current, outline, false, { flipX, flipZ, pitLines });
   }, [outline, flipX, flipZ, pitLines]);
 
-  const map = <TrackThumbnail track={track} gameId={gameId} hasOutline={Boolean(outline)} canvasRef={canvasRef} />;
+  const map = !outline && !track.mapUrl ? undefined : <TrackThumbnail track={track} gameId={gameId} hasOutline={Boolean(outline)} canvasRef={canvasRef} />;
 
   return (
     <Button

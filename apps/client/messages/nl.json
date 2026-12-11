@@ -2219,7 +2219,7 @@
   "trackcalibration_title": "Kalibratie vergelijken",
   "trackcalibration_unavailable": "Vergelijkingsgegevens niet beschikbaar.",
   "trackdetail_map_alt": "Kaart van {track} {variant}",
-  "trackdetail_free_roam_note": "Free roam wordt niet opgenomen, dus hier zijn geen ronden. Sleep om te verplaatsen, scroll om te zoomen en klik op een dorp om erheen te gaan.",
+  "trackdetail_free_roam_note": "Time Attack-runs staan op het tabblad Time Attack, dus hier zijn geen ronden. Sleep om te verplaatsen, scroll om te zoomen en klik op een dorp om erheen te gaan.",
   "trackdetail_recent_label": "Recent",
   "trackdetail_reset_zoom": "Zoom resetten",
   "trackdetail_zoom_in": "Inzoomen",

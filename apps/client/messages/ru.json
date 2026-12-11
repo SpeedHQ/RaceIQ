@@ -2216,7 +2216,7 @@
   "trackcalibration_title": "Сравнение калибровок",
   "trackcalibration_unavailable": "Данные для сравнения недоступны.",
   "trackdetail_map_alt": "Карта трассы {track} {variant}",
-  "trackdetail_free_roam_note": "Свободная езда не записывается, поэтому кругов здесь нет. Перетаскивайте карту, прокручивайте для масштаба и нажмите на населённый пункт, чтобы перейти к нему.",
+  "trackdetail_free_roam_note": "Заезды Time Attack показаны на вкладке Time Attack, поэтому кругов здесь нет. Перетаскивайте карту, прокручивайте для масштаба и нажмите на населённый пункт, чтобы перейти к нему.",
   "trackdetail_recent_label": "Недавние",
   "trackdetail_reset_zoom": "Сбросить масштаб",
   "trackdetail_zoom_in": "Увеличить",

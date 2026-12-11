@@ -3,6 +3,7 @@ import type { SessionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import type { LapDetectorOptions } from "@raceiq/game-sdk/lap-detection/types";
 import { KunosLapDetector } from "@raceiq/game-kunos/lap-detector";
 import { classifyKunosTrackLimits } from "@raceiq/telemetry-core/processor/kunos-policy";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getAllAcEvoFreeRoamRoutes, matchTimeAttackRun } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 
 import { isAcEvoTouristLayout } from "./layout-policy";
@@ -46,6 +47,16 @@ export class LapDetectorAcEvo extends KunosLapDetector {
 
   protected isOpenRoute(packet: TelemetryPacket): boolean {
     return isAcEvoTouristLayout(packet) || acEvoFreeRoamMap(packet) !== undefined;
+  }
+
+  /**
+   * A free-roam visit is one session; its runs are separated by live-only frames that never reach the detector, so
+   * silence does not end it. Leaving free roam, a circuit session start or the source stopping finalizes it instead.
+   */
+  override async flushStaleLap(): Promise<void> {
+    const trackId = this.session?.trackId.toLowerCase();
+    if (trackId !== undefined && AC_EVO_FREE_ROAM_MAPS.some((map) => map.id.toLowerCase() === trackId)) return;
+    await super.flushStaleLap();
   }
 
   protected isOpenRouteFinished(packet: TelemetryPacket): boolean {

@@ -47,7 +47,7 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
 
     const uploadName = file.name || `upload${RAW_DUMP_EXTENSION}`;
     if (!isRawDumpFileName(uploadName)) {
-      return c.json({ error: `Expected a ${RAW_DUMP_EXTENSION}, .bin, or .gz dump file` }, 400);
+      return c.json({ error: `Expected a ${RAW_DUMP_EXTENSION}[.gz] or .bin[.gz] dump file` }, 400);
     }
 
     const gameId = detectGameIdFromFilename(uploadName);

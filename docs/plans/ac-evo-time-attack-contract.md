@@ -68,7 +68,7 @@ Graphics phase string at offset 2476 (`SESSION_STATE.phase_name`) and `current_l
 
 ## Storage
 
-The first run of a free-roam visit opens an AC EVO session on track `["Eifel","Freeroam"]`; each run is one lap in it. Migration v85 adds:
+The first run of a free-roam visit opens an AC EVO session on track `["Eifel","Freeroam"]`; each run is one lap in it. Migration v87 adds:
 
 ```sql
 CREATE TABLE time_attack_runs (

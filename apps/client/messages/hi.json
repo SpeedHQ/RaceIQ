@@ -2212,7 +2212,7 @@
   "trackcalibration_title": "कैलिब्रेशन तुलना",
   "trackcalibration_unavailable": "तुलना डेटा उपलब्ध नहीं।",
   "trackdetail_map_alt": "{track} {variant} मानचित्र",
-  "trackdetail_free_roam_note": "फ़्री रोम रिकॉर्ड नहीं होता, इसलिए यहाँ कोई लैप नहीं है। खिसकाने के लिए ड्रैग करें, ज़ूम के लिए स्क्रॉल करें और किसी गाँव पर जाने के लिए उस पर क्लिक करें।",
+  "trackdetail_free_roam_note": "टाइम अटैक रन टाइम अटैक टैब में दिखते हैं, इसलिए यहाँ कोई लैप नहीं है। खिसकाने के लिए ड्रैग करें, ज़ूम के लिए स्क्रॉल करें और किसी गाँव पर जाने के लिए उस पर क्लिक करें।",
   "trackdetail_recent_label": "हाल ही का",
   "trackdetail_reset_zoom": "ज़ूम रीसेट करें",
   "trackdetail_zoom_in": "ज़ूम इन",

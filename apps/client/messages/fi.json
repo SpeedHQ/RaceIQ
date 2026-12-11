@@ -2210,7 +2210,7 @@
   "trackcalibration_title": "Kalibrointien vertailu",
   "trackcalibration_unavailable": "Vertailutietoja ei ole saatavilla.",
   "trackdetail_map_alt": "Radalla {track} {variant} kartta",
-  "trackdetail_free_roam_note": "Vapaata ajoa ei tallenneta, joten täällä ei ole kierroksia. Siirrä vetämällä, zoomaa vierittämällä ja siirry kylään napsauttamalla sitä.",
+  "trackdetail_free_roam_note": "Aika-ajon ajot näkyvät Aika-ajo-välilehdellä, joten täällä ei ole kierroksia. Siirrä vetämällä, zoomaa vierittämällä ja siirry kylään napsauttamalla sitä.",
   "trackdetail_recent_label": "Viimeisimmät",
   "trackdetail_reset_zoom": "Palauta zoomaus",
   "trackdetail_zoom_in": "Lähennä",

@@ -28,12 +28,15 @@ export function isIRacingRawRecordType(type: number): boolean {
   return type >= IRACING_RAW_RECORD_HEADER && type <= IRACING_RAW_RECORD_ROW;
 }
 
-export function encodeIRacingRawRecord(type: number, wallMs: number, monoMs: number, body: Buffer): Buffer {
-  const out = Buffer.allocUnsafe(5 + IRACING_RAW_TIME_PREFIX_SIZE + body.length);
+/** `lead` is written before `body` inside the payload, so callers need not concatenate. */
+export function encodeIRacingRawRecord(type: number, wallMs: number, monoMs: number, body: Buffer, lead?: Buffer): Buffer {
+  const leadLength = lead?.length ?? 0;
+  const out = Buffer.allocUnsafe(5 + IRACING_RAW_TIME_PREFIX_SIZE + leadLength + body.length);
   out.writeUInt8(type, 0);
-  out.writeUInt32LE(IRACING_RAW_TIME_PREFIX_SIZE + body.length, 1);
+  out.writeUInt32LE(IRACING_RAW_TIME_PREFIX_SIZE + leadLength + body.length, 1);
   out.writeDoubleLE(wallMs, 5);
   out.writeDoubleLE(monoMs, 13);
-  body.copy(out, 21);
+  lead?.copy(out, 21);
+  body.copy(out, 21 + leadLength);
   return out;
 }

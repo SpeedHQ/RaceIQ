@@ -2220,7 +2220,7 @@
   "trackcalibration_title": "Calibration comparison",
   "trackcalibration_unavailable": "Comparison data unavailable.",
   "trackdetail_map_alt": "{track} {variant} map",
-  "trackdetail_free_roam_note": "Free roam isn't recorded, so there are no laps here. Drag to move, scroll to zoom, and click a town to jump to it.",
+  "trackdetail_free_roam_note": "Time Attack runs are listed on the Time Attack tab, so there are no laps here. Drag to move, scroll to zoom, and click a town to jump to it.",
   "trackdetail_recent_label": "Recent",
   "trackdetail_reset_zoom": "Reset zoom",
   "trackdetail_zoom_in": "Zoom in",

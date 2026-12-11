@@ -2210,7 +2210,7 @@
   "trackcalibration_title": "校准对比",
   "trackcalibration_unavailable": "对比数据不可用。",
   "trackdetail_map_alt": "{track} {variant} 赛道图",
-  "trackdetail_free_roam_note": "自由漫游不会被记录，因此这里没有圈速。拖动可平移，滚动可缩放，点击城镇可跳转到该处。",
+  "trackdetail_free_roam_note": "计时赛成绩列在“计时赛”标签页中，因此这里没有圈速。拖动可平移，滚动可缩放，点击城镇可跳转到该处。",
   "trackdetail_recent_label": "最近",
   "trackdetail_reset_zoom": "重置缩放",
   "trackdetail_zoom_in": "放大",

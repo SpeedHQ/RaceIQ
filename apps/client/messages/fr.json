@@ -2219,7 +2219,7 @@
   "trackcalibration_title": "Comparaison des calibrations",
   "trackcalibration_unavailable": "Données de comparaison indisponibles.",
   "trackdetail_map_alt": "Carte de {track} {variant}",
-  "trackdetail_free_roam_note": "Le mode libre n'est pas enregistré : il n'y a donc pas de tours ici. Faites glisser pour vous déplacer, utilisez la molette pour zoomer et cliquez sur une localité pour y aller.",
+  "trackdetail_free_roam_note": "Les runs Contre-la-montre sont listés dans l'onglet Contre-la-montre : il n'y a donc pas de tours ici. Faites glisser pour vous déplacer, utilisez la molette pour zoomer et cliquez sur une localité pour y aller.",
   "trackdetail_recent_label": "Récent",
   "trackdetail_reset_zoom": "Réinitialiser le zoom",
   "trackdetail_zoom_in": "Zoom avant",

@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
+import type { RoadChartIndex } from "../../contracts/host";
+import { useTracksCatalogueHost } from "../host";
 import type { MapProjection } from "./InlineTrackMap";
-
-interface RoadChartIndex {
-  tileM: number;
-  tilePx: number;
-  levels: Record<string, [number, number][]>;
-}
 
 /** The map's SVG frame in map units and the unzoomed layer's size in CSS pixels. */
 interface RoadChartFrame { x: number; y: number; width: number; height: number; layerWidth: number; layerHeight: number }
@@ -36,12 +32,13 @@ export function RoadChartLayer({ endpoint, frame, project, zoom, pan, onReady }:
   pan: { x: number; y: number };
   onReady: (ready: boolean) => void;
 }) {
+  const { operations } = useTracksCatalogueHost();
   const [index, setIndex] = useState<RoadChartIndex | null>(null);
+  const map = new URL(endpoint, "http://localhost").searchParams.get("map");
 
   useEffect(() => {
     let cancelled = false;
-    void fetch(endpoint)
-      .then((response) => (response.ok ? (response.json() as Promise<RoadChartIndex>) : Promise.reject(new Error(`HTTP ${response.status}`))))
+    void (map ? operations.roadChartIndex(map) : Promise.reject(new Error("Road chart endpoint has no map")))
       .then((next) => {
         if (cancelled) return;
         setIndex(next);
@@ -55,7 +52,7 @@ export function RoadChartLayer({ endpoint, frame, project, zoom, pan, onReady }:
     return () => {
       cancelled = true;
     };
-  }, [endpoint, onReady]);
+  }, [map, operations, onReady]);
 
   if (!index) return null;
 

@@ -95,10 +95,11 @@ export class IRacingRecorder {
   }
 
   /** Dump-only: appends one raw SDK record; not counted as a frame. */
-  writeRaw(type: number, wallMs: number, monoMs: number, body: Buffer): void {
+  writeRaw(type: number, wallMs: number, monoMs: number, body: Buffer, lead?: Buffer): void {
     if (!this._writer?.recording) return;
-    if (body.length > IRACING_RAW_MAX_PAYLOAD) throw new Error(`iRacing raw dump record is too large (${body.length} bytes)`);
-    this._writer.writeRawCaptureRecord(encodeIRacingRawRecord(type, wallMs, monoMs, body), 0);
+    const size = body.length + (lead?.length ?? 0);
+    if (size > IRACING_RAW_MAX_PAYLOAD) throw new Error(`iRacing raw dump record is too large (${size} bytes)`);
+    this._writer.writeRawCaptureRecord(encodeIRacingRawRecord(type, wallMs, monoMs, body, lead), 0);
   }
 
   async stop(): Promise<void> {

@@ -176,6 +176,8 @@ export class AcEvoSharedMemoryReader {
     this._running = false;
     await this._tripletAssembler.stop();
     await this._bufferedReader.stop();
+    // Free-roam sessions are exempt from stale flush, so the source ending (game exit, shutdown) is what closes them.
+    await this._ports?.ingest.finalizeActiveSession("ac-evo");
     this._connected = false;
     // Drop the timer resolution once no capture interval needs it. Guarded so a
     // stop() without a matching start() cannot underflow the refcount.

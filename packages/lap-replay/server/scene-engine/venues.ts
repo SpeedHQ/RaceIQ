@@ -167,7 +167,7 @@ export function createSceneVenues<Install extends SceneInstall>({ name, prefix, 
       }
       if (venue instanceof Response) {
         scenes.delete(token);
-        return venue;
+        return venue.clone();
       }
       const stale = loadedStale(current, generation);
       if (stale) return stale;

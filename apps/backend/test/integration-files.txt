@@ -48,6 +48,7 @@ apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/ac-evo-time-attack.test.ts
 apps/backend/test/runtime/ac-evo-free-roam.test.ts
+apps/backend/test/runtime/ac-evo-free-roam-visit.test.ts
 apps/backend/test/runtime/iracing-supervisor-capture.test.ts
 apps/backend/test/runtime/release-feature-flags.test.ts
 apps/backend/test/runtime/stale-session-jobs.test.ts

@@ -2,6 +2,8 @@ import { isSharedTreeMesh } from "./evo-scene/layouts";
 import { decodeMesh } from "./evo-scene/mesh";
 import { decodeMaterial } from "./evo-scene/texture";
 import type { IndexedVenue } from "./evo-scene/world";
+import { groundTilePng } from "./evo-scene/ground-tile";
+import { satellitePng, type WorldRect } from "./evo-scene/satellite";
 import { evoArchivePath, openEvoSceneArchive, type EvoSceneArchive } from "./evo-scene-install";
 import type { SceneDecoder } from "./scene-engine/decoders";
 import { packetBlob, packetContent, packetHeaders, sceneError, type PacketContent, type SceneResources } from "./scene-engine/packet";
@@ -57,16 +59,43 @@ function closeArchive() {
   open = undefined;
 }
 
+function workerArchive(path: string): EvoSceneArchive {
+  if (open?.path !== path) {
+    closeArchive();
+    open = { path, archive: openEvoSceneArchive(path) };
+  }
+  return open.archive;
+}
+
 export const evoAssetDecoder: SceneDecoder<{ archive: string; kind: EvoSceneAssetKind; path: string }, { meta: unknown; body: ArrayBuffer }> = {
   async decode({ archive, kind, path }) {
-    if (open?.path !== archive) {
-      closeArchive();
-      open = { path: archive, archive: openEvoSceneArchive(archive) };
-    }
-    const { meta, parts } = decodeEvoSceneAsset(open.archive, kind, path);
+    const { meta, parts } = decodeEvoSceneAsset(workerArchive(archive), kind, path);
     return { meta, body: await new Blob(parts).arrayBuffer() };
   },
   transfer: ({ body }) => [body],
+  retire: closeArchive,
+};
+
+/** A PNG that left a decoder; `null` when the source has no such image. */
+type PngResult = { png: ArrayBuffer | null };
+
+function pngResult(png: Buffer | null): PngResult {
+  return { png: png && png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer };
+}
+
+const transferPng = ({ png }: PngResult) => png ? [png] : [];
+
+/** One aerial-photo ground tile, cropped of its overlap border; decoding and PNG deflate are CPU-heavy. */
+export const evoGroundTileDecoder: SceneDecoder<{ archive: string; map: string; x: number; z: number }, PngResult> = {
+  decode: ({ archive, map, x, z }) => pngResult(groundTilePng(workerArchive(archive), map, x, z)),
+  transfer: transferPng,
+  retire: closeArchive,
+};
+
+/** The aerial photo of a free-roam map over a world rectangle. */
+export const evoSatelliteDecoder: SceneDecoder<{ archive: string; map: string; rect: WorldRect }, PngResult> = {
+  decode: ({ archive, map, rect }) => pngResult(satellitePng(workerArchive(archive), map, rect)),
+  transfer: transferPng,
   retire: closeArchive,
 };
 

@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLapCountsByTrack } from "@raceiq/backend-core/db/track-queries";
-import { getTimeAttackRuns } from "@raceiq/db/time-attack-queries";
+import { countTimeAttackRuns } from "@raceiq/db/time-attack-queries";
 import { getTrackLengthMetersById, getTrackOutlineById, hasRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
@@ -183,7 +183,7 @@ export const trackCatalogRoutes = new Hono()
           outlineSource: null,
           createdAt: null,
           // Free-roam drives are recordings: the time attack runs saved on this map.
-          lapCount: (await getTimeAttackRuns(map.id)).length,
+          lapCount: await countTimeAttackRuns(map.key),
         })));
         tracks.sort((a, b) => a.name.localeCompare(b.name) || a.variant.localeCompare(b.variant));
         return c.json([...tracks, ...freeRoam]);

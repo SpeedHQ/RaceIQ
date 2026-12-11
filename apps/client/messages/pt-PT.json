@@ -2210,7 +2210,7 @@
   "trackcalibration_title": "Comparação de calibração",
   "trackcalibration_unavailable": "Dados de comparação indisponíveis.",
   "trackdetail_map_alt": "Mapa de {track} {variant}",
-  "trackdetail_free_roam_note": "O modo livre não é gravado, por isso não há voltas aqui. Arraste para mover, use a roda para fazer zoom e clique numa localidade para ir até ela.",
+  "trackdetail_free_roam_note": "As corridas de Contra-Relógio estão listadas no separador Contra-Relógio, por isso não há voltas aqui. Arraste para mover, use a roda para fazer zoom e clique numa localidade para ir até ela.",
   "trackdetail_recent_label": "Recentes",
   "trackdetail_reset_zoom": "Redefinir zoom",
   "trackdetail_zoom_in": "Aumentar zoom",

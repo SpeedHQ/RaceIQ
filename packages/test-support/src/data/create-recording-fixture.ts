@@ -8,7 +8,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { type FileHandle, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
+import { type FileHandle, mkdir, open, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createGunzip, createGzip } from "node:zlib";
@@ -74,6 +74,13 @@ export async function createRecordingFixture(options: CreateRecordingFixtureOpti
   const directory = join(options.outDir, name);
   const file = `${name}${RAW_DUMP_EXTENSION}.gz`;
   await mkdir(directory, { recursive: true });
+  // Parts of an earlier, longer run (and its index) must not survive next to this run's output.
+  const removeOutputs = async () => {
+    for (const entry of await readdir(directory)) {
+      if (entry.startsWith(file) || entry === "fixture.json") await rm(join(directory, entry), { force: true });
+    }
+  };
+  await removeOutputs();
   const hash = createHash("sha256");
   const compressor = createGzip({ level: 9 });
   const feed = (async () => {
@@ -108,6 +115,11 @@ export async function createRecordingFixture(options: CreateRecordingFixtureOpti
       }
     }
     await feed;
+  } catch (error) {
+    await output?.close();
+    output = null;
+    await removeOutputs();
+    throw error;
   } finally {
     await output?.close();
   }
