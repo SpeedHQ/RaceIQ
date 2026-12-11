@@ -66,7 +66,7 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
     ? resolveTrackDisplayName(insight.gameId, { trackIdentity: identity }, trackNames)
     : carName;
   const trackIdentity = kind === "track" && !unavailable ? identity : undefined;
-  const { data: outlineData } = useTrackOutline(trackIdentity, contextGameId);
+  const { data: outlineData, isLoading: outlineLoading } = useTrackOutline(trackIdentity, contextGameId);
   const track = useMemo(() => {
     const points = (Array.isArray(outlineData) ? outlineData : outlineData?.points ?? [])
       .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.z));
@@ -102,7 +102,7 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
   const trackHref = kind === "track" && !unavailable && insight && trackKey != null
     ? trackRoutePath(insight.gameId, trackKey)
     : null;
-  return <section aria-busy={loading || sessionsLoading} aria-labelledby={`insights-favourite-${kind}-title`} onClick={trackHref ? (event) => { if ((event.target as HTMLElement).closest("button,a")) return; void navigate({ to: trackHref as never }); } : undefined} onKeyDown={trackHref ? (event) => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void navigate({ to: trackHref as never }); } } : undefined} role={trackHref ? "link" : undefined} tabIndex={trackHref ? 0 : undefined} className={`dashboard-hover-panel favourite-panel @container/favourite relative isolate flex h-[320px] min-w-0 flex-col rounded-xl border border-app-border bg-app-surface-alt/30 p-4 @3xl/workspace:h-auto @3xl/workspace:min-h-0 @3xl/workspace:p-3 ${trackHref ? "cursor-pointer" : ""} ${trackHref ? "focus-visible:outline-2 focus-visible:outline-app-accent" : ""}`}>
+  return <section aria-busy={loading || sessionsLoading || outlineLoading} aria-labelledby={`insights-favourite-${kind}-title`} onClick={trackHref ? (event) => { if ((event.target as HTMLElement).closest("button,a")) return; void navigate({ to: trackHref as never }); } : undefined} onKeyDown={trackHref ? (event) => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void navigate({ to: trackHref as never }); } } : undefined} role={trackHref ? "link" : undefined} tabIndex={trackHref ? 0 : undefined} className={`dashboard-hover-panel favourite-panel @container/favourite relative isolate flex h-[320px] min-w-0 flex-col rounded-xl border border-app-border bg-app-surface-alt/30 p-4 @3xl/workspace:h-auto @3xl/workspace:min-h-0 @3xl/workspace:p-3 ${trackHref ? "cursor-pointer" : ""} ${trackHref ? "focus-visible:outline-2 focus-visible:outline-app-accent" : ""}`}>
     <div className="flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="flex items-center gap-1"><h2 id={`insights-favourite-${kind}-title`} className="text-app-heading font-semibold text-app-text">{title}</h2><InsightInfo label={title} content={m.home_insights_favourite_note()} /></div>
       <span title={contextGameId ? game?.displayName ?? contextGameId : undefined} className="shrink-0 rounded border border-app-accent/30 bg-app-accent/10 px-2 py-0.5 text-app-label font-semibold uppercase text-app-accent"><Skeleton loading={masked}>{unavailable ? "—" : contextGameId ?? "—"}</Skeleton></span>

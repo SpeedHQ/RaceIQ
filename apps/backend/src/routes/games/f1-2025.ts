@@ -21,6 +21,7 @@ function getSourceDirs(): { slug: string; meta: F125SourceMeta; dir: string }[] 
       const p = resolve(F125_TUNES_DIR, d);
       return statSync(p).isDirectory() && existsSync(resolve(p, "_source.json"));
     })
+    .sort()
     .map((d) => ({
       slug: d,
       meta: JSON.parse(readFileSync(resolve(F125_TUNES_DIR, d, "_source.json"), "utf-8")),
@@ -42,7 +43,7 @@ function loadSetupsByTrack(trackSlug: string): any[] {
   for (const { slug: sourceSlug, dir: sourceDir } of getSourceDirs()) {
     const trackDir = resolve(sourceDir, trackSlug);
     if (!existsSync(trackDir)) continue;
-    for (const f of readdirSync(trackDir).filter((f) => f.endsWith(".json") && !f.startsWith("_"))) {
+    for (const f of readdirSync(trackDir).filter((f) => f.endsWith(".json") && !f.startsWith("_")).sort()) {
       const setups: any[] = JSON.parse(readFileSync(resolve(trackDir, f), "utf-8"));
       all.push(...setups.map((s) => ({ ...s, provider: s.provider ?? sourceSlug })));
     }
@@ -92,7 +93,7 @@ export const f125Routes = new Hono()
   .get("/api/f1-25/tracks",
     (c) => {
       if (!existsSync(F125_TUNES_DIR)) return c.json([]);
-      const trackFiles = readdirSync(F125_TUNES_DIR).filter((f) => f.endsWith(".json"));
+      const trackFiles = readdirSync(F125_TUNES_DIR).filter((f) => f.endsWith(".json")).sort();
       const summary = [];
       for (const file of trackFiles) {
         try {
@@ -131,7 +132,7 @@ export const f125Routes = new Hono()
       }
       // Return all tracks with setups
       if (!existsSync(F125_TUNES_DIR)) return c.json([]);
-      const trackFiles = readdirSync(F125_TUNES_DIR).filter((f) => f.endsWith(".json"));
+      const trackFiles = readdirSync(F125_TUNES_DIR).filter((f) => f.endsWith(".json")).sort();
       const all = [];
       for (const file of trackFiles) {
         try {
