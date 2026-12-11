@@ -3,27 +3,28 @@ import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capt
 import { existsSync } from "node:fs";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolve } from "node:path";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
-import { hydrateDiscoveredAcEvoCars } from "@raceiq/backend-core/db/discovered-cars";
+import { hydrateDiscoveredAcEvoCars } from "@raceiq/db/discovered-cars";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
-import { initDb, DB_PATH, client, readClient } from "@raceiq/backend-core/db/index";
-import { listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
+import { startGameProcessMonitor } from "@raceiq/backend-core/games/running-game";
+import { initDb, DB_PATH, client, readClient } from "@raceiq/db";
+import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
+import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { isFirstRun, loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { setRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
+import { isFirstRun, loadSettings } from "@raceiq/runtime-config/settings";
+import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { udpListener } from "./udp-listener";
-import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/backend-core/runtime/config/paths";
+import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { getOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { openFirstRunDashboard, preventMacSleep } from "@raceiq/backend-core/runtime/desktop";
 import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
+import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { startMaintenanceJobs, startSyncAndStaleSessionJobs } from "./startup-jobs";
@@ -33,7 +34,7 @@ import { startTray } from "@raceiq/backend-core/runtime/platform/tray";
 import { initMotecTargets } from "../games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
-import { DashboardAuth, setDashboardAuth } from "./dashboard-auth";
+import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, httpAccess } from "./http-access";
 import { readDesktopHostOptions } from "./desktop-host";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
@@ -60,14 +61,17 @@ function recordingGameIdFromArgs(args: readonly string[]): string | null {
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
-  initGameAdapters(serverReleaseFeatures);
-  initServerGameAdapters(serverReleaseFeatures);
+  initGameAdapters();
+  initServerGameAdapters();
+  // E2E servers never attach to a real game (native sources are off too); polling
+  // `tasklist` every second per server saturates CPU when many lanes run in parallel.
+  if (process.env.RACEIQ_E2E !== "1") startGameProcessMonitor();
   initMotecTargets();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
   void getChatGptPricing("boot");
 
   const assetDir = IS_COMPILED ? PUBLIC_DIR
-    : directChatGptPilot && chatGptAccounts ? resolve(ROOT_DIR, "client", "dist") : null;
+    : directChatGptPilot && chatGptAccounts ? resolve(ROOT_DIR, "apps", "client", "dist") : null;
   const staticDir = assetDir && existsSync(resolve(assetDir, "index.html")) ? assetDir : null;
   if (staticDir) {
     console.log(`[Server] Serving static assets from ${staticDir}`);
@@ -183,6 +187,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
 
   nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode);
+  if (!dumpMode && loadSettings().iracingCaptureEnabled) await iracingCaptureManager.connect(true);
   classificationWorker = dumpMode ? null : startClassificationMigrationWorker({ resetInterrupted: true });
   const trayCandidates = httpAccess.hosts
     .map((host) => host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host)

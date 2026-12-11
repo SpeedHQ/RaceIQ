@@ -1,5 +1,5 @@
-import { client, db, initDb } from "@raceiq/backend-core/db/index";
-import { laps, sessionResults, sessions } from "@raceiq/backend-core/db/schema";
+import { client, db, initDb } from "@raceiq/db";
+import { laps, sessionResults, sessions } from "@raceiq/db/schema";
 import { prepareDashboardPublicationCandidate, publishDashboardSession, type DashboardCaptureFacts } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";

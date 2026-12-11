@@ -1,159 +1,215 @@
 import { Hono } from "hono";
 import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
-import { evoCarGlb } from "./evo-scene/car-glb";
+import { getAcEvoFreeRoamRoutes, getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { groundResponse } from "./evo-scene/ground-tile";
+import { decodeOnPool } from "./scene-engine/decode-pool";
+import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
+import { groundDirectory, type GroundField } from "./evo-scene/ground";
+import { evoCarBumpstops, evoCarGlb } from "./evo-scene/car-glb";
+import { indexFreeRoamRoutes } from "./evo-scene/free-roam";
 import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
-import { indexVenue } from "./evo-scene/world";
+import { indexVenue, type IndexedVenue } from "./evo-scene/world";
 import {
   archiveIdentity, evoArchiveOverride, findEvoSceneArchive, openEvoSceneArchive,
   type EvoSceneArchive,
 } from "./evo-scene-install";
-import { createEvoSceneResources, evoSceneError, evoSceneHeaders, type EvoSceneResources } from "./evo-scene-resources";
+import { createEvoSceneResources } from "./evo-scene-resources";
+import { workerDecoder } from "./evo-scene-worker-decoder";
 import { gameInstallRevision } from "./game-install-settings";
+import { sceneError, sceneHeaders } from "./scene-engine/packet";
+import { createSceneVenues, type SceneInstall, type SceneVenue } from "./scene-engine/venues";
 
 const scenePrefix = "/api/replay/evo-scene";
-const maxScenes = 4;
-const tokenPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-interface SceneGeneration {
-  token: string;
-  trackId: string;
-  resources: EvoSceneResources;
-  lines: EvoVenueLines | undefined;
-}
-
-interface SceneSource {
-  archiveOverride: string | undefined;
-  installRevision: number;
+interface EvoInstall extends SceneInstall {
   path: string;
-  identity: string;
   archive: EvoSceneArchive;
-  scenes: Map<string, SceneGeneration>;
 }
 
-let active: SceneSource | undefined;
+const venues = createSceneVenues<EvoInstall>({
+  name: "EVO",
+  prefix: scenePrefix,
+  maxScenes: 4,
+  open() {
+    const archiveOverride = evoArchiveOverride();
+    const path = findEvoSceneArchive(archiveOverride);
+    const identity = path && archiveIdentity(path);
+    if (!path || !identity) return;
+    const installRevision = gameInstallRevision("ac-evo");
+    const archive = openEvoSceneArchive(path);
+    return {
+      path, archive,
+      current: () => installRevision === gameInstallRevision("ac-evo")
+        && archiveOverride === evoArchiveOverride() && archiveIdentity(path) === identity,
+      close: () => archive.close(),
+    };
+  },
+});
 
-function isCurrent(source: SceneSource): boolean {
-  return source.installRevision === gameInstallRevision("ac-evo")
-    && source.archiveOverride === evoArchiveOverride() && archiveIdentity(source.path) === source.identity;
+const noInstalledCar = () => sceneError(404, "No installed EVO car for this recording");
+
+/** The installed car's model for a single `carId` query value, or the error response to return. */
+function requestedCarModel(ids: string[] | undefined): string | Response {
+  const id = ids?.[0];
+  if (ids?.length !== 1 || !id?.trim() || id.length > 512) return sceneError(400, "Expected one EVO car ID");
+  const model = getAcEvoCarByDisplayName(id)?.model;
+  return model && /^[a-z0-9_]+$/.test(model) ? model : noInstalledCar();
 }
 
-function retireSource(source: SceneSource): void {
-  active = undefined;
-  try { source.archive.close(); } catch { /* Retired generations must stay inaccessible. */ }
+/**
+ * An indexed venue as the engine serves it. Assets decode on the worker pool; aerial-photo ground under a
+ * free-roam route is an extra `ground` resource kind. `routes` are the free-roam routes the scenery follows:
+ * driving path and gates, in world x/z.
+ */
+function evoVenue(
+  { path }: EvoInstall,
+  indexed: IndexedVenue & { ground?: GroundField },
+  lines?: EvoVenueLines,
+  routes?: Pick<TimeAttackRoute, "gates" | "path">[],
+): SceneVenue {
+  const resources = createEvoSceneResources(indexed, workerDecoder(path));
+  const { ground } = indexed;
+  return {
+    resources: ground ? {
+      directory: resources.directory,
+      resource: (kind, id) => kind === "ground" ? groundResponse(ground, id, async (x, z) => (await decodeOnPool("evo-ground-tile", { archive: path, map: ground.map, x, z })).png) : resources.resource(kind, id),
+    } : resources,
+    manifest: { lines, ground: ground && groundDirectory(ground), routes },
+  };
 }
 
-function sceneSource(): SceneSource | undefined {
-  if (active) {
-    if (isCurrent(active)) return active;
-    retireSource(active);
-  }
-  const archiveOverride = evoArchiveOverride();
-  const path = findEvoSceneArchive(archiveOverride);
-  if (!path) return;
-  const identity = archiveIdentity(path);
-  if (!identity) return;
-  active = { archiveOverride, installRevision: gameInstallRevision("ac-evo"), path, identity, archive: openEvoSceneArchive(path), scenes: new Map() };
-  return active;
+function serveFreeRoam(map: string, kind: string, routes: readonly TimeAttackRoute[]): Promise<Response> {
+  return venues.serve(install => ({
+    key: `free-roam:${map}:${kind}:${routes.map(route => route.id).sort().join("+")}`,
+    buildError: "Cannot index EVO free-roam route",
+    build: () => evoVenue(install, indexFreeRoamRoutes(install.archive, map, routes), undefined, routes.map(({ gates, path }) => ({ gates, path }))),
+  }));
 }
 
-function touchScene(source: SceneSource, generation: SceneGeneration): void {
-  source.scenes.delete(generation.token);
-  source.scenes.set(generation.token, generation);
-  if (source.scenes.size > maxScenes) source.scenes.delete(source.scenes.keys().next().value!);
+const roadCharts = new WeakMap<EvoSceneArchive, Map<string, RoadChartIndex>>();
+
+/** Whole numbers within the world's extent; rejects NaN, Infinity and empty values. */
+function worldNumber(value: string | undefined): number | undefined {
+  const number = value ? Number(value) : NaN;
+  return Number.isFinite(number) && Math.abs(number) < 1e6 ? number : undefined;
 }
 
 export const evoSceneRoutes = new Hono()
-  .get(`${scenePrefix}/car.glb`, c => {
-    const ids = c.req.queries("carId");
-    const id = ids?.[0];
-    if (ids?.length !== 1 || !id?.trim() || id.length > 512) return evoSceneError(400, "Expected one EVO car ID");
-    const model = getAcEvoCarByDisplayName(id)?.model;
-    if (!model || !/^[a-z0-9_]+$/.test(model)) return evoSceneError(404, "No installed EVO car for this recording");
+  // The aerial photo of a free-roam map over a world rectangle, for the 2D road map's ground layer.
+  .get(`${scenePrefix}/satellite`, async c => {
+    const map = AC_EVO_FREE_ROAM_MAPS.find(candidate => candidate.key === c.req.query("map"));
+    const [minX, minZ, maxX, maxZ] = ["minX", "minZ", "maxX", "maxZ"].map(name => worldNumber(c.req.query(name)));
+    if (!map || minX === undefined || minZ === undefined || maxX === undefined || maxZ === undefined) {
+      return sceneError(400, "Expected a free-roam map and world rectangle");
+    }
+    const install = venues.requireInstall();
+    if (install instanceof Response) return install;
     try {
-      const source = sceneSource();
-      const glb = source && evoCarGlb(source.archive, model);
-      return glb
-        ? new Response(glb, { headers: { ...evoSceneHeaders, "Content-Type": "model/gltf-binary" } })
-        : evoSceneError(404, "No installed EVO car for this recording");
+      const { png } = await decodeOnPool("evo-satellite", { archive: install.path, map: map.key, rect: { minX, minZ, maxX, maxZ } });
+      return png
+        ? new Response(png, { headers: { ...sceneHeaders, "Cache-Control": "private, max-age=3600", "Content-Type": "image/png" } })
+        : sceneError(404, "EVO satellite image not found");
     } catch {
-      return evoSceneError(422, "Cannot decode installed EVO car");
+      return sceneError(422, "Cannot decode EVO satellite image");
+    }
+  })
+  // The game's own road chart: without `level`, the tiles that ship; with `level`, `x` and `z`, one transparent PNG tile.
+  .get(`${scenePrefix}/road-chart`, c => {
+    const map = AC_EVO_FREE_ROAM_MAPS.find(candidate => candidate.key === c.req.query("map"));
+    if (!map) return sceneError(400, "Expected a free-roam map");
+    const install = venues.requireInstall();
+    if (install instanceof Response) return install;
+    try {
+      let charts = roadCharts.get(install.archive);
+      if (!charts) roadCharts.set(install.archive, charts = new Map());
+      let index = charts.get(map.key);
+      if (!index) charts.set(map.key, index = roadChartIndex(install.archive.entries, map.key));
+      const [level, x, z] = ["level", "x", "z"].map(name => c.req.query(name));
+      if (level === undefined && x === undefined && z === undefined) {
+        return c.json(index, 200, { ...sceneHeaders, "Cache-Control": "private, max-age=3600" });
+      }
+      const tile = [level, x, z].map(value => (value !== undefined && /^-?\d{1,3}$/.test(value) ? Number(value) : undefined));
+      const [tileLevel, tileX, tileZ] = tile;
+      if (tileLevel === undefined || tileX === undefined || tileZ === undefined) return sceneError(400, "Expected a road chart level, x and z");
+      if (!index.levels[tileLevel]?.some(([ix, iz]) => ix === tileX && iz === tileZ)) return sceneError(404, "EVO road chart tile not found");
+      const png = roadChartTilePng(install.archive, map.key, tileLevel, tileX, tileZ);
+      return png
+        ? new Response(new Uint8Array(png), { headers: { ...sceneHeaders, "Cache-Control": "private, max-age=3600", "Content-Type": "image/png" } })
+        : sceneError(422, "Cannot decode EVO road chart tile");
+    } catch {
+      return sceneError(422, "Cannot read EVO road chart");
+    }
+  })
+  .get(`${scenePrefix}/car.glb`, c => {
+    const car = requestedCarModel(c.req.queries("carId"));
+    if (car instanceof Response) return car;
+    try {
+      const install = venues.install();
+      const glb = install && evoCarGlb(install.archive, car);
+      return glb
+        ? new Response(glb, { headers: { ...sceneHeaders, "Content-Type": "model/gltf-binary" } })
+        : noInstalledCar();
+    } catch {
+      return sceneError(422, "Cannot decode installed EVO car");
+    }
+  })
+  // The installed car's default bumpstop range per corner; replay metadata asks for it here so
+  // the game archive stays open only in the scene worker.
+  .get(`${scenePrefix}/car-bumpstops`, c => {
+    const car = requestedCarModel(c.req.queries("carId"));
+    if (car instanceof Response) return car;
+    try {
+      const install = venues.install();
+      const bumpstopM = install && evoCarBumpstops(install.archive, car);
+      return bumpstopM ? c.json({ bumpstopM }, 200, sceneHeaders) : noInstalledCar();
+    } catch {
+      return sceneError(422, "Cannot decode installed EVO car");
     }
   })
   .get(`${scenePrefix}/venue`, c => {
     const trackIds = c.req.queries("trackId");
     const trackId = trackIds?.[0];
     if (trackIds?.length !== 1 || !trackId?.trim() || trackId.length > 512) {
-      return evoSceneError(400, "Expected one EVO track ID");
+      return sceneError(400, "Expected one EVO track ID");
     }
-
-    let source: SceneSource | undefined;
-    try {
-      source = sceneSource();
-    } catch {
-      return evoSceneError(503, "Cannot open EVO installation");
+    // A free-roam world has no circuit layout: scenery follows the Time Attack and sprint routes the caller names.
+    const freeRoam = AC_EVO_FREE_ROAM_MAPS.find(candidate => candidate.id === trackId);
+    if (freeRoam) {
+      const ids = new Set(c.req.query("routeIds")?.split(",").filter(Boolean));
+      const routes = getAllAcEvoFreeRoamRoutes(freeRoam).filter(route => ids.has(route.id));
+      return routes.length ? serveFreeRoam(freeRoam.key, "all", routes) : sceneError(404, "EVO free-roam route not found");
     }
-    if (!source) return evoSceneError(503, "EVO installation unavailable");
-
-    try {
-      let generation: SceneGeneration | undefined;
-      for (const scene of source.scenes.values()) {
-        if (scene.trackId === trackId) {
-          generation = scene;
-          break;
-        }
-      }
-      if (!generation) {
-        const layout = resolveTrackScene(source.archive.entries, source.archive.read, trackId);
-        if (!layout) return evoSceneError(404, "EVO track layout not found");
+    return venues.serve(install => ({
+      key: trackId,
+      buildError: "Cannot index EVO track layout",
+      build() {
+        const { archive } = install;
+        const layout = resolveTrackScene(archive.entries, archive.read, trackId);
+        if (!layout) return sceneError(404, "EVO track layout not found");
         let lines: EvoVenueLines = {};
         let seenLayout = false;
         const layoutName = layout.key.slice(layout.key.indexOf("/") + 1).replace(/^layout_/, "");
-        const indexed = indexVenue(source.archive.readIndex ?? source.archive.read, layout, (data, parent) => {
+        const indexed = indexVenue(archive.readIndex ?? archive.read, layout, (data, parent) => {
           lines = seenLayout ? {} : authoredVenueLines(data, parent, layoutName);
           seenLayout = true;
         });
         if (!lines.raceLine) {
-          const ideal = generatedIdealLine(source.archive.read, layout.idealLine);
+          const ideal = generatedIdealLine(archive.read, layout.idealLine);
           if (ideal) lines.raceLine = ideal;
         }
-        generation = {
-          token: crypto.randomUUID(),
-          trackId,
-          resources: createEvoSceneResources(indexed, source.archive),
-          lines: Object.keys(lines).length > 0 ? lines : undefined,
-        };
-      }
-      if (!isCurrent(source)) {
-        retireSource(source);
-        return evoSceneError(503, "EVO installation changed");
-      }
-      touchScene(source, generation);
-      return Response.json({
-        ...generation.resources.directory,
-        lines: generation.lines,
-        resourceBase: `${scenePrefix}/resources/${generation.token}`,
-      }, { headers: evoSceneHeaders });
-    } catch {
-      return evoSceneError(422, "Cannot index EVO track layout");
-    }
+        return evoVenue(install, indexed, Object.keys(lines).length > 0 ? lines : undefined);
+      },
+    }));
   })
-  .get(`${scenePrefix}/resources/:token/:kind/:id`, c => {
-    const { token, kind, id } = c.req.param();
-    if (token.length !== 36 || !tokenPattern.test(token)) return evoSceneError(400, "Invalid EVO scene token");
-    const source = active;
-    const generation = source?.scenes.get(token);
-    if (!source || !generation) return evoSceneError(404, "EVO scene generation not found");
-    if (!isCurrent(source)) {
-      retireSource(source);
-      return evoSceneError(404, "EVO scene generation expired");
-    }
-
-    const response = generation.resources.resource(kind, id);
-    if (kind !== "cell" && !isCurrent(source)) {
-      retireSource(source);
-      return evoSceneError(404, "EVO scene generation expired");
-    }
-    if (response.ok) touchScene(source, generation);
-    return response;
-  });
+  // A free-roam route: only the world scenery within reach of the route's driving path.
+  .get(`${scenePrefix}/free-roam-venue`, c => {
+    const map = AC_EVO_FREE_ROAM_MAPS.find(candidate => candidate.key === c.req.query("map"));
+    const kind = c.req.query("kind");
+    if (!map || (kind !== "time-attack" && kind !== "sprint-race")) return sceneError(400, "Expected a free-roam map and route kind");
+    const route = getAcEvoFreeRoamRoutes(map, kind).find(candidate => candidate.id === c.req.query("routeId"));
+    return route ? serveFreeRoam(map.key, kind, [route]) : sceneError(404, "EVO free-roam route not found");
+  })
+  .route("/", venues.routes);

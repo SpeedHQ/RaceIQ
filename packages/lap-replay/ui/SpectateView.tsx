@@ -1,6 +1,7 @@
-import { useCompareLineSpread } from "./host"
+import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
+import { useCompareLineSpread } from "./host";
 import { SpectateLineScore } from "./SpectateLineScore";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMessages } from "./host"
 import { CompareAiPanel } from "./host"
 import { useReplayHost } from "./host"
@@ -10,7 +11,8 @@ import { SpectateCarPanel } from "./SpectateCarPanel";
 import { SpectateOverview } from "./SpectateOverview";
 import { SpectateInputs } from "./SpectateInputs";
 import { SpectatePlayback } from "./SpectatePlayback";
-import type { SpectateController, ReplaySession, SpectateSegment } from "../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectateSegment } from "../contracts/spectate";
+import type { TrackMapBoundaries } from "../contracts/host";
 import { availableSpectateFocusModes, buildSpectateFocus, FOCUS_MODES, type SpectateFocusMode } from "./spectate-focus";
 import { SpectateFocusToolbar } from "./SpectateFocusToolbar";
 import { SpectateDataPanel } from "./SpectateDataPanel";
@@ -19,13 +21,16 @@ import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
 import { useLocalStorage } from "./host"
 import { SpectateWorkspace } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
+import { CornerFocusProvider, type CornerFocusController } from "./corner-focus-react";
 
 const SAVED_FOCUS_MODES = FOCUS_MODES.map(({ mode }) => mode);
 export function SpectateView({
   pair,
   controller,
   outline,
+  trackProjection,
   segments,
+  trackBoundaries,
   aiOpen,
   telemetryOpen,
   carPanelOpen,
@@ -35,11 +40,14 @@ export function SpectateView({
   onAiOpenChange,
   ai,
   onSceneSettled,
+  cornerFocus,
 }: {
   pair: ReplaySession;
   controller: SpectateController;
   outline: readonly { x: number; z: number }[] | null;
+  trackProjection?: TrackProjection | null;
   segments: readonly SpectateSegment[];
+  trackBoundaries?: TrackMapBoundaries | null;
   aiOpen: boolean;
   telemetryOpen: boolean;
   carPanelOpen: boolean;
@@ -49,6 +57,7 @@ export function SpectateView({
   onAiOpenChange: (open: boolean) => void;
   ai?: (headerTarget: HTMLDivElement | null) => ReactNode;
   onSceneSettled?: () => void;
+  cornerFocus: CornerFocusController;
 }) {
 const { formatLapTime } = useReplayHost(); const m = useMessages(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -59,16 +68,46 @@ const [focusMode, setFocusMode] = useSceneMode<SpectateFocusMode>("spectate-focu
 const availableModes = useMemo(() => availableSpectateFocusModes(pair), [pair]);
 const effectiveFocusMode = availableModes.includes(focusMode) ? focusMode : "inputs";
 const focus = useMemo(() => buildSpectateFocus(pair, effectiveFocusMode), [pair, effectiveFocusMode]);
+const [inputWall, setInputWall] = useLocalStorage("spectate-input-wall", true);
 const [telemetryHeaderControls, setTelemetryHeaderControls] = useState<HTMLDivElement | null>(null);
 const [aiHeaderControls, setAiHeaderControls] = useState<HTMLDivElement | null>(null);
 const [dataOpen, setDataOpen] = useLocalStorage(single ? "replay-data-open" : "spectate-data-open", single);
 const [insightsOpen, setInsightsOpen] = useLocalStorage(single ? "replay-insights-open" : "spectate-insights-open", false);
 const [segmentsOpen, setSegmentsOpen] = useLocalStorage("replay-segments-open", false);
+const view = useRef<HTMLDivElement>(null);
+useLayoutEffect(() => {
+  const root = view.current;
+  const inputs = root?.querySelector<HTMLElement>("[data-spectate-inputs]");
+  if (!root || !inputs) return;
+  let height = -1;
+  const measure = () => {
+    const nextHeight = inputs.offsetHeight;
+    if (nextHeight === height) return;
+    height = nextHeight;
+    root.style.setProperty("--spectate-inputs-height", `${height}px`);
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(inputs);
+  measure();
+  return () => observer.disconnect();
+}, []);
+useEffect(() => {
+  if (!cornerFocus.active) return;
+  const handleEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('[role="dialog"], [role="alertdialog"]')) return;
+    cornerFocus.clear();
+  };
+  window.addEventListener("keydown", handleEscape, true);
+  return () => window.removeEventListener("keydown", handleEscape, true);
+}, [cornerFocus.active, cornerFocus.clear]);
 return (
+  <CornerFocusProvider value={cornerFocus}>
   <SpectateWorkspace storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} panels={[
     { id: single ? "replay-telemetry-panel" : "spectate-telemetry-panel", label: m.spectate_telemetry(), open: telemetryOpen, closedWidth: 100, toggle: onTelemetryOpenChange, collapseOnNarrow: true,
       headerControls: <div ref={setTelemetryHeaderControls} className="shrink-0 pr-3" />,
-      content: <SpectateTelemetryPanel pair={pair} controller={controller} headerTarget={telemetryHeaderControls} /> },
+      content: <SpectateTelemetryPanel pair={pair} controller={controller} headerTarget={telemetryHeaderControls} cornerFocus={cornerFocus} /> },
     ...(!opponentReplay ? [{ id: single ? "replay-car-panel" : "spectate-2d-panel", label: "Car layout", open: carPanelOpen, width: 384, closedWidth: 88, toggle: onCarPanelOpenChange,
       content: <SpectateCarPanel pair={pair} controller={controller} /> },
     { id: single ? "replay-data-panel" : "spectate-data-panel", label: m.analyse_tab_data(), open: dataOpen, width: 384, closedWidth: 72, toggle: setDataOpen,
@@ -84,17 +123,18 @@ return (
         lapB={{ id: playerLapB.id, label: `${m.compare_lap_label()} ${playerLapB.lapNumber} (${formatLapTime(playerLapB.lapTime)})`, lapTime: playerLapB.lapTime }}
         segments={segments.map(({ name, startFrac, endFrac }) => ({ name, startFrac, endFrac }))} /> : ai?.(aiHeaderControls)}</div> }] : []),
   ]}>
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div ref={view} className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:has-[[data-spectate-overview]]:min-h-[calc(var(--spectate-inputs-height,8rem)+40rem)]">
       <div className="relative min-h-0 flex-1 overflow-hidden">
-      <SpectateScene pair={pair} controller={controller} outline={outline} focus={focus} onSceneSettled={onSceneSettled}
-        overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} />} />
-      <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} />
+      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled}
+        overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} cornerFocus={cornerFocus} />} />
+      <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} inputWall={inputWall} onInputWallChange={setInputWall} />
       {pair.b && playerLapA && playerLapB && <ComparisonLineScore pair={pair} controller={controller} lapAId={playerLapA.id} lapBId={playerLapB.id} />}
       </div>
       <SpectateInputs pair={pair} controller={controller} />
     </div>
     <SpectatePlayback controller={controller} pair={pair} />
   </SpectateWorkspace>
+  </CornerFocusProvider>
 ); }
 function ComparisonLineScore({ pair, controller, lapAId, lapBId }: { pair: ReplaySession; controller: SpectateController; lapAId: number; lapBId: number }) {
   const { data } = useCompareLineSpread(pair.gameId, [lapAId, lapBId]);

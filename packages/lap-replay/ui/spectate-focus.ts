@@ -3,6 +3,7 @@ import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-val
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
+import { spectateSamplePosition } from "./spectate-replay";
 import type { ReplaySession, SpectateSample } from "../contracts/spectate";
 
 const energyChannels = {
@@ -37,6 +38,11 @@ export function inputFocusColor(sample: SpectateSample): string {
   const brake = numeric(sample, "inputs.brake"), throttle = numeric(sample, "inputs.accel");
   return brake !== null && controlInputPercent(brake) > 0 ? "--ch-brake"
     : throttle !== null && controlInputPercent(throttle) > 0 ? "--ch-throttle" : unavailable.token;
+}
+/** Displayed 0–1 pedal fraction for one control channel; absent or invalid samples read as released. */
+export function inputChannelFraction(values: SpectateSample["values"], id: "inputs.accel" | "inputs.brake"): number {
+  const value = values[id];
+  return typeof value === "number" && Number.isFinite(value) ? controlInputPercent(value) / 100 : 0;
 }
 function numeric(sample: SpectateSample, id: string): number | null {
   const value = sample.values[id];
@@ -130,16 +136,18 @@ export function focusRuns(samples: readonly SpectateSample[], focus: SpectateFoc
   let previous: SpectateSample | null = null;
   let run: (typeof runs)[number] | null = null;
   for (const sample of samples) {
-    const x = numeric(sample, "motion.position-x"), z = numeric(sample, "motion.position-z");
-    if (x === null || z === null) { previous = null; run = null; continue; }
+    const pose = spectateSamplePosition(sample);
+    if (!pose) { previous = null; run = null; continue; }
     const connected = previous && previous.run === sample.run && sample.time >= previous.time && !hasTelemetryGap(previous.time, sample.time, maximumGapSeconds);
     if (previous && connected) {
       const token = focus.color(sample);
       if (!run || run.token !== token) {
-        run = { token, points: [{ x: previous.values["motion.position-x"] as number, z: previous.values["motion.position-z"] as number }] };
+        const previousPose = spectateSamplePosition(previous);
+        if (!previousPose) { run = null; previous = sample; continue; }
+        run = { token, points: [{ x: previousPose.x, z: previousPose.z }] };
         runs.push(run);
       }
-      run.points.push({ x, z });
+      run.points.push({ x: pose.x, z: pose.z });
     } else run = null;
     previous = sample;
   }

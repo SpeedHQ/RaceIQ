@@ -1,3 +1,4 @@
+import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
@@ -7,12 +8,16 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useReplayHost } from "./host";
 import { useLapSemanticTelemetry } from "./host"
 import { useSettings } from "./host"
-import { createSpectateController, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
+import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, type HydratableSpectateController } from "./spectate-replay";
 import { useMessages } from "./host"
 import { Button } from "./host"
 import { LoadingIndicator } from "./host"
 import { SpectateView } from "./SpectateView";
+import { useCornerFocus } from "./corner-focus-react";
 import type { SpectateController, ReplaySession, SpectateLap, SpectateSegment } from "../contracts/spectate";
+
+/** Focused controls own Space; the replay shortcut only drives empty surfaces. */
+const INTERACTIVE_SPACE_TARGETS = 'button, a[href], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
 
 type OpponentReplayComparison = {
   kind: "opponent";
@@ -28,6 +33,7 @@ export function SpectateSession({
   comparison,
   active,
   outline,
+  trackProjection,
   segments,
   distanceRef,
   onDistanceChange,
@@ -45,6 +51,7 @@ export function SpectateSession({
   comparison: ComparisonData | OpponentReplayComparison;
   active: boolean;
   outline: readonly { x: number; z: number }[] | null;
+  trackProjection?: TrackProjection | null;
   segments: readonly SpectateSegment[];
   distanceRef: { current: number | null };
   onDistanceChange: (distance: number | null) => void;
@@ -78,12 +85,13 @@ useEffect(() => {
   const timer = window.setTimeout(() => setLoadDetail(true), 1000);
   return () => window.clearTimeout(timer);
 }, [active, sceneLoaded, loadDetail]);
-const replayA = useLapSemanticTelemetry(replayAllowed && (!playerComparison || loadDetail) ? playerLap.id : null);
-const replayB = useLapSemanticTelemetry(replayAllowed && playerComparison && loadDetail && replayA.data ? playerComparison.lapB.id : null);
+const motionComparison = gameId === "iracing" ? null : playerComparison;
+const replayA = useLapSemanticTelemetry(replayAllowed && (!motionComparison || loadDetail) ? playerLap.id : null);
+const replayB = useLapSemanticTelemetry(replayAllowed && playerComparison && (!motionComparison || loadDetail) && replayA.data ? playerComparison.lapB.id : null);
 const hasDetails = !!replayA.data && !!replayB.data;
-const motionA = useLapSemanticTelemetry(replayAllowed && playerComparison && !hasDetails ? playerLap.id : null, true);
-const motionB = useLapSemanticTelemetry(replayAllowed && playerComparison && !hasDetails ? playerComparison.lapB.id : null, true);
-const dataA = playerComparison && !hasDetails ? motionA.data : replayA.data;
+const motionA = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? playerLap.id : null, true);
+const motionB = useLapSemanticTelemetry(replayAllowed && motionComparison && !hasDetails ? motionComparison.lapB.id : null, true);
+const dataA = motionComparison && !hasDetails ? motionA.data : replayA.data;
 const dataB = hasDetails ? replayB.data : motionB.data;
 const replayOpponent = replayHost.useOpponentLapSemanticTelemetry(replayAllowed && opponentComparison ? opponentComparison.reference : null);
 const models = replayHost.models;
@@ -108,16 +116,18 @@ const pair = useMemo<ReplayPair | null>(() => {
   if (playerComparison) {
     const other = dataB;
     if (!other || other.lapId !== playerComparison.lapB.id) return null;
-    return {
-      gameId, comparison: playerComparison,
-      a: prepareSpectateLap(dataA, playerComparison, "a"),
-      b: prepareSpectateLap(other, playerComparison, "b"),
-    };
+    const a = prepareSpectateLap(dataA, playerComparison, "a");
+    const b = prepareSpectateLap(other, playerComparison, "b");
+    const placed = gameId === "iracing" ? placeIRacingSpectateLaps([a, b], trackProjection ?? null) : [a, b];
+    return { gameId, comparison: playerComparison, a: placed[0], b: placed[1] };
   }
   const selected = opponentComparison!;
   const other = replayOpponent.data;
   if (!other || other.opponentLapId !== selected.reference.opponentLapId || other.sourceRevision !== selected.reference.sourceRevision) return null;
   const sectors = selected.opponent.sectors;
+  const a = prepareSpectateLap(dataA, undefined, "a", { preserveLapDistance: true });
+  const b = prepareSpectateLap(other, undefined, "b", { preserveLapDistance: true });
+  const placed = gameId === "iracing" ? placeIRacingSpectateLaps([a, b], trackProjection ?? null) : [a, b];
   return {
     gameId,
     comparison: { lapA: selected.playerLap, lapB: {
@@ -127,15 +137,15 @@ const pair = useMemo<ReplayPair | null>(() => {
       ...(sectors.length && sectors.every((sector) => sector.duration.state === "ok" && sector.duration.value !== null)
         ? { sectorTimes: sectors.map((sector) => sector.duration.value!) } : {}),
     } },
-    a: prepareSpectateLap(dataA, undefined, "a", { preserveLapDistance: true }),
-    b: prepareSpectateLap(other, undefined, "b", { preserveLapDistance: true }),
+    a: placed[0], b: placed[1],
   };
-}, [gameId, playerLap, playerComparison, opponentComparison, dataA, dataB, replayOpponent.data]);
+}, [gameId, playerLap, playerComparison, opponentComparison, dataA, dataB, replayOpponent.data, trackProjection]);
 useEffect(() => {
   if (pair && (pair.a.samples.length < 2 || pair.b.samples.length < 2)) setLoadDetail(true);
 }, [pair]);
 const driver = useRef<HydratableSpectateController | null>(null);
 const [controller, setController] = useState<SpectateController | null>(null);
+const cornerFocus = useCornerFocus(pair, segments, controller);
 const distanceCallback = useRef(onDistanceChange);
 distanceCallback.current = onDistanceChange;
 useLayoutEffect(() => {
@@ -172,6 +182,9 @@ useEffect(() => {
       if (target.isContentEditable || target.closest('textarea, select, [role="textbox"], [role="dialog"], [role="alertdialog"], [data-replay-native-space]')) return;
       if (target instanceof HTMLInputElement && !["range", "checkbox", "radio", "button", "submit", "reset"].includes(target.type)) return;
     }
+    // Map markers are SVG elements, not HTMLElements: check every Element so a
+    // focused role=button marker keeps its own Space activation.
+    if (target instanceof Element && target.closest(INTERACTIVE_SPACE_TARGETS)) return;
     // Capture both phases of native Space activation before focused controls
     // can click, seek, or scroll instead of controlling replay.
     event.preventDefault();
@@ -254,4 +267,4 @@ if (pair.a.samples.length < 2 || pair.b.samples.length < 2)
       {m.spectate_replay_unavailable()}
     </div>
   );
-return <SpectateView onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} />; }
+return <SpectateView cornerFocus={cornerFocus} onSceneSettled={requestDetails} pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} segments={segments} aiOpen={aiOpen} telemetryOpen={telemetryOpen} carPanelOpen={carPanelOpen} onTelemetryOpenChange={onTelemetryOpenChange} onCarPanelOpenChange={onCarPanelOpenChange} onAiOpenChange={onAiOpenChange} panelHeaderTarget={panelHeaderTarget} />; }

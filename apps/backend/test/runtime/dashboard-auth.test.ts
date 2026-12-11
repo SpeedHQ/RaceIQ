@@ -4,25 +4,46 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { migrations } from "@raceiq/backend-core/db/migrations";
-import { DashboardAuth, setDashboardAuth, validateNetwork } from "../../src/runtime/dashboard-auth";
+import { migrations } from "@raceiq/db/migrations";
+import { DashboardAuth, setDashboardAuth, validateNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { createHttpAccess } from "../../src/runtime/http-access";
 import { Hono } from "hono";
 import { authRoutes } from "../../src/routes/auth-routes";
 import { startHttpServer } from "../../src/runtime/http-server";
-import { dashboardAccessMarkerPath } from "@raceiq/backend-core/runtime/config/dashboard-access-state";
-import { client as applicationDb } from "@raceiq/backend-core/db/index";
+import { dashboardAccessMarkerPath } from "@raceiq/runtime-config/dashboard-access-state";
+import { client as applicationDb } from "@raceiq/db";
 import type { WSData } from "@raceiq/backend-core/runtime/websocket-manager";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 
 // The parent owns fixture files; only child processes open their databases.
 // libSQL close() can leave native handles alive until process exit on Windows.
-function test(name: string, scenario: () => Promise<void>) {
-  if (process.env.RACEIQ_AUTH_CASE) {
-    if (process.env.RACEIQ_AUTH_CASE === name) bunTest(name, scenario);
-    return;
+// Each case still gets its own child process and DATA_DIR; children start
+// together (bounded pool) when the first case runs, and each case awaits its own.
+const CHILD_POOL_SIZE = 4;
+const caseNames: string[] = [];
+const caseRuns = new Map<string, Promise<void>>();
+let activeChildren = 0;
+const waitingChildren: Array<() => void> = [];
+
+async function acquireChildSlot() {
+  if (activeChildren >= CHILD_POOL_SIZE) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    waitingChildren.push(resolve);
+    await promise;
+  } else {
+    activeChildren++;
   }
-  bunTest(name, async () => {
+}
+
+function releaseChildSlot() {
+  const next = waitingChildren.shift();
+  if (next) next();
+  else activeChildren--;
+}
+
+async function runIsolatedCase(name: string) {
+  await acquireChildSlot();
+  try {
     const directory = mkdtempSync(join(tmpdir(), "raceiq-dashboard-auth-"));
     try {
       const config = join(directory, "bunfig.toml");
@@ -59,7 +80,31 @@ function test(name: string, scenario: () => Promise<void>) {
     } finally {
       await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
-  }, 20000);
+  } finally {
+    releaseChildSlot();
+  }
+}
+
+function startAllCases() {
+  for (const name of caseNames) {
+    if (caseRuns.has(name)) continue;
+    const run = runIsolatedCase(name);
+    // Awaited later by its own test; this only prevents an early rejection being unhandled.
+    run.catch(() => {});
+    caseRuns.set(name, run);
+  }
+}
+
+function test(name: string, scenario: () => Promise<void>) {
+  if (process.env.RACEIQ_AUTH_CASE) {
+    if (process.env.RACEIQ_AUTH_CASE === name) bunTest(name, scenario);
+    return;
+  }
+  caseNames.push(name);
+  bunTest(name, async () => {
+    startAllCases();
+    await caseRuns.get(name);
+  }, 40000);
 }
 
 if (process.env.RACEIQ_AUTH_CASE) afterAll(() => applicationDb.close());

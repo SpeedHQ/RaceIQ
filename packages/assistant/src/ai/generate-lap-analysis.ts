@@ -1,20 +1,21 @@
-import { openAiReasoningEffort } from "@raceiq/shared/integrations/ai/openai-reasoning";
-import type { Tune } from "@raceiq/shared/racing/tuning/types";
+import { cornerInputSummary } from "./driver-inputs";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { bindReportLap } from "../mastra/tools/lap-evidence";
+import { buildLapAnalysisRunOptions } from "./analysis-agent-options";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { setupContextForLap, type LinkedLapTuneSetup } from "@raceiq/assistant/ai/lap-setup-context";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
-import { getAnalysis, saveAnalysis } from "@raceiq/backend-core/db/analysis-queries";
-import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
-import { getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { buildAnalystPrompt, type PromptSectors } from "@raceiq/assistant/ai/analyst-prompt";
+import { getAnalysis, saveAnalysis } from "@raceiq/db/analysis-queries";
+import { getTuneById as getDbTune } from "@raceiq/db/tune-queries";
+import { getOrComputeLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
+import { loadSettings } from "@raceiq/runtime-config/settings";
+import type { PromptSectors } from "./analyst-prompt";
+import { attachMeasuredFindings, buildLapEvidence, hasGroundedReferences, isCurrentLapReport, lapEvidencePrompt, lapEvidenceVersion, stripCitations } from "./lap-evidence";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { getGame } from "@raceiq/shared/games/registry";
-import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
-import { AnalystModelOutputSchema } from "@raceiq/backend-core/ai/output-schema";
-import { buildGoogleThinkingProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
+import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
 import { formatClientAiErrorMessage, toClientAiError } from "@raceiq/assistant/ai/provider-error";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
@@ -38,6 +39,7 @@ export interface CornerFraction {
 export interface LapAnalysisResult {
   analysis: string | null;
   cached: boolean;
+  outdated?: boolean;
   usage?: AnalysisUsage;
   cornerFracs: CornerFraction[];
   hasTune: boolean;
@@ -58,8 +60,7 @@ export interface GenerateLapAnalysisDeps {
   computeNativeSectorTimeline?: typeof computeNativeSectorTimeline;
   getGame?: typeof getGame;
   loadSettings?: typeof loadSettings;
-  buildAnalystPrompt?: typeof buildAnalystPrompt;
-  getOrComputeLapInsights?: typeof getOrComputeLapInsights;
+  getOrComputeLapMetrics?: typeof getOrComputeLapMetrics;
   resolveTrack?: typeof resolveTrack;
   resolveAi?: typeof resolveAi;
   getRuntimeContextLength?: (endpoint: string, model: string) => Promise<number | undefined>;
@@ -107,26 +108,17 @@ return async function generateLapAnalysis(
       hasTune: false,
       error: "No telemetry data",
     };
-  let parsedTune: Tune | undefined;
   let linkedTune: LinkedLapTuneSetup | undefined;
   if (lap.tuneId) {
     const dbTune = await (deps.getDbTune ?? getDbTune)(lap.tuneId);
     if (dbTune && dbTune.gameId === lap.gameId && dbTune.carId === lap.carId &&
       (dbTune.trackId == null || dbTune.trackId === lap.trackId)) {
-      parsedTune = {
-        ...dbTune,
-        strengths: dbTune.strengths ? JSON.parse(dbTune.strengths) : [],
-        weaknesses: dbTune.weaknesses ? JSON.parse(dbTune.weaknesses) : [],
-        bestTracks: dbTune.bestTracks ? JSON.parse(dbTune.bestTracks) : [],
-        strategies: dbTune.strategies ? JSON.parse(dbTune.strategies) : [],
-        settings: JSON.parse(dbTune.settings),
-      } as Tune;
       linkedTune = {
         id: dbTune.id,
         gameId: dbTune.gameId,
         carId: dbTune.carId,
         trackId: dbTune.trackId,
-        settings: parsedTune.settings,
+        settings: JSON.parse(dbTune.settings),
       };
     }
   }
@@ -149,10 +141,12 @@ return async function generateLapAnalysis(
   if (!options.regenerate) {
     const cached = await readAnalysis(lapId);
     const cachedAnalysis = sanitizeAnalystOutput(cached?.analysis, setupContext, { requireMatchingProvenance: true });
-    if (cached && cachedAnalysis.success) {
+    const current = cachedAnalysis.success && isCurrentLapReport(cachedAnalysis.data);
+    if (cached && cachedAnalysis.success && (current || options.cacheOnly)) {
       return {
         analysis: JSON.stringify(cachedAnalysis.data),
         cached: true,
+        ...(current ? {} : { outdated: true }),
         usage: {
           inputTokens: cached.inputTokens,
           outputTokens: cached.outputTokens,
@@ -210,21 +204,6 @@ return async function generateLapAnalysis(
     // Sector times are optional context.
   }
 
-  const insights = await (deps.getOrComputeLapInsights ?? getOrComputeLapInsights)(lapId) ?? [];
-
-  const prompt = (deps.buildAnalystPrompt ?? buildAnalystPrompt)(
-    lap,
-    lap.telemetry,
-    corners,
-    settings.unit,
-    settings.temperatureUnit,
-    parsedTune,
-    track.segments,
-    undefined,
-    settings.language,
-    sectors,
-    insights,
-  );
 
   let ai: ResolvedAi;
   try {
@@ -250,6 +229,10 @@ return async function generateLapAnalysis(
   if (options.preflight) {
     return { analysis: null, cached: false, cornerFracs, hasTune };
   }
+  const metrics = await (deps.getOrComputeLapMetrics ?? getOrComputeLapMetrics)(lapId);
+  const evidence = buildLapEvidence(lap, setupContext, metrics, sectors);
+  evidence.facts.driverInputs = cornerInputSummary(lap.telemetry, corners).trim();
+  const prompt = lapEvidencePrompt(evidence, settings.unit, settings.temperatureUnit, settings.language);
   const model = ai.model;
   const startedAt = Date.now();
   try {
@@ -268,36 +251,23 @@ return async function generateLapAnalysis(
       request: { lapId, ...input },
     };
     logLlmEvent("llm-request", diagnostic);
-    const generationOptions: Record<string, unknown> = {
-      maxSteps: 5,
-      modelSettings: { maxOutputTokens: 8192, temperature: 0 },
-      structuredOutput: {
-        schema: AnalystModelOutputSchema,
-        // LM Studio cannot combine tool and output grammars. Preserve tool
-        // analysis, then constrain a separate, tool-free structuring pass.
-        ...(ai.provider === "openai-compatible"
-          ? { model: getResolvedAiInternals(ai)?.model, jsonPromptInjection: false }
-          : { jsonPromptInjection: "auto" }),
-      },
-      providerOptions: {
-        openai: ai.provider === "anthropic" ? {} : {
-          reasoningEffort: ai.provider === "openai-compatible" ? "none" : openAiReasoningEffort(ai.provider, settings.aiReasoningLevel),
-        },
-        google: buildGoogleThinkingProviderOptions(
-          model,
-          settings.aiThinkingBudget,
-        ),
-      },
-    };
+    const generationOptions = buildLapAnalysisRunOptions({
+      provider: ai.provider,
+      model,
+      reasoningLevel: settings.aiReasoningLevel,
+      thinkingBudget: settings.aiThinkingBudget,
+      structuringModel: getResolvedAiInternals(ai)?.model,
+    });
     const generate =
       deps.generate ??
       (ai.provider === "chatgpt-subscription" ? streamSubscription : generateDefault);
     const runStructured = deps.runAiStructured ?? runAiStructured;
     const result = await runStructured(ai, input, (requestContext) =>
-      generate(prompt, { ...generationOptions, requestContext }),
+      generate(prompt, { ...generationOptions, requestContext: bindReportLap(bindLapScope(requestContext, [lapId], lap.gameId), lap, metrics?.insights ?? []) }),
     );
     const parsed = sanitizeAnalystOutput(result.analysis, setupContext);
-    if (!parsed.success) {
+    const report = parsed.success ? attachMeasuredFindings(parsed.data, evidence, lapId) : null;
+    if (!report || !hasGroundedReferences(report, evidence)) {
       let error = invalidAnalysisError;
       if (ai.provider === "openai-compatible") {
         try {
@@ -324,7 +294,7 @@ return async function generateLapAnalysis(
         error,
       };
     }
-    const text = JSON.stringify(parsed.data);
+    const text = JSON.stringify({ ...stripCitations(report, evidence), evidenceVersion: lapEvidenceVersion });
 
     const rawUsage = (result.usage ?? {}) as Record<string, unknown>;
     const numberFor = (...keys: string[]) =>

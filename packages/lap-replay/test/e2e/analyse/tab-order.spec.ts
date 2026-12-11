@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
+import { EMPTY_PANEL_LAYOUT, resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 for (const single of [true, false]) {
   for (const width of [1440, 390]) {
@@ -19,7 +23,7 @@ for (const single of [true, false]) {
         if (await tab(id).getAttribute("aria-expanded") !== String(open)) await tab(id).click({ position: { x: 10, y: 10 } });
       }
       const order = () => page.locator("[data-panel-toggle]").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("data-panel-toggle")!));
-      const panelOrder = () => workspace.locator("[data-panel-rail] > aside > section").evaluateAll((panels) => panels.map((panel) => panel.id));
+      const panelOrder = () => workspace.locator("[data-panel-rail] > aside [data-panel-drop] > section").evaluateAll((panels) => panels.map((panel) => panel.id));
       const touch = width < 800 ? await page.context().newCDPSession(page) : null;
       const drag = async (from: string, to: string, cancel = false) => {
         if (touch) await tab(from).evaluate((button) => button.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
@@ -84,6 +88,8 @@ for (const single of [true, false]) {
           expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
         }
       }
+      // Mobile tab order stays in this browser; it never rewrites the desktop layout.
+      if (width < 800) expect(await savedPanelLayout(request, `${prefix}-panel-width`)).toEqual(EMPTY_PANEL_LAYOUT);
       await touch?.detach();
     });
   }

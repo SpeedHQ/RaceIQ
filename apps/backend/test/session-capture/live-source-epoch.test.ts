@@ -2,7 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { readFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { decompressIfGzipSync, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
-import { CapturingDbAdapter, NullWsAdapter, SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter, NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { createLiveGameParserCodec } from "../../src/session-capture/live-game-codecs";
 import { initServerGameAdapters } from "../../src/games/init";
@@ -29,7 +30,7 @@ class TrackedRecorder extends SparseSessionRecorderAdapter {
 
 test("queued native input is rebound to the new source epoch instead of retaining the old ordinal", async () => {
   initServerGameAdapters();
-  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
+  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
   const first = iterateSessionCaptureRecords(fixture).find((record) => record.kind === "frame");
   if (!first || first.kind !== "frame") throw new Error("Forza fixture has no native frame");
   const codec = createLiveGameParserCodec("fm-2023");

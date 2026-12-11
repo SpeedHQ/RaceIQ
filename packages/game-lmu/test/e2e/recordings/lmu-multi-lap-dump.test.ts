@@ -2,8 +2,8 @@ import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { resolveTelemetryReplay } from "@raceiq/backend-core/telemetry/replay";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import type { DumpResult } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { DumpResult } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 
 const FIXTURE = "packages/game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz";
 const ANALYSE_SEMANTIC_IDS = [

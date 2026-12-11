@@ -1,25 +1,23 @@
 import { expect, test } from "@playwright/test";
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { gunzipSync, gzipSync } from "node:zlib";
-import { GRAPHICS_EVO } from "../../../../capture-formats/src/ac-evo/structs";
-import { ACEVO_PACKED_MAGIC, unpackTriplet } from "../../../../capture-formats/src/kunos/pack-triplet";
-import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "../../../../capture-formats/src/session/framing";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
-import { cleanDisposable, importDisposableLap, lapsFor, type DisposableImport } from "../../../../../playwright/tests/support/session-fixtures";
+import { GRAPHICS_EVO } from "@raceiq/capture-formats/ac-evo/structs";
+import { ACEVO_PACKED_MAGIC, unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
+import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
+import { cleanDisposable, importDisposableLap, lapsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
 
 for (const gameId of ["fm-2023", "f1-2025"] as const) {
   const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === gameId);
   if (!game) throw new Error(`Focus acceptance requires ${gameId}`);
   test(`${gameId} focus colors both surfaces without changing replay`, async ({ page, request }, testInfo) => {
-    test.setTimeout(300_000);
+    test.setTimeout(70_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(() => localStorage.setItem("spectate-track-overview", "true"));
     const pair = await getDistinctPair(request, gameId);
     await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    await page.addLocatorHandler(split, () => split.click());
     const scene = page.locator("[data-spectate-scene]");
     await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
     for (const name of ["Telemetry", "Car layout"]) {
@@ -193,6 +191,7 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     await page.setViewportSize({ width: 600, height: 900 });
     await expect(page.locator("[data-mobile-panel-tabs]")).toBeVisible();
     const carPanel = page.getByRole("button", { name: "Car layout", exact: true });
+    if ((await carPanel.getAttribute("aria-pressed")) === "true") await carPanel.click();
     await carPanel.focus();
     await carPanel.press("Enter");
     await expect(carPanel).toHaveAttribute("aria-pressed", "true");
@@ -225,8 +224,6 @@ for (const gameId of ["f1-2025", "fm-2023"] as const) {
   test(`${gameId} Fuel tab shows stable ERS mode bands only when channel exists`, async ({ page, request }, testInfo) => {
     const pair = await getDistinctPair(request, gameId);
     await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-    const split = page.getByRole("button", { name: "Split recordings", exact: true });
-    await page.addLocatorHandler(split, () => split.click());
     await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
     const telemetry = page.getByRole("button", { name: "Telemetry", exact: true });
     if (await telemetry.getAttribute("aria-pressed") !== "true") await telemetry.click();
@@ -275,7 +272,7 @@ for (const gameId of ["f1-2025", "fm-2023"] as const) {
 }
 
 test("AC EVO Replay and Spectate use KERS charge from the native capture, including zero", async ({ page, request }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     localStorage.setItem("spectate-track-overview", "true");
     if (localStorage.getItem("spectate-focus-mode") === null) localStorage.setItem("spectate-focus-mode", "battery");

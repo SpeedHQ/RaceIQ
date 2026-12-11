@@ -1,15 +1,15 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
-import { computeIRacingSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
+import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import {
   createIRacingParserState,
   normalizeIRacingFrame,
   primeIRacingFrameState,
 } from "../src/normalizer";
 import { LapDetectorIRacing } from "../src/lap-detector";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
@@ -80,56 +80,29 @@ describe("iRacing lap timing and native sectors", () => {
     }
   });
 
-  test("supports an explicitly two-sector native layout", async () => {
-    const twoSectorTrackOrdinal = 1_000_099;
-    const packets = Array.from({ length: 101 }, (_, index) => {
-      const fraction = index / 100;
-      return {
-        gameId: "iracing",
-        CurrentLap: fraction * 32,
-        DistanceTraveled: fraction * 2350,
-        iracing: {
-          trackLengthM: 2350,
-          lapDistancePct: fraction,
-          sectorStarts: [0, 0.5],
-        },
-      } as TelemetryPacket;
-    });
+  test("times laps in three RaceIQ sectors whatever native split layout the session reports", async () => {
+    for (const sectorStarts of [[0, 0.5], [0, 0.1, 0.3, 0.6, 0.8], undefined]) {
+      const packets = Array.from({ length: 101 }, (_, index) => {
+        const fraction = index / 100;
+        return {
+          gameId: "iracing",
+          CurrentLap: fraction * 32,
+          DistanceTraveled: fraction * 2350,
+          iracing: { trackLengthM: 2350, lapDistancePct: fraction, sectorStarts },
+        } as TelemetryPacket;
+      });
 
-    const timeline = computeIRacingSectorTimeline(packets, 32);
-    expect(timeline?.sectorCount).toBe(2);
-    expect(timeline?.times).toEqual([16, 16]);
-    expect(timeline?.boundaryIndices).toHaveLength(1);
-    expect(
-      await computeLapSectors(
-        String(twoSectorTrackOrdinal),
-        "iracing",
-        packets,
-        32,
-      ),
-    ).toEqual([16, 16]);
+      const sectors = await computeLapSectors("99", "iracing", packets, 32, { sectors: { s1End: 1 / 3, s2End: 2 / 3 } });
+      expect(sectors).toHaveLength(3);
+      expect(sectors!.reduce((sum, time) => sum + time, 0)).toBeCloseTo(32, 6);
 
-    const liveTracker = new SectorTracker();
-    await liveTracker.reset(String(twoSectorTrackOrdinal), "iracing", "42");
-    let live: LiveSectorData | null = null;
-    for (const packet of packets) live = liveTracker.feed(packet);
-    expect(live?.sectorCount).toBe(2);
-    expect(live?.currentSector).toBe(1);
-  });
-
-  test("does not invent iRacing sectors when native metadata is absent", async () => {
-    const packets = Array.from({ length: 60 }, (_, index) => {
-      const fraction = index / 59;
-      return {
-        gameId: "iracing",
-        CurrentLap: fraction * 32,
-        DistanceTraveled: fraction * 2350,
-        iracing: { lapDistancePct: fraction },
-      } as TelemetryPacket;
-    });
-
-    expect(computeIRacingSectorTimeline(packets, 32)).toBeNull();
-    expect(await computeLapSectors("99", "iracing", packets, 32)).toBeNull();
+      const liveTracker = new SectorTracker();
+      await liveTracker.reset("99", "iracing", "42");
+      let live: LiveSectorData | null = null;
+      for (const packet of packets) live = liveTracker.feed(packet);
+      expect(live?.sectorCount).toBe(3);
+      expect(live?.currentSector).toBe(2);
+    }
   });
 
   test("keeps native sector fractions when the source attaches mid-lap", async () => {
@@ -267,7 +240,8 @@ describe("iRacing lap timing and native sectors", () => {
     expect(db.laps[0].lapTime).toBeCloseTo(31.917, 3);
     expect(db.laps[1].lapTime).toBeCloseTo(32.045, 3);
     expect(db.laps[0].rawFrameCount).toBe(65);
-    expect(db.laps[0].sectors).toHaveLength(2);
+    expect(db.laps[0].sectors).toHaveLength(3);
+    expect(db.laps[0].nativeSectors).toHaveLength(2);
     expect(db.sessions[0]).toMatchObject({
       carId: "42",
       trackId: "99",

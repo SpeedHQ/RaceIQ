@@ -77,6 +77,7 @@ export interface LapInsight {
   label: string;
   detail: string;
   frameIndices: number[];
+  occurrencePackets: number[];
   /** Native intervention is observed; inferred modulation is not confirmation. */
   evidenceSource?: "native" | "inferred";
   /**
@@ -88,6 +89,18 @@ export interface LapInsight {
    * Never sum these into a lap total: detectors overlap in time.
    */
   timeLossS?: number;
+  /** Measurements behind the low-pedal detail, so it can be re-rendered in the user's speed unit. */
+  lowPedalWindow?: LowPedalWindowMeasure;
+}
+
+export type SpeedUnitSystem = "metric" | "imperial";
+
+export interface LowPedalWindowMeasure {
+  startLapS: number;
+  endLapS: number;
+  seconds: number;
+  startSpeedMps: number;
+  endSpeedMps: number;
 }
 export interface LapDetectorCoverage {
   id: string;
@@ -137,6 +150,7 @@ export const INSIGHT_DETECTORS: readonly Omit<LapDetectorCoverage, "status" | "r
   { id: "mech-fuel", category: "mechanical", label: "Fuel" },
   { id: "mech-peak-power", category: "mechanical", label: "Peak Power" },
   { id: "mech-boost-anomaly", category: "mechanical", label: "Boost Drop" },
+  { id: "driving-low-pedal-window", category: "driving", label: "Longest Low-Pedal Interval" },
 ];
 
 export const INSIGHT_ORDER = {
@@ -150,6 +164,7 @@ export const INSIGHT_ORDER = {
   brakeDrag: 26, downshiftOverRev: 27, lateBrakingOvershoot: 28,
   understeerScrub: 29, oversteerSlide: 30, steeringSawing: 31,
   throttleMicroLifts: 32, kerbRiding: 33, fuel: 34, peakPower: 35, boost: 36,
+  lowPedalWindow: 37,
 } as const;
 
 export interface OrderedInsight {

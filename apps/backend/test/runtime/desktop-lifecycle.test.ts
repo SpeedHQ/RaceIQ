@@ -3,7 +3,7 @@ import { createSocket } from "node:dgram";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 
 type Ready = { type: "raceiq-ready"; protocolVersion: number; url: string; udpPort: number; udpListening: boolean };
 
@@ -14,8 +14,10 @@ function launch(directory: string, httpPort = 0) {
       ...process.env, DATA_DIR: directory, NODE_ENV: "production", RACEIQ_DESKTOP: "1",
       SERVER_PORT: String(httpPort), SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "",
       SERVER_ALLOWED_ORIGINS: "", RACEIQ_E2E: "1", RACEIQ_DEV_UDP_PORT: "",
+      RACEIQ_SHUTDOWN_STDIN: process.platform === "win32" ? "1" : "0",
     },
-    stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    stdin: process.platform === "win32" ? "pipe" : "ignore", stdout: "pipe", stderr: "pipe",
+    ipc() {},
   });
   let output = "";
   let resolveReady!: (ready: Ready) => void;
@@ -39,7 +41,9 @@ function launch(directory: string, httpPort = 0) {
 
 async function stop(child: ReturnType<typeof launch>["child"]) {
   if (child.exitCode !== null) return child.exitCode;
-  child.kill("SIGTERM");
+  // Windows signals terminate the child without running its shutdown handler; use the same stdin channel as the desktop shell.
+  if (process.platform === "win32") { child.stdin!.write("shutdown\n"); await child.stdin!.end(); }
+  else child.kill("SIGTERM");
   const fallback = setTimeout(() => child.kill("SIGKILL"), 8000);
   try { return await child.exited; } finally { clearTimeout(fallback); }
 }

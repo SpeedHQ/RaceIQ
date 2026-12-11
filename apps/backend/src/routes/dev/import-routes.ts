@@ -16,17 +16,18 @@ import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { identityFromLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   ACC_PACKED_MAGIC,
   ACEVO_PACKED_MAGIC,
   packTriplet,
 } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { detectGameIdFromFilename } from "@raceiq/backend-core/session-capture/import-capture";
 import { ImportCaptureAdapter } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { OwnershipSchema } from "../laps/support";
+import { isRawDumpFileName, RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 export const importRoutes = new Hono();
 
@@ -44,10 +45,9 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
       return c.json({ error: "ownership must be exactly mine or others" }, 400);
     }
 
-    const uploadName = file.name || "upload.bin";
-    const lowerName = uploadName.toLowerCase();
-    if (!lowerName.endsWith(".bin") && !lowerName.endsWith(".bin.gz")) {
-      return c.json({ error: "Expected a .bin or .bin.gz file" }, 400);
+    const uploadName = file.name || `upload${RAW_DUMP_EXTENSION}`;
+    if (!isRawDumpFileName(uploadName)) {
+      return c.json({ error: `Expected a ${RAW_DUMP_EXTENSION}[.gz] or .bin[.gz] dump file` }, 400);
     }
 
     const gameId = detectGameIdFromFilename(uploadName);

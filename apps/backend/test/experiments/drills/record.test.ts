@@ -7,8 +7,8 @@ import {
   type RecordDrillInput,
   type RecordDrillResult,
 } from "../../../src/mastra/tools/driver-coach";
-import { createExperiment, getExperiment, setSessionHead } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion, getExperimentVersion, listExperimentVersions } from "@raceiq/backend-core/db/experiment-version-queries";
+import { createExperiment, getExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion, getExperimentVersion, listExperimentVersions } from "@raceiq/db/experiment-version-queries";
 import { getLapMetaForExperimentVersion } from "@raceiq/backend-core/db/experiment-lap-queries";
 import type { DrillChange } from "@raceiq/shared/racing/experiments/types";
 

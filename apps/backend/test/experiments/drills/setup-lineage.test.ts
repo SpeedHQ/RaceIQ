@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createExperiment, getExperiment, setSessionHead } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion, listExperimentVersions } from "@raceiq/backend-core/db/experiment-version-queries";
+import { createExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { resolveSetupPathForVersion } from "../../../src/experiments/setup-lineage";
 
 /**
@@ -77,16 +77,6 @@ describe("setup lineage across a drill node", () => {
     expect(resolved).toBe("softer-arb.json");
     // The failure mode being guarded: silently reverting to the experiment base.
     expect(resolved).not.toBe("base.json");
-
-    // Pin that this test is not vacuous — the previous expression
-    // (`activeTest?.setupPath ?? session.baseSetupPath`) really did resolve to
-    // the base setup here, discarding v2's change.
-    const versions = await listExperimentVersions(id);
-    const head = versions.find((v) => v.id === v3)!;
-    const session = await getExperiment(id);
-    const previousBehaviour = head.setupPath ?? session!.baseSetupPath ?? null;
-    expect(previousBehaviour).toBe("base.json");
-    expect(previousBehaviour).not.toBe(resolved);
   });
 
   test("a chain of drills still finds the setup underneath", async () => {

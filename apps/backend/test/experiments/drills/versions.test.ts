@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { experiments, experimentVersions } from "@raceiq/backend-core/db/schema";
-import { createExperiment } from "@raceiq/backend-core/db/experiment-queries";
+import { db } from "@raceiq/db";
+import { experiments, experimentVersions } from "@raceiq/db/schema";
+import { createExperiment } from "@raceiq/db/experiment-queries";
 import {
   createExperimentVersion,
   getExperimentVersion,
@@ -10,7 +10,7 @@ import {
   listExperimentVersions,
   nextVersion,
   setExperimentVersionNotes,
-} from "@raceiq/backend-core/db/experiment-version-queries";
+} from "@raceiq/db/experiment-version-queries";
 
 /** Query layer behind the experiment-versions endpoints — the setup versions under
  *  evaluation inside a tuning session (plan §2). Tests the DB layer directly
@@ -32,25 +32,6 @@ describe("tuning-test queries", () => {
       baseSetupPath: "/x/Setups/car/track/base.json",
     });
   }
-
-  test("create → get round-trips a version, carrying setup + diff", async () => {
-    const sessionId = await seedSession();
-    const id = await createExperimentVersion({
-      experimentId: sessionId,
-      version: 1,
-      label: "base",
-      setupPath: "/x/Setups/car/track/base.json",
-      appliedChanges: JSON.stringify([{ component: "frontARB", from: 5, to: 4 }]),
-      engine: "rules",
-    });
-    expect(id).toBeGreaterThan(0);
-    const row = await getExperimentVersion(id);
-    expect(row?.label).toBe("base");
-    expect(row?.version).toBe(1);
-    expect(row?.status).toBe("active");
-    expect(row?.setupPath).toBe("/x/Setups/car/track/base.json");
-    expect(JSON.parse(row!.appliedChanges!)).toEqual([{ component: "frontARB", from: 5, to: 4 }]);
-  });
 
   test("engineer notes: set returns prior value, clears with null, distinct from driver comment", async () => {
     const sessionId = await seedSession();

@@ -1,7 +1,7 @@
 process.title = "RaceIQ";
 
 import { captureConsole } from "@raceiq/backend-core/runtime/logger";
-import { closeDb } from "@raceiq/backend-core/db/index";
+import { closeDb } from "@raceiq/db";
 import { disableDashboardProtection, resetDashboardPassword } from "./runtime/auth-cli";
 
 captureConsole();

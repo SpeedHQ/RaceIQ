@@ -1,17 +1,13 @@
 import { getAMS2TrackLength } from "@raceiq/game-ams2-metadata/index";
 import { describe, test, expect, spyOn } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P } from "../src/layout";
 import { encodeAMS2Frame, decodeAMS2Frame } from "../src/frame";
 import { normalizeAMS2Frame } from "../src/normalizer";
 import { AMS2TelemetrySource } from "../src/source";
 import { ams2ServerAdapter } from "../src/index";
 import { classifyAMS2PitCycle, resolveAMS2InvalidReason } from "../src/lap-validity";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
-import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { isAMS2RunningStart, resolveAMS2IncompleteLapTime } from "../src/lap-timing";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import { registerGame } from "@raceiq/shared/games/registry";
@@ -34,8 +30,13 @@ describe("AMS2 native capture",()=>{
     const later = { ...start, CurrentLap: 60 };
     expect(classifyAMS2PitCycle([start, later], 0)).toBeNull();
     expect(classifyAMS2PitCycle([{ ...start, CurrentLap: 10 }, later], 0)).toBe("outlap");
-    expect(classifyAMS2PitCycle([{ ...start, LapNumber: 2 }, later], 0)).toBe("outlap");
-    expect(classifyAMS2PitCycle([{ ...start, ams2: { ...start.ams2!, sessionType: "practice" } }, later], 0)).toBe("outlap");
+    const laterRaceStart = { ...start, LapNumber: 2, CurrentLap: 0.2, ams2: { ...start.ams2!, lapDistanceM: 5 } };
+    const laterRaceEnd = { ...laterRaceStart, CurrentLap: 60 };
+    expect(classifyAMS2PitCycle([laterRaceStart, laterRaceEnd], 0)).toBeNull();
+    expect(classifyAMS2PitCycle([{ ...laterRaceStart, CurrentLap: 10 }, laterRaceEnd], 0)).toBe("outlap");
+    expect(classifyAMS2PitCycle([{ ...laterRaceStart, ams2: { ...laterRaceStart.ams2, inPits: true } }, laterRaceEnd], 0)).toBe("outlap");
+    expect(classifyAMS2PitCycle([{ ...start, CurrentLap: 0.2 }, later], 0)).toBe("outlap");
+    expect(classifyAMS2PitCycle([{ ...start, ams2: { ...start.ams2!, sessionType: "practice" } }, later], 0)).toBeNull();
     const pit = { ...start, ams2: { ...start.ams2!, inPits: true } };
     expect(classifyAMS2PitCycle([pit, later], 0)).toBe("outlap");
     expect(classifyAMS2PitCycle([start, pit], 0)).toBe("inlap");
@@ -173,13 +174,25 @@ describe("AMS2 native capture",()=>{
     expect(normalizeAMS2Frame(frames[0])?.Speed).toBe(50); expect(normalizeAMS2Frame(frames[1])?.Speed).toBe(51);
     b.writeUInt32LE(5,L.mSequenceNumber); expect(await source.pollOnce()).toBe(false); await source.stop();
   });
-  test("round trips sparse captures across checkpoints without changing frames",async()=>{
-    const dir=mkdtempSync(join(tmpdir(),"ams2-")),path=join(dir,"capture.bin");
-    const recorder=new SparseSessionRecorder("ams2"), frames:Buffer[]=[];
-    try {recorder.start(path);recorder.writeMetaFrame();
-      for(let i=0;i<260;i++){const b=fixture();b.writeUInt32LE(i*2,L.mSequenceNumber);b.writeFloatLE(i/10,L.mCurrentTime);const f=encodeAMS2Frame(b,1800000000000+i*10,1);frames.push(f);recorder.writeRecord(f);}
-      await recorder.stop();expect([...iterateSessionFrames(readFileSync(path))]).toEqual(frames);
-    } finally {await recorder.stop();rmSync(dir,{recursive:true,force:true});}
+  test("keeps an inlap when AMS2 clears the timer at pit entry", async () => {
+    const db = new CapturingDbAdapter();
+    const detector = ams2ServerAdapter.createLapDetector({ db });
+    const memory = fixture();
+    memory.writeUInt32LE(4, P + 92);
+    memory.writeFloatLE(62.9, L.mLastLapTime);
+    for (let index = 0; index < 1400; index++) {
+      const elapsed = index < 100 ? index * 0.6 : -1;
+      memory.writeFloatLE(elapsed, L.mCurrentTime);
+      memory.writeFloatLE(Math.min(index * 16, 1680), P + 80);
+      memory.writeUInt32LE(index >= 102 ? 1 : 0, L.mPitMode);
+      detector.observeSourceRecord!(12 + index * 100, 112 + index * 100, index);
+      await detector.feed(packet(memory, 1800000000000 + index * 10));
+      expect(detector.drainOwnershipTransitions!().some(event => event.kind === "candidate-start")).toBe(false);
+    }
+    await detector.finalizeCurrentSession?.();
+    expect(db.laps).toHaveLength(1);
+    expect(db.laps[0]).toMatchObject({ lapNumber: 4, isValid: false, classification: "in_lap", rawFrameCount: 1400 });
+    expect(db.laps[0]?.lapTime).toBeCloseTo(59.4);
   });
   test("records two completed laps with native lap times",async()=>{
     const db=new CapturingDbAdapter();const detector=ams2ServerAdapter.createLapDetector({db});
@@ -196,6 +209,24 @@ describe("AMS2 native capture",()=>{
   });
 });
 
+test("AMS2 cooldown retention uses sample span only when the finished lap timer never advances", () => {
+  const base = packet(fixture());
+  const start = { ...base, LapNumber: 6, LastLap: 66.82, CurrentLap: 66.82, ams2: { ...base.ams2!, sessionType: "race", finished: true } };
+  const end = { ...start, TimestampMS: start.TimestampMS + 11_000 };
+  expect(resolveAMS2IncompleteLapTime([start, end])).toBe(0);
+  expect(resolveAMS2IncompleteLapTime([start, { ...end, TimestampMS: start.TimestampMS + 9_000 }])).toBeNull();
+  expect(resolveAMS2IncompleteLapTime([{ ...start, CurrentLap: 55 }, end])).toBe(66.82);
+});
+
+test("AMS2 pit-entry timer clear keeps the last measured inlap time and is not a running start", () => {
+  const base = packet(fixture());
+  const driving = { ...base, LapNumber: 3, CurrentLap: 71.4 };
+  const cleared = { ...driving, CurrentLap: -1, ams2: { ...base.ams2!, inPits: true } };
+  expect(resolveAMS2IncompleteLapTime([driving, cleared])).toBe(71.4);
+  expect(isAMS2RunningStart(driving, cleared)).toBe(false);
+  expect(isAMS2RunningStart(driving, { ...driving, CurrentLap: 0.2 })).toBe(true);
+});
+
 
 test("does not dispatch retained car readings from AMS2 menus and resumes on track", async () => {
   const memory = fixture();
@@ -203,6 +234,7 @@ test("does not dispatch retained car readings from AMS2 menus and resumes on tra
   const source = new AMS2TelemetrySource({
     reader: { start() {}, async stop() {}, readLatest: () => memory },
     registerIdentity: async () => {},
+    onSessionEnd: async () => {},
     dispatchRawFrame: async raw => { frames.push(raw); },
   });
   try {

@@ -2,6 +2,10 @@
 
 RaceIQ welcomes code, documentation, game data, telemetry fixtures, setup data, and bug reports. Start with [project documentation](docs/README.md) and keep each change focused.
 
+## Contributor License Agreement
+
+By opening a pull request or otherwise submitting a contribution, you agree to the [Contributor License Agreement](CLA.md) for that contribution. There is nothing separate to sign.
+
 ## Development setup
 
 RaceIQ uses Bun, Hono, SQLite with Drizzle types, React, TanStack Router and Query, Zustand, Tailwind CSS, and shared Base UI/shadcn primitives.
@@ -42,11 +46,11 @@ Before starting work, read and follow all rules in .omp/rules/.
 ## Track and game data
 
 
-Generated track geometry and metadata live under `shared/data/tracks/`; game registries live under `shared/games/`. Corner names, numbering, sectors, and segment geometry are hand-curated; read [track curation](docs/contributing/track-curation.md) before editing them. Curated data is authoritative and detector output is a fallback.
+Generated track geometry and metadata live under `packages/shared/data/tracks/`; game registries live under `packages/shared/games/`. Corner names, numbering, sectors, and segment geometry are hand-curated; read [track curation](docs/contributing/track-curation.md) before editing them. Curated data is authoritative and detector output is a fallback.
 
 ## Database changes
 
-Drizzle schema definitions do not run production migrations. Update both `server/db/schema.ts` and the embedded migration list in `server/db/migrations.ts`. See [development guide](docs/contributing/development.md#database-changes).
+Drizzle schema definitions do not run production migrations. Update both `packages/db/schema.ts` and the embedded migration list in `packages/db/migrations.ts`. See [development guide](docs/contributing/development.md#database-changes).
 
 ## Change quality
 

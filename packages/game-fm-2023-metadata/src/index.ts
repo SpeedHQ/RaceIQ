@@ -32,6 +32,7 @@ export const forzaAdapter: GameAdapter = {
     },
   },
   coordSystem: "forza",
+  sceneFlipX: true,
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
@@ -40,6 +41,7 @@ export const forzaAdapter: GameAdapter = {
   tireHealthThresholds: { green: 0.70, yellow: 0.40 },
   tireTempThresholds: { cold: 75, warm: 115, hot: 150 },
   suspensionThresholds: { values: [25, 65, 85] },
+  suspensionTravelRangeMm: { min: 20, max: 80 },
 
   // Stubs — server adapter overrides with real CSV-backed lookups
   getCarName(carId: string): string {

@@ -197,7 +197,7 @@ export function downsampleLap(lapId: number, lapNumber: number, isValid: boolean
   // lateral (right) component, AccelerationZ is the longitudinal (forward)
   // component — braking produces a negative AccelerationZ, matching the
   // parsers' own comments on acceleration/velocity/angular-velocity axis
-  // order (server/games/acc/parser.ts, server/games/ac-evo/parser.ts).
+  // order (packages/backend-core/games/acc/parser.ts, packages/backend-core/games/ac-evo/parser.ts).
   let latGAnyNonZero = false;
   let longGAnyNonZero = false;
   const latG = new Float32Array(rawN);

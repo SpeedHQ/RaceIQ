@@ -2,10 +2,9 @@ import { accRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import { generateRecordingVisualizations } from "@raceiq/backend-core/test-support/laps/visualizations";
-import { assertSectorTimesMatchLapTime, assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
-import type { LapSavedNotification } from "@raceiq/backend-core/lap-detection/types"
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { assertSectorTimesMatchLapTime, assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
+import type { LapSavedNotification } from "@raceiq/game-sdk/lap-detection/types"
 import { assertBrandHatchSectorBounds, lapSummary, RECORDINGS_DIR } from "./shared";
 
 const recordingFile = "acc-2026-04-10T02-59-28-972Z.bin.gz";
@@ -15,12 +14,11 @@ describe(recordingFile, () => {
   test("5 laps: valid outlap + 3 valid pace laps + incomplete tail", async () => {
     if (!existsSync(recording)) return;
 
-    const { laps, wsNotifications, rawPackets } = await parseDump(accRecordingSupport, recording);
+    const { laps, wsNotifications } = await parseDump(accRecordingSupport, recording);
     const lapSaved = wsNotifications.filter((n): n is LapSavedNotification => n.type === "lap-saved");
 
     console.log(`v2 detected ${laps.length} lap(s)`);
     for (const l of laps) console.log(lapSummary(l));
-    generateRecordingVisualizations(recordingFile, laps, rawPackets);
 
     expect(laps.length).toBe(5);
     expect(laps.filter((l) => l.isValid).length).toBe(4);

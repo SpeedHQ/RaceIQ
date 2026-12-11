@@ -1,7 +1,6 @@
 export { readFileSync } from "node:fs";
 export {
   assertDirectToSimplifiedCompatibilityReviews,
-  buildTelemetryCatalog,
   buildTelemetryCatalogArtifacts,
   telemetryCatalogSourceHash,
 } from "@raceiq/tooling-catalog/catalog/generate-telemetry-catalog";

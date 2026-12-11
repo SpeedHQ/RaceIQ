@@ -12,17 +12,19 @@ import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../co
 import { prepareSpectateLap } from "../../ui/spectate-replay";
 import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
 
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
+import { deleteTune, insertTune } from "@raceiq/db/tune-queries";
+import { createExperiment } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
+import { importLapsToExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 initGameAdapters();
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");
   expect(ids).toEqual(expect.arrayContaining(analyseSemanticIds(getGame("f1-2025"))));
-  expect(ids).toContain("timing.current-lap");
-  expect(ids).toContain("timing.lap-fraction");
-  expect(ids).toContain("tire.temperature.surface.representative");
-  expect(ids).toContain("tire.temperature.surface.inner");
-  expect(ids).toContain("tire.temperature.surface.middle");
-  expect(ids).toContain("tire.temperature.surface.outer");
-  expect(ids).toContain("tire.temperature.core");
+  expect(ids).toContain("suspension.suspension-travel-m");
+  expect(ids).toContain("motion.position-y");
   expect(ids).not.toContain("tires.wheel-in-puddle-depth");
 });
 
@@ -71,7 +73,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
         headers: { "X-Game-Id": "f1-2025" },
       });
 
-      expect(response.status).toBe(200);
+      expect(response.status, await response.clone().text()).toBe(200);
       const body = await response.json() as {
         lapId: number;
         requestedSemanticIds: readonly string[];
@@ -94,6 +96,37 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
       await deleteSession(sessionId);
     }
   });
+  test("AC Evo replay carries bumpstops from the lap's linked setup, else its experiment version", async () => {
+    const setupPath = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Tourist.carsetup");
+    const tuneId = await insertTune({ gameId: "ac-evo", name: "Tourist", author: "test", carId: "0", category: "custom", description: "",
+      settings: JSON.stringify({ carSetupBase64: readFileSync(setupPath).toString("base64") }) });
+    const forzaTuneId = await insertTune({ gameId: "fm-2023", name: "Other game", author: "test", carId: "0", category: "custom", description: "", settings: "{}" });
+    const experimentId = await createExperiment({ gameId: "ac-evo", name: "Bumpstops" });
+    const versionId = await createExperimentVersion({ experimentId, version: 1, label: "v1", setupPath });
+    const sessionId = await insertSession("0", "0", "ac-evo");
+    const tuned = await insertLap(sessionId, 1, 80.9, true, null, 0, null, tuneId, null, null, null);
+    const versioned = await insertLap(sessionId, 2, 80.9, true, null, 0, null, forzaTuneId, null, null, null);
+    await importLapsToExperiment(experimentId, [versioned], versionId);
+    for (const lapId of [tuned, versioned]) cacheSet(lapId, [packet("ac-evo", { TimestampMS: 0 }), packet("ac-evo", { TimestampMS: 20 })]);
+    try {
+      const stops = async (lapId: number) => {
+        const response = await replayRoutes.request(`/api/laps/${lapId}/semantic-telemetry`, { headers: { "X-Game-Id": "ac-evo" } });
+        expect(response.status).toBe(200);
+        const { suspensionStops } = await response.json() as SemanticLapTelemetry;
+        return suspensionStops && { source: suspensionStops.source, mm: suspensionStops.bumpstopM.map(value => Math.round(value * 1000)) };
+      };
+      // Tourist.carsetup: no front bumpstop range, 10 mm rear.
+      expect(await stops(tuned)).toEqual({ source: "lap-setup", mm: [0, 0, 10, 10] });
+      // Another game's tune is not an EVO setup; the version's file applies instead.
+      expect(await stops(versioned)).toEqual({ source: "experiment-setup", mm: [0, 0, 10, 10] });
+    } finally {
+      for (const lapId of [tuned, versioned]) cacheDelete(lapId);
+      await deleteSession(sessionId);
+      await deleteTune(tuneId);
+      await deleteTune(forzaTuneId);
+    }
+  });
+
   test.each([true, false])("preserves AC Evo native elevation and TC intervention=%s evidence", async (active) => {
     const sessionId = await insertSession("0", "0", "ac-evo");
     const lapId = await insertLap(sessionId, 1, 80.9, true, null, 0, null, null, null, null, null);

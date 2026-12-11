@@ -52,7 +52,7 @@ function frame(index: number, lmu?: LmuLiveContextWire): SemanticReplayFrame {
 function lap(envelopes: SemanticReplayFrame[] = [frame(0, context([setup()])), frame(1, context([setup()]))]): SemanticLapTelemetry {
   return {
     lapId: 32, requestedSemanticIds: ["motion.speed", "nested.fixture"], sectorTimes: [12.125, 13.5, 14.875], sectorStarts: null,
-    insights: [{ id: "native-aid", category: "driving", severity: "info", label: "Native intervention", detail: "Recorded activation", frameIndices: [0, 1], evidenceSource: "native", timeLossS: 0 }],
+    insights: [{ id: "native-aid", category: "driving", severity: "info", label: "Native intervention", detail: "Recorded activation", frameIndices: [0, 1], occurrencePackets: [0, 1], evidenceSource: "native", timeLossS: 0 }],
     detectorCoverage: [{ id: "native-aid", category: "driving", label: "Native intervention", status: "finding" }, { id: "missing-aid", category: "driving", label: "Missing channel", status: "unavailable", reason: "Not recorded" }],
     parseError: null, envelopes,
   };

@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { SHARED_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { SHARED_DIR } from "@raceiq/runtime-config/paths";
 
 const F125_TUNES_DIR = resolve(SHARED_DIR, "tunes", "f1-25");
 

@@ -14,7 +14,7 @@ import {
   normalizeToFixedPoints,
   averageOutlines,
   smoothOutline,
-} from "@raceiq/backend-core/lap-detection/detector";
+} from "@raceiq/game-sdk/lap-detection/detector";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
@@ -214,8 +214,8 @@ export const trackOutlineRoutes = new Hono()
       if (gameId === "lmu") {
         const points = getLMUTrackOutline(trackId);
         if (!points?.length) return unavailable();
-        // SVG coordinates already use display-space X; disable the canvas telemetry-space mirror.
-        return c.json({ points, flipX: true, source: "extracted" });
+        // LMU world +Z points down-screen under the default canvas mapping; rotate 180° (flip both axes) for the catalogue map.
+        return c.json({ points, flipX: true, flipZ: true, source: "extracted" });
       }
       const resolved = gameId ? await resolveTrackOutline(trackId, gameId) : null;
       if (resolved) {

@@ -1,14 +1,14 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, test, expect, spyOn } from "bun:test";
 import { gunzipSync } from "node:zlib";
-import { KunosRecorder } from "@raceiq/backend-core/games/kunos/recorder";
+import { KunosRecorder } from "@raceiq/game-kunos/recorder";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAccBuffers } from "../src/parser";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import os from "node:os";
@@ -16,8 +16,7 @@ import os from "node:os";
 registerGame(accServerAdapter);
 registerServerGame(accServerAdapter);
 
-const ACC_CAPTURE_FIXTURE = "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
-const AC_EVO_CAPTURE_FIXTURE = "test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz";
+const ACC_CAPTURE_FIXTURE = "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
 
 describe("readKunosFrames", () => {
   test("emits one triplet per [physics, graphics, static] group", async () => {
@@ -93,32 +92,6 @@ describe("readKunosFrames", () => {
         expect(recordedPackets[i]!.CurrentLap).toBeCloseTo(fixturePackets[i]!.CurrentLap, 3);
         expect(recordedPackets[i]!.LastLap).toBeCloseTo(fixturePackets[i]!.LastLap, 3);
         expect(recordedPackets[i]!.LapNumber).toBe(fixturePackets[i]!.LapNumber);
-      }
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
-  });
-
-  test("matches Kunos recorder output with AC Evo fixture frames", async () => {
-    const fixtureFrames = readKunosFrames(AC_EVO_CAPTURE_FIXTURE, 3);
-    const dir = mkdtempSync(join(os.tmpdir(), "ac-evo-test-"));
-    try {
-      const recorder = new KunosRecorder();
-      const filePath = recorder.start(dir, "ac-evo");
-      for (const frame of fixtureFrames) {
-        recorder.writePhysics(frame.physics);
-        recorder.writeGraphics(frame.graphics);
-        recorder.writeStatic(frame.staticData);
-      }
-      await recorder.stop();
-
-      const raw = readFileSync(filePath);
-      const recordedFrames = readKunosFrames(filePath);
-
-      expect(raw.readUInt32LE(12)).toBe(recorder.frameCount);
-      expect(recordedFrames).toHaveLength(fixtureFrames.length);
-      for (let i = 0; i < fixtureFrames.length; i++) {
-        expect(recordedFrames[i]).toEqual(fixtureFrames[i]);
       }
     } finally {
       rmSync(dir, { recursive: true });

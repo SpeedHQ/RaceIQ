@@ -5,20 +5,19 @@ import { join } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
-import { readRecordingFixtureIndex, recordingFixtureFrames } from "@raceiq/tooling-data/data/recording-fixture";
+import { readRecordingFixtureIndex, recordingFixtureFrames } from "@raceiq/test-support/data/recording-fixture";
 import { registerSeedIRacingFrames } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { isLMUPartitionPrimary } from "@raceiq/capture-formats/lmu/partition";
 import { getSessionCaptureSourceRevision } from "@raceiq/backend-core/db/session-queries";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { replaySeedFrames, type ReplaySession, type ReplayLap, type ReplayCar, type ReplayTrack } from "./seed-replay";
 import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest } from "@raceiq/backend-core/session-capture/source-loader";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplit } from "../../src/session-capture/split-runner";
 
-async function detectSeedFixture(path: string, gameId: GameId) {
+async function detectSeedFixture(path: string, gameId: GameId, maxLaps?: number) {
   const index = await readRecordingFixtureIndex(path);
   if (index.gameId !== gameId) throw new Error(`Expected ${gameId} recording in ${path}`);
   const records = recordingFixtureFrames(path, index);
@@ -46,7 +45,7 @@ async function detectSeedFixture(path: string, gameId: GameId) {
       if (!first.done) yield first.value;
       yield* records;
     }
-    return await replaySeedFrames(source(), gameId, retained);
+    return await replaySeedFrames(source(), gameId, retained, maxLaps);
   } finally {
     await records.return(undefined);
   }
@@ -64,10 +63,12 @@ export interface PreparedSeedFixture {
   tracks: ReplayTrack[];
 }
 
-async function prepareSeedSplits(path: string, gameId: GameId): Promise<PreparedSeedFixture> {
-  const { capture, packetCount } = await detectSeedFixture(path, gameId);
+/** `verify` re-reads retained captures; it only reads prepared files, so the caller may publish them while it runs. */
+async function prepareSeedSplits(path: string, gameId: GameId, maxLaps?: number): Promise<{ fixture: PreparedSeedFixture; verify(): Promise<void> }> {
+  const { capture, packetCount } = await detectSeedFixture(path, gameId, maxLaps);
   if (!capture.sessions.length) throw new Error(`No ${gameId} telemetry detected in ${path}`);
   const preparedSessions: PreparedSeedFixture["sessions"] = [];
+  const verifications: Array<() => Promise<void>> = [];
   for (const session of capture.sessions) {
     const sessionLaps = Array.from(capture.laps.values()).filter(lap => lap.sessionId === session.id);
     const rawFile = session.rawFile;
@@ -78,11 +79,13 @@ async function prepareSeedSplits(path: string, gameId: GameId): Promise<Prepared
     if (manifestPath) {
       const existing = await loadCaptureManifest(manifestPath);
       if (existing.version !== 3 || existing.gameId !== gameId) throw new Error(`Invalid prepared capture ${manifestPath}`);
-      for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
-        if (existing.opponentRetention === "retained" && record.kind === "frame" && isLMUPartitionPrimary(record.frame)) {
-          throw new Error(`Incomplete LMU opponent data in ${manifestPath}`);
+      verifications.push(async () => {
+        for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
+          if (existing.opponentRetention === "retained" && record.kind === "frame" && isLMUPartitionPrimary(record.frame)) {
+            throw new Error(`Incomplete LMU opponent data in ${manifestPath}`);
+          }
         }
-      }
+      });
       manifest = existing;
     } else if (rawFile && sessionLaps.length) {
       const windows = sessionLaps.map(lap => {
@@ -105,20 +108,29 @@ async function prepareSeedSplits(path: string, gameId: GameId): Promise<Prepared
     preparedSessions.push({ session, laps: sessionLaps, manifestPath, manifest });
   }
   return {
-    packetCount,
-    sessions: preparedSessions,
-    cars: [...capture.cars.values()],
-    tracks: [...capture.tracks.values()],
+    fixture: {
+      packetCount,
+      sessions: preparedSessions,
+      cars: [...capture.cars.values()],
+      tracks: [...capture.tracks.values()],
+    },
+    verify: async () => { for (const verification of verifications) await verification(); },
   };
 }
 
 if (import.meta.main) {
-  const [path, game, directory] = process.argv.slice(2);
+  const [path, game, directory, maxLapsArg] = process.argv.slice(2);
   if (!path || !game || !directory || directory !== resolveDataDir()) throw new Error("Expected fixture, game, and isolated seed directory");
+  const maxLaps = maxLapsArg === undefined ? undefined : Number(maxLapsArg);
+  if (maxLaps !== undefined && (!Number.isInteger(maxLaps) || maxLaps < 1)) throw new Error(`Invalid lap limit: ${maxLapsArg}`);
   try {
-    initGameAdapters(developmentReleaseFeatures);
-    initServerGameAdapters(developmentReleaseFeatures);
-    await writeFile(join(directory, "fixture-result.json"), JSON.stringify(await prepareSeedSplits(path, game as GameId)), { flag: "wx" });
+    initGameAdapters();
+    initServerGameAdapters();
+    const { fixture, verify } = await prepareSeedSplits(path, game as GameId, maxLaps);
+    await writeFile(join(directory, "fixture-result.json"), JSON.stringify(fixture), { flag: "wx" });
+    // The seeder publishes on this message; a failed verification still fails the fixture through the exit code.
+    process.send?.("prepared");
+    await verify();
   } finally {
     stopMaintenanceTasks();
   }

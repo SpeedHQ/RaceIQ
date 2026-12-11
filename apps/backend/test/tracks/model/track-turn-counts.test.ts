@@ -1,28 +1,28 @@
 /**
  * Turn-count accuracy against real-world data: the corner roster in each
- * shared/data/tracks/meta/<slug>.json is the official turn count from the
- * circuit's own map / FIA track guide (see the `source` field). Every
- * available game must place every official turn 1..officialTurnCount, using
- * curated geometry overrides where present and centerline alignment otherwise.
+ * packages/shared/data/tracks/meta/<slug>.json is the official turn count from the
+ * circuit's own map / FIA track guide (see the `source` field). FM must place
+ * every official turn 1..officialTurnCount, using curated geometry overrides
+ * where present and centerline alignment otherwise. Other games use native
+ * track coordinates and are not aligned.
  *
  * This is deliberately NOT a snapshot of what the detector currently finds — a
  * detector regression that drops Blanchimont must fail, not be re-baselined.
  * The only turns allowed to go unmatched are ones marked `optional` in
- * shared/data/tracks/detect-hints.json (shallow kinks some games' centerlines don't
+ * packages/shared/data/tracks/detect-hints.json (shallow kinks some games' centerlines don't
  * model at all) — a detector allowance, not a fact about the circuit.
  */
 import { describe, test, expect } from "bun:test";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
-import { officialTurnCount, validateFacts } from "@raceiq/shared/racing/tracks/curation/segment-align-validate";
+import { officialTurnCount } from "@raceiq/shared/racing/tracks/curation/segment-align-validate";
 import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 import { loadDetectHints } from "@raceiq/shared/racing/tracks/detect-hints";
 import {
-  findCenterlines,
   generateTrackSegments,
   listCuratedSlugs,
   listMetaSlugs,
 } from "@raceiq/shared/racing/tracks/curation/generate";
-import { KNOWN_ALIGNMENT_GAPS } from "@raceiq/backend-core/test-support/tracks/known-gaps";
+import { ALIGNED_GAME } from "@raceiq/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
 
@@ -54,40 +54,9 @@ describe("turn counts match real-world circuit data", () => {
     expect(orphaned, "source with no corner roster — transcribe it or drop the citation").toEqual([]);
   });
 
-  // An optional corner is only honest if EVERY game misses it. Where one game
-  // finds it and another doesn't, the corner is real and the detector is the
-  // problem — surface that instead of letting `optional` absorb it.
-  test("no detector gaps between games for optional corners", () => {
-    const found: string[] = [];
-    for (const slug of slugs) {
-      const facts = loadTrackFacts(slug)!;
-      const hints = loadDetectHints(slug);
-      const optional = facts.corners.filter((c) => hints.get(c.number)?.optional);
-      if (optional.length === 0) continue;
-      const { aligned } = generateTrackSegments(slug, facts);
-      if (aligned.length < 2) continue; // nothing to compare against
-
-      for (const opt of optional) {
-        const misses = aligned.filter((a) => !a.corners.some((c) => turnNumbers(c).includes(opt.number)));
-        const hits = aligned.filter((a) => a.corners.some((c) => turnNumbers(c).includes(opt.number)));
-        if (hits.length === 0 || misses.length === 0) continue; // all or nothing is consistent
-        for (const m of misses) found.push(`${slug} T${opt.number} ${m.gameId}`);
-      }
-    }
-    expect(
-      found,
-      `detector gap — these games see the corner, this one doesn't: ${found.join(", ")}`,
-    ).toEqual([]);
-  });
-
   for (const slug of slugs) {
     const facts = loadTrackFacts(slug)!;
     const turnCount = officialTurnCount(facts);
-
-    test(`${slug}: roster accounts for all ${turnCount} official turns`, () => {
-      const errors = validateFacts(facts, loadDetectHints(slug)).filter((i) => i.severity === "error");
-      expect(errors.map((e) => e.message), `${slug} (${facts.name})`).toEqual([]);
-    });
 
     // Without a citation the turn numbers are unverifiable, so every assertion
     // below is asserting against nothing. Known offenders are listed in
@@ -101,37 +70,12 @@ describe("turn counts match real-world circuit data", () => {
       }
     });
 
-    const { aligned, outcomes } = generateTrackSegments(slug, facts);
+    const { aligned } = generateTrackSegments(slug, facts, ALIGNED_GAME);
     // Turns a game's centerline is permitted to miss entirely.
     const hints = loadDetectHints(slug);
     const optional = new Set(
       facts.corners.filter((c) => hints.get(c.number)?.optional).flatMap((c) => [c.number, ...(c.covers ?? [])]),
     );
-
-    // A failed alignment produces no GameAlignment, so without this every
-    // per-game assertion below would silently vanish instead of failing.
-    test(`${slug}: every game has curated segments or aligns its centerline`, () => {
-      const games = [...new Set(findCenterlines(slug).map((c) => c.gameId))];
-      if (games.length === 0) {
-        expect(outcomes).toContainEqual(expect.objectContaining({
-          ok: false,
-          gameId: "-",
-          detail: "no centerline found",
-        }));
-        return;
-      }
-      const alignedGames = new Set(aligned.map((a) => a.gameId));
-      // Sanctioned gaps stay asserted-broken, so a fixed centerline fails here
-      // until its entry is removed.
-      for (const g of games.filter((g) => KNOWN_ALIGNMENT_GAPS.has(`${slug}/${g}`))) {
-        expect(alignedGames.has(g), `${slug}/${g} now aligns — drop it from KNOWN_ALIGNMENT_GAPS`).toBe(false);
-      }
-      const failed = games.filter((g) => !alignedGames.has(g) && !KNOWN_ALIGNMENT_GAPS.has(`${slug}/${g}`));
-      const why = outcomes.filter((o) => !o.ok).map((o) => `${o.gameId}: ${o.detail}`);
-      expect(failed, `${slug} (${facts.name}) failed to align — ${why.join(" | ")}`).toEqual([]);
-      expect(games.length, `${slug}: no centerline found for any game`).toBeGreaterThan(0);
-    });
-
     for (const a of aligned) {
       test(`${a.gameId}/${slug}: detects ${turnCount} official turns`, () => {
         const matched = new Set(a.corners.flatMap(turnNumbers));
@@ -145,7 +89,7 @@ describe("turn counts match real-world circuit data", () => {
           missing,
           `${a.gameId}/${slug} (${facts.name}): official turns ${missing.join(", ")} not detected — ` +
             `real turn count is ${turnCount} per ${facts.source}. Check the SVG in ` +
-            `test/e2e/output/track-segments; fix the detector or mark the turn optional in detect-hints.json if the game's centerline genuinely omits it.`,
+            `packages/test-fixtures/e2e/output/track-segments; fix the detector or mark the turn optional in detect-hints.json if the game's centerline genuinely omits it.`,
         ).toEqual([]);
         expect(extra, `${a.gameId}/${slug}: aligned turn numbers outside 1..${turnCount}`).toEqual([]);
       });

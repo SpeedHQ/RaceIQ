@@ -123,6 +123,8 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   engine = new OrdinalDetectorEngine({
     now,
     ...(policy.resolveLapReset ? { resolveLapReset: policy.resolveLapReset } : {}),
+    ...(policy.isRunningStart ? { isRunningStart: policy.isRunningStart } : {}),
+    ...(policy.resolveIncompleteLapTime ? { resolveIncompleteLapTime: policy.resolveIncompleteLapTime } : {}),
     createSession: async p => {
       const session = sessionFromPacket(p); result.sessions.push(session);
       return {
@@ -143,13 +145,13 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
       push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification);
       return true;
     },
-    finalizeIncompleteLap: async s => {
-      const last = s.lapBuffer.at(-1);
-      if (!last || last.CurrentLap < 10) return;
-      push(s.session!.sessionKey, s.lapNumber, last.CurrentLap, s.lapBuffer, false, s.invalidReason ?? "incomplete at end of input", s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, false);
+    finalizeIncompleteLap: async (s, time) => {
+      const classifyIncomplete = policy.classifyIncompletePitCycle;
+      const pitReason = classifyIncomplete ? mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), classifyIncomplete(s.lapBuffer)) : null;
+      const classification = pitReason ? classifyLapCategory(s.lapBuffer, pitReason, undefined, false) : null;
+      push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, false, s.invalidReason ?? "incomplete at end of input", s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, false, classification);
     },
     finalizeStaleLap: async (time, complete, _silence, s) => {
-      if (time < 10) return;
       if (complete) engine.trimRunningStartPackets();
       const pitReason = complete ? mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), policy.classifyPitCycle(s.lapBuffer, s.completedLapCount)) : null;
       const detectedCategory = complete ? classifyLapCategory(s.lapBuffer, pitReason, undefined, true) : null;

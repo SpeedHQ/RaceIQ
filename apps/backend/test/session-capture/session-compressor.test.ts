@@ -8,13 +8,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { runCompressionNow } from "@raceiq/backend-core/session-capture/compressor";
-import { cleanupOrphanSessionFiles, listSessionCaptureFiles, withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { cleanupOrphanSessionFiles, listSessionCaptureFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 
 // Insert a minimal session row. createdAt accepts an ISO string so we can
 // back-date it to simulate files older than 24 hours.
@@ -217,7 +218,7 @@ describe("session capture cleanup", () => {
     const externalCapture = join(externalDir, "external.bin");
     writeFileSync(externalCapture, Buffer.alloc(32));
     const link = join(root, gameId, "own", "linked-game");
-    fs.symlinkSync(externalDir, link, "dir");
+    fs.symlinkSync(externalDir, link, "junction");
     try {
       const files = await listSessionCaptureFiles();
       expect(files).toEqual(expect.arrayContaining(paths));

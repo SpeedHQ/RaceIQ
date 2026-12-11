@@ -2,7 +2,7 @@ import { describe, test, expect } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { computeLapConsistencyDelta, computeLineSpreadTrace, LINE_SPREAD_THRESHOLD_M, INPUT_VAR_THRESHOLD } from "@raceiq/backend-core/lap-analysis/consistency";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
-import { OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
+import { OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
 
 /**
  * `computeLapConsistencyDelta` is pure math over resampled lap paths — these

@@ -1,6 +1,6 @@
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 
-export type { SessionsTab } from "../contracts/search";
+export type { SessionsActivity, SessionsTab } from "../contracts/search";
 export type LapSortKey = "lap" | "time" | "notes" | number;
 export type SortKey = "date" | "track" | "car" | "laps" | "best" | "type" | "result";
 export type SortDir = "asc" | "desc";

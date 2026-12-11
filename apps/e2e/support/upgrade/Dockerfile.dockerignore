@@ -1,0 +1,15 @@
+**
+!apps/e2e/
+!apps/e2e/upgrade-smoke.config.ts
+!apps/e2e/support/
+!apps/e2e/support/upgrade/
+!apps/e2e/support/upgrade/Dockerfile
+!apps/e2e/support/upgrade/source-release.ts
+!apps/e2e/tests/
+!apps/e2e/tests/upgrade/
+!apps/e2e/tests/upgrade/source-release.spec.ts
+!apps/
+!apps/backend/
+!apps/backend/scripts/
+!apps/backend/scripts/data/
+!apps/backend/scripts/data/split-seed-recordings.ts

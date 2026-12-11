@@ -69,10 +69,14 @@ export interface OrdinalEngineState {
 }
 export interface OrdinalEngineEffects {
   resolveLapReset?(previous: TelemetryPacket, lastLastLap: number, packet: TelemetryPacket): LapResetResult;
+  /** Game-owned running-start rule; defaults to {@link isRunningStart}. */
+  isRunningStart?(previous: TelemetryPacket, packet: TelemetryPacket): boolean;
+  /** Game-owned incomplete-lap timing; defaults to {@link resolveIncompleteLapTime}. */
+  resolveIncompleteLapTime?(packets: readonly TelemetryPacket[]): number | null;
   now(): number;
   createSession(packet: TelemetryPacket): Promise<Omit<OrdinalSession, "sessionKey"> | null>;
   finalizeLap(packet: TelemetryPacket, state: Readonly<OrdinalEngineState>): Promise<boolean>;
-  finalizeIncompleteLap(state: Readonly<OrdinalEngineState>): Promise<void>;
+  finalizeIncompleteLap(state: Readonly<OrdinalEngineState>, lapTime: number): Promise<void>;
   finalizeStaleLap(lapTime: number, isComplete: boolean, silenceMs: number, state: Readonly<OrdinalEngineState>): Promise<void>;
   finalizeSession(session: OrdinalSession): Promise<void>;
   onSessionStarted?(session: OrdinalSession): void | Promise<void>;
@@ -242,7 +246,7 @@ export class OrdinalDetectorEngine {
   }
   private observeRunningStartCandidate(packet: TelemetryPacket): void {
     const previous = this.lastInputTelemetry;
-    if (previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && previous.CurrentLap > 5 && packet.CurrentLap < 1) {
+    if (previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && (this.effects.isRunningStart ?? isRunningStart)(previous, packet)) {
       // Candidate is preparation-only; trimRunningStartPackets remains ownership authority.
       this.publishOwnership("candidate-start", {
         revision: this.ownershipRevision + 1,
@@ -363,12 +367,17 @@ export class OrdinalDetectorEngine {
     this.trimRunningStartPackets(true);
     const window = this.activeWindow("incomplete");
     if (window) s.lapFrameCount = window.frameCount;
-    if (!this.hasCompletedCurrentLap() && s.lapBuffer.length && s.lapBuffer[s.lapBuffer.length - 1].CurrentLap >= 10) {
-      await this.effects.finalizeIncompleteLap(s);
+    const lapTime = this.hasCompletedCurrentLap() ? null : this.incompleteLapTime(s.lapBuffer);
+    if (lapTime !== null) {
+      await this.effects.finalizeIncompleteLap(s, lapTime);
       this.publishOwnership("final-incomplete", window);
     } else {
       this.publishOwnership("window-abandoned", window);
     }
+  }
+  /** Recorded time for the current lap if it ends here without crossing the line; null drops it. */
+  incompleteLapTime(packets: readonly TelemetryPacket[]): number | null {
+    return (this.effects.resolveIncompleteLapTime ?? resolveIncompleteLapTime)(packets);
   }
   finalizeRetainedIncompleteOwnership(): void {
     this.processingSourceOrdinal = this.currentSourceOrdinal;
@@ -395,8 +404,8 @@ export class OrdinalDetectorEngine {
     if (s.lapBuffer.length < 30) return;
     const last = s.lapBuffer[s.lapBuffer.length - 1];
     const isComplete = last.LastLap > 0 && last.LastLap !== s.lastLastLap;
-    const lapTime = isComplete ? last.LastLap : last.CurrentLap;
-    if (lapTime < 10) return;
+    const lapTime = isComplete ? last.LastLap : this.incompleteLapTime(s.lapBuffer);
+    if (lapTime === null || (isComplete && lapTime < 10)) return;
     await this.effects.finalizeStaleLap(lapTime, isComplete, silenceMs, s);
     this.publishOwnership(isComplete ? "window-finalized" : "final-incomplete", this.activeWindow(isComplete ? "final" : "incomplete"));
     this.discardIncompleteLap();
@@ -449,7 +458,7 @@ export class OrdinalDetectorEngine {
   invalidate(reason: string): void { this.state.lapIsValid=false; this.state.invalidReason=reason; }
   trimRunningStartPackets(_includeCurrentRecord = false): void {
     const p=this.state.lapBuffer;
-    const start=runningStartPacketIndex(p);
+    const start=runningStartPacketIndex(p, this.effects.isRunningStart);
     if(start>0) {
       this.effects.log?.(`[Lap] Trimmed ${start} pre-start packets (running start), ${p.length - start} remain`);
       // Keep source ownership anchored to the original lap start. Capture consumers
@@ -467,10 +476,27 @@ export class OrdinalDetectorEngine {
   }
 }
 
-export function runningStartPacketIndex(packets: readonly TelemetryPacket[]): number {
+/** Default running start: the timer restarts after more than five seconds of the previous lap. */
+export function isRunningStart(previous: TelemetryPacket, packet: TelemetryPacket): boolean {
+  return previous.CurrentLap > 5 && packet.CurrentLap < 1;
+}
+
+/** Shortest incomplete lap worth keeping. */
+export const MIN_INCOMPLETE_LAP_SECONDS = 10;
+
+/** Default incomplete-lap timing: the native lap timer, kept once it reaches MIN_INCOMPLETE_LAP_SECONDS. */
+export function resolveIncompleteLapTime(packets: readonly TelemetryPacket[]): number | null {
+  const elapsed = packets.at(-1)?.CurrentLap;
+  return elapsed !== undefined && elapsed >= MIN_INCOMPLETE_LAP_SECONDS ? elapsed : null;
+}
+
+export function runningStartPacketIndex(
+  packets: readonly TelemetryPacket[],
+  isStart: (previous: TelemetryPacket, packet: TelemetryPacket) => boolean = isRunningStart,
+): number {
   let start = 0;
   for (let index = 1; index < packets.length; index++) {
-    if (packets[index - 1]!.CurrentLap > 5 && packets[index]!.CurrentLap < 1) {
+    if (isStart(packets[index - 1]!, packets[index]!)) {
       start = index;
     }
   }

@@ -1,4 +1,4 @@
-import type { AppSettings } from "@raceiq/backend-core/runtime/config/settings";
+import type { AppSettings } from "@raceiq/runtime-config/settings";
 
 let originalSettings: AppSettings | null = null;
 let fixtureFrames: { frame: Buffer; frameTimeMs?: number }[] = [];
@@ -16,11 +16,11 @@ export async function startLmuOpponentCapture(identity: string, options: { oppon
     });
   };
   const [{ initDb }, { initGameAdapters }, { initServerGameAdapters }, { registerDriverProfileLapNotifier }, settings, { makeLmuOpponentCapture }, { gunzipSync }, { iterateSessionCaptureRecords }] = await Promise.all([
-    load("db/index", import("@raceiq/backend-core/db/index")),
+    load("db/index", import("@raceiq/db")),
     load("games/init", import("@raceiq/game-catalogs/games/init")),
     load("backend/test-support/games", import("@raceiq/backend/test-support/games")),
     load("driver-profile/lap-notifier", import("@raceiq/backend-core/driver-profile/lap-notifier")),
-    load("runtime/config/settings", import("@raceiq/backend-core/runtime/config/settings")),
+    load("runtime/config/settings", import("@raceiq/runtime-config/settings")),
     load("game-lmu/test-support/opponents", import("@raceiq/game-lmu/test-support/opponents")),
     load("node:zlib", import("node:zlib")),
     load("capture-formats/session/framing", import("@raceiq/capture-formats/session/framing")),
@@ -73,8 +73,8 @@ export async function feedLmuOpponentFrames(count?: number): Promise<number> {
 export async function getLmuOpponentCaptureState(): Promise<{ sessionId: number | null; lapIds: number[] }> {
   if (!started) throw new Error("LMU opponent capture has not been started");
   const [{ db }, { laps }, { eq }, { lapDetector }] = await Promise.all([
-    import("@raceiq/backend-core/db/index"),
-    import("@raceiq/backend-core/db/schema"),
+    import("@raceiq/db"),
+    import("@raceiq/db/schema"),
     import("drizzle-orm"),
     import("@raceiq/backend-core/telemetry/live-pipeline"),
   ]);
@@ -92,7 +92,7 @@ export async function finalizeLmuOpponentCapture(): Promise<void> {
     await flushSessionRecorder();
   } finally {
     if (originalSettings) {
-      const { saveSettings } = await import("@raceiq/backend-core/runtime/config/settings");
+      const { saveSettings } = await import("@raceiq/runtime-config/settings");
       saveSettings(originalSettings);
       originalSettings = null;
     }

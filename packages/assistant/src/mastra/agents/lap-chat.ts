@@ -4,27 +4,36 @@
  * Used by the per-lap chat (POST /api/laps/:id/chat). Has Mastra memory so the
  * driver can ask follow-up questions and the model remembers earlier turns.
  */
+import { agentToolRegistry } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 import type { Processor } from "@mastra/core/processors";
+import type { ToolSet } from "@mastra/core/tools";
 import { getChatTurnContext, getLatestChatTurnText } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { getTrackGuideTool, listTrackGuidesTool } from "@raceiq/assistant/mastra/tools/track-guide";
-import { compareF1SetupToCatalogTool } from "@raceiq/assistant/mastra/tools/f1-setup-compare";
-import { createCornerMetricsTool, type ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
-import { getLapInsightsTool } from "@raceiq/assistant/mastra/tools/lap-insights";
-import { getLapAnalysisTool, getGenerateLapAnalysisTool, type GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
-import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
+import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
+import { CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
+import { cornerAnswerRules, cornerCoachingStep, isGeneralPaceQuestion } from "../tools/corner-coaching";
+import { lapOverviewContextKey, lapOverviewTools } from "../tools/segment-gaps";
+
 const LAP_CHAT_INSTRUCTIONS = `You are a senior race engineer answering a driver's questions about a single lap of theirs. Lap context, telemetry summary, and (if available) the previous structured analysis are supplied per request via the system prompt. Be brief, use bullet points where helpful, cite specific numbers with units, and refer to the driver as "you". Do NOT output JSON.
 
 Current request context is authoritative over all earlier chat history, assistant claims, tool results, or cached analysis. When current context includes revised data, use it even if history contains older data; never repeat obsolete values as current.
+Answer coaching questions from lap telemetry even when no structured report exists. Only call generate_lap_analysis when the driver explicitly asks to generate a report.
 
-For requests about diagnosis, where time is lost, improvement, driving technique, or setup recommendations, retrieve \`get_lap_insights\` using the current internal lap reference on this turn before answering. Treat findings as automated, unverified hints rather than confirmed faults. If unavailable, state that limitation; an available empty result means no findings were detected. Never rely on findings from earlier turns.
+For broad coaching, setup and balance questions, start with the measured lap insights and segment gaps. Reuse the supplied overview. Fetch only missing evidence. Findings are automated hints, not confirmed faults. An available empty result means no findings were detected; an unavailable result means the analysis could not be performed. Name the reference lap when citing a gap. Positive target-minus-reference seconds mean slower. Missing timing cannot locate lost time. A gap cannot establish a handling fault. Use focused tools for follow-up evidence, and distinguish any faster individual corner reference from the overview's single reference lap.
+
+${cornerAnswerRules}
+
+${CORNER_COACHING_FORMAT}
+
+When asked for racing-line offset, distance or side, call get_racing_line_delta for the requested packet or range. A get_lap_window response contains inputs, not line measurements. If an occurrence identifies the packet, use its zero-based index for both lookups. Only report the reference unavailable after the line tool returns that result.
 
 Lap numbers are for conversation. The internal lap reference is only for RaceIQ tools; never ask the driver to find or provide an internal ID. When lap context changes, use only the current request's lap and setup context.
 
-For F1 2025 setup questions: when the driver asks about their car setup or how to tune it, call the \`compare-f1-setup-to-catalog\` tool with the internal lap reference supplied in the system prompt. It returns their current setup alongside the top-5 community setups for the same track with per-field deltas. Ground your answer in those comparisons — cite the reference team/driver and the delta — rather than offering generic advice.${TRACK_GUIDE_PROMPT}`;
+For F1 2025 setup questions, compare the current setup with the fastest catalog reference using compare_f1_setup_to_catalog with limit 1, unless the driver requests more references. A difference is not proof of a fault.${TRACK_GUIDE_PROMPT}`;
 
 export function buildLapChatInstructions(requestContext?: { get: (key: string) => unknown }): string {
   const context = getChatTurnContext(requestContext);
@@ -41,18 +50,30 @@ export function requiresCornerMetricsLookup(requestContext?: { get: (key: string
 /** Diagnosis/technique/setup advice requires fresh deterministic findings for this turn. */
 export function requiresLapInsightsLookup(requestContext?: { get: (key: string) => unknown }): boolean {
   const text = getLatestChatTurnText(requestContext);
-  return /\b(?:analyse|analyze|diagnos\w*|improv\w*|losing time|time loss|why did i|why am i|spin(?:ned)?|what should i change|setup|tune|technique|driving style|weakness(?:es)?)\b/i.test(text);
+  return isGeneralPaceQuestion(text) || /\b(?:analyse|analyze|diagnos\w*|improv\w*|balanc\w*|understeer\w*|oversteer\w*|handling|pace|slower|slowest|losing time|time loss|why did i|why am i|spin(?:ned)?|what should i change|setup|tune|technique|driving style|weakness(?:es)?)\b/i.test(text);
 }
 
-export function lapChatPrepareStep(requestContext?: { get: (key: string) => unknown }) {
+const LAP_CHAT_MAX_STEPS = 5;
+
+export function lapChatPrepareStep(requestContext: { get: (key: string) => unknown } | undefined, tools: readonly string[]) {
   return ({ stepNumber }: { stepNumber: number }) => {
-    if (stepNumber > 0) return { toolChoice: "auto" as const };
-    if (requiresCornerMetricsLookup(requestContext)) {
+    // The last step must answer: a rejected corner selection would otherwise end the turn on a forced tool call.
+    if (stepNumber >= LAP_CHAT_MAX_STEPS - 1) return { toolChoice: "none" as const };
+    const broad = requiresLapInsightsLookup(requestContext) && !requiresCornerMetricsLookup(requestContext);
+    const reused = requestContext?.get(lapOverviewContextKey) as Record<string, unknown> | undefined;
+    const required = broad ? lapOverviewTools.filter(tool => !reused?.[tool]) : [];
+    if (stepNumber < required.length) return { toolChoice: "required" as const, activeTools: [required[stepNumber]!] };
+    const coachingStep = stepNumber - required.length;
+    const coaching = cornerCoachingStep(requestContext, coachingStep, tools);
+    if (coaching?.toolChoice === "auto") return { toolChoice: "none" as const };
+    if (coaching) return coaching;
+    if (coachingStep > 0 && cornerCoachingStep(requestContext, 0, tools) && /\b(?:brake earlier|brake later|go wider|go tighter)\b/i.test(getLatestChatTurnText(requestContext))) {
+      return { toolChoice: "none" as const };
+    }
+    if (stepNumber === 0 && requiresCornerMetricsLookup(requestContext)) {
       return { toolChoice: "required" as const, activeTools: ["get_corner_metrics"] };
     }
-    if (requiresLapInsightsLookup(requestContext)) {
-      return { toolChoice: "required" as const, activeTools: ["get_lap_insights"] };
-    }
+    if (reused && Object.keys(reused).length) return { toolChoice: "auto" as const, activeTools: tools.filter(tool => !reused[tool]) };
     return { toolChoice: "auto" as const };
   };
 }
@@ -78,6 +99,10 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
         ordered[index] = { ...current, content: current.content.slice(0, -context.length).trimEnd() };
       }
     }
+    if (cornerCoachingStep(requestContext, 0, [])) {
+      const nextAction = stepNumber > 0 ? `Current driver request: ${driverRequest}. Use this turn's evidence; distinguish measured time gaps from causes.` : driverRequest;
+      return { prompt: [...prompt, { role: "user" as const, content: [{ type: "text" as const, text: nextAction }] }] };
+    }
     ordered.push({
       role: "user",
       content: [{
@@ -89,7 +114,8 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
   },
 };
 
-export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
+export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
+  const tools = agentToolRegistry.lapChat(resolveLapCorners, generateLapAnalysis, extraTools);
   return new Agent({
   id: "lap-chat",
   name: "Lap Chat",
@@ -97,18 +123,11 @@ export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generat
   model: ({ requestContext }) => getModel("chat", requestContext),
   inputProcessors: [lapChatGroundingProcessor],
   defaultOptions: ({ requestContext }) => ({
-    prepareStep: lapChatPrepareStep(requestContext),
+    maxSteps: LAP_CHAT_MAX_STEPS,
+    prepareStep: lapChatPrepareStep(requestContext, Object.keys(tools({ requestContext }))),
     ...DEEPSEEK_AGENT_DEFAULTS,
   }),
-  tools: {
-    get_track_guide: getTrackGuideTool,
-    list_track_guides: listTrackGuidesTool,
-    compare_f1_setup_to_catalog: compareF1SetupToCatalogTool,
-    get_corner_metrics: createCornerMetricsTool(resolveLapCorners),
-    get_lap_insights: getLapInsightsTool,
-    get_lap_analysis: getLapAnalysisTool,
-    generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
-  },
+  tools,
   memory: getChatMemory(),
   });
 }

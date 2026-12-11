@@ -2,7 +2,8 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { Fragment } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { sessionCarName, sessionTrackName } from "./helpers";
+import { sessionCarName, sessionRowKey, sessionTrackName, type SessionRow } from "./helpers";
+import { SessionRunTableRow } from "./SessionRunRow";
 import { NoteCell } from "./NoteCell";
 import { MotecBadge } from "./MotecBadge";
 import { SessionLapTable } from "./SessionLapTable";
@@ -21,7 +22,7 @@ export type SessionDesktopTableProps = {
   sessionsError: boolean;
   gameId: GameId | null;
   emptyMessage: string;
-  pageItems: SessionMeta[];
+  pageItems: SessionRow[];
   sortKey: SortKey;
   sortDir: SortDir;
   toggleSort: (key: SortKey) => void;
@@ -72,9 +73,10 @@ export function SessionDesktopTable({
 }: SessionDesktopTableProps) {
   const colCount = 9;
   const { m, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead, FavoriteToggleButton, RaceResultLedger, SessionTypeBadge, formatLapTime, getLocale } = useSessionsPageHost();
-  const pageLapIds = pageItems.flatMap((session) => (lapsBySession.get(session.id) ?? []).map((lap) => lap.id));
-  const allSelected = pageItems.length > 0 && pageItems.every((session) => selectedSessions.has(session.id)) && pageLapIds.every((id) => selectedLaps.has(id));
-  const someSelected = pageItems.some((session) => selectedSessions.has(session.id)) || pageLapIds.some((id) => selectedLaps.has(id));
+  const pageSessions = pageItems.flatMap((row) => row.kind === "session" ? [row.session] : []);
+  const pageLapIds = pageItems.flatMap((row) => row.kind === "run" ? [row.lap.id] : (lapsBySession.get(row.session.id) ?? []).map((lap) => lap.id));
+  const allSelected = pageItems.length > 0 && pageSessions.every((session) => selectedSessions.has(session.id)) && pageLapIds.every((id) => selectedLaps.has(id));
+  const someSelected = pageSessions.some((session) => selectedSessions.has(session.id)) || pageLapIds.some((id) => selectedLaps.has(id));
   return (
     <div className="hidden flex-1 overflow-auto @3xl/workspace:block">
       <Table>
@@ -90,7 +92,7 @@ export function SessionDesktopTable({
                   const select = event.target.checked;
                   setSelectedSessions((previous) => {
                     const next = new Set(previous);
-                    for (const session of pageItems) {
+                    for (const session of pageSessions) {
                       if (select) next.add(session.id);
                       else next.delete(session.id);
                     }
@@ -140,7 +142,11 @@ export function SessionDesktopTable({
               </TableCell>
             </TableRow>
           ) : (
-            pageItems.map((session) => {
+            pageItems.map((row) => {
+              if (row.kind === "run") {
+                return <SessionRunTableRow key={sessionRowKey(row)} session={row.session} lap={row.lap} names={{ trackNames, carNames }} selected={selectedLaps.has(row.lap.id)} toggleLapSelection={toggleLapSelection} refreshProcessingStatus={refreshProcessingStatus} />;
+              }
+              const { session } = row;
               const isBlocked = session.processing.state !== "ready";
               const isProcessing = session.processing.state === "queued" || session.processing.state === "processing";
               const isExpanded = expandedSessions.has(session.id) && !isBlocked;
@@ -148,7 +154,7 @@ export function SessionDesktopTable({
               const paceLaps = sessionLaps.filter((lap) => lap.isValid && isPaceLap(lap.classification));
               const bestTime = session.bestLapTime || (paceLaps.length > 0 ? Math.min(...paceLaps.map((lap) => lap.lapTime)) : 0);
               return (
-                <Fragment key={session.id}>
+                <Fragment key={sessionRowKey(row)}>
                   <TableRow
                     onClick={() => { if (!isBlocked) toggleExpand(session.id); }}
                     aria-disabled={isBlocked || undefined}

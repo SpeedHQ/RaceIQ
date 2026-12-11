@@ -5,16 +5,17 @@ import { basename, join } from "node:path";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { miscRoutes } from "../../src/routes/system/index";
 import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
-import { withSessionCaptureMaintenanceLock, cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
 initGameAdapters();
 const inserted: number[] = [];
@@ -306,7 +307,7 @@ describe("recording layout migration", () => {
     expect((await migration).status).toBe(202);
     expect(await waitForMigration()).toMatchObject({ status: "success", error: null });
   });
-  test("rejects a symlinked migration journal without reading its external target", async () => {
+  test("rejects a linked migration journal without reading its external target", async () => {
     const root = await mkdtemp(join(tmpdir(), "raceiq-layout-journal-root-"));
     const external = await mkdtemp(join(tmpdir(), "raceiq-layout-journal-external-"));
     temporary.push(root, external);

@@ -1,5 +1,4 @@
-import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
-import { processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { requireHostPort, type GameHostPorts, type GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { IRacingSdkReader, type IRacingSdkSnapshot } from "./sdk-reader";
 import { parseIRacingSessionInfo } from "@raceiq/capture-formats/iracing/session-info";
 import {
@@ -9,14 +8,14 @@ import {
   type IRacingValue,
 } from "@raceiq/capture-formats/iracing/source-frame";
 import { iracingRecorder, type IRacingRecorder } from "./recorder";
-import { NativeCaptureRateLimiter } from "@raceiq/backend-core/games/shared/native-capture-rate-limiter";
-import { getRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
+import { NativeCaptureRateLimiter } from "@raceiq/game-sdk/games/shared/native-capture-rate-limiter";
+import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import {
   DumpToBinProcessor,
   IRacingFramePipeline,
   ParsingProcessor,
 } from "./frame-pipeline";
-import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 
 export interface IRacingFrameReader {
   start(): void;
@@ -28,10 +27,13 @@ export interface IRacingTelemetrySourceOptions {
   reader?: IRacingFrameReader;
   dispatchRawFrame?: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
   registerIdentity?: (session: IRacingSessionSnapshot) => Promise<void>;
+  onSnapshot?: (snapshot: IRacingSdkSnapshot, frameTimeMs: number) => void;
   pollIntervalMs?: number;
   recordingEnabled?: boolean;
   recordingDir?: string;
   recorder?: IRacingRecorder;
+  /** Host-owned ingest; required unless `dispatchRawFrame` is supplied. */
+  ports?: GameHostPorts;
 }
 interface QueuedIRacingFrame {
   rawFrame: Buffer;
@@ -41,10 +43,10 @@ interface QueuedIRacingFrame {
   resolve: (processed: boolean) => void;
 }
 
-async function dispatchThroughParser(rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
-  const packet = parsePacket(rawFrame, frameTimeMs);
+async function dispatchThroughParser(ingest: GameIngestPort, rawFrame: Buffer, frameTimeMs?: number): Promise<void> {
+  const packet = ingest.parsePacket(rawFrame, frameTimeMs);
   if (packet?.IsRaceOn) {
-    await processPacket(packet, rawFrame, frameTimeMs);
+    await ingest.processPacket(packet, rawFrame, frameTimeMs);
   }
 }
 
@@ -59,6 +61,9 @@ function numeric(values: Record<string, IRacingValue>, name: string, fallback = 
  */
 export class IRacingTelemetrySource {
   private readonly reader: IRacingFrameReader;
+  private readonly onSnapshot:
+    | ((snapshot: IRacingSdkSnapshot, frameTimeMs: number) => void)
+    | undefined;
   private readonly dispatchRawFrame: (rawFrame: Buffer, frameTimeMs?: number) => Promise<void>;
   private readonly registerIdentity:
     | ((session: IRacingSessionSnapshot) => Promise<void>)
@@ -86,8 +91,10 @@ export class IRacingTelemetrySource {
   private drainPromise: Promise<void> | null = null;
   constructor(options: IRacingTelemetrySourceOptions = {}) {
     this.reader = options.reader ?? new IRacingSdkReader();
-    this.dispatchRawFrame = options.dispatchRawFrame ?? dispatchThroughParser;
     this.registerIdentity = options.registerIdentity;
+    this.onSnapshot = options.onSnapshot;
+    this.dispatchRawFrame = options.dispatchRawFrame ??
+      ((rawFrame, frameTimeMs) => dispatchThroughParser(requireHostPort(options.ports, "ingest", "IRacingTelemetrySource"), rawFrame, frameTimeMs));
     // Poll above the SDK's 60Hz rate so timer phase and brief processing overlap cannot miss ticks.
     // IRacingSdkReader deduplicates unchanged tick counts.
     this.pollIntervalMs = options.pollIntervalMs ?? 1000 / 240;
@@ -161,7 +168,11 @@ export class IRacingTelemetrySource {
       }
       this.pendingSnapshot = null;
       const frameTimeMs = Date.now();
-
+      try {
+        this.onSnapshot?.(snapshot, frameTimeMs);
+      } catch (error) {
+        this.logSourceError(error);
+      }
       const sessionNum = Math.trunc(numeric(snapshot.values, "SessionNum", 0));
       let identity: IRacingSessionSnapshot | undefined;
       if (

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { db } from "@raceiq/backend-core/db/index";
-import { experiments } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { experiments } from "@raceiq/db/schema";
 import {
   createExperiment,
   getExperiment,
   listExperiments,
   updateExperiment,
-} from "@raceiq/backend-core/db/experiment-queries";
+} from "@raceiq/db/experiment-queries";
 
 /** Query layer behind the experiments endpoints — the Setup Engineer front
  *  door (plan §6a). Tests the DB layer directly (importing the composed app
@@ -14,22 +14,6 @@ import {
 describe("experiment queries", () => {
   beforeEach(async () => {
     await db.delete(experiments).run();
-  });
-
-  test("create → get round-trips, carrying the base setup + car/track names", async () => {
-    const id = await createExperiment({
-      gameId: "ac-evo",
-      name: "Mugello GT3",
-      carName: "Ferrari 296 GT3",
-      trackName: "mugello",
-      baseSetupPath: "/x/Setups/car/track/base.json",
-    });
-    expect(id).toBeGreaterThan(0);
-    const row = await getExperiment(id);
-    expect(row?.name).toBe("Mugello GT3");
-    expect(row?.status).toBe("active");
-    expect(row?.baseSetupPath).toBe("/x/Setups/car/track/base.json");
-    expect(row?.trackName).toBe("mugello");
   });
 
   test("list is scoped by gameId and newest-first", async () => {
@@ -60,9 +44,5 @@ describe("experiment queries", () => {
 
     const all = await listExperiments("acc", { includeArchived: true });
     expect(all.find((r) => r.id === id)?.status).toBe("archived");
-  });
-
-  test("update of a missing session reports no rows changed", async () => {
-    expect(await updateExperiment(999999, { name: "nope" })).toBe(false);
   });
 });

@@ -40,7 +40,22 @@ function wheelContact(point: THREE.Vector3, rotation: THREE.Euler, sample: Seman
   point.y += (semanticNumber(sample, "motion.position-y") ?? cy) - cy;
   point.z += (semanticNumber(sample, "motion.position-z") ?? cz) - cz;
 }
-export function updateTireTrailResource(resource: TireTrailResource, telemetry: SemanticAnalysisFrame[], cursorIdx: number, gameId: GameId, contactModel?: CarModelEnrichment): void {
+/** Rise per metre travelled between two path points; level when they share a position. */
+function pathGrade(earlierX: number, earlierY: number, earlierZ: number, laterX: number, laterY: number, laterZ: number): number {
+  const run = Math.hypot(laterX - earlierX, laterZ - earlierZ);
+  return run > 0.01 ? (laterY - earlierY) / run : 0;
+}
+/** Grade between two recorded frames at the given heights; null when either lacks a ground position. */
+function framePathGrade(earlier: SemanticAnalysisFrame, earlierY: number, later: SemanticAnalysisFrame, laterY: number): number | null {
+  const ex = semanticNumber(earlier, "motion.position-x"), ez = semanticNumber(earlier, "motion.position-z");
+  const lx = semanticNumber(later, "motion.position-x"), lz = semanticNumber(later, "motion.position-z");
+  return ex === null || ez === null || lx === null || lz === null ? null : pathGrade(ex, earlierY, ez, lx, laterY, lz);
+}
+/** Default road height below the car frame origin where no wheel geometry places the contact. */
+export const CONTACT_DROP_M = 0.42;
+
+/** `contactDrop`: road depth below the recorded position, in metres, when there is no contact model. */
+export function updateTireTrailResource(resource: TireTrailResource, telemetry: SemanticAnalysisFrame[], cursorIdx: number, gameId: GameId, contactModel?: CarModelEnrichment, contactDrop = CONTACT_DROP_M): void {
   const mesh = resource.mesh, frame = telemetry[cursorIdx];
   if (!frame) { mesh.count = 0; return; }
   const analysis = resolveAnalysisTelemetry(getGame(gameId));
@@ -80,8 +95,10 @@ export function updateTireTrailResource(resource: TireTrailResource, telemetry: 
         x0 = dx * s + dz * c + off[0]; z0 = dx * c - dz * s + off[1];
         x1 = (bx - cx) * s + (bz - cz) * c + off[0]; z1 = (bx - cx) * c - (bz - cz) * s + off[1];
         const ay = semanticNumber(a, "motion.position-y") ?? cy ?? 0, by = semanticNumber(b, "motion.position-y") ?? cy ?? 0;
-        y0 = (cy == null ? 0 : ay - cy + blend * (by - ay)) - 0.42;
-        y1 = (cy == null ? 0 : by - cy) - 0.42;
+        // The path is the car's centre; axles sit ahead of or behind it on the same slope.
+        const rise = cy == null ? 0 : off[0] * (framePathGrade(a, ay, b, by) ?? 0);
+        y0 = (cy == null ? 0 : ay - cy + blend * (by - ay)) - contactDrop + rise;
+        y1 = (cy == null ? 0 : by - cy) - contactDrop + rise;
       }
       const dx = x1 - x0, dz = z1 - z0, length = Math.hypot(dx, dz); if (length < 0.001) continue;
       const state = resolveWheelStates(a, analysis.traction)[wheel];
@@ -103,9 +120,11 @@ type FullTrailSample = Pick<SemanticAnalysisFrame, "values"> & { time: number; r
 /** Bake world-space wheel tracks once from recorded motion, independent of playback. */
 export function createFullTireTrail(
   scene: THREE.Scene, model: CarModelEnrichment, samples: readonly FullTrailSample[],
-  { gameId, origin, flipX, elevations, maximumGap }: {
+  { gameId, origin, flipX, elevations, maximumGap, contactDrop = CONTACT_DROP_M }: {
     gameId: GameId; origin: { x: number; y: number; z: number }; flipX: boolean;
     elevations: readonly number[] | null; maximumGap: number;
+    /** Road depth below the recorded position, in metres, for games without wheel contact geometry. */
+    contactDrop?: number;
   },
 ): TireTrailResource {
   const mesh = createTrailMesh(scene, Math.max(1, (samples.length - 1) * 4));
@@ -115,7 +134,8 @@ export function createFullTireTrail(
   if (game.replayTrailMountSign === -1) for (const offset of offsets) offset[1] = -offset[1];
   const frame: SemanticAnalysisFrame = { values: {}, states: {}, freshness: {} };
   let previous = offsets.map(() => new THREE.Vector3()), current = offsets.map(() => new THREE.Vector3());
-  let previousSample: FullTrailSample | undefined, instance = 0;
+  let previousSample: FullTrailSample | undefined, previousIndex = -1, instance = 0;
+  const neighbour: SemanticAnalysisFrame = { values: {}, states: {}, freshness: {} };
   for (let i = 0; i < samples.length; i++) {
     const sample = samples[i]!;
     frame.values = sample.values;
@@ -123,6 +143,15 @@ export function createFullTireTrail(
     if (x === null || z === null || yaw === null) { previousSample = undefined; continue; }
     const rawY = semanticNumber(frame, "motion.position-y") ?? 0;
     const baseY = (elevations?.[i] ?? rawY) - origin.y;
+    const connected = !!previousSample && previousSample.run === sample.run && sample.time - previousSample.time <= maximumGap + 0.001;
+    // Axles sit ahead of or behind the recorded centre on the same slope: rise by the local path grade.
+    let grade = 0;
+    const j = connected ? previousIndex : samples[i + 1]?.run === sample.run ? i + 1 : -1;
+    if (!evo && j >= 0) {
+      neighbour.values = samples[j]!.values;
+      const y = elevations?.[i] ?? rawY, ny = elevations?.[j] ?? semanticNumber(neighbour, "motion.position-y") ?? rawY;
+      grade = (j < i ? framePathGrade(neighbour, ny, frame, y) : framePathGrade(frame, y, neighbour, ny)) ?? 0;
+    }
     const s = Math.sin(yaw), c = Math.cos(yaw);
     for (let wheel = 0; wheel < offsets.length; wheel++) {
       const point = current[wheel]!, mount = offsets[wheel]!;
@@ -131,12 +160,12 @@ export function createFullTireTrail(
         wheelContact(point, dummy.rotation, frame, mount, model.wheelCenters?.[wheel], radius, 0, rawY, 0);
         point.y += baseY;
       } else {
-        point.set(x + s * mount[0] + c * mount[1], baseY - 0.42, z + c * mount[0] - s * mount[1]);
+        point.set(x + s * mount[0] + c * mount[1], baseY - contactDrop + mount[0] * grade, z + c * mount[0] - s * mount[1]);
       }
       point.x = (flipX ? -point.x : point.x) - origin.x;
       point.z -= origin.z;
     }
-    if (previousSample && previousSample.run === sample.run && sample.time - previousSample.time <= maximumGap + 0.001) {
+    if (connected && previousSample) {
       frame.values = previousSample.values;
       const states = resolveWheelStates(frame, traction), slips = frame.values["tires.tire-slip-ratio"];
       for (let wheel = 0; wheel < offsets.length; wheel++) {
@@ -155,6 +184,7 @@ export function createFullTireTrail(
     }
     const swap = previous; previous = current; current = swap;
     previousSample = sample;
+    previousIndex = i;
   }
   mesh.count = instance;
   mesh.visible = instance > 0;

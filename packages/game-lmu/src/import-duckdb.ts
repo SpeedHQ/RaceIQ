@@ -587,8 +587,9 @@ function buildSyntheticFrame(
       continuousValue(loaded, "Brakes Temp", time, index),
       wheelOffset + LMU_WHEEL.brakeTemperature,
     );
+    // Shared memory mRotation is negative while rolling forward.
     telemetry.writeDoubleLE(
-      wheelSpeed / ESTIMATED_TIRE_RADIUS_M,
+      -wheelSpeed / ESTIMATED_TIRE_RADIUS_M,
       wheelOffset + LMU_WHEEL.rotation,
     );
     telemetry.writeDoubleLE(

@@ -1,13 +1,17 @@
 import { expect, test } from "@playwright/test";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps"
-import { collectBrowserErrors } from "../../../../../playwright/tests/support/browser-errors"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps"
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../../contracts";
+import { resetPanelLayouts } from "../../support/panel-layouts";
+
+test.beforeEach(({ request }) => resetPanelLayouts(request));
+test.afterEach(({ request }) => resetPanelLayouts(request));
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
   test(`Replay workspace panels preserve playback and insight seeks at ${viewport.width}px`, async ({ page, request }, testInfo) => {
-    test.setTimeout(120_000);
+    test.setTimeout(60_000);
     await page.setViewportSize(viewport);
     await page.addInitScript(() => {
       (window as unknown as Record<string, unknown>).__recording = true;
@@ -228,7 +232,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
 
 for (const viewport of [{ width: 1600, height: 1000 }]) {
   test(`Replay and Spectate resize the right panel section and neighboring panels at ${viewport.width}px`, async ({ page, request }, testInfo) => {
-    test.setTimeout(180_000);
+    test.setTimeout(70_000);
     await page.setViewportSize(viewport);
     const pair = await getDistinctPair(request, "fm-2023");
     const orders: string[][] = [];
@@ -238,8 +242,6 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       await page.goto(single
         ? `/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`
         : `/fm23/compare?${compareQuery(pair)}&view=spectate`);
-      const split = page.getByRole("button", { name: "Split recordings", exact: true });
-      await page.addLocatorHandler(split, () => split.click());
       const workspace = page.locator("[data-spectate-workspace]");
       await expect(workspace).toBeVisible();
       const toggle = async (index: number, open: boolean) => {
@@ -325,7 +327,7 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       await dragBy(outer, (await width(rail)) - manualWidth);
       await expect.poll(() => width(rail)).toBeCloseTo(manualWidth, 0);
       const left = page.locator(`#${ids[0]}`), right = page.locator(`#${ids[2]}`);
-      const inner = right.getByRole("separator");
+      const inner = workspace.locator(`[data-panel-column="${ids[2]}"] > [role="separator"]`);
       const leftBefore = await width(left), rightBefore = await width(right), railBefore = await width(rail);
       await dragBy(outer, 20);
       await expect.poll(() => width(rail)).toBeCloseTo(railBefore - 20, 0);
@@ -353,6 +355,16 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       await expect.poll(() => width(right)).toBeCloseTo(rightBefore, 0);
       expect(await width(rail)).toBeCloseTo(railBefore, 0);
       await aligned();
+      // The rightmost column shrinks from its own visible outer edge; its neighbour and the rail stay put.
+      const end = workspace.locator("[data-panel-end-resize]");
+      const endBefore = await width(right), neighbour = await width(left);
+      await end.press("ArrowLeft");
+      await expect.poll(() => width(right)).toBeCloseTo(endBefore - 20, 0);
+      await dragBy(end, -10);
+      await expect.poll(() => width(right)).toBeCloseTo(endBefore - 30, 0);
+      expect(await width(left)).toBeCloseTo(neighbour, 0);
+      expect(await width(rail)).toBeCloseTo(railBefore, 0);
+      await aligned();
       await dragBy(outer, 120);
       await expect.poll(() => width(rail)).toBeCloseTo(railBefore - 120, 0);
       await aligned();
@@ -362,6 +374,19 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
         document.querySelector("[data-spectate-panel-headers]")!.scrollLeft -
         document.querySelector("[data-panel-rail] aside")!.scrollLeft,
       ))).toBeLessThanOrEqual(1);
+      await aligned();
+      // With columns overflowing the rail, the rightmost edge stays pinned in view and still resizes that column.
+      const aside = workspace.locator("aside");
+      await dragBy(outer, 60);
+      await expect.poll(() => width(rail)).toBeCloseTo(railBefore - 180, 0);
+      await aside.evaluate((element) => { element.scrollLeft = 0; });
+      expect(await aside.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeGreaterThan(50);
+      const [endBox, overflowRail] = [await end.boundingBox(), await rail.boundingBox()];
+      expect(endBox!.x + endBox!.width).toBeCloseTo(overflowRail!.x + overflowRail!.width, 0);
+      const overflowRight = await width(right);
+      await dragBy(end, -10);
+      await expect.poll(() => width(right)).toBeCloseTo(overflowRight - 10, 0);
+      expect(await width(rail)).toBeCloseTo(railBefore - 180, 0);
       await aligned();
       orders.push(await page.locator("[data-panel-toggle]").evaluateAll((tabs, panelIds) =>
         tabs.map((tab) => panelIds.indexOf(tab.getAttribute("data-panel-toggle")!)).filter((index) => index >= 0), ids).then((indices) => indices.map((index) => ["telemetry", "car", "data", "insights", "ai"][index]!)));
@@ -498,15 +523,13 @@ test("Replay segment timings retain position-based fallback without native dista
 
 
 test("AMS2 reduced-rate Polo replay keeps the car and telemetry visible between recorded frames", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const response = await request.get("/api/laps?gameId=ams2");
   expect(response.ok()).toBe(true);
   const laps = await response.json() as { id: number; sessionId: number; lapNumber: number; lapTime: number }[];
   const lap = laps.find(lap => lap.lapNumber === 4 && lap.lapTime > 60);
   expect(lap, "uploaded Polo race fixture needs its fourth completed lap").toBeDefined();
   await page.goto(`/ams2/sessions/${lap!.sessionId}/replay/${lap!.id}?forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const scene = page.locator("[data-replay-scene]");
   await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
   const clock = page.locator('[data-spectate-playback]');

@@ -7,7 +7,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { encodeLiveFrame, encodeLiveSchema } from "@raceiq/telemetry-core/telemetry/live-wire";
 import { readRecordedTelemetry } from "../../session-capture/replay-packets";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
 import { PitTracker } from "@raceiq/backend-core/live-strategy/pit-tracker";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -188,7 +188,7 @@ export const replayRoutes = new Hono()
     pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(game).tireWearRate.source !== "unavailable");
     for (const packet of packets) {
       wsManager.stageDevTelemetry(structuredClone(packet));
-      normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.runtime.normSuspensionTravelMm);
+      normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
       const sectors = sectorTracker.feed(packet);
       const pit = pitTracker.feed(packet, sectorTracker.getTrackLength(), sectorTracker.getLapDistStart());
       const projection = projector.project({

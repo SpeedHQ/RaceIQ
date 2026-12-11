@@ -141,7 +141,8 @@ function wheel(telemetry: Buffer, index: number): NormalizedWheel {
       telemetry,
       offset + LMU_WHEEL.brakeTemperature,
     ),
-    rotationRadPerSecond: finiteDouble(
+    // rFactor 2 mRotation is negative while rolling forward; RaceIQ wheel rotation is forward-positive.
+    rotationRadPerSecond: -finiteDouble(
       telemetry,
       offset + LMU_WHEEL.rotation,
     ),
@@ -609,6 +610,15 @@ export function normalizeLMUSourceFrame(
     RacePosition: scoring && frame.schemaVersion !== 4
       ? scoring.readUInt8(LMU_SCORING_VEHICLE.place)
       : NaN,
+    nativeInputs: {
+      steering: extensionAvailable("steering") ? telemetry.readDoubleLE(LMU_TELEMETRY.steering) : NaN,
+      steeringUnit: "ratio",
+      steeringPositive: "right",
+      throttle: extensionAvailable("throttle") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN,
+      throttleUnit: "fraction",
+      brake: extensionAvailable("brake") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN,
+      brakeUnit: "fraction",
+    },
     Accel: extensionAvailable("throttle")
       ? input255(finiteDouble(telemetry, LMU_TELEMETRY.throttle))
       : NaN,
