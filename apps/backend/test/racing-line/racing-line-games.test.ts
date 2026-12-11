@@ -6,7 +6,7 @@ import { getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { RACING_LINE_ALGORITHM_VERSION } from "@raceiq/backend-core/racing-line/version";
 import { frameDt } from "@raceiq/analysis-core/racing/analysis/laps/frame-time";
-import { fitGripEnvelope, type GripLapInput } from "@raceiq/analysis-core/racing/analysis/laps/grip-envelope";
+import { envelopeLimits, fitGripEnvelope, type GripLapInput } from "@raceiq/analysis-core/racing/analysis/laps/grip-envelope";
 import { fittingMask, trackExcursions, wheelsOutside } from "@raceiq/analysis-core/racing/analysis/laps/track-excursions";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import {
@@ -160,6 +160,26 @@ for (const name of Object.keys(RACING_LINE_FIXTURES) as RacingLineFixtureName[])
       }
       expect(topSpeed).toBeGreaterThan(30);
       expect(Math.max(...ready.line.speed)).toBeLessThanOrEqual(topSpeed + 1e-6);
+    });
+
+    test("B10: generator reports the limits the speed profile used, per speed and per corner", () => {
+      const limits = envelopeLimits(ready.envelope)!;
+      const { generator } = ready;
+      expect(generator.limits.map((limit) => limit.speed)).toEqual(ready.envelope.bins.map((bin) => bin.speed));
+      for (const limit of generator.limits) {
+        expect(limit.lateral).toBeCloseTo(limits.lateral(limit.speed), 2);
+        expect(limit.braking).toBeCloseTo(limits.braking(limit.speed), 2);
+        expect(limit.drive).toBeCloseTo(limits.drive(limit.speed), 2);
+      }
+      for (const corner of ready.corners) {
+        expect(corner.apexLateral).toBeCloseTo(limits.lateral(corner.apexSpeed), 1);
+        expect(corner.entryBraking).toBeCloseTo(limits.braking(corner.entrySpeed), 1);
+      }
+      const knee = ready.envelope.lateralSlipKnee;
+      if (knee !== undefined) expect(knee).toBeGreaterThan(0);
+      expect(generator.margin).toBe(1.2);
+      expect(generator.frames.used).toBeGreaterThan(0);
+      expect(generator.frames.offTrack).toBeGreaterThanOrEqual(0);
     });
 
     test("B2: acceleration spikes are rejected before binning", async () => {

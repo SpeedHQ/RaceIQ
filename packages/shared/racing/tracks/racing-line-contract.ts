@@ -32,6 +32,10 @@ export const CornerTargetSchema = z.object({
   fullThrottleAt: z.number(),
   entrySpeed: z.number(),
   apexSpeed: z.number(),
+  /** Cornering limit the speed profile used at the apex speed, m/s². */
+  apexLateral: z.number(),
+  /** Braking limit the speed profile used at the entry speed, m/s². */
+  entryBraking: z.number(),
 });
 
 export const EnvelopeSourceSchema = z.enum(["saturated", "demonstrated"]);
@@ -50,7 +54,27 @@ export const GripEnvelopeBinSchema = z.object({
 export const GripEnvelopeSchema = z.object({
   binWidth: z.number(),
   bins: z.array(GripEnvelopeBinSchema),
+  /** Lateral slip angle (degrees) past which cornering samples count as at the limit; absent when the game reports no slip angle in radians. */
+  lateralSlipKnee: z.number().optional(),
   topSpeed: z.number(),
+});
+
+/** Effective limit at one envelope speed: what the speed profile actually used there, m/s². */
+export const GeneratorLimitSchema = z.object({
+  speed: z.number(),
+  lateral: z.number(),
+  braking: z.number(),
+  drive: z.number(),
+});
+
+/** Every input the generator applied beyond the track geometry. */
+export const RacingLineGeneratorSchema = z.object({
+  limits: z.array(GeneratorLimitSchema),
+  /** Clearance kept from each track edge, m. */
+  margin: z.number(),
+  /** Distance between solver stations, m. */
+  spacing: z.number(),
+  frames: z.object({ used: z.number().int().nonnegative(), offTrack: z.number().int().nonnegative() }),
 });
 
 export const RacingLineBasisSchema = z.object({
@@ -73,6 +97,7 @@ export const PersonalRacingLineSchema = z.discriminatedUnion("status", [
     line: GeneratedLineSchema,
     corners: z.array(CornerTargetSchema),
     envelope: GripEnvelopeSchema,
+    generator: RacingLineGeneratorSchema,
     predictedLapTime: z.number(),
     basis: RacingLineBasisSchema,
   }),
@@ -122,6 +147,8 @@ export type GeneratedLine = z.infer<typeof GeneratedLineSchema>;
 export type CornerTarget = z.infer<typeof CornerTargetSchema>;
 export type GripEnvelope = z.infer<typeof GripEnvelopeSchema>;
 export type GripEnvelopeBin = z.infer<typeof GripEnvelopeBinSchema>;
+export type GeneratorLimit = z.infer<typeof GeneratorLimitSchema>;
+export type RacingLineGenerator = z.infer<typeof RacingLineGeneratorSchema>;
 export type PersonalRacingLine = z.infer<typeof PersonalRacingLineSchema>;
 export type LapCornerComparison = z.infer<typeof LapCornerComparisonSchema>;
 export type LapExcursion = z.infer<typeof LapExcursionSchema>;

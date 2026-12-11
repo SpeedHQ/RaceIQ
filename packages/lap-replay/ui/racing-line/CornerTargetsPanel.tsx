@@ -74,16 +74,18 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
   const distanceDelta = (value: number | null) => (value === null ? null : signed(Math.round(value)));
   const speed = (value: number | null) => (value === null ? null : String(Math.round(units.speed(value))));
   const speedDelta = (value: number | null) => (value === null ? null : signed(Math.round(units.speed(value))));
+  const gForce = (value: number) => (value / 9.80665).toFixed(2);
 
   return (
     <div className="min-h-0 w-full overflow-x-auto">
-      <table data-testid="corner-targets" className="w-full min-w-[34rem] text-xs">
+      <table data-testid="corner-targets" className="w-full min-w-[42rem] text-xs">
         <thead>
           <tr className="text-left font-medium">
             <th scope="col" className="px-2 py-1">{m.racing_line_col_corner()}</th>
             <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_brake()}</th>
             <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_min_speed()} ({units.speedLabel})</th>
             <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_full_throttle()}</th>
+            <th scope="col" className="px-2 py-1 text-right">{m.racing_line_col_limits()}</th>
           </tr>
           <tr>
             <td />
@@ -92,6 +94,9 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
                 {m.racing_line_target()} · {m.racing_line_yours()} · Δ
               </th>
             ))}
+            <th scope="col" className="px-2 py-1 text-right font-normal text-app-text-muted">
+              {m.racing_line_grip_lateral()} · {m.racing_line_grip_braking()}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -113,6 +118,9 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
                 <MetricCell target={distance(target.brakeAt)} yours={distance(yours.brakeAt)} delta={distanceDelta(yours.brakeDelta)} tone={lossTone(yours.brakeDelta, true)} missingHint={m.racing_line_no_brake()} />
                 <MetricCell target={speed(target.apexSpeed)} yours={speed(yours.apexSpeed)} delta={speedDelta(yours.apexSpeedDelta)} tone={lossTone(yours.apexSpeedDelta, true)} missingHint={m.racing_line_no_apex_data()} />
                 <MetricCell target={distance(target.fullThrottleAt)} yours={distance(yours.fullThrottleAt)} delta={distanceDelta(yours.fullThrottleDelta)} tone={lossTone(yours.fullThrottleDelta, false)} missingHint={m.racing_line_no_full_throttle()} />
+                <td data-corner-limits className="whitespace-nowrap px-2 py-1 text-right tabular-nums">
+                  {gForce(target.apexLateral)} · {gForce(target.entryBraking)}
+                </td>
               </tr>
             );
           })}

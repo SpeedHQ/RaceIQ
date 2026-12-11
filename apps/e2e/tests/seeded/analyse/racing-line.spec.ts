@@ -122,12 +122,23 @@ test("ACC lap: computing state precedes ready corner targets and grip envelope",
   expect(await panel.locator("[data-corner-index]").count()).toBe(9);
   const lastBrakeCell = await panel.locator("[data-corner-index]").last().locator("td").nth(1).innerText();
   expect(Number(lastBrakeCell.match(/\d+/)?.[0]), "brake point shown in metres").toBeGreaterThan(1000);
+  const cornerLimits = (await panel.locator("[data-corner-index]").first().locator("[data-corner-limits]").innerText()).match(/\d+\.\d+/g)?.map(Number) ?? [];
+  expect(cornerLimits, "cornering and braking g used at the first corner").toHaveLength(2);
+  for (const g of cornerLimits) expect(g).toBeGreaterThan(0.5);
 
   await panel.getByRole("tab").nth(1).click();
   const grip = panel.getByTestId("grip-envelope");
   await expect(grip).toBeVisible({ timeout: BUILD_TIMEOUT });
   expect(Number(await grip.getAttribute("data-demonstrated-bins"))).toBeGreaterThan(0);
   expect(Number(await grip.getAttribute("data-saturated-bins"))).toBeGreaterThan(0);
+  await expect(grip.locator("[data-limit-series]")).toHaveCount(3);
+  const generator = panel.getByTestId("racing-line-generator");
+  for (const key of ["lateral", "braking", "drive", "top-speed", "slip-knee", "laps", "frames", "margin", "spacing"]) {
+    await expect(generator.locator(`[data-generator-value="${key}"] dd`)).toHaveText(/\d/);
+  }
+  await expect(generator.locator('[data-generator-value="margin"] dd')).toHaveText("1.2 m");
+  await generator.locator("summary").click();
+  expect(await generator.getByTestId("racing-line-generator-limits").locator("tbody tr").count()).toBeGreaterThan(3);
 });
 
 test("ACC lap: corner target row seeks replay to that corner", async ({ page, request }) => {

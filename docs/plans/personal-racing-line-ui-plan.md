@@ -80,6 +80,7 @@ The per-lap page is the lap replay (`/$gameid/sessions/$sessionId/replay/$lapId`
 - U2 (IC5): the target speed trace and the driven speed agree in distance: the minimum of each lines up within one corner window at every corner.
 - U3 (IC2): the corner table shows one row per corner with the documented sign colours and "—" for `null`.
 - U4: the grip chart distinguishes saturated and demonstrated bins, and honours the unit setting.
+- U4a: the Car profile tab lists every `generator` value from the contract (peak limit per axis with its speed, top speed, laps, frames, margin, spacing), overlays `generator.limits` on the grip chart and tabulates them by speed; each corner row shows its `apexLateral` and `entryBraking` in g.
 - U5 (IC4): a `computing` response turns into the line without a reload.
 - U6 (IC3): unsupported games and `insufficient-data` show their reason, and the rest of Analyse is unaffected.
 - U7: each excursion with 2 or more wheels out shows on the map at its distance, and the corner it falls in carries the badge.

@@ -20,12 +20,18 @@ export const readyLine: PersonalRacingLine = {
   status: "ready",
   line: { points: [[0, 0], [10, 0]], distance: [0, 10], speed: [40, 42], phase: ["full", "brake"], length: 3900 },
   corners: [
-    { index: 1, segmentKey: "t1", brakeAt: 120, apexAt: 250, fullThrottleAt: 330, entrySpeed: 62, apexSpeed: 28 },
-    { index: 2, segmentKey: null, brakeAt: 900, apexAt: 980, fullThrottleAt: 1040, entrySpeed: 55, apexSpeed: 31 },
-    { index: 3, segmentKey: "t10-11", brakeAt: 2400, apexAt: 2500, fullThrottleAt: 2620, entrySpeed: 70, apexSpeed: 36 },
-    { index: 4, segmentKey: null, brakeAt: 3100, apexAt: 3150, fullThrottleAt: 3200, entrySpeed: 50, apexSpeed: 30 },
+    { index: 1, segmentKey: "t1", brakeAt: 120, apexAt: 250, fullThrottleAt: 330, entrySpeed: 62, apexSpeed: 28, apexLateral: 16.1, entryBraking: 15.5 },
+    { index: 2, segmentKey: null, brakeAt: 900, apexAt: 980, fullThrottleAt: 1040, entrySpeed: 55, apexSpeed: 31, apexLateral: 16.4, entryBraking: 14.9 },
+    { index: 3, segmentKey: "t10-11", brakeAt: 2400, apexAt: 2500, fullThrottleAt: 2620, entrySpeed: 70, apexSpeed: 36, apexLateral: 17.0, entryBraking: 15.6 },
+    { index: 4, segmentKey: null, brakeAt: 3100, apexAt: 3150, fullThrottleAt: 3200, entrySpeed: 50, apexSpeed: 30, apexLateral: 16.3, entryBraking: 14.4 },
   ],
   envelope: fullEnvelope,
+  generator: {
+    limits: bins.map((bin) => ({ speed: bin.speed, lateral: 14 + (bin.speed - 10) * 0.1, braking: bin.braking, drive: bin.drive })),
+    margin: 1.2,
+    spacing: 3,
+    frames: { used: 18_240, offTrack: 312 },
+  },
   predictedLapTime: 87.07,
   basis: { lapIds: [1, 2], lapSetHash: "fixture", algorithmVersion: 1, computedAt: "2026-01-01T00:00:00.000Z" },
 };

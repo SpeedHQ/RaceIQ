@@ -31,6 +31,7 @@ export interface RacingLineBuildInput {
 
 const COORDINATE_MISMATCH_METRES = 8;
 const LONG_TRACK_STATIONS = 6000;
+const CAR_MARGIN = 1.2;
 
 function round(value: number, digits: number): number {
   const scale = 10 ** digits;
@@ -71,7 +72,7 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
   }
 
   const spacing = polylineLength(input.leftEdge) / 3 > LONG_TRACK_STATIONS ? 5 : 3;
-  const solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, { spacing });
+  const solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, { spacing, margin: CAR_MARGIN });
   const linePoints = solved.points.map((p) => [p.x, p.z] as const);
   const offsets: number[] = [];
   for (const lap of kept) {
@@ -101,7 +102,14 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
     fullThrottleAt: round(target.fullThrottleAt, 1),
     entrySpeed: round(target.entrySpeed, 2),
     apexSpeed: round(target.apexSpeed, 2),
+    apexLateral: round(limits.lateral(target.apexSpeed), 2),
+    entryBraking: round(limits.braking(target.entrySpeed), 2),
   }));
+  let frames = 0, offTrack = 0;
+  for (const { exclude } of kept) {
+    frames += exclude.length;
+    for (const flag of exclude) offTrack += flag;
+  }
 
   return PersonalRacingLineSchema.parse({
     status: "ready",
@@ -114,6 +122,17 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
     },
     corners,
     envelope,
+    generator: {
+      limits: envelope.bins.map((bin) => ({
+        speed: bin.speed,
+        lateral: round(limits.lateral(bin.speed), 2),
+        braking: round(limits.braking(bin.speed), 2),
+        drive: round(limits.drive(bin.speed), 2),
+      })),
+      margin: CAR_MARGIN,
+      spacing,
+      frames: { used: frames - offTrack, offTrack },
+    },
     predictedLapTime: round(profile.lapTime, 3),
     basis: {
       lapIds: input.lapIds,

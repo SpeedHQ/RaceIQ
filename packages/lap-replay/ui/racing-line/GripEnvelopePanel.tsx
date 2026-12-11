@@ -1,4 +1,4 @@
-import type { GripEnvelope, GripEnvelopeBin } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import type { GeneratorLimit, GripEnvelope, GripEnvelopeBin, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { useId, useMemo } from "react";
 import type { ReplayMessages } from "../../contracts/messages";
@@ -45,11 +45,69 @@ function hintFor(m: ReplayMessages, reason: string): string | null {
 
 interface ChartProps {
   envelope: GripEnvelope;
+  limits?: readonly GeneratorLimit[];
   units: Pick<ReplayUnits, "speed" | "speedLabel">;
   m: ReplayMessages;
 }
 
-function EnvelopeChart({ envelope, units, m }: ChartProps) {
+type ReadyLine = Extract<PersonalRacingLine, { status: "ready" }>;
+
+function GeneratorSummary({ line, units, m }: { line: ReadyLine; units: Pick<ReplayUnits, "speed" | "speedLabel">; m: ReplayMessages }) {
+  const { generator } = line;
+  const speed = (value: number) => String(Math.round(units.speed(value)));
+  const g = (value: number) => (value / G).toFixed(2);
+  const peak = (key: Series) => generator.limits.reduce<GeneratorLimit | undefined>((best, limit) => (!best || limit[key] > best[key] ? limit : best), undefined);
+  const rows: { key: string; label: string; value: string }[] = SERIES.flatMap((spec) => {
+    const best = peak(spec.key);
+    return best ? [{ key: spec.key, label: spec.label(m), value: m.racing_line_profile_peak({ g: g(best[spec.key]), speed: speed(best.speed), unit: units.speedLabel }) }] : [];
+  });
+  rows.push(
+    { key: "top-speed", label: m.racing_line_profile_top_speed(), value: `${speed(line.envelope.topSpeed)} ${units.speedLabel}` },
+    ...(line.envelope.lateralSlipKnee === undefined ? [] : [{ key: "slip-knee", label: m.racing_line_profile_slip_knee(), value: `${line.envelope.lateralSlipKnee}°` }]),
+    { key: "laps", label: m.racing_line_profile_laps(), value: String(line.basis.lapIds.length) },
+    { key: "frames", label: m.racing_line_profile_frames(), value: m.racing_line_profile_frames_value({ used: generator.frames.used.toLocaleString(), offTrack: generator.frames.offTrack.toLocaleString() }) },
+    { key: "margin", label: m.racing_line_profile_margin(), value: m.racing_line_profile_metres({ value: String(generator.margin) }) },
+    { key: "spacing", label: m.racing_line_profile_spacing(), value: m.racing_line_profile_metres({ value: String(generator.spacing) }) },
+  );
+  return (
+    <section data-testid="racing-line-generator" className="flex flex-col gap-2 text-xs">
+      <h3 className="font-medium">{m.racing_line_profile_title()}</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {rows.map((row) => (
+          <div key={row.key} data-generator-value={row.key} className="contents">
+            <dt className="text-app-text-muted">{row.label}</dt>
+            <dd className="tabular-nums">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <details>
+        <summary className="cursor-pointer text-app-text-muted">{m.racing_line_profile_limits_table()}</summary>
+        <table data-testid="racing-line-generator-limits" className="mt-1 w-full tabular-nums">
+          <thead>
+            <tr className="text-app-text-muted">
+              <th scope="col" className="px-2 py-1 text-left font-normal">{m.racing_line_grip_axis_speed({ unit: units.speedLabel })}</th>
+              {SERIES.map((spec) => (
+                <th key={spec.key} scope="col" className="px-2 py-1 text-right font-normal">{spec.label(m)} (g)</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {generator.limits.map((limit) => (
+              <tr key={limit.speed} className="border-t border-app-border">
+                <td className="px-2 py-1">{speed(limit.speed)}</td>
+                {SERIES.map((spec) => (
+                  <td key={spec.key} className="px-2 py-1 text-right">{g(limit[spec.key])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </section>
+  );
+}
+
+function EnvelopeChart({ envelope, limits, units, m }: ChartProps) {
   const patternId = useId();
   const { rows, saturated, demonstrated, maxSpeed, maxG } = useMemo(() => {
     let saturatedCount = 0;
@@ -68,8 +126,9 @@ function EnvelopeChart({ envelope, units, m }: ChartProps) {
       });
       return { spec, bars };
     });
+    for (const limit of limits ?? []) peak = Math.max(peak, limit.lateral / G, limit.braking / G, limit.drive / G);
     return { rows: built, saturated: saturatedCount, demonstrated: demonstratedCount, maxSpeed: Math.max(envelope.topSpeed, ...envelope.bins.map((b) => b.speed + envelope.binWidth)), maxG: Math.max(peak, 0.5) };
-  }, [envelope]);
+  }, [envelope, limits]);
 
   const plotWidth = WIDTH - PAD_LEFT - 4;
   const x = (speed: number) => PAD_LEFT + (speed / maxSpeed) * plotWidth;
@@ -111,6 +170,16 @@ function EnvelopeChart({ envelope, units, m }: ChartProps) {
                   />
                 );
               })}
+              {limits && limits.length > 1 && (
+                <polyline
+                  data-limit-series={spec.key}
+                  points={limits.map((limit) => `${x(limit.speed) + barWidth / 2},${top + plotHeight - (limit[spec.key] / G / maxG) * plotHeight}`).join(" ")}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  className="text-app-text"
+                />
+              )}
             </g>
           );
         })}
@@ -141,6 +210,12 @@ function EnvelopeChart({ envelope, units, m }: ChartProps) {
           <span className="inline-block size-2.5 bg-current opacity-45" />
           {m.racing_line_grip_drive_legend()}
         </span>
+        {limits && (
+          <span className="flex items-center gap-1">
+            <span className="inline-block h-0.5 w-3 bg-current text-app-text" />
+            {m.racing_line_grip_limit_legend()}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -172,8 +247,9 @@ export function GripEnvelopePanel({ gameId, trackId, carId }: { gameId: GameId; 
     );
   }
   return (
-    <div className="p-2">
-      <EnvelopeChart envelope={line.envelope} units={units} m={m} />
+    <div className="flex flex-col gap-3 p-2">
+      <GeneratorSummary line={line} units={units} m={m} />
+      <EnvelopeChart envelope={line.envelope} limits={line.generator.limits} units={units} m={m} />
     </div>
   );
 }

@@ -83,6 +83,7 @@ Contract: [personal racing line](personal-racing-line-contract.md). UI counterpa
 - B6 (IC2): ACC Brands Hatch yields 9 corners, and every basis lap gets a `corners[]` entry per corner with the documented signs.
 - B7: solver time stays under 2 s on every bundled track for the three games (task 4).
 - B8: a lap on a track without a bundled raceline gets `source: "generated"` insights once the line is ready.
+- B10: `generator.limits` and each corner's `apexLateral`/`entryBraking` equal `envelopeLimits(envelope)` at their speeds; `margin` and `spacing` are the values passed to the solver.
 - B9: on the seeded AC Evo track-limit laps, a detected excursion with 3 or more wheels out contains each native invalid frame. Valid basis laps have no excursion with 3 or more wheels out between their first and last 100 frames (2-wheel kerb use is expected). The fit excludes excursion frames.
 - B10: the per-frame wheel count runs in O(frames). A 7,000-frame lap takes under 50 ms.
 

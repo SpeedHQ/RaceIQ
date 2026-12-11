@@ -25,7 +25,7 @@ Header `X-Game-Id`. Returns `PersonalRacingLine`, discriminated by `status`:
 
 | `status` | Extra fields | Meaning |
 | --- | --- | --- |
-| `ready` | `line`, `corners`, `envelope`, `predictedLapTime`, `basis` | Current for the basis lap set. |
+| `ready` | `line`, `corners`, `envelope`, `generator`, `predictedLapTime`, `basis` | Current for the basis lap set. |
 | `computing` | `retryAfterMs: number` | A job is queued or running for the current lap set. Poll again after the delay. |
 | `insufficient-data` | `reason: "too-few-laps" \| "no-saturated-lateral" \| "no-saturated-braking" \| "no-drive"`, `envelope?` | Not enough at-the-limit driving. `envelope` is present when one was fitted, so the UI can show what is missing. |
 | `unavailable` | `reason: "unsupported-game" \| "no-track-boundaries" \| "coordinate-mismatch"` | Cannot be produced for this key. |
@@ -48,6 +48,8 @@ Header `X-Game-Id`. Returns `PersonalRacingLine`, discriminated by `status`:
 | `segmentKey` | `string \| null` | Curated segment key (`t1`, `t10-11`) containing the apex. `null` when the track has no curated segments. |
 | `brakeAt`, `apexAt`, `fullThrottleAt` | `number` | Distance along `line`, in metres. |
 | `entrySpeed`, `apexSpeed` | `number` | m/s. |
+| `apexLateral` | `number` | Cornering limit the speed profile used at `apexSpeed`, m/s². |
+| `entryBraking` | `number` | Braking limit the speed profile used at `entrySpeed`, m/s². |
 
 `envelope`:
 
@@ -55,7 +57,17 @@ Header `X-Game-Id`. Returns `PersonalRacingLine`, discriminated by `status`:
 | --- | --- | --- |
 | `binWidth` | `number` | m/s. |
 | `bins[]` | `{ speed, samples, lateral?, lateralSource?, braking?, brakingSource?, drive?, combined? }` | Accelerations in m/s². `*Source` is `"saturated"` (the tyres were past peak, so the value is the car's limit) or `"demonstrated"` (the most the driver used, a lower bound). |
+| `lateralSlipKnee?` | `number` | Lateral slip angle in degrees where cornering grip stops rising; samples at or past it count as `saturated`. Present only for games that report slip angle in radians. |
 | `topSpeed` | `number` | Fastest speed in the basis laps, m/s. |
+
+`generator`: every input the line generator applied beyond the track geometry, so the UI can show the car profile behind the suggestion.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `limits[]` | `{ speed, lateral, braking, drive }` | The effective limits the speed profile used at each `envelope.bins[].speed`, in m/s²: lateral and braking are the saturated curve raised to the demonstrated one, and drive is 0 at or above `topSpeed`. |
+| `margin` | `number` | Clearance the line keeps from each track edge, m. |
+| `spacing` | `number` | Distance between solver stations, m. |
+| `frames` | `{ used: number, offTrack: number }` | Basis-lap frames used by the envelope fit, and frames excluded for wheels off track. |
 
 `basis`: `{ lapIds: number[], lapSetHash: string, algorithmVersion: number, computedAt: string }`.
 
@@ -94,7 +106,7 @@ Expected non-results are never errors; they are statuses.
 ## Example
 
 ```json
-{ "status": "ready", "predictedLapTime": 87.07, "line": { "points": [[412.0, -1746.8]], "distance": [0], "speed": [62.1], "phase": ["full"], "length": 3906.4 }, "corners": [{ "index": 1, "segmentKey": "t1", "brakeAt": 123, "apexAt": 251, "fullThrottleAt": 375, "entrySpeed": 64.2, "apexSpeed": 42.2 }], "envelope": { "binWidth": 5, "topSpeed": 67.5, "bins": [{ "speed": 32.5, "samples": 1541, "lateral": 19.5, "lateralSource": "saturated", "braking": 16.5, "brakingSource": "saturated", "drive": 5.2, "combined": 20.8 }] }, "basis": { "lapIds": [1, 2], "lapSetHash": "3f2a", "algorithmVersion": 1, "computedAt": "2026-12-11T11:00:00Z" } }
+{ "status": "ready", "predictedLapTime": 87.07, "line": { "points": [[412.0, -1746.8]], "distance": [0], "speed": [62.1], "phase": ["full"], "length": 3906.4 }, "corners": [{ "index": 1, "segmentKey": "t1", "brakeAt": 123, "apexAt": 251, "fullThrottleAt": 375, "entrySpeed": 64.2, "apexSpeed": 42.2, "apexLateral": 19.5, "entryBraking": 16.5 }], "envelope": { "binWidth": 5, "topSpeed": 67.5, "bins": [{ "speed": 32.5, "samples": 1541, "lateral": 19.5, "lateralSource": "saturated", "braking": 16.5, "brakingSource": "saturated", "drive": 5.2, "combined": 20.8 }] }, "generator": { "limits": [{ "speed": 32.5, "lateral": 19.5, "braking": 16.5, "drive": 5.2 }], "margin": 1.2, "spacing": 3, "frames": { "used": 18240, "offTrack": 312 } }, "basis": { "lapIds": [1, 2], "lapSetHash": "3f2a", "algorithmVersion": 1, "computedAt": "2026-12-11T11:00:00Z" } }
 ```
 
 ## Decisions
