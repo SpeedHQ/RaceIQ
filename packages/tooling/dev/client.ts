@@ -23,16 +23,15 @@ async function waitForServer(): Promise<void> {
   throw new Error(`Development server did not become ready at ${serverTarget}`);
 }
 
-const prepare = Bun.spawn(["bun", "packages/tooling/dev/paraglide-dev.ts", "--once"], {
+const prepare = Bun.spawn(["bun", "packages/tooling/dev/paraglide-dev.ts", "--once", "--js-only"], {
   cwd: process.cwd(),
   stdin: "inherit",
   stdout: "inherit",
   stderr: "inherit",
 });
 children.push(prepare);
-const prepareExitCode = await prepare.exited;
+const [prepareExitCode] = await Promise.all([prepare.exited, waitForServer()]);
 if (prepareExitCode !== 0) process.exit(prepareExitCode);
-await waitForServer();
 
 const dashboardHosts = process.env.PROXY_TARGET
   ? ["localhost"]
