@@ -35,7 +35,7 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "fm23-chats") {
     await expect(workspace.getByTestId(/^chat-row-/).first()).toBeVisible();
   } else if (name.endsWith("-seeded-laps")) {
-    await expect(workspace.getByTestId(/^track-lap-/).first()).toBeVisible();
+    await expect(workspace.getByTestId(/^track-lap-(?!count$)/).first()).toBeVisible();
   } else if (name === "f125-track-guide") {
     await workspace.getByRole("button", { name: /^overtake\.gg Text/ }).click();
     await expect(workspace.getByText("Sector 1", { exact: true })).toBeVisible();
