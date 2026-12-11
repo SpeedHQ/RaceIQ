@@ -1,7 +1,13 @@
-packages/frontend-contract-tests/test/client/aligned-telemetry-fidelity.test.ts
+packages/frontend-contract-tests/test/ai/ai-configured.test.ts
 packages/frontend-contract-tests/test/client/analyse-chart-data.test.ts
+packages/frontend-contract-tests/test/client/car-wireframe.test.ts
+packages/frontend-contract-tests/test/client/client-game-routes.test.ts
 packages/frontend-contract-tests/test/client/compare-segment-key.test.ts
+packages/frontend-contract-tests/test/client/connection-status-logic.test.ts
 packages/frontend-contract-tests/test/client/iracing-pit-line-rendering.test.ts
-packages/frontend-contract-tests/test/lap-analysis/stints/stint-traces.test.ts
+packages/frontend-contract-tests/test/client/reprocess-state.test.ts
 packages/frontend-contract-tests/test/client/track-display-name.test.ts
-packages/frontend-contract-tests/test/client/corner-action-linkify.test.ts
+packages/frontend-contract-tests/test/client/websocket-url.test.ts
+packages/frontend-contract-tests/test/client/wireframe-utils.test.ts
+packages/frontend-contract-tests/test/lap-analysis/stints/stint-traces.test.ts
+packages/frontend-contract-tests/test/visualization/suspension.test.ts

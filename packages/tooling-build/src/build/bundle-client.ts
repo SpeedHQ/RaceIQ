@@ -1,6 +1,6 @@
 import { ROOT_DIR } from "../root";
 /**
- * Reads client/dist/ and generates a TypeScript module that embeds all
+ * Reads apps/client/dist/ and generates a TypeScript module that embeds all
  * static assets as binary data, so `bun build --compile` produces a
  * single self-contained binary.
  */
@@ -8,8 +8,8 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 
 const ROOT = ROOT_DIR;
-const DIST = path.join(ROOT, "client", "dist");
-const OUT = path.join(ROOT, "server", "client-assets.generated.ts");
+const DIST = path.join(ROOT, "apps", "client", "dist");
+const OUT = path.join(ROOT, "packages", "backend-core", "client-assets.generated.ts");
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",

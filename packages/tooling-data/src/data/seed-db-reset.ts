@@ -1,10 +1,10 @@
 import { existsSync, unlinkSync } from "node:fs";
 import { eq, inArray, like } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { chatThreadId, compareChatThreadId, getChatMemory, listThreadGenerations, tuneSessionThreadId } from "@raceiq/assistant/ai/chat-agent";
-import { sessions, laps, profiles, tunes, tuneAssignments, experiments, experimentVersions, experimentFocusEvents, lapAnalyses, compareAnalyses } from "@raceiq/backend-core/db/schema";
+import { sessions, laps, profiles, tunes, tuneAssignments, experiments, experimentVersions, experimentFocusEvents, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
-import { PROFILE_NAME, SEED_MARKER } from "./seed-db-options";
+import { PROFILE_NAME, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 
 export async function removeSeedData(): Promise<void> {
   const sessionRows = await db.select({ id: sessions.id, rawFile: sessions.rawFile })

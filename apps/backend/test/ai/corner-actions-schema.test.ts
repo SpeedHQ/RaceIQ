@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { AnalystModelOutputSchema } from "@raceiq/backend-core/ai/output-schema";
+import { AnalystModelOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 import { InputsCompareSchema } from "@raceiq/assistant/ai/inputs-compare-prompt";
-import { getAnalystJsonSchema, renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { getAnalystJsonSchema, renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { CORNER_ACTIONS_PROMPT, CHAT_CORNER_ACTIONS_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 
 const action = (overrides: Record<string, unknown> = {}) => ({

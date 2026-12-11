@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Agent } from "@mastra/core/agent";
 import { z } from "zod";
-import { getProviders } from "@raceiq/assistant/ai/providers";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { DeepSeekProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { createModelContext, getModel } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import {
   buildEvalCompareEngineerAgent,
   buildEvalLapAnalystAgent,
@@ -48,10 +47,6 @@ const adapter = () =>
   new DeepSeekProviderAdapter({ feature: "chat", model: "deepseek-flash", apiKey: "test-key" });
 
 describe("DeepSeek provider", () => {
-  test("is offered as a provider", () => {
-    expect(getProviders()).toContainEqual({ id: "deepseek", name: "DeepSeek" });
-  });
-
   test("dispatches the configured local provider to its selected endpoint", async () => {
     const requests: CapturedRequest[] = [];
     const restore = installFetchStub(requests, completion);

@@ -9,13 +9,14 @@
     "./ui/lib/process": "./src/ui/lib/process.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/tooling-ui",
-    "test:tooling": "bun ../../scripts/test/run-suite.ts tooling --package @raceiq/tooling-ui"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-ui",
+    "test:tooling": "bun ../tooling/test/run-suite.ts tooling --package @raceiq/tooling-ui"
   },
   "dependencies": {
     "pixelmatch": "^8.0.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "@playwright/test": "1.65.1"
   }
 }

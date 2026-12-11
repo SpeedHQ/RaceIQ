@@ -3,18 +3,18 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import * as livePipeline from "@raceiq/backend-core/telemetry/live-pipeline";
 
 initGameAdapters();
@@ -43,7 +43,7 @@ async function eligibleCapture(daysOld: number): Promise<{ id: number; path: str
   mkdirSync(directory, { recursive: true });
   paths.push(directory);
   const path = join(directory, "capture.bin");
-  const source = gunzipSync(readFileSync("test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"));
+  const source = gunzipSync(readFileSync("packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"));
   const recorder = new SparseSessionRecorder("fm-2023");
   recorder.start(path);
   recorder.writeMetaFrame();

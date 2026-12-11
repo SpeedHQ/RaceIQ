@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 
 import {
   getLapAnalysisToolFor,
   parseCachedLapAnalysis,
 } from "../../../src/mastra/tools/lap-analysis";
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
+import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 
 const lap = {
@@ -92,7 +94,7 @@ describe("lap analysis retrieval contract", () => {
       );
       const execute = tool.execute;
       if (!execute) throw new Error("Lap analysis tool has no execute function");
-      const rawResult = await execute({ lapId: 4 }, {} as never);
+      const rawResult = await execute({ lapId: 4 }, { requestContext: bindLapScope(undefined, [4]) } as never);
       if (!isLapResult(rawResult)) throw new Error("Unexpected lap analysis tool result");
       const result = rawResult;
       expect(result.available).toBe(false);
@@ -122,6 +124,7 @@ describe("lap analysis retrieval contract", () => {
     const context = setupContextForLap(toolLap, resolveGame, tune);
     const analysis = {
       ...JSON.parse(validAnalysis),
+      evidenceVersion: lapEvidenceVersion,
       setup: [
         {
           component: "Front Ride Height",
@@ -158,9 +161,10 @@ describe("lap analysis retrieval contract", () => {
         lapId: context.lapId ?? null,
       },
     };
+    let stored: object = analysis;
     const tool = getLapAnalysisToolFor(
       async () => ({
-        analysis: JSON.stringify(analysis),
+        analysis: JSON.stringify(stored),
         inputTokens: 1,
         outputTokens: 1,
         costUsd: 0,
@@ -173,7 +177,7 @@ describe("lap analysis retrieval contract", () => {
     );
     const execute = tool.execute;
     if (!execute) throw new Error("Lap analysis tool has no execute function");
-    const rawResult = await execute({ lapId: 4 }, {} as never);
+    const rawResult = await execute({ lapId: 4 }, { requestContext: bindLapScope(undefined, [4]) } as never);
     if (!isLapResult(rawResult)) throw new Error("Unexpected lap analysis tool result");
     expect(rawResult.available).toBe(true);
     const output = rawResult.analysis;
@@ -187,6 +191,11 @@ describe("lap analysis retrieval contract", () => {
         target: "57 mm",
       }),
     ]);
+
+    stored = { ...analysis, evidenceVersion: "0:outdated" };
+    const outdated = await execute({ lapId: 4 }, { requestContext: bindLapScope(undefined, [4]) } as never);
+    expect(outdated).toMatchObject({ available: false, lapId: 4, model: "test-model", error: "Cached analysis is outdated" });
+    expect(outdated).not.toHaveProperty("analysis");
   });
   test("does not embed cached analysis in compare prompts", () => {
     const comparePrompt = buildCompareChatSystemPrompt(

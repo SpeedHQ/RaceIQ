@@ -17,6 +17,7 @@ export type SessionsMessageKey =
   | "label_result"
   | "label_sessions"
   | "label_time"
+  | "label_tires"
   | "label_track"
   | "label_type"
   | "review_session"

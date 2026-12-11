@@ -1,4 +1,4 @@
-import type { RecordingGameSupport, ParsedFrames } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { RecordingGameSupport, ParsedFrames } from "@raceiq/test-support/recordings/parse-dump";
 import { accServerAdapter } from "../../src/index";
 import { parseAccBuffers } from "../../src/parser";
 import { readWString } from "../../src/utils";

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 type Envelope = { values: { semanticId: string; value: unknown }[] };
 function lastRetainedPositionFrame(envelopes: Envelope[]) {
   const lastByClock = new Map<number, number>();
@@ -17,7 +17,7 @@ function lastRetainedPositionFrame(envelopes: Envelope[]) {
 }
 
 test("recording frame request waits for initialization and renders requested frame", async ({ page, request }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     Object.assign(window, { __recording: true });
   });
@@ -54,7 +54,7 @@ test("recording frame request waits for initialization and renders requested fra
 });
 
 test("recording frame request rejects when scene unmounts before initialization", async ({ page, request }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     Object.assign(window, { __recording: true });
   });

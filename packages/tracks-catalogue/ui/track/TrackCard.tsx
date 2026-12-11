@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTracksCatalogueHost } from "../host";
-import type { PitLine } from "../../contracts/host";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { Point, TrackInfo } from "../../contracts/types";
+import type { TrackInfo } from "../../contracts/types";
 import { InlineTrackMap } from "./InlineTrackMap";
+import { NO_TRACK_OUTLINE, parseTrackOutline, type ParsedTrackOutline } from "./outline-state";
 
 export const TRACK_CARD_SHELL_CLASS = "w-full border border-app-border rounded-lg overflow-hidden bg-app-surface/50";
 const trackCardVisibilityCallbacks = new WeakMap<Element, () => void>();
@@ -96,9 +96,8 @@ export function TrackCard({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cardRef = useRef<HTMLButtonElement>(null);
   const [outlineVisible, setOutlineVisible] = useState(false);
-  const [outline, setOutline] = useState<Point[] | null>(null);
-  const [pitLines, setPitLines] = useState<PitLine[]>([]);
-  const [flipX, setFlipX] = useState(false);
+  const [parsedOutline, setParsedOutline] = useState<ParsedTrackOutline>(NO_TRACK_OUTLINE);
+  const { points: outline, pitLines, flipX, flipZ } = parsedOutline;
 
   useEffect(() => {
     if (!track.hasOutline || !cardRef.current) return;
@@ -108,28 +107,14 @@ export function TrackCard({
   useEffect(() => {
     if (!track.hasOutline || !outlineVisible) return;
     operations.outline(track.id, gameId ?? undefined)
-      .then((data) => {
-        if (!Array.isArray(data) && data?.points && Array.isArray(data.points)) {
-          setOutline(data.points);
-          setPitLines(Array.isArray(data.pitLines) ? data.pitLines : []);
-          setFlipX(data.flipX ?? false);
-        } else if (Array.isArray(data)) {
-          setOutline(data);
-          setPitLines([]);
-          setFlipX(false);
-        } else {
-          setOutline(null);
-          setPitLines([]);
-          setFlipX(false);
-        }
-      })
+      .then((data) => setParsedOutline(parseTrackOutline(data)))
       .catch(() => {});
   }, [track.id, track.hasOutline, gameId, outlineVisible]);
 
   useEffect(() => {
     if (!outline || !canvasRef.current) return;
-    drawTrack(canvasRef.current, outline, false, null, 1, { x: 0, z: 0 }, undefined, flipX, undefined, undefined, undefined, undefined, pitLines);
-  }, [outline, flipX, pitLines]);
+    drawTrack(canvasRef.current, outline, false, { flipX, flipZ, pitLines });
+  }, [outline, flipX, flipZ, pitLines]);
 
   const map = outline ? (
     <canvas ref={canvasRef} className="w-full h-full" />

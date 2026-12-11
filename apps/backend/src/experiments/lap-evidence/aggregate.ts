@@ -25,14 +25,14 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getLapsForExperiment, getLapMetaForExperimentVersion } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { resolveLapCorners } from "../../tracks/corner-resolution";
-import { resolveActiveTestId } from "@raceiq/backend-core/db/experiment-version-queries";
+import { resolveActiveTestId } from "@raceiq/db/experiment-version-queries";
 import { telemetryToSymptoms, type TuneSymptoms, type TyreDeltas } from "@raceiq/backend-core/ai/tune-symptoms";
 import { telemetryToTrackConditions, type TrackConditions } from "@raceiq/backend-core/ai/track-conditions";
 import { loadRepresentativeLap } from "../representative-lap";
 import { computeLapConsistencyDelta, computeLineSpreadTrace, type CornerConsistency, type LineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
 import { stddevPopulation } from "@raceiq/backend-core/lap-analysis/stats";
-import { medianSorted, percentileSorted as percentile } from "@raceiq/backend-core/experiments/statistics";
-import { MIN_TELEMETRY_FRAMES } from "@raceiq/backend-core/experiments/lap-policy";
+import { medianSorted, percentileSorted as percentile } from "@raceiq/experiments/statistics";
+import { MIN_TELEMETRY_FRAMES } from "@raceiq/experiments/lap-policy";
 
 /** Overall confidence in the clean-lap pool backing an aggregate. */
 export type Confidence = "high" | "medium" | "low" | "very-low";

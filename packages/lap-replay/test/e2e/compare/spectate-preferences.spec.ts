@@ -1,15 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
-import { getSeededLaps } from "../../../../../playwright/tests/seeded/compare/helpers";
-import { cleanDisposable, importDisposableLap } from "../../../../../playwright/tests/support/session-fixtures";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
+import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers";
+import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
 test("Spectate panel headers stay aligned and remember opened panels", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "acc");
   await page.setViewportSize({ width: 2600, height: 1000 });
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const ids = ["spectate-telemetry-panel", "spectate-2d-panel", "spectate-data-panel", "spectate-insights-panel", "spectate-ai-panel"];
   const toggle = async (id: string, open: boolean) => {
     const button = page.locator(`[data-panel-toggle="${id}"]`);
@@ -19,8 +17,7 @@ test("Spectate panel headers stay aligned and remember opened panels", async ({ 
   for (const mask of [0, 1, 3, 31, 29, 28, 30, 2]) {
     for (const [index, id] of ids.entries()) await toggle(id, Boolean(mask & (1 << index)));
     const layout = await page.evaluate((panelIds) => {
-      const strip = document.querySelector("[data-spectate-panel-headers]")!;
-      const clip = strip.getBoundingClientRect();
+      const clip = document.querySelector("[data-spectate-panel-headers]")!.getBoundingClientRect();
       return {
         headers: Array.from(document.querySelectorAll("[data-panel-header]"), (element) => {
           const box = element.getBoundingClientRect();
@@ -62,7 +59,12 @@ test("Spectate panel headers stay aligned and remember opened panels", async ({ 
   await expect(page.getByRole("tooltip")).toContainText("Share of current shock compression; this is not measured tire load.");
   await page.mouse.move(0, 0);
   await page.setViewportSize({ width: 700, height: 950 });
-  for (const id of ids) await toggle(id, true);
+  for (const id of ids) {
+    await toggle(id, true);
+    for (const other of ids) {
+      await expect(page.locator(`[data-panel-toggle="${other}"]`)).toHaveAttribute("aria-expanded", String(other === id));
+    }
+  }
   await page.reload();
   // Narrow workspaces show one panel at a time; the last selection survives reload.
   for (const id of ids) await expect(page.locator(`[data-panel-toggle="${id}"]`)).toHaveAttribute("aria-expanded", String(id === ids.at(-1)));
@@ -97,8 +99,6 @@ test("Spectate Data switches one recorded lap at a time and follows seeks", asyn
   });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const toggle = page.locator('[data-panel-toggle="spectate-data-panel"]');
   await toggle.click();
   const panel = page.locator("#spectate-data-panel");
@@ -162,12 +162,10 @@ function recordedModeAt(replay: Replay, target: number): string {
 }
 
 test("Spectate remembers vertical toolbar toggles across view changes and reloads", async ({ page, request }, testInfo) => {
-  test.setTimeout(360_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "acc");
   const url = `/acc/compare?${compareQuery(pair)}&view=spectate&forceWebGL=true`;
   await page.goto(url);
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const direction = page.getByRole("switch", { name: "Follow car A direction", exact: true });
   const trails = page.locator("[data-tire-trail-mode]");
   const line = page.getByRole("switch", { name: "Racing line", exact: true });
@@ -312,7 +310,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
   await ai.click();
   await expect(ai).toHaveAttribute("aria-pressed", "true");
   await expectScenePreserved();
-  const prompt = page.getByText("Analyse both laps to start a comparison chat", { exact: true }).filter({ visible: true });
+  const prompt = page.getByRole("region", { name: "AI Analysis" }).filter({ visible: true });
   await expect(prompt).toBeVisible();
   const clearChat = page.getByRole("button", { name: "Clear chat", exact: true });
   await expect(clearChat).toBeVisible();
@@ -359,7 +357,7 @@ test("Compare toolbar controls telemetry and AI across both views", async ({ pag
 
 
 test("Spectate categories filter channels and browser remembers the selected time window", async ({ page, request }) => {
-  test.setTimeout(140_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate`);
   const panel = page.getByRole("complementary", { name: "Telemetry", exact: true });
@@ -476,7 +474,7 @@ test("Replay requests no installed scenery when scenery was not selected", async
 });
 
 test("F1 Spectate displays recorded string enum modes and keeps locked B motion registered", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(80_000);
   const pair = await getDistinctPair(request, "f1-2025");
   const recordings: Replay[] = [];
   for (const lap of [pair.lapA, pair.lapB]) {
@@ -549,15 +547,13 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
 });
 
 test("3D toggle preferences persist across reloads and Replay/Spectate navigation", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, "fm-2023");
   const replayUrl = `/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
   const compareUrl = `/fm23/compare?${compareQuery(pair)}&view=spectate`;
   const scene = page.locator("[data-spectate-scene]");
   const canvas = scene.locator("canvas").first();
   const model = scene.locator("[data-spectate-car-model-toggle]");
-  const split = page.getByRole("button", { name: "Split recordings", exact: true });
-  await page.addLocatorHandler(split, () => split.click());
   const ready = async () => {
     await expect(scene).toHaveAttribute("data-scene-ready", "true");
     const open = await page.locator('[data-panel-toggle][aria-expanded="true"]').evaluateAll((buttons) =>
@@ -646,7 +642,7 @@ test("3D toggle preferences recover from invalid stored modes", async ({ page, r
 });
 
 test("AMS2 Spectate renders animated suspension for both cars", async ({ page, request }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const laps = await getSeededLaps(request, "ams2");
   const lapA = laps.find(lap => lap.lapNumber === 4 && lap.lapTime > 60);
   const lapB = laps.find(lap => lap.sessionId === lapA?.sessionId && lap.lapNumber === 2);

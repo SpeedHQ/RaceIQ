@@ -25,6 +25,8 @@ export interface EvoSceneResources {
 
 const cellId = /^(?:base|-?(?:0|[1-9]\d*),-?(?:0|[1-9]\d*))$/;
 const assetId = /^(?:0|[1-9]\d*)$/;
+// Kerb and rumble-strip meshes or materials, matched on the archive file name only.
+export const kerbSurface = /(?:^|\/)(?:[^/]*[_\-. ])?(?:curbs?|kerbs?|rumbles?)(?:[_\-. \d][^/]*)?$/i;
 
 // Asset-local offsets let the browser discard one resource without retaining unrelated buffers.
 export function packet(build: (append: (array: Float32Array | Uint32Array | Uint16Array | Uint8Array) => Span) => unknown): Blob {
@@ -53,7 +55,9 @@ export function createEvoSceneResources(
   const materials: string[] = [];
 
   function meshPacket(path: string) {
-    const mesh = decodeMesh(read(path), isSharedTreeMesh(path));
+    const tree = isSharedTreeMesh(path) || undefined;
+    const mesh = decodeMesh(read(path), tree);
+    const kerbMesh = kerbSurface.test(path);
     return packet(append => ({
       path, positions: append(mesh.positions), normals: mesh.normals ? append(mesh.normals) : null,
       uvs: append(mesh.uvs), indices: append(mesh.indices),
@@ -62,7 +66,9 @@ export function createEvoSceneResources(
         const key = evoArchivePath(material).toLowerCase();
         let id = materialIds.get(key);
         if (id === undefined) { id = materials.length; materials.push(material); materialIds.set(key, id); }
-        return { start, count, material: id, materialPath: material };
+        const kerb = kerbMesh || kerbSurface.test(key) || undefined;
+        // Trees show only in the textured style.
+        return { start, count, material: id, materialPath: material, kerb, tree };
       }),
     }));
   }

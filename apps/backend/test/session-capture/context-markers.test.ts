@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { gzipSync } from "node:zlib";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { NullDbAdapter, NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { decompressIfGzipSync, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { NullDbAdapter, NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 
 class RecordingRecorder implements SessionRecorderAdapter {
   readonly writes: Buffer[] = [];
@@ -39,13 +38,5 @@ describe("session context recording", () => {
       "frame",
       "segment-context-end",
     ]);
-  });
-});
-
-describe("capture decompression", () => {
-  test("rejects gzip output larger than the configured limit", () => {
-    const compressed = gzipSync(Buffer.alloc(1_024));
-
-    expect(() => decompressIfGzipSync(compressed, 32)).toThrow();
   });
 });

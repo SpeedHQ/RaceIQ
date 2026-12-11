@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 
 /**
  * Map markers are SVG <g role="button" tabindex="0"> elements, not

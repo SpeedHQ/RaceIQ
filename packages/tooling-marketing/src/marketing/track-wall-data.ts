@@ -137,7 +137,7 @@ export function buildMarketingTrackWallFixture(): MarketingTrackWallFixture {
   };
 }
 
-export async function writeMarketingTrackWallFixture(outputPath = "client/src/stories/marketing/track-wall.generated.json"): Promise<MarketingTrackWallFixture> {
+export async function writeMarketingTrackWallFixture(outputPath = "apps/client/src/stories/marketing/track-wall.generated.json"): Promise<MarketingTrackWallFixture> {
   const fixture = buildMarketingTrackWallFixture();
   const destination = resolve(outputPath);
   await mkdir(dirname(destination), { recursive: true });

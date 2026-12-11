@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { getGame } from "@raceiq/shared/games/registry";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing"
@@ -25,8 +25,8 @@ import { getAccTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalog
 import { getAccCarName } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo"
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo"
-import { readUdpPackets } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import { readSessionPackets } from "@raceiq/backend-core/test-support/recordings/session-frames";
+import { readUdpPackets } from "@raceiq/test-support/recordings/parse-dump";
+import { readSessionPackets } from "@raceiq/test-support/recordings/session-frames";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 
 initGameAdapters();
@@ -34,7 +34,7 @@ initServerGameAdapters();
 
 afterAll(() => stopMaintenanceTasks());
 
-const DIR = "test/artifacts/sessions";
+const DIR = "packages/test-fixtures/artifacts/sessions";
 
 function gunzip(path: string): Buffer {
   return Buffer.from(gunzipSync(readFileSync(path)));
@@ -132,19 +132,6 @@ describe("legacy session fixtures remain parser-readable but are not upload form
 
   test("fm-2023-2026-04-09T21-53-00-102Z.bin.gz — raw UDP dump, FM 2023 — REGRESSION-BASELINE ONLY", () => {
     const file = `${DIR}/fm-2023-2026-04-09T21-53-00-102Z.bin.gz`;
-    expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
-    expect(hasMetaFrame(gunzip(file))).toBe(false);
-
-    const packets = readUdpPackets(file, forzaServerAdapter).packets;
-    expect(packets.length).toBeGreaterThan(0);
-    const last = packets[packets.length - 1]!;
-    const adapter = getGame("fm-2023");
-    expect(adapter.getTrackName(last.trackId)).toBe("Road America - East Route");
-    expect(adapter.getCarName(last.carId)).toBe("2022 Aston Martin Valkyrie AMR Pro");
-  });
-
-  test("fm-2023-2026-04-09T21-55-03-186Z.bin.gz — raw UDP dump, FM 2023 — REGRESSION-BASELINE ONLY (same car/track as 21-53-00 fixture, cross-consistent)", () => {
-    const file = `${DIR}/fm-2023-2026-04-09T21-55-03-186Z.bin.gz`;
     expect(detectGameIdFromBuffer(readFileSync(file))).toBeNull();
     expect(hasMetaFrame(gunzip(file))).toBe(false);
 

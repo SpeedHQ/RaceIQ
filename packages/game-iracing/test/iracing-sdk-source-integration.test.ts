@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,15 +21,15 @@ import {
   type IRacingSourceFrameV3,
 } from "@raceiq/capture-formats/iracing/source-frame";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
-import { timerResolutionRefCount } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { timerResolutionRefCount } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 import { IRacingRecorder } from "../src/recorder";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import {
   iracingAdapter,
   rememberIRacingIdentity,
 } from "@raceiq/game-iracing-metadata/index";
-import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
+import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 
 registerGame(iracingServerAdapter);
 registerServerGame(iracingServerAdapter);
@@ -37,7 +37,7 @@ import { sampleFrame, } from "./support/games/iracing-sdk";
 import { ReplayedIRacingFrameReader } from "./support/recordings/replayed-iracing-frame-reader";
 
 const IRACING_FIXTURE =
-  "test/artifacts/sessions/iracing-road-america-gt3.bin.gz";
+  "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz";
 class CapturingIRacingRecorder extends IRacingRecorder {
   readonly frames: Buffer[] = [];
   stopped = false;

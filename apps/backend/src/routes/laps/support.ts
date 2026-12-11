@@ -1,13 +1,6 @@
 import { z } from "zod";
 
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import {
-  getCatalogDisplayName,
-  normalizePacketSetup,
-  topCatalogReferences,
-} from "@raceiq/assistant/ai/f1-setup-catalog";
-import { resolveLapF1Setup } from "@raceiq/assistant/ai/f1-setup-identity";
 
 export const CompareParamsSchema = z.object({
   id1: z.string().transform((val) => parseInt(val, 10)),
@@ -45,12 +38,6 @@ export const AnalyseQuerySchema = z.object({
     .optional(),
 });
 
-export const ComparisonRangeQuerySchema = z.object({
-  step: z.literal("0.1").transform(() => 0.1),
-  start: z.coerce.number().finite().min(0),
-  end: z.coerce.number().finite().gt(0),
-});
-
 export const BulkDeleteSchema = z.object({
   ids: z.array(z.number().int()),
 });
@@ -84,37 +71,3 @@ export const ChatBodySchema = z.object({
   messages: z.array(z.any()),
 });
 
-/**
- * Build the "F1 CURRENT SETUP + TOP-5 REFERENCE SETUPS" block appended to
- * the analyst prompt for F1 laps. The same data the
- * `compare-f1-setup-to-catalog` tool returns, but inline so local models
- * (Gemma 4) can answer in one shot instead of looping tool calls.
- */
-export function buildF1SetupReferenceBlock(carSetupJson: string | undefined, telemetry: TelemetryPacket[], trackId: string): string {
-  const setup = resolveLapF1Setup({ carSetup: carSetupJson, telemetry });
-  if (!setup || !/^\d+$/.test(trackId)) return "";
-  const current = normalizePacketSetup(setup as unknown as Record<string, unknown>);
-  const refs = topCatalogReferences(trackId, 5, current);
-  if (refs.length === 0) return "";
-
-  const lines: string[] = [];
-  lines.push(`\n\n--- F1 CURRENT SETUP + TOP-5 REFERENCE SETUPS (${getCatalogDisplayName(trackId) ?? "this track"}) ---`);
-  lines.push("Use this data to populate setup[]. Cite rank/team/author per entry. Only propose steps within the step-cap rules.");
-  lines.push("");
-  lines.push("Current setup:");
-  for (const [k, v] of Object.entries(current)) lines.push(`  ${k}: ${v}`);
-  for (const r of refs) {
-    lines.push("");
-    lines.push(`Rank ${r.rank} — ${r.team} / ${r.author} — ${r.lapTime} (${r.weather}, ${r.inputDevice}):`);
-    const deltas = Object.entries(r.delta ?? {});
-    if (deltas.length === 0) {
-      lines.push("  (identical to current setup)");
-    } else {
-      for (const [k, v] of deltas) {
-        const sign = (v as number) > 0 ? "+" : "";
-        lines.push(`  ${k}: ${current[k]} → ${(r.setup as Record<string, number>)[k]} (${sign}${v})`);
-      }
-    }
-  }
-  return lines.join("\n");
-}

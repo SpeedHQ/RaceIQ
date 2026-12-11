@@ -4,9 +4,10 @@ import { dirname, resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
-import { RealDbAdapter, NullWsAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { DirectCaptureRecording, DirectSessionRecorderAdapter } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
@@ -17,6 +18,8 @@ import { createIRacingSourceDecoderState, decodeIRacingSourceFrame, IRacingSourc
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initServerGameAdapters } from "../../src/games/init";
 import { buildLapsZip, importLapsZip } from "../../src/laps/archive";
+import { resourceRoutes } from "../../src/routes/laps/resource-routes";
+import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { fixtureFrames } from "../benchmarks/live-lossless-release.bench";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { applyFrameTime } from "@raceiq/backend-core/session-capture/frame-time";
@@ -123,7 +126,7 @@ test("paused ingress rejects excess packets before release and drains accepted p
 test("direct recording retains queued native input across a delayed lap binding and exports without a monolith", async () => {
   initServerGameAdapters(); resetParserState("fm-2023");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")), "fm-2023");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")), "fm-2023");
   const adapter = new HeldTuneDb({ notifyDriverProfile: false });
   const finalSyncStarted = Promise.withResolvers<void>();
   const releaseFinalSync = Promise.withResolvers<void>();
@@ -202,7 +205,7 @@ test("direct recording retains queued native input across a delayed lap binding 
 test("direct iRacing pipeline promotes only confirmed lap changes and conserves native source", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
@@ -286,7 +289,7 @@ test("direct iRacing pipeline promotes only confirmed lap changes and conserves 
 test("direct iRacing pipeline rejects transient lap candidate without a false lap or split", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
@@ -344,7 +347,7 @@ test("direct iRacing pipeline rejects transient lap candidate without a false la
 test("direct iRacing session stop keeps unresolved deferred frames auxiliary to prior lap", async () => {
   initServerGameAdapters(); resetParserState("iracing");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {
@@ -440,10 +443,116 @@ test("direct iRacing session stop keeps unresolved deferred frames auxiliary to 
   }
 }, 60_000);
 
+type IRacingSample = { lap: number; currentLap: number; lastLap: number; fraction: number; sessionTime: number };
+
+/** Re-encode fixture frames with scripted lap timing so the live pipeline sees a known lap sequence. */
+function encodeIRacingSamples(frames: Array<{ bytes: Uint8Array; timestampMs?: number }>, samples: IRacingSample[]) {
+  const sourceDecoder = createIRacingSourceDecoderState();
+  const sourceEncoder = new IRacingSourceFrameEncoder();
+  const encoded: Array<{ bytes: Buffer; timestampMs: number | undefined }> = [];
+  for (const input of frames) {
+    const sample = samples[encoded.length];
+    if (!sample) break;
+    const decoded = decodeIRacingSourceFrame(Buffer.from(input.bytes), sourceDecoder);
+    if (!decoded) continue;
+    const values: Record<string, IRacingValue> = {
+      ...decoded.values,
+      Lap: sample.lap,
+      LapCurrentLapTime: sample.currentLap,
+      LapLastLapTime: sample.lastLap,
+      SessionTime: sample.sessionTime,
+      SessionTick: Math.round(sample.sessionTime * 60),
+      LapDistPct: sample.fraction,
+      LapDist: sample.fraction * decoded.session.trackLengthM,
+    };
+    encoded.push({ bytes: sourceEncoder.encode({ ...decoded, values }), timestampMs: input.timestampMs });
+  }
+  if (encoded.length !== samples.length) throw new Error(`iRacing fixture yielded ${encoded.length} source frames; expected ${samples.length}`);
+  return encoded;
+}
+
+async function waitForStandbyCapture(recorder: ObservedDirectRecorder): Promise<void> {
+  const capture = recorder.capture;
+  if (!capture) throw new Error("Direct iRacing pipeline did not start capture");
+  while (!capture.standbyReady) {
+    if (capture.hasFailed) throw capture.error ?? new Error("Direct iRacing capture failed");
+    await nextTurn();
+  }
+}
+
+async function removeSessionsCreatedSince(before: Set<number>): Promise<void> {
+  const created = (await db.select().from(sessions).all()).filter(row => !before.has(row.id));
+  if (created.length === 0) return;
+  await db.delete(laps).where(inArray(laps.sessionId, created.map(row => row.id))).run();
+  await db.delete(sessions).where(inArray(sessions.id, created.map(row => row.id))).run();
+  for (const row of created) {
+    if (!row.rawFile) continue;
+    const bundled = row.rawFile.endsWith("manifest.json");
+    await rm(bundled ? dirname(row.rawFile) : row.rawFile, { recursive: bundled, force: true });
+  }
+}
+
+test("live iRacing lap exports keep the delayed native lap time", async () => {
+  initServerGameAdapters(); resetParserState("iracing");
+  const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")), "iracing");
+  const recorder = new ObservedDirectRecorder("others");
+  const failures: unknown[] = [];
+  const ws = new class extends NullWsAdapter {
+    override broadcastNotification(event: Record<string, unknown>) {
+      if (event.type === "recording-failed") failures.push(event.error);
+    }
+  }();
+  const pipeline = new LiveTelemetryPipeline(new RealDbAdapter({ notifyDriverProfile: false }), ws, {
+    recorder, bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true,
+  });
+  const unsubscribe = subscribeParserSource(input => pipeline.captureParserSource(input));
+  // iRacing keeps the previous lap's LapLastLapTime for several frames after the line.
+  const lapTime = 31.4;
+  const lap5 = Array.from({ length: 31 }, (_, index) => ({
+    lap: 5, currentLap: index + 1, lastLap: index === 0 ? 0 : 60, fraction: (index + 1) / 32, sessionTime: 102 + index,
+  }));
+  const lap6 = Array.from({ length: 20 }, (_, index) => ({
+    lap: 6, currentLap: index < 5 ? 31.1 + index * 0.1 : index - 4, lastLap: index < 5 ? 60 : lapTime,
+    fraction: index / 32, sessionTime: 132.1 + index,
+  }));
+  const recordingFrames = encodeIRacingSamples(frames, [
+    { lap: 4, currentLap: 0.5, lastLap: 0, fraction: 0.98, sessionTime: 100.5 }, ...lap5, ...lap6,
+  ]);
+  try {
+    for (const [index, input] of recordingFrames.entries()) {
+      if (index === 32) await waitForStandbyCapture(recorder);
+      const bytes = Buffer.from(input.bytes);
+      const packet = parsePacket(bytes, input.timestampMs)!;
+      await pipeline.processPacket(packet, bytes, input.timestampMs);
+    }
+    await pipeline.finalizeCurrentSession();
+    unsubscribe();
+    expect(failures).toEqual([]);
+    const rows = await db.select().from(sessions).where(inArray(sessions.rawFile, [...recorder.accepted.keys()])).all();
+    expect(rows).toHaveLength(1);
+    const recorded = (await db.select().from(laps).where(eq(laps.sessionId, rows[0]!.id)).all()).find(lap => lap.lapNumber === 5)!;
+    expect(recorded.lapTime).toBeCloseTo(lapTime, 3);
+
+    const fromZip = await importLapsZip((await buildLapsZip([recorded.id])).bytes);
+    expect(fromZip.errors).toEqual([]);
+    expect(fromZip.laps.map(lap => [lap.lapNumber, Number(lap.lapTime.toFixed(3))])).toEqual([[5, lapTime]]);
+
+    const response = await resourceRoutes.request(`/api/laps/${recorded.id}/export-bin`);
+    expect(response.status).toBe(200);
+    const fromBin = await importSessionBin(Buffer.from(await response.arrayBuffer()), "iracing");
+    expect(fromBin.laps.map(lap => [lap.lapNumber, Number(lap.lapTime.toFixed(3))])).toEqual([[5, lapTime]]);
+  } finally {
+    unsubscribe();
+    await pipeline.finalizeCurrentSession().catch(() => {});
+    await removeSessionsCreatedSince(before);
+  }
+}, 60_000);
+
 test("direct ACC pipeline retains replacement start and exports completed lap artifacts", async () => {
   initServerGameAdapters(); resetParserState("acc");
   const before = new Set((await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")), "acc");
+  const frames = fixtureFrames(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")), "acc");
   const recorder = new ObservedDirectRecorder("others");
   const failures: unknown[] = [];
   const ws = new class extends NullWsAdapter {

@@ -1,11 +1,11 @@
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
 import { getF1CarName } from "@raceiq/game-f1-2025-metadata/racing/cars/f1";
 import { getF1TrackName, getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
-import { LapDetector } from "@raceiq/backend-core/lap-detection/detector";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 
 import { f1Parser } from "./game-parser";
 import { F1StateAccumulator } from "./f1-state";
@@ -64,7 +64,6 @@ export const f1ServerAdapter = {
       useDistanceBasedWearCurves: false,
     },
     bestLapFromSession: true,
-    normSuspensionTravelMm: { min: 20, max: 80 },
   },
 
   processNames: ["F1_25.exe", "F1_2025.exe"],

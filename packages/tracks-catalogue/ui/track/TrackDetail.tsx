@@ -2,16 +2,16 @@ import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label"
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTracksCatalogueHost } from "../host";
-import type { PitLine } from "../../contracts/host";
 import { CatalogTrackSetups } from "./CatalogTrackSetups";
 import { TrackDebugPanel } from "./debug/TrackDebugPanel";
 import { LapManagement } from "./detail/LapManagement";
 import { TrackCanvasPanel } from "./detail/TrackCanvasPanel";
 import { TrackDebugSidebar } from "./detail/TrackDebugSidebar";
-import type { TrackLap, TrackLapSortKey } from "../../contracts/laps";
+import type { TrackLap, TrackLapSessionType, TrackLapSortKey } from "../../contracts/laps";
 import { useTrackSegmentEditor } from "./detail/useTrackSegmentEditor";
 import { TrackInfoPanel } from "./TrackInfoPanel";
-import type { Point, TrackInfo, TrackSectors, TrackSegment } from "../../contracts/types";
+import { parseTrackOutline } from "./outline-state";
+import type { TrackInfo, TrackSectors, TrackSegment } from "../../contracts/types";
 
 /**
  * TrackDetail — Full-size track view with segment overlay and stats sidebar.
@@ -34,9 +34,6 @@ export function TrackDetail({
   const gameId = useGameId();
   const gid = gameId ?? undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [outline, setOutline] = useState<Point[] | null>(null);
-  const [pitLines, setPitLines] = useState<PitLine[]>([]);
-  const [flipX, setFlipX] = useState(false);
   const [sectors, setSectors] = useState<TrackSectors | null>(null);
   const [segSource, setSegSource] = useState<string>(""); // "user" | "extracted" | "named" | "shared" | "auto"
 
@@ -61,14 +58,17 @@ export function TrackDetail({
   const [selectedDivision, setSelectedDivision] = useState<string | null>(null);
   const [selectedCars, setSelectedCars] = useState<Set<string>>(new Set());
   const [selectedLaps, setSelectedLaps] = useState<Set<number>>(new Set());
+  const [selectedTyre, setSelectedTyre] = useState<string | null>(null);
+  const [selectedClass, setSelectedClass] = useState<string | null>(null);
+  const [sessionType, setSessionType] = useState<TrackLapSessionType | null>(null);
   const [sortBy, setSortBy] = useState<TrackLapSortKey>("time");
   const [sortAsc, setSortAsc] = useState(true);
+  const [showNativeSplits, setShowNativeSplits] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isF125 = gameId === "f1-2025";
   const isAcc = gameId === "acc";
   const isAcEvo = gameId === "ac-evo";
-  const hideClassCol = isF125 || isAcc || isAcEvo;
   const trackKey = track.id;
 
   const hasForzaTunes = gameId === "fm-2023";
@@ -133,21 +133,7 @@ export function TrackDetail({
     staleTime: 5 * 60 * 1000,
   });
 
-  useEffect(() => {
-    if (!Array.isArray(outlineData) && outlineData?.points && Array.isArray(outlineData.points)) {
-      setOutline(outlineData.points);
-      setPitLines(Array.isArray(outlineData.pitLines) ? outlineData.pitLines : []);
-      setFlipX(outlineData.flipX ?? false);
-    } else if (Array.isArray(outlineData)) {
-      setOutline(outlineData as Point[]);
-      setPitLines([]);
-      setFlipX(false);
-    } else {
-      setOutline(null);
-      setPitLines([]);
-      setFlipX(false);
-    }
-  }, [outlineData]);
+  const { points: outline, pitLines, flipX, flipZ } = useMemo(() => parseTrackOutline(outlineData), [outlineData]);
 
   useEffect(() => {
     setSectors(sectorData ?? null);
@@ -180,8 +166,8 @@ export function TrackDetail({
     // While editing, every turn of a complex gets its own label so the row
     // being edited is identifiable on the map; otherwise the complex is
     // labelled once under its group name.
-    drawTrack(canvasRef.current, outline, true, showSectors ? null : displaySectors, zoom, pan, sectorOverride, flipX, undefined, editing, previewSegment, previewSector, pitLines);
-  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, flipX, editing, hoveredSegments, hoveredSector]);
+    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, flipX, flipZ, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines });
+  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, flipX, flipZ, editing, hoveredSegments, hoveredSector]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -244,15 +230,24 @@ export function TrackDetail({
     }
     return counts;
   }, [isF125, trackLaps]);
+  const hasNativeSplits = useMemo(() => trackLaps.some((lap) => lap.nativeSectorTimes?.length), [trackLaps]);
+  const nativeSplitsShown = showNativeSplits && hasNativeSplits;
   const filteredLaps = useMemo(() => {
     return trackLaps
       .filter((l) => selectedCars.size === 0 || selectedCars.has(l.carId))
       .filter((l) => !selectedDivision || l.division === selectedDivision)
+      .filter((l) => selectedClass == null || l.carClass === selectedClass)
+      .filter((l) => selectedTyre == null || (l.tyreCompound ?? "") === selectedTyre)
+      .filter((l) => {
+        if (sessionType == null) return true;
+        const isRace = l.sessionId != null && (sessionLapCounts.get(l.sessionId) ?? 0) > 1;
+        return (sessionType === "race") === isRace;
+      })
       .sort((a, b) => {
         let cmp: number;
         if (typeof sortBy === "number") {
-          const aTime = a.sectorTimes?.[sortBy] ?? 0;
-          const bTime = b.sectorTimes?.[sortBy] ?? 0;
+          const aTime = (nativeSplitsShown ? a.nativeSectorTimes : a.sectorTimes)?.[sortBy] ?? 0;
+          const bTime = (nativeSplitsShown ? b.nativeSectorTimes : b.sectorTimes)?.[sortBy] ?? 0;
           if (aTime <= 0 || bTime <= 0) return (aTime <= 0 ? 1 : 0) - (bTime <= 0 ? 1 : 0);
           cmp = aTime - bTime;
         } else {
@@ -273,8 +268,21 @@ export function TrackDetail({
         }
         return sortAsc ? cmp : -cmp;
       });
-  }, [trackLaps, selectedCars, selectedDivision, sortBy, sortAsc, sessionLapCounts]);
+  }, [trackLaps, selectedCars, selectedDivision, selectedClass, selectedTyre, sessionType, sortBy, sortAsc, sessionLapCounts, nativeSplitsShown]);
+  const classOptions = useMemo(() => {
+    const topPi = new Map<string, number>();
+    for (const l of trackLaps) {
+      if (l.carClass) topPi.set(l.carClass, Math.max(topPi.get(l.carClass) ?? 0, l.pi));
+    }
+    return [...topPi.keys()].sort((a, b) => topPi.get(b)! - topPi.get(a)!);
+  }, [trackLaps]);
+  const tyreOptions = useMemo(() => {
+    // Laps without any compound mean the game reports none, which is nothing to filter by.
+    if (!trackLaps.some((l) => l.tyreCompound)) return [];
+    return [...new Set(trackLaps.map((l) => l.tyreCompound ?? ""))].sort();
+  }, [trackLaps]);
   const sectorCount = storedLapsSectorCount(filteredLaps);
+  const splitCount = nativeSplitsShown ? Math.max(0, ...filteredLaps.map((lap) => lap.nativeSectorTimes?.length ?? 0)) : sectorCount;
 
   const hasSessionTypes = useMemo(() => {
     if (!isF125) return false;
@@ -482,17 +490,29 @@ export function TrackDetail({
                     uniqueCars={uniqueCars}
                     uniqueDivisions={uniqueDivisions}
                     hasForzaTunes={hasForzaTunes}
-                    hideClassCol={hideClassCol}
+                    classOptions={classOptions}
+                    selectedClass={selectedClass}
+                    setSelectedClass={(value) => { setSelectedClass(value); setSelectedLaps(new Set()); }}
                     selectedDivision={selectedDivision}
                     setSelectedDivision={setSelectedDivision}
                     selectedCars={selectedCars}
                     setSelectedCars={(value) => setSelectedCars(value)}
                     toggleCar={toggleCar}
+                    tyreOptions={tyreOptions}
+                    selectedTyre={selectedTyre}
+                    setSelectedTyre={(value) => { setSelectedTyre(value); setSelectedLaps(new Set()); }}
+                    showSessionTypeFilter={isF125 && [...sessionLapCounts.values()].some((count) => count > 1)}
+                    sessionType={sessionType}
+                    setSessionType={(value) => { setSessionType(value); setSelectedLaps(new Set()); }}
                     selectedLaps={selectedLaps}
                     setSelectedLaps={(value) => setSelectedLaps(value)}
                     toggleLapSelect={toggleLapSelect}
                     toggleAllLaps={toggleAllLaps}
                     sectorCount={sectorCount}
+                    splitCount={splitCount}
+                    hasNativeSplits={hasNativeSplits}
+                    showNativeSplits={nativeSplitsShown}
+                    setShowNativeSplits={(value) => { setShowNativeSplits(value); if (typeof sortBy === "number") setSortBy("time"); }}
                     isF125={isF125}
                     hasSessionTypes={hasSessionTypes}
                     sessionLapCounts={sessionLapCounts}

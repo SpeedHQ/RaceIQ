@@ -251,15 +251,15 @@ interface ParserOutput {
 }
 const ROOT = ROOT_DIR;
 const TELEMETRY_TYPE_SOURCE_FILES = [
-  "shared/telemetry/types.ts",
-  "shared/telemetry/f1-2025.ts",
-  "shared/telemetry/kunos.ts",
-  "shared/telemetry/iracing.ts",
-  "shared/telemetry/lmu.ts",
+  "packages/shared/telemetry/types.ts",
+  "packages/shared/telemetry/f1-2025.ts",
+  "packages/shared/telemetry/kunos.ts",
+  "packages/shared/telemetry/iracing.ts",
+  "packages/shared/telemetry/lmu.ts",
 ] as const;
 const GENERATED_OUTPUT_DIRECTORY = resolve(
   ROOT,
-  "shared/telemetry/catalog/generated",
+  "packages/shared/telemetry/catalog/generated",
 );
 const OUTPUT_PATH = resolve(
   GENERATED_OUTPUT_DIRECTORY,
@@ -313,7 +313,6 @@ export {
   GAME_IDS,
   ROOT,
   TELEMETRY_TYPE_SOURCE_FILES,
-  GENERATED_OUTPUT_DIRECTORY,
   OUTPUT_PATH,
   OUTPUT_TS_PATH,
   OUTPUT_TYPES_PATH,
@@ -321,7 +320,6 @@ export {
   OUTPUT_MATRIX_PATH,
   IRACING_DIAGNOSTIC,
   IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
-  PACKAGE_JSON_PATH,
   PACKAGE_VERSION,
   GENERATOR_NAME,
   CATALOG_FORMAT,

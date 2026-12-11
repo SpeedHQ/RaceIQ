@@ -41,7 +41,7 @@ Important conversions in `parseAccBuffers()` include:
 - suspension travel normalized against static-page maximum travel;
 - pit flags combined into `in_pit`, `pit_lane`, or `out`.
 
-RaceIQ also maps local angular velocity, wheel load, camber, tyre middle temperature, slip ratio, slip angle, combined slip, ride height, and other extended fields. Do not copy a field list into this page: use the generated [telemetry catalog](../../../shared/telemetry/catalog/generated/TELEMETRY_CATALOG.md) and [compatibility matrix](../../../shared/telemetry/catalog/generated/telemetry-catalog-matrix.md).
+RaceIQ also maps local angular velocity, wheel load, camber, tyre middle temperature, slip ratio, slip angle, combined slip, ride height, and other extended fields. Do not copy a field list into this page: use the generated [telemetry catalog](../../../packages/shared/telemetry/catalog/generated/TELEMETRY_CATALOG.md) and [compatibility matrix](../../../packages/shared/telemetry/catalog/generated/telemetry-catalog-matrix.md).
 
 ## Recording and replay
 
@@ -67,9 +67,9 @@ The packed bytes enter the common session recorder. Replay and import call the s
 ## Implementation map
 
 - `packages/game-acc/src/shared-memory.ts` — reader and processor wiring
-- `server/games/kunos/buffered-memory-reader.ts` — Windows mappings and polling
-- `server/games/kunos/triplet-assembler.ts` — latest-page assembly
-- `server/games/kunos/triplet-pipeline.ts` — status, dump, parse processors
+- `packages/backend-core/games/kunos/buffered-memory-reader.ts` — Windows mappings and polling
+- `packages/backend-core/games/kunos/triplet-assembler.ts` — latest-page assembly
+- `packages/backend-core/games/kunos/triplet-pipeline.ts` — status, dump, parse processors
 - `packages/capture-formats/src/acc/structs.ts` — offsets and layout sizes
 - `packages/game-acc/src/parser.ts` — source normalization
 - `packages/capture-formats/src/kunos/pack-triplet.ts` — packed replay frame

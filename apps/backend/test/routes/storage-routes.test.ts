@@ -6,8 +6,8 @@ import { miscRoutes } from "../../src/routes/system/index";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { existsSync } from "node:fs";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 initGameAdapters();
 
 describe("session storage stats", () => {
@@ -48,7 +48,7 @@ describe("session storage stats", () => {
         await mkdir(join(path, ".."), { recursive: true });
         await writeFile(path, Buffer.from("file"));
       }
-      await symlink(externalDir, join(root, gameId, "own", "linked-dir"), "dir");
+      await symlink(externalDir, join(root, gameId, "own", "linked-dir"), "junction");
       const response = await miscRoutes.request("/api/storage/sessions");
       const body = await response.json() as {
         byGame: Record<string, { binCount: number; gzCount: number; binBytes: number; gzBytes: number }>;

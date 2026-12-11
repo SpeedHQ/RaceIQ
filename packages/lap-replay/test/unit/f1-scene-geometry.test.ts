@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { loadVenue, streamVenue } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, streamVenue, type VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
 import { packet, type EvoSceneResources } from "../../server/evo-scene-resources";
 import { decodeF1Terrain, type F1SceneMesh } from "../../server/f1-scene-geometry";
 import { f1SceneResources, meshBounds } from "../../server/f1-scene-resources";
+import { treeModel } from "../../server/f1-scene-scenery";
 import { F1TrackCorridor } from "../../server/f1-track-corridor";
 
 const terrain = "eaid://example/mexico_terrain.idf?context=render";
@@ -117,6 +118,32 @@ test("authored kerbs stay resident without widening road bounds or losing UVs", 
   const data = Buffer.from(await resource("cell", "base").arrayBuffer());
   expect(data.length).toBe(3 * 72);
   expect([data.readUInt32LE(0), data.readUInt32LE(72), data.readUInt32LE(144)]).toEqual([1, 2, 3]);
+  const groups = async (id: number) => {
+    const packet = await resource("mesh", String(id)).arrayBuffer();
+    const length = new DataView(packet).getUint32(0, true);
+    return JSON.parse(new TextDecoder().decode(new Uint8Array(packet, 4, length))).groups as { kerb?: true }[];
+  };
+  expect((await groups(3)).map(group => group.kerb)).toEqual([true]);
+  expect((await groups(1)).some(group => "kerb" in group)).toBe(false);
+});
+test("F1 scenery tags speedtree models and distant tree cards as trees but not street furniture", async () => {
+  const objects = "eaid://environment_package/core_assets/objects/idf/";
+  expect(treeModel.test("eaid://environment_package/core_assets/speedtree/idf/st_birch/st_birch_a_03.idf?model")).toBe(true);
+  expect(treeModel.test("eaid://environment_package/tracks/mexico/objects/idf/mex_billboard_speedtrees_multi.mex_distance_tree_chunk_06.idf?model")).toBe(true);
+  expect(treeModel.test(`${objects}street_furniture/light_pole_a.idf?model`)).toBe(false);
+  expect(treeModel.test(`${objects}barriers/fence_sports_rusty_a.idf?model`)).toBe(false);
+  const meshes: F1SceneMesh[] = [
+    corridorMesh("road", [0, 0, 0, 2, 0, 0, 0, 0, 2]),
+    { ...corridorMesh("scenery", [0, 0, 0, 2, 0, 0, 0, 0, 2]), tree: true },
+  ];
+  const { resource } = f1SceneResources({ meshes, bounds: meshes.map(mesh => meshBounds(mesh.positions)), textures: new Map(), omittedScenery: 0 });
+  const groups = async (id: number) => {
+    const packet = await resource("mesh", String(id)).arrayBuffer();
+    const length = new DataView(packet).getUint32(0, true);
+    return JSON.parse(new TextDecoder().decode(new Uint8Array(packet, 4, length))).groups as { tree?: true }[];
+  };
+  expect((await groups(1)).map(group => group.tree)).toEqual([true]);
+  expect((await groups(0)).some(group => "tree" in group)).toBe(false);
 });
 
 test("only exact unsupported overlay shaders are omitted and authored paint remains", async () => {
@@ -182,11 +209,12 @@ function corridorMesh(kind: F1SceneMesh["kind"], positions: number[], indices = 
   return { name: kind, kind, positions: new Float32Array(positions), indices: new Uint32Array(indices) };
 }
 
-async function withStreamedMeshes({ directory, resource }: EvoSceneResources, check: (meshes: THREE.Mesh[]) => void) {
+async function withStreamedMeshes({ directory, resource }: EvoSceneResources, style: VenueStyle, check: (meshes: THREE.Mesh[]) => void) {
   const venue = await loadVenue("/venue", new AbortController().signal, async () => Response.json(directory));
   const root = new THREE.Group();
   const ready = Promise.withResolvers<void>();
   const stream = streamVenue(root, venue, {
+    style,
     resourceBase: "/resources",
     request: async path => {
       const [, , kind, id] = path.split("/");
@@ -201,14 +229,14 @@ async function withStreamedMeshes({ directory, resource }: EvoSceneResources, ch
   try {
     stream.update(0, 0);
     await ready.promise;
-    check(root.children[0]!.children as THREE.Mesh[]);
+    check(root.children[0]!.children.filter(child => child instanceof THREE.Mesh));
   } finally {
     stream.dispose();
   }
   expect(root.children).toHaveLength(0);
 }
 
-test("F1 streams safe 16-bit and restart-safe 32-bit indices with worker normals and bounds", async () => {
+test.each(["textured", "wireframe"] as const)("F1 %s streams safe 16-bit and restart-safe 32-bit indices with worker bounds", async style => {
   const small = corridorMesh("road", [0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 1, 0, -4, 2, -1],
     [0, 2, 1, 0, 1, 3, 0, 0, 1]);
   const positions = new Float32Array(0x10000 * 3);
@@ -222,7 +250,7 @@ test("F1 streams safe 16-bit and restart-safe 32-bit indices with worker normals
   ];
   await withStreamedMeshes(f1SceneResources({
     meshes, bounds: meshes.map(mesh => meshBounds(mesh.positions)), omittedScenery: 0, textures: new Map(),
-  }), rendered => {
+  }), style, rendered => {
     expect(rendered).toHaveLength(3);
     for (const [id, source] of meshes.entries()) {
       const index = source.indices[2];
@@ -235,19 +263,22 @@ test("F1 streams safe 16-bit and restart-safe 32-bit indices with worker normals
       reference.setIndex(new THREE.BufferAttribute(source.indices, 1));
       reference.computeVertexNormals();
       reference.computeBoundingSphere();
-      const actualNormals = geometry.getAttribute("normal").array;
-      const expectedNormals = reference.getAttribute("normal").array;
-      expect(actualNormals.length).toBe(expectedNormals.length);
-      for (const vertex of id === 0 ? [0, 1, 2, 3, 4] : [0, 1, index!]) {
-        const start = 3 * vertex;
-        expect(actualNormals.slice(start, start + 3)).toEqual(expectedNormals.slice(start, start + 3));
+      if (style === "wireframe") expect(geometry.getAttribute("normal")).toBeUndefined();
+      else {
+        const actualNormals = geometry.getAttribute("normal").array;
+        const expectedNormals = reference.getAttribute("normal").array;
+        expect(actualNormals.length).toBe(expectedNormals.length);
+        for (const vertex of id === 0 ? [0, 1, 2, 3, 4] : [0, 1, index!]) {
+          const start = 3 * vertex;
+          expect(actualNormals.slice(start, start + 3)).toEqual(expectedNormals.slice(start, start + 3));
+        }
       }
       expect(geometry.boundingSphere).toEqual(reference.boundingSphere);
     }
   });
 });
 
-test("legacy EVO packets use 32-bit indices with authored or derived float normals", async () => {
+test.each(["textured", "wireframe"] as const)("legacy EVO packets use 32-bit indices with %s surfaces and computed bounds", async style => {
   const meshes = [
     corridorMesh("road", [0, 0, 0, 4, 0, 0, 0, 2, 0]),
     corridorMesh("road", [0, 0, 0, 0, 3, 0, 2, 0, 0]),
@@ -264,18 +295,46 @@ test("legacy EVO packets use 32-bit indices with authored or derived float norma
         groups: [{ material: 0, start: 0, count: 3 }],
       })));
     },
-  }, rendered => {
+  }, style, rendered => {
     expect(rendered).toHaveLength(2);
     for (const { geometry } of rendered) {
       const authored = geometry.getAttribute("position").getX(1) === 4;
       expect(geometry.index!.array).toEqual(new Uint32Array([0, 1, 2]));
-      expect(geometry.getAttribute("normal").array).toEqual(authored ? oldNormals : new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1]));
+      if (style === "wireframe") expect(geometry.getAttribute("normal")).toBeUndefined();
+      else expect(geometry.getAttribute("normal").array).toEqual(authored ? oldNormals : new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1]));
       expect(geometry.boundingSphere?.radius).toBeCloseTo(authored ? Math.sqrt(5) : Math.sqrt(3.25));
     }
   });
 });
 
-test("disposing an F1 stream cancels a mesh waiting on worker geometry and material", async () => {
+test("disposing an F1 stream cancels a pending mesh request", async () => {
+  const mesh = corridorMesh("road", [0, 0, 0, 2, 0, 0, 0, 0, 2]);
+  const resources = f1SceneResources({ meshes: [mesh], bounds: [meshBounds(mesh.positions)], textures: new Map(), omittedScenery: 0 });
+  const root = new THREE.Group();
+  const pendingMesh = Promise.withResolvers<AbortSignal>();
+  const states: string[] = [];
+  const stream = streamVenue(root, resources.directory, {
+    resourceBase: "/resources",
+    request: async (path, { signal }) => {
+      const [, , kind, id] = path.split("/");
+      if (kind !== "mesh") return resources.resource(kind!, id!);
+      const { promise, reject } = Promise.withResolvers<Response>();
+      signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+      pendingMesh.resolve(signal!);
+      return promise;
+    },
+    invalidate() {},
+    onProgress(progress) { states.push(progress.state); },
+  });
+  stream.update(0, 0);
+  const signal = await pendingMesh.promise;
+  stream.dispose();
+  expect(signal.aborted).toBe(true);
+  expect(root.children).toHaveLength(0);
+  expect(states).toEqual(["loading"]);
+});
+
+test("disposing a textured F1 stream cancels a mesh waiting on its material", async () => {
   const mesh = corridorMesh("road", [0, 0, 0, 2, 0, 0, 0, 0, 2]);
   const resources = f1SceneResources({ meshes: [mesh], bounds: [meshBounds(mesh.positions)], textures: new Map(), omittedScenery: 0 });
   const root = new THREE.Group();
@@ -283,6 +342,7 @@ test("disposing an F1 stream cancels a mesh waiting on worker geometry and mater
   const states: string[] = [];
   const stream = streamVenue(root, resources.directory, {
     resourceBase: "/resources",
+    style: "textured",
     request: async (path, { signal }) => {
       const [, , kind, id] = path.split("/");
       if (kind !== "material") return resources.resource(kind!, id!);

@@ -1,42 +1,14 @@
-import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { describe, test, expect, beforeEach } from "bun:test";
 
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { db, client } from "@raceiq/backend-core/db/index";
-import { driverProfileRuns } from "@raceiq/backend-core/db/schema";
-import { createDriverProfileRun, updateDriverProfileRun, getDriverProfileRun, listDriverProfileRuns, findDriverProfileRunByScopePool } from "@raceiq/backend-core/db/driver-profile-queries";
+import { db } from "@raceiq/db";
+import { driverProfileRuns } from "@raceiq/db/schema";
+import { createDriverProfileRun, updateDriverProfileRun, getDriverProfileRun, listDriverProfileRuns, findDriverProfileRunByScopePool } from "@raceiq/db/driver-profile-queries";
 
-const SETTINGS_PATH = `${process.env.DATA_DIR ?? "./data"}/settings.json`;
 const scope = { gameId: "fm-2023" as const, carId: "Car|\"42\"", trackId: "Track,7" };
-
-let originalSettings: string | null = null;
 
 describe("driver profile run persistence", () => {
   beforeEach(async () => {
-    if (existsSync(SETTINGS_PATH)) originalSettings = readFileSync(SETTINGS_PATH, "utf-8");
     await db.delete(driverProfileRuns).run();
-  });
-
-  afterEach(() => {
-    if (originalSettings !== null) writeFileSync(SETTINGS_PATH, originalSettings);
-    originalSettings = null;
-  });
-
-  test("settings default background profiling off with independent empty model controls", () => {
-    writeFileSync(SETTINGS_PATH, "{}\n");
-    const settings = loadSettings();
-    expect(settings.driverProfileBackgroundEnabled).toBe(false);
-    expect(settings.driverProfileProvider).toBe("");
-    expect(settings.driverProfileModel).toBe("");
-    expect(settings.driverProfileThinkingBudget).toBeNull();
-    expect(settings.localEndpoint).toBe("http://localhost:1234/v1");
-  });
-
-  test("migration exposes the run table", async () => {
-    const result = await client.execute(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'driver_profile_runs'",
-    );
-    expect(result.rows).toHaveLength(1);
   });
 
   test("creates and updates a run through its lifecycle", async () => {

@@ -9,13 +9,12 @@ import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
  *
  * If path is omitted, uses the latest recording for that game:
  *   bun apps/backend/scripts/telemetry/recordings/probe-recording.ts acc
- *   bun apps/backend/scripts/telemetry/recordings/probe-recording.ts f1-2025 test/artifacts/sessions/dump.bin
+ *   bun apps/backend/scripts/telemetry/recordings/probe-recording.ts f1-2025 packages/test-fixtures/artifacts/sessions/dump.bin
  */
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import type { RecordingGameSupport } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import type { RecordingGameSupport } from "@raceiq/test-support/recordings/parse-dump";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -37,12 +36,12 @@ if (!gameId) {
 
 function latestForGame(gameId: string): string | null {
   if (gameId === "acc") {
-    const dir = "test/artifacts/sessions";
+    const dir = "packages/test-fixtures/artifacts/sessions";
     if (!existsSync(dir)) return null;
     const files = readdirSync(dir).filter((f) => f.endsWith(".bin")).sort().reverse();
     return files.length > 0 ? join(dir, files[0]) : null;
   }
-  const dir = "test/artifacts/sessions";
+  const dir = "packages/test-fixtures/artifacts/sessions";
   if (!existsSync(dir)) return null;
   const sessions = readdirSync(dir).sort().reverse();
   for (const session of sessions) {
@@ -59,8 +58,8 @@ if (!path || !existsSync(path)) {
 }
 
 console.error(`Probing: ${path}`);
-initGameAdapters(developmentReleaseFeatures);
-initServerGameAdapters(developmentReleaseFeatures);
+initGameAdapters();
+initServerGameAdapters();
 const support = recordingGames[gameId];
 if (!support) throw new Error(`No probe fixture support for ${gameId}; use native session replay.`);
 const laps = await parseDump(support, path);

@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import {
   prepareDashboardPublicationCandidate,
@@ -13,7 +13,7 @@ import {
   processDashboardSession,
 } from "@raceiq/backend-core/session-capture/dashboard-processor";
 import { executeSessionCleanup } from "@raceiq/backend-core/session-capture/session-cleanup";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 
 const sessionIds: number[] = [];
 const capturePaths: string[] = [];

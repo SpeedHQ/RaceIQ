@@ -4,6 +4,8 @@ import { decodeMesh, meshBounds } from "./mesh";
 import { block, fields } from "./scene-wire";
 import { decodeMaterial, type Surface } from "./texture";
 import { evoCarWheels } from "./car-wheels";
+import { carSetupBumpstopRanges } from "@raceiq/game-ac-evo/carsetup";
+import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 
 function pngChunk(type: string, data: Uint8Array): Buffer {
   const chunk = Buffer.allocUnsafe(data.length + 12);
@@ -111,9 +113,42 @@ function installedBodyPaint(archive: EvoSceneArchive, root: string, model: strin
   }
 }
 
-export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
+/** The archive's non-directory entries under the installed car's content root. */
+function installedCarEntries(archive: EvoSceneArchive, model: string) {
   const root = `content\\cars\\ks_${model}\\`;
-  const entries = archive.entries.filter(entry => !entry.isDirectory && entry.path.toLowerCase().startsWith(root));
+  return { root, entries: archive.entries.filter(entry => !entry.isDirectory && entry.path.toLowerCase().startsWith(root)) };
+}
+
+/**
+ * The installed car's default bumpstop range per corner (FL, FR, RL, RR) in metres.
+ * The `.car` record names the setup the game loads by default (#19, e.g. the Audi R8 GT3's
+ * `_safe` preset, which matches an in-game "Default" save). Without a readable preset, fall
+ * back to the physics record's inline front (#2.#8) and rear (#2.#9) coilovers, whose #4
+ * block is the bumpstop { #1 range, …, #3 rate }. proto3 omits a zero range.
+ */
+export function evoCarBumpstops(archive: EvoSceneArchive, model: string): [number, number, number, number] | undefined {
+  const { root, entries } = installedCarEntries(archive, model);
+  const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));
+  if (carData.length !== 1) return;
+  const car = archive.read(carData[0]!.path);
+  const presetPath = fields(car, 2, 19).next().value?.[1].toString("utf8");
+  const preset = presetPath && archive.exists(presetPath) ? parseCarSetup(archive.read(presetPath)) : null;
+  const fromPreset = preset && carSetupBumpstopRanges(preset);
+  if (fromPreset) return fromPreset;
+  const physics = block(car, 2);
+  const range = (axle: number) => {
+    const coilover = physics && block(physics, axle);
+    const bumpstop = coilover && block(coilover, 4);
+    if (!bumpstop) return NaN;
+    const value = numberField(bumpstop, 1);
+    return Number.isNaN(value) ? 0 : value;
+  };
+  const front = range(8), rear = range(9);
+  return Number.isFinite(front) && Number.isFinite(rear) ? [front, front, rear, rear] : undefined;
+}
+
+export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
+  const { root, entries } = installedCarEntries(archive, model);
   const body = entries.find(entry => /^meshes\\[^\\]+_exterior\.mesh$/i.test(entry.path.slice(root.length)));
   if (!body) return;
   const carData = entries.filter(entry => /^data\\[^\\]+\.car$/i.test(entry.path.slice(root.length)));

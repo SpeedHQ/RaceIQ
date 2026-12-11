@@ -1,12 +1,12 @@
 /**
  * persistLapMetrics writes precomputed fuel/tyre onto the lap at save time, so
  * /lap-metrics is a pure column read for laps recorded going forward (no
- * first-open telemetry decode). Verifies derivation + that nothing is written
- * when no channel is usable.
+ * first-open telemetry decode). Verifies derivation, and that a lap with no
+ * usable channel is still marked as derived.
  */
 import { describe, test, expect } from "bun:test";
-import { persistLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { deriveTyreCompound, persistLapMetrics } from "@raceiq/game-sdk/lap-analysis/lap-fuel-tyre";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 
@@ -28,18 +28,42 @@ describe("persistLapMetrics", () => {
     const db = new CapturingDbAdapter();
     await persistLapMetrics(db, 42, mkPackets({ fuelPerLap: 2.7, tyreWear: [0.1, 0.12, 0.2, 0.18] }));
     expect(db.lapMetrics).toHaveLength(1);
-    expect(db.lapMetrics[0]).toEqual({ lapId: 42, fuelPerLap: 2.7, tyreWear: 20 });
+    expect(db.lapMetrics[0]).toEqual({ lapId: 42, fuelPerLap: 2.7, tyreWear: 20, tyreCompound: "" });
   });
 
   test("falls back to fuel delta when no per-lap field", async () => {
     const db = new CapturingDbAdapter();
     await persistLapMetrics(db, 7, mkPackets({ fuel: [50, 47.5] }));
-    expect(db.lapMetrics[0]).toEqual({ lapId: 7, fuelPerLap: 2.5, tyreWear: null });
+    expect(db.lapMetrics[0]).toEqual({ lapId: 7, fuelPerLap: 2.5, tyreWear: null, tyreCompound: "" });
   });
 
-  test("writes nothing when no channel is usable", async () => {
+  test("marks a lap with no usable channel as derived, with no compound", async () => {
     const db = new CapturingDbAdapter();
     await persistLapMetrics(db, 9, mkPackets({}));
-    expect(db.lapMetrics).toHaveLength(0);
+    expect(db.lapMetrics).toEqual([{ lapId: 9, fuelPerLap: null, tyreWear: null, tyreCompound: "" }]);
+  });
+
+  test("persists the compound of the first frame that reports one", async () => {
+    const db = new CapturingDbAdapter();
+    const frames = [{ f1: { tyreCompound: "unknown" } }, { f1: { tyreCompound: "soft" } }, { f1: { tyreCompound: "hard" } }] as unknown as TelemetryPacket[];
+    await persistLapMetrics(db, 3, frames);
+    expect(db.lapMetrics[0].tyreCompound).toBe("soft");
+  });
+});
+
+describe("deriveTyreCompound", () => {
+  const derive = (frame: object) => deriveTyreCompound([frame as TelemetryPacket]);
+
+  test("keeps the source's own compound string", () => {
+    expect(derive({ acc: { tireCompound: "wet_compound" } })).toBe("wet_compound");
+    expect(derive({ lmu: { frontTireCompound: "Medium", rearTireCompound: "Medium" } })).toBe("Medium");
+  });
+
+  test("reports both axles when they differ", () => {
+    expect(derive({ lmu: { frontTireCompound: "Soft", rearTireCompound: "Medium" } })).toBe("Soft / Medium");
+  });
+
+  test("is undefined when the source has no compound channel", () => {
+    expect(derive({ Speed: 50 })).toBeUndefined();
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { availableSpectateFocusModes, buildSpectateFocus, focusRuns, inputFocusColor } from "../../ui/spectate-focus"
+import { availableSpectateFocusModes, buildSpectateFocus, focusRuns, inputChannelFraction, inputFocusColor } from "../../ui/spectate-focus"
 import type { SpectateLap, SpectatePair, SpectateSample } from "../../contracts/spectate"
 
-initGameAdapters({ f1Experiments: true, iracingAdapter: true, ams2Adapter: true });
+initGameAdapters();
 
 function sample(time: number, values: Record<string, unknown> = {}, run = 0): SpectateSample {
   return { time, distance: time, run, values };
@@ -21,6 +21,15 @@ describe("spectate focus classification", () => {
     expect(inputFocusColor(sample(0, { "inputs.brake": 0, "inputs.accel": 0.4 }))).toBe("--ch-throttle");
     expect(inputFocusColor(sample(0, { "inputs.brake": NaN, "inputs.accel": Infinity }))).toBe("--app-text-muted");
     expect(inputFocusColor(sample(0))).toBe("--app-text-muted");
+  });
+
+  test("input channel amplitude reads one pedal and clamps to 0–1", () => {
+    const pressed = sample(0, { "inputs.brake": 127.5, "inputs.accel": 255 });
+    expect(inputChannelFraction(pressed.values, "inputs.brake")).toBe(0.5);
+    expect(inputChannelFraction(pressed.values, "inputs.accel")).toBe(1);
+    expect(inputChannelFraction({ "inputs.accel": 400 }, "inputs.accel")).toBe(1);
+    expect(inputChannelFraction({ "inputs.brake": NaN, "inputs.accel": Infinity }, "inputs.accel")).toBe(0);
+    expect(inputChannelFraction({}, "inputs.brake")).toBe(0);
   });
 
   test("ERS accepts numeric and digit-string modes only", () => {

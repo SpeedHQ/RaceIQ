@@ -4,23 +4,22 @@ import { dirname, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { eq, inArray } from "drizzle-orm";
-import { db, client } from "@raceiq/backend-core/db/index";
+import { db, client } from "@raceiq/db";
 import { commitSessionDownsample, commitSessionDownsampleCap } from "@raceiq/backend-core/db/lap-reprocessing-queries";
-import { compareAnalyses, dashboardSummaryState, experiments, lapAnalyses, lapMetrics, laps, lineSpreadCache, sessions } from "@raceiq/backend-core/db/schema";
+import { compareAnalyses, dashboardSummaryState, experiments, lapAnalyses, lapMetrics, laps, lineSpreadCache, sessions } from "@raceiq/db/schema";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { processDashboardSession } from "@raceiq/backend-core/session-capture/dashboard-processor";
 const trackedSessions: number[] = [];
 const trackedLaps: number[] = [];
 const trackedExperiments: number[] = [];
 const path = resolve("recording-publication-test.bin");
-const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+const fixture = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
 const tempDirs: string[] = [];
 
-beforeAll(() => initServerGameAdapters(developmentReleaseFeatures));
+beforeAll(() => initServerGameAdapters());
 
 const newPath = resolve("recording-publication-test-downsample.bin");
 

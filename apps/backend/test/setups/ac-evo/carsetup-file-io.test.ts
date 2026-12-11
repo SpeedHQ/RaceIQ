@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
@@ -17,8 +17,8 @@ mock.module("os", () => ({
   homedir: () => homeOverride ?? os.homedir(),
 }));
 
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
-const AUDI_D3 = join(ROOT_DIR, "test/artifacts/carsetup/audi-default-3.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
+const AUDI_D3 = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/audi-default-3.carsetup");
 
 describe("resolveGuardedSetupFile with .carsetup", () => {
   const fakeHome = join(tmpdir(), `raceiq-carsetup-test-${process.pid}`);

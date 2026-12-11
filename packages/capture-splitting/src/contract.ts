@@ -6,6 +6,13 @@ export const ManifestVersion = 3;
 export const MAX_CAPTURE_MANIFEST_BYTES = 16 * 1024 * 1024;
 export const GameId = Schema.Literals(["acc", "ac-evo", "f1-2025", "fm-2023", "iracing", "lmu", "ams2"]);
 export type GameId = typeof GameId.Type;
+/**
+ * Games whose direct captures record every trailing context frame on each chunk,
+ * including auxiliary chunks left by abandoned laps.
+ */
+export const TRAILING_CONTEXT_GAME_IDS: ReadonlySet<GameId> = new Set<GameId>(["ams2"]);
+/** Frames a direct capture can retain while a running-start candidate is pending. */
+export const MAX_CANDIDATE_SUFFIX_FRAMES = 1_200;
 
 export const LapWindowSchema = Schema.Struct({
   lapId: Schema.String,

@@ -1,17 +1,23 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { Effect } from "effect";
+import { verifyManifest } from "@raceiq/capture-splitting";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
-import { encodeFrameLength, encodeParserBootstrapFrame, iterateSessionCaptureRecords, iterateSessionFrames, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
-import { parsePacket, subscribeParserSource, type ParserReplayLocator } from "@raceiq/backend-core/games/packet-dispatch";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
+import { encodeMetaFrame, encodeFrameLength, encodeParserBootstrapFrame, iterateSessionCaptureRecords, iterateSessionFrames, META_FRAME_BYTES } from "@raceiq/capture-formats/session/framing";
+import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
+import { parsePacket, resetParserState, subscribeParserSource, type ParserReplayLocator } from "@raceiq/backend-core/games/packet-dispatch";
 import type { DetectorOwnershipTransition, DetectorOwnershipWindow } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
+import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
+import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import { updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { initServerGameAdapters } from "../../src/games/init";
 import { eq } from "drizzle-orm";
 import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-capture/compressor";
@@ -28,9 +34,9 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-function fixtureFrames(): Buffer[] {
-  const fixture = gunzipSync(readFileSync(join(ROOT_DIR, "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
-  return [...iterateSessionFrames(fixture)].slice(0, 4);
+function fixtureFrames(count = 4): Buffer[] {
+  const fixture = gunzipSync(readFileSync(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
+  return [...iterateSessionFrames(fixture)].slice(0, count);
 }
 
 function ownershipTransition(kind: DetectorOwnershipTransition["kind"], window: DetectorOwnershipWindow): DetectorOwnershipTransition {
@@ -94,10 +100,15 @@ describe("DirectCaptureRecording", () => {
     const rowA = await db.insert(laps).values({ sessionId: session.id, lapNumber: 1, lapTime: 60, isValid: true, rawByteOffset: offsetA, rawFrameCount: 1 }).returning({ id: laps.id }).get();
     const rowB = await db.insert(laps).values({ sessionId: session.id, lapNumber: 2, lapTime: 61, isValid: true, rawByteOffset: offsetB, rawFrameCount: 1 }).returning({ id: laps.id }).get();
     if (!rowA || !rowB) throw new Error("Failed creating direct-recorder lap fixtures");
+    const manifestPath = join(directory, "capture-manifest.json");
+    await updateSessionRawFile(session.id, manifestPath, "test-detector");
+    const beforePublication = await getLapById(rowA.id);
+    expect(beforePublication).toMatchObject({ telemetry: [], telemetryAvailable: false, standaloneCaptureReady: false });
+    expect(beforePublication).not.toHaveProperty("parseError");
 
     let closedA!: () => void;
     const durableCloseA = new Promise<void>((resolve) => { closedA = resolve; });
-    const capture = new DirectCaptureRecording("fm-2023", directory, join(directory, "capture-manifest.json"), {
+    const capture = new DirectCaptureRecording("fm-2023", directory, manifestPath, {
       writerOptions: { maxBatchDelayMs: 0, onClosed: () => closedA() },
     });
     captures.push(capture);
@@ -140,6 +151,161 @@ describe("DirectCaptureRecording", () => {
     expect(publishedLaps).toHaveLength(2);
     expect(publishedLaps.every((lap) => lap.captureChunkId !== null && lap.sourceFrameCount === 1)).toBe(true);
     expect(publishedLaps.map((lap) => lap.sourceFrameStart)).toEqual([0, 1]);
+    const publishedSession = await db.select({
+      rawFile: sessions.rawFile, captureManifestFile: sessions.captureManifestFile,
+      captureLayoutVersion: sessions.captureLayoutVersion,
+    }).from(sessions).where(eq(sessions.id, session.id)).get();
+    expect(publishedSession).toEqual({
+      rawFile: join(directory, "capture-manifest.json"),
+      captureManifestFile: join(directory, "capture-manifest.json"), captureLayoutVersion: 1,
+    });
+    const replayFrames: Buffer[] = [];
+    for await (const record of iterateSessionCaptureRecordsFromSource({
+      rawFile: publishedSession!.rawFile!, source: null, gameId: "fm-2023",
+      carId: "test-car", trackId: "test-track",
+    }, { strict: true })) {
+      if (record.kind === "frame") replayFrames.push(record.frame);
+    }
+    expect(replayFrames).toEqual([lapAFrame!, boundaryFrame!]);
+
+  });
+  it("replays a bound direct capture after its manifest was registered early", async () => {
+    initServerGameAdapters();
+    const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-replay-"));
+    directories.push(directory);
+    const frames = fixtureFrames(260);
+    const session = await db.insert(sessions).values({ gameId: "fm-2023", carId: "test-car", trackId: "test-track", rawFile: null }).returning({ id: sessions.id }).get();
+    if (!session) throw new Error("Failed creating direct-replay session fixture");
+    sessionIds.push(session.id);
+    const startByteOffset = META_FRAME_BYTES;
+    const lap = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 1, lapTime: 60, isValid: true,
+      rawByteOffset: startByteOffset, rawFrameCount: frames.length,
+    }).returning({ id: laps.id }).get();
+    if (!lap) throw new Error("Failed creating direct-replay lap fixture");
+
+    const manifestPath = join(directory, "capture-manifest.json");
+    await updateSessionRawFile(session.id, manifestPath, "test-detector");
+    const pending = await getLapById(lap.id);
+    expect(pending).toMatchObject({ telemetry: [], telemetryAvailable: false, standaloneCaptureReady: false });
+    expect(pending).not.toHaveProperty("parseError");
+
+    const capture = new DirectCaptureRecording("fm-2023", directory, manifestPath, { writerOptions: { maxBatchDelayMs: 0 } });
+    captures.push(capture);
+    await capture.ready;
+    capture.attachSession(session.id, Promise.resolve(), () => {});
+    const window: DetectorOwnershipWindow = {
+      revision: 1, lapNumber: 1, startOffset: startByteOffset, startOrdinal: 0,
+      frameCount: frames.length, status: "provisional", trailingContextFrameCount: 0, bounded: true,
+    };
+    capture.writeRecord(frames[0]!, 100);
+    capture.processTransitions([ownershipTransition("window-start", window)], null);
+    for (let index = 1; index < frames.length; index++) capture.writeRecord(frames[index]!, 100 + index);
+    capture.processTransitions([ownershipTransition("window-finalized", { ...window, revision: 2, status: "final" })], null);
+    capture.bindLap({ sessionId: session.id, lapId: lap.id, lapNumber: 1, startByteOffset, frameCount: frames.length });
+    await capture.stop();
+
+    const replayed = await getLapById(lap.id);
+    expect(replayed).toMatchObject({ telemetryAvailable: true, standaloneCaptureReady: true });
+    expect(replayed).not.toHaveProperty("parseError");
+    expect(replayed?.telemetry.length).toBeGreaterThan(0);
+  });
+  it.each([false, true])("verifies AMS2 rotation after abandoning the opening window (rotated window abandoned: %p)", async (abandonRotatedWindow) => {
+    initServerGameAdapters();
+    resetParserState("ams2");
+    const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-abandoned-opening-"));
+    directories.push(directory);
+    const frames: Buffer[] = [];
+    for await (const frame of readAMS2DumpFrames(join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz"))) {
+      frames.push(frame);
+      if (frames.length === 4) break;
+    }
+    let locator: ParserReplayLocator | null = null;
+    const unsubscribe = subscribeParserSource(input => { if (input.frame === frames[2]) locator = input.locator; });
+    for (const [index, frame] of frames.entries()) parsePacket(frame, 100 + index);
+    unsubscribe();
+    expect(locator).not.toBeNull();
+    const manifestPath = join(directory, "capture-manifest.json");
+    const session = await db.insert(sessions).values({ gameId: "ams2", carId: "test-car", trackId: "test-track", rawFile: null }).returning({ id: sessions.id }).get();
+    if (!session) throw new Error("Failed creating abandoned-opening session fixture");
+    sessionIds.push(session.id);
+    const boundaryOffset = META_FRAME_BYTES + frames.slice(0, 2).reduce((bytes, frame, index) => bytes + encodeFrameLength(frame.length, 100 + index).length + frame.length, 0);
+    const lap = await db.insert(laps).values({ sessionId: session.id, lapNumber: 1, lapTime: 60, isValid: true, rawByteOffset: boundaryOffset, rawFrameCount: 2 }).returning({ id: laps.id }).get();
+    if (!lap) throw new Error("Failed creating abandoned-opening lap fixture");
+    const capture = new DirectCaptureRecording("ams2", directory, manifestPath);
+    captures.push(capture);
+    await capture.ready;
+    capture.attachSession(session.id, Promise.resolve(), () => {});
+    capture.writeRecord(frames[0]!, 100);
+    const opening: DetectorOwnershipWindow = { revision: 1, lapNumber: 1, startOffset: META_FRAME_BYTES, startOrdinal: 0, frameCount: 1, status: "provisional", trailingContextFrameCount: 0, bounded: true };
+    capture.processTransitions([ownershipTransition("window-start", opening)], null);
+    expect(capture.rotationCount).toBe(0);
+    capture.writeRecord(frames[1]!, 101);
+    capture.writeRecord(frames[2]!, 102);
+    const timed: DetectorOwnershipWindow = { ...opening, revision: 3, startOffset: boundaryOffset, startOrdinal: 2 };
+    capture.processTransitions([ownershipTransition("window-abandoned", { ...opening, revision: 2, frameCount: 2 })], null);
+    if (abandonRotatedWindow) {
+      capture.processTransitions([ownershipTransition("candidate-start", { ...timed, frameCount: 0, preparationOnly: true })], locator);
+      capture.writeRecord(frames[3]!, 103);
+      capture.processTransitions([ownershipTransition("window-start", { ...timed, revision: 4, frameCount: 2 })], null);
+    } else {
+      capture.processTransitions([ownershipTransition("window-start", timed)], locator);
+      capture.writeRecord(frames[3]!, 103);
+    }
+    if (abandonRotatedWindow) {
+      capture.processTransitions([ownershipTransition("window-abandoned", { ...timed, revision: 5, frameCount: 2 })], null);
+    } else {
+      capture.processTransitions([ownershipTransition("window-finalized", { ...timed, revision: 4, frameCount: 2, status: "final" })], null);
+      capture.bindLap({ sessionId: session.id, lapId: lap.id, lapNumber: 1, startByteOffset: boundaryOffset, frameCount: 2 });
+    }
+    await capture.stop();
+    expect(capture.rotationCount).toBe(1);
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    expect(manifest.chunks).toHaveLength(2);
+    expect(manifest.chunks[0]).toMatchObject({ kind: "auxiliary", recordCount: 2, sourceByteStart: META_FRAME_BYTES, sourceByteEnd: boundaryOffset, trailingContextFrameCount: abandonRotatedWindow ? 2 : 1 });
+    const sourcePath = join(directory, "source.bin");
+    await writeFile(sourcePath, Buffer.concat([encodeMetaFrame(frames.length),
+      ...frames.flatMap((frame, index) => [encodeFrameLength(frame.length, 100 + index), frame]),
+    ]));
+    expect(await Effect.runPromise(verifyManifest(sourcePath, directory, manifest, { gameId: "ams2" }))).toEqual(manifest);
+    await expect(Effect.runPromise(verifyManifest(sourcePath, directory, { ...manifest, gameId: "fm-2023" }))).rejects.toThrow("auxiliary chunk has lap metadata");
+    const chunk = manifest.chunks[1];
+    const chunkPath = join(directory, chunk.path);
+    const chunkBytes = await readFile(chunkPath);
+    const prefix = [...iterateSessionCaptureRecords(chunkBytes, undefined, { strict: true })];
+    const contextFrame = prefix.find(record => record.kind === "frame" && record.offset < chunk.sourceRecordByteOffset);
+    if (!contextFrame || contextFrame.kind !== "frame") throw new Error("Expected a recorder-generated parser context frame");
+    const corrupted = Buffer.from(chunkBytes);
+    corrupted[contextFrame.endOffset - 1] = corrupted[contextFrame.endOffset - 1]! ^ 1;
+    await writeFile(chunkPath, corrupted);
+    try {
+      await expect(Effect.runPromise(verifyManifest(sourcePath, directory, manifest, { gameId: "ams2" }))).rejects.toThrow("parser context does not match source");
+    } finally {
+      await writeFile(chunkPath, chunkBytes);
+    }
+
+    if (abandonRotatedWindow) {
+      expect(chunk).toMatchObject({ kind: "auxiliary", sourceByteStart: boundaryOffset });
+      expect(chunk.parserBootstrapHash).toMatch(/^[a-f0-9]{64}$/);
+      const invalidOwnership = structuredClone(manifest);
+      invalidOwnership.chunks[1].ownedFrameCount = 1;
+      await expect(Effect.runPromise(verifyManifest(sourcePath, directory, invalidOwnership, { gameId: "ams2" }))).rejects.toThrow("auxiliary chunk has lap metadata");
+      const invalidTrailing = structuredClone(manifest);
+      invalidTrailing.chunks[1].trailingContextFrameCount = 1;
+      await expect(Effect.runPromise(verifyManifest(sourcePath, directory, invalidTrailing, { gameId: "ams2" }))).rejects.toThrow("trailing context mismatch");
+      invalidTrailing.chunks[1].trailingContextFrameCount = 1_201;
+      await expect(Effect.runPromise(verifyManifest(sourcePath, directory, invalidTrailing, { gameId: "ams2" }))).rejects.toThrow("auxiliary chunk has lap metadata");
+      return;
+    }
+    expect(chunk).toMatchObject({ kind: "lap", lapId: String(lap.id), recordCount: 2, ownedFrameCount: 2, sourceByteStart: boundaryOffset, firstOrdinal: 2 });
+    const records = [...iterateSessionCaptureRecords(await readFile(join(directory, chunk.path)), chunk.sourceRecordByteOffset, { strict: true })].filter(record => record.kind === "frame");
+    expect(records.map(record => record.frame)).toEqual(frames.slice(2));
+    expect(records.map(record => record.frameTimeMs)).toEqual([102, 103]);
+    await writeFile(manifestPath, "{interrupted publication");
+    await runSessionCaptureMaintenanceNow();
+    expect(JSON.parse(await readFile(manifestPath, "utf8"))).toEqual(manifest);
+    const published = await db.select().from(laps).where(eq(laps.id, lap.id)).get();
+    expect(published).toMatchObject({ captureChunkId: chunk.id, sourceFrameStart: 2, sourceFrameCount: 2, rawByteOffset: boundaryOffset });
   });
   it("promotes a previously announced boundary without rotating or losing later native frames", async () => {
     const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-promotion-"));

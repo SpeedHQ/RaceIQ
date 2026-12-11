@@ -8,17 +8,16 @@
 import { importLapsZip } from "../../src/laps/archive";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { closeDb, initDb } from "@raceiq/backend-core/db/index";
+import { closeDb, initDb } from "@raceiq/db";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { initMotecTargets } from "../../src/games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 
-initGameAdapters(developmentReleaseFeatures);
-initServerGameAdapters(developmentReleaseFeatures);
+initGameAdapters();
+initServerGameAdapters();
 initMotecTargets();
 registerDriverProfileLapNotifier(notifyDriverProfileLap);
 

@@ -1,19 +1,22 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { sessionCaptureSplitJobs } from "@raceiq/backend-core/db/schema";
+import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "@raceiq/backend/test-support/session-identity";
 import { trackRoutes } from "@raceiq/tracks-catalogue/server"
-import { settingsRoutes } from "@raceiq/backend/test-support/settings-routes";
-import tracksJson from "@raceiq/game-lmu-metadata/tracks.json";
+import { createSettingsRoutes } from "@raceiq/settings/server";
+import { udpListener } from "@raceiq/backend/test-support/udp-listener";
+import { hasDirectLocalAiAccess, isTrustedLocalRequest } from "@raceiq/backend/test-support/http-access";
+import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "json" };
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
+const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess });
 const sessionIds: number[] = [];
 
 async function createProcessingLap(status: "queued" | "failed", gameId: "acc" | "fm-2023" = "acc") {
@@ -75,12 +78,12 @@ describe("LMU string identity routes", () => {
     expect(outline.points.length).toBeGreaterThan(10);
   });
 
-  test("keeps SVG-space LMU outlines unmirrored when rendered with segments", async () => {
+  test("rotates LMU catalogue outlines to match the inline SVG map", async () => {
     const response = await trackRoutes.request(`/api/track-outline/${encodeURIComponent("spa_2023/spaelms")}?gameId=lmu`);
     expect(response.status).toBe(200);
-    const outline = await response.json() as { flipX: boolean };
-    // drawTrack mirrors telemetry-space X by default; SVG-space X must be preserved.
-    expect(outline.flipX).toBe(true);
+    const outline = await response.json() as { flipX: boolean; flipZ: boolean };
+    // InlineTrackMap draws LMU SVGs with scale(1 -1); the canvas must use the same orientation.
+    expect(outline).toMatchObject({ flipX: true, flipZ: true });
   });
 
   test("uses common Spa corner definitions and starting percentages for LMU", async () => {

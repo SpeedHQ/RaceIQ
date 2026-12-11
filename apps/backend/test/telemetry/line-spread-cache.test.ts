@@ -5,7 +5,7 @@
  * changed lap set produces a different key (cache miss).
  */
 import { describe, test, expect, afterAll } from "bun:test";
-import { getLineSpreadCache, setLineSpreadCache, lineSpreadLapSetHash } from "@raceiq/backend-core/db/line-spread-cache-queries";
+import { getLineSpreadCache, setLineSpreadCache, lineSpreadLapSetHash } from "@raceiq/db/line-spread-cache-queries";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 
 afterAll(() => stopMaintenanceTasks());

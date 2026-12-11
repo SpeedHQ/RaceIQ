@@ -1,5 +1,5 @@
 import { PassThrough } from "node:stream";
-import { client } from "@raceiq/backend-core/db/index";
+import { client } from "@raceiq/db";
 import { resetDashboardPassword } from "../../../src/runtime/auth-cli";
 
 // Simulate terminal input only; execute the real recovery command and database

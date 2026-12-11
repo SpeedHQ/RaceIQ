@@ -21,8 +21,9 @@
  * carries across so nothing is lost. `consult_lap_analyst` (one-directional,
  * already proven) covers the deeper telemetry read either agent may need.
  */
+import { agentToolRegistry, type DriverCoachToolInput } from "../tools/agent-tool-registry";
+import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
 import { Agent } from "@mastra/core/agent";
-import type { ToolSet } from "@mastra/core/tools";
 
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
 import { TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
@@ -30,7 +31,7 @@ import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { liveCoachScorers } from "@raceiq/assistant/mastra/evals/index";
 
 export const DRIVER_COACH_INSTRUCTIONS = `You are a sharp, encouraging driver coach working with a sim racer in ACC / AC-EVO. The driver talks to you between runs about how their driving feels and what to work on. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
@@ -44,6 +45,7 @@ GROUNDING — this is the hard rule
 - Every corner, lap id and number you cite must come from the context block or a tool result. Never invent lap ids, corner names, or figures.
 - Talk about corners the way the data names them. If the context uses "T4" or "Les Combes", use that — don't rename or guess at a corner that isn't listed.
 - When you claim the driver is losing time or is inconsistent somewhere, point at the evidence: the corner's spread, the lap delta, the issue detected. No vibes-only coaching.
+- For fastest-corner comparisons, brake-point or driven-line drills, call get_corner_coaching on this turn. ${cornerAnswerRules}
 
 DRILLS — how the work gets recorded
 - A DRILL is one concrete, repeatable change to what the driver does, aimed at one problem. "Brake 10m later into T4" is a drill. "Be smoother" is not — it can't be repeated identically or measured.
@@ -54,7 +56,7 @@ DRILLS — how the work gets recorded
 
 MEASURING — a drill is judged on CONSISTENCY, not on best lap
 - A drill that leaves the best lap untouched but halves the driver's lap-time spread WORKED. Say that explicitly, because a driver reading only their best lap will think nothing happened.
-- Use \`compare_lap_consistency\` for the corner-level spread, and CONSISTENCY BY CORNER in the context block. A corner marked LOW TRUST is scattered inputs — that is your territory, and the best place to aim a drill.
+- For consistency questions, use \`compare_lap_consistency\` and CONSISTENCY BY CORNER to locate scattered inputs. A LOW TRUST flag can motivate repeatability work, but does not establish where a different braking point or line would save time.
 - Be honest when a drill didn't work or made things worse. A drill that cost time is a real result; record it as such rather than talking around it.
 
 DECISION RULES
@@ -72,16 +74,18 @@ HOW TO ANSWER
 - Coach the driver, not the lap chart: they are trying to do this at 200 km/h. Give them something they can hold in their head for one lap.
 - Keep it tight: a couple of short paragraphs or a few bullets. Address the driver as "you". No JSON in your prose replies.
 
-LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues, call \`list_laps\` for the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_lap_issues\` for detected issues, and \`compare_laps\` for a head-to-head delta between two laps.`;
+LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues, call \`list_laps\` for the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_setup_issues\` for detected issues, and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 export function buildDriverCoachInstructions(requestContext?: Parameters<typeof getChatTurnContext>[0]): string {
   const context = getChatTurnContext(requestContext);
   return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
-export function createDriverCoachAgent(driverCoachTools: ToolSet) {
+export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput) {
+  const tools = agentToolRegistry.driverCoach(driverCoachTools);
+  const toolNames = Object.keys(tools);
   return new Agent({
-    defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
+    defaultOptions: ({ requestContext }) => ({ ...DEEPSEEK_AGENT_DEFAULTS, prepareStep: ({ stepNumber }) => cornerCoachingStep(requestContext, stepNumber, toolNames) ?? { toolChoice: "auto" } }),
   id: "driver-coach",
   name: "Driver Coach",
   instructions: ({ requestContext }) => buildDriverCoachInstructions(requestContext),
@@ -93,18 +97,7 @@ export function createDriverCoachAgent(driverCoachTools: ToolSet) {
   // Note what is absent: preview_change, apply_changes, delete_version. The
   // coach cannot touch the car — enforced by tool availability, not by asking
   // the prompt nicely.
-  tools: {
-    consult_lap_analyst: driverCoachTools.consultLapAnalystTool,
-    compare_lap_consistency: driverCoachTools.compareLapConsistencyTool,
-    record_drill: driverCoachTools.recordDrillTool,
-    set_lap_excluded: driverCoachTools.setLapExcludedTool,
-    update_notes: driverCoachTools.updateNotesTool,
-    record_driver_notes: driverCoachTools.recordDriverNotesTool,
-    list_laps: driverCoachTools.listLapsTool,
-    get_lap_detail: driverCoachTools.getLapDetailTool,
-    get_lap_issues: driverCoachTools.getLapIssuesTool,
-    compare_laps: driverCoachTools.compareLapsTool,
-  },
+  tools,
   memory: getChatMemory(),
   // Live scoring in Studio. `drill-quality` is the one that matters here:
   // nothing else stops unmeasurable coaching becoming an experiment arm.

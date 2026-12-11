@@ -9,7 +9,7 @@ import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { readLmuOpponentCaptureFrames } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 for (const resource of ["aligned", "semantic"] as const) {
   test(`Spectate defaults and shares ${resource} work across view switches`, async ({ page, request }) => {
@@ -23,8 +23,6 @@ for (const resource of ["aligned", "semantic"] as const) {
       await page.goto(`/acc/compare?${query}`, { waitUntil: "domcontentloaded" });
       await expect(page.locator("#compare-tab-spectate")).toHaveAttribute("aria-selected", "true");
       await expect.poll(() => calls.length).toBe(resource === "aligned" ? 1 : 2);
-      const split = page.getByRole("button", { name: "Split recordings", exact: true });
-      if (await split.isVisible()) await split.click();
       await page.locator("#compare-tab-compare").click();
       await expect(page.locator("#compare-tab-compare")).toHaveAttribute("aria-selected", "true");
       await expect(page).toHaveURL(/view=compare/);

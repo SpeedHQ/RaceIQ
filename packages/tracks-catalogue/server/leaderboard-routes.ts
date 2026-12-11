@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { getLapSummariesByTrack } from "@raceiq/backend-core/db/lap-read-queries";
 import { fmCarSpecsCatalog } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { TrackIdParamSchema, requireGameId } from "./support";
 
 export const trackLeaderboardRoutes = new Hono()
@@ -91,16 +91,18 @@ export const trackLeaderboardRoutes = new Hono()
           lapTime: lap.lapTime,
           carId: lap.carId,
           carName: tryGetServerGame(lap.gameId)?.getCarName(lap.carId) ?? resolveCarName(lap.carId, lap.gameId),
-          carClass: piClass(pi),
+          carClass: pi > 0 ? piClass(pi) : "",
           pi,
           createdAt: lap.createdAt,
           sessionId: lap.sessionId,
           sectorTimes: lap.sectorTimes,
+          nativeSectorTimes: lap.nativeSectorTimes,
           isValid: lap.isValid,
           classification: lap.classification,
           invalidReason: lap.invalidReason,
           division: lap.gameId === "fm-2023" ? fmCarSpecsCatalog.get(Number(lap.carId))?.division ?? null : null,
           notes: lap.notes,
+          tyreCompound: lap.tyreCompound,
         };
       });
 

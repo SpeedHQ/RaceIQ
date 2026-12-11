@@ -4,6 +4,7 @@
  * Used by POST /api/drivers/profile. Deterministic trend arithmetic owns all
  * measurements and advice; this agent may only explain trend credibility.
  */
+import { agentToolRegistry } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
 import { renderDriverProfileSummarySchemaForPrompt } from "@raceiq/shared/integrations/ai/driver-profile-summary";
@@ -20,6 +21,7 @@ export const driverProfilerAgent = new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "driver-profiler",
   name: "Driver Profiler",
+  tools: agentToolRegistry.driverProfiler,
   instructions: DRIVER_PROFILER_INSTRUCTIONS,
   model: ({ requestContext }) => getModel("driverProfile", requestContext),
 });

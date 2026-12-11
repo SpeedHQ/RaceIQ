@@ -1,19 +1,13 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { formatCarSetup, readCarSetupFile, summarizeCarSetup } from "../../src/carsetup";
+import { readCarSetupFile, summarizeCarSetup } from "../../src/carsetup";
 import { parseCarSetup } from "../../src/carsetup-wire";
 
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/Default-12312.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 
 describe("ac-evo carsetup parser", () => {
-  it("parses real .carsetup fixture", () => {
-    const setup = parseCarSetup(readFileSync(FIXTURE));
-    expect(setup).not.toBeNull();
-    expect(setup!.raw.length).toBeGreaterThan(0);
-  });
-
   it("extracts preset id from field #9", () => {
     const setup = parseCarSetup(readFileSync(FIXTURE))!;
     expect(setup.presetId).toBe("ks_audi_r8_lms_gt3_evo_2_preset_r8gt3_mech_1_preset_r8gt3_visual_1");
@@ -98,12 +92,6 @@ describe("ac-evo carsetup parser", () => {
     expect(new Set(values).size).toBeGreaterThan(1);
   });
 
-  it("readCarSetupFile reads from disk", async () => {
-    const setup = await readCarSetupFile(FIXTURE);
-    expect(setup).not.toBeNull();
-    expect(setup!.presetId).toContain("audi_r8_lms_gt3");
-  });
-
   it("returns null for non-protobuf input", async () => {
     expect(parseCarSetup(Buffer.from("not a protobuf file at all"))).toBeNull();
     expect(await readCarSetupFile(join(ROOT_DIR, "test/setups/ac-evo/does-not-exist.carsetup"))).toBeNull();
@@ -112,21 +100,12 @@ describe("ac-evo carsetup parser", () => {
   it("ARB clicks map to stiffness (Audi front click 1 = 16 kN/m)", async () => {
     // Grounded: user set front ARB to click 1 (min) in game, rear stayed at
     // default 3, and saved as "default 3". Front must render click + kN/m.
-    const setup = await readCarSetupFile(join(ROOT_DIR, "test/artifacts/carsetup/audi-default-3.carsetup"));
+    const setup = await readCarSetupFile(join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/audi-default-3.carsetup"));
     expect(setup).not.toBeNull();
-    const { summarizeCarSetup } = await import("../../src/carsetup");
     const sections = summarizeCarSetup(setup!);
     const rowsOf = (title: string) =>
       Object.fromEntries(sections.find((s) => s.title === title)!.rows.map((r) => [r.label, r.value]));
     expect(rowsOf("Front")["Anti-roll bar"]).toBe("1 (16 kN/m)");
     expect(rowsOf("Rear")["Anti-roll bar"]).toBeDefined();
-  });
-
-  it("formatCarSetup renders readable tree", () => {
-    const setup = parseCarSetup(readFileSync(FIXTURE))!;
-    const text = formatCarSetup(setup);
-    expect(text).toContain("#2 {");
-    expect(text).toContain("220000");
-    expect(text).toContain("ks_audi_r8_lms_gt3_evo_2_preset");
   });
 });

@@ -1,15 +1,16 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { getDiscoveredCarName, listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
+import { getDiscoveredCarName, listDiscoveredCars, registerDiscoveredCar } from "@raceiq/db/discovered-cars";
 import {
   getDiscoveredTrackName,
   listDiscoveredTracks,
-} from "@raceiq/backend-core/db/discovered-tracks";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredCars, discoveredTracks } from "@raceiq/backend-core/db/schema";
+  registerDiscoveredTrack,
+} from "@raceiq/db/discovered-tracks";
+import { db } from "@raceiq/db";
+import { discoveredCars, discoveredTracks } from "@raceiq/db/schema";
 import { registerLiveIRacingIdentity } from "../src/identity";
 import {
   normalizeIRacingFrame,
@@ -36,6 +37,7 @@ import {
   iracingAdapter,
 } from "@raceiq/game-iracing-metadata/index";
 
+const identities = { registerCar: registerDiscoveredCar, registerTrack: registerDiscoveredTrack, getCarName: getDiscoveredCarName, getTrackName: getDiscoveredTrackName };
 registerGame(iracingServerAdapter);
 registerServerGame(iracingServerAdapter);
 import { sampleFrame, sampleFrameV3 } from "./support/games/iracing-sdk";
@@ -66,14 +68,14 @@ describe("iRacing raw source frame parser integration", () => {
     const trackOrdinal = 900_099;
 
     try {
-      await registerLiveIRacingIdentity({
+      await registerLiveIRacingIdentity(identities, {
         ...sampleFrame().session,
         carId: carOrdinal,
         carName: "Persisted GT3",
         trackId: trackOrdinal,
         trackName: "Persisted Raceway",
       });
-      await registerLiveIRacingIdentity({
+      await registerLiveIRacingIdentity(identities, {
         ...sampleFrame().session,
         carId: carOrdinal,
         carName: "Later Rename",
@@ -160,6 +162,26 @@ describe("iRacing raw source frame parser integration", () => {
       Yaw: 0.75,
       AngularVelocityY: 0.2,
     });
+  });
+
+  test.each([
+    [1, 0],
+    [0.75, 64],
+    [0.5, 128],
+    [0, 255],
+    [2, 0],
+    [-1, 255],
+    [Number.NaN, 0],
+  ])("converts SDK clutch %s into pedal depression %s", (nativeClutch, expected) => {
+    const frame = sampleFrame();
+    frame.values.Clutch = nativeClutch;
+    expect(normalizeIRacingFrame(frame).Clutch).toBe(expected);
+  });
+
+  test("does not report a pressed clutch when the SDK channel is absent", () => {
+    const frame = sampleFrame();
+    delete frame.values.Clutch;
+    expect(normalizeIRacingFrame(frame).Clutch).toBe(0);
   });
 
   test("keeps historical v2 frames compatible without inventing raw YAML", () => {

@@ -24,5 +24,5 @@ export async function main(): Promise<void> {
   console.log("\nStep 6: Downloading car images...");
   await downloadImages(rows, projectRoot);
   writeCsv(rows, resolve(projectRoot, "packages/game-fm-2023-metadata/src/car-specs.csv"));
-  console.log(`\nWritten: shared/games/fm-2023/car-specs.csv (${rows.length} rows)`);
+  console.log(`\nWritten: packages/shared/games/fm-2023/car-specs.csv (${rows.length} rows)`);
 }

@@ -11,14 +11,13 @@ import { buildLapsZip } from "../../src/laps/archive";
 import { getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { closeDb, initDb } from "@raceiq/backend-core/db/index";
+import { closeDb, initDb } from "@raceiq/db";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 
-initGameAdapters(developmentReleaseFeatures);
-initServerGameAdapters(developmentReleaseFeatures);
+initGameAdapters();
+initServerGameAdapters();
 
 const args = process.argv.slice(2);
 

@@ -36,7 +36,7 @@ export interface SetupEngineerRequestContext {
 const TURN_MUTATION_STATE_KEY = "raceiq.experimentTurnMutations";
 
 /** Mutable CAS head is separate from immutable branch evidence captured at admission. */
-export function readTurnMutationState(
+function readTurnMutationState(
   requestContext: RequestContextLike | undefined,
   branch: ExperimentChatBranchContext,
 ): TurnMutationState {

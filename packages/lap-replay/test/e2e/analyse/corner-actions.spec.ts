@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { CornerAction } from "@raceiq/lap-replay/contracts";
-import { getSeededLapMeta } from "../../../../../playwright/tests/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 
 test.describe.configure({ mode: "serial" });
 

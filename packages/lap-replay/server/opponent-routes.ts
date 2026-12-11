@@ -8,7 +8,11 @@ import type { LmuResolvedValueWire } from "@raceiq/shared/telemetry/lmu-context"
 import { getLapById, getLapMetaById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
-import { getLmuOpponentIndexStatus, reportLmuOpponentIndexReadFailure } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
+import {
+  getLmuOpponentIndexStatus,
+  prioritizeLmuOpponentIndex,
+  reportLmuOpponentIndexReadFailure,
+} from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { LmuOpponentIndexError, loadLmuOpponentInterval, readLmuOpponentCatalogSummary, readLmuOpponentIndex, type LmuOpponentIndex, type LmuOpponentIndexSourceDependency } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
 import { LmuOpponentSourceError, projectLmuOpponentTelemetry, type LmuOpponentLapInterval } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { groupLmuOpponentSessions as groupOpponentSessions } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
@@ -281,6 +285,8 @@ async function opponentIndex(id: number, requestedGameId: string) {
     // Re-read durable retention before reporting transient index readiness to callers.
     status = await getLmuOpponentIndexStatus(captureSource);
   }
+  // The driver is waiting on this session: build it ahead of background upgrades.
+  if (status.indexState === "queued") await prioritizeLmuOpponentIndex(sourcePath);
   return { meta, status, captureSource };
 }
 

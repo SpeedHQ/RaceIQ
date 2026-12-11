@@ -1,5 +1,5 @@
-import carsJson from "./cars.json";
-import tracksJson from "./tracks.json";
+import carsJson from "./cars.json" with { type: "json" };
+import tracksJson from "./tracks.json" with { type: "json" };
 
 export interface LMUCarVariant {
   id: string;
@@ -51,7 +51,26 @@ const COMMON_TRACK_BY_PREFIX: Record<string, string> = {
   spa_: "spa",
 };
 
+/**
+ * Layouts that share a venue prefix but not the common track's corners.
+ * Mapping them would draw Grand Prix segments, guides and lap origins onto a
+ * different circuit.
+ */
+const DISTINCT_LAYOUTS: Record<string, true> = {
+  "bahrainwec_2023/bahrainwec_endce": true,
+  "bahrainwec_2023/bahrainwec_outer": true,
+  "bahrainwec_2023/bahrainwec_paddock": true,
+  "cotawec_2024/cotawec_national": true,
+  "paulricard_2025/paulricard1a-v2-short": true,
+  "paulricard_2025/paulricard3a": true,
+  "qatar_2024/qatarwec_short": true,
+  "sebring_2023/sebringwec_school": true,
+  "silverstone_2025/silverstone_international": true,
+  "silverstone_2025/silverstone_national": true,
+};
+
 function commonTrackName(id: string): string | undefined {
+  if (DISTINCT_LAYOUTS[id]) return undefined;
   const prefix = Object.keys(COMMON_TRACK_BY_PREFIX).find((candidate) => id.startsWith(candidate));
   return prefix ? COMMON_TRACK_BY_PREFIX[prefix] : undefined;
 }
@@ -84,6 +103,10 @@ function addCarNameAliases(index: Map<string, Set<LMUCarCatalogEntry>>, name: st
   addAlias(index, name.replace(/\s+\d{4}$/, ""), car);
 }
 
+/** LMU suffixes livery names with the entry's event (`#10:WEC`, `#10:LM`); the catalog lists only some events. */
+function withoutEventSuffix(vehicleName: string): string {
+  return vehicleName.replace(/:[^:#]*$/, "");
+}
 function resolveTier<T>(index: Map<string, Set<T>>, values: readonly string[]): T | null | undefined {
   const candidates = new Set<T>();
   let matched = false;
@@ -100,6 +123,7 @@ function resolveTier<T>(index: Map<string, Set<T>>, values: readonly string[]): 
 const carsByExactId = new Map<string, Set<LMUCarCatalogEntry>>();
 const carsByVehicleAlias = new Map<string, Set<LMUCarCatalogEntry>>();
 const carsByModelAlias = new Map<string, Set<LMUCarCatalogEntry>>();
+const carsByLiveryAlias = new Map<string, Set<LMUCarCatalogEntry>>();
 for (const car of lmuCarCatalog) {
   addAlias(carsByExactId, car.id, car);
   addCarNameAliases(carsByModelAlias, car.name, car);
@@ -107,8 +131,12 @@ for (const car of lmuCarCatalog) {
     addAlias(carsByExactId, variant.id, car);
     addAlias(carsByVehicleAlias, variant.id.split("/").at(-1), car);
     addAlias(carsByVehicleAlias, variant.name, car);
+    addAlias(carsByLiveryAlias, withoutEventSuffix(variant.name), car);
   }
-  for (const vehicleName of car.vehicleNames) addAlias(carsByVehicleAlias, vehicleName, car);
+  for (const vehicleName of car.vehicleNames) {
+    addAlias(carsByVehicleAlias, vehicleName, car);
+    addAlias(carsByLiveryAlias, withoutEventSuffix(vehicleName), car);
+  }
 }
 
 const tracksByExactId = new Map<string, Set<LMUTrackCatalogEntry>>();
@@ -150,11 +178,14 @@ export function resolveLMUCar(
   vehicleName?: string,
 ): LMUCarCatalogEntry | undefined {
   const values = vehicleName === undefined ? [carId] : [carId, vehicleName];
-  for (const index of [carsByExactId, carsByVehicleAlias, carsByModelAlias]) {
+  for (const index of [carsByExactId, carsByVehicleAlias]) {
     const resolved = resolveTier(index, values);
     if (resolved !== undefined) return resolved ?? undefined;
   }
-  return undefined;
+  // Event-agnostic livery match is a fallback; an ambiguous one defers to the model name.
+  const livery = resolveTier(carsByLiveryAlias, values.map(withoutEventSuffix));
+  if (livery) return livery;
+  return resolveTier(carsByModelAlias, values) ?? undefined;
 }
 
 export function resolveLMUTrack(

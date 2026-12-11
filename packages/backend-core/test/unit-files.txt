@@ -1,0 +1,5 @@
+packages/backend-core/test/games/kunos/triplet-assembler.test.ts
+packages/backend-core/test/games/shared/native-capture-rate-limiter.test.ts
+packages/backend-core/test/games/shared/win-timer-resolution.test.ts
+packages/backend-core/test/runtime/mac-keychain.test.ts
+packages/backend-core/test/session-capture/filename.test.ts

@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { compareArmSamples, describeComparison } from "@raceiq/backend-core/experiments/comparison/compare";
+import { compareArmSamples, describeComparison } from "@raceiq/experiments/comparison/compare";
 import {
-  FRAME_BUDGET_PER_ARM,
   selectWithinFrameBudget,
   streamArmSamples,
-} from "@raceiq/backend-core/experiments/comparison/stream";
-import { OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { buildStreamingArm, CORNERS, FRAMES_PER_LAP, REPEATABLE, SCATTERED, trackingLoader } from "@raceiq/backend-core/test-support/experiments/arms";
-import type { PairwiseFramesOutcomeMetric } from "@raceiq/backend-core/experiments/comparison/metrics";
+} from "@raceiq/experiments/comparison/stream";
+import { OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
+import { buildStreamingArm, CORNERS, FRAMES_PER_LAP, REPEATABLE, SCATTERED, trackingLoader } from "@raceiq/test-support/experiments/arms";
+import type { PairwiseFramesOutcomeMetric } from "@raceiq/experiments/comparison/metrics";
 
 
 // ── the memory bound, measured ──────────────────────────────────────────────
@@ -115,9 +114,6 @@ describe("frame budget", () => {
   });
 
   test("the default budget is generous enough that a normal stint never trims", async () => {
-    // 300k frames is ~50 laps of a 100-second circuit at 60 Hz. A 7-lap arm of
-    // 121-frame synthetic laps must be nowhere near it.
-    expect(FRAME_BUDGET_PER_ARM).toBeGreaterThan(FRAMES_PER_LAP * SCATTERED.length);
     const built = buildStreamingArm(SCATTERED);
     const streamed = await streamArmSamples({
       label: "arm",

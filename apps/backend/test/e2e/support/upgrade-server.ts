@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 export const ROOT = resolve(import.meta.dir, "../../../../..");
 
 export function upgradeEnvironment(dataDir: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", SERVER_HOST: "127.0.0.1" };
+  const env: NodeJS.ProcessEnv = { ...process.env, DATA_DIR: dataDir, NODE_ENV: "production", RACEIQ_E2E: "1", SERVER_HOST: "127.0.0.1" };
   delete env.RACEIQ_TEST_MODE;
   delete env.DB_IN_MEMORY;
   delete env.RACEIQ_TEST_DATA_DIR;
@@ -35,7 +35,7 @@ export interface UpgradeServer {
 /** Starts the production boot path against an isolated upgrade database. */
 export function startUpgradeServer(dataDir: string, extraEnv: NodeJS.ProcessEnv = {}): UpgradeServer {
   const proc = Bun.spawn([process.execPath, "--eval", `
-    import { captureConsole } from "./server/runtime/logger";
+    import { captureConsole } from "./packages/backend-core/runtime/logger";
     import { bootServer } from "./apps/backend/src/runtime/boot";
     captureConsole();
     const server = await bootServer({ httpPort: Number(process.env.RACEIQ_UPGRADE_HTTP_PORT ?? 0), udpPort: Number(process.env.RACEIQ_UPGRADE_UDP_PORT ?? 0), recordingGameId: null });
