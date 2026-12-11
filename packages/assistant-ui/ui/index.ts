@@ -7,3 +7,4 @@ export type { AnalysisData, AnalysisHighlight, Segment } from "./ai/analysis-typ
 export { ChatPanel, type ChatPanelProps } from "./ai-chat/ChatPanel";
 export { CornerActionText } from "./ai/CornerActionText";
 export { LapAnalysisText } from "./ai-chat/LapAnalysisText";
+export { CornerActionMarkdown } from "./ai-chat/CornerActionMarkdown";

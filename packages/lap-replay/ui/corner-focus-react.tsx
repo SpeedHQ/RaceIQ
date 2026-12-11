@@ -98,8 +98,10 @@ export function useCornerFocus(
         loop: options.loop,
         primary: resolution.primary,
         primaryExit: resolution.primaryExit,
+        entry: Math.min(...resolution.rangesBySide[resolution.primary].map((range) => range.start)),
         exits: resolution.exits,
         onExit: () => setRunning(false),
+        onCancel: () => setRunning(false),
       });
       if (!handle) return false;
       handleRef.current = handle;
@@ -122,5 +124,5 @@ export function useCornerFocus(
     setRunning(false);
   }, [stop]);
 
-  return { focus, clear, active, running, enabled: true };
+  return useMemo(() => ({ focus, clear, active, running, enabled: true }), [focus, clear, active, running]);
 }

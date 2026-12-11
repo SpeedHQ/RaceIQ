@@ -47,7 +47,10 @@ export function parseLapAnalysisForDisplay(text: string): AnalysisData | null {
   } catch {
     return null;
   }
+  return parseLapAnalysisObjectForDisplay(value);
+}
 
+export function parseLapAnalysisObjectForDisplay(value: unknown): AnalysisData | null {
   const parsed = LapAnalysisForDisplay.safeParse(value);
   if (!parsed.success) return null;
 

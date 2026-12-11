@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseLapAnalysisForDisplay } from "../../ui/ai/analysis-display-data";
+import { parseLapAnalysisForDisplay, parseLapAnalysisObjectForDisplay } from "../../ui/ai/analysis-display-data";
 
 const analystJson = JSON.stringify({
   verdict: "Strong lap with time available in slow corners.",
@@ -30,6 +30,11 @@ describe("lap analysis display parser", () => {
     const result = parseLapAnalysisForDisplay(analystJson);
     expect(result?.actions).toHaveLength(1);
     expect(result?.actions?.[0]?.path).toBe("corners[0].issue");
+  });
+
+  test("parses an already-decoded object identically", () => {
+    expect(parseLapAnalysisObjectForDisplay(JSON.parse(analystJson))).toEqual(parseLapAnalysisForDisplay(analystJson));
+    expect(parseLapAnalysisObjectForDisplay(null)).toBeNull();
   });
 
   test("rejects invalid JSON", () => {

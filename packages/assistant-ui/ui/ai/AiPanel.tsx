@@ -9,7 +9,7 @@ import { resolveCssColor } from "@raceiq/scene-3d/rendering/css-values";
 
 import { LapAnalysisText } from "../ai-chat/LapAnalysisText";
 import { AnalysisDisplay } from "./analysis-display";
-import { parseLapAnalysisForDisplay } from "./analysis-display-data";
+import { parseLapAnalysisForDisplay, parseLapAnalysisObjectForDisplay } from "./analysis-display-data";
 import { SetupList } from "./analysis-primitives";
 import { AnalysisModalShell, AnalysisResultCard, AnalysisSummaryRow } from "./analysis-summary";
 import type { AnalysisData, AnalysisHighlight, AnalysisUsage, Segment } from "./analysis-types";
@@ -168,8 +168,8 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           }
           const parsed = (typeof data.analysis === "string"
             ? safeParseAnalysis(data.analysis)
-            : parseLapAnalysisForDisplay(JSON.stringify(data.analysis)) ?? data.analysis) as AnalysisData | null;
-          setAnalysis(parsed);
+            : parseLapAnalysisObjectForDisplay(data.analysis) ?? data.analysis) as AnalysisData | null;
+          setAnalysis(parsed && { ...parsed, lapId: parsed.lapId ?? lapId });
           setReportOutdated(data.outdated === true);
           if (data.usage) setUsage(data.usage);
           if (data.cornerFracs) {
@@ -277,8 +277,8 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       if (!data.cached) return;
       const parsed = (typeof data.analysis === "string"
         ? safeParseAnalysis(data.analysis)
-        : parseLapAnalysisForDisplay(JSON.stringify(data.analysis)) ?? data.analysis) as AnalysisData | null;
-      setAnalysis(parsed);
+        : parseLapAnalysisObjectForDisplay(data.analysis) ?? data.analysis) as AnalysisData | null;
+      setAnalysis(parsed && { ...parsed, lapId: parsed.lapId ?? lapId });
       setReportOutdated(data.outdated === true);
       if (data.usage) setUsage(data.usage);
       if (data.cornerFracs) {

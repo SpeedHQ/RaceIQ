@@ -276,7 +276,7 @@ return (
             aria-disabled={seekable ? undefined : true}
             data-segment-start={segment.startFrac}
             data-segment-end={segment.endFrac}
-            data-seek-distance={seekable ? segment.startFrac * maximum : undefined}
+            data-seek-distance={seekable ? segment.startFrac * maximum - distanceOrigin : undefined}
             data-split-delta={pair.b ? delta ?? "" : undefined}
             tabIndex={seekable ? 0 : undefined}
             aria-label={seekable ? (pair.b ? `${label}; A − B: ${splitText(delta, m.analyse_unavailable())}` : label) : undefined}

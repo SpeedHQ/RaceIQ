@@ -106,19 +106,22 @@ export function cornerTurnsFromSegments(segments: readonly SpectateSegment[]): T
     const display = segment.name?.trim();
     const name = display && !isPlaceholderTurnName(display) ? display : undefined;
     const promptLabel = cornerPromptLabel(name ?? "", numbers);
-    const aliases = [display, ...numbers.map((number) => `turn ${number}`)]
-      .filter((value): value is string => typeof value === "string" && value.length > 0);
-    const add = (key: string, number: number, extraAliases: readonly string[] = []) => {
-      const allAliases = [...new Set([...aliases, ...extraAliases].filter((value) => value.length > 0))];
+    const add = (key: string, number: number, aliases: readonly string[], named: boolean) => {
+      const unique = [...new Set(aliases.filter((value) => value.length > 0))];
       turns.push({
         key,
         number,
-        ...(name ? { name } : {}),
-        ...(allAliases.length > 0 ? { aliases: allAliases } : {}),
+        ...(named && name ? { name } : {}),
+        ...(unique.length > 0 ? { aliases: unique } : {}),
       });
     };
-    add(`t${numbers.join("-")}`, numbers[0]!, [promptLabel]);
-    if (numbers.length > 1) for (const number of numbers) add(`t${number}`, number);
+    const nameAliases = [display, promptLabel].filter((value): value is string => typeof value === "string");
+    if (numbers.length === 1) {
+      add(`t${numbers[0]}`, numbers[0]!, [...nameAliases, `turn ${numbers[0]}`], true);
+      continue;
+    }
+    add(`t${numbers.join("-")}`, numbers[0]!, nameAliases, true);
+    for (const number of numbers) add(`t${number}`, number, [], false);
   }
   return turns;
 }
@@ -144,6 +147,10 @@ export type CornerFocusOptions = {
   primaryExit?: number;
   /** Additional sides that must each pass their own exit first (linked A/B). */
   exits?: readonly CornerFocusExit[];
+  /** Entry distance in the primary side's coordinates. Defaults to the earliest range start. */
+  entry?: number;
+  /** Called once when a seek not issued by the focus ended it; playback is left untouched. */
+  onCancel?: () => void;
 };
 
 export type CornerFocusResolution = {
@@ -216,11 +223,12 @@ export function startCornerFocus(
   const ranges = options.ranges.filter((range) => Number.isFinite(range.start) && Number.isFinite(range.end) && range.end > range.start);
   if (ranges.length === 0) return null;
 
-  const entry = Math.min(...ranges.map((range) => range.start));
+  const entry = options.entry ?? Math.min(...ranges.map((range) => range.start));
   const exit = Math.max(...ranges.map((range) => range.end));
 
   let stopped = false;
   let unsubscribe: (() => void) | null = null;
+  let expectedSeekGeneration = 0;
 
   const stop = () => {
     if (stopped) return;
@@ -229,9 +237,23 @@ export function startCornerFocus(
     unsubscribe = null;
   };
 
+  const seekToEntry = () => {
+    // The real controller publishes synchronously inside seekDistance, so the expected value must be set first.
+    expectedSeekGeneration = controller.getSnapshot().seekGeneration + 1;
+    controller.seekDistance(entry, true);
+    expectedSeekGeneration = controller.getSnapshot().seekGeneration;
+  };
+
   const tick = () => {
     if (stopped) return;
     const snapshot = controller.getSnapshot();
+    // seekGeneration only moves on seeks; one we did not issue is a manual scrub
+    // that may land past the exit, which must end focus instead of pausing.
+    if (snapshot.seekGeneration !== expectedSeekGeneration) {
+      stop();
+      options.onCancel?.();
+      return;
+    }
     if (snapshot.seeking) return;
     const primary = options.primary ?? "a";
     const primaryExit = options.primaryExit ?? exit;
@@ -242,7 +264,7 @@ export function startCornerFocus(
       if (gateDistance == null || gateDistance < gate.distance) return;
     }
     if (options.loop) {
-      controller.seekDistance(entry, true);
+      seekToEntry();
       return;
     }
     // Unsubscribe before pausing: the real controller publishes synchronously,
@@ -252,7 +274,7 @@ export function startCornerFocus(
     options.onExit?.();
   };
 
-  controller.seekDistance(entry, true);
+  seekToEntry();
   controller.play();
   unsubscribe = controller.subscribe(tick);
 

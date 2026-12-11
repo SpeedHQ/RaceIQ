@@ -18,14 +18,19 @@ export function InputsModal({
   onClose,
   trackSegments,
   onJumpToFrac,
+  loadedPair,
 }: {
   analysis: InputsAnalysis;
   onClose: () => void;
   trackSegments?: { name: string; startFrac: number; endFrac: number }[];
   onJumpToFrac?: (frac: number) => void;
+  loadedPair: { lapAId: number; lapBId: number };
 }) {
-  const actions = useMemo(() => parseCornerActions(analysis.actions), [analysis.actions]);
-  const cornerFocus = useCornerFocusController();
+  const stale = analysis.pair != null && (analysis.pair.lapAId !== loadedPair.lapAId || analysis.pair.lapBId !== loadedPair.lapBId);
+  const actions = useMemo(() => (stale ? [] : parseCornerActions(analysis.actions)), [analysis.actions, stale]);
+  const baseCornerFocus = useCornerFocusController();
+  const cornerFocus = stale ? { ...baseCornerFocus, enabled: false } : baseCornerFocus;
+  const jumpToFrac = stale ? undefined : onJumpToFrac;
   const inline = (text: string, path: string) => {
     const matching = actions.filter((action) => action.path === path);
     return matching.length > 0 ? <CornerActionText text={text} actions={matching} /> : text;
@@ -55,7 +60,7 @@ export function InputsModal({
                   const gn = seg.name.toLowerCase();
                   return sn === gn || sn.includes(gn) || gn.includes(sn);
                 });
-                const clickable = !!(match && (cornerFocus.enabled || onJumpToFrac));
+                const clickable = !!(match && (cornerFocus.enabled || jumpToFrac));
                 const activate = () => {
                   if (!match) return;
                   if (cornerFocus.enabled) {
@@ -68,7 +73,7 @@ export function InputsModal({
                     }, { loop: false });
                     return;
                   }
-                  onJumpToFrac?.((match.startFrac + match.endFrac) / 2);
+                  jumpToFrac?.((match.startFrac + match.endFrac) / 2);
                 };
                 return (
                   <div

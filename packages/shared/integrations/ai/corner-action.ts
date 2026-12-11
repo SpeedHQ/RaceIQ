@@ -63,29 +63,90 @@ export function parseCornerActions(value: unknown): CornerAction[] {
 
 export type CornerActionSpanPart =
   | { kind: "text"; text: string }
-  | { kind: "action"; action: CornerAction };
+  | { kind: "action"; action: CornerAction; text: string };
+
+const LABEL_SEPARATOR = /\s[·\-–—:|]\s|\s\(/;
+
+function leadingTurnToken(value: string): string {
+  return value.split(LABEL_SEPARATOR)[0]?.trim() ?? "";
+}
+
+function canonicalReference(value: string): string {
+  const token = normalizeTurnToken(value);
+  const match = /^(?:turn[\s:]*|t)(\d+)$/.exec(token);
+  return match ? `t${match[1]}` : token;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function coversCornerReference(slice: string, action: CornerAction): boolean {
+  const accepted = [action.cornerKey, action.label, leadingTurnToken(action.label), leadingTurnToken(action.cornerKey)]
+    .filter((value) => value.length > 0)
+    .map(canonicalReference);
+  return accepted.includes(canonicalReference(slice));
+}
+
+function referenceCandidates(action: CornerAction): string[] {
+  const base = [action.cornerKey, action.label, leadingTurnToken(action.label), leadingTurnToken(action.cornerKey)];
+  const extras: string[] = [];
+  for (const value of base) {
+    const canonical = canonicalReference(value);
+    const match = /^t(\d+)$/.exec(canonical);
+    if (match) extras.push(`T${match[1]}`, `Turn ${match[1]}`);
+  }
+  return [...new Set([...base, ...extras].map((value) => value.trim()).filter((value) => value.length > 0))];
+}
+
+function relocateSpan(
+  text: string,
+  action: CornerAction,
+  cursor: number,
+  claimedStart: number,
+): { start: number; end: number } | null {
+  for (const candidate of referenceCandidates(action)) {
+    const pattern = new RegExp(
+      `(?<![\\p{L}\\p{N}_])${escapeRegExp(candidate)}(?![\\p{L}\\p{N}_])`,
+      "giu",
+    );
+    let best: { start: number; end: number } | null = null;
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index;
+      if (start < cursor) continue;
+      if (!best || Math.abs(start - claimedStart) < Math.abs(best.start - claimedStart)) {
+        best = { start, end: start + match[0].length };
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
 
 /**
- * Split response text around validated actions. Actions outside the text or
- * overlapping an earlier action are skipped, never rendered.
+ * Split response text around validated actions. Model-supplied offsets are
+ * untrusted: a span is used only when it covers the corner reference, otherwise
+ * the reference is relocated or the action dropped. Prose is never rewritten.
  */
 export function splitCornerActionSpans(
   text: string,
   actions: readonly CornerAction[],
 ): CornerActionSpanPart[] {
-  const usable = actions
-    .filter((action) => action.span.start < text.length && action.span.end <= text.length)
-    .sort((a, b) => a.span.start - b.span.start);
+  const usable = [...actions].sort((a, b) => a.span.start - b.span.start);
 
   const parts: CornerActionSpanPart[] = [];
   let cursor = 0;
   for (const action of usable) {
-    if (action.span.start < cursor) continue;
-    if (action.span.start > cursor) {
-      parts.push({ kind: "text", text: text.slice(cursor, action.span.start) });
-    }
-    parts.push({ kind: "action", action });
-    cursor = action.span.end;
+    const inRange = action.span.end <= text.length;
+    const claimed = text.slice(action.span.start, action.span.end);
+    const span =
+      inRange && action.span.start >= cursor && coversCornerReference(claimed, action)
+        ? action.span
+        : relocateSpan(text, action, cursor, Math.min(action.span.start, text.length));
+    if (!span) continue;
+    if (span.start > cursor) parts.push({ kind: "text", text: text.slice(cursor, span.start) });
+    parts.push({ kind: "action", action, text: text.slice(span.start, span.end) });
+    cursor = span.end;
   }
   if (cursor < text.length) parts.push({ kind: "text", text: text.slice(cursor) });
   return parts;
@@ -104,7 +165,9 @@ export function normalizeTurnToken(value: string): string {
 }
 
 function candidatesFor(turn: TurnIdentity): string[] {
-  const raw = [turn.key, `t${turn.number}`, `turn ${turn.number}`, turn.name, ...(turn.aliases ?? [])];
+  const isRange = /^t\d+(-\d+)+$/.test(normalizeTurnToken(turn.key));
+  const implicit = isRange ? [] : [`t${turn.number}`, `turn ${turn.number}`];
+  const raw = [turn.key, ...implicit, turn.name, ...(turn.aliases ?? [])];
   return raw.filter((value): value is string => typeof value === "string" && value.length > 0).map(normalizeTurnToken);
 }
 

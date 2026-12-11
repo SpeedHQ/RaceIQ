@@ -32,6 +32,8 @@ export interface InputsAnalysis {
   segments: InputsSegment[];
   coaching: { tip: string; detail: string; targetLap: "A" | "B" }[];
   actions?: CornerAction[];
+  /** Lap pair this analysis was fetched for. */
+  pair?: { lapAId: number; lapBId: number };
 }
 
 export interface CompareAiPanelHandle {

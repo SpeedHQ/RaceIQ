@@ -11,7 +11,7 @@ export function linkifyCornerActions(text: string, actions: readonly CornerActio
     .map((part) =>
       part.kind === "text"
         ? part.text
-        : `[${escapeLinkText(part.action.label)}](#corner-action-${encodeURIComponent(part.action.id)})`,
+        : `[${escapeLinkText(part.text)}](#corner-action-${encodeURIComponent(part.action.id)})`,
     )
     .join("");
 }

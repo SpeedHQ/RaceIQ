@@ -7,9 +7,10 @@ function fakeController() {
   const calls: string[] = [];
   let distance = 0;
   let seeking = false;
+  let generation = 0;
   const listeners = new Set<() => void>();
   const snapshot = (): SpectateSnapshot =>
-    ({ time: 0, duration: 0, playing: true, speed: 1, positionLock: false, canLock: false, seeking, generation: 0, seekGeneration: 0, a: { time: 0, distance, pose: null, values: {} }, b: null }) as SpectateSnapshot;
+    ({ time: 0, duration: 0, playing: true, speed: 1, positionLock: false, canLock: false, seeking, generation: 0, seekGeneration: generation, a: { time: 0, distance, pose: null, values: {} }, b: null }) as SpectateSnapshot;
   const controller: SpectateController = {
     getSnapshot: snapshot,
     getFrameSnapshot: snapshot,
@@ -17,7 +18,7 @@ function fakeController() {
     play: () => calls.push("play"),
     pause: () => { calls.push("pause"); listeners.forEach((listener) => listener()); },
     scrub: () => {},
-    seekDistance: (value) => { calls.push(`seek:${value}`); distance = value; seeking = true; setTimeout(() => { seeking = false; listeners.forEach((l) => l()); }, 0); },
+    seekDistance: (value) => { generation++; calls.push(`seek:${value}`); distance = value; seeking = true; listeners.forEach((l) => l()); setTimeout(() => { seeking = false; listeners.forEach((l) => l()); }, 0); },
     seekFrame: () => {},
     setSpeed: () => {},
     setPositionLock: () => {},
@@ -28,6 +29,7 @@ function fakeController() {
   return {
     controller,
     calls,
+    externalSeek(value: number) { generation++; distance = value; listeners.forEach((listener) => listener()); },
     driveTo(value: number) { distance = value; listeners.forEach((listener) => listener()); },
   };
 }
@@ -113,3 +115,39 @@ describe("corner action ranges", () => {
   });
 });
 
+
+describe("corner focus cancellation", () => {
+  test("an external seek past the exit cancels without pausing", async () => {
+    const fake = fakeController();
+    let cancelled = 0;
+    let exited = 0;
+    startCornerFocus(fake.controller, { ranges: [{ start: 100, end: 200 }], loop: false, onExit: () => { exited++; }, onCancel: () => { cancelled++; } });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    fake.externalSeek(500);
+    expect(cancelled).toBe(1);
+    expect(exited).toBe(0);
+    expect(fake.calls).not.toContain("pause");
+    fake.externalSeek(600);
+    expect(cancelled).toBe(1);
+  });
+
+  test("an external seek stops a looping focus from snapping back", async () => {
+    const fake = fakeController();
+    startCornerFocus(fake.controller, { ranges: [{ start: 100, end: 200 }], loop: true });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    fake.externalSeek(500);
+    expect(fake.calls.filter((call) => call.startsWith("seek:"))).toEqual(["seek:100"]);
+  });
+
+  test("loop restarts do not cancel", async () => {
+    const fake = fakeController();
+    let cancelled = 0;
+    startCornerFocus(fake.controller, { ranges: [{ start: 100, end: 200 }], loop: true, onCancel: () => { cancelled++; } });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    fake.driveTo(205);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    fake.driveTo(210);
+    expect(fake.calls.filter((call) => call.startsWith("seek:"))).toEqual(["seek:100", "seek:100", "seek:100"]);
+    expect(cancelled).toBe(0);
+  });
+});

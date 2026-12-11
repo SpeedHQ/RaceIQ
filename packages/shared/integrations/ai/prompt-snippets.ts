@@ -8,7 +8,8 @@ export const CORNER_ACTIONS_PROMPT = `
 INLINE CORNER ACTIONS: when your prose names a corner, add a matching entry to the top-level "actions" array. Each entry has:
 - id: unique short id (for example "a1")
 - cornerKey: the exact corner label supplied in the data (for example "T1" or "Fairmont Hairpin (6)"); never invent a corner
-- label: canonical display text — "T1 · TGR Corner" when the supplied data names the corner, otherwise the bare "T1"
+- label: the reference exactly as written in the text — turn or sector number first, name in parentheses: "T1 (TGR Corner)" or "S2 (Kemmel)" when the supplied data names it, otherwise the bare "T1" or "S2"
+- In prose, always write a corner or sector as its number followed by the name in parentheses (never name alone); the span covers that whole reference
 - target: "solo" for a single-lap answer; "A", "B" or "linked" for a comparison answer
 - path: the exact JSON field path containing the label (for example "verdict", "corners[0].issue", "segments[0].action"); omit it for chat
 - span: {"start": number, "end": number} — 0-based character offsets in that text, end exclusive, covering exactly the label
@@ -19,7 +20,8 @@ export const CHAT_CORNER_ACTIONS_PROMPT = `
 INLINE CORNER ACTIONS: after writing your answer, if it names any corner, call the \`corner_actions\` tool exactly once with that answer's actions.
 - Write the answer first; the span offsets refer to the final answer text (0-based, end exclusive, covering exactly the corner label).
 - cornerKey: the exact corner label from the supplied data (for example "T1" or "Fairmont Hairpin (6)"); never invent a corner.
-- label: canonical display text — "T1 · TGR Corner" when the supplied data names the corner, otherwise the bare "T1".
+- label: the reference exactly as written in the answer — number first, name in parentheses: "T1 (TGR Corner)" or "S2 (Kemmel)" when the supplied data names it, otherwise the bare "T1" or "S2".
+- In the answer, always write a corner or sector as its number followed by the name in parentheses (never name alone); the span covers that whole reference.
 - target: "solo" for single-lap chat; "A", "B" or "linked" for compare chat.
 - Do not use path for chat. Do not mention the tool or write JSON in the answer.
 If the answer names no corner, do not call the tool.`;

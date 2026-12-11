@@ -1,7 +1,7 @@
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { useCompareLineSpread } from "./host";
 import { SpectateLineScore } from "./SpectateLineScore";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMessages } from "./host"
 import { CompareAiPanel } from "./host"
 import { useReplayHost } from "./host"
@@ -21,6 +21,7 @@ import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
 import { useLocalStorage } from "./host"
 import { SpectateWorkspace } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
+import { CornerFocusProvider, type CornerFocusController } from "./corner-focus-react";
 
 const SAVED_FOCUS_MODES = FOCUS_MODES.map(({ mode }) => mode);
 export function SpectateView({
@@ -56,7 +57,7 @@ export function SpectateView({
   onAiOpenChange: (open: boolean) => void;
   ai?: (headerTarget: HTMLDivElement | null) => ReactNode;
   onSceneSettled?: () => void;
-  cornerFocus: import("./corner-focus-react").CornerFocusController;
+  cornerFocus: CornerFocusController;
 }) {
 const { formatLapTime } = useReplayHost(); const m = useMessages(); const single = pair.b === null;
 const playerLapA = pair.comparison.lapA && !("kind" in pair.comparison.lapA) ? pair.comparison.lapA : null;
@@ -90,7 +91,19 @@ useLayoutEffect(() => {
   measure();
   return () => observer.disconnect();
 }, []);
+useEffect(() => {
+  if (!cornerFocus.active) return;
+  const handleEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('[role="dialog"], [role="alertdialog"]')) return;
+    cornerFocus.clear();
+  };
+  window.addEventListener("keydown", handleEscape, true);
+  return () => window.removeEventListener("keydown", handleEscape, true);
+}, [cornerFocus.active, cornerFocus.clear]);
 return (
+  <CornerFocusProvider value={cornerFocus}>
   <SpectateWorkspace storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} panels={[
     { id: single ? "replay-telemetry-panel" : "spectate-telemetry-panel", label: m.spectate_telemetry(), open: telemetryOpen, closedWidth: 100, toggle: onTelemetryOpenChange, collapseOnNarrow: true,
       headerControls: <div ref={setTelemetryHeaderControls} className="shrink-0 pr-3" />,
@@ -121,6 +134,7 @@ return (
     </div>
     <SpectatePlayback controller={controller} pair={pair} />
   </SpectateWorkspace>
+  </CornerFocusProvider>
 ); }
 function ComparisonLineScore({ pair, controller, lapAId, lapBId }: { pair: ReplaySession; controller: SpectateController; lapAId: number; lapBId: number }) {
   const { data } = useCompareLineSpread(pair.gameId, [lapAId, lapBId]);

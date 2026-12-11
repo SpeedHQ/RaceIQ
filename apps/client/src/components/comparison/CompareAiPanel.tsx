@@ -69,7 +69,7 @@ export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelPro
             components={{ Text: LapAnalysisText }}
           />
         </div>
-      {viewing && <InputsModal analysis={viewing} onClose={() => setViewing(null)} trackSegments={trackSegments} onJumpToFrac={onJumpToFrac} />}
+      {viewing && <InputsModal analysis={viewing} onClose={() => setViewing(null)} trackSegments={trackSegments} onJumpToFrac={onJumpToFrac} loadedPair={{ lapAId: lapA.id, lapBId: lapB.id }} />}
     </div>
   );
 });

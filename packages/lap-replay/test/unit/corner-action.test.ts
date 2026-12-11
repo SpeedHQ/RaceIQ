@@ -94,12 +94,67 @@ describe("corner actions", () => {
     const parts = splitCornerActionSpans(text, [
       { ...action(), span: { start, end: start + 3 } },
       { ...action({ id: "a2" }), span: { start: 17, end: 19 } },
+      { ...action({ id: "a3" }), span: { start: 90, end: 92 } },
     ]);
-    expect(parts.map((part) => (part.kind === "text" ? part.text : part.action.label))).toEqual([
-      "Brake later into ",
-      "T1",
-      " then ",
-      "T1",
+    expect(parts.map((part) => `${part.kind}:${part.text}`)).toEqual([
+      "text:Brake later into ",
+      "action:T1",
+      "text: then T10",
     ]);
+  });
+
+  const render = (text: string, actions: Record<string, unknown>[]) =>
+    splitCornerActionSpans(text, actions.map((overrides) => action(overrides) as never));
+  const joined = (parts: { text: string }[]) => parts.map((part) => part.text).join("");
+
+  test("exact span wraps the covered text", () => {
+    const parts = render("Brake at T1 now", [{ span: { start: 9, end: 11 } }]);
+    expect(parts.map((part) => part.kind)).toEqual(["text", "action", "text"]);
+    expect(parts[1]).toMatchObject({ kind: "action", text: "T1" });
+  });
+
+  test("off-by-N span relocates without eating neighbours", () => {
+    const text = "Brake at T1 now";
+    const parts = render(text, [{ span: { start: 7, end: 9 } }]);
+    expect(parts.map((part) => part.text)).toEqual(["Brake at ", "T1", " now"]);
+    expect(joined(parts)).toBe(text);
+  });
+
+  test("label longer than prose still renders prose text", () => {
+    const text = "Lift at T1 early";
+    const parts = render(text, [{ label: "T1 (TGR Corner)", span: { start: 8, end: 10 } }]);
+    expect(parts[1]).toMatchObject({ kind: "action", text: "T1" });
+    expect(joined(parts)).toBe(text);
+  });
+
+  test("Turn 1 slice is equivalent to T1", () => {
+    const parts = render("Lift at Turn 1 early", [{ span: { start: 8, end: 14 } }]);
+    expect(parts[1]).toMatchObject({ kind: "action", text: "Turn 1" });
+  });
+
+  test("T1 never matches inside T10 when relocating", () => {
+    const text = "Late at T10 but fine at T1.";
+    const parts = render(text, [{ span: { start: 0, end: 2 } }]);
+    expect(parts.map((part) => `${part.kind}:${part.text}`)).toEqual([
+      "text:Late at T10 but fine at ",
+      "action:T1",
+      "text:.",
+    ]);
+  });
+
+  test("out-of-range span relocates to the reference, drops when absent", () => {
+    const text = "Brake at T1 now";
+    expect(render(text, [{ span: { start: 40, end: 42 } }]).map((part) => `${part.kind}:${part.text}`)).toEqual([
+      "text:Brake at ",
+      "action:T1",
+      "text: now",
+    ]);
+    expect(render("No corner", [{ span: { start: 40, end: 42 } }])).toEqual([{ kind: "text", text: "No corner" }]);
+  });
+
+  test("unresolvable action is dropped and text stays plain", () => {
+    const text = "Nothing about the corner here";
+    const parts = render(text, [{ span: { start: 0, end: 2 } }]);
+    expect(parts).toEqual([{ kind: "text", text }]);
   });
 });

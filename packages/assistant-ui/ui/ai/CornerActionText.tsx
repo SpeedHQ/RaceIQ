@@ -42,7 +42,7 @@ export function CornerActionText({
               focus(part.action, { loop: event.shiftKey });
             }}
           >
-            {part.action.label}
+            {part.text}
           </Button>
         ),
       )}

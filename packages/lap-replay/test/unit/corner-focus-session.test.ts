@@ -5,6 +5,7 @@ import {
   resolveSessionCornerFocus,
   startCornerFocus,
 } from "../../ui/corner-focus";
+import { resolveTurnReference } from "../../contracts";
 import type { SpectateLap, SpectateSegment } from "../../contracts";
 import type { SpectateController, SpectateSnapshot } from "../../contracts/spectate";
 
@@ -13,11 +14,12 @@ function fakeController(aDistance = 0, bDistance = 0) {
   let a = aDistance;
   let b = bDistance;
   let seeking = false;
+  let generation = 0;
   const listeners = new Set<() => void>();
   const snapshot = (): SpectateSnapshot =>
     ({
       time: 0, duration: 0, playing: true, speed: 1, positionLock: false, canLock: false,
-      seeking, generation: 0, seekGeneration: 0,
+      seeking, generation: 0, seekGeneration: generation,
       a: { time: 0, distance: a, pose: null, values: {} },
       b: { time: 0, distance: b, pose: null, values: {} },
     }) as SpectateSnapshot;
@@ -28,7 +30,7 @@ function fakeController(aDistance = 0, bDistance = 0) {
     play: () => calls.push("play"),
     pause: () => calls.push("pause"),
     scrub: () => {},
-    seekDistance: (value) => { calls.push(`seek:${value}`); a = value; seeking = true; setTimeout(() => { seeking = false; listeners.forEach((l) => l()); }, 0); },
+    seekDistance: (value) => { generation++; calls.push(`seek:${value}`); a = value; seeking = true; listeners.forEach((l) => l()); setTimeout(() => { seeking = false; listeners.forEach((l) => l()); }, 0); },
     seekFrame: () => {},
     setSpeed: () => {},
     setPositionLock: () => {},
@@ -39,6 +41,7 @@ function fakeController(aDistance = 0, bDistance = 0) {
   return {
     controller,
     calls,
+    externalSeek(nextA: number) { generation++; a = nextA; listeners.forEach((listener) => listener()); },
     drive(nextA: number, nextB: number) { a = nextA; b = nextB; listeners.forEach((listener) => listener()); },
   };
 }
@@ -193,5 +196,35 @@ describe("distance scale for a replay lap", () => {
     const lap = { distance: 500, samples: [] } as unknown as SpectateLap;
     expect(distanceScaleForLap(lap, 900)).toEqual({ maximum: 900, distanceOrigin: 0 });
     expect(distanceScaleForLap(lap)).toEqual({ maximum: 500, distanceOrigin: 0 });
+  });
+});
+
+describe("linked focus entry", () => {
+  test("seeks to the supplied primary entry, not the minimum across laps", () => {
+    const fake = fakeController();
+    const handle = startCornerFocus(fake.controller, {
+      ranges: [{ start: 300, end: 400 }, { start: 280, end: 390 }],
+      entry: 300,
+      loop: false,
+      primary: "a",
+      primaryExit: 400,
+      exits: [{ side: "b", distance: 390 }],
+    });
+    expect(handle?.entry).toBe(300);
+    expect(fake.calls[0]).toBe("seek:300");
+  });
+});
+
+describe("multi-turn named corner references", () => {
+  const esses: SpectateSegment[] = [{ name: "Esses", type: "corner", startFrac: 0.4, endFrac: 0.5, number: 12, covers: [13] }];
+
+  test("Turn 12, T13, the name and T12-13 each resolve to the one segment", () => {
+    const turns = cornerTurnsFromSegments(esses);
+    for (const reference of ["Turn 12", "T13", "Esses", "T12-13"]) {
+      const turn = resolveTurnReference(reference, turns);
+      expect(turn).not.toBeNull();
+      const resolved = resolveSessionCornerFocus({ cornerKey: turn!.key, target: "solo" }, turns, esses, scales());
+      expect(resolved?.ranges).toEqual([{ start: 400, end: 500 }]);
+    }
   });
 });

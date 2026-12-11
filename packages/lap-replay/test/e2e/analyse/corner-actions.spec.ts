@@ -47,7 +47,7 @@ function segmentAction(segment: TrackSegment, id: string, path: string, text: st
   return {
     id,
     cornerKey: `t${segment.number}`,
-    label: segment.name && segment.name !== label ? `${label} · ${segment.name}` : label,
+    label: segment.name && segment.name !== label ? `${label} (${segment.name})` : label,
     target,
     path,
     span: { start, end: start + label.length },
@@ -354,9 +354,44 @@ test("T1 and T10 focus their own bounds and unknown actions do not seek", async 
     await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
     await openAnalysis(page);
     reopened = page.getByRole("dialog");
-    await reopened.locator('[data-corner-action="a-stranger"]').click();
+    await expect(reopened.locator('[data-corner-action="a-stranger"]')).toHaveCount(0);
     await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
     await reopened.getByRole("button", { name: "Close" }).click();
+  } finally {
+    await request.put("/api/settings", { data: original });
+  }
+});
+
+test("clicking a corner action moves the replay playhead to the corner entry", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const original = await configureMockAi(request);
+  const lap = await getSeededLapMeta(request, "fm-2023");
+  const segments = await cornerSegments(request, lap.trackId);
+  const corner = segments.find((segment) => segment.number === 3) ?? segments[segments.length - 1]!;
+  const fixture = analysisFixture(corner);
+
+  try {
+    await mockAnalysis(page, lap.id, fixture, segments);
+    await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
+    const clock = page.locator("[data-spectate-playback]");
+    await expect.poll(async () => Number(await clock.getAttribute("data-duration"))).toBeGreaterThan(0);
+    await expect(clock).toHaveAttribute("data-playing", "false");
+    const distanceBefore = Number(await clock.getAttribute("data-a-distance"));
+
+    await openAnalysis(page);
+    const dialog = page.getByRole("dialog");
+    await dialog.locator('[data-corner-action="a-verdict"]').click();
+    await expect(focusMap(page)).toBeVisible();
+
+    const overview = page.locator("[data-spectate-overview]");
+    const entry = Number(await overview.getAttribute("data-corner-focus-distance-start"));
+    const exit = Number(await overview.getAttribute("data-corner-focus-distance-end"));
+    expect(exit).toBeGreaterThan(entry);
+    expect(distanceBefore).toBeLessThan(entry - 1);
+    await expect.poll(async () => {
+      const distance = Number(await clock.getAttribute("data-a-distance"));
+      return distance >= entry - 1 && distance <= exit + 1;
+    }).toBe(true);
   } finally {
     await request.put("/api/settings", { data: original });
   }
