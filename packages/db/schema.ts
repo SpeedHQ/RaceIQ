@@ -1005,6 +1005,7 @@ export const strategySessionState = sqliteTable("strategy_session_state", {
 	highWaterEpoch: integer("high_water_epoch").notNull().default(0),
 	highWaterSequence: integer("high_water_sequence").notNull().default(-1),
 	rebuildGeneration: text("rebuild_generation"),
+	backfillFailedVersion: text("backfill_failed_version"),
 });
 
 export const strategySourceAdmissions = sqliteTable("strategy_source_admissions", {

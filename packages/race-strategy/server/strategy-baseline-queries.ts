@@ -51,7 +51,7 @@ function historicalRate(spec: MetricSpec, sources: readonly BaselineSource[], ev
 export async function getStrategyBaseline(target: StintSummary): Promise<HistoricalBaseline> {
   const tx = await client.transaction("read");
   try {
-    const args: InValue[] = [target.gameId, target.driverKey, target.trackId, target.carId, target.id, target.compatibility.setupKey];
+    const args: InValue[] = [target.driverKey, target.gameId, target.trackId, target.carId, target.compatibility.setupKey, target.gameId, target.trackId, target.carId, target.id];
     let piFilter = "";
     if (target.gameId === "fm-2023") {
       piFilter = "AND json_extract(s.payload, '$.pi') = ?";
@@ -71,10 +71,11 @@ export async function getStrategyBaseline(target: StintSummary): Promise<Histori
     }
     const result = target.carId === "" || target.trackId === "" ? { rows: [] } : await tx.execute({
       sql: `SELECT s.payload, s.totals FROM strategy_stints s JOIN sessions ON sessions.id = s.session_id
-        WHERE sessions.game_id = ? AND sessions.ownership = 'mine' AND s.driver_key = ?
-          AND sessions.track_id = ? AND sessions.car_id = ? AND s.id != ?
-          AND json_extract(s.payload, '$.compatibility.setupKey') IS ? ${piFilter}
-          AND s.status IN ('completed','interrupted') AND json_extract(s.payload, '$.endedAt') IS NOT NULL
+        WHERE s.driver_key = ? AND s.status IN ('completed','interrupted')
+          AND json_extract(s.payload, '$.gameId') = ? AND json_extract(s.payload, '$.trackId') = ? AND json_extract(s.payload, '$.carId') = ?
+          AND json_extract(s.payload, '$.compatibility.setupKey') IS ?
+          AND sessions.game_id = ? AND sessions.ownership = 'mine' AND sessions.track_id = ? AND sessions.car_id = ? AND s.id != ? ${piFilter}
+          AND json_extract(s.payload, '$.endedAt') IS NOT NULL
           AND (${predicates.join(" OR ") || "0"})
         ORDER BY json_extract(s.payload, '$.endedAt') DESC, s.id DESC LIMIT 20`, args,
     });

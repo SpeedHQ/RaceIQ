@@ -3,7 +3,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { LapCompleteEvent, LapSavedEvent } from "@raceiq/game-sdk/lap-detection/types";
 import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { strategyBoundaryReason, strategyContext, strategyContinuousWear, StrategyBoundaryTracker } from "./strategy-context";
+import { strategyBoundaryReason, strategyBoundarySplits, strategyContext, strategyContinuousWear, StrategyBoundaryTracker } from "./strategy-context";
 import { StintMetricAccumulator } from "./stint-accumulator";
 import { aggregateLapMetrics, type LapMetricContribution } from "./lap-metrics";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -59,7 +59,8 @@ export class StrategyRebuild implements StrategyRebuildPort {
     this.ensure(packet);
     if (this.identityEnded) return;
     const boundary = this.previous ? this.boundaryTracker.observe(this.previous, packet) : 0;
-    if (boundary && this.active) this.splitStint(this.active, boundary, packet);
+    if (this.active && strategyBoundarySplits(boundary)) this.splitStint(this.active, boundary, packet);
+    else if (boundary && packet.LapNumber === this.previous?.LapNumber) this.crossedLaps.add(packet.LapNumber);
     this.previous = packet;
     this.observedAt = frameTimeIso(packet) ?? this.observedAt;
   }

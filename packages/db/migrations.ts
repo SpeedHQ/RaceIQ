@@ -2342,6 +2342,13 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `DROP TABLE active_race_plan`,
     ],
   },
+  {
+    version: 90,
+    name: "mark failed strategy backfill attempts",
+    sql: [
+      `ALTER TABLE strategy_session_state ADD COLUMN backfill_failed_version TEXT`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

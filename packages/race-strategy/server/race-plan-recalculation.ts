@@ -38,15 +38,13 @@ async function loadSavedPlan(reader: Reader, id: string): Promise<RacePlan> {
   catch { throw new InvalidRacePlanError(); }
 }
 
-async function recentSessionIds(reader: Reader, saved: RacePlan): Promise<Set<number>> {
-  const sessionResult = await reader.execute({
-    sql: `SELECT s.id FROM sessions s WHERE s.game_id=? AND s.car_id=? AND s.track_id=? AND s.ownership='mine'
-      AND (NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id)
-        OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id AND c.status='sealed'))
-      ORDER BY s.created_at DESC,s.id DESC`,
-    args: [saved.gameId, saved.carId, saved.trackId],
-  });
-  return new Set(sessionResult.rows.filter((row) => !isRecordingSession(Number(row.id))).slice(0, 5).map((row) => Number(row.id)));
+function recentSessionIds(candidates: readonly Candidate[]): Set<number> {
+  const ids = new Set<number>();
+  for (const { summary } of candidates) {
+    if (ids.size === 5) break;
+    ids.add(summary.sessionId);
+  }
+  return ids;
 }
 
 function candidateRowMatches(summary: StintSummary, row: Row): boolean {
@@ -84,18 +82,28 @@ function newestFirst(a: Candidate, b: Candidate): number {
     b.endedAt - a.endedAt || b.summary.ordinal - a.summary.ordinal || a.summary.id.localeCompare(b.summary.id);
 }
 
+const CANDIDATE_PAGE_SIZE = 500;
+const MAX_CANDIDATES = 500;
+
 async function loadCandidates(reader: Reader, saved: RacePlan): Promise<Candidate[]> {
-  const result = await reader.execute({
-    sql: `SELECT s.id, s.session_id, s.payload, s.driver_key, s.ordinal, s.status, se.created_at, se.ownership, se.game_id, se.car_id, se.track_id
-      FROM strategy_stints s JOIN sessions se ON se.id=s.session_id
-      WHERE se.game_id=? AND se.car_id=? AND se.track_id=? AND se.ownership='mine'
-        AND (NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=se.id)
-          OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=se.id AND c.status='sealed'))
-        AND s.driver_key='local-player' AND s.status IN ('completed','interrupted')
-      ORDER BY se.created_at DESC,se.id DESC,s.ordinal DESC,s.id ASC LIMIT 500`,
-    args: [saved.gameId, saved.carId, saved.trackId],
-  });
-  const candidates = result.rows.map((row) => recalculationCandidate(row, saved)).filter((candidate) => candidate !== null);
+  const candidates: Candidate[] = [];
+  for (let offset = 0; candidates.length < MAX_CANDIDATES; offset += CANDIDATE_PAGE_SIZE) {
+    const result = await reader.execute({
+      sql: `SELECT s.id, s.session_id, s.payload, s.driver_key, s.ordinal, s.status, se.created_at, se.ownership, se.game_id, se.car_id, se.track_id
+        FROM strategy_stints s JOIN sessions se ON se.id=s.session_id
+        WHERE se.game_id=? AND se.car_id=? AND se.track_id=? AND se.ownership='mine'
+          AND (NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=se.id)
+            OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=se.id AND c.status='sealed'))
+          AND s.driver_key='local-player' AND s.status IN ('completed','interrupted')
+        ORDER BY se.created_at DESC,se.id DESC,s.ordinal DESC,s.id ASC LIMIT ? OFFSET ?`,
+      args: [saved.gameId, saved.carId, saved.trackId, CANDIDATE_PAGE_SIZE, offset],
+    });
+    for (const row of result.rows) {
+      const candidate = recalculationCandidate(row, saved);
+      if (candidate) candidates.push(candidate);
+    }
+    if (result.rows.length < CANDIDATE_PAGE_SIZE) break;
+  }
   return candidates.sort(newestFirst);
 }
 
@@ -219,8 +227,8 @@ async function loadRecalculationEvidence(id: string): Promise<RecalculationEvide
   const tx = await client.transaction("read");
   try {
     const saved = await loadSavedPlan(tx, id);
-    const recentIds = await recentSessionIds(tx, saved);
     const candidates = await loadCandidates(tx, saved);
+    const recentIds = recentSessionIds(candidates);
     await tx.commit();
     return { saved, recentIds, candidates };
   } catch (error) { await tx.rollback(); throw error; }

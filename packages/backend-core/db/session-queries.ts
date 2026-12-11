@@ -409,7 +409,7 @@ export async function updateSessionCarTrack(
   trackId: string,
 ): Promise<boolean> {
   const result = await withDatabaseWrite(() => db.transaction(async (tx) => {
-    const scopes = await tx.select({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
+    const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
       .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
     const updated = await tx.update(sessions).set({ carId, trackId }).where(eq(sessions.id, sessionId)).run();
     const changes: StrategyHistoryUpdatedMessage[] = [];
@@ -733,7 +733,7 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
       eq(sessionCaptureSplitJobs.status, "queued"),
     )).run();
     const lapRows = await tx.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, sessionId)).all();
-    const scopes = await tx.select({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
+    const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
       .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
     await tx.delete(sessions).where(eq(sessions.id, sessionId)).run();
     const changes: StrategyHistoryUpdatedMessage[] = [];

@@ -58,10 +58,16 @@ export function strategyContext(packet: TelemetryPacket): Pick<StintIdentity, "g
       conditions: { weather: contextWeather(packet),
         airTemperatureC: finiteOrNull(packet.f1?.airTemperature), trackTemperatureC: finiteOrNull(packet.f1?.trackTemperature) } } };
 }
-export const StrategyBoundary = { Rewind: 1, Configuration: 2, Tires: 4, Fuel: 8, Pit: 16, Gap: 32, Energy: 64, Weather: 128, Compound: 256 } as const;
+export const StrategyBoundary = { Rewind: 1, Configuration: 2, Tires: 4, Fuel: 8, Pit: 16, Gap: 32, Energy: 64, Weather: 128, Compound: 256, SameService: 512 } as const;
 const wearChannels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
 const RESET_BOUNDARIES = StrategyBoundary.Rewind | StrategyBoundary.Gap | StrategyBoundary.Configuration | StrategyBoundary.Weather;
 const DEFERRABLE_BOUNDARIES = StrategyBoundary.Tires | StrategyBoundary.Fuel | StrategyBoundary.Energy | StrategyBoundary.Compound;
+const SERVICE_BOUNDARIES = StrategyBoundary.Tires | StrategyBoundary.Fuel | StrategyBoundary.Energy;
+
+/** A service boundary inside an already-open stationary service continues that stint instead of splitting it. */
+export function strategyBoundarySplits(boundary: number): boolean {
+  return boundary !== 0 && !(boundary & StrategyBoundary.SameService);
+}
 
 function sourceGap(before: TelemetryPacket, after: TelemetryPacket): boolean {
   return after.TimestampMS - before.TimestampMS > 5_000 || after.LapNumber > before.LapNumber + 1 || after.LapNumber < before.LapNumber;
@@ -143,6 +149,7 @@ export class StrategyBoundaryTracker {
   private refueling = false;
   private energyRefilling = false;
   private fuelFloor: number | null = null;
+  private servicing = false;
 
   observe(before: TelemetryPacket, after: TelemetryPacket): number {
     const wasPit = strategyPitState(before);
@@ -174,9 +181,19 @@ export class StrategyBoundaryTracker {
   }
 
   private observeTrack(before: TelemetryPacket, after: TelemetryPacket, flags: number): number {
-    if (resumedDriving(before, after)) this.refueling = false;
-    const coalesced = this.coalesceEnergy(this.coalesceFuel(flags));
-    if (coalesced & (RESET_BOUNDARIES | StrategyBoundary.Compound)) this.reset();
+    if (resumedDriving(before, after)) {
+      this.refueling = false;
+      this.servicing = false;
+    }
+    let coalesced = this.coalesceEnergy(this.coalesceFuel(flags));
+    if (coalesced & (RESET_BOUNDARIES | StrategyBoundary.Compound)) {
+      this.reset();
+      return coalesced;
+    }
+    if (!(coalesced & SERVICE_BOUNDARIES)) return coalesced;
+    // Forza has no pit-lane signal: tire swap and refill land on separate frames of one stop.
+    if (this.servicing && !(coalesced & ~SERVICE_BOUNDARIES)) coalesced |= StrategyBoundary.SameService;
+    this.servicing = true;
     return coalesced;
   }
 
@@ -213,6 +230,7 @@ export class StrategyBoundaryTracker {
     this.refueling = false;
     this.energyRefilling = false;
     this.fuelFloor = null;
+    this.servicing = false;
   }
 }
 

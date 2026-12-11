@@ -9,7 +9,7 @@ export { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 export type { LapMetricContribution } from "./lap-metrics";
 export { StintMetricAccumulator, rebuildStintSummary } from "./stint-accumulator";
 export type { StintIdentity, StrategyTotals } from "./stint-accumulator";
-export { StrategyBoundary, StrategyBoundaryTracker, strategyBoundary, strategyBoundaryReason, strategyContext, strategyContinuousWear, strategyPitState } from "./strategy-context";
+export { StrategyBoundary, StrategyBoundaryTracker, strategyBoundary, strategyBoundaryReason, strategyBoundarySplits, strategyContext, strategyContinuousWear, strategyPitState } from "./strategy-context";
 export { subscribeStrategyHistory, publishStrategyHistory } from "./history-events";
 export { getStrategyBaseline } from "./strategy-baseline-queries";
 export { StaleStrategyIdentityError, InvalidStrategyCursorError, strategyHistoryChanges, publishStrategyChanges, persistStrategyLapMetrics, saveStrategyStint, closeStrategyStint, interruptActiveStrategyStints, getStrategyHistoryRevision, strategySessionExists, getStrategyStints, admitStrategyObservation, savePitEstimate, clearPitEstimates, getPitEstimatePage, activateStrategyRebuild } from "./strategy-queries";

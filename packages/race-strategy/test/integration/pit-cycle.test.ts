@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { classifyPitCycleLap, forzaPitTransitionEvidence } from "@raceiq/analysis-core/racing/laps/pit-cycle";
-import { StrategyBoundary, StrategyBoundaryTracker, strategyBoundaryReason } from "@raceiq/race-strategy/server";
+import { StrategyBoundary, StrategyBoundaryTracker, strategyBoundaryReason, strategyBoundarySplits } from "@raceiq/race-strategy/server";
 import { StrategyRebuild } from "@raceiq/race-strategy/server";
 import type { LapCompleteEvent } from "@raceiq/game-sdk/lap-detection/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -131,6 +131,20 @@ describe("strategy boundary state", () => {
     expect(tracker.observe(packet(0.06), packet(0.07, 0.01)) & StrategyBoundary.Tires).toBeTruthy();
     tracker.reset();
     expect(tracker.observe(packet(0.07), packet(0.08)) & StrategyBoundary.Fuel).toBeTruthy();
+  });
+  test("Forza tire swap then refill on separate stationary frames splits the stint once", () => {
+    const tracker = new StrategyBoundaryTracker();
+    const packet = (fuel: number, wear: number, distance = 100) => forza({ Fuel: fuel, TireWearFL: wear, DistanceTraveled: distance });
+
+    const tires = tracker.observe(packet(0.05, 0.05), packet(0.05, 0.01));
+    const fuel = tracker.observe(packet(0.05, 0.01), packet(0.06, 0.01));
+    const nextStop = [tracker.observe(packet(0.06, 0.01), packet(0.05, 0.01, 101)), tracker.observe(packet(0.05, 0.01, 101), packet(0.06, 0.01, 101))];
+
+    expect(tires & StrategyBoundary.Tires).toBeTruthy();
+    expect(strategyBoundarySplits(tires)).toBe(true);
+    expect(fuel & StrategyBoundary.Fuel).toBeTruthy();
+    expect(strategyBoundarySplits(fuel)).toBe(false);
+    expect(strategyBoundarySplits(nextStop[1])).toBe(true);
   });
   test("keeps configuration and timebase boundaries while refueling is coalesced", () => {
     const tracker = new StrategyBoundaryTracker();

@@ -105,7 +105,8 @@ export async function closeStrategyStint(summary: StintSummary): Promise<void> {
   const tx = await client.transaction("write");
   try {
     await assertStrategyIdentity(tx, summary);
-    await tx.execute({ sql: "UPDATE strategy_stints SET status=?,payload=?,revision=? WHERE id=?", args: [summary.status,JSON.stringify(summary),summary.revision,summary.id] });
+    const closed = await tx.execute({ sql: "UPDATE strategy_stints SET status=?,payload=?,revision=? WHERE id=?", args: [summary.status,JSON.stringify(summary),summary.revision,summary.id] });
+    if (closed.rowsAffected === 0) { await tx.commit(); return; }
     const changes = await strategyHistoryChanges(tx, [summary]);
     await tx.commit();
     publishStrategyChanges(changes);

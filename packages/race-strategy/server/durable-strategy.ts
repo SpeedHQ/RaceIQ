@@ -9,7 +9,7 @@ import { getStrategyBaseline } from "./strategy-baseline-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 import { StintMetricAccumulator } from "./stint-accumulator";
-import { strategyContext, strategyBoundaryReason, strategyContinuousWear, strategyPitState, StrategyBoundary, StrategyBoundaryTracker } from "./strategy-context";
+import { strategyContext, strategyBoundaryReason, strategyBoundarySplits, strategyContinuousWear, strategyPitState, StrategyBoundary, StrategyBoundaryTracker } from "./strategy-context";
 import { getPacketTireCompound, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { getTireThresholdOverrides } from "@raceiq/runtime-config/settings";
 import { subscribeStrategyHistory } from "./history-events";
@@ -25,11 +25,13 @@ interface StintState {
   fuelUnit: StintSummary["fuelUnit"]; fuelReserve: ActivePlanFuelReserve | null;
 }
 interface PendingLap { state: StintState; resolve: (event: LapSavedEvent) => void; reject: (error: Error) => void }
-interface WriteJob { state: StintState; run: () => Promise<void> }
-interface Admission { sessionId: number; sourceEpoch: string; coordinate: number; order?: SourceOrder; running: boolean; cancelled: boolean; waiters: Array<{ resolve: (order: SourceOrder) => void; reject: (error: Error) => void }> }
+interface WriteJob { state: StintState; run: () => Promise<void>; attempts: number }
+interface Admission { sessionId: number; sourceEpoch: string; sourceKey: string; order?: SourceOrder; running: boolean; cancelled: boolean; waiters: Array<{ resolve: (order: SourceOrder) => void; reject: (error: Error) => void }> }
 const sourceCoordinate = Symbol("strategy-source-coordinate");
 let nextSourceCoordinate = 0;
 class TerminalLapSaveError extends Error {}
+class AbandonedLapError extends Error {}
+const MAX_JOB_ATTEMPTS = 3;
 const wheels = ["TireWearFL", "TireWearFR", "TireWearRL", "TireWearRR"] as const;
 
 /** Ordered small evidence writes; no database work or raw-history decoding at frame rate. */
@@ -91,6 +93,13 @@ export class DurableStrategyTracker implements DurableStrategyPort {
       this.persistenceError = true;
       console.error("[Strategy] Driver ownership unavailable:", error);
     }
+    try {
+      const stored = await client.execute({ sql: "SELECT COALESCE(MAX(ordinal),0) AS ordinal FROM strategy_stints WHERE session_id=? AND driver_key=?", args: [session.sessionId, this.driverKey] });
+      this.ordinal = Number(stored.rows[0]?.ordinal ?? 0);
+    } catch (error) {
+      this.persistenceError = true;
+      console.error("[Strategy] Stint ordinal unavailable:", error);
+    }
     this.createStint(packet);
     await this.drain();
   }
@@ -117,15 +126,16 @@ export class DurableStrategyTracker implements DurableStrategyPort {
       (packet as TelemetryPacket & { [sourceCoordinate]?: number })[sourceCoordinate] = ++nextSourceCoordinate;
     }
   }
-  private admission(state: StintState, packet: TelemetryPacket): () => Promise<SourceOrder> {
+  private admission(state: StintState, packet: TelemetryPacket, purpose = "observation"): () => Promise<SourceOrder> {
     this.beginFrame(packet);
     const coordinate = (packet as TelemetryPacket & { [sourceCoordinate]?: number })[sourceCoordinate]!;
     const sessionId = state.live.sessionId;
     const sourceEpoch = state.sourceEpoch;
-    const key = `${sessionId}:${sourceEpoch}:${coordinate}`;
+    const sourceKey = `${coordinate}:${purpose}`;
+    const key = `${sessionId}:${sourceEpoch}:${sourceKey}`;
     let admission = this.admissions.get(key);
     if (!admission) {
-      admission = { sessionId, sourceEpoch, coordinate, running: false, cancelled: false, waiters: [] };
+      admission = { sessionId, sourceEpoch, sourceKey, running: false, cancelled: false, waiters: [] };
       this.admissions.set(key, admission);
       this.admissionQueue.push(admission);
     }
@@ -140,7 +150,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     const current = this.admissionQueue[0];
     if (!current || current.running) return;
     current.running = true;
-    void admitStrategyObservation(current.sessionId, current.sourceEpoch, String(current.coordinate)).then((order) => {
+    void admitStrategyObservation(current.sessionId, current.sourceEpoch, current.sourceKey).then((order) => {
       if (current.cancelled || this.admissionQueue[0] !== current) return;
       current.order = order;
       this.admissionQueue.shift();
@@ -179,8 +189,9 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     if (!boundary) return;
     if (packet.LapNumber === previous.LapNumber) this.crossedLaps.add(packet.LapNumber);
     if (boundary & StrategyBoundary.Rewind) this.epoch++;
-    this.close(state, strategyBoundaryReason(boundary), "observed");
     this.tireReset ||= (boundary & StrategyBoundary.Tires) !== 0;
+    if (!strategyBoundarySplits(boundary)) return;
+    this.close(state, strategyBoundaryReason(boundary), "observed");
     this.createStint(packet);
   }
   prepareLap(event: LapCompleteEvent): void {
@@ -203,7 +214,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     this.pending.set(key, waiting);
     const observedAt = new Date().toISOString();
     // Admission starts now, before waiting for the saved lap or deriving an estimate.
-    const order = this.admission(state, last);
+    const order = this.admission(state, last, "lap-completed");
     void order().catch(() => {});
     let snapshot: StintSummary | null = null;
     this.enqueue(state, async () => {
@@ -280,7 +291,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     finally { if (generation === state.generation) { state.refreshing = false; this.updateLive(state); } }
   }
   private enqueue(state: StintState, run: () => Promise<void>): void {
-    this.jobs.push({ state, run });
+    this.jobs.push({ state, run, attempts: 0 });
     void this.drain();
   }
   private drain(): Promise<void> {
@@ -313,12 +324,24 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   }
   private jobFailed(job: (typeof this.jobs)[number], error: unknown): boolean {
     if (error instanceof StaleStrategyIdentityError) { this.discardSession(job.state.live.sessionId); return true; }
+    if (error instanceof AbandonedLapError) { this.jobs.shift(); return true; }
     this.persistenceError = true;
     const terminal = error instanceof TerminalLapSaveError;
     if (terminal) this.jobs.shift();
     if (this.active) this.updateLive(this.active);
-    if (!terminal) console.error("[Strategy] Durable write failed:", error);
-    return terminal;
+    if (terminal) return true;
+    job.attempts++;
+    console.error("[Strategy] Durable write failed:", error);
+    if (job.attempts < MAX_JOB_ATTEMPTS) return false;
+    console.error("[Strategy] Durable write dropped after repeated failures");
+    this.jobs.shift();
+    return true;
+  }
+  private abandonPendingLaps(): void {
+    for (const queue of this.pending.values()) {
+      for (const pending of queue) pending.reject(new AbandonedLapError("Strategy session ended before the lap was saved"));
+    }
+    this.pending.clear();
   }
   private updated(state: StintState): void {
     this.notify({ type: "strategy-updated", sessionId: state.live.sessionId, driverKey: state.live.driverKey, stintId: state.live.stintId, revision: state.live.revision });
@@ -341,7 +364,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   private close(state: StintState, reason: string, confidence: StintSummary["boundary"]["confidence"]): void {
     const packet = state.preEntryPacket ?? state.lastPacket;
     const observedAt = new Date(state.lastObservedAt).toISOString();
-    const order = this.admission(state, state.lastPacket);
+    const order = this.admission(state, state.lastPacket, "stint-ended");
     void order().catch(() => {});
     let summary: StintSummary | null = null;
     this.enqueue(state, async () => {
@@ -354,6 +377,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   }
   async finish(): Promise<void> {
     if (this.active) { this.close(this.active, "session-ended", "observed"); this.active = null; }
+    this.abandonPendingLaps();
     await this.drain();
     this.previous = null;
     this.boundaryTracker.reset();
@@ -364,7 +388,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   async admitClearBoundary(sessionId: number, driverKey: string): Promise<void> {
     const state = this.active;
     if (!state || state.live.sessionId !== sessionId || state.live.driverKey !== driverKey) return;
-    await this.admission(state, state.lastPacket)();
+    await Promise.all(["observation", "lap-completed", "stint-ended"].map((purpose) => this.admission(state, state.lastPacket, purpose)()));
   }
   bindCaptureEpoch(epoch: string): void {
     this.captureEpoch = epoch;

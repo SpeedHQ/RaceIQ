@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import { bootServer } from "../../src/runtime/boot";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { NativeLmuMemory, type NativeLmuInput } from "./lmu-live-source";
 
 // Test composition replaces only the unavailable OS mapping. Parser, pipeline,
@@ -10,6 +11,7 @@ const fixture = new NativeLmuMemory();
 const source = new LMUTelemetrySource({
   reader: { start() {}, async stop() {}, readLatest: () => fixture.memory },
   rest: false,
+  ports: backendGameHostPorts,
 });
 // Runner owns this source; the OS process supervisor must not stop it on Windows.
 for await (const line of createInterface({ input: process.stdin })) {
