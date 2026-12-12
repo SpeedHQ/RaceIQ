@@ -6,20 +6,20 @@ import { createAcEvoParserCache, parseAcEvoBuffers } from "../../src/parser";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { isAcEvoTouristLayout } from "../../src/layout-policy";
-import { registerAcEvoTrack } from "@raceiq/backend-core/db/discovered-tracks";
+import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
 import { getRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 
 const RECORDING_PARTS = [
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
 ];
 
 type Finish = { time: number; valid: boolean | null | undefined; segment: number };
@@ -197,6 +197,29 @@ describe("AC EVO tourist timed-attempt lifecycle", () => {
     expect(captures[1].packets[0].DistanceTraveled).toBe(200);
   });
 
+
+  test("activity restart while paused ends the attempt and records the restarted run as a new lap", async () => {
+    const captures: KunosLapCapture[] = [];
+    const engine = createTouristEngine(captures);
+    for (const packet of [
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 0 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 38 }),
+      touristPacket({ CurrentLap: 60, DistanceTraveled: 1500 }),
+      touristPacket({ CurrentLap: 0.5, LastLap: 118.98, LapNumber: 2, DistanceTraveled: 2800 }),
+    ]) await engine.feed(packet);
+    await engine.finalize();
+    expect(captures.map(({ lapNumber, lapTime, invalidReason }) => [lapNumber, lapTime, invalidReason])).toEqual([
+      [1, 11.451, "restarted"],
+      [2, 118.98, undefined],
+    ]);
+    expect(captures[1].packets[0].DistanceTraveled).toBe(38);
+  });
 
   test("mid-attempt attachment does not fabricate timed attempts", async () => {
     const captures: KunosLapCapture[] = [];

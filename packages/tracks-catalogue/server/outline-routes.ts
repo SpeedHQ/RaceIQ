@@ -14,7 +14,7 @@ import {
   normalizeToFixedPoints,
   averageOutlines,
   smoothOutline,
-} from "@raceiq/backend-core/lap-detection/detector";
+} from "@raceiq/game-sdk/lap-detection/detector";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
@@ -202,9 +202,10 @@ export const trackOutlineRoutes = new Hono()
   // GET /api/track-outline/:trackId — track outline coordinates.
   .get("/api/track-outline/:trackId",
     zValidator("param", TrackIdParamSchema),
-    zValidator("query", GameIdQuerySchema.extend({ optional: z.literal("1").optional() })),
+    zValidator("query", GameIdQuerySchema.extend({ optional: z.literal("1").optional(), routeId: z.string().min(1).optional() })),
     async (c) => {
       const { trackId } = c.req.valid("param");
+      const { routeId } = c.req.valid("query");
       const gameId = c.req.query("gameId");
       // Dashboard maps are optional data. Preserve 404 for callers requiring
       // geometry, without inventing a layout for ambiguous legacy identities.
@@ -217,9 +218,9 @@ export const trackOutlineRoutes = new Hono()
         // LMU world +Z points down-screen under the default canvas mapping; rotate 180° (flip both axes) for the catalogue map.
         return c.json({ points, flipX: true, flipZ: true, source: "extracted" });
       }
-      const resolved = gameId ? await resolveTrackOutline(trackId, gameId) : null;
+      const resolved = gameId ? await resolveTrackOutline(trackId, gameId, routeId) : null;
       if (resolved) {
-        const startYaw = gameId === "iracing" ? null : getStartYaw(trackId, gameId!);
+        const startYaw = gameId === "iracing" || routeId ? null : getStartYaw(trackId, gameId!);
         const altitude = gameId === "fm-2023" ? getTrackAltitudeByOrdinal(Number(trackId)) : null;
         return c.json({
           ...resolved,

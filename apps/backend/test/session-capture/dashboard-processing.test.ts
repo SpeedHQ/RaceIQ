@@ -6,8 +6,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { initServerGameAdapters } from "../../src/games/init";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import {
   markDashboardCaptureCheckpoint,
@@ -20,7 +20,7 @@ import {
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createRecording, drivenRows } from "@raceiq/game-iracing/test-support/games/iracing-ibt";
-const fixture = resolve(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
+const fixture = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
 const sessionIds: number[] = [];
 const tempDirs: string[] = [];
 

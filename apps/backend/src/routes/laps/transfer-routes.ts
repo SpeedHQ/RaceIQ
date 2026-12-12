@@ -6,7 +6,7 @@ import { Hono } from "hono";
 
 import { getGame } from "@raceiq/shared/games/registry";
 import { getLapsForSession } from "@raceiq/backend-core/db/lap-reprocessing-queries";
-import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
+import { getTuneById as getDbTune } from "@raceiq/db/tune-queries";
 import { buildLapsZip, lapsZipFilename, importLapsZip, detectLapsZip } from "../../laps/archive";
 import { importSessionBin, detectGameIdFromBuffer } from "@raceiq/backend-core/session-capture/import-capture";
 import { cancelStagedIbt, commitStagedIbt, stageIbtUpload } from "../../imports/iracing-ibt";

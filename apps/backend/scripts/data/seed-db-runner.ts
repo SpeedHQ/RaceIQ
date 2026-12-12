@@ -1,5 +1,5 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
-import { db, closeDb, initDb } from "@raceiq/backend-core/db/index";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
+import { db, closeDb, initDb } from "@raceiq/db";
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
@@ -15,19 +15,20 @@ import {
 } from "@raceiq/capture-formats/session/framing";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
-import { LMU_DUMP_MAGIC, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
+import { LMU_DUMP_LEGACY_VERSION, LMU_DUMP_MAGIC, LMU_DUMP_RAW_MEMORY_TYPE, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
 import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { profiles, sessions } from "@raceiq/backend-core/db/schema";
+import { profiles, sessions } from "@raceiq/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { assertSafeTarget, seedRowCount } from "@raceiq/tooling-data/data/seed-db-safety";
 import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
-import { insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
+import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
+import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
-import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS, PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/tooling-data/data/seed-db-options";
+import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS, PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
@@ -47,7 +48,7 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
     if (!headerRead) {
       if (pending.length < 16) continue;
       if (!pending.subarray(0, 8).equals(LMU_DUMP_MAGIC) ||
-          pending.readUInt32LE(8) !== LMU_DUMP_VERSION) {
+          ![LMU_DUMP_LEGACY_VERSION, LMU_DUMP_VERSION].includes(pending.readUInt32LE(8))) {
         throw new Error(`Invalid LMU seed recording: ${path}`);
       }
       declaredCount = pending.readUInt32LE(12);
@@ -57,7 +58,8 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
     while (offset + 5 <= pending.length && (!declaredCount || count < declaredCount)) {
       const type = pending.readUInt8(offset);
       const size = pending.readUInt32LE(offset + 1);
-      if (type !== 0 || size === 0 || size > LMU_MAX_SOURCE_FRAME_SIZE) {
+      const raw = type === LMU_DUMP_RAW_MEMORY_TYPE;
+      if (!raw && (type !== 0 || size === 0 || size > LMU_MAX_SOURCE_FRAME_SIZE)) {
         throw new Error(`Invalid LMU seed frame ${count}`);
       }
       if (offset + 5 + size > pending.length) break;
@@ -65,7 +67,8 @@ async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
       const frame = pending.subarray(offset, offset + size);
       offset += size;
       count++;
-      yield frame;
+      // Raw game-memory records are for reprocessing; seeding uses the processed frames.
+      if (!raw) yield frame;
     }
     pending = pending.subarray(offset);
     offset = 0;
@@ -134,6 +137,7 @@ async function main(): Promise<void> {
   if (options.reset) await removeSeedData();
   if (await seedRowCount()) {
     markOnboardingComplete();
+    if (seedSnapshotState.restored) await insertDemoChats();
     const indexDurationMs = await reconcileSeedLmuOpponentIndexes();
     const seedDurationMs = performance.now() - seedStartedAt;
     console.log(`[DB Seed] Durations: seed=${seedDurationMs.toFixed(1)}ms, import=0.0ms, index=${indexDurationMs.toFixed(1)}ms.`);
@@ -160,6 +164,7 @@ async function main(): Promise<void> {
       const bytes = readdirSync(dirname(path)).reduce((sum, name) => sum + statSync(join(dirname(path), name)).size, 0);
       return { game, fixture, path, bytes };
     }));
+  let index: Promise<number>;
   try {
     for (const { game, fixture, path } of recordingFixtures.sort((a, b) => b.bytes - a.bytes)) {
       // Playwright specs import their own LMU captures; two seeded laps keep the startup opponent index build short.
@@ -179,7 +184,8 @@ async function main(): Promise<void> {
           const started = performance.now();
           const result = await preparation.publish();
           // The final publication's processing overlaps opponent indexing below; earlier ones overlap remaining preparation.
-          if (key === lastPrepared) deferredFinalize = result.finalize;
+          // Indexing asks this thread for admission on every source read, so LMU processing must not occupy it meanwhile.
+          if (key === lastPrepared) deferredFinalize = () => result.finalize(game === "lmu");
           else await result.finalize();
           if (!result.sessionIds.length) throw new Error(`No ${game} telemetry imported from ${fixture}`);
           if (game !== "iracing") importedLapIds.push(...result.laps.filter(lap => lap.isValid).map(lap => lap.lapId));
@@ -260,13 +266,13 @@ async function main(): Promise<void> {
         }
       }
     }
+    // Opponent indexing reads only session and lap rows, so its worker overlaps the last result and dashboard processing.
+    index = reconcileSeedLmuOpponentIndexes();
+    index.catch(() => {});
+    await deferredFinalize?.();
   } finally {
     await Promise.all([...preparations.values()].map((preparation) => preparation.dispose()));
   }
-  // Opponent indexing reads only session and lap rows, so its worker overlaps the last result and dashboard processing.
-  const index = reconcileSeedLmuOpponentIndexes();
-  index.catch(() => {});
-  await deferredFinalize?.();
   const profile = await db.insert(profiles).values({ name: PROFILE_NAME }).returning({ id: profiles.id }).get();
   if (importedLapIds.length) {
     console.log(`[DB Seed] Adding demo rows for ${importedLapIds.length} imported laps.`);

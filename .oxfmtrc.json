@@ -10,5 +10,5 @@
   "arrowParens": "always",
   "bracketSameLine": false,
   "bracketSpacing": true,
-  "ignorePatterns": ["client/dist", "client/src/paraglide", "dist", ".ui-diff", "shared/data/tracks/**/*-boundaries.json", "shared/telemetry/catalog/generated", "test/e2e/output"]
+  "ignorePatterns": ["apps/client/dist", "apps/client/src/paraglide", "dist", ".ui-diff", "packages/shared/data/tracks/**/*-boundaries.json", "packages/shared/telemetry/catalog/generated", "packages/test-fixtures/e2e/output"]
 }

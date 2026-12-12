@@ -7,7 +7,7 @@ describe("portable AMS2 parser routing", () => {
   test("reuses AMS2 parsing and Time Trial lap rules for real capture bytes", async () => {
     const parser = getGameParser("ams2");
     const frames = [];
-    for await (const data of readAMS2DumpFrames(`${import.meta.dir}/../../../test/artifacts/sessions/ams2-time-trial.bin.gz`)) {
+    for await (const data of readAMS2DumpFrames(`${import.meta.dir}/../../../packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz`)) {
       expect(parser.canHandle(data)).toBe(true);
       frames.push({ data });
     }
@@ -22,7 +22,7 @@ describe("portable AMS2 parser routing", () => {
 
   test("preserves race-start eligibility and actual pit exclusions", async () => {
     const frames = [];
-    for await (const data of readAMS2DumpFrames(`${import.meta.dir}/../../../test/artifacts/sessions/ams2-race-pit-stop.bin.gz`)) frames.push({ data });
+    for await (const data of readAMS2DumpFrames(`${import.meta.dir}/../../../packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop.bin.gz`)) frames.push({ data });
     const result = await processTelemetryBatch("ams2", frames);
     const complete = result.laps.filter(lap => lap.complete);
     expect(result.sessions).toHaveLength(1);

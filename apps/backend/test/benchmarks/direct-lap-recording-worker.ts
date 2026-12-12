@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { initDb, db } from "@raceiq/backend-core/db/index";
-import * as schema from "@raceiq/backend-core/db/schema";
+import { initDb, db } from "@raceiq/db";
+import * as schema from "@raceiq/db/schema";
 import { getLapById, getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import { eq } from "drizzle-orm";
-import { RealDbAdapter, NullWsAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { subscribeParserSource, parsePacket, resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
 import { initServerGameAdapters } from "../../src/games/init";

@@ -10,10 +10,10 @@ import { initServerGameAdapters } from "../../src/games/init";
 initServerGameAdapters();
 
 import { and, eq } from "drizzle-orm";
-import { db, initDb } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
-import { registerAcEvoCar } from "@raceiq/backend-core/db/discovered-cars";
+import { db, initDb } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { registerAcEvoCar } from "@raceiq/db/discovered-cars";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 import { gunzipIfNeeded } from "@raceiq/tooling-data/lib/compression";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";

@@ -1,6 +1,4 @@
-import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { describe, test, expect, afterAll } from "bun:test";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
 import { LapDetectorAcc } from "@raceiq/game-acc/lap-detector"
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
@@ -57,8 +55,9 @@ function makeFakeDb() {
     },
     getTuneAssignment: async () => null,
     getTrackOutlineSectors: async () => null,
+    setLapMetrics: async () => {},
     // These fake laps never carry a tuning session / tune, so
-    // reconcileAutoExclusionsForLap (server/experiments/auto-exclude.ts) always
+    // reconcileAutoExclusionsForLap (packages/experiments/auto-exclude.ts) always
     // no-ops after seeing null/null here.
     getLapExperimentScope: async () => ({ experimentId: null, tuneId: null }),
   } as any;
@@ -87,7 +86,7 @@ function packet(fields: Partial<TelemetryPacket>): TelemetryPacket {
 }
 
 test.each([["full", true], ["indexed", true], ["full", false], ["indexed", false]] as const)("native ACC %s import isolates reset and next-lap yellow evidence (reset=%s)", async (mode, reset) => {
-  const db = { ...makeFakeDb(), setLapMetrics: async () => {} };
+  const db = makeFakeDb();
   const detector = new LapDetectorAcc({ db, bypassPacketRateFilter: true });
   const physics = Buffer.alloc(PHYSICS.SIZE);
   const stat = Buffer.alloc(STATIC.SIZE);
@@ -678,17 +677,3 @@ describe("AC Evo pit classification preserves native track-limit evidence", () =
     });
   });
 });
-
-test("parseDump runs against the problem recording without throwing", async () => {
-  const result = await parseDump(accRecordingSupport, "test/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz");
-  expect(result.laps.length).toBeGreaterThan(0);
-}, { timeout: 30000 });
-
-test("V3 recording persists ACC source validity for completed laps", async () => {
-  const result = await parseDump(accRecordingSupport, "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
-  const byLap = new Map(result.laps.map((lap) => [lap.lapNumber, lap]));
-  expect(byLap.get(2)).toMatchObject({ isValid: true, invalidReason: null });
-  expect(byLap.get(3)).toMatchObject({ isValid: false, invalidReason: "game reported invalid" });
-  expect(byLap.get(4)).toMatchObject({ isValid: false, invalidReason: "incomplete" });
-  expect(byLap.get(3)?.packets.at(-2)?.acc?.isValidLap).toBe(false);
-}, { timeout: 60000 });

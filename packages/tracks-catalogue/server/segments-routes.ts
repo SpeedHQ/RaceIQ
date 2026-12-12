@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { IS_DEV } from "@raceiq/backend-core/runtime/config/env";
+import { z } from "zod";
+import { findAcEvoFreeRoamRoute, timeAttackRouteFacts } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { IS_DEV } from "@raceiq/runtime-config/env";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { formatTurnNumbers, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
@@ -28,6 +32,20 @@ import {
   resolveTrackSegments,
   resolveTrackOutline,
 } from "./support";
+
+function freeRoamRouteSegments(route: TimeAttackRoute) {
+  const { lengthM, segments } = timeAttackRouteFacts(route);
+  let straightNum = 0;
+  const named = segments.map((segment): NamedSegment => ({
+    type: segment.kind,
+    name: segment.kind === "corner" ? `T${segment.number}` : `S${++straightNum}`,
+    ...(segment.direction ? { direction: segment.direction } : {}),
+    ...(segment.number !== undefined ? { number: segment.number } : {}),
+    startFrac: segment.startM / lengthM,
+    endFrac: segment.endM / lengthM,
+  }));
+  return { segments: named, totalDist: lengthM, source: "route" as const };
+}
 
 export const trackCornerRoutes = new Hono()
 
@@ -227,7 +245,7 @@ export const trackSegmentRoutes = new Hono()
       for (const s of straights) byAfter.set(s.after, s);
 
       // An editor save is an edit, not a sign-off — any signature in
-      // `shared/data/tracks/verified.json` goes stale on the next hash check. The
+      // `packages/shared/data/tracks/verified.json` goes stale on the next hash check. The
       // citation is carried outright: an uncited name is indistinguishable
       // from an invented one.
       saveTrackFacts(slug, {
@@ -252,13 +270,20 @@ export const trackSegmentRoutes = new Hono()
     }
   )
 
-  // GET /api/track-sectors/:trackId — returns user-edited, named, or auto-detected segments.
+  // GET /api/track-sectors/:trackId — returns user-edited, named, or auto-detected segments. On an AC EVO
+  // free-roam map, `routeId` selects one Time Attack or sprint race route: its generated corners and straights.
   .get("/api/track-sectors/:trackId",
     zValidator("param", TrackIdParamSchema),
-    zValidator("query", GameIdQuerySchema),
+    zValidator("query", GameIdQuerySchema.extend({ routeId: z.string().min(1).optional() })),
     async (c) => {
       const { trackId } = c.req.valid("param");
+      const { routeId } = c.req.valid("query");
       const gameId = c.req.query("gameId");
+      const freeRoamMap = gameId === "ac-evo" ? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === trackId) : undefined;
+      if (freeRoamMap) {
+        const route = routeId ? findAcEvoFreeRoamRoute(freeRoamMap.key, routeId)?.route : undefined;
+        return c.json(route ? freeRoamRouteSegments(route) : { segments: [] });
+      }
       const { segments, totalDist, source } = await resolveTrackSegments(trackId, gameId);
       if (source === "none") return c.json({ segments: [] });
 

@@ -3,7 +3,7 @@
  *
  * Downloads CSVs with center-line + track widths, computes left/right edge
  * points by offsetting perpendicular to the tangent, and writes JSON boundary
- * files to shared/data/tracks/tumftm/.
+ * files to packages/shared/data/tracks/tumftm/.
  *
  * Usage: bun run packages/tooling-data/src/tracks/import-tumftm-boundaries.ts
  */

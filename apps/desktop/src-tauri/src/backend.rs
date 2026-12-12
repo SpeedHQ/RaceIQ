@@ -139,6 +139,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .env_remove("RACEIQ_TEST_MODE")
         .env_remove("RACEIQ_E2E")
         .env_remove("RACEIQ_DEV_UDP_PORT")
+        // Host-to-backend update messages; closing it (EOF) requests a graceful shutdown on every platform.
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -243,6 +244,7 @@ pub fn report_failure(app: &AppHandle, message: &str) {
     if app.state::<Backend>().shutdown.is_started() {
         return;
     }
+    eprintln!("RaceIQ could not continue: {message}");
     app.dialog()
         .message(message)
         .title("RaceIQ could not continue")
@@ -268,35 +270,24 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             .map_err(|error| error.to_string())?
             .is_none()
         {
-            // Graceful stop lets Bun flush captures and drain workers. Never hard-kill recording work early.
+            // Windows has no SIGTERM: dropping stdin above (EOF) already requested shutdown.
             #[cfg(unix)]
-            {
-                let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
-                if result != 0 {
-                    return Err(std::io::Error::last_os_error().to_string());
-                }
-            }
-            // Windows has no SIGTERM: the stdin drop above makes the backend shut down.
-            #[cfg(windows)]
-            {
-                let deadline = std::time::Instant::now() + Duration::from_secs(30);
-                while child
-                    .try_wait()
-                    .map_err(|error| error.to_string())?
-                    .is_none()
-                {
-                    if std::time::Instant::now() >= deadline {
-                        child.kill().map_err(|error| error.to_string())?;
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
+            request_graceful_exit(&child)?;
         }
         let status = child.wait().map_err(|error| error.to_string())?;
         if !status.success() {
             return Err(format!("Backend exited with {status}"));
         }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn request_graceful_exit(child: &Child) -> Result<(), String> {
+    // SIGTERM lets Bun flush captures and drain workers. Never hard-kill recording work.
+    let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    if result != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
     }
     Ok(())
 }

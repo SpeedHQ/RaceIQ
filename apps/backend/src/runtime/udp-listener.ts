@@ -15,11 +15,12 @@ import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { processPacket, flushSessionRecorderBuffer, lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { getRunningGame } from "@raceiq/backend-core/games/registry";
+import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { encodeFrameLength } from "@raceiq/capture-formats/session/framing";
+import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 
 const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
@@ -62,7 +63,7 @@ class UdpListener {
 
   /**
    * Pin a recording gameId. When set, `start()` opens a timestamped .bin file
-   * under test/artifacts/sessions/ and every incoming datagram is appended to it
+   * under packages/test-fixtures/artifacts/sessions/ and every incoming datagram is appended to it
    * with live-only WebSocket publication in dump mode, or normal processing otherwise.
    * AccSharedMemoryReader/AcEvoSharedMemoryReader constructors create their
    * .bin files when `recordingEnabled=true`. Used by `dev:dump:fm` / `dev:dump:f1`.
@@ -81,9 +82,9 @@ class UdpListener {
     console.log(`[UDP] Starting listener on ${hostname}:${port}...`);
 
     if (this._recordingGameId && !this._recorder) {
-      const dir = resolve(process.cwd(), "test", "artifacts", "sessions");
+      const dir = resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "sessions");
       const timestamp = timestampForFilename();
-      const filePath = resolve(dir, `${this._recordingGameId}-${timestamp}.bin`);
+      const filePath = resolve(dir, `${this._recordingGameId}-${timestamp}${RAW_DUMP_EXTENSION}`);
       this._recorder = new WorkerSessionRecorder(this._recordingGameId, { exclusiveFile: true, patchCountOnClose: true });
       this._recorder.start(filePath);
       this._recorder.writeMetaFrame();

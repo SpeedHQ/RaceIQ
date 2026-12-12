@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { eq, inArray } from "drizzle-orm";
 import { unzipSync, zipSync } from "fflate";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { sessions, laps } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
 import { fixtureFrames } from "@raceiq/backend/test-support/fixture-frames";

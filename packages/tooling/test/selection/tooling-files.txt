@@ -1,0 +1,4 @@
+packages/tooling/test/selection/affected-selection.test.ts
+packages/tooling/test/selection/affected-verification.test.ts
+packages/tooling/test/selection/e2e-receipts.test.ts
+packages/tooling/test/selection/run-turbo.test.ts

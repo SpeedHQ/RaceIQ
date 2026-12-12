@@ -6,7 +6,7 @@ import { writeMarketingTrackWallFixture } from "./track-wall-data";
 import { removeRuntimeData, reservePorts } from "@raceiq/tooling-ui/ui/lib/process";
 
 const root = resolve(ROOT_DIR);
-const buildDir = resolve(root, "client/.tmp/track-wall-storybook");
+const buildDir = resolve(root, "apps/client/.tmp/track-wall-storybook");
 const outputPath = resolve(root, "assets/marketing/track-wall.html");
 const storyUrl = "http://127.0.0.1:0/iframe.html?id=marketing-track-wall--browse-background&viewMode=story";
 
@@ -46,18 +46,18 @@ async function inlineStyles(page: Page): Promise<string> {
 async function main() {
   const fixture = await writeMarketingTrackWallFixture();
   const expectedCount = fixture.tracks.filter((track) => track.mapKind !== "none" && !/\blegacy\b/i.test(`${track.name} ${track.variant} ${track.location}`)).filter((track, index, tracks) => tracks.findIndex((candidate) => candidate.name === track.name) === index).length;
-  const viteConfig = resolve(root, "client/.tmp/track-wall-vite.config.mjs");
+  const viteConfig = resolve(root, "apps/client/.tmp/track-wall-vite.config.mjs");
   await writeFile(viteConfig, `export default { build: { outDir: ${JSON.stringify(buildDir)} } };\n`);
   const [port] = await reservePorts(1);
   let server: ReturnType<typeof Bun.spawn> | undefined;
   try {
-    const storybook = resolve(root, "client/node_modules/.bin/storybook");
-    const build = Bun.spawn([storybook, "build", "--config-dir", ".storybook", "-o", buildDir], { cwd: resolve(root, "client"), stdout: "inherit", stderr: "inherit" });
+    const storybook = resolve(root, "apps/client/node_modules/.bin/storybook");
+    const build = Bun.spawn([storybook, "build", "--config-dir", ".storybook", "-o", buildDir], { cwd: resolve(root, "apps", "client"), stdout: "inherit", stderr: "inherit" });
     const buildExitCode = await build.exited;
     if (buildExitCode !== 0) throw new Error(`Storybook build failed with exit code ${buildExitCode}`);
     const node = Bun.which("node");
     if (!node) throw new Error("Node.js is required for the Storybook preview");
-    server = Bun.spawn([node, resolve(root, "client/node_modules/vite/bin/vite.js"), "preview", "--config", viteConfig, "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: root, stdout: "inherit", stderr: "inherit" });
+    server = Bun.spawn([node, resolve(root, "apps/client/node_modules/vite/bin/vite.js"), "preview", "--config", viteConfig, "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { cwd: root, stdout: "inherit", stderr: "inherit" });
     const url = storyUrl.replace(":0", `:${port}`);
     await waitForServer(url);
     const browser = await chromium.launch({ headless: true });

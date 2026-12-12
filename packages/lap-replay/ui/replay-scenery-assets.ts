@@ -35,10 +35,11 @@ function baseMeshIds(base: ArrayBuffer, meshCount: number) {
   return [...ids];
 }
 
-export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: AbortSignal): ReplaySceneryWarmup {
+/** `materials` also warms the materials that warmed meshes reference; only the textured style draws them. */
+export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: AbortSignal, materials: boolean): ReplaySceneryWarmup {
   const started = new Map<string, WarmAsset>();
   let meshes: number[] = [];
-  const materials = new Set<number>();
+  const queuedMaterials = new Set<number>();
   const materialQueue: number[] = [];
   let resourceBase = "";
   let active = 0;
@@ -90,7 +91,7 @@ export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: A
   }
 
   function queueMaterials(data: ArrayBuffer) {
-    if (handedOff || signal.aborted || materials.size >= maxMaterials || data.byteLength < 4) return;
+    if (handedOff || signal.aborted || queuedMaterials.size >= maxMaterials || data.byteLength < 4) return;
     const size = new DataView(data).getUint32(0, true);
     // Inspect only the mesh header, never geometry or texture bytes.
     if (size > 1024 ** 2 || 4 + Math.ceil(size / 4) * 4 > data.byteLength) return;
@@ -103,10 +104,10 @@ export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: A
     if (!Array.isArray(groups)) return;
     for (const group of groups) {
       const id = group?.material;
-      if (!Number.isSafeInteger(id) || id < 0 || materials.has(id)) continue;
-      materials.add(id);
+      if (!Number.isSafeInteger(id) || id < 0 || queuedMaterials.has(id)) continue;
+      queuedMaterials.add(id);
       materialQueue.push(id);
-      if (materials.size === maxMaterials) break;
+      if (queuedMaterials.size === maxMaterials) break;
     }
   }
 
@@ -118,7 +119,7 @@ export function createReplaySceneryWarmup(request: SpectateSceneFetch, signal: A
       const path = `${resourceBase}/${material === undefined ? `mesh/${mesh}` : `material/${material}`}`;
       active++;
       started.set(path, readAsset(path).then(data => {
-        if (data && mesh !== undefined) queueMaterials(data);
+        if (data && materials && mesh !== undefined) queueMaterials(data);
         return data;
       }, () => undefined).finally(() => {
         active--;

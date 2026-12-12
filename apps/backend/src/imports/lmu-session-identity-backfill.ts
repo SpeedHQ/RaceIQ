@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { and, asc, eq, gt, ne, or, sql } from "drizzle-orm";
 import { resolveLMUCar, resolveLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
-import { listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
-import { listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
-import { db, readDb } from "@raceiq/backend-core/db/index";
-import { withDatabaseWrite } from "@raceiq/backend-core/db/write-coordination";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
+import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
+import { db, readDb } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { sessions } from "@raceiq/db/schema";
 import { decompressIfGzipSync, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
 import { identityFromLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
 import { readLMUFramesFromBuffer } from "@raceiq/capture-formats/lmu/dump-decoder";

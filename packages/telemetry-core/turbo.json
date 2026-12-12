@@ -4,7 +4,7 @@
     "transit": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "!**/*.test.ts",
+        "!**/*.md", "!**/*.test.ts",
         "!**/*.test.tsx",
         "!test/**"
       ]
@@ -14,29 +14,15 @@
         "transit"
       ],
       "inputs": [
-        "$TURBO_ROOT$/packages/game-fm-2023-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-f1-2025-metadata/src/tracks.csv",
-        "$TURBO_ROOT$/packages/game-iracing-metadata/src/tracks.csv",
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/test/run-suite.ts",
-        "$TURBO_ROOT$/scripts/test/check-shards.ts",
-        "$TURBO_ROOT$/scripts/test/owners.ts",
+        "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
+        "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
-        "$TURBO_ROOT$/bunfig.integration.toml",
-        "$TURBO_ROOT$/server/runtime/process-disposers.ts",
-        "$TURBO_ROOT$/server/db/write-coordination.ts",
-        "$TURBO_ROOT$/server/db/worker-sql.ts",
-        "$TURBO_ROOT$/server/runtime/config/dashboard-access-state.ts",
-        "$TURBO_ROOT$/server/db/migration-plan.ts",
-        "$TURBO_ROOT$/server/test-support/setup-data-dir.ts",
-        "$TURBO_ROOT$/server/runtime/config/paths.ts",
-        "$TURBO_ROOT$/server/db/index.ts",
-        "$TURBO_ROOT$/server/db/migrations.ts",
-        "$TURBO_ROOT$/server/db/schema.ts",
-        "$TURBO_ROOT$/server/runtime/config/data-dir.ts"
+        "$TURBO_ROOT$/bunfig.integration.toml"
       ]
     },
     "test:unit": {

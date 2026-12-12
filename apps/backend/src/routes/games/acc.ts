@@ -4,8 +4,9 @@ import { z } from "zod";
 import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
-import { SHARED_DIR } from "@raceiq/backend-core/runtime/config/paths";
-import { accRecorder } from "@raceiq/backend-core/games/kunos/recorder";
+import { SHARED_DIR } from "@raceiq/runtime-config/paths";
+import { accRecorder } from "@raceiq/game-kunos/recorder";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { replayRecording } from "@raceiq/game-acc/replay";
 import { getAccReader } from "../../runtime/live-readers";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
@@ -20,7 +21,7 @@ interface YtMeta {
   cachedAt: string;
 }
 
-// ── ACC Setups — shared/data/tunes/acc/{source}/{track}/{car}.json ──
+// ── ACC Setups — packages/shared/data/tunes/acc/{source}/{track}/{car}.json ──
 
 interface AccSetup {
   name: string;
@@ -393,7 +394,7 @@ export const accRoutes = new Hono()
         accReplayHandle = null;
       }
       try {
-        const handle = await replayRecording(body.path, {
+        const handle = await replayRecording(body.path, backendGameHostPorts.ingest, {
           speed: body.speed,
           loop: body.loop,
         });
@@ -415,7 +416,7 @@ export const accRoutes = new Hono()
   })
 
   .get("/api/acc/recordings", (c) => {
-    const dir = resolve(process.cwd(), "test", "artifacts", "laps");
+    const dir = resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "laps");
     if (!existsSync(dir)) return c.json([]);
     const files = readdirSync(dir)
       .filter((f) => f.endsWith(".bin"))

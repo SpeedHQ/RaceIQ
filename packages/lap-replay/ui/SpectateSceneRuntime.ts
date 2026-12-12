@@ -9,7 +9,7 @@ import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/
 
 
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
-import { streamVenue, type VenueLines, type VenueStream } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { streamVenue, type VenueLines, type VenueRoute, type VenueStream, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
@@ -224,6 +224,9 @@ export class SpectateSceneRuntime {
   private controls: OrbitControls;
   private hidden = false;
   private edgePool: RibbonPool = createRibbonPool({ depthTest: false, opacity: SCENE_PRESENTATION.trackOpacity });
+  private gatePool: RibbonPool = createRibbonPool({ depthTest: false, opacity: 1 });
+  private gateRuns: RibbonRun[] = [];
+  private venueRoutes: readonly VenueRoute[] | null = null;
   private racingLinePoints = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12), new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }), 1);
   private estimatedLines: [THREE.LineSegments<THREE.BufferGeometry, THREE.LineDashedMaterial>, THREE.LineSegments<THREE.BufferGeometry, THREE.LineDashedMaterial>] = [
     new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ depthTest: false, depthWrite: false, dashSize: 1.5, gapSize: 1 })),
@@ -319,6 +322,9 @@ export class SpectateSceneRuntime {
     { body: null, generation: 0, wheels: [], springs: [], drivetrain: null, wheelInfo: null, config: null, groundLift: 0, contactDrop: CONTACT_DROP_M },
   ];
   private evoSceneRoot = new THREE.Group();
+  private readonly venuePassHidden: THREE.Object3D[] = [];
+  private readonly revealPoints: [{ x: number; y: number; z: number }, { x: number; y: number; z: number }] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
+  private readonly revealTargets: { x: number; y: number; z: number }[] = [];
   private evoScene: ActiveEvoScene | null = null;
   private venueLines: VenueLines | null = null;
   private raf = 0;
@@ -478,7 +484,7 @@ export class SpectateSceneRuntime {
       new THREE.Plane(new THREE.Vector3(0, 0, 1)), new THREE.Plane(new THREE.Vector3(0, 0, -1)),
     ];
     this.scene.add(this.hemisphereLight, this.directionalLight, this.evoSceneRoot, ...this.groups, ...this.markers, this.overlayWindow);
-    this.overlayWindow.add(this.edgePool.group, this.centerLinePool.group, ...this.inputWalls.map(wall => wall.mesh), ...this.linePools.map(pool => pool.group),
+    this.overlayWindow.add(this.edgePool.group, this.gatePool.group, this.centerLinePool.group, ...this.inputWalls.map(wall => wall.mesh), ...this.linePools.map(pool => pool.group),
       ...this.schematicLinePools.map(pool => pool.group), this.racingLinePoints, ...this.estimatedLines);
     this.controls = new OrbitControls(this.camera, surface.orbitElement);
     this.controls.enableDamping = false;
@@ -549,6 +555,7 @@ export class SpectateSceneRuntime {
     this.updateLightColors();
     this.repaintMarkers();
     for (const slot of this.slots) slot.body?.refreshTheme();
+    this.evoScene?.stream?.refreshTheme();
     this.tireInfoGeneration++;
     this.rebuildTrackGeometry();
   }
@@ -557,7 +564,7 @@ export class SpectateSceneRuntime {
     renderer.info.autoReset = false;
     return renderer;
   }
-  startEvoScene(trackId: string, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
+  startEvoScene(trackId: string, style: VenueStyle, request: SpectateSceneFetch, onState: ActiveEvoScene["onState"], preload?: ReplaySceneryPreload) {
     const source = replayScenerySource(this.pair.gameId, trackId);
     if (this.disposed || !source) return;
     this.stopEvoScene();
@@ -582,29 +589,16 @@ export class SpectateSceneRuntime {
         request,
         basePayload: preload?.base,
         metrics: active.metrics,
+        // The laps' own paths keep terrain under them even where the venue names no track or route.
+        drivenLines: (this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a]).map(lap => lap.samples.flatMap(sample => {
+          const pose = spectateSamplePosition(sample);
+          return pose ? [{ x: (this.flipSceneX ? -pose.x : pose.x) / this.evoSceneRoot.scale.x, z: pose.z }] : [];
+        })),
+        style,
         invalidate: () => {
           if (!this.drawing && active.roadVisible) this.controllerChanged();
         },
-        onProgress: ({ state, roadVisible, resident, placements, triangles }) => {
-          if (this.evoScene !== active) return;
-          if (state === "error") {
-            this.failEvoScene("error");
-          } else {
-            this.canvas.dataset.evoSceneResidentCells = resident.join(" ");
-            this.canvas.dataset.evoScenePlacements = String(placements);
-            this.canvas.dataset.evoSceneTriangles = String(triangles);
-            active.baseReady = resident.includes("base");
-            if (active.baseReady && state === "ready" && !active.sceneryMeasured) {
-              active.sceneryMeasured = true;
-              this.measureVenueLoad("scenery-ready", active);
-            }
-            if (roadVisible !== active.roadVisible) {
-              active.roadVisible = roadVisible;
-              this.setLineOcclusion(roadVisible);
-              this.setVenueLines(roadVisible ? venue.lines ?? null : null);
-            }
-          }
-        },
+        onProgress: progress => this.onEvoSceneProgress(active, venue, progress),
       });
       this.controllerChanged();
     }).catch(error => {
@@ -614,6 +608,30 @@ export class SpectateSceneRuntime {
     return () => {
       if (this.evoScene === active) this.stopEvoScene();
     };
+  }
+  private onEvoSceneProgress(
+    active: ActiveEvoScene,
+    venue: Parameters<typeof streamVenue>[1],
+    { state, roadVisible, resident, placements, triangles }: Parameters<NonNullable<Parameters<typeof streamVenue>[2]["onProgress"]>>[0],
+  ) {
+    if (this.evoScene !== active) return;
+    if (state === "error") {
+      this.failEvoScene("error");
+      return;
+    }
+    this.canvas.dataset.evoSceneResidentCells = resident.join(" ");
+    this.canvas.dataset.evoScenePlacements = String(placements);
+    this.canvas.dataset.evoSceneTriangles = String(triangles);
+    active.baseReady = resident.includes("base");
+    if (active.baseReady && state === "ready" && !active.sceneryMeasured) {
+      active.sceneryMeasured = true;
+      this.measureVenueLoad("scenery-ready", active);
+    }
+    if (roadVisible !== active.roadVisible) {
+      active.roadVisible = roadVisible;
+      this.setLineOcclusion(roadVisible);
+      this.setVenueLines(roadVisible ? venue.lines ?? null : null, roadVisible ? venue.routes ?? null : null);
+    }
   }
   private measureVenueLoad(stage: "first-road-frame" | "scenery-ready", active: ActiveEvoScene) {
     const name = `RaceIQ scene: ${stage}`;
@@ -626,7 +644,7 @@ export class SpectateSceneRuntime {
   }
   private setLineOcclusion(enabled: boolean) {
     for (const material of [
-      this.edgePool.material, this.centerLinePool.material, this.racingLinePoints.material,
+      this.edgePool.material, this.gatePool.material, this.centerLinePool.material, this.racingLinePoints.material,
       ...this.linePools.map(pool => pool.material), ...this.inputWalls.map(wall => wall.mesh.material), ...this.estimatedLines.map(line => line.material),
     ]) {
       material.depthTest = enabled;
@@ -656,7 +674,7 @@ export class SpectateSceneRuntime {
     this.canvas.dataset.evoSceneResidentCells = "";
     this.canvas.dataset.evoScenePlacements = "0";
     this.canvas.dataset.evoSceneTriangles = "0";
-    if (!this.disposed) this.setVenueLines(null);
+    if (!this.disposed) this.setVenueLines(null, null);
     if (!this.drawing) this.controllerChanged();
   }
   private outlineSource: readonly TrackPoint[] | null | undefined;
@@ -667,10 +685,61 @@ export class SpectateSceneRuntime {
     this.boundariesSource = boundaries;
     this.rebuildTrackGeometry();
   }
-  private setVenueLines(lines: VenueLines | null) {
-    if (this.venueLines === lines) return;
+  private setVenueLines(lines: VenueLines | null, routes: readonly VenueRoute[] | null) {
+    if (this.venueLines === lines && this.venueRoutes === routes) return;
     this.venueLines = lines;
+    this.venueRoutes = routes;
     this.rebuildTrackGeometry();
+  }
+  /** A line across the road at each free-roam gate, at the height lap A drove through it; gates it never reached are skipped. */
+  private buildGateRuns(): RibbonRun[] {
+    const routes = this.venueRoutes;
+    if (!routes) return [];
+    const startColor = new THREE.Color(color("--track-start"));
+    const checkpointColor = new THREE.Color(color("--status-warning"));
+    const runs: RibbonRun[] = [];
+    for (const { gates, path } of routes) {
+      for (const gate of gates) {
+        const run = this.buildGateRun(path, gate, gate.kind === "checkpoint" ? checkpointColor : startColor);
+        if (run) runs.push(run);
+      }
+    }
+    return runs;
+  }
+  private buildGateRun(path: VenueRoute["path"], gate: VenueRoute["gates"][number], tint: THREE.Color): RibbonRun | undefined {
+    let nearest = -1, nearestSquared = Infinity;
+    for (let i = 0; i < path.length; i++) {
+      const squared = (path[i]!.x - gate.x) ** 2 + (path[i]!.z - gate.z) ** 2;
+      if (squared < nearestSquared) { nearestSquared = squared; nearest = i; }
+    }
+    const before = path[Math.max(0, nearest - 1)], after = path[Math.min(path.length - 1, nearest + 1)];
+    if (!before || !after) return undefined;
+    const length = Math.hypot(after.x - before.x, after.z - before.z);
+    if (!length) return undefined;
+    // The gate spans the road square to the driving direction; its radius reaches the road's edge.
+    const acrossX = -(after.z - before.z) / length * gate.radius, acrossZ = (after.x - before.x) / length * gate.radius;
+    const y = this.gateElevation(gate);
+    if (!Number.isFinite(y)) return undefined;
+    const scaleX = this.evoSceneRoot.scale.x;
+    return [-1, 1].map(side => ({
+      x: (gate.x + side * acrossX) * scaleX - this.origin.x,
+      y: y - this.origin.y,
+      z: gate.z + side * acrossZ - this.origin.z,
+      color: tint,
+    }));
+  }
+  /** The elevation of lap A's nearest sample within reach of the gate, or NaN when it never came near. */
+  private gateElevation(gate: VenueRoute["gates"][number]): number {
+    const samples = this.pair.a.samples, elevations = this.lapElevations[0];
+    const scaleX = this.evoSceneRoot.scale.x;
+    let y = NaN, sampleSquared = (gate.radius + 10) ** 2;
+    for (let i = 0; i < samples.length; i++) {
+      const pose = spectateSamplePosition(samples[i]!);
+      if (!pose) continue;
+      const squared = ((this.flipSceneX ? -pose.x : pose.x) - gate.x * scaleX) ** 2 + (pose.z - gate.z) ** 2;
+      if (squared < sampleSquared && Number.isFinite(elevations[i])) { sampleSquared = squared; y = elevations[i]!; }
+    }
+    return y;
   }
   private rebuildTrackGeometry() {
     const { outlineSource: outline, boundariesSource: boundaries } = this;
@@ -864,6 +933,7 @@ export class SpectateSceneRuntime {
       this.focusLaneAvailable = this.focusCenterPoints.some((points) => points.some(Boolean));
     }
     this.canvas.dataset.focusLaneAvailable = String(this.focusLaneAvailable);
+    this.gateRuns = this.buildGateRuns();
     this.rebuildLines();
   }
   private selectTrackGeometry(nativeVisible: boolean) {
@@ -1669,11 +1739,46 @@ export class SpectateSceneRuntime {
     const target = this.captureTarget;
     this.renderer.setRenderTarget(target);
     try {
-      this.renderer.render(this.scene, this.camera);
+      this.renderScene();
     } finally {
       this.renderer.setRenderTarget(null);
     }
     return target;
+  }
+  /**
+   * Draws the venue and track lines first, so terrain and scenery hide lines behind them,
+   * then cars and markers over a cleared depth buffer, so scenery never hides a car.
+   */
+  private renderScene(): void {
+    const { renderer, scene, camera, evoSceneRoot, overlayWindow } = this;
+    if (!evoSceneRoot.visible) {
+      renderer.render(scene, camera);
+      return;
+    }
+    const hidden = this.venuePassHidden;
+    hidden.length = 0;
+    for (const child of scene.children) {
+      if (child === evoSceneRoot || child === overlayWindow || child instanceof THREE.Light || !child.visible) continue;
+      child.visible = false;
+      hidden.push(child);
+    }
+    try {
+      renderer.render(scene, camera);
+    } finally {
+      for (const child of hidden) child.visible = true;
+    }
+    evoSceneRoot.visible = false;
+    const overlaysVisible = overlayWindow.visible;
+    overlayWindow.visible = false;
+    renderer.autoClear = false;
+    try {
+      renderer.clearDepth();
+      renderer.render(scene, camera);
+    } finally {
+      renderer.autoClear = true;
+      evoSceneRoot.visible = true;
+      overlayWindow.visible = overlaysVisible;
+    }
   }
   async captureBitmap(): Promise<ImageBitmap> {
     if (this.disposed || !this.initialized) throw new Error("Scene runtime unavailable");
@@ -1868,12 +1973,30 @@ export class SpectateSceneRuntime {
         this.canvas.dataset.schematicLaneOffset = this.schematicLinesActive ? String(SCHEMATIC_LANE_OFFSET * blend) : "";
         this.canvas.dataset.nativeViewVisible = String(nativeViewVisible);
         this.canvas.dataset.lineLayout = nativeViewVisible ? "recorded" : "schematic";
+        // Stream scenery around the car, not the orbit target or the whole layout: distant cells never load.
+        const venueFocusX = headingPose ? (this.flipSceneX ? -headingPose.x : headingPose.x) : this.controls.target.x + this.origin.x;
         this.evoScene?.stream?.update(
-          (this.controls.target.x + this.origin.x) * this.evoSceneRoot.scale.x,
-          this.controls.target.z + this.origin.z,
-          showLabels,
+          venueFocusX * this.evoSceneRoot.scale.x,
+          headingPose ? headingPose.z : this.controls.target.z + this.origin.z,
+          false,
           this.camera,
         );
+        // Cut scenery out of the view of each car; the cars themselves draw over cleared depth.
+        const stream = this.evoScene?.stream;
+        if (stream) {
+          const reveal = this.revealTargets;
+          reveal.length = 0;
+          for (const side of [0, 1] as const) {
+            if (!(side === 0 ? first : second)) continue;
+            const { position } = this.groups[side];
+            const point = this.revealPoints[side];
+            point.x = position.x;
+            point.y = position.y - this.slots[side].groundLift;
+            point.z = position.z;
+            reveal.push(point);
+          }
+          stream.reveal(this.camera.position, reveal);
+        }
         this.evoSceneRoot.visible = this.evoScene?.roadVisible === true;
         this.canvas.dataset.evoSceneOverview = nativeEvo ? String(showLabels) : "";
         this.selectTrackGeometry(this.evoSceneRoot.visible);
@@ -1893,6 +2016,9 @@ export class SpectateSceneRuntime {
         this.centerLinePool.group.visible = hasNativeCenter || blend > 0;
         this.centerLinePool.material.opacity = hasNativeCenter ? (1 - blend) * 0.5 : blend;
         if (blend < 1) updateRibbonPool(this.edgePool, this.camera, this.edgeRuns, SCENE_PRESENTATION.trackWidth, Math.max(1, this.canvas.clientHeight));
+        this.gatePool.group.visible = blend < 1 && this.gateRuns.length > 0;
+        this.gatePool.material.opacity = 1 - blend;
+        if (this.gatePool.group.visible) updateRibbonPool(this.gatePool, this.camera, this.gateRuns, 2 * SCENE_PRESENTATION.trackWidth, Math.max(1, this.canvas.clientHeight));
         if (this.centerLinePool.group.visible) updateRibbonPool(this.centerLinePool, this.camera, hasNativeCenter ? nativeCenter : this.centerLineRuns, hasNativeCenter ? SCENE_PRESENTATION.trackWidth : Math.max(1, SCHEMATIC_TRACK_WIDTH * blend), Math.max(1, this.canvas.clientHeight));
         for (const [index, line] of this.estimatedLines.entries()) {
           // Estimated opponent trajectories remain useful in schematic focus mode.
@@ -1988,7 +2114,7 @@ export class SpectateSceneRuntime {
         this.canvas.dataset.aFullTrailCount = String(this.updateFullTrail(0));
         this.canvas.dataset.bFullTrailCount = String(this.updateFullTrail(1));
         try {
-          this.renderer.render(this.scene, this.camera);
+          this.renderScene();
         } catch (error) {
           if (!this.evoSceneRoot.visible) throw error;
           this.failEvoScene("error");
@@ -2160,6 +2286,7 @@ export class SpectateSceneRuntime {
     this.captureCanvas = null;
     this.captureImageData = null;
     disposeRibbonPool(this.edgePool);
+    disposeRibbonPool(this.gatePool);
     disposeRibbonPool(this.centerLinePool);
     for (const pool of this.schematicLinePools) disposeRibbonPool(pool);
     this.racingLinePoints.geometry.dispose();

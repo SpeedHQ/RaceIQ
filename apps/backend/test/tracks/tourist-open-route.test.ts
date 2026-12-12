@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { discoveredTracks } from "@raceiq/backend-core/db/schema";
-import { registerAcEvoTrack } from "@raceiq/backend-core/db/discovered-tracks";
+import { db } from "@raceiq/db";
+import { discoveredTracks } from "@raceiq/db/schema";
+import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { deleteRecordedOutlineById, getRecordedOutlineById, recordOpenLapTraceById, recordLapTraceById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { initServerGameAdapters } from "../../src/games/init";

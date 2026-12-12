@@ -8,12 +8,12 @@ import { zipSync, strToU8 } from "fflate";
 
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { IS_COMPILED, ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { IS_COMPILED, ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { udpListener } from "../../runtime/udp-listener";
-import { getRunningGame } from "@raceiq/backend-core/games/registry";
+import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
-import { client as dbClient, DB_PATH } from "@raceiq/backend-core/db/index";
+import { loadSettings } from "@raceiq/runtime-config/settings";
+import { client as dbClient, DB_PATH } from "@raceiq/db";
 import { collectDiagnosticChatContext, type DiagnosticChatSnapshot } from "@raceiq/assistant/ai/chat-agent";
 import { formatDiagnosticRecord, log, readRecentLogText } from "@raceiq/backend-core/runtime/logger";
 import { normalizeDiagnostic } from "@raceiq/assistant/ai/diagnostic-logging";
@@ -216,6 +216,11 @@ function parsePowerMode(raw: string): string | null {
   return match ? match[1].trim() : null;
 }
 
+function installKind(): "tauri" | "docker" | "server" {
+  if (process.env.RACEIQ_DESKTOP === "1") return "tauri";
+  return process.env.RACEIQ_DOCKER_BUILD === "1" ? "docker" : "server";
+}
+
 function probeWindowsHardware(): HardwareInfo {
   const probe = runHardwareScript();
   const str = (key: string) => (typeof probe[key] === "string" ? (probe[key] as string) : "");
@@ -288,6 +293,7 @@ export const diagnosticsRoutes = new Hono()
     const diagnostics = {
       app: {
         version: APP_VERSION,
+        installKind: installKind(),
         compiled: IS_COMPILED,
         installDir: ROOT_DIR,
         installDriveType,

@@ -1,7 +1,7 @@
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { getLapMetaForExperimentVersion, getLapsForExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
-import { getExperiment } from "@raceiq/backend-core/db/experiment-queries";
-import { listExperimentVersions } from "@raceiq/backend-core/db/experiment-version-queries";
+import { getExperiment } from "@raceiq/db/experiment-queries";
+import { listExperimentVersions } from "@raceiq/db/experiment-version-queries";
 import { loadActiveExperimentContext, type ActiveExperimentContext } from "./setup-lineage";
 
 export type ExperimentChatBranchContext = {

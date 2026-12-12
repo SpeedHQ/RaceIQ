@@ -3,9 +3,9 @@ import { getIRacingSharedTrackName,
 getIRacingTrackName,
 getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing"
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { LapDetectorIRacing } from "./lap-detector";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { iracingParser } from "./game-parser";
 import {
   captureIRacingParserCheckpoint,
@@ -14,6 +14,7 @@ import {
 } from "./normalizer";
 
 import { iterateIbtSource } from "./ibt-source";
+import { buildIRacingLiveNativeValues } from "./live-native-values";
 const IRACING_SYSTEM_PROMPT = `You are an expert iRacing driver coach and race engineer.
 
 Analyze the supplied lap telemetry and give specific, data-grounded advice.
@@ -62,6 +63,9 @@ export const iracingServerAdapter: ServerGameAdapter = {
   },
   tryParseLapIndex(buf, state) {
     return iracingParser.tryParseLapIndex(buf, state as never);
+  },
+  liveNativeValues(state) {
+    return buildIRacingLiveNativeValues(state as IRacingParserState);
   },
   primeParserState(buf, state) {
     iracingParser.primeParserState(buf, state as never);

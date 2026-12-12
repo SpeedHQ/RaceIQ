@@ -6,7 +6,7 @@ import { sessionAgentForFocus } from "../../../src/ai/agents";
 import { buildSetupEngineerSystemPrompt } from "../../../src/mastra/agents/setup-engineer";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
 /**
  * Two specialists, one session, no coordinator.

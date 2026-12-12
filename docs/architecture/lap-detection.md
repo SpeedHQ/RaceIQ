@@ -14,13 +14,13 @@ raw frame offsets for replay.
 | Assetto Corsa Evo | `LapDetectorAcEvo` | `CurrentLap` timer reset |
 | iRacing | `LapDetectorIRacing` wrapping `LapDetector` | physical lap change gated on native timing rollover |
 
-Factories live in each `server/games/<game>/index.ts`. Detector IDs are stored
+Factories live in each `packages/backend-core/games/<game>/index.ts`. Detector IDs are stored
 with sessions; changing an ID marks older recordings eligible for reprocessing.
 
 ## FM and F1: `LapDetector`
 
-`server/lap-detection/detector.ts` uses the pure decisions in
-`server/lap-detection/boundaries.ts`:
+`packages/backend-core/lap-detection/detector.ts` uses the pure decisions in
+`packages/backend-core/lap-detection/boundaries.ts`:
 
 - `detectSessionBoundary()` handles car/track changes, F1 session UID changes,
   lap/distance resets, and silence.
@@ -35,7 +35,7 @@ tracks fuel and tyre-wear history and can report debug state.
 
 ## ACC: `LapDetectorAcc`
 
-`server/games/kunos/lap-detector.ts` cannot rely on `completedLaps` alone because ACC
+`packages/backend-core/games/kunos/lap-detector.ts` cannot rely on `completedLaps` alone because ACC
 publishes that counter after the physical start/finish crossing. It detects a
 boundary when the prior `CurrentLap` is at least 30 seconds and the next value
 is at most 2 seconds. A running peak provides lap time when `LastLap` has not
@@ -92,7 +92,7 @@ Detector ID: `iracing_lapdetector_v3`.
 
 ## Shared contract
 
-`server/lap-detection/types.ts` defines:
+`packages/backend-core/lap-detection/types.ts` defines:
 
 ```ts
 interface ILapDetector {

@@ -12,6 +12,7 @@
     "./telemetry/replay/canonicalize": "./src/telemetry/replay/canonicalize.ts",
     "./telemetry/live/history": "./src/telemetry/live/history.ts",
     "./telemetry/live/semantics": "./src/telemetry/live/semantics.ts",
+    "./telemetry/live/native-keys": "./src/telemetry/live/native-keys.ts",
     "./telemetry/normalization": "./src/telemetry/normalization.ts",
     "./telemetry/live-wire": "./src/telemetry/live-wire.ts",
     "./telemetry/live-projector": "./src/telemetry/live-projector.ts",
@@ -26,10 +27,10 @@
     "./test-support/telemetry/resolver": "./test/support-resolver.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts all --package @raceiq/telemetry-core",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/telemetry-core",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/telemetry-core",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/telemetry-core",
     "generate:sector-ordinal-map": "bun scripts/generate-sector-ordinal-map.ts",
     "check:sector-ordinal-map": "bun scripts/generate-sector-ordinal-map.ts --check"
   },

@@ -14,7 +14,7 @@
     "./model-types": "./src/model-types.ts",
     "./rendering/css-values": "./src/rendering/css-values.ts",
     "./rendering/css-canvas": "./src/rendering/css-canvas.ts",
-    "./rendering/evo-venue-stream": "./src/rendering/evo-venue-stream.ts",
+    "./rendering/venue-stream": "./src/rendering/venue-stream.ts",
     "./wireframe/SceneRuntime": "./src/wireframe/SceneRuntime.ts",
     "./wireframe/SceneOverlays": "./src/wireframe/SceneOverlays.ts",
     "./wireframe/AnalysisWheels": "./src/wireframe/AnalysisWheels.ts",
@@ -34,10 +34,10 @@
     "./wireframe/SuspensionSpring": "./src/wireframe/SuspensionSpring.tsx"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
-    "test": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/scene-3d",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/scene-3d"
+    "test": "bun ../tooling/test/run-suite.ts unit --package @raceiq/scene-3d",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/scene-3d"
   },
   "dependencies": {
     "@raceiq/analysis-core": "workspace:*",

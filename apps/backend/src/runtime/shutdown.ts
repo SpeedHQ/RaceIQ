@@ -1,6 +1,6 @@
-import { closeDb } from "@raceiq/backend-core/db/index";
+import { closeDb } from "@raceiq/db";
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
-import { stopDatabaseWriteAuthority } from "@raceiq/backend-core/db/write-coordination";
+import { stopDatabaseWriteAuthority } from "@raceiq/db/write-coordination";
 import { flushSessionRecorder } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { stopSessionCompressor } from "@raceiq/backend-core/session-capture/compressor";
 import { udpListener } from "./udp-listener";

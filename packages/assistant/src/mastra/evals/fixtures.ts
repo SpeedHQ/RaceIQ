@@ -1,9 +1,9 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * Fixture loader for AI quality evals.
  *
- * A fixture is a small JSON file in `test/ai-fixtures/laps/` (solo laps) or
- * `test/ai-fixtures/compare-pairs/` (paired laps) describing a real lap
+ * A fixture is a small JSON file in `packages/test-fixtures/ai-fixtures/laps/` (solo laps) or
+ * `packages/test-fixtures/ai-fixtures/compare-pairs/` (paired laps) describing a real lap
  * exported via `bun run laps:export`, plus an `expected` signal bundle that
  * scorers use as ground truth.
  *
@@ -18,9 +18,9 @@ import { resolve, dirname, join } from "node:path";
 import { unzipSync } from "fflate";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { decompressTelemetry } from "@raceiq/backend-core/db/telemetry-codec";
+import { decompressTelemetry } from "@raceiq/db/telemetry-codec";
 
-const FIXTURES_ROOT = resolve(ROOT_DIR, "test/ai-fixtures");
+const FIXTURES_ROOT = resolve(ROOT_DIR, "packages/test-fixtures/ai-fixtures");
 
 export interface LapFixture {
   id: string;

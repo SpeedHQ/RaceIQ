@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * The curation-coverage tables in docs/contributing/track-curation.md are a committed
  * statistic. Curating a track (or adding a game's centerlines) changes them, so
@@ -93,9 +93,9 @@ describe("verification ledger", () => {
     }
   });
 
-  test("keys are repo-relative paths under shared/data/tracks", () => {
+  test("keys are repo-relative paths under packages/shared/data/tracks", () => {
     for (const key of Object.keys(ledger)) {
-      expect(key, `${key} is not a shared/data/tracks path`).toMatch(/^shared\/data\/tracks\/[\w-]+\/[\w-]+\.json$/);
+      expect(key, `${key} is not a packages/shared/data/tracks path`).toMatch(/^shared\/data\/tracks\/[\w-]+\/[\w-]+\.json$/);
     }
   });
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getDashboard } from "@raceiq/backend-core/db/dashboard-queries";
 import { getDashboardSessionRecap } from "@raceiq/backend-core/db/dashboard-recap-queries";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 

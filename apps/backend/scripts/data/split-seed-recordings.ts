@@ -1,8 +1,8 @@
 import { eq, ne } from "drizzle-orm";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { initDb, closeDb, readDb } from "@raceiq/backend-core/db/index";
-import { laps, sessionCaptureSplitJobs, sessions } from "@raceiq/backend-core/db/schema";
+import { initDb, closeDb, readDb } from "@raceiq/db";
+import { laps, sessionCaptureSplitJobs, sessions } from "@raceiq/db/schema";
 import { deleteEmptySessions, recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
 import {
   iterateSessionCaptureRecordsFromSource,
@@ -10,7 +10,7 @@ import {
   type SessionCaptureSource,
 } from "@raceiq/backend-core/session-capture/source-loader";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { DEFAULT_GAMES } from "@raceiq/tooling-data/data/seed-db-options";
+import { DEFAULT_GAMES } from "@raceiq/test-support/data/seed-db-options";
 import { initServerGameAdapters } from "../../src/games/init";
 import { runSessionCaptureSplitQueueOnce } from "../../src/session-capture/split-manager";
 
@@ -20,8 +20,13 @@ async function verifySplitFixtures(): Promise<void> {
     if (!fixtures.some(({ gameId }) => gameId === game)) throw new Error(`No seed sessions for ${game}`);
   }
   for (const fixture of fixtures) {
-    const { id, gameId, captureFormatVersion, captureLayoutVersion, captureManifestFile } = fixture;
+    const { id, gameId, source, captureFormatVersion, captureLayoutVersion, captureManifestFile } = fixture;
     const label = `game=${gameId} session=${id}`;
+    // Imported .ibt sessions replay from the .ibt file itself and never get a per-lap capture.
+    if (source === "ibt") {
+      console.log(`[Split Seed] ${label} reads its imported .ibt file`);
+      continue;
+    }
     if (captureFormatVersion !== 1 || captureLayoutVersion !== 1 || !captureManifestFile) {
       throw new Error(`${label} has no published per-lap capture`);
     }

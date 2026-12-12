@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
+import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
 import { createRuntimeFeaturesRoutes } from "./runtime-features";
 
 import { updateRoutes } from "./update-routes";

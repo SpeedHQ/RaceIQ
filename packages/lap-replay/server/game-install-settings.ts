@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { USER_DATA_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { z } from "zod";
 

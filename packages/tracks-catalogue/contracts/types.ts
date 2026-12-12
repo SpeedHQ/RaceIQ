@@ -10,6 +10,10 @@ export interface TrackInfo {
   hasMap?: boolean;
   /** Public static map for layouts without RaceIQ centerline points. */
   mapUrl?: string | null;
+  /** Aerial photo endpoint of a free-roam world; takes `minX`, `minZ`, `maxX`, `maxZ` world bounds. */
+  satelliteUrl?: string | null;
+  /** The game's road chart endpoint of a free-roam world; tiles are addressed with `level`, `x` and `z`. */
+  roadChartUrl?: string | null;
   category?: string;
   cornersPerLap?: number | null;
   pitRoadSpeedLimitMph?: number | null;

@@ -10,6 +10,8 @@ export interface F1SceneMesh {
   groups?: { start: number; count: number; material: string }[];
   kind: "road" | "kerb" | "terrain" | "scenery";
   tint?: [number, number, number, number];
+  /** Trees and distant tree cards, drawn only in the textured scene style. */
+  tree?: true;
 }
 
 export interface F1SceneGeometry {

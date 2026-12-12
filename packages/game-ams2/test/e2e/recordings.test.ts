@@ -3,11 +3,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import sparseRace from "../../../../test/artifacts/sessions/ams2-race-pit-stop/fixture.json";
-import manifest from "../../../../test/artifacts/sessions/ams2-fixtures.json";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { getLastParsedFrameSequence, parsePacket, materializeParserInitializationPlan, replayParserInitializationPlan, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { registerGame } from "@raceiq/shared/games/registry";
@@ -16,12 +14,15 @@ import { AMS2TelemetrySource } from "../../src/source";
 import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P, PARTICIPANT_SIZE } from "../../src/layout";
 import { decodeAMS2Frame, encodeAMS2Frame } from "../../src/frame";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+const RECORDINGS_DIR = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions");
+const sparseRace = JSON.parse(readFileSync(resolve(RECORDINGS_DIR, "ams2-race-pit-stop/fixture.json"), "utf8")) as { rawSha256: string };
+const manifest = JSON.parse(readFileSync(resolve(RECORDINGS_DIR, "ams2-fixtures.json"), "utf8")) as { name: string; bytes: number; sha256: string; fixtureFrames: number }[];
 registerServerGame(ams2ServerAdapter);
 
 registerGame(ams2ServerAdapter);
 
 async function replay(name: string) {
-  const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/sessions", `ams2-${name}.bin.gz`);
+  const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", `ams2-${name}.bin.gz`);
   const provenance = manifest.find(fixture => fixture.name === name)!;
   expect(provenance).toBeDefined();
   const compressed = readFileSync(fixturePath);
@@ -189,7 +190,7 @@ describe("AMS2 real raw-dump fixtures", () => {
     expect(db.laps.at(-1)?.invalidReason).toBe("incomplete");
   });
   test("raw qualifying import rejects stale transition in both parser paths and matches live recording", async () => {
-    const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/sessions", "ams2-qualifying.bin.gz");
+    const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", "ams2-qualifying.bin.gz");
     const db = new CapturingDbAdapter();
     const detector = ams2ServerAdapter.createLapDetector({ db });
     const parserState = ams2ServerAdapter.createParserState();
@@ -237,7 +238,7 @@ describe("AMS2 real raw-dump fixtures", () => {
 
   test("independent epochs preserve finished sessions through parsing, checkpoints, priming and import", async () => {
     let memory: Buffer | null = null;
-    for await (const raw of readAMS2DumpFrames(resolve(import.meta.dir, "../../../../test/artifacts/sessions/ams2-qualifying.bin.gz"))) {
+    for await (const raw of readAMS2DumpFrames(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/ams2-qualifying.bin.gz"))) {
       if (ams2ServerAdapter.tryParse(raw, ams2ServerAdapter.createParserState())) {
         memory = Buffer.from(decodeAMS2Frame(raw)!.memory);
         break;
@@ -289,7 +290,7 @@ describe("AMS2 real raw-dump fixtures", () => {
   });
 
   test("stateful parser source captures replayable pre-frame checkpoints", async () => {
-    const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/sessions", "ams2-qualifying.bin.gz");
+    const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions", "ams2-qualifying.bin.gz");
     resetParserState("ams2");
     const locators = new Map<number, NonNullable<Parameters<typeof materializeParserInitializationPlan>[0]>>();
     const frames = new Map<number, Buffer>();

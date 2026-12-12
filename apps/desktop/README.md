@@ -24,37 +24,20 @@ notarize and staple it. `APPLE_CERTIFICATE` (base64 `.p12`) and
 for CI. The release workflow publishes the notarized app as
 `RaceIQ-v<version>-macos-arm64.zip`.
 
-### Windows and Linux
+### Release artifacts
 
-`bun run desktop:build` builds an NSIS installer on Windows x64
-(`bundle/nsis/RaceIQ_<version>_x64-setup.exe`, needs Rust and the MSVC toolchain)
-and an AppImage on Linux x64 (`bundle/appimage/RaceIQ_<version>_amd64.AppImage`;
-needs Rust plus `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-patchelf`). Set `TAURI_SIGNING_PRIVATE_KEY` (and its password) to also emit the
-updater `.sig` files. `bun scripts/desktop/collect-artifacts.ts <version>` copies
-the current platform's outputs to the release names (`RaceIQ-Setup-v<version>.exe`,
-`RaceIQ-v<version>-linux-x86_64.AppImage` plus `.zsync` via `zsyncmake`,
-`RaceIQ-v<version>-macos-arm64.zip`) and `bun scripts/desktop/updater-manifest.ts
-<version> <download-base-url> <artifacts-dir>` writes one `latest.json` covering
-`darwin-aarch64`, `windows-x86_64` and `linux-x86_64`; it fails if any platform's
-asset or signature is missing. Windows installers are not Authenticode-signed, so
-SmartScreen warns as before.
+Set `TAURI_SIGNING_PRIVATE_KEY` (and its password) to also emit the updater
+`.sig` file. `bun packages/tooling/desktop/collect-artifacts.ts <version>` copies
+the outputs to the release names (`RaceIQ-v<version>-macos-arm64.zip` and
+`RaceIQ-v<version>-macos-arm64.app.tar.gz` plus `.sig`), and
+`bun packages/tooling/desktop/updater-manifest.ts <version> <download-base-url> <artifacts-dir>`
+writes `latest.json` for `darwin-aarch64`; it fails if the archive or signature is
+missing or does not verify against `plugins.updater.pubkey`.
 
-Migration notes:
-
-- Inno-era Windows clients download `RaceIQ-Setup-v*.exe` and pass Inno-only flags,
-  so the first upgrade to the NSIS installer shows the installer window once. The
-  installer removes the Inno uninstall entry and files without running the Inno
-  uninstaller, so `%APPDATA%\RaceIQ` data and the stored AI key survive.
-- Existing AppImage users keep `$HOME/RaceIQ` data; AppImageUpdate finds the new
-  AppImage through the `.zsync` file, and later updates use the in-app updater.
-- Without FUSE, run the AppImage with `--appimage-extract-and-run`.
-
-CI checks these on the real artifacts (`scripts/ci/desktop-smoke.ts`: fresh
-launch and graceful quit, Inno to NSIS migration, zsync; and
-`scripts/ci/desktop-update-smoke.ts`: in-app update from a lower-version build
-against a local update server). The update smoke does not cover macOS, which would
-need a notarized old build.
+The release workflow also runs `packages/tooling/ci/macos-update-smoke.ts`: it builds
+an ad-hoc signed v0.0.1 app pointed at a local `latest.json`, launches it, and
+installs this release's signed archive through `POST /api/update/apply`, then
+waits for the relaunched app to report the new version.
 
 After a backend build, `bun run --cwd apps/desktop native:dev` runs the native
 debug host. Backend sources are compiled by `bun run build`; the host
@@ -102,7 +85,7 @@ from Gatekeeper's translocated copy is asked to move to Applications first.
 `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` make
 `desktop:build` emit the signed `RaceIQ.app.tar.gz` update archive; without them
 no archive is built. The release workflow publishes it with `latest.json`
-(`scripts/desktop/updater-manifest.ts`). Extra `desktop:build` arguments are
+(`packages/tooling/desktop/updater-manifest.ts`). Extra `desktop:build` arguments are
 passed to `tauri build`, for example `-- --config updater-test.json` to point a
 test build at a local endpoint.
 
@@ -118,8 +101,9 @@ dialogs. UDP bind failure leaves historical data usable and is reported in
 readiness and existing backend diagnostics.
 
 The tray menu controls whether the app starts at login and whether closing the
-window hides RaceIQ or quits it. Quit requests SIGTERM and waits for Bun's
-recording/worker/database drains. The shell does not hard-kill capture work.
+window hides RaceIQ or quits it. Quit closes the backend's stdin and sends SIGTERM,
+then waits for Bun's recording/worker/database drains. The backend also shuts down
+gracefully when stdin closes because the host died. The shell does not hard-kill capture work.
 Only one instance is admitted; launching again focuses the existing window.
 The application page has no Tauri shell, filesystem or general IPC capabilities.
 

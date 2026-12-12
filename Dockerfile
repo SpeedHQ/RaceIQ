@@ -5,7 +5,7 @@ WORKDIR /app
 COPY . .
 RUN bun install --frozen-lockfile --ignore-scripts
 ARG RELEASE_VERSION
-RUN if [ -n "$RELEASE_VERSION" ]; then bun scripts/ci/update-release-version.ts "$RELEASE_VERSION"; fi
+RUN if [ -n "$RELEASE_VERSION" ]; then bun packages/tooling/ci/update-release-version.ts "$RELEASE_VERSION"; fi
 RUN RACEIQ_DOCKER_BUILD=1 bun run build
 
 FROM oven/bun:1.4.4 AS runtime

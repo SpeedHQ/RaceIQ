@@ -7,16 +7,17 @@
  */
 import { agentToolRegistry } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
+import type { ToolSet } from "@mastra/core/tools";
 import { compareEngineerPersona } from "@raceiq/assistant/ai/compare-engineer";
 import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
-export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
+export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "compare-chat",
@@ -35,7 +36,7 @@ export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, gen
     );
   },
   model: ({ requestContext }) => getModel("chat", requestContext),
-  tools: agentToolRegistry.compareChat(resolveLapCorners, generateLapAnalysis),
+  tools: agentToolRegistry.compareChat(resolveLapCorners, generateLapAnalysis, extraTools),
   memory: getChatMemory(),
   });
 }

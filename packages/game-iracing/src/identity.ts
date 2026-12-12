@@ -1,12 +1,5 @@
 import { rememberIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
-import {
-  getDiscoveredCarName,
-  registerDiscoveredCar,
-} from "@raceiq/backend-core/db/discovered-cars";
-import {
-  getDiscoveredTrackName,
-  registerDiscoveredTrack,
-} from "@raceiq/backend-core/db/discovered-tracks";
+import type { DiscoveredIdentityPort } from "@raceiq/game-sdk/games/host-ports";
 import type { IRacingSessionSnapshot } from "@raceiq/capture-formats/iracing/source-frame";
 
 /**
@@ -15,6 +8,7 @@ import type { IRacingSessionSnapshot } from "@raceiq/capture-formats/iracing/sou
  * silently rename an existing car or track.
  */
 async function registerAcceptedIRacingIdentity(
+  identities: DiscoveredIdentityPort,
   identity: Pick<
     IRacingSessionSnapshot,
     "carId" | "carName" | "trackId" | "trackName"
@@ -23,12 +17,12 @@ async function registerAcceptedIRacingIdentity(
   const writes: Promise<void>[] = [];
   if (identity.carId >= 0 && identity.carName) {
     writes.push(
-      registerDiscoveredCar("iracing", String(identity.carId), identity.carName),
+      identities.registerCar("iracing", String(identity.carId), identity.carName),
     );
   }
   if (identity.trackId >= 0 && identity.trackName) {
     writes.push(
-      registerDiscoveredTrack(
+      identities.registerTrack(
         "iracing",
         String(identity.trackId),
         identity.trackName,
@@ -39,10 +33,10 @@ async function registerAcceptedIRacingIdentity(
 
   const [carName, trackName] = await Promise.all([
     identity.carId >= 0
-      ? getDiscoveredCarName("iracing", String(identity.carId))
+      ? identities.getCarName("iracing", String(identity.carId))
       : undefined,
     identity.trackId >= 0
-      ? getDiscoveredTrackName("iracing", String(identity.trackId))
+      ? identities.getTrackName("iracing", String(identity.trackId))
       : undefined,
   ]);
   rememberIRacingIdentity({
@@ -58,9 +52,10 @@ async function registerAcceptedIRacingIdentity(
  * pure so merely reading a historical capture cannot mutate the registry.
  */
 export async function registerLiveIRacingIdentity(
+  identities: DiscoveredIdentityPort,
   session: IRacingSessionSnapshot,
 ): Promise<void> {
-  await registerAcceptedIRacingIdentity(session);
+  await registerAcceptedIRacingIdentity(identities, session);
 }
 
 /**
@@ -68,10 +63,11 @@ export async function registerLiveIRacingIdentity(
  * Preview and cancel remain read-only.
  */
 export async function registerImportedIRacingIdentity(
+  identities: DiscoveredIdentityPort,
   identity: Pick<
     IRacingSessionSnapshot,
     "carId" | "carName" | "trackId" | "trackName"
   >,
 ): Promise<void> {
-  await registerAcceptedIRacingIdentity(identity);
+  await registerAcceptedIRacingIdentity(identities, identity);
 }

@@ -14,13 +14,9 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
-    "icon": ["../../../assets/raceiq.icns", "../../../assets/raceiq.ico", "../../../assets/raceiq-icon.png"],
+    "icon": ["../../../assets/raceiq.icns", "../../../assets/raceiq-icon.png", "../../../assets/raceiq.ico"],
     "resources": { "../../../dist/": "backend/" },
-    "macOS": { "minimumSystemVersion": "12.0" },
-    "windows": {
-      "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" },
-      "webviewInstallMode": { "type": "downloadBootstrapper" }
-    }
+    "macOS": { "minimumSystemVersion": "12.0" }
   },
   "plugins": {
     "updater": {

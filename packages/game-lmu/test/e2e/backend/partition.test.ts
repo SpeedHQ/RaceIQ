@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET,
   LMU_TELEMETRY_INFO_SIZE, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO,
@@ -157,6 +158,30 @@ describe("LMU player/opponent source partition", () => {
       expect(restoreLMUSourceFrame(split.primary, split.companion)).toEqual(reordered);
       expect(decodeLMUSourceFrame(split.primary)?.lmuContext?.competitors).toBeUndefined();
     }
+  });
+
+  test("restores recordings whose companions carry the original SHA-256 digests", () => {
+    const source = original(3);
+    const { primary, companion } = pair(source);
+    const legacy = Buffer.from(companion);
+    legacy.writeUInt16LE(1, 8);
+    createHash("sha256").update(primary).digest().copy(legacy, 16);
+    createHash("sha256").update(source).digest().copy(legacy, 48);
+    expect(restoreLMUSourceFrame(primary, legacy)).toEqual(source);
+    expect(getLMUPartitionKey(legacy)).toBe(getLMUPartitionKey(primary, 1));
+    expect(getLMUPartitionKey(legacy)).not.toBe(getLMUPartitionKey(primary));
+    legacy[legacy.length - 1] ^= 1;
+    expect(() => restoreLMUSourceFrame(primary, legacy)).toThrow();
+    const unknown = Buffer.from(companion);
+    unknown.writeUInt16LE(3, 8);
+    expect(() => restoreLMUSourceFrame(primary, unknown)).toThrow();
+  });
+
+  test("stored restore checks stay readable: the runtime hash is standard seedless XXH3-64", () => {
+    const bytes = Buffer.alloc(4096);
+    for (let index = 0; index < bytes.length; index++) bytes[index] = (index * 31 + 7) & 255;
+    expect(Bun.hash.xxHash3(Buffer.alloc(0))).toBe(0x2d06800538d394c2n);
+    expect(Bun.hash.xxHash3(bytes)).toBe(0xa3c19f8174cde0bbn);
   });
 
   test("rejects mismatched, truncated and overlapping companion payloads", () => {

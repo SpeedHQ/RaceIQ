@@ -1,6 +1,6 @@
 import { ROOT_DIR } from "../root";
 /**
- * CLI for curation coverage — core logic lives in shared/racing/tracks/curation/coverage.ts.
+ * CLI for curation coverage — core logic lives in packages/shared/racing/tracks/curation/coverage.ts.
  *
  * Usage:
  *   bun run tracks:coverage           # print the table

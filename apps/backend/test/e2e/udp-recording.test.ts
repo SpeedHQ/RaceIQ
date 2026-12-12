@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { ReplayedUdpDataSource } from "@raceiq/backend-core/test-support/recordings/replayed-udp-data-source";
+import { ReplayedUdpDataSource } from "@raceiq/test-support/recordings/replayed-udp-data-source";
 import Database from "libsql";
 import { isLiveTelemetrySchemaMessageV1, isLiveTelemetryFrameMessageV1, type LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 
@@ -19,6 +19,7 @@ import {
   iterateSessionFrames,
   containsSparseCaptureFrames,
 } from "@raceiq/capture-formats/session/framing";
+import { isRawDumpFileName } from "@raceiq/capture-formats/raw-dump";
 import { killAndWait, removeProcessDirectory } from "./support/process";
 const BACKEND_ENTRY = resolve(process.cwd(), "apps/backend/src/index.ts");
 const RECORDING_CASES: readonly {
@@ -31,7 +32,7 @@ const RECORDING_CASES: readonly {
 }[] = [
   {
     gameId: "fm-2023",
-    fixture: "test/artifacts/sessions/fm-2023-2026-04-09T21-53-00-102Z.bin.gz",
+    fixture: "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-53-00-102Z.bin.gz",
     startPacket: 5218, // First driving sample; preceding frames are race-off menus.
     packetCount: 80,
     serverPort: 3219,
@@ -39,7 +40,7 @@ const RECORDING_CASES: readonly {
   },
   {
     gameId: "f1-2025",
-    fixture: "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
+    fixture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
     startPacket: 0, // Keep the session/lap/telemetry prelude required before motion can publish.
     packetCount: 476,
     serverPort: 3220,
@@ -71,7 +72,7 @@ describe("UDP recording integration", () => {
         JSON.stringify({ udpPort: recordingCase.udpPort }),
       );
 
-      const recordingsDir = join(dataDir, "test", "artifacts", "sessions");
+      const recordingsDir = join(dataDir, "packages", "test-fixtures", "artifacts", "sessions");
       server = spawn(
         "bun",
         ["run", BACKEND_ENTRY, `--record=${recordingCase.gameId}`, "--dump-only"],
@@ -148,7 +149,7 @@ describe("UDP recording integration", () => {
 
       const createdFiles = readdirSync(recordingsDir).filter(
         (file) =>
-          file.startsWith(`${recordingCase.gameId}-`) && file.endsWith(".bin"),
+          file.startsWith(`${recordingCase.gameId}-`) && isRawDumpFileName(file),
       );
       expect(createdFiles).toHaveLength(1);
       const createdBin = join(recordingsDir, createdFiles[0]!);

@@ -5,9 +5,9 @@ import * as fsPromises from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { eq, inArray } from "drizzle-orm";
-import { db, client } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
-import { resolveRecordingDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
+import { db, client } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
+import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { buildSessionDownsamplePlan, cleanupInterruptedSessionDownsampleFiles, executeSessionDownsampleGroup, runSessionDownsampleNow } from "@raceiq/backend-core/session-capture/session-downsample";
 import { reserveRecordingStorageOperation } from "@raceiq/backend-core/session-capture/storage-activity";
 import { disposeRecordingMaintenanceRuntime } from "@raceiq/backend-core/session-capture/maintenance-runtime";
@@ -27,7 +27,7 @@ initGameAdapters();
 initServerGameAdapters();
 const createdIds: number[] = [];
 const directories: string[] = [];
-const fixture = readKunosFrames("test/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz")[100]!;
+const fixture = readKunosFrames("packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz")[100]!;
 const request = { mode: "all", targetHz: 50 } as const;
 
 async function recording(gzip = false, filename = "source.bin", delayedFinishAt?: number) {

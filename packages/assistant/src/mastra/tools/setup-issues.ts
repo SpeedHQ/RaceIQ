@@ -1,7 +1,7 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { analyzeLapIssues } from "@raceiq/backend-core/experiments/lap-issues";
+import { analyzeLapIssues } from "@raceiq/experiments/lap-issues";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 

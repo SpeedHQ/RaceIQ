@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
-import { collectBrowserErrors } from "../../../../../playwright/tests/support/browser-errors"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 type Replay = {
   insights: LapInsight[];
@@ -10,7 +10,7 @@ type Replay = {
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
   test(`Spectate Insights switches A/B and seeks native events at ${viewport.width}px`, async ({ page, request }, testInfo) => {
-    test.setTimeout(120_000);
+    test.setTimeout(60_000);
     await page.setViewportSize(viewport);
     await page.addInitScript(() => {
       for (const key of ["spectate-telemetry-open", "spectate-car-panel-open", "spectate-data-open", "compare-ai-open"]) localStorage.setItem(key, "false");

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { iracingCaptureManager } from "../../runtime/iracing-capture";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getIRacingIncidentReport } from "../../games/iracing-incident-report";
 

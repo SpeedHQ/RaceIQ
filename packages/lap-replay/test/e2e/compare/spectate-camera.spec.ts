@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 async function settle(page: Page, frames = 4) {
   await page.evaluate(
     (count) =>
@@ -16,8 +16,8 @@ async function settle(page: Page, frames = 4) {
 const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "fm-2023" && candidate.supportedFeatures.includes("compare"));
 if (!game) throw new Error("Spectate camera acceptance requires seeded FM compare case");
 
-test("Space controls Spectate playback instead of focused buttons", async ({ page, request }) => {
-  test.setTimeout(180_000);
+test("Space activates focused Spectate controls and drives playback elsewhere", async ({ page, request }) => {
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const clock = page.locator("[data-spectate-playback]");
@@ -26,31 +26,34 @@ test("Space controls Spectate playback instead of focused buttons", async ({ pag
   // Software-rendered browser frames can be slow; keep playback away from
   // the lap end while checking held-key and focused-control behavior.
   await page.getByRole("combobox", { name: "Playback speed", exact: true }).selectOption("0.25");
-  await page.getByRole("slider", { name: "Replay position" }).fill("0");
-  await headingToggle.focus();
+  const position = page.getByRole("slider", { name: "Replay position" });
+  await position.fill("0");
+  // A focused range input has no native Space action, so the replay shortcut owns it.
+  await position.focus();
   await page.keyboard.down("Space");
   await expect(clock).toHaveAttribute("data-playing", "true");
   await page.keyboard.down("Space");
   await page.keyboard.up("Space");
   await expect(clock).toHaveAttribute("data-playing", "true");
-  await expect(headingToggle).not.toBeChecked();
   await page.keyboard.press("Space");
   await expect(clock).toHaveAttribute("data-playing", "false");
+  // Focused switches keep native Space activation instead of toggling playback.
+  await headingToggle.focus();
+  await page.keyboard.press("Space");
+  await expect(headingToggle).toBeChecked();
+  await expect(clock).toHaveAttribute("data-playing", "false");
+  await page.keyboard.press("Space");
   await expect(headingToggle).not.toBeChecked();
   const positionLockToggle = page.getByRole("switch", { name: "Lock cars to same track position" });
+  await expect(positionLockToggle).toBeChecked();
   await positionLockToggle.focus();
   await page.keyboard.press("Space");
-  await expect(clock).toHaveAttribute("data-playing", "true");
-  await expect(positionLockToggle).toBeChecked();
-  await page.keyboard.press("Space");
+  await expect(positionLockToggle).not.toBeChecked();
   await expect(clock).toHaveAttribute("data-playing", "false");
+  await page.keyboard.press("Space");
   await expect(positionLockToggle).toBeChecked();
+  // The focused play button activates natively, which toggles playback once per press.
   await page.getByRole("button", { name: "Play replay", exact: true }).focus();
-  await page.keyboard.press("Space");
-  await expect(clock).toHaveAttribute("data-playing", "true");
-  await page.keyboard.press("Space");
-  await expect(clock).toHaveAttribute("data-playing", "false");
-  await page.getByRole("slider", { name: "Replay position" }).focus();
   await page.keyboard.press("Space");
   await expect(clock).toHaveAttribute("data-playing", "true");
   await page.keyboard.press("Space");
@@ -58,7 +61,7 @@ test("Space controls Spectate playback instead of focused buttons", async ({ pag
 });
 
 test("Spectate toggles paired tire trails and seeks recorded sector splits", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const scene = page.locator("[data-spectate-scene]");
@@ -94,7 +97,7 @@ test("Spectate toggles paired tire trails and seeks recorded sector splits", asy
 });
 
 test("Spectate bottom balance follows both cars through playback and seeks", async ({ page, request }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   const clock = page.locator("[data-spectate-playback]");
@@ -142,7 +145,7 @@ test("Spectate bottom balance follows both cars through playback and seeks", asy
 });
 
 test("FM Spectate scene loads with its controls", async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(60_000);
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("[data-spectate-view]")).toBeVisible();
@@ -164,7 +167,7 @@ test("FM Spectate scene loads with its controls", async ({ page, request }) => {
 });
 
 test("Spectate forwards native gestures and device pixel ratio changes", async ({ page, request }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   const viewport = { width: 1440, height: 1000 };
   await page.setViewportSize(viewport);
   const pair = await getDistinctPair(request, game.gameId);
