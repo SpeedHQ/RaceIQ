@@ -8,7 +8,7 @@ import { rm, stat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cacheDelete } from "./telemetry-replay-storage";
-import { eq, desc, and, or, sql, inArray, notInArray, isNull, lt, asc, gt, notExists } from "drizzle-orm";
+import { eq, desc, and, or, sql, inArray, notInArray, isNull, lt, lte, asc, gt, notExists } from "drizzle-orm";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { db, readDb } from "@raceiq/db";
 import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
@@ -737,16 +737,24 @@ export async function deleteSession(sessionId: number): Promise<number> {
   return deleted.lapCount;
 }
 
-export async function deleteEmptySessions(activeSessionId?: number): Promise<number> {
+export async function getSessionIdHighWater(): Promise<number> {
+  const row = await readDb.select({ id: sql<number>`coalesce(max(${sessions.id}), 0)` }).from(sessions).get();
+  return row?.id ?? 0;
+}
+
+export async function deleteEmptySessions(options: { activeSessionId?: number; throughSessionId?: number } = {}): Promise<number> {
   const outcome = await withSessionCaptureMaintenanceLock(async () => {
     const empties = await readDb.select({ id: sessions.id })
       .from(sessions)
       .leftJoin(laps, eq(laps.sessionId, sessions.id))
-      .where(sql`${sessions.lapDetectorVersion} IS NOT NULL`)
+      .where(and(
+        sql`${sessions.lapDetectorVersion} IS NOT NULL`,
+        options.throughSessionId == null ? undefined : lte(sessions.id, options.throughSessionId),
+      ))
       .groupBy(sessions.id)
       .having(sql`count(${laps.id}) = 0`)
       .all();
-    const candidateIds = empties.filter(({ id }) => id !== activeSessionId).map(({ id }) => id);
+    const candidateIds = empties.filter(({ id }) => id !== options.activeSessionId).map(({ id }) => id);
     if (candidateIds.length === 0) return { deleted: 0, indexSourcePaths: [] as string[] };
     const activeJobs = await readDb.select({ sessionId: sessionCaptureSplitJobs.sessionId })
       .from(sessionCaptureSplitJobs)

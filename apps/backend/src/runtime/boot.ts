@@ -9,6 +9,7 @@ import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
+import { getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
 import { startGameProcessMonitor } from "@raceiq/backend-core/games/running-game";
 import { initDb, DB_PATH, client, readClient } from "@raceiq/db";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
@@ -167,11 +168,14 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   });
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
   if (!dumpMode) {
+    // Fence startup cleanup before telemetry listeners accept live sessions.
+    const startupSessionIdHighWater = await getSessionIdHighWater();
     startupWorker = startStartupWorker(
       () => wsManager.notifyDashboardUpdated(),
       (reprocessed) => wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }),
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
+      startupSessionIdHighWater,
     );
   }
 
