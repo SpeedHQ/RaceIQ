@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { AC_EVO_FREE_ROAM_MAPS, getAcEvoLegacyOrdinalTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { ams2LayoutRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
@@ -28,7 +29,10 @@ function distanceToPolyline(point: Point, polyline: Point[]): number {
 test("every corridor, including ones with a game racing line, has a committed line matching its current edges", () => {
   const stale: string[] = [];
   let checked = 0;
+  // Tracks discovered at runtime (e.g. by MoTeC imports in the same process) are not bundled and have no committed line.
+  const bundledAcEvoIds = new Set([...getAcEvoLegacyOrdinalTracks().values()].map((track) => acEvoTrackId(track.name, track.variant)));
   for (const corridor of racingLineCorridors()) {
+    if (corridor.gameId === "ac-evo" && corridor.trackId !== null && !bundledAcEvoIds.has(corridor.trackId)) continue;
     checked++;
     const line = getGeneratedRaceline(corridor.gameId, corridor.key, corridor.leftEdge, corridor.rightEdge);
     if (!line || line.length < corridor.leftEdge.length * 0.95) stale.push(`${corridor.gameId}/${corridor.key}`);
