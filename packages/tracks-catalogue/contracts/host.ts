@@ -69,7 +69,7 @@ export interface ResolvedCatalogueNames {
   carNames: Record<string, string>;
 }
 export interface QueryValue<T> { data: T | undefined; isLoading: boolean }
-export interface ProcessingStatusProps {
+interface ProcessingStatusProps {
   processing: ProcessingMetadata | undefined;
   loading?: boolean;
   onRefresh?: () => void;
@@ -121,7 +121,7 @@ export type CatalogueButtonProps = BaseButton.Props & {
   variant?: "plain" | "app-ghost" | "app-primary" | "app-outline";
   size?: "content" | "app-sm";
 };
-export type CatalogueTableProps = ComponentProps<"table"> & { containerClassName?: string };
+type CatalogueTableProps = ComponentProps<"table"> & { containerClassName?: string };
 export type CatalogueSortableHeadProps = Omit<ComponentProps<"th">, "onClick" | "aria-sort"> & {
   direction?: "ascending" | "descending";
   onSort: () => void;

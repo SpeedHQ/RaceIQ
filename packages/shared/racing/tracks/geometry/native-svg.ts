@@ -5,52 +5,72 @@ import type { Point, TrackBoundary } from "./types";
 
 export type SvgPoint = { x: number; y: number };
 
-export function parseSvgPath(svg: string, className: string): SvgPoint[] | null {
+function findPathData(svg: string, className: string): string | undefined {
   const paths = [...svg.matchAll(/<path\b([^>]*?)\bd="([^"]*)"([^>]*)>/gs)];
-  const d = paths.find(([_, before, , after]) =>
+  return paths.find(([_, before, , after]) =>
     `${before} ${after}`
       .match(/\bclass="([^"]*)"/)?.[1]
       .split(/\s+/)
       .includes(className),
   )?.[2];
-  if (!d) return null;
-  const tokens = d.match(/[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g);
-  if (!tokens) return null;
-  const points: SvgPoint[] = [];
-  let i = 0,
-    command = "",
-    current: SvgPoint = { x: 0, y: 0 },
-    start: SvgPoint | null = null;
-  const number = () => Number(tokens[i++]);
-  while (i < tokens.length) {
-    if (/^[A-Za-z]$/.test(tokens[i])) command = tokens[i++];
-    if (command === "M" || command === "L") {
-      current = { x: number(), y: number() };
-      if (command === "M") {
-        start = current;
-        command = "L";
-      }
-      points.push(current);
-    } else if (command === "C") {
-      const p0 = current,
-        p1 = { x: number(), y: number() },
-        p2 = { x: number(), y: number() },
-        p3 = { x: number(), y: number() };
-      const controlLength = Math.hypot(p1.x - p0.x, p1.y - p0.y) + Math.hypot(p2.x - p1.x, p2.y - p1.y) + Math.hypot(p3.x - p2.x, p3.y - p2.y);
-      const count = Math.max(1, Math.ceil(controlLength / 0.25));
-      for (let j = 1; j <= count; j++) {
-        const t = j / count,
-          u = 1 - t;
-        points.push({ x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x, y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y });
-      }
-      current = p3;
-    } else if (command === "Z" || command === "z") {
-      if (start && (current.x !== start.x || current.y !== start.y)) points.push(start);
-      current = start ?? current;
-      command = "";
-    } else return null;
+}
+
+function sampleCubic(p0: SvgPoint, p1: SvgPoint, p2: SvgPoint, p3: SvgPoint): SvgPoint[] {
+  const controlLength = Math.hypot(p1.x - p0.x, p1.y - p0.y) + Math.hypot(p2.x - p1.x, p2.y - p1.y) + Math.hypot(p3.x - p2.x, p3.y - p2.y);
+  const count = Math.max(1, Math.ceil(controlLength / 0.25));
+  const samples: SvgPoint[] = [];
+  for (let j = 1; j <= count; j++) {
+    const t = j / count,
+      u = 1 - t;
+    samples.push({ x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x, y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y });
   }
-  return points.length >= 2 ? points : null;
+  return samples;
+}
+
+type PathState = { points: SvgPoint[]; current: SvgPoint; start: SvgPoint | null; command: string };
+
+function applyPathCommand(state: PathState, readPoint: () => SvgPoint): boolean {
+  const { command } = state;
+  if (command === "M" || command === "L") {
+    state.current = readPoint();
+    if (command === "M") {
+      state.start = state.current;
+      state.command = "L";
+    }
+    state.points.push(state.current);
+    return true;
+  }
+  if (command === "C") {
+    const p0 = state.current,
+      p1 = readPoint(),
+      p2 = readPoint(),
+      p3 = readPoint();
+    state.points.push(...sampleCubic(p0, p1, p2, p3));
+    state.current = p3;
+    return true;
+  }
+  if (command === "Z" || command === "z") {
+    const { start, current } = state;
+    if (start && (current.x !== start.x || current.y !== start.y)) state.points.push(start);
+    state.current = start ?? current;
+    state.command = "";
+    return true;
+  }
+  return false;
+}
+
+export function parseSvgPath(svg: string, className: string): SvgPoint[] | null {
+  const tokens = findPathData(svg, className)?.match(/[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g);
+  if (!tokens) return null;
+  const state: PathState = { points: [], current: { x: 0, y: 0 }, start: null, command: "" };
+  let i = 0;
+  const number = () => Number(tokens[i++]);
+  const readPoint = (): SvgPoint => ({ x: number(), y: number() });
+  while (i < tokens.length) {
+    if (/^[A-Za-z]$/.test(tokens[i])) state.command = tokens[i++];
+    if (!applyPathCommand(state, readPoint)) return null;
+  }
+  return state.points.length >= 2 ? state.points : null;
 }
 
 export function svgPathLength(points: SvgPoint[]): number {

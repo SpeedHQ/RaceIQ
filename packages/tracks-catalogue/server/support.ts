@@ -84,7 +84,7 @@ export interface TrackProjectionGeometry {
   calibration: IRacingTrackCalibration | null;
 }
 
-export interface ResolvedTrackOutline {
+interface ResolvedTrackOutline {
   points: { x: number; z: number }[];
   labels: IRacingMapLabel[];
   recorded: boolean;
