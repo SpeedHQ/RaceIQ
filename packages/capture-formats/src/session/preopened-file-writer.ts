@@ -18,13 +18,17 @@ class RetiringLimitReached extends Data.TaggedError("RetiringLimitReached")<{ re
   constructor() { super({ message: "Retiring file limit reached" }); }
 }
 
-const attempt = <A>(thunk: () => PromiseLike<A>): Effect.Effect<A, unknown> =>
-  Effect.tryPromise({ try: thunk, catch: error => error });
+class RecorderOperationFailed extends Data.TaggedError("RecorderOperationFailed")<{ readonly cause: unknown }> {}
 
-const runEdge = async <A>(effect: Effect.Effect<A, unknown>): Promise<A> => {
+const originalError = (error: unknown): unknown => error instanceof RecorderOperationFailed ? error.cause : error;
+
+const attempt = <A>(thunk: () => PromiseLike<A>): Effect.Effect<A, RecorderOperationFailed> =>
+  Effect.tryPromise({ try: thunk, catch: cause => new RecorderOperationFailed({ cause }) });
+
+const runEdge = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> => {
   const exit = await Effect.runPromiseExit(effect);
   if (Exit.isSuccess(exit)) return exit.value;
-  throw Cause.squash(exit.cause);
+  throw originalError(Cause.squash(exit.cause));
 };
 
 export interface PreopenedFileInfo { id: string; path: string; byteLength: number }
@@ -90,15 +94,15 @@ export class PreopenedFileWriter {
     const bothOpen = Effect.all([attempt(() => this.activeState.openPromise), attempt(() => this.standby!.openPromise)], { concurrency: "unbounded" });
     this.standbyPromise = runEdge(bothOpen.pipe(
       Effect.as(this.standby),
-      Effect.tapError(error => Effect.sync(() => this.fail(error))),
+      Effect.tapError(error => Effect.sync(() => this.fail(originalError(error)))),
     ));
     void this.standbyPromise.catch(() => {});
     this.ready = runEdge(bothOpen.pipe(
       Effect.asVoid,
       Effect.catch(error => Effect.gen({ self: this }, function* () {
-        this.fail(error);
+        this.fail(originalError(error));
         yield* Effect.forEach([...this.states], state => Effect.promise(() => this.closeState(state, true)), { concurrency: "unbounded" });
-        return yield* Effect.fail(error);
+        return yield* error;
       })),
     ));
     void this.ready.catch(() => {});
@@ -216,7 +220,7 @@ export class PreopenedFileWriter {
   }
 
   private closeStateEffect(state: FileState, removeEmpty: boolean): Effect.Effect<void> {
-    const report = Effect.catch((error: unknown) => Effect.sync(() => this.fail(error)));
+    const report = Effect.catch((error: RecorderOperationFailed) => Effect.sync(() => this.fail(error.cause)));
     return Effect.gen({ self: this }, function* () {
       let closeSuccessful = false;
       yield* attempt(() => state.recorder.stop({ removeEmpty })).pipe(
