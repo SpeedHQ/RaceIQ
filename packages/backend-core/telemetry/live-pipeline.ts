@@ -44,6 +44,9 @@ type CapturedParserSource = {
 };
 type PendingDirectSource = { input: ParserSourceInput; reference: CapturedParserSource; bytes: number };
 const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
+// ~4.5 s of F1 25 traffic (~420 packets/s); covers multi-second disk stalls at lap and session boundaries.
+export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
+export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
@@ -699,11 +702,15 @@ export class LiveTelemetryPipeline {
    * Stages: record sourceFrame → optional native dev copy → normalize → detector/sector/pit/BestLap → project → publish.
    */
   async processPacket(packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
-    const reservedBytes = 16 * 1024 + (Buffer.isBuffer(source) ? source.length + (this._parserSourceFrames.get(source)?.locator?.byteCost ?? 0) : 0);
-    if (this._queuedPacketBytes + reservedBytes > 8 * 1024 * 1024) {
+    const reservedBytes = LIVE_INGRESS_PACKET_OVERHEAD_BYTES + (Buffer.isBuffer(source) ? source.length + (this._parserSourceFrames.get(source)?.locator?.byteCost ?? 0) : 0);
+    if (this._queuedPacketBytes + reservedBytes > LIVE_INGRESS_QUEUE_BYTES) {
       const error = new Error("Recording detector queue capacity exhausted");
-      this.ws.broadcastNotification({ type: "recording-failed", sessionId: this._recordingSession?.sessionId, error: error.message });
-      this._recordingSession?.directCapture?.fail(error);
+      const capture = this._recordingSession?.directCapture;
+      // Overflow persists for every packet of a stall; report the failed recording once.
+      if (capture && !capture.hasFailed) {
+        this.ws.broadcastNotification({ type: "recording-failed", sessionId: this._recordingSession?.sessionId, error: error.message });
+        capture.fail(error);
+      }
       throw error;
     }
     this._queuedPacketBytes += reservedBytes;
