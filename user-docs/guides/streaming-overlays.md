@@ -2,8 +2,6 @@
 
 Add live RaceIQ widgets, such as speed, inputs, timing and standings, to your stream. Each widget is a transparent browser source for OBS or Streamlabs.
 
-> The **Streaming** tab is hidden for now, so you can't add new widgets. Widgets already in OBS keep working.
-
 ## Before you start
 
 - RaceIQ is running and receiving telemetry from your game. See [Getting started](../getting-started.md#2-connect-your-sim).

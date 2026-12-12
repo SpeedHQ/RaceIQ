@@ -4,17 +4,7 @@ import { StreamingPage } from "@/components/streaming/StreamingPage";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { m } from "@/paraglide/messages";
 
-// Stream overlay setup is hidden until the desktop overlays replace it; existing /overlay URLs keep working.
-const SHOW_STREAMING_OVERLAYS = false;
-
 function PortablePage() {
-  if (!SHOW_STREAMING_OVERLAYS) {
-    return (
-      <div className="min-h-full bg-app-bg">
-        <DashCatalogue />
-      </div>
-    );
-  }
   return (
     <Tabs defaultValue="dashboards" className="min-h-full bg-app-bg">
       <div className="px-4 pt-4 @3xl/workspace:px-8 @3xl/workspace:pt-8">
