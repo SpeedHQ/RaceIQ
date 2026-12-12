@@ -39,8 +39,8 @@ toolchain checks from `packages/tooling/test/tooling-files.txt` without DB prelo
 `bun run test:integration` runs only `packages/tooling/test/integration-files.txt`; by
 default it initializes shared state in its own temporary data directory,
 uses the DB preload, and limits Bun worker concurrency to 2. An owner may set
-`raceiq.integrationShards` in its `package.json` to split its integration files
-round-robin across that many concurrent processes, each with its own temporary
+`raceiq.integrationShards` in its `package.json` to run that many integration
+files at once from a shared queue, each file in its own process and temporary
 data directory; output lines carry a `[shard N/M]` prefix.
 `bun run test:e2e:recordings` runs only `packages/tooling/test/e2e-files.txt` with
 an independently isolated database and serial execution for recording-backed

@@ -108,10 +108,8 @@ test.each([true, false])("integration shards isolate data directories and propag
     expect(child.exitCode, output).toBe(fail ? 1 : 0);
     expect(output).toContain("[shard 2/2]");
     const rows = readFileSync(result, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string; dataDir: string });
-    const dirs = Object.fromEntries(rows.map((row) => [row.name, row.dataDir]));
-    expect(Object.keys(dirs).sort()).toEqual(names);
-    expect(dirs.a).toBe(dirs.c!);
-    expect(dirs.a).not.toBe(dirs.b!);
+    expect(rows.map((row) => row.name).sort()).toEqual(names);
+    expect(new Set(rows.map((row) => row.dataDir)).size).toBe(names.length);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

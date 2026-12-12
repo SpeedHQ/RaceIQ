@@ -80,10 +80,16 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
   const paths = readSuiteFiles(root, owner, suite).map((file) => resolve(root, file));
   const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
   if (shardCount === 1) return runFiles(owner, suite, paths);
-  // Round-robin keeps neighbouring heavy files (same directory) on different shards.
-  const shards = Array.from({ length: shardCount }, (_, shard) => paths.filter((_, index) => index % shardCount === shard));
-  const statuses = await Promise.all(shards.map((files, shard) => runFiles(owner, suite, files, `[shard ${shard + 1}/${shardCount}]`)));
-  return statuses.find((status) => status !== 0) ?? 0;
+  // A shared queue balances shards without knowing file durations; a few files take most of the time.
+  const queue = [...paths];
+  let status = 0;
+  await Promise.all(Array.from({ length: shardCount }, async (_, shard) => {
+    for (let path = queue.shift(); path; path = queue.shift()) {
+      const fileStatus = await runFiles(owner, suite, [path], `[shard ${shard + 1}/${shardCount}]`);
+      if (status === 0) status = fileStatus;
+    }
+  }));
+  return status;
 }
 
 async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: string[], label?: string): Promise<number> {
