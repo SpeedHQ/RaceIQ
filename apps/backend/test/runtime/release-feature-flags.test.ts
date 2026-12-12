@@ -5,7 +5,6 @@ import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/deve
 
 function loadReleaseEnvironment(path: string) {
   const env = { ...process.env };
-  delete env.RACEIQ_FEATURE_F1_EXPERIMENTS;
   delete env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER;
   delete env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS;
   const result = Bun.spawnSync({
@@ -13,7 +12,7 @@ function loadReleaseEnvironment(path: string) {
       "bun",
       `--env-file=${path}`,
       "-e",
-      'process.stdout.write(JSON.stringify({ RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS }))',
+      'process.stdout.write(JSON.stringify({ RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS }))',
     ],
     cwd: ROOT_DIR,
     env,
@@ -24,14 +23,12 @@ function loadReleaseEnvironment(path: string) {
 
 describe("release feature flags", () => {
   const developmentEnv = {
-    RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
     RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "true",
     RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: " acc, acc ",
   };
 
   test("parses strict boolean and trimmed deduplicated game CSV", () => {
     expect(releaseFeatureFlags(developmentEnv)).toEqual({
-      f1Experiments: true,
       liveSpotterEngineer: true,
       liveSpotterEngineerGameIds: ["acc"],
     });
@@ -50,7 +47,6 @@ describe("release feature flags", () => {
 
   test("loads development flags from the committed development environment", () => {
     expect(releaseFeatureFlags(loadReleaseEnvironment(".env.development"))).toEqual({
-      f1Experiments: true,
       liveSpotterEngineer: true,
       liveSpotterEngineerGameIds: ["acc"],
     });
@@ -58,7 +54,6 @@ describe("release feature flags", () => {
 
   test("loads production rollout flags from the committed production environment", () => {
     expect(releaseFeatureFlags(loadReleaseEnvironment(".env.production"))).toEqual({
-      f1Experiments: false,
       liveSpotterEngineer: false,
       liveSpotterEngineerGameIds: ["acc"],
     });
@@ -66,7 +61,6 @@ describe("release feature flags", () => {
 
   test("loads development flags for direct Bun tools", () => {
     expect(developmentReleaseFeatures).toEqual({
-      f1Experiments: true,
       liveSpotterEngineer: true,
       liveSpotterEngineerGameIds: ["acc"],
     });
@@ -75,14 +69,13 @@ describe("release feature flags", () => {
   test("defaults missing flags to disabled", () => {
     expect(
       releaseFeatureFlags({
-        RACEIQ_FEATURE_F1_EXPERIMENTS: undefined,
         RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: undefined,
         RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: undefined,
       }),
-    ).toEqual({ f1Experiments: false, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
+    ).toEqual({ liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
   });
 
   test("rejects a malformed flag with the variable name", () => {
-    expect(() => releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: "yes" })).toThrow("RACEIQ_FEATURE_F1_EXPERIMENTS");
+    expect(() => releaseFeatureFlags({ RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "yes" })).toThrow("RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER");
   });
 });

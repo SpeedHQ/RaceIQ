@@ -5,7 +5,7 @@ import { SceneOverlays } from "@raceiq/scene-3d/wireframe/SceneOverlays";
 import type { SceneRuntimeConfig } from "@raceiq/scene-3d/wireframe/SceneRuntime";
 import { DEFAULT_TOGGLES } from "@raceiq/scene-3d/wireframe-data";
 
-initGameAdapters({ f1Experiments: false, iracingAdapter: true });
+initGameAdapters();
 
 const sample = { values: { "suspension.norm-suspension-travel": [0.5, 0.5, 0.5, 0.5] }, states: {}, freshness: {} };
 const leftEdge = Array.from({ length: 61 }, (_, index) => ({ x: 95, z: 80 + index }));

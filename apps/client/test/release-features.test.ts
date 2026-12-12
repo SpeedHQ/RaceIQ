@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { clientReleaseFeatures, loadClientReleaseFeatures } from "../src/lib/release-features";
 
 const flags = {
-  f1Experiments: true,
   liveSpotterEngineer: true,
   liveSpotterEngineerGameIds: ["acc", "iracing"],
 };

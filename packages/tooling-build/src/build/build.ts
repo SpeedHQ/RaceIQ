@@ -22,7 +22,6 @@ async function run(cmd: string[], opts: { cwd?: string; env?: Record<string, str
 
 async function main() {
   releaseFeatureFlags({
-    RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
     RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER,
     RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS,
   });
@@ -60,8 +59,6 @@ async function main() {
     "@duckdb/node-bindings-*",
   ];
   compileArgs.push(
-    "--define",
-    `process.env.RACEIQ_FEATURE_F1_EXPERIMENTS=${JSON.stringify(process.env.RACEIQ_FEATURE_F1_EXPERIMENTS)}`,
     // Live Spotter and Race Engineer radio stays out of production builds; Bun auto-loads .env.development here.
     "--define",
     'process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER="false"',

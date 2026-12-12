@@ -35,7 +35,6 @@ import type { LiveEngineerVoiceRequestV3, LiveEngineerDeliveryStatusV3 } from "@
 import { isLiveEngineerEnabled, releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
 const LIVE_ENGINEER_FLAGS = releaseFeatureFlags({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
   RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER,
   RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS,
 });

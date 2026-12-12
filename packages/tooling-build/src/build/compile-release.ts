@@ -1,16 +1,7 @@
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+export {};
 
-const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
-releaseFeatureFlags({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
-});
-const featureDefines = Object.entries({
-  RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS ?? "false",
-  // Live Spotter and Race Engineer radio stays out of production builds.
-  RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "false",
-}).flatMap(([name, value]) => ["--define", `process.env.${name}=${JSON.stringify(value)}`]);
+// Live Spotter and Race Engineer radio stays out of production builds.
+const featureDefines = ["--define", 'process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER="false"'];
 
 const version = process.argv[2] ?? "";
 if (!/^\d+\.\d+\.\d+$/.test(version)) {

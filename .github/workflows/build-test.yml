@@ -91,7 +91,6 @@ jobs:
 
       - name: Build RaceIQ
         env:
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
         run: bunx turbo run build
 
       - name: Save Turbo task cache

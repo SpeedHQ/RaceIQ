@@ -30,7 +30,6 @@ function serverLaunch(runtime: E2ERuntime, ports: ServerPorts, seeded: boolean, 
     NODE_ENV: runtime.devServer ? "test" : "production",
     PW_ACCESS_MODE: ports === runtime.freshInstall ? "pending" : "disabled",
     RACEIQ_SETUP_HOME: resolve(ports.dataDir, "setup-home"),
-    RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
   };
   if (runtime.devServer) {
     env.CLIENT_PORT = ports.clientPort;

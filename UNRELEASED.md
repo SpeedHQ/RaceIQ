@@ -1,4 +1,5 @@
 ### Features
+- Experiments are now available for F1 25.
 
 ### Fixes
 - Recordings save, close and replay correctly on Windows.

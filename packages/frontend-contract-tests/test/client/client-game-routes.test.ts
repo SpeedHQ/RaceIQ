@@ -12,15 +12,7 @@ import {
 } from "client/src/lib/game-routes";
 import { parseOptionalIdentityKey } from "@raceiq/frontend-pure/route-search";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { validateSessionsSearch } from "@raceiq/sessions-page/contracts";
-
-const developmentEnv = {
-  RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
-};
-const productionEnv = {
-  RACEIQ_FEATURE_F1_EXPERIMENTS: "false",
-};
 
 initGameAdapters();
 
@@ -111,15 +103,10 @@ describe("game route helpers", () => {
     expect(validateTuneReviewSearch({ view: "track", trackTab: "unknown" }).trackTab).toBeUndefined();
   });
 
-  test("gates F1 experiments by release environment", () => {
-    const development = releaseFeatureFlags(developmentEnv);
-    const production = releaseFeatureFlags(productionEnv);
-    expect(supportsGameFeature("f125", "experiments", development)).toBe(true);
-    expect(supportsGameFeature("f125", "experiments", production)).toBe(false);
-    expect(setupEngineerGameIdForRoutePrefix("f125", development)).toBe("f1-2025");
-    expect(setupEngineerGameIdForRoutePrefix("f125", production)).toBeUndefined();
-    expect(supportsGameFeature("acc", "experiments", production)).toBe(true);
-    expect(supportsGameFeature("ac-evo", "experiments", production)).toBe(true);
+  test("always supports F1 experiments", () => {
+    expect(supportsGameFeature("f125", "experiments")).toBe(true);
+    expect(setupEngineerGameIdForRoutePrefix("f125")).toBe("f1-2025");
+    expect(supportsGameFeature("acc", "experiments")).toBe(true);
   });
 
   test("keeps feature support explicit", () => {
@@ -127,7 +114,7 @@ describe("game route helpers", () => {
     expect(supportsGameFeature("iracing", "experiments")).toBe(false);
     expect(supportsGameFeature("iracing", "raw")).toBe(true);
     expect(supportsGameFeature("ac-evo", "experiments")).toBe(true);
-    expect(setupEngineerGameIdForRoutePrefix("f125", releaseFeatureFlags(developmentEnv))).toBe("f1-2025");
+    expect(setupEngineerGameIdForRoutePrefix("f125")).toBe("f1-2025");
     expect(setupEngineerGameIdForRoutePrefix("iracing")).toBeUndefined();
     expect(supportsGameFeature("unknown", "raw")).toBe(false);
   });

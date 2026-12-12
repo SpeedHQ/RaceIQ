@@ -1,13 +1,11 @@
 import type { GameId } from "../../games/ids";
 import { KNOWN_GAME_IDS } from "../../games/ids";
 export interface ReleaseFeatureFlags {
-  readonly f1Experiments: boolean;
   readonly liveSpotterEngineer: boolean;
   readonly liveSpotterEngineerGameIds: readonly GameId[];
 }
 
 export interface ReleaseFeatureFlagEnvironment {
-  readonly RACEIQ_FEATURE_F1_EXPERIMENTS: string | undefined;
   readonly RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER?: string | undefined;
   readonly RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS?: string | undefined;
 }
@@ -34,7 +32,6 @@ function gameIdsFlag(value: string | undefined): readonly GameId[] {
 
 export function releaseFeatureFlags(env: ReleaseFeatureFlagEnvironment): ReleaseFeatureFlags {
   return {
-    f1Experiments: booleanFlag("RACEIQ_FEATURE_F1_EXPERIMENTS", env.RACEIQ_FEATURE_F1_EXPERIMENTS),
     liveSpotterEngineer: booleanFlag("RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER", env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER),
     liveSpotterEngineerGameIds: gameIdsFlag(env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS),
   };
