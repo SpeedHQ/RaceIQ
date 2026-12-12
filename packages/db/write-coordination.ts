@@ -17,6 +17,7 @@ let sqlSequence = 0;
 const writeRuntime = ManagedRuntime.make(Layer.empty);
 let writeTestHooks: { waiting(operation: string): void } | null = null;
 const SLOW_WRITE_HOLD_MS = 2_000;
+const REPORT_WRITE_HOLD_MS = 250;
 
 /** Injected by the backend test dependency port, never by production requests. */
 export function installDatabaseWriteTestHooks(hooks: { waiting(operation: string): void }): () => void {
@@ -45,7 +46,7 @@ export function installDatabaseWriteAuthority(): () => Promise<void> {
       released = true;
       clearTimeout(slowHolder);
       const heldMs = Date.now() - acquiredAt;
-      if (heldMs > SLOW_WRITE_HOLD_MS) console.warn(`[DatabaseWrite] ${operation} released the write slot after ${heldMs}ms`);
+      if (heldMs > REPORT_WRITE_HOLD_MS) console.warn(`[DatabaseWrite] ${operation} released the write slot after ${heldMs}ms`);
       const next = stopping ? undefined : waiters.shift();
       if (next) next.resolve(makeLease(next.operation, next.origin));
       else {

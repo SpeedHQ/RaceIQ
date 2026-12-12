@@ -1,5 +1,5 @@
-import { existsSync, statSync } from "node:fs";
-import { dirname } from "node:path";
+import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { arch, platform, release, type as osType, cpus, networkInterfaces, totalmem, freemem, uptime as osUptime } from "node:os";
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
@@ -8,7 +8,7 @@ import { zipSync, strToU8 } from "fflate";
 
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { IS_COMPILED, ROOT_DIR } from "@raceiq/runtime-config/paths";
+import { IS_COMPILED, ROOT_DIR, USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { udpListener } from "../../runtime/udp-listener";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
@@ -20,6 +20,37 @@ import { normalizeDiagnostic } from "@raceiq/assistant/ai/diagnostic-logging";
 import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
 
 const DB_DIR = dirname(DB_PATH);
+const SIDECAR_LOG_MAX_BYTES = 256 * 1024;
+
+function readLogTail(path: string): Uint8Array | null {
+  let fd: number;
+  try { fd = openSync(path, "r"); } catch { return null; }
+  try {
+    const size = statSync(path).size;
+    const length = Math.min(size, SIDECAR_LOG_MAX_BYTES);
+    const buffer = Buffer.alloc(length);
+    readSync(fd, buffer, 0, length, size - length);
+    return buffer;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function sidecarLogs(): Record<string, Uint8Array> {
+  const sources: Record<string, string> = {
+    "crash.log": join(USER_DATA_DIR, "crash.log"),
+    "launcher.log": join(USER_DATA_DIR, "launcher.log"),
+  };
+  // bootstrap.ts falls back to the exe directory when the data directory is not writable.
+  if (IS_COMPILED) sources["crash-install-dir.log"] = join(dirname(process.execPath), "crash.log");
+  const files: Record<string, Uint8Array> = {};
+  for (const [name, path] of Object.entries(sources)) {
+    const content = readLogTail(path);
+    if (content) files[name] = content;
+  }
+  return files;
+}
+
 
 const ClientLogSchema = z.object({
   level: z.enum(["debug", "info", "warn", "error"]).default("error"),
@@ -367,6 +398,7 @@ export const diagnosticsRoutes = new Hono()
     const zip = zipSync({
       "diagnostics.json": strToU8(JSON.stringify(diagnostics, null, 2)),
       "logs.txt": strToU8(logs),
+      ...sidecarLogs(),
     });
 
     return new Response(Buffer.from(zip), {

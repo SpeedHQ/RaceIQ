@@ -13,6 +13,7 @@ export interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
   getStartupWorker(): StartupWorkerHandle | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;
+  stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
 }
 
@@ -20,6 +21,7 @@ export function installShutdown({
   getNativeSources,
   getStartupWorker,
   stopClassificationMigrationWorker,
+  stopEventLoopMonitor,
   clearDashboardPublicationNotifications,
 }: ShutdownOptions): void {
   let shutdownPromise: Promise<void> | null = null;
@@ -27,6 +29,7 @@ export function installShutdown({
     if (shutdownPromise) return shutdownPromise;
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
     stopLayoutMigrationAdmission();
+    void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();
     const startupStop = getStartupWorker()?.stop();
     // Observe rejection immediately while the other ingress owners are draining.
@@ -62,6 +65,8 @@ export function installShutdown({
   const onSignal = (signal: NodeJS.Signals) => { void gracefulShutdown(signal).catch((error) => console.error("[Server] Shutdown could not safely finish:", error)); };
   process.on("SIGINT", () => onSignal("SIGINT"));
   process.on("SIGTERM", () => onSignal("SIGTERM"));
+  // Absent from raceiq.log after an abrupt stop → native crash or external kill, not a JS exit.
+  process.on("exit", (code) => console.log(`[Server] Process exiting with code ${code}`));
   // The dump launcher uses IPC so console/process-tree termination cannot cut off file close.
   process.on("message", (message: unknown) => {
     if (message && typeof message === "object" && "type" in message && message.type === "shutdown") onSignal("SIGINT");
