@@ -196,6 +196,40 @@ export const REUSABLE_UI_SNAPSHOT_CASES: readonly StorybookSnapshotCase[] = [
     outputName: "snapshot-AnalyseTrackPanel.png",
     viewport: { width: 1080, height: 800 },
   },
+  // Streaming overlays: every widget live, timing widgets' unavailable/disconnected states,
+  // desktop edit outlines, and the Streaming tab with layout editor and host controls.
+  {
+    name: "StreamingOverlaysAllWidgetsLive",
+    id: "streaming-overlays--all-widgets-live",
+    outputName: "snapshot-StreamingOverlaysAllWidgetsLive.png",
+    // Body overflow is hidden, so the gallery needs a viewport tall enough to paint every widget.
+    viewport: { width: 1920, height: 3100 },
+  },
+  {
+    name: "StreamingOverlaysTimingUnsupported",
+    id: "streaming-overlays--timing-widgets-unsupported",
+    outputName: "snapshot-StreamingOverlaysTimingUnsupported.png",
+    viewport: { width: 1400, height: 500 },
+  },
+  {
+    name: "StreamingOverlaysDisconnected",
+    id: "streaming-overlays--widgets-disconnected",
+    outputName: "snapshot-StreamingOverlaysDisconnected.png",
+    viewport: { width: 1400, height: 800 },
+  },
+  {
+    name: "StreamingOverlaysDesktopEditMode",
+    id: "streaming-overlays--desktop-edit-mode",
+    outputName: "snapshot-StreamingOverlaysDesktopEditMode.png",
+    viewport: { width: 1400, height: 500 },
+  },
+  {
+    name: "StreamingTab",
+    id: "streaming-overlays--streaming-tab",
+    outputName: "snapshot-StreamingTab.png",
+    // Header, desktop host controls and layout editor; per-widget previews are covered by the gallery above.
+    viewport: { width: 1920, height: 1400 },
+  },
 ];
 export const CORE_STORYBOOK_SNAPSHOT_CASES: readonly StorybookSnapshotCase[] = [...DASHBOARD_SNAPSHOT_CASES, THEME_SNAPSHOT_CASE];
 export const STORYBOOK_SNAPSHOT_CASES: readonly StorybookSnapshotCase[] = [...CORE_STORYBOOK_SNAPSHOT_CASES, ...REUSABLE_UI_SNAPSHOT_CASES];

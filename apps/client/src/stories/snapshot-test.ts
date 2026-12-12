@@ -12,6 +12,12 @@ const historicalDashboardNames: Record<string, string> = {
   "/api/track-name/%5B%22Spa%22%2C%22%22%5D": "Spa-Francorchamps",
 };
 
+// Closed loop through the F1 story fixture's car position (120.5, 340.2) so the overlay track map draws on track.
+const overlayTrackOutline = Array.from({ length: 96 }, (_, index) => {
+  const angle = (index / 96) * Math.PI * 2;
+  return { x: Math.round(Math.cos(angle) * 1850) / 10, z: Math.round((200 + Math.sin(angle) * 185) * 10) / 10 };
+});
+
 const test = base.extend<{ isolatedApi: void }>({
   isolatedApi: [
     async ({ page }, use) => {
@@ -50,6 +56,10 @@ const test = base.extend<{ isolatedApi: void }>({
           status = 500;
           body = { error: "offline fixture" };
         } else if (method === "GET" && path === "/api/acc/cars") body = [{ model: "huracan_gt3_evo2", name: "Huracan GT3" }];
+        else if (method === "GET" && path === "/api/overlays/host") body = { state: "running", editing: true };
+        else if (method === "GET" && path === "/api/sessions") body = [];
+        else if (method === "GET" && path === "/api/track-outline/7") body = { points: overlayTrackOutline, closed: true, recorded: true };
+        else if (method === "GET" && (path === "/api/track-boundaries/7" || path === "/api/track-sector-boundaries/7")) body = null;
         else {
           unexpected.push(`${method} ${path}`);
           await route.abort();
