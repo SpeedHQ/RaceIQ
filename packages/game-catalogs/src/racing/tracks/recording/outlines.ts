@@ -1,6 +1,7 @@
 
 import { getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getAMS2TrackBoundaries } from "@raceiq/game-ams2-metadata/track-boundaries";
+import { getIRacingOfficialOutline } from "@raceiq/game-iracing-metadata/racing/tracks/official-outline";
 import { copyFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledTrackName, loadBundledPointCsv, loadBundledPointCsvByName } from "../resolve-name";
@@ -27,7 +28,8 @@ export function getTrackOutlineById(trackId: string, gameId: string, sharedName?
     const ordinal = Number(trackId);
     if (!Number.isInteger(ordinal)) return loadRecordedOutline(trackId, gameId);
     return loadBundledPointCsv(ordinal, gameId, "centerline")
-      ?? loadRecordedOutline(trackId, gameId);
+      ?? loadRecordedOutline(trackId, gameId)
+      ?? (gameId === "iracing" ? getIRacingOfficialOutline(ordinal) : null);
   }
   const recorded = loadRecordedOutline(trackId, gameId);
   if (recorded) return recorded;
@@ -401,7 +403,8 @@ export function getTrackOutlineByOrdinal(ordinal: number, gameId: string): Point
   validateGameId(gameId);
   if (gameId === "ac-evo") return null;
   return loadBundledPointCsv(ordinal, gameId, "centerline") ??
-    loadRecordedOutline(ordinal, gameId);
+    loadRecordedOutline(ordinal, gameId) ??
+    (gameId === "iracing" ? getIRacingOfficialOutline(ordinal) : null);
 }
 
 /**

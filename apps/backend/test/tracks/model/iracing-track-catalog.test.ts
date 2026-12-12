@@ -10,10 +10,12 @@ import {
   getAllIRacingTracks,
   getIRacingOvalDirection,
   getIRacingSharedTrackName,
+  getIRacingTrack,
   getIRacingTrackName,
   getIRacingTrackOrdinalByName,
 } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
-import { getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getIRacingOfficialOutline } from "@raceiq/game-iracing-metadata/racing/tracks/official-outline";
+import { getTrackLengthMeters, getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { registerDiscoveredTrack } from "@raceiq/db/discovered-tracks";
 import { db } from "@raceiq/db";
 import { discoveredTracks } from "@raceiq/db/schema";
@@ -67,11 +69,15 @@ describe("iRacing track catalog", () => {
     expect(getIRacingTrackOrdinalByName("tracks\\roadamerica\\full")).toBe(
       18,
     );
+    expect(getTrackOutlineByOrdinal(18, "iracing")).not.toBeNull();
+    expect(getTrackLengthMeters(18, "iracing")).toBeCloseTo(getIRacingTrack(18)!.lengthKm * 1000, 0);
 
     // Summit Point's native ID collides with another game's ordinal. It must
-    // not inherit that unrelated centerline merely because the number matches.
+    // not inherit that unrelated centerline merely because the number matches;
+    // its outline comes from its own official iRacing map.
     expect(getIRacingSharedTrackName(8)).toBeUndefined();
-    expect(getTrackOutlineByOrdinal(8, "iracing")).toBeNull();
+    expect(getTrackOutlineByOrdinal(8, "iracing")).toEqual(getIRacingOfficialOutline(8));
+    expect(getTrackLengthMeters(8, "iracing")).toBeCloseTo(getIRacingTrack(8)!.lengthKm * 1000, 0);
   });
 
   test("projects layout specifications and map-layer URLs", () => {
