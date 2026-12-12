@@ -14,6 +14,16 @@ describe("buildPaceStats", () => {
     expect(buildPaceStats([lap(1, 1, 90, { isValid: false }), lap(2, 1, 200, { classification: "out" })], 3)).toBeNull();
   });
 
+  test("counts free-roam runs through car resets and circuit categories, never other invalid runs", () => {
+    const laps = [
+      lap(1, 1, 95, { isValid: false, invalidReason: "car reset", classification: "in_lap" }),
+      lap(2, 1, 80, { isValid: false, invalidReason: "track limits" }),
+      lap(3, 1, 99, { isValid: true, classification: "out_lap" }),
+    ];
+    expect(buildPaceStats(laps, 0)).toBeNull();
+    expect(buildPaceStats(laps, 0, true)!.laps.map((paceLap) => paceLap.lapId)).toEqual([1, 3]);
+  });
+
   test("keeps only the most recent laps, counted after the caller's filtering", () => {
     const laps = Array.from({ length: PACE_LAP_LIMIT + 5 }, (_, index) => lap(index + 1, 1, index < 5 ? 10 : 90));
     const stats = buildPaceStats(laps, 0)!;

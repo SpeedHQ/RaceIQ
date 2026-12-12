@@ -13,7 +13,7 @@ import { queryKeys } from "./query-keys";
 type TrackIdGet = (input: { param: { trackId: string }; query: { gameId?: string } }) => Promise<Response>;
 type TrackIdRoutes = {
   "track-name": { ":trackId": { $get: TrackIdGet } };
-  "track-sectors": { ":trackId": { $get: TrackIdGet } };
+  "track-sectors": { ":trackId": { $get: (input: { param: { trackId: string }; query: { gameId?: string; routeId?: string } }) => Promise<Response> } };
   "track-sector-boundaries": { ":trackId": { $get: TrackIdGet } };
   "track-outline": { ":trackId": { $get: (input: { param: { trackId: string }; query: { gameId?: string; optional?: "1"; routeId?: string } }) => Promise<Response> } };
   "track-boundaries": { ":trackId": { $get: (input: { param: { trackId: string }; query: { gameId?: string; routeId?: string } }) => Promise<Response> } };
@@ -37,12 +37,13 @@ export function useTrackName(trackId: string | undefined) {
   });
 }
 
-export function useTrackSectors(trackId: string | undefined) {
+/** `routeId` selects one route of an AC EVO free-roam map: its generated corners and straights. */
+export function useTrackSectors(trackId: string | undefined, routeId?: string) {
   const gameId = useGameId();
   return useQuery({
-    queryKey: [...queryKeys.trackSectors(trackId!), gameId ?? null],
+    queryKey: [...queryKeys.trackSectors(trackId!), gameId ?? null, ...(routeId ? [routeId] : [])],
     queryFn: async () => {
-      const res = await trackIdRoutes["track-sectors"][":trackId"].$get({ param: { trackId: encodeURIComponent(trackId!) }, query: { gameId: gameId! } });
+      const res = await trackIdRoutes["track-sectors"][":trackId"].$get({ param: { trackId: encodeURIComponent(trackId!) }, query: { gameId: gameId!, routeId } });
       return rpcJson(res);
     },
     enabled: trackId != null && !!gameId && !isUnresolvedLmuDisplayName(trackId, gameId),
