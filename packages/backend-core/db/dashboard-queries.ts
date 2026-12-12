@@ -6,7 +6,7 @@ import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest 
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardRecentSession, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { findAcEvoFreeRoamRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import { findAcEvoFreeRoamRoute, timeAttackRouteFacts } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 
 const DAY_MS = 86_400_000;
 const BUCKET_MS = 900_000;
@@ -287,7 +287,8 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
       ],
     });
     type EntityFacts = { gameId: GameId; key: string; identity: string; nativeId: string | null;
-      seconds: number; laps: number; sessions: number; distanceMeters: number; distanceLaps: number; podiums: number; podiumEvidence: boolean };
+      seconds: number; laps: number; sessions: number; distanceMeters: number; distanceLaps: number; podiums: number; podiumEvidence: boolean;
+      route?: DashboardFavourite["route"] };
     const decodeIdentity = (value: string, gameId: GameId, kind: "car" | "track") => {
       if (value.startsWith("[")) {
         try {
@@ -485,13 +486,43 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
         if (car) car.sessions += n(row.sessions);
       }
     }
+    // A free-roam world is one track to the game but many routes to the driver: count each run's lap under its route.
+    for (const freeRoam of AC_EVO_FREE_ROAM_MAPS) {
+      const worldKey = dashboardTrackIdentity("ac-evo", freeRoam.id);
+      const world = worldKey ? favouriteTracks.get(worldKey) : undefined;
+      if (!world) continue;
+      const routeRows = tx.execute({
+        sql: `SELECT r.route_id,COUNT(*) laps,SUM(l.lap_time) seconds,COUNT(DISTINCT l.session_id) sessions
+          FROM time_attack_runs r JOIN laps l ON l.id=r.lap_id JOIN dashboard_session_index si ON si.session_id=l.session_id
+          WHERE r.map=? AND si.ownership='mine' AND si.game_id='ac-evo' AND si.created_at_ms>=? AND si.created_at_ms<?
+            AND l.lap_time>0 AND COALESCE(l.invalid_reason,'')!='incomplete'
+          GROUP BY r.route_id`,
+        args: [freeRoam.key, bounds.from, bounds.to],
+      }).rows;
+      for (const raw of routeRows) {
+        const row = raw as Row;
+        const found = findAcEvoFreeRoamRoute(freeRoam.key, String(row.route_id));
+        if (!found) continue;
+        const laps = Math.min(n(row.laps), world.laps), seconds = Math.min(n(row.seconds), world.seconds);
+        if (laps <= 0) continue;
+        favouriteTracks.set(`${worldKey}#${found.route.id}`, {
+          gameId: "ac-evo", key: `${worldKey}#${found.route.id}`, identity: world.identity, nativeId: world.nativeId,
+          seconds, laps, sessions: n(row.sessions), distanceMeters: timeAttackRouteFacts(found.route).lengthM * laps, distanceLaps: laps,
+          podiums: 0, podiumEvidence: false,
+          route: { kind: found.kind, map: freeRoam.key, routeId: found.route.id, routeName: found.route.name },
+        });
+        world.laps -= laps; world.seconds -= seconds;
+      }
+      if (world.laps <= 0 && world.seconds <= 0) favouriteTracks.delete(worldKey!);
+    }
     const chooseFavourite = (map: Map<string, EntityFacts>): DashboardFavourite | null => {
       const winner = [...map.values()].sort((a, b) => b.seconds - a.seconds || b.laps - a.laps
-        || a.gameId.localeCompare(b.gameId) || a.identity.localeCompare(b.identity))[0];
+        || a.gameId.localeCompare(b.gameId) || a.key.localeCompare(b.key))[0];
       return winner ? { gameId: winner.gameId, identity: winner.identity, nativeId: winner.nativeId ?? "",
         seconds: winner.seconds, laps: winner.laps, sessions: winner.sessions,
         distanceMeters: winner.distanceLaps ? winner.distanceMeters : null, distanceLaps: winner.distanceLaps,
-        podiums: pending || !winner.podiumEvidence ? null : winner.podiums } : null;
+        podiums: pending || !winner.podiumEvidence ? null : winner.podiums,
+        ...(winner.route ? { route: winner.route } : {}) } : null;
     };
     response.favouriteTrack = chooseFavourite(favouriteTracks);
     response.favouriteCar = chooseFavourite(favouriteCars);

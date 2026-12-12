@@ -63,7 +63,7 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
     || (identity ? game?.getCarName(identity) : undefined)
     || (insight?.gameId === "lmu" && typeof identity === "string" ? getLMUCar(identity)?.name : undefined);
   const name = !insight ? null : kind === "track"
-    ? resolveTrackDisplayName(insight.gameId, { trackIdentity: identity }, trackNames)
+    ? insight.route?.routeName ?? resolveTrackDisplayName(insight.gameId, { trackIdentity: identity }, trackNames)
     : carName;
   const trackIdentity = kind === "track" && !unavailable ? identity : undefined;
   const { data: outlineData } = useTrackOutline(trackIdentity, contextGameId);
@@ -98,7 +98,7 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
     ? insight.nativeId ?? undefined
     : undefined;
   const trackHref = kind === "track" && !unavailable && insight && trackKey != null
-    ? trackRoutePath(insight.gameId, trackKey)
+    ? trackRoutePath(insight.gameId, trackKey, insight.route ? `${insight.route.kind}/${insight.route.routeId}` : undefined)
     : null;
   return <section aria-busy={loading || sessionsLoading} aria-labelledby={`insights-favourite-${kind}-title`} onClick={trackHref ? (event) => { if ((event.target as HTMLElement).closest("button,a")) return; void navigate({ to: trackHref as never }); } : undefined} onKeyDown={trackHref ? (event) => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void navigate({ to: trackHref as never }); } } : undefined} role={trackHref ? "link" : undefined} tabIndex={trackHref ? 0 : undefined} className={`dashboard-hover-panel favourite-panel @container/favourite relative isolate flex h-[320px] min-w-0 flex-col rounded-xl border border-app-border bg-app-surface-alt/30 p-4 @3xl/workspace:h-auto @3xl/workspace:min-h-0 @3xl/workspace:p-3 ${trackHref ? "cursor-pointer" : ""} ${trackHref ? "focus-visible:outline-2 focus-visible:outline-app-accent" : ""}`}>
     <div className="flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">

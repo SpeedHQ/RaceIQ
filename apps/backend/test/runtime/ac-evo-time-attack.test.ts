@@ -9,6 +9,7 @@ import { getLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { drainSessionRecorderWrites } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { ReplayedKunosMemoryReader } from "@raceiq/test-support/recordings/replayed-kunos-memory-reader";
@@ -38,12 +39,25 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     readKunosFrames(rawDump).slice(REPLAY_START_FRAME, REPLAY_END_FRAME).filter((_, index) => index % FRAME_STRIDE === 0),
   );
   const source = new AcEvoSharedMemoryReader({ ports: backendGameHostPorts, memoryReader, enableMetrics: false });
+  const liveRoutes: (string | null)[] = [];
+  const publishTelemetry = wsManager.publishTelemetry;
+  wsManager.publishTelemetry = function (projection) {
+    const route = projection.frame?.context.runRoute;
+    const label = route ? `${route.mapName} · ${route.routeName}` : null;
+    if (liveRoutes.at(-1) !== label) liveRoutes.push(label);
+    publishTelemetry.call(this, projection);
+  };
   try {
     source.start();
     await memoryReader.exhausted;
     await source.stop();
     await drainSessionRecorderWrites();
     await backendGameHostPorts.ingest.finalizeActiveSession("ac-evo");
+
+    // The live header names the route only while a run is under way: the restarted attempt and the finished run.
+    expect(liveRoutes.filter(label => label !== null)).toEqual(["Eifel · Meuspath–Nürburg Bergauf", "Eifel · Meuspath–Nürburg Bergauf"]);
+    expect(liveRoutes[0]).toBeNull();
+    expect(liveRoutes.at(-1)).toBeNull();
 
     // Free driving opened nothing; the first attempt opened the one free-roam session.
     const recorded = await db.select().from(sessions).where(and(eq(sessions.gameId, "ac-evo"), gt(sessions.id, baseline))).all();
@@ -120,6 +134,7 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     expect(sprint.route.name).toBe("Adenau Rennen");
     expect((await app.request("/api/ac-evo/free-roam/eifel/routes/sprint-race/ta_meuspath_nurburg_uphill")).status).toBe(404);
   } finally {
+    wsManager.publishTelemetry = publishTelemetry;
     await source.stop();
     for (const session of await db.select().from(sessions).where(and(eq(sessions.gameId, "ac-evo"), gt(sessions.id, baseline))).all()) {
       await deleteSession(session.id);

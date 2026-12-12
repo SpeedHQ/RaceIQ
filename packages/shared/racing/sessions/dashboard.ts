@@ -63,6 +63,8 @@ export interface DashboardFavourite {
   distanceLaps: number;
   /** Null = no confirmed result evidence; zero = confirmed no podiums. */
   podiums: number | null;
+  /** Set when the favourite is one AC EVO free-roam route rather than a whole track; `nativeId` stays the free-roam map's track. */
+  route?: Pick<FreeRoamRunMeta, "kind" | "map" | "routeId" | "routeName">;
 }
 export interface DashboardConsistency {
   sessions: number;

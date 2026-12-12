@@ -16,7 +16,9 @@ import {
   type DashboardResponse,
   type DashboardSessionType,
 } from "@raceiq/shared/racing/sessions/dashboard";
-import { dashboardSummaryState, dashboardSessionSummaries, laps, sessions } from "@raceiq/db/schema";
+import { dashboardSummaryState, dashboardSessionSummaries, laps, sessions, timeAttackRuns } from "@raceiq/db/schema";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import type { LapMeta, SessionMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { DASHBOARD_PROCESSOR_VERSION, prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
@@ -1125,4 +1127,27 @@ test("sprint-shootout variants count as qualifying in persisted dashboard SQL", 
     { kind: "race", seconds: 0, share: 0 },
     { kind: "unknown", seconds: 0, share: 0 },
   ]);
+});
+
+test("favourite track counts AC Evo free-roam laps under their Time Attack route", async () => {
+  const world = AC_EVO_FREE_ROAM_MAPS[0]!;
+  const period: DashboardRequest = { from: "2026-11-01T00:00:00.000Z", to: "2026-11-02T00:00:00.000Z", gameId: "ac-evo" as GameId };
+  const [first, second] = getAllAcEvoFreeRoamRoutes(world).slice(0, 2);
+  const sessionId = await addSession("ac-evo" as GameId, "2026-11-01T10:00:00.000Z", "mine", 7, world.id);
+  for (const [index, [route, time]] of ([[first!, 100], [first!, 110], [second!, 150]] as const).entries()) {
+    const inserted = await db.insert(laps).values({ sessionId, lapNumber: index + 1, lapTime: time, isValid: true, createdAt: "2026-11-01 10:05:00" }).returning({ id: laps.id }).get();
+    await db.insert(timeAttackRuns).values({ lapId: inserted.id, map: world.key, routeId: route.id, splitsMs: "[]" }).run();
+  }
+  const candidate = await prepareDashboardPublicationCandidate(sessionId);
+  if (!candidate || !(await publishDashboardSession(candidate, {
+    sourceRevision: candidate.sourceRevision, captureRevision: `metadata-only-${sessionId}`,
+    duration: { status: "unavailable", elapsedSeconds: null }, sectorLayout: null,
+    weather: { status: "unavailable", revision: null, conditions: null }, trackLengthMeters: null, sourceSectorStarts: null,
+  }, { metadataOnly: true }))) throw new Error("publish failed");
+
+  const response = await getDashboard(period);
+  expect(response.favouriteTrack).toMatchObject({
+    gameId: "ac-evo", nativeId: world.id, laps: 2, seconds: 210,
+    route: { kind: "time-attack", map: world.key, routeId: first!.id, routeName: first!.name },
+  });
 });
