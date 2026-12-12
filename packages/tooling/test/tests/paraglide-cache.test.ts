@@ -69,9 +69,8 @@ test("Paraglide CLI publishes with a live watcher, rolls back a failed install, 
     await symlink(join(root, "node_modules"), join(fixture, "node_modules"), "junction");
     await symlink(join(root, "apps/client/node_modules"), join(client, "node_modules"), "junction");
     await writeFile(join(client, "package.json"), '{"type":"module"}');
-    // No remote plugins: exercise the real compiler offline.
-    await writeFile(join(client, "project.inlang/settings.json"), '{"baseLocale":"en","locales":["en"],"modules":[]}');
-    await writeFile(join(client, "messages/en.json"), "{}");
+    await copyFile(join(root, "apps/client/project.inlang/settings.json"), join(client, "project.inlang/settings.json"));
+    await writeFile(join(client, "messages/en.json"), '{"greeting":"Hello"}');
     await writeFile(messages, "previous output");
     await writeFile(obsolete, "previous obsolete output");
 
