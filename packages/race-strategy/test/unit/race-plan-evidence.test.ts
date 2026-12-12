@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "@raceiq/shared/racing/live/race-plan-evidence";
+import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "../../contracts/race-plan-evidence";
 
 function evidence(id: number, fuel: number, laps: number, weather: string | null, setupKey = "setup"): StintSummary {
   const rate = (value: number, eligibleLaps: number) => ({ value, unit: "wearFraction/lap" as const, eligibleLaps, source: "history" as const, provisional: false, unavailableReason: null });

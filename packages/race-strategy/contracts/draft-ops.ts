@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { estimateRaceLaps, RacePlanGenerationSchema, RacePlanWeatherSchema, type RacePlanBaseline, type RacePlanGeneration, type RacePlanInput, type RacePlanStintInput } from "@raceiq/shared/racing/live/race-plan";
+import { estimateRaceLaps, RacePlanGenerationSchema, RacePlanWeatherSchema, type RacePlanBaseline, type RacePlanGeneration, type RacePlanInput, type RacePlanStintInput } from "./race-plan";
 import { validRaceLength, validStints } from "./plan-validation";
 
 type Compounds = RacePlanStintInput["compounds"];

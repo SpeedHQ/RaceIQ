@@ -18,7 +18,7 @@ import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { chatGptRecoveryMessage, type ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
-import { RacePlanDraftSchema, type RacePlanBaseline, type RacePlanInput } from "@raceiq/shared/racing/live/race-plan";
+import { RacePlanDraftSchema, type RacePlanBaseline, type RacePlanInput } from "@raceiq/race-strategy/contracts/race-plan";
 import { getRacePlan, loadPlanEvidence, planningRates, RacePlanNotFoundError, type PlanEvidenceLoader } from "@raceiq/race-strategy/server";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { raceStrategistAgent } from "../ai/agents";

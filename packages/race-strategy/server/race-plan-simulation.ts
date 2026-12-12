@@ -1,5 +1,5 @@
 import { getTireThresholdOverrides } from "@raceiq/runtime-config/settings";
-import { RacePlanGenerationSchema, type RacePlanBaseline, type RacePlanGeneration, type RacePlanInput } from "@raceiq/shared/racing/live/race-plan";
+import { RacePlanGenerationSchema, type RacePlanBaseline, type RacePlanGeneration, type RacePlanInput } from "../contracts/race-plan";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { SimulationResult } from "../contracts/draft-ops";
 import { generateRacePlanStints } from "../contracts/generate-race-plan";

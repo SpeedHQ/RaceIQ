@@ -4,7 +4,7 @@ Status: agreed boundary derived from the user's request: users choose track, car
 
 ## Authorities and scope
 
-Extend `shared/racing/live/race-plan.ts`, `packages/race-strategy/contracts/generate-race-plan.ts`, existing plan CRUD and feature host RPC. Preserve refueling rules, LMU energy constraints, tire thresholds, ownership, native semantics, source validation and combo pins from [race strategy](race-strategy-contract.md) and [combo strategy](combo-strategy-contract.md). Existing manual and single-source saved plans remain valid. No new tables, migration, dependency or configuration.
+Extend `race-strategy/contracts/race-plan.ts`, `packages/race-strategy/contracts/generate-race-plan.ts`, existing plan CRUD and feature host RPC. Preserve refueling rules, LMU energy constraints, tire thresholds, ownership, native semantics, source validation and combo pins from [race strategy](race-strategy-contract.md) and [combo strategy](combo-strategy-contract.md). Existing manual and single-source saved plans remain valid. No new tables, migration, dependency or configuration.
 
 ## Boundary
 

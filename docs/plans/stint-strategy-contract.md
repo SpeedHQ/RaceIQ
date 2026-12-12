@@ -2,7 +2,7 @@
 
 Status: implemented and verified, including PR #487 correctness corrections. Source: [issue #460](https://github.com/SpeedHQ/RaceIQ/issues/460). User revision: retain stint-average tire wear and fuel beyond session end, reuse them for subsequent stints with the same track/car, and explain historical evidence in the live UI.
 
-Implementation plans: [backend](stint-strategy-backend-plan.md), [UI](stint-strategy-ui-plan.md). Published DTOs and validators live in [`shared/racing/live/strategy.ts`](../../shared/racing/live/strategy.ts) and [`strategy-schemas.ts`](../../shared/racing/live/strategy-schemas.ts). Integration owner owns this contract and shared types; backend owns persistence/derivation/API; UI owns presentation/localization. No unresolved interface choice blocks implementation against this contract.
+Implementation plans: [backend](stint-strategy-backend-plan.md), [UI](stint-strategy-ui-plan.md). Published DTOs and validators live in [`shared/racing/live/strategy.ts`](../../shared/racing/live/strategy.ts) and [`strategy-schemas.ts`](../../race-strategy/contracts/strategy-schemas.ts). Integration owner owns this contract and shared types; backend owns persistence/derivation/API; UI owns presentation/localization. No unresolved interface choice blocks implementation against this contract.
 
 ## Scope and existing authorities
 

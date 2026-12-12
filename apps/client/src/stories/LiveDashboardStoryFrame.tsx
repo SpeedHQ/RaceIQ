@@ -1,5 +1,5 @@
 import type { HistoricalBaseline, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { type ComponentType, type ReactNode, useState } from "react";

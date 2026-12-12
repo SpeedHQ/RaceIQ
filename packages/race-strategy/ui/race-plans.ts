@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema } from "@raceiq/shared/racing/live/race-plan";
+import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema } from "../contracts/race-plan";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "../contracts/race-plan";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRaceStrategyHost } from "./host";
 

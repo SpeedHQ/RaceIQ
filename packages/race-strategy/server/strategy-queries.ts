@@ -1,6 +1,6 @@
 import type { Client, InStatement, Transaction } from "@libsql/client";
 import { client } from "@raceiq/db";
-import { PitEstimateRecordSchema, StintSummarySchema, StrategyLapMetricsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { PitEstimateRecordSchema, StintSummarySchema, StrategyLapMetricsResponseSchema } from "../contracts/strategy-schemas";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import type { PitEstimateRecord, SourceOrder, StintSummary, StrategyHistoryUpdatedMessage, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import { STRATEGY_ALGORITHM_VERSION, type LapMetricContribution } from "./lap-metrics";

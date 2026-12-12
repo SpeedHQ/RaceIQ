@@ -15,7 +15,7 @@ import {
   setActiveRacePlan,
   updateRacePlan,
 } from "@raceiq/race-strategy/server";
-import { estimateRaceLaps, RacePlanInputSchema } from "@raceiq/shared/racing/live/race-plan";
+import { estimateRaceLaps, RacePlanInputSchema } from "../../contracts/race-plan";
 
 
 const sourceEvidence = {

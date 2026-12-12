@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Hono } from "hono";
 import { createRacePlan, deleteRacePlan, racePlanRoutes } from "@raceiq/race-strategy/server";
-import type { RacePlanBaseline } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlanBaseline } from "@raceiq/race-strategy/contracts/race-plan";
 import * as settingsModule from "@raceiq/runtime-config/settings";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { createRacePlanChatRoutes } from "../../../src/routes/race-plan-chat-routes";

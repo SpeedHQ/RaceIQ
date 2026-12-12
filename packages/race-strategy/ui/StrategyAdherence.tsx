@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { FourWheels, LiveStrategy } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan } from "../contracts/race-plan";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { resolveAdherenceCheckpoints, buildStrategyAdherence } from "./strategy-adherence-model";
 import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";

@@ -1,4 +1,4 @@
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan } from "./race-plan";
 import type { FourWheels, LiveStrategy, PitEstimateRecord, StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";

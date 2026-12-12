@@ -1,4 +1,4 @@
-import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema, StrategyLapMetricsResponseSchema } from "../contracts/strategy-schemas";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { HistoricalBaseline, StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { z } from "zod";

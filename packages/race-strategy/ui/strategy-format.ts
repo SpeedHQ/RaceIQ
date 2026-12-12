@@ -1,4 +1,4 @@
-import { classifyRacePlanWeather } from "@raceiq/shared/racing/live/race-plan-evidence";
+import { classifyRacePlanWeather } from "../contracts/race-plan-evidence";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useMemo } from "react";
 import type { RaceStrategyMessages } from "../contracts/messages";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { aggregateRacePlanEvidence } from "@raceiq/shared/racing/live/race-plan-evidence";
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import { aggregateRacePlanEvidence } from "../../contracts/race-plan-evidence";
+import type { RacePlan } from "../../contracts/race-plan";
 import type { PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { buildStrategyAdherence, resolveAdherenceCheckpoints } from "../../ui/strategy-adherence-model";
 import { projectRacePlanStint } from "../../ui/race-plan-projection";

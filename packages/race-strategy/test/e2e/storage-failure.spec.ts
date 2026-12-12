@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
-import { PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { PitEstimatePageSchema, StintsResponseSchema } from "../../contracts/strategy-schemas";
 import { ingestNativeRun } from "./native-source";
 import { ingestAccLaps } from "./acc-source";
 import { StrategyRuntime } from "./runtime";

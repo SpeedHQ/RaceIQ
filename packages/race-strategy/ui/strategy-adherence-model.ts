@@ -1,5 +1,5 @@
 import type { FourWheels, LiveStrategy, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan } from "../contracts/race-plan";
 import type { AdherenceCheckpoint, AdherencePoint, AdherenceResource, AdaptivePitWindow, BuildStrategyAdherence, BuildStrategyAdherenceInput, ResolveAdherenceCheckpoints, ResolveAdherenceCheckpointsInput, StrategyAdherenceModel } from "../contracts/strategy-adherence";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { ADHERENCE_MIN_BAND_FRACTION, overPlanThreshold, type PlanningMetric } from "../contracts/planning-rate";

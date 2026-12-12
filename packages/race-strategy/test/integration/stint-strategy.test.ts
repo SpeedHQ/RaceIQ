@@ -3,7 +3,7 @@ import { initStrategyTestAdapters } from "../support/init";
 import { parseForzaPacket } from "@raceiq/game-fm-2023/parser";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { StintSummarySchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { StintSummarySchema } from "../../contracts/strategy-schemas";
 import { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "@raceiq/race-strategy/server";
 import { StintMetricAccumulator } from "@raceiq/race-strategy/server";
 import { strategyContext, StrategyBoundary, StrategyBoundaryTracker } from "@raceiq/race-strategy/server";

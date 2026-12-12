@@ -2,7 +2,7 @@
 
 Contract: [shared race strategy boundary](race-strategy-contract.md), paired [UI plan](race-strategy-ui-plan.md).
 
-Owner: backend worker. Own new shared/racing/live/race-plan.ts and shared export, new server/db/race-plan-queries.ts, SQLite schema/migration for saved plan JSON plus indexed identity and persistent singleton active selection, new apps/backend/src/routes/race-plan-routes.ts registered in routes/index.ts. Reuse existing stint read queries/ownership and DTO validation. No edits to ongoing tire threshold algorithms or UI.
+Owner: backend worker. Own new race-strategy/contracts/race-plan.ts and shared export, new server/db/race-plan-queries.ts, SQLite schema/migration for saved plan JSON plus indexed identity and persistent singleton active selection, new apps/backend/src/routes/race-plan-routes.ts registered in routes/index.ts. Reuse existing stint read queries/ownership and DTO validation. No edits to ongoing tire threshold algorithms or UI.
 
 Tasks: (1) Implement shared schemas/DTOs and exact contract validation. (2) Persist plan CRUD and active selection transactionally; freeze verified source snapshots. (3) Register authenticated production routes with typed RPC visibility. (4) Add targeted behavioral tests for invalid ordering/source compatibility, immutable snapshots and selection deletion, but leave execution to coordinator.
 

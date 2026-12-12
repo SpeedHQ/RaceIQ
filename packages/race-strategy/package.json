@@ -6,7 +6,10 @@
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
     "./server": "./server/index.ts",
-    "./contracts": "./contracts/index.ts"
+    "./contracts": "./contracts/index.ts",
+    "./contracts/race-plan": "./contracts/race-plan.ts",
+    "./contracts/race-plan-evidence": "./contracts/race-plan-evidence.ts",
+    "./contracts/strategy-schemas": "./contracts/strategy-schemas.ts"
   },
   "scripts": {
     "lint": "oxlint .",

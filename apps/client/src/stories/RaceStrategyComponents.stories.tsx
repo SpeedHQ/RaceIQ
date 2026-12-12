@@ -6,7 +6,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import { CompactRaceStrategy, LiveRaceStrategy, PitWindow, RaceStrategyProvider, StrategyHistory, StrategyStints, useRaceStrategyHost } from "@raceiq/race-strategy/ui";

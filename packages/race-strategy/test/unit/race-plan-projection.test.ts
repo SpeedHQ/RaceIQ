@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { RacePlan, RacePlanStintInput } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan, RacePlanStintInput } from "../../contracts/race-plan";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { projectRacePlan, racePlanProgress } from "../../ui/race-plan-projection";
 

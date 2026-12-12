@@ -12,7 +12,7 @@ Timed race length and carry-adjusted refueling extend this boundary through the 
 
 ## Shared types / HTTP
 
-New `shared/racing/live/race-plan.ts` exports schemas and types:
+New `race-strategy/contracts/race-plan.ts` exports schemas and types:
 - `RacePlanStintInput = { endLap: number; startFuel: number|null; compounds: [string|null,string|null,string|null,string|null]; sourceSessionId: number|null; sourceStintId: string|null }`.
 - `RacePlanInput = { name: string; gameId: GameId; carId: string; trackId: string; pi: number|null; totalLaps: number; fuelUnit: "L"|"tankFraction"; notes: string; stints: RacePlanStintInput[] }`.
 - `RacePlanStint = RacePlanStintInput & { evidence: StintSummary|null }`.
@@ -98,7 +98,7 @@ Plans: [UI](race-strategy-ui-plan.md#audit-fixes-2026-12-08), [backend](race-str
 
 ### Boundary additions
 
-- `RacePlanGeneration.safetyMarginFraction?: number` (0–0.5, absent = 0). `RacePlanStintInput.changeTires?: boolean` (absent = `true`; ignored on the first stint). Both in `shared/racing/live/race-plan.ts`; saved payloads without them stay valid. No migration.
+- `RacePlanGeneration.safetyMarginFraction?: number` (0–0.5, absent = 0). `RacePlanStintInput.changeTires?: boolean` (absent = `true`; ignored on the first stint). Both in `race-strategy/contracts/race-plan.ts`; saved payloads without them stay valid. No migration.
 - `GET /api/race-plans/summaries?gameId=<GameId>` -> `{ plans: RacePlanSummary[] }` (`RacePlanSummariesResponseSchema`), `updatedAt DESC, id`. Registered before `/:id`.
 - `GET /api/race-plans/:id` -> `RacePlan`, 404 `RACE_PLAN_NOT_FOUND`.
 - `GET /api/sessions/:id/pit-estimates?compact=1` returns each record with `baseline: null`; cursor semantics unchanged.

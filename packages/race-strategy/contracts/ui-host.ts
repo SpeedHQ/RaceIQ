@@ -4,7 +4,7 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "./race-plan";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { RaceStrategyMessages } from "./messages";

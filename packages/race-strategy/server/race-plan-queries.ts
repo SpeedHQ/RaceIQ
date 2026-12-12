@@ -10,10 +10,10 @@ import {
   type SetActiveRacePlanInput,
   RacePlanSummarySchema,
   type RacePlanSummary,
-} from "@raceiq/shared/racing/live/race-plan";
-import { StintSummarySchema } from "@raceiq/shared/racing/live/strategy-schemas";
-import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline } from "@raceiq/shared/racing/live/race-plan";
-import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "@raceiq/shared/racing/live/race-plan-evidence";
+} from "../contracts/race-plan";
+import { StintSummarySchema } from "../contracts/strategy-schemas";
+import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline } from "../contracts/race-plan";
+import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "../contracts/race-plan-evidence";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { client } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";

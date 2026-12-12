@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { ComponentType } from "react";
 import { QueryClient } from "@tanstack/react-query";

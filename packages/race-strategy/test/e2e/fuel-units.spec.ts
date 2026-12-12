@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
-import { MetricRateSchema, StintsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { MetricRateSchema, StintsResponseSchema } from "../../contracts/strategy-schemas";
 import { ingestNativeRun, nativeRunFrames, writeSegmentedNativeCapture } from "./native-source";
 import { ingestF1Laps } from "./f1-source";
 import { ingestAccLaps } from "./acc-source";

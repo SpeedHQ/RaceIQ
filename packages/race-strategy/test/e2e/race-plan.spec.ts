@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema, type RacePlanCombo } from "@raceiq/shared/racing/live/race-plan";
-import { StintsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanSchema, RacePlansResponseSchema, type RacePlanCombo } from "../../contracts/race-plan";
+import { StintsResponseSchema } from "../../contracts/strategy-schemas";
 import { getTireCompoundOptions } from "@raceiq/shared/racing/live/tire-thresholds";
 import { ingestF1Laps } from "./f1-source";
 import { ingestNativeRun, primeNativeRun, type NativeRun } from "./native-source";

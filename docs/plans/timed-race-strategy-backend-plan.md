@@ -4,7 +4,7 @@ Boundary: [shared contract](timed-race-strategy-contract.md). Paired [UI plan](t
 
 ## Ownership and tasks
 
-Backend/shared scope owns `shared/racing/live/race-plan.ts`, `server/db/race-plan-queries.ts`, and `apps/backend/test/live-strategy/race-plan.test.ts`. Existing routes already consume shared schemas. No database migration is needed for fields in JSON payload. Do not edit UI, locale catalogs, existing compact-panel changes, or unrelated transaction logic.
+Backend/shared scope owns `race-strategy/contracts/race-plan.ts`, `server/db/race-plan-queries.ts`, and `apps/backend/test/live-strategy/race-plan.test.ts`. Existing routes already consume shared schemas. No database migration is needed for fields in JSON payload. Do not edit UI, locale catalogs, existing compact-panel changes, or unrelated transaction logic.
 
 1. Extend shared types and strict schemas with optional discriminated raceLength and legacy lap normalization. Export the agreed bounded estimator; enforce finite positive duration/pace and exact derived totalLaps in time mode. Preserve existing source, ownership, ordering, and fuel validation. T1, T4.
 2. Verify normalized mode, duration, and pace survive existing create/update/list/active JSON persistence. Existing payloads without raceLength read as lap mode. Reject inconsistent timed input without changing saved state. Coordinate all race-plan mutations with the existing database write lease so live ingestion cannot cause SQLITE_BUSY; retain atomic rollback and original domain-error identities for existing HTTP mappings. T2, T4.

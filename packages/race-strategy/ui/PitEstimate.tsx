@@ -11,7 +11,7 @@ import { useRaceStrategyHost } from "./host";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { HistoricalBaseline, LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan } from "../contracts/race-plan";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AnalysisTelemetryModel as AnalysisTelemetry, GameAdapter } from "@raceiq/shared/games/types";
 import type { RaceStrategyLiveState, RaceStrategyMessages } from "../contracts";

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { z } from "zod";
-import { RacePlanBaselineSchema, type RacePlanBaseline } from "@raceiq/shared/racing/live/race-plan";
+import { RacePlanBaselineSchema, type RacePlanBaseline } from "../contracts/race-plan";
 import type { RaceStrategyMessages, RaceStrategyToolCall } from "../contracts";
 import type { DraftChange } from "../contracts/draft-ops";
 import { useRaceStrategyHost } from "./host";

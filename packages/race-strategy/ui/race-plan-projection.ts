@@ -1,5 +1,5 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStintInput } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStintInput } from "../contracts/race-plan";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 

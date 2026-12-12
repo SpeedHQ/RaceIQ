@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
-import { StintsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { StintsResponseSchema } from "../../contracts/strategy-schemas";
 import { StrategyRuntime } from "./runtime";
 import { ingestNativeRun } from "./native-source";
 

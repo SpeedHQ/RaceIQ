@@ -2,7 +2,7 @@
 
 ADR: [Race strategist edits only the unsaved planner draft](../adr/0020-race-strategist-edits-unsaved-drafts.md)
 
-Implementation: [UI plan](race-strategist-ui-plan.md) and [backend plan](race-strategist-backend-plan.md). Existing boundaries reused unchanged: [race plan generation](timed-race-strategy-contract.md), [stint evidence](stint-strategy-contract.md), [adherence](strategy-adherence-contract.md). Domain schemas: `packages/shared/racing/live/race-plan.ts`.
+Implementation: [UI plan](race-strategist-ui-plan.md) and [backend plan](race-strategist-backend-plan.md). Existing boundaries reused unchanged: [race plan generation](timed-race-strategy-contract.md), [stint evidence](stint-strategy-contract.md), [adherence](strategy-adherence-contract.md). Domain schemas: `packages/race-strategy/contracts/race-plan.ts`.
 
 ## Principle
 

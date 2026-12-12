@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
-import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { BaselineResponseSchema, PitEstimatePageSchema, StintsResponseSchema } from "../../contracts/strategy-schemas";
 import { ingestNativeRun, nativeRunFrames, primeNativeRun, type NativeLap, type NativeRun } from "./native-source";
 import { StrategyRuntime } from "./runtime";
 import { createSocket } from "node:dgram";

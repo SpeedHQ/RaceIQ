@@ -1,4 +1,4 @@
-import type { RacePlanBaseline, RacePlanStintInput } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlanBaseline, RacePlanStintInput } from "./race-plan";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { supportsRaceRefueling } from "./race-rules";

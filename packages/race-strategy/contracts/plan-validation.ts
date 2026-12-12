@@ -1,4 +1,4 @@
-import { estimateRaceLaps, type RacePlanInput } from "@raceiq/shared/racing/live/race-plan";
+import { estimateRaceLaps, type RacePlanInput } from "./race-plan";
 
 export function validStintFuel(draft: Pick<RacePlanInput, "fuelUnit">, startFuel: number | null) {
   return startFuel == null || Number.isFinite(startFuel) && startFuel >= 0 && (draft.fuelUnit !== "tankFraction" || startFuel <= 1);

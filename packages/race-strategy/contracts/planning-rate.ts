@@ -1,4 +1,4 @@
-import type { RacePlanBaseline } from "@raceiq/shared/racing/live/race-plan";
+import type { RacePlanBaseline } from "./race-plan";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 
 export type PlanningMetric = "fuel" | "energy" | 0 | 1 | 2 | 3;

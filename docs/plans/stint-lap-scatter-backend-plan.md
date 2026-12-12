@@ -4,7 +4,7 @@ Shared boundary and E2E scenarios: [contract](stint-lap-scatter-contract.md). UI
 
 ## Scope and tasks
 
-1. Add `StrategyLapMetric` and response DTO/types plus Zod schemas in `shared/racing/live/strategy.ts` and `shared/racing/live/strategy-schemas.ts`. Exact fields, nullability, ordering and errors are defined in [contract](stint-lap-scatter-contract.md#api-boundary).
+1. Add `StrategyLapMetric` and response DTO/types plus Zod schemas in `shared/racing/live/strategy.ts` and `race-strategy/contracts/strategy-schemas.ts`. Exact fields, nullability, ordering and errors are defined in [contract](stint-lap-scatter-contract.md#api-boundary).
 2. Add `getStrategyLapMetrics(sessionId, driverKey?)` in `packages/race-strategy/server/strategy-queries.ts`. Select current `STRATEGY_ALGORITHM_VERSION` rows from `strategy_lap_metrics`, join same-session `laps` and `strategy_stints`, parse contribution and summary, derive fuel unit/compound from summary, retain null/reason values, return stable ordered rows. Never fall back to summaries or raw telemetry.
 3. Add `GET /api/sessions/:id/stint-lap-metrics` in `packages/race-strategy/server/session-strategy-routes.ts`, reusing existing session/game validation and error contract. No schema migration or new storage is needed. Export only if required by existing route wiring.
 4. Use the existing `strategy-updated` event; no new event protocol. Verify saved-lap commit publishes the event after durable per-lap contribution write, so client invalidation cannot expose uncommitted data.

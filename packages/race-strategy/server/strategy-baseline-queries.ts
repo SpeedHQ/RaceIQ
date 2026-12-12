@@ -1,5 +1,5 @@
 import type { InValue } from "@libsql/client";
-import { StintSummarySchema } from "@raceiq/shared/racing/live/strategy-schemas";
+import { StintSummarySchema } from "../contracts/strategy-schemas";
 import type { HistoricalBaseline, MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { client } from "@raceiq/db";
 import { z } from "zod";
