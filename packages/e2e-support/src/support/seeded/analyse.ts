@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function setAnalyseFrame(page: Page, frame: number): Promise<void> {
   await page.evaluate((index) => {
@@ -9,7 +9,7 @@ export async function setAnalyseFrame(page: Page, frame: number): Promise<void> 
   await expect(page.locator('[data-spectate-data-side="a"]')).toHaveAttribute("data-packet-number", String(frame + 1));
 }
 
-export async function metricRowText(page: Page, label: string): Promise<string> {
+export async function metricRowText(page: Page | Locator, label: string): Promise<string> {
   const iracingPanel = page.locator("[data-iracing-replay-data]");
   if (await iracingPanel.count()) {
     const normalizedLabel = label === "Steer" ? "Steering" : label;
