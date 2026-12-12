@@ -7,6 +7,7 @@
 - OBS stream overlays have a sharper broadcast look and add lap times, a pace chart, steering inputs, sectors, tyres, fuel, ERS, track map, g-force, weather and a post-session recap.
 - Car damage on the F1 live dashboard and the OBS damage overlay now shows a labelled top-down car, with damaged parts highlighted by severity.
 ### Fixes
+- F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
 - F1 25 gaps to the car ahead and to the leader now use the game's own timing instead of an estimate from distance and speed.
 - Live iRacing telemetry now shows channels such as suspension travel while you drive, instead of reporting them as unavailable.
 - On the Sessions page, show a hand cursor over desktop rows that can expand.
