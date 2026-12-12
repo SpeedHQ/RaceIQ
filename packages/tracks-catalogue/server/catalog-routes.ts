@@ -1,5 +1,4 @@
 import { ams2TrackCatalog, getAMS2CatalogTrack, getAMS2TrackLength, getAMS2DisplayTrackName, getAMS2SharedTrackName, injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { existsSync, readFileSync } from "node:fs";
@@ -7,7 +6,8 @@ import { resolve } from "node:path";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLapCountsByTrack } from "@raceiq/backend-core/db/track-queries";
 import { countTimeAttackRuns } from "@raceiq/db/time-attack-queries";
-import { getTrackLengthMetersById, getTrackOutlineById, hasRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { hasRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
@@ -18,6 +18,7 @@ import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { computeOutlineLength, resolveTrackOutline } from "./support";
+import { getTrackGeometry } from "./track-geometry";
 import { getIRacingTrack, getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 
 
@@ -101,7 +102,7 @@ export const trackCatalogRoutes = new Hono()
         const lapCounts = await getLapCountsByTrack("f1-2025");
         const tracks = Array.from(f1Tracks.entries()).map(([id, info]) => {
           const trackId = String(id);
-          const hasBundled = !!getTrackOutlineById(trackId, "f1-2025", info.commonTrackName);
+          const hasBundled = !!getTrackGeometry("f1-2025")?.outline(trackId, { sharedName: info.commonTrackName });
           return {
             id: trackId,
             name: info.name,
@@ -125,7 +126,7 @@ export const trackCatalogRoutes = new Hono()
         const lapCounts = await getLapCountsByTrack("acc");
         const tracks = Array.from(accTracks.entries()).map(([id, info]) => {
           const trackId = String(id);
-          const outline = getTrackOutlineById(trackId, "acc", info.commonTrackName ?? undefined);
+          const outline = getTrackGeometry("acc")?.outline(trackId, { sharedName: info.commonTrackName ?? undefined }) ?? null;
           const hasBundled = !!outline;
           return {
             id: trackId,
@@ -157,7 +158,7 @@ export const trackCatalogRoutes = new Hono()
             location: "",
             country: "",
             variant: info.variant,
-            lengthKm: Math.round((getTrackLengthMetersById(id, "ac-evo", info.commonTrackName || undefined) ?? 0) / 10) / 100,
+            lengthKm: Math.round((getTrackLengthMeters("ac-evo", id, info.commonTrackName || undefined) ?? 0) / 10) / 100,
             hasOutline: !!outline?.points.length,
             outlineSource: outline?.points.length ? outline.source : null,
             createdAt: null,
@@ -238,10 +239,10 @@ export const trackCatalogRoutes = new Hono()
         const tracks = [...identities.values()].map(track => {
           const catalogTrack = getAMS2CatalogTrack(track.trackId);
           const recorded = hasRecordedOutlineById(track.trackId, "ams2");
-          const extracted = getTrackBoundariesById(track.trackId, "ams2") !== null;
+          const extracted = getTrackGeometry("ams2")?.boundaries(track.trackId) != null;
           const hasOutline = recorded || extracted;
           return {id: track.trackId, name: getAMS2DisplayTrackName(track.trackId), location: "", country: "", variant: catalogTrack?.variant ?? "",
-            lengthKm: (getAMS2TrackLength(track.trackId) ?? catalogTrack?.lengthM ?? getTrackLengthMetersById(track.trackId, "ams2") ?? 0) / 1000,
+            lengthKm: (getAMS2TrackLength(track.trackId) ?? catalogTrack?.lengthM ?? getTrackLengthMeters("ams2", track.trackId) ?? 0) / 1000,
             category: "", hasOutline, hasMap: hasOutline, mapUrl: null,
             outlineSource: extracted ? "extracted" : recorded ? "generated" : null, commonTrackName: getAMS2SharedTrackName(track.trackId) ?? null,
             createdAt: track.createdAt, lapCount: counts.get(track.trackId) ?? 0};
@@ -345,7 +346,7 @@ export const trackCatalogRoutes = new Hono()
       const lapCounts = await getLapCountsByTrack("fm-2023");
       const tracks = Array.from(fmTrackCatalog.entries()).map(([ordinal, info]) => {
         const trackId = String(ordinal);
-        const hasBundled = !!getTrackOutlineById(trackId, "fm-2023");
+        const hasBundled = !!getTrackGeometry("fm-2023")?.outline(trackId);
         return {
           id: trackId,
           name: info.name,

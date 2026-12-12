@@ -974,3 +974,12 @@ export const timeAttackRuns = sqliteTable("time_attack_runs", {
 }, (table) => [
 	index("time_attack_runs_route").on(table.map, table.routeId),
 ]);
+
+export const frameBackfills = sqliteTable("frame_backfills", {
+	store: text("store").notNull(),
+	gameId: text("game_id").notNull(),
+	state: text("state").notNull(), // 'staged' | 'done'
+	completedAt: integer("completed_at").notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.store, table.gameId] }),
+]);

@@ -1,3 +1,5 @@
+import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
+import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { GameAdapter } from "@raceiq/shared/games/types";
 import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -98,4 +100,65 @@ export interface ServerGameAdapter extends GameAdapter {
    * (e.g. f1-2025, whose setups only exist as telemetry snapshots).
    */
   getSetupsDirCandidates?(home: string): string[];
+
+  /** Game-owned track geometry; omitted when the game ships none. */
+  trackGeometry?: TrackGeometryProvider;
+}
+
+export interface TrackRouteSegments {
+  segments: NamedSegment[];
+  totalDist?: number;
+  source?: "route";
+}
+
+export interface TrackOutlineDetails {
+  points: Point[];
+  closed: boolean;
+  source: "recorded" | "generated" | "free-roam-route" | "none";
+  recorded: boolean;
+}
+
+export interface TrackOutlineMap {
+  points: Point[];
+  labels: (Point & { text: string })[];
+  pitLines: { kind: "pit-road" | "merge-line"; points: Point[] }[];
+  startFinishAligned: boolean;
+  forwardDirectionKnown: boolean;
+  ribbonEdges: { leftEdge: Point[]; rightEdge: Point[] } | null;
+}
+
+export interface TrackGeometry {
+  leftEdge: Point[];
+  rightEdge: Point[];
+  centerLine: Point[] | null;
+  pitLane: Point[] | null;
+  raceLine: Point[] | null;
+  additionalSections?: TrackBoundary["additionalSections"];
+}
+
+/** Game-owned track geometry source; coordinates are returned exactly as the game's assets hold them. */
+export interface TrackGeometryProvider {
+  boundaries(trackId: string, options?: { routeId?: string }): TrackGeometry | null;
+  outline(trackId: string, options?: { routeId?: string; sharedName?: string }): Point[] | null;
+  raceLine(trackId: string): Point[] | null;
+  altitude?(trackId: string): number[] | null;
+  /** Bundled reference centre line for the catalogue map and corner detection; defers to `outline` when absent. */
+  referenceOutline?(trackId: string): Point[] | null;
+  /** Axes the catalogue map mirrors so this game's coordinates draw the real circuit. */
+  readonly catalogueFlip?: { flipX: boolean; flipZ: boolean };
+  /** Authoritative lap length for catalogue-shared segment fractions. */
+  sharedSegmentLengthMeters?(trackId: string): number | null;
+  /** Game-published sector split fractions and lap length, when the catalogue ships them. */
+  sectorBoundaries?(trackId: string): { s1End: number; s2End: number; trackLength: number };
+  /** Corner/straight segments of a game-defined route on this map; `undefined` when the track has no routes. */
+  routeSegments?(trackId: string, routeId: string | undefined): TrackRouteSegments | undefined;
+  /**
+   * Game-specific outline resolution with open/closed semantics. `undefined` defers to `outline`;
+   * `null` means the game has no outline for this request.
+   */
+  outlineDetails?(trackId: string, options?: { routeId?: string }): TrackOutlineDetails | null | undefined;
+  /** Published map asset (labels, pit lines, ribbon edges) resolved asynchronously. */
+  map?(trackId: string): Promise<TrackOutlineMap | null>;
+  /** True when a missing outline can be regenerated from stored lap telemetry. */
+  readonly backfillsOutlineFromLaps?: boolean;
 }

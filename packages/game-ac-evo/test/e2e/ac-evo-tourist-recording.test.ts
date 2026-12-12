@@ -13,7 +13,7 @@ import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { isAcEvoTouristLayout } from "../../src/layout-policy";
 import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
 import { getRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
+import { acEvoTrackGeometry } from "../../src/track-geometry";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 
@@ -268,7 +268,7 @@ describe("AC EVO tourist source finish metadata", () => {
     expect(outline).not.toBeNull();
     expect(outline!.length).toBeGreaterThan(50);
     expect(Math.hypot(outline![0].x - outline!.at(-1)!.x, outline![0].z - outline!.at(-1)!.z)).toBeGreaterThan(1_000);
-    const boundaries = getTrackBoundariesById(trackId, "ac-evo");
+    const boundaries = acEvoTrackGeometry.boundaries(trackId);
     expect(boundaries).not.toBeNull();
     const center = boundaries!.centerLine!;
     expect(Math.hypot(-center.at(-1)!.x - outline!.at(-1)!.x, center.at(-1)!.z - outline!.at(-1)!.z)).toBeLessThan(15);

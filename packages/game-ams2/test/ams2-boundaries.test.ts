@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { getTrackBoundariesByOrdinal } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { ams2Adapter, ams2CarCatalog, ams2TrackCatalog, getAMS2CatalogTrack, getAMS2DiscoveredTrackName, injectDiscoveredAMS2Identity, registerAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { matchAMS2Layout, parseAMS2TrackSvg } from "@raceiq/game-ams2-metadata/track-boundaries";
+import { ams2TrackGeometry } from "../src/track-geometry";
 
 const assets = resolve(import.meta.dir, "../assets");
 const catalog = JSON.parse(readFileSync(resolve(assets, "tracks.json"), "utf8")) as {
@@ -18,10 +17,10 @@ const svgGeometry = (layout: string) => {
 
 test("AMS2 Indy boundaries preserve native telemetry coordinates and paired edges", () => {
   injectDiscoveredAMS2Identity([], [{ ordinal: 165370945, name: "BrandsHatch - BrandsHatch_Indy" }]);
-  const boundaries = getTrackBoundariesByOrdinal(165370945, "ams2")!;
+  const boundaries = ams2TrackGeometry.boundaries(String(165370945))!;
   expect(boundaries).not.toBeNull();
   const expected = svgGeometry("BrandsHatch_Indy");
-  expect(boundaries).toEqual(expected);
+  expect(boundaries).toEqual({ ...expected, centerLine: expected.centerLine ?? null, raceLine: ams2TrackGeometry.raceLine(String(165370945)) });
   expect(boundaries.leftEdge).toHaveLength(380);
   expect(boundaries.rightEdge).toHaveLength(380);
   expect(boundaries.centerLine).toHaveLength(380);
@@ -40,7 +39,7 @@ test("all bundled original layouts load by exact discovered variation", () => {
   for (const [index, entry] of catalog.tracks.entries()) {
     const ordinal = 900000000 + index;
     registerAMS2Identity(1, "Test car", ordinal, `Test location - ${entry.layout}`, entry.lengthM);
-    const boundaries = getTrackBoundariesByOrdinal(ordinal, "ams2");
+    const boundaries = ams2TrackGeometry.boundaries(String(ordinal));
     expect(boundaries, entry.layout).not.toBeNull();
     expect(boundaries!.leftEdge.length).toBe(boundaries!.rightEdge.length);
     expect(boundaries!.centerLine!.length).toBe(boundaries!.leftEdge.length);
@@ -59,7 +58,7 @@ test("ambiguous, guessed and length-mismatched layout matches are refused", () =
   expect(matchAMS2Layout("Brands Hatch Indy", undefined, catalog.tracks)).toBeNull();
   expect(matchAMS2Layout("BrandsHatch - BrandsHatch_Indy", 4000, catalog.tracks)).toBeNull();
   expect(matchAMS2Layout("BrandsHatch - BrandsHatch_Indy", undefined, [...catalog.tracks, track])).toBeNull();
-  expect(getTrackBoundariesByOrdinal(899999999, "ams2")).toBeNull();
+  expect(ams2TrackGeometry.boundaries(String(899999999))).toBeNull();
   const cordoba = catalog.tracks.find(entry => entry.layout === "Cordoba")!;
   expect(matchAMS2Layout("Cordoba - Cordoba_International", cordoba.lengthM, catalog.tracks)).toEqual(cordoba);
   expect(matchAMS2Layout("Unknown", undefined, catalog.tracks)).toBeNull();
@@ -67,24 +66,23 @@ test("ambiguous, guessed and length-mismatched layout matches are refused", () =
 
 test("missing identities are retried and cached geometry cannot bypass a live length mismatch", () => {
   const ordinal = 899999998;
-  expect(getTrackBoundariesByOrdinal(ordinal, "ams2")).toBeNull();
+  expect(ams2TrackGeometry.boundaries(String(ordinal))).toBeNull();
   injectDiscoveredAMS2Identity([], [{ ordinal, name: "BrandsHatch - BrandsHatch_Indy" }]);
-  const first = getTrackBoundariesByOrdinal(ordinal, "ams2")!;
+  const first = ams2TrackGeometry.boundaries(String(ordinal))!;
   expect(first).not.toBeNull();
   first.leftEdge[0]!.x = 123456;
-  expect(getTrackBoundariesByOrdinal(ordinal, "ams2")!.leftEdge[0]!.x).not.toBe(123456);
+  expect(ams2TrackGeometry.boundaries(String(ordinal))!.leftEdge[0]!.x).not.toBe(123456);
   registerAMS2Identity(1, "Test car", ordinal, "BrandsHatch - BrandsHatch_Indy", 4000);
-  expect(getTrackBoundariesByOrdinal(ordinal, "ams2")).toBeNull();
+  expect(ams2TrackGeometry.boundaries(String(ordinal))).toBeNull();
 });
 
 test("AMS2 map lookup does not substitute Indy for another track", () => {
-  expect(getTrackBoundariesByOrdinal(1, "ams2")).toBeNull();
-  expect(getTrackBoundariesByOrdinal(165370945, "lmu")).toBeNull();
+  expect(ams2TrackGeometry.boundaries(String(1))).toBeNull();
 });
 
 test("persisted string track identities restore map lookup after startup", () => {
   injectDiscoveredAMS2Identity([], [{ trackId: "899999997", name: "BrandsHatch - BrandsHatch_Indy" }]);
-  expect(getTrackBoundariesByOrdinal(899999997, "ams2")?.leftEdge).toHaveLength(380);
+  expect(ams2TrackGeometry.boundaries(String(899999997))?.leftEdge).toHaveLength(380);
 });
 
 test("AMS2 Indy reuses only the matching shared name and preserves native identity", () => {
@@ -98,7 +96,7 @@ test("AMS2 Indy reuses only the matching shared name and preserves native identi
   expect(ams2Adapter.getSharedTrackName?.("899999996")).toBe("brands-hatch");
   expect(ams2Adapter.getSharedTrackName?.("1250765071")).toBeUndefined();
   expect(ams2Adapter.getTrackName("1250765071")).toBe("Cordoba International");
-  expect(getTrackBoundariesByOrdinal(Number(id), "ams2")?.leftEdge).toHaveLength(380);
+  expect(ams2TrackGeometry.boundaries(String(Number(id)))?.leftEdge).toHaveLength(380);
 });
 
 test("server inventory preserves recorded IDs and keeps historical and layout facts separate", () => {
@@ -123,22 +121,22 @@ test("server inventory preserves recorded IDs and keeps historical and layout fa
 
 test("cold inventory geometry and legacy aliases use only native AMS2 outlines", () => {
   const track = ams2TrackCatalog.find(track => track.layout === "Donington_GP")!;
-  const outline = getTrackOutlineById(track.id, "ams2");
-  const expected = getTrackBoundariesByOrdinal(Number(track.id), "ams2")!.centerLine!;
+  const outline = ams2TrackGeometry.outline(track.id);
+  const expected = ams2TrackGeometry.boundaries(String(Number(track.id)))!.centerLine!;
   expect(outline).toEqual(expected);
   expect(outline!.length).toBeGreaterThan(100);
   const rawName = "Donington - Donington_GP", legacyId = ams2IdentityId(rawName);
   injectDiscoveredAMS2Identity([], [{ trackId: legacyId, name: rawName }]);
   expect(getAMS2CatalogTrack(legacyId)?.id).toBe(track.id);
   expect(ams2Adapter.getSharedTrackName?.(legacyId)).toBe("donington");
-  expect(getTrackOutlineById(legacyId, "ams2")).toEqual(expected);
-  expect(getTrackOutlineById("2147483647", "ams2", "spa")).toBeNull();
+  expect(ams2TrackGeometry.outline(legacyId)).toEqual(expected);
+  expect(ams2TrackGeometry.outline("2147483647", { sharedName: "spa" })).toBeNull();
 });
 
 test("Cordoba International uses the recording-verified standard archive, not GP", () => {
   const ordinal = 1250765071;
   registerAMS2Identity(1, "Test car", ordinal, "Cordoba - Cordoba_International", 3655.272705078125);
-  const boundaries = getTrackBoundariesByOrdinal(ordinal, "ams2")!;
+  const boundaries = ams2TrackGeometry.boundaries(String(ordinal))!;
   const original = svgGeometry("Cordoba");
   expect(boundaries).not.toBeNull();
   expect(boundaries.leftEdge).toEqual(original.leftEdge);
@@ -154,7 +152,7 @@ test("observed telemetry wins over a colliding server inventory ID", () => {
   expect(getAMS2CatalogTrack(entry.id)).toBeUndefined();
   expect(ams2Adapter.getTrackName(entry.id)).toBe("Custom location - Unlisted_layout");
   expect(ams2Adapter.getSharedTrackName?.(entry.id)).toBeUndefined();
-  expect(getTrackBoundariesByOrdinal(Number(entry.id), "ams2")).toBeNull();
+  expect(ams2TrackGeometry.boundaries(String(Number(entry.id)))).toBeNull();
 });
 
 test("unsupported or malformed SVG geometry stays unavailable", () => {

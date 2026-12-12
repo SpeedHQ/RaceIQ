@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./ibt-preview": "./src/ibt-preview.ts",
     "./ibt-reader": "./src/ibt-reader.ts",
     "./identity": "./src/identity.ts",
@@ -25,6 +26,7 @@
     "./game-parser": "./src/game-parser.ts"
   },
   "dependencies": {
+    "@raceiq/game-catalogs": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",

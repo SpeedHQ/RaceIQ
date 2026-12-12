@@ -14,7 +14,13 @@ import { udpListener } from "@raceiq/backend/test-support/udp-listener";
 import { hasDirectLocalAiAccess, isTrustedLocalRequest } from "@raceiq/backend/test-support/http-access";
 import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "json" };
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { registerGame } from "@raceiq/shared/games/registry";
+import { lmuServerAdapter } from "@raceiq/game-lmu";
+import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 
+registerGame(lmuAdapter);
+registerServerGame(lmuServerAdapter);
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess });
 const sessionIds: number[] = [];
@@ -66,7 +72,7 @@ describe("LMU string identity routes", () => {
     const boundaryResponse = await trackRoutes.request(`/api/track-boundaries/${encoded}?gameId=lmu`);
     expect(boundaryResponse.status).toBe(200);
     const boundaries = await boundaryResponse.json() as { leftEdge: unknown[]; rightEdge: unknown[]; centerLine: unknown[]; coordSystem: string };
-    expect(boundaries.coordSystem).toBe("lmu");
+    expect(boundaries.coordSystem).toBe("lmu-world");
     expect(boundaries.leftEdge.length).toBeGreaterThan(10);
     expect(boundaries.rightEdge.length).toBeGreaterThan(10);
     expect(boundaries.centerLine.length).toBeGreaterThan(10);

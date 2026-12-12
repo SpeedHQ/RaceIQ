@@ -20,7 +20,7 @@ import { invalidateClassificationMigrationSource } from "../session-capture/clas
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
-import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { RecapLapInput, RecapSessionInput } from "../lap-analysis/recap";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { wsManager } from "../runtime/websocket-manager";
@@ -1035,7 +1035,7 @@ export async function getSessionRecapData(
 
   const trackLengthM = gameId === "lmu" && sessionRow.trackId
     ? (getLMUTrack(sessionRow.trackId)?.lengthKm ?? 0) * 1_000 || null
-    : getTrackLengthMetersById(sessionRow.trackId, gameId);
+    : getTrackLengthMeters(gameId, sessionRow.trackId);
   const sessionSectorCount =
     lapRows.find(
       (lap) =>

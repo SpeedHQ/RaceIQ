@@ -99,6 +99,7 @@
     "./telemetry/live-pipeline": "./telemetry/live-pipeline.ts",
     "./telemetry/pipeline-ports": "./telemetry/pipeline-ports.ts",
     "./telemetry/replay": "./telemetry/replay.ts",
+    "./tracks/frame-backfill": "./tracks/frame-backfill.ts",
     "./tracks/info": "./tracks/info.ts",
     "./tunes/community-sync": "./tunes/community-sync.ts",
     "./runtime/test-preload": "./runtime/test-preload.ts",

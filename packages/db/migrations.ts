@@ -2238,6 +2238,19 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `CREATE INDEX IF NOT EXISTS time_attack_runs_route ON time_attack_runs(map, route_id)`,
     ],
   },
+  {
+    version: 88,
+    name: "track frame backfill markers",
+    sql: [
+      `CREATE TABLE IF NOT EXISTS frame_backfills (
+        store TEXT NOT NULL,
+        game_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        completed_at INTEGER NOT NULL,
+        PRIMARY KEY (store, game_id)
+      )`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

@@ -1,4 +1,6 @@
-import { hasRecordedOutline, scanRecordedFiles, getTrackLengthMeters } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { hasRecordedOutline, scanRecordedFiles } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { outlineLengthMeters } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
+import { ams2TrackGeometry } from "@raceiq/game-ams2/track-geometry";
 import { computedAverageFileName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
 /** Committed track facts and geometry roster contracts. */
@@ -150,6 +152,6 @@ test("saved AMS2 track maps are discovered after a startup scan", () => {
     scanRecordedFiles();
     expect(hasRecordedOutline(ordinal, "ams2")).toBe(true);
     expect(hasRecordedOutline(ordinal, "iracing")).toBe(false);
-    expect(getTrackLengthMeters(ordinal, "ams2")).toBe(400);
+    expect(outlineLengthMeters(ams2TrackGeometry.outline(String(ordinal)))).toBe(400);
   } finally { rmSync(file, { force: true }); scanRecordedFiles(); }
 });

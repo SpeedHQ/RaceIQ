@@ -2,7 +2,7 @@ import type { LdChannel, LdLog } from "@raceiq/game-sdk/motec/ld";
 import { findChannel } from "@raceiq/game-sdk/motec/ld";
 import type { PedalUnit } from "@raceiq/shared/telemetry/types";
 import { fitLapToTrack } from "@raceiq/game-sdk/tracks/calibration";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 
 export const MOTEC_SYNTH_HZ = 60;
 export const MOTEC_STEER_LOCK_DEG = 240;
@@ -170,7 +170,7 @@ function alignPathWindowToTrack(path: DeadReckonedPath, start: number, endExclus
 }
 
 export function alignPathToTrack(path: DeadReckonedPath, lapIndexOf: Int32Array, gameId: "acc" | "ac-evo", trackId: string, anchorLeadingAtEnd: boolean): void {
-  const outline = getTrackOutlineById(trackId, gameId);
+  const outline = tryGetServerGame(gameId)?.trackGeometry?.outline(trackId);
   if (!outline || outline.length < 2 || path.x.length === 0) return;
   let start = 0;
   for (let i = 1; i <= path.x.length; i++) {

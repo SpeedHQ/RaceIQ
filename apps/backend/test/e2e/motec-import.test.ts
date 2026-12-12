@@ -19,7 +19,7 @@ import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
 import { getGame } from "@raceiq/shared/games/registry";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
-import { getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
 
 const FIXTURE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
@@ -132,7 +132,7 @@ describe("MoTeC real recording", () => {
       expect(packet.SuspensionTravelMFL).toBeCloseTo(suspension / 1000, 5);
     }
 
-    const outline = getTrackOutlineByOrdinal(8, "acc");
+    const outline = accTrackGeometry.outline("8");
     expect(outline).not.toBeNull();
     const nearestStartDistance = Math.min(...outline!.map((point) => Math.hypot(
       packets[0]!.PositionX - point.x,

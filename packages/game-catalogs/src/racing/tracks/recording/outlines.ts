@@ -1,71 +1,23 @@
 
 import { getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { getAMS2TrackBoundaries } from "@raceiq/game-ams2-metadata/track-boundaries";
-import { getIRacingOfficialOutline } from "@raceiq/game-iracing-metadata/racing/tracks/official-outline";
 import { copyFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledTrackName, loadBundledPointCsv, loadBundledPointCsvByName } from "../resolve-name";
+import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledTrackName, loadBundledPointCsv } from "../resolve-name";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { filterOutlierPoints } from "@raceiq/shared/racing/tracks/geometry/points";
-import { loadNativeSvgRaceLine } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { ttlCache } from "@raceiq/shared/racing/tracks/storage/cache";
 
 import { getAcEvoLegacyOrdinalTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { listDataFiles, readDataFile, userDir, userGameDir, validateGameId } from "@raceiq/shared/racing/tracks/storage/files";
-/** Resolve curated centerline by native string identity. */
-export function getTrackOutlineById(trackId: string, gameId: string, sharedName?: string): Point[] | null {
-  validateGameId(gameId);
+/** Bundled centerline CSV, else the recorded average, for games addressing tracks by numeric ordinal. */
+export function getOrdinalOutline(trackId: string, gameId: string): Point[] | null {
   if (!trackId) return null;
-  if (gameId === "ams2") {
-    const ordinal=Number(trackId);
-    return loadRecordedOutline(trackId,gameId)
-      ?? (Number.isInteger(ordinal) ? getAMS2TrackBoundaries(ordinal)?.centerLine ?? null : null);
-  }
-  if (gameId !== "ac-evo") {
-    const ordinal = Number(trackId);
-    if (!Number.isInteger(ordinal)) return loadRecordedOutline(trackId, gameId);
-    return loadBundledPointCsv(ordinal, gameId, "centerline")
-      ?? loadRecordedOutline(trackId, gameId)
-      ?? (gameId === "iracing" ? getIRacingOfficialOutline(ordinal) : null);
-  }
-  const recorded = loadRecordedOutline(trackId, gameId);
-  if (recorded) return recorded;
-  const catalogName = getAcEvoSharedTrackName(trackId);
-  if (!catalogName) return null;
-  const name = sharedName ?? catalogName;
-  return loadBundledPointCsvByName(name, gameId, "centerline")
-    ?? loadAccSvgBoundaryByName(name)?.centerLine
-    ?? null;
-}
-
-/** Resolve native game's extracted racing line by string identity. */
-export function getTrackRacelineById(trackId: string, gameId: string): Point[] | null {
-  validateGameId(gameId);
-  if (!trackId) return null;
-  if (gameId === "ac-evo") {
-    const name = getAcEvoSharedTrackName(trackId);
-    return name ? loadBundledPointCsvByName(name, gameId, "raceline") : null;
-  }
   const ordinal = Number(trackId);
-  if (!Number.isInteger(ordinal)) return null;
-  const name = gameId === "fm-2023" || gameId === "f1-2025" ? getBundledTrackName(gameId, ordinal) : undefined;
-  return (name ? loadNativeSvgRaceLine(gameId, name) : null) ?? loadBundledPointCsv(ordinal, gameId, "raceline");
-}
-
-/** Track length derived from native-identity centerline. */
-export function getTrackLengthMetersById(trackId: string, gameId: string, sharedName?: string): number | null {
-  const outline = getTrackOutlineById(trackId, gameId, sharedName);
-  if (!outline || outline.length < 2) return null;
-  let length = 0;
-  for (let i = 1; i < outline.length; i++) {
-    const dx = outline[i].x - outline[i - 1].x;
-    const dz = outline[i].z - outline[i - 1].z;
-    length += Math.sqrt(dx * dx + dz * dz);
-  }
-  return length;
+  if (!Number.isInteger(ordinal)) return loadRecordedOutline(trackId, gameId);
+  return loadBundledPointCsv(ordinal, gameId, "centerline") ?? loadRecordedOutline(trackId, gameId);
 }
 
 // Recorded outlines are keyed by native identity or by another game's ordinal.
@@ -395,46 +347,6 @@ export function recordOpenLapTraceById(trackId: string, trace: Point[], gameId: 
   recordOpenLapTraceForIdentity(trackId, trace, gameId);
 }
 
-
-/**
- * Get centerline for a track. Priority: bundled game data → computed average.
- */
-export function getTrackOutlineByOrdinal(ordinal: number, gameId: string): Point[] | null {
-  validateGameId(gameId);
-  if (gameId === "ac-evo") return null;
-  return loadBundledPointCsv(ordinal, gameId, "centerline") ??
-    loadRecordedOutline(ordinal, gameId) ??
-    (gameId === "iracing" ? getIRacingOfficialOutline(ordinal) : null);
-}
-
-/**
- * Get the game's reference racing line for a track, if one was extracted.
- *
- * Only ACC ships one addressed by ordinal; AC Evo's extracted ideal line is resolved by
- * string identity through getTrackRacelineById. It is a driving line, not track geometry —
- * use getTrackOutlineByOrdinal for the centreline.
- */
-export function getTrackRacelineByOrdinal(ordinal: number, gameId: string): Point[] | null {
-  validateGameId(gameId);
-  if (gameId === "ac-evo") return null;
-  return loadBundledPointCsv(ordinal, gameId, "raceline");
-}
-
-/**
- * Total track length in metres, derived by summing consecutive point distances
- * along the outline. Returns null when no outline is available (never guess a length).
- */
-export function getTrackLengthMeters(ordinal: number, gameId: string): number | null {
-  const outline = getTrackOutlineByOrdinal(ordinal, gameId);
-  if (!outline || outline.length < 2) return null;
-  let length = 0;
-  for (let i = 1; i < outline.length; i++) {
-    const dx = outline[i].x - outline[i - 1].x;
-    const dz = outline[i].z - outline[i - 1].z;
-    length += Math.sqrt(dx * dx + dz * dz);
-  }
-  return length;
-}
 
 export function hasRecordedOutline(ordinal: number, gameId: string): boolean {
   validateGameId(gameId);

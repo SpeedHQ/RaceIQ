@@ -1,4 +1,5 @@
 import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
+import { iracingTrackGeometry } from "./track-geometry";
 import { getIRacingSharedTrackName,
 getIRacingTrackName,
 getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing"
@@ -29,6 +30,8 @@ Do not invent setup values or track landmarks that are absent from the input.`;
 
 export const iracingServerAdapter: ServerGameAdapter = {
   ...iracingAdapter,
+
+  trackGeometry: iracingTrackGeometry,
 
   runtime: {
     pit: {

@@ -8,7 +8,6 @@ import {
   getStartYaw,
   recordLapTraceById,
 } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { getTrackAltitudeByOrdinal } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import {
   filterLapOutliers,
   normalizeToFixedPoints,
@@ -18,7 +17,7 @@ import {
 import type { GameId } from "@raceiq/shared/games/ids";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
-import { getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
+import { getTrackGeometry } from "./track-geometry";
 import {
   recordingProcessingHttpError,
   requireGameId,
@@ -212,20 +211,22 @@ export const trackOutlineRoutes = new Hono()
       const unavailable = () => c.req.valid("query").optional === "1"
         ? c.json({ points: [], source: "unavailable" })
         : c.json({ error: "No outline available" }, 404);
-      if (gameId === "lmu") {
-        const points = getLMUTrackOutline(trackId);
+      const geometry = gameId ? getTrackGeometry(gameId) : null;
+      if (geometry?.referenceOutline) {
+        const points = geometry.referenceOutline(trackId);
         if (!points?.length) return unavailable();
-        // LMU world +Z points down-screen under the default canvas mapping; rotate 180° (flip both axes) for the catalogue map.
-        return c.json({ points, flipX: true, flipZ: true, source: "extracted" });
+        return c.json({ points, flipX: geometry.catalogueFlip?.flipX ?? false, flipZ: geometry.catalogueFlip?.flipZ ?? false, source: "extracted" });
       }
       const resolved = gameId ? await resolveTrackOutline(trackId, gameId, routeId) : null;
       if (resolved) {
-        const startYaw = gameId === "iracing" || routeId ? null : getStartYaw(trackId, gameId!);
-        const altitude = gameId === "fm-2023" ? getTrackAltitudeByOrdinal(Number(trackId)) : null;
+        const startYaw = geometry?.map || routeId ? null : getStartYaw(trackId, gameId!);
+        const altitude = geometry?.altitude?.(trackId) ?? null;
+        const flip = geometry?.catalogueFlip;
         return c.json({
           ...resolved,
           startYaw,
-          flipX: gameId === "acc" || gameId === "ac-evo",
+          flipX: flip?.flipX ?? false,
+          ...(flip?.flipZ && { flipZ: true }),
           ...(altitude && { altitude }),
         });
       }

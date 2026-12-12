@@ -162,7 +162,7 @@ test("F1 interpolates car elevation through held motion packets but preserves an
 test("track dashes retain 6/1 metre alpha masking across uneven samples, duplicates and corners", () => {
   const runtime = geometry("lmu", center);
   const edge = [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 16 }];
-  runtime.setOutline(null, { leftEdge: edge, rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu" });
+  runtime.setOutline(null, { leftEdge: edge, rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu-world" });
   expect(runtime.edgeRuns).toHaveLength(1);
   expect(runtime.edgeRuns[0]!.map(p => [p.x + origin.x, p.z + origin.z, p.alpha])).toEqual([
     [0, 0, 1], [2, 0, 1], [4, 0, 1], [4, 2, 1], [4, 2, 0],
@@ -172,7 +172,7 @@ test("track dashes retain 6/1 metre alpha masking across uneven samples, duplica
   const long = geometry("lmu", center);
   long.setOutline(null, {
     leftEdge: Array.from({ length: 5001 }, (_, x) => ({ x, z: 0 })),
-    rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu",
+    rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu-world",
   });
   // Unit rendering has no DOM to resolve the scene's CSS color tokens.
   for (const run of long.edgeRuns) for (const point of run) point.color = 0xffffff;
@@ -221,8 +221,8 @@ const cases = [
   ["fm-2023", "forza", false],
   ["f1-2025", "f1-2025", false],
   ["acc", "acc", false],
-  ["ac-evo", "acc", false],
-  ["lmu", "lmu", false],
+  ["ac-evo", "ac-evo", false],
+  ["lmu", "lmu-world", false],
   ["ams2", "ams2-world", false],
 ] as const;
 
