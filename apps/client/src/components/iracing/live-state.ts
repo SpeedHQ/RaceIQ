@@ -1,4 +1,4 @@
-import type { LiveTelemetryView } from "../../lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 export const IRACING_LIVE_FRAME_MAX_AGE_MS = 2_500;
 

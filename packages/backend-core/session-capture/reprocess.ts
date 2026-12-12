@@ -11,9 +11,15 @@ import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
 import { getLapsForSession, updateLapRawIndex, replaceLapsForSession } from "../db/lap-reprocessing-queries";
 import { liveCaptures, sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
-import { readDb } from "@raceiq/db";
+import { client, readDb } from "@raceiq/db";
 import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-queries";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
+import { invalidateClassificationMigrationSource } from "./classification-migration";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { raceStrategyRuntime } from "../telemetry/race-strategy-ports";
+import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
+import { cacheDelete } from "../db/telemetry-replay-storage";
+import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { detectCaptureLaps } from "./capture-lap-detection";
 export interface ReprocessResult {
   sessionId: number;
@@ -51,8 +57,16 @@ export async function reprocessSession(sessionId: number): Promise<ReprocessResu
   return result;
 }
 
-async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessResult> {
-  const sessionRows = await readDb.select({ rawFile: sessions.rawFile, source: sessions.source, gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId, lapDetectorVersion: sessions.lapDetectorVersion, captureFormatVersion: sessions.captureFormatVersion })
+/** Reconstruct missing strategy evidence without updating or redetecting stored laps. */
+export async function backfillSessionStrategy(sessionId: number): Promise<ReprocessResult | null> {
+  return withSessionCaptureMaintenanceLock(async () => {
+    if (!await raceStrategyRuntime().needsBackfill(sessionId)) return null;
+    return reprocessSessionUnlocked(sessionId, true);
+  });
+}
+
+async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false): Promise<ReprocessResult> {
+  const sessionRows = await readDb.select({ rawFile: sessions.rawFile, source: sessions.source, gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId, ownership: sessions.ownership, createdAt: sessions.createdAt, lapDetectorVersion: sessions.lapDetectorVersion, captureFormatVersion: sessions.captureFormatVersion })
     .from(sessions)
     .where(eq(sessions.id, sessionId))
     .all();
@@ -84,20 +98,32 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   const loaded = session.rawFile.endsWith(".motec.zip") ? await loadSessionSource(source) : null;
   const existingLaps = await getLapsForSession(sessionId);
   const capturingDb = new CapturingDbAdapter();
+  const createdAt = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(session.createdAt) ? session.createdAt : `${session.createdAt}Z`).toISOString();
+  const strategyRebuild = raceStrategyRuntime().createRebuild(sessionId, session.ownership === "mine" ? "local-player" : `unidentified-source:${sessionId}`, createdAt);
+  const callbacks: LapDetectorCallbacks = {
+    onLapComplete: (event) => strategyRebuild.prepare(event),
+    onLapSaved: (event) => strategyRebuild.saved(event, capturingDb.getCapturedLap(event.lapId)),
+  };
   let detectorId: string;
   if (ibt) {
-    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, logger });
+    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, callbacks, logger });
     let index = 0;
-    for await (const packet of iterateImportedPackets(source)) await detector.feed(packet, index++);
+    for await (const packet of iterateImportedPackets(source)) {
+      strategyRebuild.ensure(packet);
+      await detector.feed(packet, index++);
+      strategyRebuild.observe(packet);
+    }
     await detector.flushIncompleteLap?.();
     detectorId = detector.detectorId;
   } else if (loaded?.kind === "packets") {
-    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, logger });
+    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, callbacks, logger });
     for (let index = 0; index < loaded.packets.length; index++) {
       const offset = loaded.offsetEncoding === "packet-index"
         ? index
         : packetIndexToLegacyMotecOffset(gameId, index);
+      strategyRebuild.ensure(loaded.packets[index]);
       await detector.feed(loaded.packets[index], offset);
+      strategyRebuild.observe(loaded.packets[index]);
     }
     await detector.flushIncompleteLap?.();
     detectorId = detector.detectorId;
@@ -105,10 +131,11 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
     // Canonical captures, including gzip and sparse records, stream one frame
     // at a time; only MoTeC archives require packet materialization.
     // Without a batch callback the replay cannot stop early, so it always returns a result.
-    detectorId = (await detectCaptureLaps(source, serverGame, capturingDb))!.detectorId;
+    detectorId = (await detectCaptureLaps(source, serverGame, capturingDb, { callbacks, observer: strategyRebuild, replayCompletionTail: true }))!.detectorId;
   }
 
   const detectedLaps = capturingDb.laps;
+  strategyRebuild.finish();
   if (existingLaps.length > 0 && detectedLaps.length === 0) {
     throw new Error(`Session ${sessionId} replay detected no laps; preserving ${existingLaps.length} existing lap(s)`);
   }
@@ -119,7 +146,26 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   const carId = detectedSession?.carId || session.carId;
   const trackId = detectedSession?.trackId || session.trackId;
 
-  let strategy: "in-place" | "replace";
+  if (strategyOnly) {
+    if (identityChanged) throw new Error(`Session ${sessionId} recording identity differs; preserving stored laps`);
+    const changes = await withDatabaseWrite(async () => {
+      const transaction = await client.transaction("write");
+      try {
+        const bindings = await transaction.execute({ sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?", args: [sessionId] });
+        const changes = await strategyRebuild.activate(transaction,
+          { gameId, carId: session.carId, trackId: session.trackId, ownership: session.ownership }, bindings.rows);
+        await transaction.commit();
+        return changes;
+      } catch (error) {
+        await transaction.rollback();
+        throw error;
+      }
+    });
+    raceStrategyRuntime().publishHistory(changes);
+    return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated: 0, strategy: "in-place" };
+  }
+
+  let strategy!: "in-place" | "replace";
   let lapsUpdated = 0;
 
   const frameOrdinals = new Map<number, number>();
@@ -157,6 +203,11 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
     return candidates[0]?.lap;
   });
   const uniqueInPlaceMatches = new Set(inPlaceMatches.filter(Boolean).map((lap) => lap!.id)).size === inPlaceMatches.length;
+  const afterCommit: Array<() => void> = [];
+  let historyChanges!: StrategyHistoryUpdatedMessage[];
+  await withDatabaseWrite(async () => {
+    const transaction = await client.transaction("write");
+    try {
   if (detectedLaps.length === existingLaps.length && uniqueInPlaceMatches &&
       inPlaceMatches.every((lap, index) => lap?.lapNumber === detectedLaps[index]!.lapNumber &&
         lap.rawByteOffset === detectedLaps[index]!.rawByteOffset && lap.rawFrameCount === detectedLaps[index]!.rawFrameCount) &&
@@ -177,8 +228,10 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         detected.classification,
         versionIdentity,
         detected.nativeSectors ?? null,
+        transaction,
       );
       lapsUpdated++;
+      afterCommit.push(() => cacheDelete(existing.id));
     }
   } else {
     strategy = "replace";
@@ -212,11 +265,25 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         timeAttackRun: detected.id === undefined ? null : runsByCapturedLap.get(detected.id) ?? null,
       };
     });
-    await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined);
+    afterCommit.push(await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined, transaction));
     lapsUpdated = detectedLaps.length;
   }
 
-  await updateSessionRawFile(sessionId, session.rawFile, detectorId, versionIdentity);
+  await updateSessionRawFile(sessionId, session.rawFile!, detectorId, versionIdentity, transaction);
+  const savedLaps = await transaction.execute({
+    sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?",
+    args: [sessionId],
+  });
+  historyChanges = await strategyRebuild.activate(transaction, { gameId, carId, trackId, ownership: session.ownership }, savedLaps.rows);
+  await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+  });
+  await invalidateClassificationMigrationSource(session.rawFile!);
+  for (const publish of afterCommit) publish();
+  raceStrategyRuntime().publishHistory(historyChanges);
 
   return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated, strategy };
 }

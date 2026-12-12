@@ -5,6 +5,16 @@ export const PROFILE_NAME = "RaceIQ Demo Driver";
 export const DEFAULT_GAMES: GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "ams2", "lmu"];
 const sparse = (name: string) => `packages/test-fixtures/artifacts/sessions/${name}/fixture.json`;
 
+export const LMU_MULTIPLAYER_FIXTURE_PARTS = [
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part01",
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part02",
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part03",
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part04",
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part05",
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part06",
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part07",
+  "packages/game-lmu/test/fixtures/laps/lmu-2026-10-22T21-59-41-929Z-f9c5a07c-aa24-42bb-a574-50784313fe93.bin.gz.part08",
+] as const;
 export const LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS = [sparse("lmu-2026-09-22T21-18-23-218Z")] as const;
 export const FIXTURES: Record<GameId, string[]> = {
   "fm-2023": [sparse("fm-2023-2026-04-09T21-55-03-186Z"), sparse("fm-2023-with-pitting")],
@@ -17,7 +27,7 @@ export const FIXTURES: Record<GameId, string[]> = {
     "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt",
   ],
   ams2: [sparse("ams2-race-pit-stop")],
-  lmu: [sparse("lmu-2026-10-22T21-59-41-929Z")],
+  lmu: [...LMU_MULTIPLAYER_FIXTURE_PARTS],
 };
 
 export type SeedOptions = {

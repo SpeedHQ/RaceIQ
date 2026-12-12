@@ -7,6 +7,7 @@ import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { iracingServerAdapter } from "@raceiq/game-iracing";
 import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
+import { registerRaceStrategyFeature } from "@raceiq/race-strategy/server";
 
 export function nativeTelemetryGameIds() {
   return ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
@@ -26,6 +27,7 @@ export function serverGameAdapters() {
 
 /** Register server game adapters. Call once at server startup. */
 export function initServerGameAdapters(): void {
+  registerRaceStrategyFeature();
   for (const adapter of serverGameAdapters()) {
     registerServerGame(adapter);
     // Server adapters override shared stub name-resolution methods.

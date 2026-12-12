@@ -1,4 +1,7 @@
 ### Features
+- On Session Analyse and the Pit Crew dashboard, see per-stint fuel use and average tire wear, kept across sessions and restarts and used to estimate pit stops.
+- On the new Race strategy page, generate, duplicate and save fuel and tire plans with a stint timeline and summary for timed or lap-count races from your recorded stints, with a safety margin and stops that keep the same tires, in games that report the fitted tire compound.
+- On the Race strategy page, a Race Strategist chat adjusts your unsaved plan from your measured stints; you review the changes, undo them, and save.
 - AC Evo Car images
 - Assetto Corsa EVO adds Eifel Free Roam and records Time Attack runs and sprint races: the Tracks page has a searchable Free Roam road map and Circuits, Time Attack and Sprints tabs, each run gets its own Sessions row, Runs page and checkpoint replay with the game's Eifel scenery, and runs with a car reset don't count as your best. Newer cars and more track layouts are also recognised.
 - The track Laps page now shows how your pace, sectors and consistency change from session to session, groups laps by session, scrolls through long lap lists with the filters and column headers kept in view, shows consistency over your last 100 laps with a change since your first session, lets you jump to the laps behind your theoretical best, keeps its layout when no laps match, and shows and filters by car class and tyre compound when the game reports them. Session lap tables also show the tyre compound, including for laps recorded before this update.
@@ -16,6 +19,7 @@
 - New Le Mans Ultimate recordings that keep opponent data load and process faster. Older RaceIQ versions cannot read opponent data from these recordings.
 
 ### Internal
+- Split race-strategy server, planner, and dashboard code into smaller units so the Fallow complexity and dead-code audit passes.
 - Dump mode writes `.riqdump` files that also hold the game's raw output 1:1 (full shared-memory pages for ACC, AC Evo and LMU, raw SDK bytes for iRacing), so fields a game adds later can be extracted from old dumps. Raw capture is dump-only; production processing is unchanged, and legacy `.bin` dumps still replay. New recording fixtures must be `.riqdump` captures: `bun run fixtures:create` rejects legacy dumps, and existing `.bin` fixtures stay only for the tests that already use them.
 - Development startup and translation edits no longer wait on full Paraglide type generation; messages are ready in about a second and declarations follow in the background.
 - Recording E2E suites run game packages in parallel. Local browser E2E gives each worker its own seeded server, boots all servers concurrently, reuses the seeded snapshot until seed inputs change (run output no longer counts as a seed input), skips the production build when its inputs are unchanged, and skips traces unless `PW_TRACE` is set; E2E servers no longer poll for running games. CI sizes seeded browser shards from measured project times, can set Playwright workers per shard, and the slowest browser tests share imports, batch cleanup and drop redundant reloads and waits.

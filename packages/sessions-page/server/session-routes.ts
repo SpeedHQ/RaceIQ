@@ -31,14 +31,26 @@ import { resolveCarName } from "@raceiq/game-catalogs/racing/cars/resolve-name";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import { strategySessionRoutes } from "@raceiq/race-strategy/server";
 const ALL_DETECTOR_IDS = [LAP_DETECTOR_ID, LAP_DETECTOR_ACC_ID, LAP_DETECTOR_AC_EVO_ID, LAP_DETECTOR_IRACING_ID];
 
 
 export const createSessionRoutes = (
   isSessionIdentityInCatalog: (gameId: GameId, carId: string, trackId: string) => boolean,
 ) => new Hono()
+  .route("/", strategySessionRoutes)
+  .use("/api/sessions/:id/*", async (c, next) => {
+    await next();
+    if (c.res.status === 400 && /\/(stints|pit-estimates|strategy-baseline)$/.test(c.req.path)) {
+      const response = await c.res.clone().json().catch(() => null);
+      if (!response || typeof response !== "object" || !("code" in response)) {
+        return c.json({ code: "INVALID_STRATEGY_REQUEST", error: "Malformed strategy request" }, 400);
+      }
+    }
+  })
   .get("/api/sessions/classification-migration-status", async (c) =>
     c.json(await getClassificationMigrationStatus()))
+
   .get("/api/sessions/classification-migration-recordings", async (c) => {
     const query = c.req.query();
     const limit = query.limit === undefined ? 50 : Number(query.limit);

@@ -1,0 +1,9 @@
+packages/race-strategy/test/integration/pit-cycle.test.ts
+packages/race-strategy/test/integration/pit-tracker.test.ts
+packages/race-strategy/test/integration/stint-strategy.test.ts
+packages/race-strategy/test/integration/race-plan.test.ts
+packages/race-strategy/test/integration/race-plan-recalculation.test.ts
+packages/race-strategy/test/integration/in-lap-attribution.test.ts
+packages/race-strategy/test/integration/audit-gaps.test.ts
+packages/race-strategy/test/integration/durable-strategy-review.test.ts
+packages/race-strategy/test/integration/evidence-queries-review.test.ts

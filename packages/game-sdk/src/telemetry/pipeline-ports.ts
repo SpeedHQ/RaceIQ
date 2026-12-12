@@ -187,6 +187,12 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(id);
   }
 
+  /** Resolve the retained raw window for a saved replay identity, including provisional deletions. */
+  getCapturedLap(lapId: number): CapturedLap | undefined {
+    const index = this._lapIds.indexOf(lapId);
+    return index < 0 ? undefined : this.laps[index];
+  }
+
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     const session = this.sessions[sessionId - 1];
     if (session?.gameId === "ac-evo" && (session.sessionType ?? null) === provisionalType) {

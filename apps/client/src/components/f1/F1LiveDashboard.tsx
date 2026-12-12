@@ -5,7 +5,7 @@ import { severityColor } from "@raceiq/scene-3d/colors";
 import { CarDamageDiagram } from "../telemetry/CarDamageDiagram";
 import { isUndamaged } from "@/lib/car-damage";
 import { m } from "@/paraglide/messages";
-import type { LiveTelemetryView } from "../../lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { useCarName } from "../../hooks/catalog-queries";
 import { useTrackName } from "../../hooks/track-queries";
@@ -14,7 +14,6 @@ import { LapTimeChart } from "../LapTimeChart";
 import { NoDataView } from "../NoDataView";
 import { RaceInfo } from "../RaceInfo";
 import { RecordedLaps } from "../RecordedLaps";
-import { PitEstimate } from "../telemetry/PitEstimate";
 import { TireGrid } from "../telemetry/TireGrid";
 import { useUnits } from "../../hooks/useUnits";
 import { Button } from "../ui/button";
@@ -54,7 +53,6 @@ function freshSemantic(view: LiveTelemetryView, id: string): unknown {
 export function F1LiveDashboard() {
   const view = useTelemetryStore((s) => s.telemetryView);
   const sectors = useTelemetryStore((s) => s.sectors);
-  const pit = useTelemetryStore((s) => s.pit);
   const sessionLaps = useTelemetryStore((s) => s.sessionLaps);
   const { data: trackName } = useTrackName(view?.identity.trackId);
   const { data: carName } = useCarName(view?.identity.carId);
@@ -113,9 +111,6 @@ export function F1LiveDashboard() {
               temperatureAvailable={view.tires.surfaceTemperatureC !== undefined}
               healthAvailable={view.tires.wear !== undefined}
             />
-          </div>
-          <div className="p-3">
-            <PitEstimate view={view} pit={pit} />
           </div>
         </div>
         <GridSection competitors={view.competitors} playerPosition={view.timing.racePosition} />

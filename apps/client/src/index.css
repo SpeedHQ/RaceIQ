@@ -9,6 +9,7 @@
 @plugin "@tailwindcss/typography";
 @import "@raceiq/tracks-catalogue/tailwind.css";
 @import "@raceiq/cars-catalogue/tailwind.css";
+@import "@raceiq/race-strategy/tailwind.css";
 @import "@raceiq/lap-replay/tailwind.css";
 @import "@raceiq/sessions-page/tailwind.css";
 @import "@raceiq/session-analyse/tailwind.css";

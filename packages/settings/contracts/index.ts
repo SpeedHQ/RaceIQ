@@ -10,6 +10,7 @@ import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai
 import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
+import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { OpponentRemovalPreview, OpponentRemovalRequest, OpponentRemovalStatus } from "@raceiq/shared/racing/sessions/opponent-removal";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
 import type { SessionDownsampleRequest, SessionDownsampleSkip, SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample";
@@ -68,6 +69,8 @@ export interface DisplaySettings {
   onboardingComplete?: boolean;
   /** Game IDs excluded from nav and home page */
   hiddenGames?: string[];
+  /** Per-game, per-compound remaining-health thresholds. */
+  tireThresholdOverrides?: TireThresholdOverrides;
   /** Whether to launch RaceIQ automatically on Windows login */
   launchOnLogin?: boolean;
   /** UI + AI output language (ISO code, e.g. "en", "de"). */

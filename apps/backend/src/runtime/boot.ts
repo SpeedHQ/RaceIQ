@@ -36,6 +36,7 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, httpAccess } from "./http-access";
+import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy/server";
 import { readDesktopHostOptions } from "./desktop-host";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
@@ -93,6 +94,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
 
   await initDb();
+  await interruptActiveStrategyStints();
+  subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));
   await recoverRecordingDirectoryMove();
   const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient);
   await auth.initialize(upgradingAccess);
@@ -170,6 +173,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     startupWorker = startStartupWorker(
       () => wsManager.notifyDashboardUpdated(),
       (reprocessed) => wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }),
+      (event) => publishStrategyChanges([event]),
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
     );

@@ -1,0 +1,240 @@
+import type { Meta, StoryObj } from "@storybook/react";
+import type { ReactNode } from "react";
+import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import type { LivePitData } from "@raceiq/shared/racing/live/types";
+import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
+import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
+import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
+import { CompactRaceStrategy, LiveRaceStrategy, PitWindow, RaceStrategyProvider, StrategyHistory, StrategyStints, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
+import { RaceStrategyHostProvider } from "../features/race-strategy-host";
+import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
+import { fakeFuelOnlyPit, fakePit } from "./fakeData";
+import { GameStoryScope } from "./GameStoryScope";
+
+const gameId: GameId = "acc";
+const carId = "porsche_992_gt3_r";
+const trackId = "spa";
+const sessionId = 7;
+const driverKey = "storybook-driver";
+const teammateKey = "storybook-teammate";
+const fixtureTimestamp = "2026-12-01T18:30:00.000Z";
+const compounds: StintSummary["compounds"] = ["dry_compound", "dry_compound", "dry_compound", "dry_compound"];
+const compatibility: StintSummary["compatibility"] = {
+  fuelSemanticVersion: "storybook:fuel-L-v1",
+  tireSemanticVersions: ["storybook:wear-v1", "storybook:wear-v1", "storybook:wear-v1", "storybook:wear-v1"],
+  virtualEnergySemanticVersion: null,
+  setupKey: null,
+  conditions: { weather: null, airTemperatureC: 22, trackTemperatureC: 31 },
+};
+
+type Wheels<T> = [T, T, T, T];
+
+function metricRate(value: number, unit: MetricRate["unit"], source: MetricRate["source"] = "history"): MetricRate {
+  return { value, unit, eligibleLaps: 8, source, provisional: false, unavailableReason: null };
+}
+
+interface StintSpec { ordinal: number; driver: string; firstLap: number; lastLap: number; fuelPerLap: number; wearPerLap: Wheels<number>; lapSeconds: number; active?: boolean }
+
+/** Stint fixtures carry a slight spread so p50 sits below p95 like recorded evidence. */
+function percentiles(rate: number) {
+  return { p50: rate, p95: rate * 1.06 };
+}
+
+function stint({ ordinal, driver, firstLap, lastLap, fuelPerLap, wearPerLap, lapSeconds, active }: StintSpec): StintSummary {
+  const completedLaps = lastLap - firstLap + 1;
+  return {
+    id: `storybook-stint-${ordinal}`, sessionId, driverKey: driver, ordinal, status: active ? "active" : "completed", gameId, trackId, carId, pi: null,
+    compounds, compatibility, startedAt: fixtureTimestamp, endedAt: active ? null : fixtureTimestamp, firstLapNumber: firstLap, lastLapNumber: lastLap,
+    boundary: active ? { reason: "active", confidence: "observed" } : { reason: "pit-entry", confidence: "observed" }, completedLaps,
+    fuel: metricRate(fuelPerLap, "L/lap"),
+    tires: wearPerLap.map((rate) => metricRate(rate, "wearFraction/lap")) as StintSummary["tires"],
+    rateStatistics: { fuel: percentiles(fuelPerLap), tires: wearPerLap.map(percentiles) as Wheels<{ p50: number; p95: number }> },
+    measuredFuelUsed: Number((fuelPerLap * completedLaps).toFixed(2)), fuelUnit: "L", fuelCoverage: "complete",
+    averageLapSeconds: lapSeconds, paceLaps: completedLaps - 1, exclusions: [], algorithmVersion: "storybook", revision: 1,
+  };
+}
+
+const stintSpecs: StintSpec[] = [
+  { ordinal: 1, driver: driverKey, firstLap: 1, lastLap: 12, fuelPerLap: 2.86, wearPerLap: [0.0042, 0.0047, 0.0031, 0.0034], lapSeconds: 138.41 },
+  { ordinal: 2, driver: teammateKey, firstLap: 13, lastLap: 24, fuelPerLap: 2.94, wearPerLap: [0.0051, 0.0058, 0.0036, 0.0039], lapSeconds: 139.02 },
+];
+const stints = stintSpecs.map(stint);
+
+/** Per-lap fuel and wear with a cold out-lap and slight noise, so stint averages and spreads are visible. */
+function lapMetrics(specs: StintSpec[]): StrategyLapMetric[] {
+  return specs.flatMap((spec) => Array.from({ length: spec.lastLap - spec.firstLap + 1 }, (_, index) => {
+    const lapNumber = spec.firstLap + index;
+    const noise = 1 + Math.sin(lapNumber * 1.7) * 0.08;
+    return {
+      lapId: 1000 + lapNumber, lapNumber, driverKey: spec.driver, stintId: `storybook-stint-${spec.ordinal}`, stintOrdinal: spec.ordinal,
+      thermalState: index === 0 ? "cold" : "warm",
+      fuel: { value: Number((spec.fuelPerLap * noise).toFixed(3)), unit: "L/lap", unavailableReason: null },
+      tires: spec.wearPerLap.map((rate) => ({ value: Number((rate * noise).toFixed(5)), unit: "wearFraction/lap", unavailableReason: null, compound: "dry_compound" })) as StrategyLapMetric["tires"],
+    } satisfies StrategyLapMetric;
+  }));
+}
+
+const baseline: HistoricalBaseline = {
+  fuel: stints[0].fuel,
+  tires: stints[0].tires,
+  evidence: (["fuel", "fl", "fr", "rl", "rr"] as const).map((metric) => ({ metric, sessionId, stintId: stints[0].id, eligibleLaps: 8, endedAt: fixtureTimestamp })),
+  lastObservedAt: fixtureTimestamp, limitations: [], historyRevision: 1,
+};
+
+/** Lap-completed pit estimates for the first stint: fuel drains, wear builds, pit countdown shrinks. */
+function pitEstimates(): PitEstimateRecord[] {
+  const first = stints[0];
+  return Array.from({ length: 10 }, (_, index) => index + 2).reverse().map((lap) => {
+    const fuelRemaining = Number((70 - lap * 2.86).toFixed(2));
+    const wear = Array.from({ length: 4 }, (_, wheel) => Number((lap * stintSpecs[0].wearPerLap[wheel]).toFixed(4))) as PitEstimateRecord["sourceSnapshot"]["wear"];
+    const pitInLaps = Number(Math.max(0, (fuelRemaining - 3) / 2.86).toFixed(1));
+    return {
+      id: `storybook-estimate-${lap}`, sessionId, driverKey, stintId: first.id, gameId, trackId, carId, pi: null, compounds,
+      observedAt: new Date(Date.parse(fixtureTimestamp) + lap * 138_000).toISOString(), sourceOrder: { epochOrdinal: 0, sequence: lap },
+      sourceCoordinate: { epoch: "storybook", domain: "session", milliseconds: lap * 138_000 },
+      trigger: "lap-completed", pitInLaps, estimatedPitTime: { sessionElapsedSeconds: lap * 138 + pitInLaps * 138 }, limitedBy: "fuel",
+      tyreChangeSuggestion: "not-indicated", fuelChangeSuggestion: "consider-refuel",
+      fuel: first.fuel, tires: first.tires,
+      sourceSnapshot: { fuelRemaining, fuelUnit: "L", wear, lapId: 1000 + lap },
+      compatibility, baseline, algorithmVersion: "storybook",
+    } satisfies PitEstimateRecord;
+  });
+}
+
+const sessions: SessionMeta[] = [
+  { id: sessionId, gameId, trackId, carId, lapCount: 24, bestLapTime: 137.951, sessionType: "race", ownership: "mine", processing: { state: "ready", stage: null, error: null }, createdAt: fixtureTimestamp },
+  { id: 6, gameId, trackId, carId, lapCount: 8, bestLapTime: 138.204, sessionType: "practice", ownership: "mine", processing: { state: "ready", stage: null, error: null }, createdAt: "2026-11-30T17:00:00.000Z" },
+];
+
+const activePlan: RacePlan = {
+  id: "storybook-live-plan", name: "Spa 3 hours, three stops", gameId, carId, trackId, pi: null, totalLaps: 78,
+  raceLength: { mode: "laps" }, weather: "dry", fuelUnit: "L", notes: "",
+  generation: { fuelCapacity: 120, fuelReserve: 3, energyReserveFraction: 0, safetyMarginFraction: 0.03 },
+  createdAt: fixtureTimestamp, updatedAt: fixtureTimestamp,
+  stints: [20, 40, 60, 78].map((endLap, index) => ({
+    endLap, startFuel: index === 0 ? 70 : 65, compounds, sourceSessionId: sessionId, sourceStintId: stints[0].id, evidence: stints[0],
+    ...(index % 2 === 1 ? { changeTires: false } : {}),
+  })),
+};
+
+interface Fixture { stints: StintSummary[]; laps: StrategyLapMetric[]; estimates: PitEstimateRecord[]; activePlans: RacePlan[] }
+
+const fullFixture = (): Fixture => ({ stints, laps: lapMetrics(stintSpecs), estimates: pitEstimates(), activePlans: [activePlan] });
+
+function FixtureHost({ fixture, children }: { fixture: Fixture; children: ReactNode }) {
+  const host = useRaceStrategyHost();
+  const [storyHost] = useState<RaceStrategyHost>(() => ({
+    ...host,
+    api: {
+      ...host.api,
+      stints: async () => ({ stints: fixture.stints }),
+      lapMetrics: async () => ({ laps: fixture.laps }),
+      estimates: async (_game, _session, driver) => ({ estimates: fixture.estimates.filter((estimate) => !driver || estimate.driverKey === driver), nextCursor: null }),
+      baseline: async () => ({ baseline }),
+      clearEstimates: async () => ({ cleared: fixture.estimates.length }),
+      activePlans: async () => ({ plans: fixture.activePlans }),
+    },
+  }));
+  return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
+}
+
+function Harness({ fixture, children }: { fixture: Fixture; children: ReactNode }) {
+  const [queryClient] = useState(() => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(["sessions", gameId], sessions);
+    client.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
+    return client;
+  });
+  const [router] = useState(() => createRouter({
+    routeTree: createRootRoute({ component: () => <>{children}</> }),
+    history: createMemoryHistory({ initialEntries: ["/acc/sessions"] }),
+  }));
+  return (
+    <GameStoryScope gameId={gameId}>
+      <QueryClientProvider client={queryClient}>
+        <RaceStrategyHostProvider>
+          <FixtureHost fixture={fixture}>
+            <div className="min-h-screen bg-app-bg p-4 text-app-text"><RouterProvider router={router} /></div>
+          </FixtureHost>
+        </RaceStrategyHostProvider>
+      </QueryClientProvider>
+    </GameStoryScope>
+  );
+}
+
+const meta: Meta = {
+  title: "Strategy/Components",
+  parameters: { layout: "fullscreen" },
+  decorators: [(Story, context) => <Harness fixture={(context.parameters.fixture as Fixture | undefined) ?? fullFixture()}><Story /></Harness>],
+};
+
+export default meta;
+type Story = StoryObj;
+
+/** Session review: per-stint average fuel and tire wear, per-lap chart, and two-stint comparison. */
+export const StintAverages: Story = {
+  render: () => <StrategyStints gameId={gameId} sessionId={sessionId} />,
+};
+
+/** One stint only: no comparison bar or selection checkboxes. */
+export const SingleStint: Story = {
+  render: () => <StrategyStints gameId={gameId} sessionId={sessionId} />,
+  parameters: { fixture: { ...fullFixture(), stints: [stints[0]], laps: lapMetrics([stintSpecs[0]]) } },
+};
+
+export const NoStints: Story = {
+  render: () => <StrategyStints gameId={gameId} sessionId={sessionId} />,
+  parameters: { fixture: { ...fullFixture(), stints: [], laps: [] } },
+};
+
+/** Persisted pit estimates for a session, filterable by driver, with paging and clear. */
+export const PitEstimateHistory: Story = {
+  render: () => <div className="max-w-xl rounded-xl border border-app-border bg-app-surface p-4"><StrategyHistory gameId={gameId} currentSessionId={sessionId} defaultDriverKey={driverKey} /></div>,
+};
+
+export const PitEstimateHistoryEmpty: Story = {
+  render: () => <div className="max-w-xl rounded-xl border border-app-border bg-app-surface p-4"><StrategyHistory gameId={gameId} currentSessionId={sessionId} defaultDriverKey={driverKey} /></div>,
+  parameters: { fixture: { ...fullFixture(), estimates: [] } },
+};
+
+const pitWindows: { label: string; pit: LivePitData | null }[] = [
+  { label: "Tire limited", pit: fakePit },
+  { label: "Fuel limited", pit: fakeFuelOnlyPit },
+  { label: "Pit soon", pit: { ...fakePit, pitInLaps: 2, limitedBy: "fuel", fuelLapsRemaining: 2.4 } },
+  { label: "No estimate yet", pit: null },
+];
+
+/** Live pit countdown: urgency colour shifts at 6 and 3 laps; limiter explains what ends the stint. */
+export const PitWindowStates: Story = {
+  render: () => <div className="grid max-w-3xl grid-cols-2 gap-4 sm:grid-cols-4">
+    {pitWindows.map(({ label, pit }) => <div key={label} className="rounded-xl border border-app-border bg-app-surface p-3">
+      <p className="mb-2 text-xs text-app-text-muted">{label}</p>
+      <PitWindow pit={pit} />
+    </div>)}
+  </div>,
+};
+
+/** Active saved plan matched to the live car and track, mid second stint. */
+export const LivePlan: Story = {
+  render: () => <div className="max-w-md"><LiveRaceStrategy gameId={gameId} carId={carId} trackId={trackId} pi={null} currentLap={27} onManage={() => {}} /></div>,
+};
+
+/** No active plan for this car and track. */
+export const LivePlanMissing: Story = {
+  render: () => <div className="max-w-md"><LiveRaceStrategy gameId={gameId} carId={carId} trackId={trackId} pi={null} currentLap={27} onManage={() => {}} /></div>,
+  parameters: { fixture: { ...fullFixture(), activePlans: [] } },
+};
+
+/** Compact plan readout used by dashboards and overlays. */
+export const CompactPlan: Story = {
+  render: () => <div className="max-w-xs rounded-xl border border-app-border bg-app-surface p-3"><CompactRaceStrategy plan={activePlan} currentLap={27} /></div>,
+};
+
+export const StintAveragesMobile: Story = {
+  ...StintAverages,
+  parameters: { viewport: { defaultViewport: "iphone14" } },
+};

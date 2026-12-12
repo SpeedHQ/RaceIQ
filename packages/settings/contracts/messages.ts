@@ -353,6 +353,28 @@ export type ZeroArgMessageKey =
   | "updates_reconnecting"
   | "updates_released"
   | "updates_up_to_date"
+  | "strategy_compound_default"
+  | "strategy_compound_dry"
+  | "strategy_compound_hard"
+  | "strategy_compound_inter"
+  | "strategy_compound_medium"
+  | "strategy_compound_soft"
+  | "strategy_compound_wet"
+  | "strategy_unknown"
+  | "threshold_add_compound"
+  | "threshold_cliff_label"
+  | "threshold_compound_label"
+  | "threshold_custom_compound_label"
+  | "threshold_custom_compound_placeholder"
+  | "threshold_dead_label"
+  | "threshold_default_compound"
+  | "threshold_game_label"
+  | "threshold_games_title"
+  | "threshold_reset"
+  | "threshold_save_failed"
+  | "threshold_saved"
+  | "threshold_settings_title"
+  | "threshold_validation_error"
   | "wheel_no_images";
 
 export type SettingsMessages = Record<ZeroArgMessageKey, () => string> & {
@@ -370,4 +392,5 @@ export type SettingsMessages = Record<ZeroArgMessageKey, () => string> & {
   storage_opponents_progress: (inputs: { done: NonNullable<unknown>; total: NonNullable<unknown> }) => string;
   storage_opponents_result: (inputs: { sessions: NonNullable<unknown>; size: NonNullable<unknown> }) => string;
   storage_recording_summary: (inputs: { files: NonNullable<unknown>; size: NonNullable<unknown> }) => string;
+  threshold_effective_values: (inputs: { cliff: NonNullable<unknown>; dead: NonNullable<unknown> }) => string;
 };

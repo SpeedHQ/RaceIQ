@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { compileTelemetryResolver } from "./resolver/compile";
-import type { CompiledTelemetryResolver, ResolvedValue, TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { CompiledTelemetryResolver, ResolvedValue, SourceTimestampReader, TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
 import { liveSemanticIds } from "./live/semantics";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
@@ -13,6 +13,30 @@ import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 export interface LiveProjectionInput { packet: TelemetryPacket; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; receivedAtMs: number; }
 export interface LiveProjection { schema?: LiveTelemetrySchemaMessageV1; frame?: LiveTelemetryFrameMessageV1; }
 const hash = (parts: readonly string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
+const f1SessionSourceTimestamp: SourceTimestampReader<TelemetryPacket> = (packet, sourceChannel) => {
+  if (sourceChannel !== "f1.trackLength") return undefined;
+  // Both fields originate in the same SESSION packet; this is its native session clock.
+  const seconds = packet.f1?.safetyCarStatusUpdatedAt;
+  return typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0
+    ? { domain: "session", milliseconds: seconds * 1000 }
+    : null;
+};
+
+function sourceTimestampReader(gameId: GameId): SourceTimestampReader<TelemetryPacket> | undefined {
+  if (gameId === "lmu") return lmuSourceTimestamp;
+  return gameId === "f1-2025" ? f1SessionSourceTimestamp : undefined;
+}
+
+/** Prefers LMU's native session clock, then the packet timestamp, then receipt time. */
+function observedMilliseconds(gameId: GameId, input: LiveProjectionInput): number {
+  if (gameId === "lmu") {
+    const nativeTimestamp = lmuTelemetryTimestamp(input.packet);
+    if (nativeTimestamp?.domain === "session") return nativeTimestamp.milliseconds;
+    const frameTime = input.packet.lmuContext?.key.frameTime;
+    if (frameTime?.domain === "session") return frameTime.milliseconds;
+  }
+  return Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
+}
 
 export class LiveTelemetryProjector {
   private resolver: CompiledTelemetryResolver<TelemetryPacket> | null = null;
@@ -28,15 +52,10 @@ export class LiveTelemetryProjector {
     const sessionId = input.sessionId ?? null;
     if (this.gameId !== gameId || this.sessionId !== sessionId || !this.resolver) this.startStream(gameId, sessionId);
     const resolver = this.resolver!;
-    const nativeTimestamp = gameId === "lmu" ? lmuTelemetryTimestamp(input.packet) : undefined;
-    const observedMs = nativeTimestamp?.domain === "session"
-      ? nativeTimestamp.milliseconds
-      : gameId === "lmu" && input.packet.lmuContext?.key.frameTime.domain === "session"
-        ? input.packet.lmuContext.key.frameTime.milliseconds
-        : Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
+    const observedMs = observedMilliseconds(gameId, input);
     const timestampDomain = gameId === "acc" || gameId === "ac-evo" ? "wall-clock" as const : "session" as const;
     const observation = { timestamp: { domain: timestampDomain, milliseconds: observedMs }, updateSequence: BigInt(this.sequence + 1) };
-    this.view = resolver.createFrameView(input.packet, observation, this.view, gameId === "lmu" ? lmuSourceTimestamp : undefined);
+    this.view = resolver.createFrameView(input.packet, observation, this.view, sourceTimestampReader(gameId));
     const resolved = this.view.resolveMany(liveSemanticIds(gameId).map((id) => resolver.slot(id))) as readonly ResolvedValue<unknown>[];
     const states: Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error"> = {};
     const freshness: Record<number, "stale" | "unknown"> = {};

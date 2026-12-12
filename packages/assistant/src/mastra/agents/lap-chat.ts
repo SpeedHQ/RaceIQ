@@ -4,10 +4,9 @@
  * Used by the per-lap chat (POST /api/laps/:id/chat). Has Mastra memory so the
  * driver can ask follow-up questions and the model remembers earlier turns.
  */
-import { agentToolRegistry } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type ExtraTools } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 import type { Processor } from "@mastra/core/processors";
-import type { ToolSet } from "@mastra/core/tools";
 import { getChatTurnContext, getLatestChatTurnText } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
@@ -114,7 +113,7 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
   },
 };
 
-export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
+export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ExtraTools = {}) {
   const tools = agentToolRegistry.lapChat(resolveLapCorners, generateLapAnalysis, extraTools);
   return new Agent({
   id: "lap-chat",

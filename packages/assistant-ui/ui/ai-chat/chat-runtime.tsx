@@ -87,7 +87,8 @@ export function ChatPanelThread({
   onFinish?: () => void;
   components?: ThreadProps["components"];
   className?: string;
-  extraBody?: Record<string, unknown>;
+  /** A function is read at send time, for bodies that track live editor state. */
+  extraBody?: Record<string, unknown> | (() => Record<string, unknown>);
   compactThreadId?: string;
   historyQueryKey: unknown[];
   generations: ChatGeneration[];

@@ -106,6 +106,18 @@ bun run test:integration -- --filter=@raceiq/game-acc --summarize
 bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected
 ```
 
+Affected runs require resolvable `TURBO_SCM_BASE` and `TURBO_SCM_HEAD`; otherwise
+the wrapper runs full selection. Affected `e2e:impact`/`test:e2e` runs also retain
+full coverage when changed-file classification fails or a committed, staged,
+modified, deleted, or untracked input falls outside declared workspace ownership.
+Known workspace changes retain Turbo's real dependency selection. CI cache
+partitions include host and toolchain.
+Application, tooling, and frontend contract tasks compile client translations
+explicitly; game/core tasks do not depend on client compilation.
+Recording/game suites compose real race-strategy services through the application-owned
+`apps/backend/test/support/setup-strategy.ts` preload. Bare test configurations use
+the same registration; pure-unit runs remain preload-free. Backend-core recording
+helpers never import feature implementations or install fake runtime fallbacks.
 Without explicit SCM variables, local `--affected` uses Turbo's default
 `main`/`HEAD` comparison, including supported working-tree changes. Either
 `TURBO_SCM_BASE` or `TURBO_SCM_HEAD` can override its endpoint. An empty or
@@ -115,7 +127,6 @@ full. The wrapper generates suite inputs from the ownership manifests before
 running Turbo; invalid ownership fails rather than silently omitting tests.
 CI cache partitions include host and toolchain. Application, tooling, and
 frontend contract tasks compile client translations explicitly; game/core tasks
-do not depend on client compilation.
 
 Workspace lint scripts invoke the installed `oxlint/bin/oxlint` through Bun
 directly; relative `.bin/oxlint` shims fail under Bun's Windows script shell.

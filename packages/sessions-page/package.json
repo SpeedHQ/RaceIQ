@@ -33,11 +33,12 @@
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
-    "@raceiq/game-acc": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
+    "@raceiq/game-acc": "workspace:*",
     "@raceiq/game-iracing": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/db": "workspace:*"
+    "@raceiq/db": "workspace:*",
+    "@raceiq/race-strategy": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

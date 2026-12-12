@@ -7,8 +7,8 @@ import { db } from "@raceiq/db";
 import { sessions, laps, profiles, tunes, experiments, experimentVersions, lapMetrics, lineSpreadCache } from "@raceiq/db/schema";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
+import { commitLapReconciliation } from "../support/reconcile-laps";
 import { hasKnownClassificationOutcome } from "@raceiq/backend-core/session-capture/classification-migration-worker";
-import { replaceLapsForSession } from "@raceiq/backend-core/db/lap-reprocessing-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   decompressIfGzipSync,
@@ -142,7 +142,7 @@ describe("historical session reconciliation", () => {
       { experimentId: unrelatedExperiment.id, lapSetHash: cacheHash, trace: "keep" },
     ]).run();
 
-    await replaceLapsForSession(session.id, [{
+    await commitLapReconciliation(session.id, [{
       lapId: matched.id, lapNumber: 1, lapTime: 99, isValid: true, isFavorite: false,
       rawByteOffset: null, rawFrameCount: 0, tuneId: null, notes: "preserve me",
       invalidReason: null, sectors: null, classification: null,

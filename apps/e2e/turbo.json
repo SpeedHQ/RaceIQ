@@ -225,6 +225,18 @@
         "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
       ]
     },
+    "browser:race-strategy:impact": {
+      "dependsOn": [
+        "browser:runtime:impact",
+        "browser:ui-shared:impact"
+      ],
+      "inputs": [
+        "$TURBO_ROOT$/packages/race-strategy/test/e2e/**",
+        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-entry.ts",
+        "$TURBO_ROOT$/apps/backend/test/support/lmu-live-source.ts",
+        "$TURBO_ROOT$/apps/backend/test/support/convert-lmu-fixture.ts"
+      ]
+    },
     "browser:seeded-analyse:impact": {
       "dependsOn": [
         "browser:seed:impact",

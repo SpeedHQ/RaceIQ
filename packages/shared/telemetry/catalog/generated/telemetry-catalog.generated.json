@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.25.0",
-      "sourceHash": "0456f07a88ccb44dbc5b9a788012a363360f9411ebe83c1eb8a34ab90e07f9c0"
+      "sourceHash": "99f36dfdcbcabd0114d04355e63bf670399965a7cbe4e2a95b1377b107cdbb35"
     },
     "sourceHashes": {
       "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
@@ -18,11 +18,11 @@
       "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
       "packages/game-iracing/src/normalizer.ts": "448e57196caf22c1720ddde2f0de1e1634395a0033b7336e0dff88016ee95239",
-      "packages/game-lmu/src/normalizer.ts": "2a2c0fe5aae0efa993e953bc01d24ba3502039dfe816e0178289141301695de8",
+      "packages/game-lmu/src/normalizer.ts": "db12437be8a7c0930b6fd9b86d5541720d552da8f5f407cc4523eb18b13ca1ef",
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "3bb0b0d7fdda59af8f069b0171327e53e54649d7b59f5b4d7e841aab053cf564"
+    "contentHash": "91cf37cac7908fa60c3163d4b680d8614ae6fb4df46a7f033d68cab1d3c9ece1"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -7356,11 +7356,12 @@
           "kind": "normalized",
           "nativeUnit": "ratio",
           "sources": [
-            "LMU.Telemetry.readDoubleLE"
+            "LMU.Telemetry.readDoubleLE",
+            "LMU.PlayerScoring.readDoubleLE"
           ],
           "freshness": "continuous",
           "normalization": "{ steering: extensionAvailable(\"steering\") ? telemetry.readDoubleLE(LMU_TELEMETRY.steering) : NaN, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: extensionAvailable(\"throttle\") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN, throttleUnit: \"fraction\", brake: extensionAvailable(\"brake\") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN, brakeUnit: \"fraction\", }",
-          "description": "lmu maps 1 native source channel into this value.",
+          "description": "lmu maps 2 native source channels into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-lmu/src/normalizer.ts"
@@ -7372,10 +7373,11 @@
             "version": "0.25.0",
             "deterministic": true,
             "declaredInputs": [
-              "LMU.Telemetry.readDoubleLE"
+              "LMU.Telemetry.readDoubleLE",
+              "LMU.PlayerScoring.readDoubleLE"
             ],
             "missingDataPolicy": "drop-missing",
-            "codeHash": "bd3c2f548facad4f17819b4038e1ba709ab170c9b2cb6181a50ec6ed60788ace"
+            "codeHash": "5aa3c96b30397629c3b396531102a02d028995ae449dc331ae8e187d53dc0eb6"
           }
         },
         "ams2": {
@@ -15534,8 +15536,8 @@
             "LMU.ScoringSnapshot.fuel.competitor.ambiguous-fuel-fraction"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: fuelFraction.",
           "normalization": "unsigned 8-bit native value / 255",
+          "description": "Derived from native LMU scoring data: fuelFraction.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -25707,8 +25709,8 @@
             "LMU.ScoringSnapshot.motion.competitor.speed"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: localVelocity.",
           "normalization": "magnitude of local velocity vector",
+          "description": "Derived from native LMU scoring data: localVelocity.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -30239,8 +30241,8 @@
             "LMU.ScoringSnapshot.race.competitor.class-position"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: place,vehicleClass.",
           "normalization": "1 + count of positive same-class positions lower than native position",
+          "description": "Derived from native LMU scoring data: place,vehicleClass.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -30891,8 +30893,8 @@
             "LMU.ScoringSnapshot.race.competitor.current-lap-number"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: totalLaps.",
           "normalization": "completedLaps + 1",
+          "description": "Derived from native LMU scoring data: totalLaps.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -32601,8 +32603,8 @@
             "LMU.ScoringSnapshot.race.competitor.lap-fraction"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: lapDistance,LMU.ScoringInfo.lapDistance.",
           "normalization": "lapDistance / trackLength when both are finite and lapDistance is within track length",
+          "description": "Derived from native LMU scoring data: lapDistance,LMU.ScoringInfo.lapDistance.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -55364,12 +55366,13 @@
           "nativeUnit": "m",
           "sources": [
             "LMU.Telemetry.readDoubleLE",
+            "LMU.PlayerScoring.readDoubleLE",
             "LMU.PlayerScoring.readInt16LE",
             "lmu.lapDistanceM"
           ],
           "freshness": "continuous",
           "normalization": "extensionAvailable(\"lapDistanceM\") ? completedLaps * trackLengthM + Math.max(0, lapDistanceM) : NaN",
-          "description": "lmu maps 2 native source channels into this value.",
+          "description": "lmu maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-lmu/src/normalizer.ts"
@@ -55382,11 +55385,12 @@
             "deterministic": true,
             "declaredInputs": [
               "LMU.Telemetry.readDoubleLE",
+              "LMU.PlayerScoring.readDoubleLE",
               "LMU.PlayerScoring.readInt16LE",
               "lmu.lapDistanceM"
             ],
             "missingDataPolicy": "drop-missing",
-            "codeHash": "efd3b636af6ae81afe820dabfa5ff0369b5a62fd79a989120439f42ff6864eb9"
+            "codeHash": "8991db6671fb62f685c77c2e0633328a05efec9aa967d6ce2a9d48777926b932"
           }
         },
         "ams2": {
@@ -56962,9 +56966,18 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "fraction",
+          "sources": [
+            "lmu.lapDistancePct"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
         },
         "ams2": {
           "kind": "unavailable",
@@ -96370,6 +96383,18 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.lapDistancePct",
+        "label": "Lap Distance Pct",
+        "unit": "fraction",
+        "dataType": "number",
+        "count": 1,
+        "description": "LMU player lap distance normalized to 0-1.",
+        "semanticId": "timing.lap-fraction",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.lapInvalidated",
         "label": "Lap Invalidated",
         "unit": "boolean",
@@ -98374,13 +98399,13 @@
         "recorded": 707
       },
       "lmu": {
-        "total": 251,
+        "total": 252,
         "packet": 127,
-        "extension": 124,
+        "extension": 125,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 251
+        "recorded": 252
       },
       "ams2": {
         "total": 113,

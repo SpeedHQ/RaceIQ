@@ -4,8 +4,8 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount, getFuelDisplaySemantic, type FuelDisplay } from "@raceiq/shared/games/telemetry";
 import { getF1ErsDeployModeName, type F1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { convertSpeed, speedLabel } from "@raceiq/frontend-pure/speed";
-import { indexTelemetrySchema, primaryTireTemperatureC, readIndexedValue } from "./live-telemetry-view";
-import type { LiveTelemetryView } from "./live-telemetry-view";
+import { indexTelemetrySchema, primaryTireTemperatureC, readIndexedValue } from "@raceiq/frontend-pure/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { hasDamageReading, type CarDamage } from "./car-damage";
 import type { OverlayConfig } from "./streaming-config";
 

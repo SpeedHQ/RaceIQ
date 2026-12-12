@@ -1,4 +1,4 @@
-import type { LiveTelemetryView } from "./live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 /** F1 25 damage channels, all native percentages. */
 export type OpenWheelDamage = { variant: "open-wheel" } & LiveTelemetryView["damage"];

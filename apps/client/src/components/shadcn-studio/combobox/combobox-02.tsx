@@ -33,6 +33,8 @@ export interface Combobox02Props {
   placeholder?: string;
   ariaLabel?: string;
   disabled?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   className?: string;
   fallbackLabel?: string;
   popupHeader?: ReactNode;
@@ -68,6 +70,8 @@ export function Combobox02({
   disabled = false,
   className = "w-full max-w-xs",
   fallbackLabel,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
   popupHeader,
   clearOnOpen = false,
 }: Combobox02Props) {
@@ -105,8 +109,10 @@ export function Combobox02({
       <ComboboxInput
         id={id}
         aria-label={ariaLabel ?? placeholder}
-        placeholder={clearOnOpen && open ? "" : placeholder}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         disabled={disabled}
+        placeholder={clearOnOpen && open ? "" : placeholder}
         showTrigger={false}
         onClick={() => handleOpenChange(true)}
         className={cn("w-full border-app-border-input bg-transparent dark:bg-transparent [&_[data-slot=input-group-control]]:pr-8", focusClass, className)}

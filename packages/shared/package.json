@@ -60,6 +60,8 @@
     "./racing/experiments/test-changes": "./racing/experiments/test-changes.ts",
     "./racing/experiments/types": "./racing/experiments/types.ts",
     "./racing/live/types": "./racing/live/types.ts",
+    "./racing/live/tire-thresholds": "./racing/live/tire-thresholds.ts",
+    "./racing/live/strategy": "./racing/live/strategy.ts",
     "./racing/results/types": "./racing/results/types.ts",
     "./racing/sessions/cleanup": "./racing/sessions/cleanup.ts",
     "./racing/sessions/downsample": "./racing/sessions/downsample.ts",

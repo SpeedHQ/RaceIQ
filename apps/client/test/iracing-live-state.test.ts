@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { IRACING_LIVE_FRAME_MAX_AGE_MS, selectFreshIRacingLiveView } from "../src/components/iracing/live-state";
-import type { LiveTelemetryView } from "../src/lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 const iracingView = { simulator: "iracing" } as LiveTelemetryView;
 const accView = { simulator: "acc" } as LiveTelemetryView;

@@ -88,8 +88,6 @@ apps/backend/test/lap-analysis/segments/segment-alignment.test.ts
 apps/backend/test/lap-analysis/segments/segment-label.test.ts
 apps/backend/test/lap-analysis/tire-temperature-insights.test.ts
 apps/backend/test/laps/archive-detection.test.ts
-apps/backend/test/live-strategy/pit-cycle.test.ts
-apps/backend/test/live-strategy/pit-tracker.test.ts
 apps/backend/test/live-strategy/sector-tracker.test.ts
 apps/backend/test/motec/import-staging.test.ts
 apps/backend/test/motec/motec-viz.test.ts

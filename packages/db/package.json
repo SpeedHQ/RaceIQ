@@ -25,7 +25,8 @@
     "./telemetry-codec": "./telemetry-codec.ts",
     "./tune-queries": "./tune-queries.ts",
     "./worker-sql": "./worker-sql.ts",
-    "./write-coordination": "./write-coordination.ts"
+    "./write-coordination": "./write-coordination.ts",
+    "./transaction-statements": "./transaction-statements.ts"
   },
   "dependencies": {
     "@raceiq/game-ac-evo-metadata": "workspace:*",

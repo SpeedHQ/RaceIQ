@@ -34,7 +34,7 @@ test("AC Evo completed valid and invalid laps retain their map beside a positive
   for (let index = 0; index < packets.length; index++) await detector.feed(packets[index]!, index);
   await detector.flushIncompleteLap();
   expect(db.laps.map(lap => [lap.lapNumber, lap.isValid, lap.invalidReason])).toEqual([
-    [1, true, null], [2, false, "track limits"], [3, false, "incomplete"],
+    [1, false, "outlap"], [2, false, "track limits"], [3, false, "incomplete"],
   ]);
   const inputs: AlignmentLapInput[] = db.laps.map((lap, index) => ({
     lapId: index + 1, lapNumber: lap.lapNumber, lapTime: lap.lapTime,

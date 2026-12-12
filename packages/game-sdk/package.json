@@ -37,6 +37,7 @@
     "./setups/rules/catalog": "./src/setups/rules/catalog.ts",
     "./telemetry/pipeline-ports": "./src/telemetry/pipeline-ports.ts",
     "./tracks/calibration": "./src/tracks/calibration.ts",
-    "./tracks/sectors": "./src/tracks/sectors.ts"
+    "./tracks/sectors": "./src/tracks/sectors.ts",
+    "./ai/tire-temp-guide": "./src/ai/tire-temp-guide.ts"
   }
 }

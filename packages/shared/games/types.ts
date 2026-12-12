@@ -1,5 +1,6 @@
 import type { GameId } from "./ids";
 import type { TelemetryPacket } from "../telemetry/types";
+import type { TireTemperatureRange } from "../racing/live/tire-thresholds";
 
 import type { SemanticMetricBinding } from "./metric-contracts";
 
@@ -54,6 +55,8 @@ export interface TelemetryChannelSpec {
 }
 
 export interface TelemetryModel {
+  /** Set when the native lap counter starts at 0; absent means the first lap is 1. */
+  lapNumberBase?: 0;
   fuel: ScalarTelemetrySpec<"fraction" | "litre">;
   tireTemperature: ScalarTelemetrySpec<"celsius" | "fahrenheit">;
   tireCarcassTemperature?: ScalarTelemetrySpec<"celsius" | "fahrenheit">;
@@ -168,6 +171,17 @@ export interface GameAdapter {
 
   /** Tire temp thresholds in °C — blue < cold < green < warm < amber < hot < red */
   tireTempThresholds: { cold: number; warm: number; hot: number };
+
+  /** Optimal working temperature per tire compound (°C) for the channel the
+   *  game actually measures. `channel` names that channel (`carcass` default, or
+   *  `surface` for games that only publish tread temps). `default` covers
+   *  unlisted compounds; games without it fall back to
+   *  `tireTempThresholds.cold`/`warm`. */
+  tireTempOptimal?: {
+    channel?: "carcass" | "surface";
+    default: TireTemperatureRange;
+    compounds?: Record<string, TireTemperatureRange>;
+  };
 
   /** Suspension travel color thresholds and millimeter rendering behavior. */
   suspensionThresholds: {

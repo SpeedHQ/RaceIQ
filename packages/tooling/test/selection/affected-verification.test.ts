@@ -77,7 +77,7 @@ describe("affected verification selector", () => {
     expect(process.exitCode).toBe(0);
     const selection = JSON.parse(process.stdout.toString());
     expect(selection.mode).toBe("full");
-    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(3);
+    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(4);
     const seededRows = selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded");
     const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
     const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
