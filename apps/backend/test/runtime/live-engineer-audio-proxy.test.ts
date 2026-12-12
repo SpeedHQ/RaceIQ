@@ -9,6 +9,7 @@ import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths
 import { createHttpAccess } from "../../src/runtime/http-access";
 import { createLiveEngineerDevRoutes } from "@raceiq/live-engineer/server";
 import { startHttpServer } from "../../src/runtime/http-server";
+import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
 
 const { createServer: createViteServer } = createRequire(new URL("../../../client/package.json", import.meta.url))("vite");
 
@@ -49,11 +50,12 @@ test("development proxy serves authenticated installed voice assets without SPA 
   writeFileSync(join(source, "line.flac"), bytes);
   symlinkSync(join(fixture, "clip.flac"), join(source, "outside.flac"));
   const password = "abcdefgh";
+  const previousFlags = featureFlags();
+  setFeatureFlags({ liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
   const backend = startHttpServer({
     port: 0,
     staticDir: null,
     devPublicDir: null,
-    liveEngineerAudio: true,
     access: await createHttpAccess({ NODE_ENV: "production", SERVER_PASSWORD: password }),
     app: { fetch: (request) => createLiveEngineerDevRoutes({ broadcast: () => {}, qwenAudioRoot: source }).fetch(request) },
   });
@@ -127,6 +129,7 @@ test("development proxy serves authenticated installed voice assets without SPA 
     }
     await vite?.close();
     backend.stop(true);
+    setFeatureFlags(previousFlags);
     if (previousTarget === undefined) delete process.env.PROXY_TARGET;
     else process.env.PROXY_TARGET = previousTarget;
     rmSync(fixture, { recursive: true, force: true });

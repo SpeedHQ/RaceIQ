@@ -1,39 +1,13 @@
 import type { GameId } from "../../games/ids";
-import { KNOWN_GAME_IDS } from "../../games/ids";
 export interface ReleaseFeatureFlags {
   readonly liveSpotterEngineer: boolean;
   readonly liveSpotterEngineerGameIds: readonly GameId[];
 }
 
-export interface ReleaseFeatureFlagEnvironment {
-  readonly RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER?: string | undefined;
-  readonly RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS?: string | undefined;
-}
-
-function booleanFlag(name: keyof ReleaseFeatureFlagEnvironment, value: string | undefined): boolean {
-  if (value === undefined) return false;
-  if (value === "true") return true;
-  if (value === "false") return false;
-  throw new Error(`Invalid ${name}: expected "true" or "false"`);
-}
-
-const SUPPORTED_VOICE_GAME_IDS: Readonly<Record<string, true>> = Object.fromEntries(KNOWN_GAME_IDS.map((gameId) => [gameId, true]));
-
-function gameIdsFlag(value: string | undefined): readonly GameId[] {
-  if (value === undefined) return [];
-  const ids = value.split(",").map((id) => id.trim());
-  if (ids.some((id) => id.length === 0)) throw new Error("Invalid RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: empty game ID");
-  const deduped = [...new Set(ids)];
-  for (const id of deduped) {
-    if (SUPPORTED_VOICE_GAME_IDS[id] !== true) throw new Error(`Invalid RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: unsupported game ID "${id}"`);
-  }
-  return deduped as GameId[];
-}
-
-export function releaseFeatureFlags(env: ReleaseFeatureFlagEnvironment): ReleaseFeatureFlags {
+export function defaultFeatureFlags(production: boolean): ReleaseFeatureFlags {
   return {
-    liveSpotterEngineer: booleanFlag("RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER", env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER),
-    liveSpotterEngineerGameIds: gameIdsFlag(env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS),
+    liveSpotterEngineer: !production,
+    liveSpotterEngineerGameIds: production ? [] : ["acc"],
   };
 }
 

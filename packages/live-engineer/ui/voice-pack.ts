@@ -1,3 +1,4 @@
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import { useLiveEngineerHost } from "./host";
@@ -29,9 +30,9 @@ export function useLiveEngineerVoicePackMutation(action: "check" | "install") {
 }
 
 export function useLiveEngineerVoicePackOnboarding(active: boolean): { busy: boolean; ready: boolean } {
-  const { liveEngineerEnabled } = useLiveEngineerHost();
+  const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const installPending = useIsMutating({ mutationKey: liveEngineerVoicePackInstallKey }) > 0;
-  const status = useLiveEngineerVoicePackStatus(liveEngineerEnabled() && active);
+  const status = useLiveEngineerVoicePackStatus(liveEngineerEnabled && active);
   return {
     busy: active && (installPending || Boolean(status.data?.installing)),
     ready: status.data?.state === "ready",

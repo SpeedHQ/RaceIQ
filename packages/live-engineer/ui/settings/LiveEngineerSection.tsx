@@ -1,11 +1,11 @@
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { Button, useMessages } from "../bindings";
-import { useLiveEngineerHost } from "../host";
 import { RadioModal } from "../radio/RadioModal";
 import { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "../voice-pack";
 
 export function LiveEngineerSection() {
   const m = useMessages();
-  const enabled = useLiveEngineerHost().liveEngineerEnabled();
+  const enabled = useFeatureFlag("liveSpotterEngineer");
   const status = useLiveEngineerVoicePackStatus(enabled);
   const check = useLiveEngineerVoicePackMutation("check");
   const install = useLiveEngineerVoicePackMutation("install");

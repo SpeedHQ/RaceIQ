@@ -365,7 +365,6 @@ export interface SettingsDataHooks {
 export interface SettingsHost extends SettingsPrimitives, SettingsAppComponents, SettingsDataHooks {
   m: SettingsMessages;
   getLocale: () => string;
-  liveEngineerEnabled: () => boolean;
   client: SettingsRpcClient;
   authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   queryKeys: SettingsQueryKeys;

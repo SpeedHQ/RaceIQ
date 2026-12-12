@@ -1,81 +1,18 @@
-import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
-import { isLiveEngineerSubsystemEnabled, releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";
-
-function loadReleaseEnvironment(path: string) {
-  const env = { ...process.env };
-  delete env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER;
-  delete env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS;
-  const result = Bun.spawnSync({
-    cmd: [
-      "bun",
-      `--env-file=${path}`,
-      "-e",
-      'process.stdout.write(JSON.stringify({ RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS }))',
-    ],
-    cwd: ROOT_DIR,
-    env,
-  });
-  expect(result.exitCode).toBe(0);
-  return JSON.parse(result.stdout.toString());
-}
+import { defaultFeatureFlags, isLiveEngineerSubsystemEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
 describe("release feature flags", () => {
-  const developmentEnv = {
-    RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "true",
-    RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: " acc, acc ",
-  };
-
-  test("parses strict boolean and trimmed deduplicated game CSV", () => {
-    expect(releaseFeatureFlags(developmentEnv)).toEqual({
-      liveSpotterEngineer: true,
-      liveSpotterEngineerGameIds: ["acc"],
-    });
+  test("production defaults are off", () => {
+    expect(defaultFeatureFlags(true)).toEqual({ liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
   });
 
-  test("rejects non-boolean spotter flag and unsupported game IDs", () => {
-    expect(() => releaseFeatureFlags({ ...developmentEnv, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "yes" })).toThrow("RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER");
-    expect(() => releaseFeatureFlags({ ...developmentEnv, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: "not-a-game" })).toThrow("RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS");
+  test("development defaults are on for ACC", () => {
+    expect(defaultFeatureFlags(false)).toEqual({ liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
   });
 
   test("allows F1 opponent pace without enabling F1 positional spotter", () => {
-    const flags = releaseFeatureFlags({ ...developmentEnv, RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: "f1-2025" });
+    const flags = { liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["f1-2025"] } as const;
     expect(isLiveEngineerSubsystemEnabled(flags, "f1-2025", "opponent-pace")).toBe(true);
     expect(isLiveEngineerSubsystemEnabled(flags, "f1-2025", "live-spotter")).toBe(false);
-  });
-
-  test("loads development flags from the committed development environment", () => {
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.development"))).toEqual({
-      liveSpotterEngineer: true,
-      liveSpotterEngineerGameIds: ["acc"],
-    });
-  });
-
-  test("loads production rollout flags from the committed production environment", () => {
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.production"))).toEqual({
-      liveSpotterEngineer: false,
-      liveSpotterEngineerGameIds: ["acc"],
-    });
-  });
-
-  test("loads development flags for direct Bun tools", () => {
-    expect(developmentReleaseFeatures).toEqual({
-      liveSpotterEngineer: true,
-      liveSpotterEngineerGameIds: ["acc"],
-    });
-  });
-
-  test("defaults missing flags to disabled", () => {
-    expect(
-      releaseFeatureFlags({
-        RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: undefined,
-        RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: undefined,
-      }),
-    ).toEqual({ liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
-  });
-
-  test("rejects a malformed flag with the variable name", () => {
-    expect(() => releaseFeatureFlags({ RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "yes" })).toThrow("RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER");
   });
 });

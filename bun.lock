@@ -108,6 +108,7 @@
         "@raceiq/lap-replay": "workspace:*",
         "@raceiq/live-engineer": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
+        "@raceiq/runtime-config": "workspace:*",
         "@raceiq/scene-3d": "workspace:*",
         "@raceiq/session-analyse": "workspace:*",
         "@raceiq/sessions-page": "workspace:*",
@@ -718,7 +719,11 @@
       "name": "@raceiq/runtime-config",
       "dependencies": {
         "@raceiq/shared": "workspace:*",
+        "react": "^19.3.1",
         "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/react": "^19.3.2",
       },
     },
     "packages/scene-3d": {

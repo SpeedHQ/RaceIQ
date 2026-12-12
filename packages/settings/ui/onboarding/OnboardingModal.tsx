@@ -1,3 +1,4 @@
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { RecordingLayoutMigration, useRecordingDirectoryStatus, useRecordingLayoutMigration, Button, useSaveSettings, useTelemetryStore, AccessSetupForm, useDashboardAuth, LiveEngineerPackageStep, useLiveEngineerVoicePackOnboarding } from "../bindings";
 import type { ComponentType } from "react";
 import type { ZeroArgMessageKey } from "../../contracts";
@@ -37,8 +38,9 @@ const MODAL_STEPS = [
 ] as const satisfies readonly { id: string; label: ZeroArgMessageKey; Component: ComponentType }[];
 
 export function OnboardingModal({ onClose, onComplete, initialStep = 0 }: { onClose?: () => void; onComplete?: () => Promise<void>; initialStep?: number } = {}) {
-  const { queryKeys, m, getLocale, liveEngineerEnabled } = useSettingsHost();
-  const steps = MODAL_STEPS.filter((item) => item.id !== "live-engineer" || liveEngineerEnabled());
+  const { queryKeys, m, getLocale } = useSettingsHost();
+  const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
+  const steps = MODAL_STEPS.filter((item) => item.id !== "live-engineer" || liveEngineerEnabled);
   const { status, refresh } = useDashboardAuth();
   const [step, setStep] = useState(initialStep);
   const [accessFooter, setAccessFooter] = useState<HTMLSpanElement | null>(null);

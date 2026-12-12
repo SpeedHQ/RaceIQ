@@ -14,7 +14,7 @@ import {
 import { installPack } from "@raceiq/live-engineer-core/audio-installation";
 import { voicePackFetchSignal, withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";
 import { loadSettings } from "@raceiq/runtime-config/settings";
-import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 
 const API_URL = "https://api.github.com/repos/SpeedHQ/RaceIQ/releases?per_page=100";
 const RELEASE_BASE = "https://github.com/SpeedHQ/RaceIQ/releases/download";
@@ -47,7 +47,7 @@ export interface LiveEngineerVoicePackService {
 }
 
 function defaultFeatureEnabled(): boolean {
-  return serverReleaseFeatures.liveSpotterEngineer;
+  return featureFlags().liveSpotterEngineer;
 }
 function defaultAutomaticEnabled(): boolean {
   const settings = loadSettings();

@@ -4,7 +4,6 @@ import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/aud
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
-import { clientReleaseFeatures } from "@/lib/release-features";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
 
@@ -23,7 +22,6 @@ const voicePack: LiveEngineerHost["voicePack"] = {
 
 const liveEngineerHost: LiveEngineerHost = {
   m,
-  liveEngineerEnabled: () => clientReleaseFeatures.liveSpotterEngineer,
   voicePack,
   Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
   useSettings, useSaveSettings,

@@ -144,7 +144,7 @@ Current production contract:
 - **AC Evo and FM 2023**: opponent pace and spotter unavailable because complete source-backed competitor evidence is absent.
 - **LMU**: damage/fault announcements only. Other Race Engineer families, opponent pace, and spotter remain unavailable.
 
-The release gate requires `RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER=true` plus game inclusion in `RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS`. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
+The release gate requires `featureFlags().liveSpotterEngineer` (on only in development builds) plus game inclusion in `liveSpotterEngineerGameIds`, both from `@raceiq/runtime-config/feature-flags`. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
 
 ACC uses two concurrent sources:
 

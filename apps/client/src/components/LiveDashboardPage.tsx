@@ -9,11 +9,12 @@ import { F1LiveDashboard } from "./f1/F1LiveDashboard";
 import { AccLiveDashboard } from "./acc/AccLiveDashboard";
 import { LMULiveDashboard } from "./lmu/LMULiveDashboard";
 import { RadioDock } from "@raceiq/live-engineer/ui";
-import { clientReleaseFeatures } from "../lib/release-features";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { IRacingLiveDashboard } from "./iracing/IRacingLiveDashboard";
 import type { DashboardMode } from "./LiveTelemetry";
 
 export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   const detectedId = useTelemetryStore((s) => s.serverStatus?.detectedGame?.id);
   const view = useTelemetryStore((s) => s.telemetryView);
   // Replays provide a simulator on the telemetry view even when periodic
@@ -34,5 +35,5 @@ export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
       case "lmu": return <LMULiveDashboard />;
     }
   })();
-  return <div className="relative h-full">{clientReleaseFeatures.liveSpotterEngineer && <RadioDock />}{dashboard}</div>;
+  return <div className="relative h-full">{liveSpotterEngineer && <RadioDock />}{dashboard}</div>;
 }

@@ -40,7 +40,6 @@ export interface LiveEngineerSaveSettings {
 /** App dependencies injected into `@raceiq/live-engineer/ui` by the host. */
 export interface LiveEngineerHost {
   m: LiveEngineerMessages;
-  liveEngineerEnabled: () => boolean;
   voicePack: LiveEngineerVoicePackApi;
   Button: ComponentType<LiveEngineerButtonProps>;
   Dialog: ComponentType<LiveEngineerDialogPartProps>;

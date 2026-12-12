@@ -32,12 +32,9 @@ import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenanc
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
 import type { LiveEngineerVoiceRequestV3, LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
-import { isLiveEngineerEnabled, releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { isLiveEngineerEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
-const LIVE_ENGINEER_FLAGS = releaseFeatureFlags({
-  RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER,
-  RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS: process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS,
-});
 import { enqueueSessionCaptureSplit } from "../db/session-queries";
 import { liveNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
@@ -1116,7 +1113,7 @@ const _defaultWs: WsAdapter = {
   broadcastDevState: (state) => wsManager.broadcastDevState(state),
 };
 const _default = new LiveTelemetryPipeline(new RealDbAdapter(), _defaultWs, {
-  engineerEnabled: (gameId: GameId) => isLiveEngineerEnabled(LIVE_ENGINEER_FLAGS, gameId),
+  engineerEnabled: (gameId: GameId) => isLiveEngineerEnabled(featureFlags(), gameId),
   onSessionFinalized: async (sessionId, gameId) => {
     try {
       await reconcileSessionResult(sessionId, gameId);

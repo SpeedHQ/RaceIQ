@@ -59,6 +59,7 @@
     "@raceiq/lap-replay": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",

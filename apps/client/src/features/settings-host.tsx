@@ -39,11 +39,10 @@ import { uiStore } from "@/stores/ui";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { LiveEngineerPackageStep, LiveEngineerSection, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
-import { clientReleaseFeatures } from "@/lib/release-features";
 
 const settingsHost: SettingsHost = {
   m, getLocale, client,
-  liveEngineerEnabled: () => clientReleaseFeatures.liveSpotterEngineer, authenticatedFetch, queryKeys, uiStore, telemetryStore,
+  authenticatedFetch, queryKeys, uiStore, telemetryStore,
   Button, Label, Input, Switch, SearchSelect, Badge, Alert, AlertDescription, AlertTitle,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   Tabs, TabsContent, TabsList, TabsTrigger,

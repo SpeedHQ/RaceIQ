@@ -1,8 +1,5 @@
 export {};
 
-// Live Spotter and Race Engineer radio stays out of production builds.
-const featureDefines = ["--define", 'process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER="false"'];
-
 const version = process.argv[2] ?? "";
 if (!/^\d+\.\d+\.\d+$/.test(version)) {
   throw new Error(`Release version must match MAJOR.MINOR.PATCH: ${version || "<missing>"}`);
@@ -24,7 +21,6 @@ const child = Bun.spawn([
   "@duckdb/node-bindings-*",
   "--define",
   'process.env.NODE_ENV="production"',
-  ...featureDefines,
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
