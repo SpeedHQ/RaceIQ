@@ -5,7 +5,7 @@ import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard
 import { writeFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-const SCREENSHOT_DIR = resolve(import.meta.dirname, "..", "..", "..", "..", "assets", "screenshots");
+const SCREENSHOT_DIR = resolve(import.meta.dirname, "..", "..", "..", "assets", "screenshots");
 
 const PAGES = [
   { name: "home", path: "/" },

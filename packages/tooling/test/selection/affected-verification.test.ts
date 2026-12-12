@@ -276,7 +276,7 @@ describe("affected verification selector", () => {
         "packages/tracks-catalogue/test/e2e/tracks.spec.ts",
         "packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",
         "apps/e2e/tests/tunes/fm23.spec.ts",
-        "apps/e2e/tests/responsive/mobile-screenshots.spec.ts",
+        "apps/e2e/ui-screenshots/responsive.spec.ts",
         "packages/tooling/i18n/check-message-keys.ts",
         "apps/desktop/src-tauri/Cargo.toml",
         "apps/client/.storybook/main.ts",
