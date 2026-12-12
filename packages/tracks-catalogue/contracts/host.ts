@@ -199,6 +199,8 @@ export interface TracksCatalogueOperations {
   freeRoamRoute: (map: string, kind: FreeRoamRouteKind, routeId: string) => Promise<TimeAttackRouteResponse | null>;
   /** Rejects when the chart is unavailable, e.g. the game is not installed. */
   roadChartIndex: (map: string) => Promise<RoadChartIndex>;
+  /** Whether the AC EVO installation that serves satellite and road chart layers is available. */
+  evoSceneAvailable: () => Promise<boolean>;
 }
 
 export interface TracksCatalogueHost {

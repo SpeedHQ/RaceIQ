@@ -31,6 +31,12 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..")
 const MAX_MEMORY_LOG = 64 * 1024;
 const COMMAND_TIMEOUT = 120_000;
 const START_TIMEOUT = 60_000;
+// main's split script imports packages that older releases shipped under other names: [package dir on main, main specifier, release specifier].
+const RELEASE_ERA_SPECIFIERS = [
+  ["packages/db", '"@raceiq/db"', '"@raceiq/backend-core/db/index"'],
+  ["packages/db", '"@raceiq/db/schema"', '"@raceiq/backend-core/db/schema"'],
+  ["packages/test-support", '"@raceiq/test-support/data/seed-db-options"', '"@raceiq/tooling-data/data/seed-db-options"'],
+] as const;
 
 export async function createSourceUpgradeHarness(): Promise<SourceUpgradeHarness> {
   const callerRoot = process.env.RACEIQ_APP_ROOT ? resolve(process.env.RACEIQ_APP_ROOT) : repoRoot;
@@ -230,9 +236,12 @@ export async function createSourceUpgradeHarness(): Promise<SourceUpgradeHarness
       await run(previousBun, ["run", "db:seed"], checkoutDir, seedEnv, 10 * 60_000);
       const bundled = join(callerRoot, "split-seed-recordings.ts");
       const repoScript = join(repoRoot, "apps/backend/scripts/data/split-seed-recordings.ts");
-      const source = existsSync(bundled) ? bundled : repoScript;
       const destination = join(checkoutDir, "apps/backend/scripts/data/.upgrade-prepare-split-seed.ts");
-      writeFileSync(destination, readFileSync(source), { flag: "wx" });
+      let script = readFileSync(existsSync(bundled) ? bundled : repoScript, "utf8");
+      for (const [packageDir, current, released] of RELEASE_ERA_SPECIFIERS) {
+        if (!existsSync(join(checkoutDir, packageDir))) script = script.replaceAll(current, released);
+      }
+      writeFileSync(destination, script, { flag: "wx" });
       try {
         await run(previousBun, [destination], checkoutDir, seedEnv, 5 * 60_000);
       } finally {
@@ -284,7 +293,9 @@ export async function createSourceUpgradeHarness(): Promise<SourceUpgradeHarness
       backend.once("error", (error) => { childError = error.message; });
       if (phase === "seeded") await waitReady(`${apiURL()}/api/auth/status`, "previous backend", backend, [200, 404]);
       else await waitReady(`${apiURL()}/api/auth/status`, "main backend", backend, 200);
-      const client = spawn(phase === "seeded" ? previousBun : bun, ["run", "dev", "--", "--host", "127.0.0.1", "--port", String(uiPort), "--strictPort"], { cwd: join(checkoutDir, "client"), env: { ...commonEnv, SERVER_PORT: String(serverPort), PROXY_TARGET: apiURL(), PORT: String(uiPort) }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+      // Releases before the workspace move keep the client under root client/; its leftover node_modules survive checkout.
+      const clientDir = [join(checkoutDir, "apps/client"), join(checkoutDir, "client")].find((path) => existsSync(join(path, "package.json"))) ?? join(checkoutDir, "apps/client");
+      const client = spawn(phase === "seeded" ? previousBun : bun, ["run", "dev", "--", "--host", "127.0.0.1", "--port", String(uiPort), "--strictPort"], { cwd: clientDir, env: { ...commonEnv, SERVER_PORT: String(serverPort), PROXY_TARGET: apiURL(), PORT: String(uiPort) }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
       processes.add(client);
       for (const stream of [client.stdout, client.stderr]) stream?.on("data", (chunk: Buffer) => record(`[client] ${chunk.toString().trimEnd()}`));
       client.once("error", (error) => { childError = error.message; });
