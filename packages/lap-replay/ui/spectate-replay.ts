@@ -161,8 +161,9 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
     }
     if (native !== null) previousNative = native;
   }
-  let nativeOrigin: number | null = null;
-  for (const [index, frame] of (clockAdvances && !useObservedInterval ? replay.envelopes : []).entries()) {
+  // Carried frames already read seconds since the line, so the lap clock is the replay clock.
+  let nativeOrigin: number | null = carried && clockAdvances && !useObservedInterval ? 0 : null;
+  for (const [index, frame] of (nativeOrigin === null && clockAdvances && !useObservedInterval ? replay.envelopes : []).entries()) {
     const native = lapClock[index]!;
     if (native === null || native < 0) continue;
     const observedElapsed = firstObserved && frame.observedAt.domain === firstObserved.domain ? (frame.observedAt.milliseconds - firstObserved.milliseconds) / 1000 : 0;
@@ -221,6 +222,9 @@ if (hasSourceAwareGap(previousTime, time, isOpponentReplay(replay), maximumGapSe
     else samples.push(sample);
     previousTime = time;
   }
+  // The first carried frame was sampled just past the line; hold its pose from the crossing at t=0.
+  const firstSample = samples[0];
+  if (carried && firstSample && firstSample.time > 0) samples.unshift({ ...firstSample, time: 0 });
   // F1 lap-data and motion arrive independently. A held pose on a new lap tick
   // is not a stop: retain its telemetry, but interpolate motion to the next update.
   const motionSamples = replay.envelopes[0]?.simulator === "f1-2025" ? samples.filter((sample, index) => {
