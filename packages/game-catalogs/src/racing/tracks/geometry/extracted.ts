@@ -4,7 +4,7 @@ import { readDataFile, userGameDir } from "@raceiq/shared/racing/tracks/storage/
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
-import { loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
+import { loadNativeSvgAltitude, loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { getAMS2TrackBoundaries } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { getRecordedOutlineById } from "../recording/outlines";
@@ -199,8 +199,11 @@ export function loadExtractedBoundary(ordinal: number, gameId: string): TrackBou
 
 /** Load altitude (elevation) array for a track from extracted game data. */
 export function getTrackAltitudeByOrdinal(ordinal: number): number[] | null {
-  const content = readUserOrBundled("fm-2023", `extracted/boundaries-${ordinal}.json`);
-  if (!content) return null;
+  const content = readDataFile(resolve(userGameDir("fm-2023"), "extracted", `boundaries-${ordinal}.json`));
+  if (!content) {
+    const trackName = getBundledTrackName("fm-2023", ordinal);
+    return trackName ? loadNativeSvgAltitude("fm-2023", trackName) : null;
+  }
   try {
     const data = JSON.parse(content);
     return data.altitude && data.altitude.length > 0 ? data.altitude : null;

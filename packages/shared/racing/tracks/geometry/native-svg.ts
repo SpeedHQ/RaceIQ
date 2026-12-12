@@ -101,12 +101,33 @@ export function alignSvgPath(points: SvgPoint[], racing: SvgPoint[]): SvgPoint[]
 interface NativeSvgTrack {
   boundary: TrackBoundary;
   raceLine: Point[] | null;
+  altitude: number[] | null;
 }
 
 const nativeCache = new Map<string, NativeSvgTrack | null>();
 
 function toPoints(points: SvgPoint[]): Point[] {
   return points.map((p) => ({ x: p.x, z: p.y }));
+}
+
+function parseNumberList(value: string | undefined, allowGaps = false): number[] | null {
+  if (!value) return null;
+  const tokens = value.trim().split(/\s+/);
+  const numbers = tokens.map(Number);
+  return numbers.every((n, i) => Number.isFinite(n) || (allowGaps && tokens[i] === "NaN")) ? numbers : null;
+}
+
+function pathElevation(svg: string, className: string): number[] | null {
+  const tag = [...svg.matchAll(/<path\b[^>]*>/g)].find(([attributes]) =>
+    attributes.match(/\bclass="([^"]*)"/)?.[1].split(/\s+/).includes(className),
+  )?.[0];
+  return parseNumberList(tag?.match(/\bdata-elevation="([^"]*)"/)?.[1], true);
+}
+
+function toEdge(points: SvgPoint[], elevation: number[] | null): (Point & { y?: number })[] {
+  return elevation?.length === points.length
+    ? points.map((p, i) => Number.isFinite(elevation[i]) ? { x: p.x, y: elevation[i], z: p.y } : { x: p.x, z: p.y })
+    : toPoints(points);
 }
 
 function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null {
@@ -124,8 +145,9 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
   const center = parseSvgPath(svg, "center-line");
   const pit = parseSvgPath(svg, "pit-lane");
   const race = parseSvgPath(svg, "racing-line");
-  const leftEdge = toPoints(left);
-  const rightEdge = toPoints(right);
+  const leftEdge = toEdge(left, pathElevation(svg, "left"));
+  const rightEdge = toEdge(right, pathElevation(svg, "right"));
+  const altitude = parseNumberList(svg.match(/<svg\b[^>]*\bdata-altitude="([^"]*)"/)?.[1]);
   const result: NativeSvgTrack = {
     boundary: {
       leftEdge,
@@ -134,6 +156,7 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
       pitLane: pit ? toPoints(pit) : null,
     },
     raceLine: race ? toPoints(race) : null,
+    altitude: altitude?.length === leftEdge.length ? altitude : null,
   };
   nativeCache.set(key, result);
   return result;
@@ -142,6 +165,11 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
 /** Native game-asset `<slug>.track.svg` track limits in game world coordinates (x = X, z = Z), unresampled. */
 export function loadNativeSvgBoundary(gameId: string, slug: string): TrackBoundary | null {
   return loadNativeSvgTrack(gameId, slug)?.boundary ?? null;
+}
+
+/** Optional root `data-altitude` station elevations, indexed like the track-limit vertices. */
+export function loadNativeSvgAltitude(gameId: string, slug: string): number[] | null {
+  return loadNativeSvgTrack(gameId, slug)?.altitude ?? null;
 }
 
 /** Optional `racing-line` path from the native SVG; null when the asset carries none. */
