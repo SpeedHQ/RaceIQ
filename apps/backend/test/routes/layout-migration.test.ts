@@ -12,7 +12,7 @@ import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-dire
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { miscRoutes } from "../../src/routes/system/index";
 import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
-import { isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
+import { drainLayoutMigration, isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
 import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
@@ -34,12 +34,9 @@ async function addSession(rawFile: string, ownership: "mine" | "others"): Promis
   return row.id;
 }
 async function waitForMigration(): Promise<{ status: string; done: number; total: number }> {
-  for (let attempt = 0; attempt < 2000; attempt++) {
-    const response = await miscRoutes.request("/api/storage/layout-migration");
-    const body = await response.json() as { progress: { status: string; done: number; total: number } };
-    if (body.progress.status === "success" || body.progress.status === "partial" || body.progress.status === "error") return body.progress;
-  }
-  throw new Error("Layout migration did not finish");
+  await drainLayoutMigration();
+  const response = await miscRoutes.request("/api/storage/layout-migration");
+  return (await response.json() as { progress: { status: string; done: number; total: number } }).progress;
 }
 async function startMigration(directory?: string) {
   return miscRoutes.request("/api/storage/layout-migration", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(directory === undefined ? {} : { directory }) });
