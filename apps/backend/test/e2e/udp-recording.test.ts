@@ -19,6 +19,7 @@ import {
   iterateSessionFrames,
   containsSparseCaptureFrames,
 } from "@raceiq/capture-formats/session/framing";
+import { isRawDumpFileName } from "@raceiq/capture-formats/raw-dump";
 import { killAndWait, removeProcessDirectory } from "./support/process";
 const BACKEND_ENTRY = resolve(process.cwd(), "apps/backend/src/index.ts");
 const RECORDING_CASES: readonly {
@@ -148,7 +149,7 @@ describe("UDP recording integration", () => {
 
       const createdFiles = readdirSync(recordingsDir).filter(
         (file) =>
-          file.startsWith(`${recordingCase.gameId}-`) && file.endsWith(".bin"),
+          file.startsWith(`${recordingCase.gameId}-`) && isRawDumpFileName(file),
       );
       expect(createdFiles).toHaveLength(1);
       const createdBin = join(recordingsDir, createdFiles[0]!);
