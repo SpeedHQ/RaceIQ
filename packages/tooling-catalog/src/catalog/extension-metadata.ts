@@ -35,6 +35,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "f1.antiLockBrakes": "electronics.abs-level",
   "f1.fuelRemainingLaps": "fuel.laps-remaining",
   "f1.totalLaps": "timing.total-laps",
+  "f1.sessionTimeLeftMs": "timing.session-time-left-ms",
   "f1.currentLapInvalid": "timing.current-lap-valid",
   "f1.currentSector": "timing.sector.current-index",
   "f1.sector1Time": "timing.sector.current-lap.s1",
@@ -110,6 +111,8 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.penaltyType": "race.penalty-type",
   "acc.penaltyTime": "race.penalty-time",
   "acc.sessionType": "session.session-type",
+  "acc.sessionTimeLeftMs": "timing.session-time-left-ms",
+  "acc.totalLaps": "timing.total-laps",
   "acc.acEvo.airTempC": "weather.air-temp",
   "acc.acEvo.roadTempC": "weather.track-temp",
   "acc.acEvo.tyreMiddleTempC": "tire.temperature.surface.middle",
@@ -262,6 +265,19 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     unit: "km/h",
     description: "F1 session packet pit-lane speed limit.",
   },
+  "f1.sessionTimeLeftMs": {
+    unit: "ms",
+    description: "F1 Session packet sessionTimeLeft (native u16 whole seconds) multiplied by 1000 by the parser.",
+    freshness: "session-update",
+  },
+  "f1.grid[].gapToLeader": {
+    unit: "s",
+    description: "F1 LapData deltaToRaceLeader (minutes part * 60 + millisecond part) for each competitor; native game value, not estimated.",
+  },
+  "f1.grid[].gapToCarAhead": {
+    unit: "s",
+    description: "F1 LapData deltaToCarInFront (minutes part * 60 + millisecond part) for each competitor; native game value, not estimated.",
+  },
   "f1.fuelRemainingLaps": {
     unit: "count",
     description: "F1 estimated laps remaining at current fuel usage.",
@@ -412,6 +428,14 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     kind: "normalized",
     normalization: "map ACC session ordinal to stable session label",
     freshness: "session-update",
+  },
+  "acc.sessionTimeLeftMs": {
+    unit: "ms",
+    description: "ACC native Graphics.sessionTimeLeft float milliseconds; negative or non-finite is unavailable.",
+  },
+  "acc.totalLaps": {
+    unit: "count",
+    description: "ACC native Graphics.numberOfLaps session lap count; non-positive is unavailable.",
   },
   "acc.windSpeed": {
     unit: "m/s",

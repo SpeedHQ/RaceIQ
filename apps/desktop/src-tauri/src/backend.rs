@@ -1,10 +1,9 @@
 use serde::Deserialize;
 use std::io::{BufRead, BufReader};
-#[cfg(windows)]
 use std::io::Write;
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{atomic::AtomicBool, mpsc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Url};
@@ -13,6 +12,10 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct Backend {
     child: Mutex<Option<Child>>,
+    // Shared by the shutdown command and overlay messages; `None` where stdin is not piped.
+    stdin: Mutex<Option<ChildStdin>>,
+    // Validated origin from this run's `raceiq-ready` record.
+    origin: Mutex<Option<Url>>,
     pub shutdown: crate::shutdown::Shutdown,
     pub keep_running_when_closed: AtomicBool,
 }
@@ -71,26 +74,55 @@ struct Ready {
     url: String,
 }
 
+#[cfg_attr(windows, allow(unused_variables))]
 fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
-    let legacy = app
-        .path()
-        .home_dir()
-        .map_err(|error| error.to_string())?
-        .join("RaceIQ");
+    // Windows shares the standalone server's data directory.
+    #[cfg(windows)]
+    let default = std::env::var_os("APPDATA")
+        .map(|value| PathBuf::from(value).join("RaceIQ"))
+        .ok_or("APPDATA is not set")?;
+    #[cfg(not(windows))]
+    let default = {
+        let legacy = app
+            .path()
+            .home_dir()
+            .map_err(|error| error.to_string())?
+            .join("RaceIQ");
+        if legacy.join("app.db").exists() {
+            legacy
+        } else {
+            app.path()
+                .app_data_dir()
+                .map_err(|error| error.to_string())?
+                .join("RaceIQ")
+        }
+    };
     let path = match std::env::var_os("RACEIQ_DESKTOP_DATA_DIR") {
         Some(value) => PathBuf::from(value),
-        None if legacy.join("app.db").exists() => legacy,
-        None => app
-            .path()
-            .app_data_dir()
-            .map_err(|error| error.to_string())?
-            .join("RaceIQ"),
+        None => default,
     };
     if !path.is_absolute() {
         return Err("RaceIQ data directory must be absolute".into());
     }
     std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
     Ok(path)
+}
+
+pub fn origin(app: &AppHandle) -> Option<Url> {
+    app.state::<Backend>().origin.lock().ok()?.clone()
+}
+
+/// Writes one JSON line to the backend's stdin. Fails when stdin is closed or not piped.
+pub fn send_to_backend(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> {
+    let mut line = serde_json::to_string(message).map_err(|error| error.to_string())?;
+    line.push('\n');
+    let state = app.state::<Backend>();
+    let mut stdin = state.stdin.lock().map_err(|_| "Backend stdin lock poisoned")?;
+    let stdin = stdin.as_mut().ok_or("Backend stdin unavailable")?;
+    stdin
+        .write_all(line.as_bytes())
+        .and_then(|()| stdin.flush())
+        .map_err(|error| error.to_string())
 }
 
 pub fn start(app: &AppHandle) -> Result<Url, String> {
@@ -101,7 +133,8 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .map_err(|error| error.to_string())?
         .join("backend");
     // Tauri dev can use the existing compiled output. Packaged apps use resources only.
-    let resources = if cfg!(debug_assertions) && !resources.join("raceiq").exists() {
+    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
+    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
     } else {
         resources
@@ -117,7 +150,8 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .filter(|port| *port != 0);
     let (reserved_port, server_port) = reserve_server_port(preferred_port)?;
     drop(reserved_port);
-    let mut child = Command::new(resources.join("raceiq"))
+    let mut command = Command::new(resources.join(executable));
+    command
         .current_dir(&resources)
         .env("RACEIQ_DESKTOP", "1")
         .env("DATA_DIR", directory)
@@ -130,19 +164,43 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         // Windows has no SIGTERM; the backend watches this pipe for a shutdown command.
         .stdin(if cfg!(windows) { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    // Overlay windows are Windows-only; without this flag the backend reports `unsupported`.
+    if cfg!(windows) {
+        command.env("RACEIQ_DESKTOP_OVERLAYS", "1");
+    } else {
+        command.env_remove("RACEIQ_DESKTOP_OVERLAYS");
+    }
+    let mut child = command
         .spawn()
         .map_err(|error| format!("Unable to start bundled RaceIQ backend: {error}"))?;
     let stdout = child.stdout.take().ok_or("Backend stdout unavailable")?;
     let stderr = child.stderr.take().ok_or("Backend stderr unavailable")?;
+    *state.stdin.lock().map_err(|_| "Backend stdin lock poisoned")? = child.stdin.take();
     *owned_child = Some(child);
     drop(owned_child);
     let (send, receive) = mpsc::channel();
+    let reader_app = app.clone();
     std::thread::spawn(move || {
+        let mut ready_seen = false;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Ok(ready) = serde_json::from_str::<Ready>(&line) {
                 if ready.kind == "raceiq-ready" {
+                    // Overlay windows take their origin only from this validated record.
+                    if ready.protocol_version == 1 {
+                        if let Ok(url) = validate_url(&ready.url) {
+                            if let Ok(mut origin) = reader_app.state::<Backend>().origin.lock() {
+                                *origin = Some(url);
+                            }
+                        }
+                    }
+                    ready_seen = true;
                     let _ = send.send(ready);
+                }
+            } else if ready_seen && line.starts_with('{') {
+                if let Some(record) = crate::overlay::parse_record(&line) {
+                    crate::overlay::handle_record(&reader_app, record);
+                    continue;
                 }
             }
             eprintln!("{line}");
@@ -164,7 +222,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     validate_url(&ready.url)
 }
 
-fn validate_url(value: &str) -> Result<Url, String> {
+pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
     let url = Url::parse(value).map_err(|error| error.to_string())?;
     if url.scheme() != "http"
         || url.host_str() != Some("127.0.0.1")
@@ -192,6 +250,7 @@ pub fn monitor(app: &AppHandle) {
                 .and_then(|child| child.try_wait().ok().flatten())
         });
         if let Some(status) = exited {
+            crate::overlay::close_all(app);
             report_failure(app, &format!("Telemetry backend stopped unexpectedly ({status}). Restart RaceIQ; your saved recordings remain in its data directory."));
             return;
         }
@@ -223,7 +282,7 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             .map_err(|error| error.to_string())?
             .is_none()
         {
-            request_graceful_exit(&mut child)?;
+            request_graceful_exit(app, &mut child)?;
         }
         let status = child.wait().map_err(|error| error.to_string())?;
         if !status.success() {
@@ -234,7 +293,7 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-fn request_graceful_exit(child: &mut Child) -> Result<(), String> {
+fn request_graceful_exit(_app: &AppHandle, child: &mut Child) -> Result<(), String> {
     // SIGTERM lets Bun flush captures and drain workers. Never hard-kill recording work.
     let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
     if result != 0 {
@@ -244,10 +303,16 @@ fn request_graceful_exit(child: &mut Child) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn request_graceful_exit(child: &mut Child) -> Result<(), String> {
+fn request_graceful_exit(app: &AppHandle, _child: &mut Child) -> Result<(), String> {
     // Windows has no SIGTERM and killing skips Bun's handlers. A line on stdin lets Bun flush
     // captures and drain workers; dropping the pipe (EOF) also requests shutdown. Never hard-kill.
-    let mut stdin = child.stdin.take().ok_or("Backend stdin unavailable")?;
+    let mut stdin = app
+        .state::<Backend>()
+        .stdin
+        .lock()
+        .map_err(|_| "Backend stdin lock poisoned")?
+        .take()
+        .ok_or("Backend stdin unavailable")?;
     stdin
         .write_all(b"shutdown\n")
         .and_then(|()| stdin.flush())

@@ -1,8 +1,14 @@
 import { fileURLToPath } from "node:url";
 
-if (process.platform !== "darwin") throw new Error("The first RaceIQ desktop target is macOS");
+const platform = process.platform;
+if (platform !== "darwin" && platform !== "win32") throw new Error("RaceIQ desktop targets macOS and Windows");
 const root = fileURLToPath(new URL("../../..", import.meta.url));
-for (const command of [["bun", "run", "build:browser"], ["bun", "run", "--cwd", "apps/desktop", "native:build"]]) {
+// Windows wraps the same compiled server build the standalone release ships (`bun run build`).
+const commands =
+  platform === "win32"
+    ? [["bun", "run", "build"], ["bun", "run", "--cwd", "apps/desktop", "tauri", "build", "--bundles", "nsis"]]
+    : [["bun", "run", "build:browser"], ["bun", "run", "--cwd", "apps/desktop", "native:build"]];
+for (const command of commands) {
   const child = Bun.spawn(command, { cwd: root, env: process.env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
   const code = await child.exited;
   if (code !== 0) process.exit(code);

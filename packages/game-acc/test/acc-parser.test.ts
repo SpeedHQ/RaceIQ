@@ -336,3 +336,36 @@ test("ACC remains without a parser checkpoint codec", () => {
   expect("restoreParserCheckpoint" in accServerAdapter).toBe(false);
 });
 });
+
+describe("ACC session time left and total laps", () => {
+  test("reads Graphics.sessionTimeLeft and numberOfLaps at documented offsets", () => {
+    const graphics = makeGraphicsBuf();
+    graphics.writeFloatLE(754321.5, GRAPHICS.sessionTimeLeft.offset);
+    graphics.writeInt32LE(27, GRAPHICS.numberOfLaps.offset);
+    const stat = makeStaticBuf();
+    const physics = makePhysicsBuf();
+
+    const packet = parseAccBuffers(physics, graphics, stat)!;
+    expect(packet.acc?.sessionTimeLeftMs).toBeCloseTo(754321.5, 1);
+    expect(packet.acc?.totalLaps).toBe(27);
+
+    const indexed = parseAccLapIndex(physics, graphics, stat, "1", "1");
+    expect(indexed?.acc?.sessionTimeLeftMs).toBeCloseTo(754321.5, 1);
+    expect(indexed?.acc?.totalLaps).toBe(27);
+  });
+
+  test("negative, non-finite, or non-positive values are unavailable", () => {
+    const graphics = makeGraphicsBuf();
+    graphics.writeFloatLE(-1, GRAPHICS.sessionTimeLeft.offset);
+    graphics.writeInt32LE(0, GRAPHICS.numberOfLaps.offset);
+    const packet = parseAccBuffers(makePhysicsBuf(), graphics, makeStaticBuf())!;
+    expect(packet.acc?.sessionTimeLeftMs).toBeNull();
+    expect(packet.acc?.totalLaps).toBeNull();
+
+    graphics.writeFloatLE(Number.NaN, GRAPHICS.sessionTimeLeft.offset);
+    graphics.writeInt32LE(-5, GRAPHICS.numberOfLaps.offset);
+    const bad = parseAccBuffers(makePhysicsBuf(), graphics, makeStaticBuf())!;
+    expect(bad.acc?.sessionTimeLeftMs).toBeNull();
+    expect(bad.acc?.totalLaps).toBeNull();
+  });
+});

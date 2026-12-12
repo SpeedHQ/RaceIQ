@@ -1,0 +1,66 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { OverlayHostStatus } from "@raceiq/shared/overlays/layout";
+import { client } from "@/lib/rpc";
+
+export const OVERLAY_HOST_QUERY_KEY = ["overlays", "host"] as const;
+
+export interface OverlayHost {
+  status: OverlayHostStatus | undefined;
+  isLoading: boolean;
+  isPending: boolean;
+  start: () => void;
+  stop: () => void;
+  setEditing: (editing: boolean) => void;
+}
+
+export function useOverlayHost(options: { pollMs?: number } = {}): OverlayHost {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: OVERLAY_HOST_QUERY_KEY,
+    refetchInterval: options.pollMs,
+    queryFn: async (): Promise<OverlayHostStatus> => {
+      const res = await client.api.overlays.host.$get();
+      if (!res.ok) throw new Error(`overlay host status ${res.status}`);
+      return await res.json();
+    },
+  });
+  const onSuccess = (status: OverlayHostStatus) => queryClient.setQueryData(OVERLAY_HOST_QUERY_KEY, status);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: OVERLAY_HOST_QUERY_KEY });
+
+  const start = useMutation({
+    mutationFn: async (): Promise<OverlayHostStatus> => {
+      const res = await client.api.overlays.host.start.$post();
+      if (!res.ok) throw new Error(`overlay host start ${res.status}`);
+      return await res.json() as OverlayHostStatus;
+    },
+    onSuccess,
+    onError: refresh,
+  });
+  const stop = useMutation({
+    mutationFn: async (): Promise<OverlayHostStatus> => {
+      const res = await client.api.overlays.host.stop.$post();
+      if (!res.ok) throw new Error(`overlay host stop ${res.status}`);
+      return await res.json();
+    },
+    onSuccess,
+    onError: refresh,
+  });
+  const editing = useMutation({
+    mutationFn: async (value: boolean): Promise<OverlayHostStatus> => {
+      const res = await client.api.overlays.host.editing.$post({ json: { editing: value } });
+      if (!res.ok) throw new Error(`overlay host editing ${res.status}`);
+      return await res.json() as OverlayHostStatus;
+    },
+    onSuccess,
+    onError: refresh,
+  });
+
+  return {
+    status: query.data,
+    isLoading: query.isLoading,
+    isPending: start.isPending || stop.isPending || editing.isPending,
+    start: () => start.mutate(),
+    stop: () => stop.mutate(),
+    setEditing: (value) => editing.mutate(value),
+  };
+}

@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "tauri": "tauri",
     "native:build": "tauri build --bundles app",
-    "native:dev": "tauri dev"
+    "native:dev": "tauri dev",
+    "e2e:overlays": "bun run e2e/overlay-windows.e2e.ts"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.6"

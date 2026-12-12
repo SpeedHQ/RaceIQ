@@ -22,7 +22,7 @@ function setupDataDir() {
     const separator = line.indexOf("=");
     if (separator < 1) continue;
     const name = line.slice(0, separator);
-    if (!["RACEIQ_FEATURE_F1_EXPERIMENTS"].includes(name)) continue;
+    if (!["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS"].includes(name)) continue;
     process.env[name] = line.slice(separator + 1);
   }
 

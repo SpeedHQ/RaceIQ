@@ -25,7 +25,8 @@ import { openFirstRunDashboard, preventMacSleep } from "@raceiq/backend-core/run
 import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
 import { iracingCaptureManager } from "./iracing-capture";
-import { installShutdown } from "./shutdown";
+import { installShutdown, setStdinMessageHandler } from "./shutdown";
+import { handleOverlayHostMessage, startOverlayHostChannel } from "../overlays/host-channel";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { startMaintenanceJobs, startSyncAndStaleSessionJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
@@ -208,6 +209,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
   }
+  setStdinMessageHandler(handleOverlayHostMessage);
+  startOverlayHostChannel();
   process.send?.({ type: "shutdown-ready" });
 
   return { httpServer, httpPort: boundHttpPort, udpPort };

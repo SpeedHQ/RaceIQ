@@ -64,6 +64,12 @@ export interface ServerGameAdapter extends GameAdapter {
   /** Parse only detector-facing fields for canonical metadata/index scans. */
   tryParseLapIndex(buf: Buffer, state: unknown, timestampMs?: number): LapIndexPacket | null;
 
+  /**
+   * Native source channels the live schema reads beyond the normalized packet,
+   * snapshotted from parser `state` right after `tryParse` produced a packet.
+   */
+  liveNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
+
   /** Advance state without constructing a full live telemetry packet. */
   primeParserState(buf: Buffer, state: unknown): void;
 

@@ -115,6 +115,7 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
       number: (id) => this.derivationNumber(id),
       boolean: (id) => this.derivationBoolean(id),
       text: (id) => this.derivationText(id),
+      array: (id) => this.derivationArray(id),
       unavailable: (reason) => {
         this.reusableDerivationResult.state = "missing";
         this.reusableDerivationResult.value = undefined;
@@ -192,6 +193,13 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
     if (this.dependencyCode(slot) !== 1) return undefined;
     const value = this.values[slot];
     return typeof value === "boolean" ? value : undefined;
+  }
+
+  private derivationArray(id: string): ArrayLike<unknown> | undefined {
+    const slot = this.resolver.slot(id);
+    if (this.dependencyCode(slot) !== 1) return undefined;
+    const value = this.values[slot];
+    return Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView)) ? (value as ArrayLike<unknown>) : undefined;
   }
 
   private derivationText(id: string): string | undefined {
@@ -298,7 +306,7 @@ export class FrameView<NativeFrame> implements TelemetryFrameView<NativeFrame> {
           this.derivationDepth -= 1;
         }
         if (result.state === "ok") {
-          const value = canonicalValue(plan.variable, result.value);
+          const value = canonicalValue(plan.variable, result.value, true);
           if (value === INVALID_VALUE) {
             this.values[slot] = undefined;
             this.states[slot] = 3;

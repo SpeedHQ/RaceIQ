@@ -1,39 +1,33 @@
-export const OVERLAY_WIDGET_SIZES = {
-  driving: { width: 640, height: 200 },
-  inputs: { width: 640, height: 260 },
-  steering: { width: 640, height: 260 },
-  timing: { width: 640, height: 120 },
-  laps: { width: 420, height: 200 },
-  pace: { width: 420, height: 260 },
-  sectors: { width: 640, height: 150 },
-  standings: { width: 420, height: 900 },
-  nearby: { width: 420, height: 260 },
-  tires: { width: 420, height: 320 },
-  fuel: { width: 420, height: 200 },
-  damage: { width: 420, height: 360 },
-  ers: { width: 420, height: 200 },
-  trackmap: { width: 420, height: 420 },
-  gforce: { width: 300, height: 340 },
-  weather: { width: 420, height: 160 },
-  distance: { width: 420, height: 160 },
-  recap: { width: 1920, height: 1080 },
-} as const;
+import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayWidget } from "@raceiq/shared/overlays/layout";
 
-export type OverlayWidget = keyof typeof OVERLAY_WIDGET_SIZES;
-export const OVERLAY_WIDGETS = Object.keys(OVERLAY_WIDGET_SIZES) as readonly OverlayWidget[];
-export type OverlayConfig = { widget: OverlayWidget; unit: "metric" | "imperial" };
+export { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES };
+export type { OverlayWidget };
+export type OverlayConfig = { widget: OverlayWidget; unit: "metric" | "imperial"; host?: "window"; opacity?: number };
+
+function parseOpacity(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
+  return Number.isFinite(parsed) && parsed >= 0.2 && parsed < 1 ? parsed : undefined;
+}
 
 export function parseOverlayConfig(search: Record<string, unknown>): OverlayConfig {
-  const widget = typeof search.widget === "string" && Object.hasOwn(OVERLAY_WIDGET_SIZES, search.widget)
+  const widget = typeof search.widget === "string" && (OVERLAY_WIDGETS as readonly string[]).includes(search.widget)
     ? search.widget as OverlayWidget
     : "driving";
   const unit = search.unit === "imperial" ? "imperial" : "metric";
-  return { widget, unit };
+  const opacity = parseOpacity(search.opacity);
+  return {
+    widget,
+    unit,
+    ...(search.host === "window" ? { host: "window" as const } : {}),
+    ...(opacity === undefined ? {} : { opacity }),
+  };
 }
 
 export function buildOverlayUrl(origin: string, config: OverlayConfig): string {
   const url = new URL("/overlay", origin);
   url.searchParams.set("widget", config.widget);
   url.searchParams.set("unit", config.unit);
+  if (config.host) url.searchParams.set("host", config.host);
+  if (config.opacity !== undefined && config.opacity !== 1) url.searchParams.set("opacity", String(config.opacity));
   return url.toString();
 }

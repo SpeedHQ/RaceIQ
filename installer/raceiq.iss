@@ -111,9 +111,11 @@ Source: "raceiq-launcher.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Type: filesandordirs; Name: "{app}\public\*"
 
 [Registry]
-; Create startup entry on install (enabled by default)
+; Create startup entry on install (enabled by default). StartupApproved 02 = enabled, 03 = disabled
+; (Task Manager format, see packages/runtime-config/platform/launch-on-login.ts). Only create it when absent
+; so an upgrade keeps a choice the user made in RaceIQ or Task Manager.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RaceIQ"; ValueData: """{app}\raceiq.exe"""; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: binary; ValueName: "RaceIQ"; ValueData: 03 00 00 00 00 00 00 00 00 00 00 00; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: binary; ValueName: "RaceIQ"; ValueData: 02 00 00 00 00 00 00 00 00 00 00 00; Flags: uninsdeletevalue createvalueifdoesntexist
 
 [Icons]
 Name: "{userprograms}\{#MyAppName}"; Filename: "wscript.exe"; Parameters: """{app}\raceiq-launcher.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"

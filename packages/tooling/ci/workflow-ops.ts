@@ -159,6 +159,7 @@ switch (operation) {
       const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
       const expected = releaseFeatureFlags({
         RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
+        RACEIQ_FEATURE_GAME_OVERLAYS: productionEnv.RACEIQ_FEATURE_GAME_OVERLAYS,
       });
       if (!body || typeof body !== "object" || !("features" in body) ||
           !body.features || typeof body.features !== "object" ||

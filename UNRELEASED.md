@@ -6,8 +6,13 @@
 - In Lap Replay and Compare, corner names in AI analysis and chat are clickable: the replay jumps to that corner, marks it on the map and telemetry chart, and plays it once (Shift-click to loop, Esc to stop).
 - OBS stream overlays have a sharper broadcast look and add lap times, a pace chart, steering inputs, sectors, tyres, fuel, ERS, track map, g-force, weather and a post-session recap.
 - Car damage on the F1 live dashboard and the OBS damage overlay now shows a labelled top-down car, with damaged parts highlighted by severity.
+- On the Streaming tab, new Relative, Delta, Session and Flags overlay widgets join the existing ones, and a saved overlay layout with position, size and opacity is shared by browser sources and on-screen overlays.
+- RaceIQ Desktop for Windows can show your overlay widgets on top of your game in borderless or windowed mode, and Ctrl+Shift+O switches them to layout editing.
 ### Fixes
+- F1 25 gaps to the car ahead and to the leader now use the game's own timing instead of an estimate from distance and speed.
+- Live iRacing telemetry now shows channels such as suspension travel while you drive, instead of reporting them as unavailable.
 - On the Sessions page, show a hand cursor over desktop rows that can expand.
+- On Windows, a fresh RaceIQ install now starts at login as intended; updating keeps the start-at-login choice you made.
 - On the Sessions page, Replay works again for laps from recent recordings instead of showing "Raw telemetry removed".
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
 - Track pages and Compare no longer fail to load corner sections for tracks with a very short or broken recorded outline.
@@ -18,6 +23,7 @@
 ### Internal
 - Dump mode writes `.riqdump` files that also hold the game's raw output 1:1 (full shared-memory pages for ACC, AC Evo and LMU, raw SDK bytes for iRacing), so fields a game adds later can be extracted from old dumps. Raw capture is dump-only; production processing is unchanged, and legacy `.bin` dumps still replay. New recording fixtures must be `.riqdump` captures: `bun run fixtures:create` rejects legacy dumps, and existing `.bin` fixtures stay only for the tests that already use them.
 - Development startup and translation edits no longer wait on full Paraglide type generation; messages are ready in about a second and declarations follow in the background.
+- Only one RaceIQ server can use a data folder at a time; a second one exits with "RaceIQ server is already running".
 - Recording E2E suites run game packages in parallel. Local browser E2E gives each worker its own seeded server, boots all servers concurrently, reuses the seeded snapshot until seed inputs change (run output no longer counts as a seed input), skips the production build when its inputs are unchanged, and skips traces unless `PW_TRACE` is set; E2E servers no longer poll for running games. CI sizes seeded browser shards from measured project times, can set Playwright workers per shard, and the slowest browser tests share imports, batch cleanup and drop redundant reloads and waits.
 - Workspaces declare the dependencies they import, lint through one shared `oxlint` install, and carry boundary tags that `bun run lint` now enforces with `turbo boundaries`; cross-package imports go through package exports. Every workspace lives under `apps/` (client, backend, desktop, e2e) or `packages/` (including `backend-core`, `shared`, and `tooling`). Game packages build against new `game-sdk` and `game-kunos` packages with host-injected ports instead of the backend core, and shared test and browser-test helpers live in `test-support` and `e2e-support`, with test preloads declared per package. Shared test data lives in `test-fixtures`; the database, runtime configuration and experiment analysis are split out of `backend-core` into `db`, `runtime-config` and `experiments`; Setups, Settings and the AI assistant UI are feature packages.
 - The desktop shell stops the backend gracefully on Windows through a stdin shutdown command, and the native source supervisor stops injected sources under E2E so LMU dumps finalize.

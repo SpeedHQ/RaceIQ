@@ -34,6 +34,8 @@ import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
+import { overlaysLayoutRoutes } from "./overlays-layout-routes";
+import { overlaysHostRoutes } from "./overlays-host-routes";
 
 const app = new Hono()
   .use("/*", async (c, next) => {
@@ -61,6 +63,8 @@ const app = new Hono()
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
   }))
   .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess }))
+  .route("/", overlaysLayoutRoutes)
+  .route("/", overlaysHostRoutes)
   .route("/", lapRoutes)
   .route("/", driverRoutes)
   .route("/", chatsRoutes)

@@ -1,8 +1,9 @@
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
+import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-profile";
 import type { OverlayConfig } from "@/lib/streaming-config";
-import type { OverlayCorner, OverlayData } from "@/lib/streaming-data";
+import type { OverlayCorner, OverlayData, OverlayPressure } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
 import { isUndamaged } from "@/lib/car-damage";
 import { CarDamageDiagram } from "../../telemetry/CarDamageDiagram";
@@ -12,6 +13,23 @@ import { DASH, formatOverlayFixed, OverlayMeter, OverlayNotice, OverlayPanel, Ov
 const AXLES: readonly (readonly [OverlayCorner, OverlayCorner])[] = [["fl", "fr"], ["rl", "rr"]];
 const IDLE_WHEEL = { state: "idle" as const, slipRatio: 0 };
 const FALLBACK_THRESHOLDS_C = { cold: 75, warm: 115, hot: 150 };
+const LITRES_PER_US_GALLON = 3.785411784;
+const NO_CARCASS_BANDS = [null, null, null] as const;
+
+function formatPressure(pressure: OverlayPressure | undefined): string {
+  return pressure === undefined ? DASH : `${pressure.value.toFixed(pressure.unit === "psi" ? 1 : 0)} ${pressure.unit}`;
+}
+
+type OverlayTireWheel = NonNullable<OverlayData["tires"]>["wheels"][OverlayCorner];
+
+/** Only bands the game reports; the single carcass reading is dropped when a left/middle/right split exists. */
+function temperatureReadings(wheel: OverlayTireWheel): TireTemperatureReading[] {
+  const readings: TireTemperatureReading[] = [];
+  if (wheel.tempC !== undefined) readings.push({ kind: "surface", value: wheel.tempC });
+  if (wheel.coreTempC !== undefined) readings.push({ kind: "core", value: wheel.coreTempC });
+  if (wheel.carcassBandsC === undefined && wheel.carcassTempC !== undefined) readings.push({ kind: "carcass", value: wheel.carcassTempC });
+  return readings.length > 0 || wheel.carcassBandsC !== undefined ? readings : [{ kind: "surface", value: null }];
+}
 
 export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const tires = data.tires;
@@ -24,8 +42,8 @@ export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayCo
       <WheelCard
         label={corner.toUpperCase()}
         readable
-        temperatureReadings={[{ kind: "surface", value: state.tempC ?? null }]}
-        carcassBands={[null, null, null]}
+        temperatureReadings={temperatureReadings(state)}
+        carcassBands={state.carcassBandsC ?? NO_CARCASS_BANDS}
         wear={state.healthPct === undefined ? 0 : 1 - state.healthPct / 100}
         tireStatus={null}
         outerSide={outerSide}
@@ -44,13 +62,13 @@ export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayCo
       />
     );
   };
-  const pressure = (corner: OverlayCorner) => {
-    const psi = tires!.wheels[corner].pressurePsi;
-    return <span className="self-center font-mono text-app-label tabular-nums text-app-text-muted">{psi === undefined ? DASH : `${psi.toFixed(1)} psi`}</span>;
-  };
+  const pressure = (corner: OverlayCorner) => (
+    <span className="self-center font-mono text-app-label tabular-nums text-app-text-muted">{formatPressure(tires!.wheels[corner].pressure)}</span>
+  );
   return (
     <OverlayPanel title={m.streaming_tires_title()} meta={tires?.compound}>
-      {!tires ? <OverlayNotice>{m.streaming_tires_waiting()}</OverlayNotice> : (
+      {data.tiresDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
+        : !tires ? <OverlayNotice>{m.streaming_tires_waiting()}</OverlayNotice> : (
         <div className="grid h-full grid-rows-2 px-2">
           {AXLES.map(([left, right]) => (
             <div key={left} className="flex items-start justify-between gap-2">
@@ -73,7 +91,19 @@ function fuelLapsColor(laps: number | undefined): string | undefined {
   return severityColor(laps < 1.5 ? 3 : laps < 3 ? 2 : 1);
 }
 
-function FuelReadout({ fuel }: { fuel: NonNullable<OverlayData["fuel"]> }) {
+type OverlayFuelData = NonNullable<OverlayData["fuel"]>;
+type DisplayFuel = Omit<OverlayFuelData, "unit"> & { unit: OverlayFuelData["unit"] | "gal"; capacity?: number; capacityUnit: "L" | "gal" };
+
+/** Litres convert to US gallons for imperial; percentage readings keep their native unit. */
+function fuelForDisplay(fuel: OverlayFuelData, unit: OverlayConfig["unit"]): DisplayFuel {
+  const imperial = unit === "imperial";
+  const toDisplay = (litres: number | undefined) => litres === undefined || !imperial ? litres : litres / LITRES_PER_US_GALLON;
+  const capacity = { capacity: toDisplay(fuel.capacityL), capacityUnit: imperial ? "gal" as const : "L" as const };
+  if (fuel.unit !== "L" || !imperial) return { ...fuel, ...capacity };
+  return { ...fuel, ...capacity, amount: fuel.amount / LITRES_PER_US_GALLON, perLap: toDisplay(fuel.perLap), unit: "gal" };
+}
+
+function FuelReadout({ fuel }: { fuel: DisplayFuel }) {
   const fillPct = fuel.fillRatio === undefined ? undefined : fuel.fillRatio * 100;
   const levelColor = fillPct === undefined ? "var(--app-accent)" : severityRangeColor(100 - fillPct, [70, 85, 92]);
   return (
@@ -83,7 +113,10 @@ function FuelReadout({ fuel }: { fuel: NonNullable<OverlayData["fuel"]> }) {
           <span className="font-mono text-5xl font-bold leading-none tabular-nums">{fuel.amount.toFixed(1)}</span>
           <span className="text-app-subtext font-medium text-app-text-muted">{fuel.unit}</span>
         </div>
-        {fillPct !== undefined && fuel.unit !== "%" && <span className="font-mono text-app-detail tabular-nums text-app-text-secondary">{Math.round(fillPct)}%</span>}
+        <div className="flex flex-col items-end gap-0.5 font-mono text-app-detail tabular-nums text-app-text-secondary">
+          {fuel.capacity !== undefined && <span>{m.overlays_car_fuel_capacity()} {fuel.capacity.toFixed(1)} {fuel.capacityUnit}</span>}
+          {fillPct !== undefined && fuel.unit !== "%" && <span>{Math.round(fillPct)}%</span>}
+        </div>
       </div>
       <OverlayMeter label={m.streaming_fuel_title()} value={fillPct} color={levelColor} className="h-2.5" />
       <div className="grid grid-cols-3 gap-3 border-t border-app-border pt-3">
@@ -95,11 +128,12 @@ function FuelReadout({ fuel }: { fuel: NonNullable<OverlayData["fuel"]> }) {
   );
 }
 
-export function FuelWidget({ data }: { data: OverlayData }) {
+export function FuelWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const fuel = data.fuel;
   return (
     <OverlayPanel title={m.streaming_fuel_title()} meta={fuel?.limitedBy && FUEL_LIMIT_LABEL[fuel.limitedBy]()}>
-      {fuel ? <FuelReadout fuel={fuel} /> : <OverlayNotice>{m.streaming_fuel_waiting()}</OverlayNotice>}
+      {data.fuelDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
+        : fuel ? <FuelReadout fuel={fuelForDisplay(fuel, unit)} /> : <OverlayNotice>{m.streaming_fuel_waiting()}</OverlayNotice>}
     </OverlayPanel>
   );
 }

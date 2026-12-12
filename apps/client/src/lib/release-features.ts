@@ -3,13 +3,15 @@ import { client } from "./rpc";
 
 export let clientReleaseFeatures = releaseFeatureFlags({
   RACEIQ_FEATURE_F1_EXPERIMENTS: import.meta.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
+  RACEIQ_FEATURE_GAME_OVERLAYS: import.meta.env.RACEIQ_FEATURE_GAME_OVERLAYS,
 });
 
 function isReleaseFeatureFlags(value: unknown): value is typeof clientReleaseFeatures {
   if (typeof value !== "object" || value === null) return false;
   const flags = value as Record<string, unknown>;
   return (
-    typeof flags.f1Experiments === "boolean"
+    typeof flags.f1Experiments === "boolean" &&
+    typeof flags.gameOverlays === "boolean"
   );
 }
 

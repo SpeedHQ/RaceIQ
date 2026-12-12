@@ -1,0 +1,160 @@
+# Game instrument overlays contract
+
+Status: agreed. Overlays live in the existing Tauri desktop host (`apps/desktop/`), shipped on Windows as a new download beside the unchanged standalone `raceiq.exe`; see [options](game-overlays-options.md#packaging-decision).
+
+Plans: [Backend and host](game-overlays-backend-plan.md), [UI](game-overlays-ui-plan.md).
+
+## Outcome
+
+Drivers pick instrument widgets, arrange them once, and see them either as OBS browser sources (phase 1) or as transparent windows over the game, drawn by the RaceIQ desktop app on Windows (phase 2). Both use the same widget page and the same saved layout.
+
+## 1. Widget page (existing, extended)
+
+`GET /overlay?widget=<id>&unit=<metric|imperial>[&host=window][&opacity=<0.2..1>]`
+
+| Parameter | Values | Rule |
+| --- | --- | --- |
+| `widget` | existing (incl. #604): `driving`, `inputs`, `steering`, `timing`, `laps`, `pace`, `sectors`, `standings`, `nearby`, `tires`, `fuel`, `damage`, `ers`, `trackmap`, `gforce`, `weather`, `distance`, `recap`; new: `relative`, `delta`, `session`, `flags`. `sectors`, `tires`, `fuel` and `trackmap` keep their #604 ids and gain this contract's semantics and states. | Unknown or missing value renders `driving` (unchanged behaviour). |
+| `unit` | `metric`, `imperial` | Anything else renders `metric` (unchanged). |
+| `host` | `window` or absent | `window` marks a desktop-host overlay window: the page fills the window (section 4). Absent means browser source. |
+| `opacity` | number 0.2..1 | Opacity of the widget content. Missing or invalid renders 1. The desktop host passes each placement's `opacity`. |
+
+The page background is transparent in every case.
+
+### Widget data
+
+- Widgets read only the live telemetry schema, frame (including `frame.context.sectors` and `frame.context.pit`) and view already sent over `/ws`. No widget-specific endpoint is added. Exception: `trackmap` loads outline geometry once per track from the existing read-only routes `GET /api/track-boundaries/:trackId?gameId=<game>` and `GET /api/iracing-assets/tracks/:trackId`.
+- A widget whose required semantics are absent from the active schema renders the `unsupported` state; while no frame has arrived it renders `waiting`. It never substitutes another channel.
+- A value the driver cannot derive in the client without duplicating authoritative telemetry logic (fuel per lap, laps of fuel remaining, gaps on track, delta to best, sector state, flags) must arrive from the server as a schema semantic or an existing `frame.context` field. If a new widget needs a value the server does not publish, the backend adds it; the client does not compute it.
+
+Required semantics per new widget are fixed by backend task B1 and recorded in the table below before UI work on that widget starts.
+
+| Widget | Shows | Required semantics | Size (px) |
+| --- | --- | --- | --- |
+| `relative` | Cars nearest on track, with gap in seconds | `race.race-position`. F1 25: `race.competitor.position`, `race.competitor.driver-name`, `timing.competitor.gap-to-ahead`. AC Evo: `timing.gap-ahead-ms`, `timing.gap-behind-ms`. iRacing: `race.competitor.position`, `race.competitor.driver-name`, `race.competitor.track-location`, `race.competitor.is-pace-car`, `timing.competitor.relative-gap` (new, derived by the server from `timing.competitor.estimated-time` and `timing.competitor.lap-fraction`). ACC and FM 2023 do not report competitor timing: `unsupported`. | 420 × 260 |
+| `delta` | Live delta bar to best lap | `context.sectors.deltaToBest`, `context.sectors.estimatedLap`, `context.sectors.bestLapTime` (server reference-lap interpolation, same for every game; the existing `deltaToBestS` gate applies), `timing.current-lap`. | 640 × 80 |
+| `fuel` | Fuel level, use per lap, laps remaining | `fuel.fuel`, `context.pit.fuelPerLap`, `context.pit.fuelLapsRemaining`; optional `fuel.fuel-capacity` (FM 2023 does not report it, so the level stays in the native fraction unit declared by the `fuel.fuel` definition). | 420 × 200 |
+| `tires` | Per-wheel temperature, pressure and wear | `tires.tire-wear`, `tires.tire-pressure`, and the temperature channels the game reports: `tire.temperature.surface.representative`, `tire.temperature.core`, `tire.temperature.carcass.left`, `tire.temperature.carcass.middle`, `tire.temperature.carcass.right`. Each is shown under its own label and none substitutes for another. A channel whose definition has `mappingStatus` `unavailable` (for example FM 2023 pressure, ACC wear, iRacing temperature and pressure) is hidden; the widget is `unsupported` only when no temperature, pressure or wear channel remains. | 420 × 320 |
+| `trackmap` | Track outline with the driver's position | `identity.track-id`, and `motion.position-x` with `motion.position-z` (FM 2023, F1 25, ACC, AC Evo) or `timing.lap-fraction` (iRacing, which reports no world position). The outline is not on `/ws`; it comes from the existing read-only routes `GET /api/track-boundaries/:trackId?gameId=<game>` (FM 2023, F1 25, ACC, AC Evo) and `GET /api/iracing-assets/tracks/:trackId` (iRacing SVG). | 420 × 420 |
+| `sectors` | Current, last and best sector times | `context.sectors.sectorCount`, `context.sectors.currentSector`, `context.sectors.currentSectorTime`, `context.sectors.currentTimes`, `context.sectors.lastTimes`, `context.sectors.bestTimes`, `context.sectors.lastLapTime`, `context.sectors.bestLapTime` (server sector tracker, every game), `timing.lap-number`. | 640 × 120 |
+| `session` | Session type, time or laps remaining | `session.session-type`, then the remaining-time or laps channels the game reports: `timing.session-time-left-ms` (F1 25, ACC, AC Evo), `timing.session-time-remain` (iRacing), `session.laps-remaining` (iRacing), `timing.total-laps` with `timing.lap-number` (F1 25, ACC, AC Evo, iRacing). FM 2023 reports none: `unsupported`. | 420 × 120 |
+| `flags` | Active flag | One channel per game, each interpreted in its own native encoding: `race.flag-status` (ACC, AC Evo), `diagnostics.vehicle-fia-flags` with `race.safety-car-status` (F1 25), `session.session-flags` (iRacing). FM 2023 reports no flags: `unsupported`. | 420 × 120 |
+
+## 2. Saved layout
+
+One layout per installation, independent of game. Stored in `settings.json`.
+
+```ts
+interface OverlayLayoutV1 {
+  version: 1;
+  unit: "metric" | "imperial";
+  placements: OverlayPlacement[]; // at most 24
+}
+
+interface OverlayPlacement {
+  id: string;            // UUID, assigned by the client, stable for the placement's life
+  widget: OverlayWidget; // any id from section 1
+  enabled: boolean;      // false: kept in the layout, no window shown
+  monitor: string | null; // host-reported monitor id; null = primary
+  x: number;             // integer physical px, relative to the monitor's origin
+  y: number;
+  width: number;         // integer, 80..3840
+  height: number;        // integer, 40..2160
+  opacity: number;       // 0.2..1
+}
+```
+
+| Operation | Request | Response |
+| --- | --- | --- |
+| `GET /api/overlays/layout` | none | `200 OverlayLayoutV1`. With nothing saved: `{ version: 1, unit: "metric", placements: [] }`. |
+| `PUT /api/overlays/layout` | full `OverlayLayoutV1` | `200` with the stored layout. `400 { error: "invalid-layout" }` when validation fails; nothing is stored. |
+
+Rules:
+
+- `PUT` replaces the whole layout. Last write wins.
+- Duplicate `id` values, unknown `widget` ids, out-of-range numbers or more than 24 placements fail validation.
+- The same widget may appear in several placements.
+- Every stored change, whatever its origin (client `PUT` or a window dragged in the desktop host), broadcasts `{ "type": "overlay-layout-updated" }` on `/ws`. Clients refetch.
+- No `X-Game-Id` header is required; the layout is not game data.
+- Existing dashboard authentication and origin rules apply unchanged.
+
+Example:
+
+```json
+{
+  "version": 1,
+  "unit": "metric",
+  "placements": [
+    { "id": "6f0c1c1e-6d0b-4d6e-9a54-0c1b1f2f9a10", "widget": "relative", "enabled": true, "monitor": null, "x": 40, "y": 620, "width": 420, "height": 260, "opacity": 0.9 }
+  ]
+}
+```
+
+## 3. Overlay host (phase 2)
+
+The overlay host is the existing Tauri desktop app. It already starts and supervises the Bun backend (`apps/desktop/src-tauri/src/backend.rs`); overlay windows are extra windows of that same process. There is no second executable.
+
+Available only when the `gameOverlays` release feature is enabled.
+
+```ts
+interface OverlayHostStatus {
+  state: "unsupported" | "stopped" | "starting" | "running" | "failed";
+  reason?: "platform" | "feature-disabled" | "no-desktop-host" | "window-error";
+  editing: boolean;
+}
+```
+
+| Operation | Request | Response |
+| --- | --- | --- |
+| `GET /api/overlays/host` | none | `200 OverlayHostStatus` |
+| `POST /api/overlays/host/start` | none | `200 OverlayHostStatus`; idempotent while `starting` or `running`. `409 { error: "unsupported" }` when `state` is `unsupported`. |
+| `POST /api/overlays/host/stop` | none | `200 OverlayHostStatus`; idempotent. |
+| `POST /api/overlays/host/editing` | `{ "editing": boolean }` | `200 OverlayHostStatus`. `409 { error: "not-running" }` unless `running`. |
+
+Every status change broadcasts `{ "type": "overlay-host-status", "status": OverlayHostStatus }` on `/ws`.
+
+The dashboard stays the only control surface. Start, stop and edit go through these routes, so they work from the desktop window, a browser on the same PC, or another device. The main window page keeps no Tauri IPC capabilities.
+
+State rules:
+
+- `unsupported` is fixed for the process lifetime: not Windows (`platform`), feature off (`feature-disabled`), or the backend was not started by an overlay-capable desktop host (`no-desktop-host`: `raceiq.exe`, `bun run dev`, headless servers).
+- `failed`/`window-error` means the host reported that it could not create or update an overlay window. `start` retries.
+- Overlay windows run in the host process, not the backend. Opening, closing or failing them never stops or delays telemetry capture.
+- Overlays close before the host starts its existing graceful backend shutdown.
+- Whether overlays were running is remembered, so they start with RaceIQ next time.
+
+### Host channel
+
+The backend and host already talk over the backend's stdio: the backend prints a standalone JSON `raceiq-ready` record on stdout, and on Windows the host writes a shutdown command to the backend's stdin. Overlay messages extend that channel; no socket, port or IPC capability is added.
+
+- The host advertises support by launching the backend with `RACEIQ_DESKTOP_OVERLAYS=1` (Windows only). Without it the backend reports `no-desktop-host`.
+- Backend → host: one standalone JSON line on stdout with `type` `raceiq-overlay`. The host ignores other stdout lines, as it does today.
+- Host → backend: one JSON line on stdin. The backend's existing stdin shutdown reader dispatches lines by `type`; the shutdown command is unchanged.
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| backend → host | `{ "type": "raceiq-overlay", "protocolVersion": 1, "command": "apply", "running": boolean, "editing": boolean, "layout": OverlayLayoutV1 }` | Reconcile windows: none while `running` is false, otherwise one per enabled placement. Sent on start, stop, edit toggle and every stored layout change. |
+| host → backend | `{ "type": "overlay-applied", "monitors": [{ "id": string, "width": number, "height": number, "primary": boolean }] }` | Windows match the last `apply`. Moves `starting` to `running`. |
+| host → backend | `{ "type": "overlay-bounds", "id": string, "monitor": string \| null, "x": number, "y": number, "width": number, "height": number }` | The user finished moving or resizing a window in edit mode. |
+| host → backend | `{ "type": "overlay-editing", "editing": boolean }` | The user pressed the edit hotkey. |
+| host → backend | `{ "type": "overlay-error", "code": "window-error", "message": string }` | Window creation or update failed; the host has closed all overlay windows. |
+
+Overlay windows load only `<backend origin>/overlay?...&host=window`. The host takes that origin from its own validated `raceiq-ready` URL, never from an overlay message. Overlay windows have no Tauri IPC capabilities.
+
+## 4. Edit mode
+
+- Not editing: windows are click-through, undecorated, always on top, hidden from the taskbar. Input reaches the game.
+- Editing: windows accept the mouse and show a native window frame whose title is the widget name, so they can be dragged and resized without giving the page any IPC capability. Bounds are always the window's client area, so the widget does not move when the frame appears or disappears. Each completed move or resize is stored and broadcast (section 2).
+- The edit hotkey is `Ctrl+Shift+O`. If another application already holds it, overlays still run and editing is toggled from the dashboard only.
+
+## Integration acceptance criteria
+
+- IC1: every widget id in section 1 renders at `/overlay` with a transparent background, in `live`, `waiting` and `unsupported` states, against replayed telemetry.
+- IC2: a widget opened for a game whose schema lacks a required semantic shows `unsupported` and no fabricated value.
+- IC3: a layout saved in the dashboard is returned unchanged by `GET /api/overlays/layout` after a backend restart.
+- IC4: an invalid `PUT` returns `400` and leaves the stored layout unchanged.
+- IC5: a second dashboard tab reflects a layout change without reload.
+- IC6 (phase 2): in the Windows desktop app, starting overlays from the dashboard creates one topmost, transparent, click-through window per enabled placement at the saved bounds; disabling a placement closes its window.
+- IC7 (phase 2): dragging a window in edit mode updates the layout shown in the dashboard, and the position survives a restart of RaceIQ.
+- IC8 (phase 2): an overlay window failure leaves telemetry recording running and the dashboard shows the `failed` state with a retry action.
+- IC9 (phase 2): when the backend runs outside the Windows desktop app, or the feature is off, the dashboard offers browser sources only and no start control.
