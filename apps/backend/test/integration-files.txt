@@ -91,7 +91,6 @@ apps/backend/test/setups/tuning/tune-queries.test.ts
 apps/backend/test/telemetry/bin-fixture-detection.test.ts
 apps/backend/test/telemetry/dynamic-sector-persistence.test.ts
 apps/backend/test/telemetry/line-spread-cache.test.ts
-apps/backend/test/telemetry/live-pipeline-calibration.test.ts
 apps/backend/test/telemetry/pipeline-live-issues.test.ts
 apps/backend/test/tracks/discovered-cars.test.ts
 apps/backend/test/tracks/discovered-tracks.test.ts
@@ -116,3 +115,4 @@ apps/backend/test/runtime/desktop-lifecycle.test.ts
 apps/backend/test/lap-analysis/ac-evo-overview-reference.test.ts
 apps/backend/test/overlays/layout-routes.test.ts
 apps/backend/test/runtime/data-dir-lock.test.ts
+apps/backend/test/runtime/udp-listener-failure.test.ts

@@ -6,7 +6,8 @@ export async function waitForSourcePrefix(sourceByteOffset: number): Promise<{ s
   return { sourcePath: filePath, fileDev, fileIno };
 }
 import { parentPort, workerData } from "node:worker_threads";
-import { mkdir, open, type FileHandle } from "node:fs/promises";
+import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";
+import { performance } from "node:perf_hooks";
 import { dirname } from "node:path";
 import { syncDirectoryTree } from "./durable-directory";
 if (!parentPort) throw new Error("Source writer requires worker thread");
@@ -30,6 +31,18 @@ const failSequence = (workerData as { failSequence?: number } | undefined)?.fail
 const syncIntervalMs = Number((workerData as { syncIntervalMs?: number } | undefined)?.syncIntervalMs ?? 1000);
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 let syncQueued = false;
+const SLOW_FLUSH_REPORT_MS = 100;
+let slowFlushLabel = "";
+
+async function ensureOpen(): Promise<void> {
+  if (handle) return;
+  if (!filePath) throw new Error("Writer path missing");
+  await mkdir(dirname(filePath), { recursive: true });
+  handle = await open(filePath, fileExclusive ? "wx" : "w");
+  const stats = await handle.stat({ bigint: true });
+  fileDev = stats.dev.toString();
+  fileIno = stats.ino.toString();
+}
 
 function queueSync(): void {
   if (syncQueued || terminal || admissionClosed) return;
@@ -80,26 +93,25 @@ async function syncFile(announce = true): Promise<void> {
   });
 }
 
-port.on("message", (message: { type: string; path?: string; exclusiveFile?: boolean; headerCountOffset?: number | null; patchCountOnClose?: boolean; records?: { sequence: number; bytes: Uint8Array; chargeBytes: number; sourceByteLength: number; frameCount: number; sourceRecordCount: number }[]; sequence?: number; count?: number; hadMeta?: boolean; requestId?: number; bytes?: number }) => {
+port.on("message", (message: { type: string; path?: string; exclusiveFile?: boolean; preopen?: boolean; slowFlushLabel?: string; removeEmpty?: boolean; headerCountOffset?: number | null; patchCountOnClose?: boolean; records?: { sequence: number; bytes: Uint8Array; chargeBytes: number; sourceByteLength: number; frameCount: number; sourceRecordCount: number }[]; sequence?: number; count?: number; hadMeta?: boolean; requestId?: number; bytes?: number }) => {
   if (terminal || admissionClosed) return;
   if (message.type === "start") {
     filePath = message.path ?? null;
     fileExclusive = message.exclusiveFile ?? false;
     directoryDurable = false;
+    slowFlushLabel = message.slowFlushLabel ?? "";
     if (syncIntervalMs > 0) syncTimer = setInterval(queueSync, syncIntervalMs);
+    if (message.preopen) writing = writing.then(async () => {
+      if (terminal) return;
+      await ensureOpen();
+      port.postMessage({ type: "opened", fileDev, fileIno });
+    }).catch(fail);
   } else if (message.type === "batch") {
     const records = message.records ?? [];
     const batchBytes = records.reduce((sum, record) => sum + record.chargeBytes, 0);
     writing = writing.then(async () => {
       if (terminal) return;
-      if (!filePath) throw new Error("Writer path missing");
-      if (!handle) {
-        await mkdir(dirname(filePath), { recursive: true });
-        handle = await open(filePath, fileExclusive ? "wx" : "w");
-        const stats = await handle.stat({ bigint: true });
-        fileDev = stats.dev.toString();
-        fileIno = stats.ino.toString();
-      }
+      await ensureOpen();
       if (failSequence !== undefined && records.some((record) => record.sequence === failSequence)) throw new Error("Injected source writer write failure");
       await writeRecords(records);
       for (const record of records) {
@@ -128,8 +140,12 @@ port.on("message", (message: { type: string; path?: string; exclusiveFile?: bool
     clearInterval(syncTimer ?? undefined);
     writing = writing.then(async () => {
       if (terminal) return;
+      let syncMs = 0;
+      let closeMs = 0;
       if (handle && filePath) {
+        let phaseStart = performance.now();
         await handle.sync();
+        syncMs += performance.now() - phaseStart;
         const closeCount = message.count ?? 0;
         const countOffset = message.headerCountOffset ?? 8;
         if (message.headerCountOffset !== null && (message.hadMeta || message.patchCountOnClose)) {
@@ -137,13 +153,21 @@ port.on("message", (message: { type: string; path?: string; exclusiveFile?: bool
           countBytes.writeUInt32LE(closeCount);
           await writeAll(countBytes, countOffset);
         }
-        await handle.sync();
+        if (message.headerCountOffset !== null) {
+          phaseStart = performance.now();
+          await handle.sync();
+          syncMs += performance.now() - phaseStart;
+        }
+        phaseStart = performance.now();
         await handle.close();
+        closeMs = performance.now() - phaseStart;
         handle = null;
+        if (slowFlushLabel && syncMs + closeMs > SLOW_FLUSH_REPORT_MS) console.warn(`[CaptureWriter] Flushed ${slowFlushLabel} (${(bytesWritten / 1048576).toFixed(1)} MB): sync ${Math.round(syncMs)}ms, close ${Math.round(closeMs)}ms`);
         if (!directoryDurable) {
           await syncDirectoryTree(dirname(filePath));
           directoryDurable = true;
         }
+        if (message.removeEmpty && bytesWritten === 0) await unlink(filePath).catch((error) => { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; });
       }
       terminal = true;
       latestDurableSequence = latestSequence;

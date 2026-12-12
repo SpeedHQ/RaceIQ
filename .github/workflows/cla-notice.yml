@@ -1,19 +1,37 @@
 name: CLA notice
 
+# Public repositories block pull_request_target by default. Piggyback on the
+# read-only pull_request run of Build & Test instead; workflow_run runs in the
+# base repository with a write token and never checks out pull-request code.
 on:
-  pull_request_target:
-    types: [opened]
+  workflow_run:
+    workflows: ["Build & Test"]
+    types: [requested]
 
 permissions:
   pull-requests: write
 
 jobs:
   notice:
-    if: github.event.pull_request.user.type != 'Bot'
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.actor.type != 'Bot'
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          REPO: ${{ github.repository }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          gh pr comment "$PR_URL" --body "By submitting this pull request, you agree to the [Contributor License Agreement](https://github.com/SpeedHQ/RaceIQ/blob/main/CLA.md). There is nothing separate to sign."
+          marker="<!-- cla-notice -->"
+          pr=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
+            --jq "map(select(.head.sha == \"$HEAD_SHA\")) | .[0].number // empty")
+          if [ -z "$pr" ]; then
+            echo "No open pull request for $HEAD_OWNER:$HEAD_BRANCH@$HEAD_SHA"
+            exit 0
+          fi
+          if gh api "repos/$REPO/issues/$pr/comments" --paginate --jq '.[].body' | grep -qF "$marker"; then
+            exit 0
+          fi
+          gh pr comment "$pr" --repo "$REPO" --body "$marker
+          By submitting this pull request, you agree to the [Contributor License Agreement](https://github.com/SpeedHQ/RaceIQ/blob/main/CLA.md). There is nothing separate to sign."

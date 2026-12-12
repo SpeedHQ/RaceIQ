@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { IRACING_MAP_CACHE_VERSION, orientIRacingOvalMap } from "@raceiq/game-iracing/track-map";
+import { getIRacingSvgTrackMap, IRACING_MAP_CACHE_VERSION, orientIRacingOvalMap } from "@raceiq/game-iracing/track-map";
 import {
   alignIRacingAutoSegmentsToTurnLabels,
   parseIRacingActiveSvg,
@@ -235,6 +235,17 @@ describe("iRacing official SVG track maps", () => {
       expect(cached.points.length).toBeGreaterThanOrEqual(20);
       expect(Array.isArray(cached.labels)).toBe(true);
       expect(Array.isArray(cached.pitLines)).toBe(true);
+    }
+  });
+
+  test("keeps the bundled map when the network answers with a non-SVG page", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(async () => new Response("<html><body>proxy</body></html>"), { preconnect: originalFetch.preconnect });
+    try {
+      const map = await getIRacingSvgTrackMap(515);
+      expect(map?.points.length).toBeGreaterThanOrEqual(20);
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 
