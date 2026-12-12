@@ -13,7 +13,8 @@ function getCatalog(): KunosCarCatalog {
 
 export function injectDiscoveredAcEvoCars(cars: { id: string; name: string; model?: string }[]): void {
   for (const car of cars) {
-    const entry = { id: car.id, model: car.model || catalogCarByLooseName(car.name)?.model || "", name: car.name, class: "Discovered" };
+    const known = (car.model ? getCatalog().byModel.get(car.model) : undefined) ?? catalogCarByLooseName(car.name);
+    const entry = { id: car.id, model: car.model || known?.model || "", name: car.name, class: known?.class ?? "Discovered" };
     discoveredById.set(car.id, entry);
     discoveredBySource.set(car.name.trim().normalize("NFC").toLowerCase(), entry);
   }
