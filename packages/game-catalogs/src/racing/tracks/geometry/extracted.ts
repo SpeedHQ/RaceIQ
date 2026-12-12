@@ -10,6 +10,7 @@ import { getAMS2TrackBoundaries } from "@raceiq/game-ams2-metadata/track-boundar
 import { getRecordedOutlineById } from "../recording/outlines";
 import { getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
+import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
 
 /** Tourist shares Nordschleife world coordinates, but not its lap origin or closing section. */
 function trimTouristBoundary(boundary: TrackBoundary, route: Point[]): TrackBoundary | null {
@@ -104,6 +105,7 @@ function trimTouristBoundary(boundary: TrackBoundary, route: Point[]): TrackBoun
 /** Resolve curated boundaries by native AC Evo identity without ordinal translation. */
 export function getTrackBoundariesById(trackId: string, gameId: string): TrackBoundary | null {
   if (!trackId) return null;
+  if (gameId === "lmu") return getLMUTrackBoundaries(trackId);
   if (gameId !== "ac-evo") {
     const ordinal = Number(trackId);
     return Number.isInteger(ordinal) ? getTrackBoundariesByOrdinal(ordinal, gameId) : null;

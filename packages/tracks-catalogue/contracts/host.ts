@@ -30,6 +30,8 @@ export interface DrawTrackOptions {
   highlightedSegments?: readonly number[] | null;
   /** Zero-based sector preview, using the source-defined boundaries. */
   highlightedSector?: number | null;
+  /** Racing line drawn over the track in the same projection as the outline. */
+  racingLine?: Point[] | null;
   pitLines?: readonly PitLine[] | null;
 }
 export interface SectorBounds { s1End: number; s2End: number }
@@ -148,7 +150,7 @@ export type TracksCatalogueSimpleMessage =
   | "tune_section_aero" | "tune_field_front_downforce" | "tune_field_rear_downforce" | "tune_section_differential" | "tune_field_rear_accel" | "tune_field_rear_decel" | "tune_field_front_accel" | "tune_field_front_decel" | "tune_field_center_differential" | "tune_section_brakes" | "tune_field_brake_balance" | "tune_field_brake_pressure"
   | "catalogtracksetups_community" | "catalogtracksetups_yours" | "catalogtracksetups_no_setups_yet" | "catalog_search_cars_placeholder" | "catalog_filter_all_cars" | "catalogtracksetups_name_car" | "catalogtracksetups_category_short"
   | "common_edit" | "common_save" | "common_cancel" | "trackdetail_segment_name_readonly" | "trackdetail_split_segment" | "trackdetail_remove_segment" | "trackdetail_s1_end" | "trackdetail_s2_end" | "trackdetail_s3_end" | "trackdetail_finish"
-  | "trackdetail_zoom_in" | "trackdetail_zoom_out" | "trackdetail_reset_zoom" | "track_detail_show_segments" | "track_detail_show_sectors" | "overlay_sectors" | "overlay_segments"
+  | "trackdetail_zoom_in" | "trackdetail_racing_line" | "trackdetail_racing_line_game" | "trackdetail_racing_line_generated" | "trackdetail_zoom_out" | "trackdetail_reset_zoom" | "track_detail_show_segments" | "track_detail_show_sectors" | "overlay_sectors" | "overlay_segments"
   | "track_detail_stats" | "track_detail_last_100" | "track_detail_no_laps_recorded" | "trackdetail_recent_label" | "label_best" | "track_detail_median" | "track_detail_worst" | "track_detail_typical_range" | "track_detail_p95" | "trackdetail_splits" | "trackdetail_splits_sectors" | "trackdetail_splits_native" | "trackdetail_trend" | "trackdetail_faster" | "trackdetail_slower" | "trackdetail_keeping_pace" | "trackdetail_worst_point" | "trackdetail_best_point" | "trackdetail_older"
   | "trackdetail_sectors" | "trackdetail_theoretical_best_tooltip" | "recap_theoretical_best" | "label_delta" | "trackdetail_most_variance_tooltip" | "trackdetail_by_car" | "trackdetail_by_lap_num" | "leaderboard_community"
   | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_all_classes" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"

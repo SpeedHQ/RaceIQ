@@ -53,7 +53,7 @@ export function createAdvancedDrivingScan(
     }
     return false;
   };
-  const racingLine = options.racingLine?.source === "track-data" && options.racingLine.points.length >= 20
+  const racingLine = (options.racingLine?.source === "track-data" || options.racingLine?.source === "generated") && options.racingLine.points.length >= 20
     ? options.racingLine.points : undefined;
   const noProjection: { direction: number; segment: number; offset?: number } = { direction: 0, segment: -1 };
   let previousLineSegment = -1;

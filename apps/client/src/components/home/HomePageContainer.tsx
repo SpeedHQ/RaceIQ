@@ -46,7 +46,7 @@ export function HomePageContainer() {
   const { data: recapCars } = useDashboardCars(recapGameId, latestRecap?.carId != null);
   const matchedRecapCar = recapCars?.find((car) => car.id === latestRecap?.carId);
   const latestRecapCarImageUrl = matchedRecapCar?.imageUrl || matchedRecapCar?.specs?.imageUrl || undefined;
-  const { data: latestRecapOutline } = useTrackOutline(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
+  const { data: latestRecapOutline, isLoading: latestRecapOutlineLoading } = useTrackOutline(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
   const { data: latestRecapBounds } = useTrackSectorBoundaries(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
   const trackNameRequests = useMemo(() => {
     const idsByGame = new Map<string, Set<string>>();
@@ -123,6 +123,7 @@ export function HomePageContainer() {
     latestRecapLoading={latestRecapLoading}
     latestRecapError={latestRecapError}
     latestRecapOutline={latestRecapOutline}
+    latestRecapOutlineLoading={latestRecapOutlineLoading}
     latestRecapBounds={latestRecapBounds}
     latestRecapCarImageUrl={latestRecapCarImageUrl}
     onAnalyseSession={sessionForNavigation}

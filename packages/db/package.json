@@ -17,6 +17,7 @@
     "./lap-eligibility": "./lap-eligibility.ts",
     "./lap-meta": "./lap-meta.ts",
     "./line-spread-cache-queries": "./line-spread-cache-queries.ts",
+    "./racing-line-cache-queries": "./racing-line-cache-queries.ts",
     "./migration-plan": "./migration-plan.ts",
     "./migrations": "./migrations.ts",
     "./schema": "./schema.ts",

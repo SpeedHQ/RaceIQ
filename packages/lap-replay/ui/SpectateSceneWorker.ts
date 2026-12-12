@@ -5,7 +5,7 @@ import type { ReplaySession, SpectateController } from "../contracts/spectate";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
 import type { SpectateFocusMode } from "./spectate-focus";
-import type { SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
+import type { PersonalLineScene, SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
 import type { RaceLineSpread } from "./spectate-line-spread";
 import { takeReplaySceneryPreload } from "./useReplaySceneryPreload";
 
@@ -92,6 +92,11 @@ export class SpectateSceneWorker {
   setTireTrailMode(mode: TireTrailMode) { this.send({ type: "tire-trail-mode", mode }); }
   setTireInfo(enabled: boolean, options: TireInfoSettings) { this.send({ type: "tire-info", enabled, options }); }
   setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
+  // SpectateScene.tsx calls these through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve.
+  // fallow-ignore-next-line unused-class-member
+  setPersonalLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "personal-line", enabled }); }
+  // fallow-ignore-next-line unused-class-member
+  setPersonalLineScene(scene: PersonalLineScene | null) { this.send({ type: "personal-line", scene }); }
   setInputWall(enabled: boolean) { this.send({ type: "indicator-setting", setting: "input-wall", enabled }); }
   startEvoScene(trackId: string, style: VenueStyle, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;

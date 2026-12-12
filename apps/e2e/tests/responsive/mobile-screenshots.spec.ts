@@ -57,6 +57,12 @@ async function waitForScreenshotData(page: Page, name: string) {
     await expect(workspace.getByText(/^1–\d+ of \d+ · page 1\/\d+$/)).toBeVisible();
   } else if (name.endsWith("-tracks")) {
     await expect(workspace.getByTestId(/^track-card-/).first()).toBeVisible();
+    // Cards fetch outlines only once scrolled into view, so only on-screen cards must finish.
+    await expect.poll(() => workspace.locator('[data-outline="loading"]').evaluateAll((cards) =>
+      cards.filter((card) => {
+        const rect = card.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+      }).length), { timeout: 30_000 }).toBe(0);
   } else if (name === "fm23-cars") {
     await expect(workspace.getByRole("checkbox").first()).toBeVisible();
   } else if (name === "fm23-track-detail") {

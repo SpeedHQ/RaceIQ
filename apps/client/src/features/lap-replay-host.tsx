@@ -15,6 +15,7 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useLapSemanticTelemetry, useCompareLineSpread } from "@/hooks/laps";
 import { useOpponentLapSemanticTelemetry } from "@/hooks/opponents";
 import { useTrackBoundaries } from "@/hooks/track-queries";
+import { usePersonalRacingLine, useLapRacingLine } from "@/hooks/racing-line";
 import { useTirePressureOptimal } from "@/hooks/catalog-queries";
 import { loadCarModelConfigs } from "@/data/car-models";
 import { resolveCarModelSelection } from "@/components/wireframe/resolve-car-model";
@@ -33,6 +34,7 @@ const host: ReplayHost = {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
   LoadingIndicator, TireDiagram, SteeringWheel, DataContent: ReplayDataContent, CompareAiPanel,
   useSettings, useUnits, useLocalStorage, usePanelLayout, useLapSemanticTelemetry, useOpponentLapSemanticTelemetry, useCompareLineSpread, useTrackBoundaries, useTirePressureOptimal,
+  usePersonalRacingLine, useLapRacingLine,
   spectateWorker: {
     create: () => new Worker(new URL("./lap-replay-scene.worker.ts", import.meta.url), { type: "module", name: "raceiq-replay-renderer" }),
     requestScenery: authenticatedFetch,

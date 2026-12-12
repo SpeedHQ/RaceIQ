@@ -32,6 +32,7 @@ export function HomePageView({
   latestRecapLoading,
   latestRecapError,
   latestRecapOutline,
+  latestRecapOutlineLoading = false,
   latestRecapBounds,
   latestRecapCarImageUrl,
   onAnalyseSession,
@@ -61,7 +62,7 @@ export function HomePageView({
   const showFinishPlaceholder = !latestSession || /^(race|sprint)/i.test(latestSession.sessionType?.trim() ?? "");
   const cleanDriving = latestRecap?.gameId === "iracing" ? sessionCleanDrivingScore(latestRecap.sparkline) : null;
   const latestSessionCard = (
-    <Card variant="transparent-panel" className="dashboard-hover-panel latest-session-card relative h-full p-4" aria-busy={latestSessionLoading || latestProcessingPending}>
+    <Card variant="transparent-panel" className="dashboard-hover-panel latest-session-card relative h-full p-4" aria-busy={latestSessionLoading || latestProcessingPending || latestRecapOutlineLoading}>
       <div className="flex items-start justify-between gap-2">
         <h2 className="mb-2 text-app-heading font-semibold text-app-text">{m.recap_latest_session()}</h2>
         {latestRecap?.personalBest?.isNew && latestRecap.bestLapSec != null && <span className="recap-pb shrink-0 px-2 py-0.5 text-app-label font-semibold">{m.recap_new_pb()}</span>}

@@ -154,4 +154,5 @@ apps/backend/test/tracks/model/track-model-join.test.ts
 apps/backend/test/tracks/model/track-roster.test.ts
 apps/backend/test/tracks/model/track-sectors.test.ts
 apps/backend/test/tracks/model/track-segment-generate.test.ts
+apps/backend/test/tracks/station-fractions.test.ts
 apps/backend/test/ai/corner-actions-schema.test.ts

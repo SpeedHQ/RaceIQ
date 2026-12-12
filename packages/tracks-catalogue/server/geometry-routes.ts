@@ -8,6 +8,9 @@ import { getLapMetaById, getLapById } from "@raceiq/backend-core/db/lap-read-que
 import { getTrackOutline as getDbTrackOutline } from "@raceiq/backend-core/db/track-queries";
 import { getBundledOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/geometry/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
+import { acEvoFreeRoamRacelineKey, generatedRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
+import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
+import type { GameId } from "@raceiq/shared/games/ids";
 import {
   getTrackOutlineById,
   getTrackRacelineById,
@@ -79,6 +82,104 @@ export const trackCalibrationRoutes = new Hono()
     }
   );
 
+/** `raceLine` keeps the game's own line first; `generatedRaceLine` is always the minimum-curvature one. */
+function raceLines(gameLine: Point[] | null | undefined, generated: Point[] | null) {
+  const hasGameLine = (gameLine?.length ?? 0) > 1;
+  return {
+    raceLine: hasGameLine ? gameLine! : generated,
+    generatedRaceLine: generated,
+    raceLineSource: hasGameLine ? "game" as const : generated ? "generated" as const : null,
+  };
+}
+
+type XZ = { x: number; z: number };
+type SharedBoundary = { leftEdge: XZ[]; rightEdge: XZ[]; pitLane: XZ[] | null };
+
+function edgeMidpoints(leftEdge: XZ[], rightEdge: XZ[]): XZ[] {
+  const length = Math.min(leftEdge.length, rightEdge.length);
+  return Array.from({ length }, (_, i) => ({
+    x: (leftEdge[i].x + rightEdge[i].x) / 2,
+    z: (leftEdge[i].z + rightEdge[i].z) / 2,
+  }));
+}
+
+function lmuBoundariesBody(trackId: string) {
+  const boundaries = getLMUTrackBoundaries(trackId);
+  return boundaries ? { ...boundaries, ...raceLines(boundaries.raceLine, getGeneratedRaceline("lmu", trackId, boundaries.leftEdge, boundaries.rightEdge)), coordSystem: "lmu" } : null;
+}
+
+function freeRoamBoundariesBody(mapKey: string, routeId: string | undefined) {
+  const route = routeId ? findAcEvoFreeRoamRoute(mapKey, routeId)?.route : undefined;
+  if (!route) return null;
+  const generated = getGeneratedRaceline("ac-evo", acEvoFreeRoamRacelineKey(mapKey, route.id), route.leftEdge, route.rightEdge);
+  return { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, ...raceLines(null, generated), pitLane: null, coordSystem: "acc" };
+}
+
+const EXTRACTED_COORD_SYSTEMS: Partial<Record<GameId, string>> = { ams2: "ams2-world", "f1-2025": "f1-2025", acc: "acc", "ac-evo": "acc" };
+
+function extractedBoundariesBody(trackId: string, gameId: GameId, extracted: TrackBoundary) {
+  const { leftEdge, rightEdge, pitLane } = extracted;
+  const generatedKey = generatedRacelineKey(gameId, trackId);
+  return {
+    leftEdge,
+    rightEdge,
+    centerLine: extracted.centerLine?.length ? extracted.centerLine : edgeMidpoints(leftEdge, rightEdge),
+    // Racing line the game ships, else the committed minimum-curvature line; the generated
+    // line is always offered as an alternative. Driving lines, not track geometry — the
+    // analyse map may draw one as an overlay on top of leftEdge/rightEdge.
+    ...raceLines(getTrackRacelineById(trackId, gameId), generatedKey ? getGeneratedRaceline(gameId, generatedKey, leftEdge, rightEdge) : null),
+    pitLane,
+    ...(extracted.additionalSections ? { additionalSections: extracted.additionalSections } : {}),
+    coordSystem: EXTRACTED_COORD_SYSTEMS[gameId] ?? "forza",
+  };
+}
+
+async function recordedOutlineFor(trackId: string, gameId: GameId) {
+  const stored = await getDbTrackOutline(trackId, gameId);
+  if (stored) return stored;
+  return hasRecordedOutlineById(trackId, gameId) ? getTrackOutlineById(trackId, gameId) : null;
+}
+
+function forzaOrRawBoundaries(boundaries: SharedBoundary, centerLine: XZ[], toSource: (points: XZ[]) => XZ[] | null) {
+  const leftForza = toSource(boundaries.leftEdge);
+  const rightForza = toSource(boundaries.rightEdge);
+  const centerForza = toSource(centerLine);
+  if (!leftForza || !rightForza || !centerForza) {
+    return { leftEdge: boundaries.leftEdge, rightEdge: boundaries.rightEdge, centerLine, pitLane: boundaries.pitLane, coordSystem: "tumftm" };
+  }
+  const pitForza = boundaries.pitLane ? toSource(boundaries.pitLane) : null;
+  return { leftEdge: leftForza, rightEdge: rightForza, centerLine: centerForza, pitLane: pitForza, coordSystem: "forza" };
+}
+
+async function sharedBoundariesBody(trackId: string, gameId: GameId) {
+  const calibration = getServerGame(gameId).runtime.trackCalibration!;
+  const sharedName = getSharedTrackName(trackId, gameId);
+  const boundaries = sharedName ? loadSharedBoundary(sharedName) as SharedBoundary | null : null;
+  if (!boundaries) return null;
+
+  // If we have a recorded Forza-coords outline AND a bundled TUMFTM outline,
+  // compute static alignment so boundaries match without needing live driving.
+  const recordedOutline = await recordedOutlineFor(trackId, gameId);
+  const bundledOutline = getBundledOutlineByOrdinal(Number(trackId));
+  if (recordedOutline && bundledOutline) {
+    calibration.computeStaticAlignment(trackId, bundledOutline, recordedOutline);
+  }
+
+  const centerLine = edgeMidpoints(boundaries.leftEdge, boundaries.rightEdge);
+  return forzaOrRawBoundaries(boundaries, centerLine, (points) => calibration.transformToSourceSpace(trackId, points));
+}
+
+async function trackBoundariesBody(trackId: string, gameId: GameId, routeId: string | undefined) {
+  if (gameId === "lmu") return lmuBoundariesBody(trackId);
+  const freeRoamMap = gameId === "ac-evo" ? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === trackId) : undefined;
+  if (freeRoamMap) return freeRoamBoundariesBody(freeRoamMap.key, routeId);
+  const extracted = getTrackBoundariesById(trackId, gameId);
+  if (extracted) return extractedBoundariesBody(trackId, gameId, extracted);
+  // Shared TUMFTM boundaries only work for Forza (has calibration transforms).
+  // F1/ACC use different coordinate spaces — shared data would be misaligned.
+  return gameId === "fm-2023" ? sharedBoundariesBody(trackId, gameId) : null;
+}
+
 export const trackGeometryRoutes = new Hono()
 
   // GET /api/track-boundaries/:trackId — track boundary edges (left/right + pit lane). On an AC EVO free-roam
@@ -90,98 +191,6 @@ export const trackGeometryRoutes = new Hono()
       const { trackId } = c.req.valid("param");
       const { gameId: validGameId, routeId } = c.req.valid("query");
       if (!validGameId) return c.json({ error: "gameId query parameter is required" }, 400);
-      if (validGameId === "lmu") {
-        const boundaries = getLMUTrackBoundaries(trackId);
-        return c.json(boundaries ? { ...boundaries, coordSystem: "lmu" } : null);
-      }
-      const freeRoamMap = validGameId === "ac-evo" ? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === trackId) : undefined;
-      if (freeRoamMap) {
-        const route = routeId ? findAcEvoFreeRoamRoute(freeRoamMap.key, routeId)?.route : undefined;
-        return c.json(route ? { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, raceLine: null, pitLane: null, coordSystem: "acc" } : null);
-      }
-      const sharedName = getSharedTrackName(trackId, validGameId);
-      const extractedBoundaries = getTrackBoundariesById(trackId, validGameId);
-      if (extractedBoundaries) {
-        let leftEdge = extractedBoundaries.leftEdge;
-        let rightEdge = extractedBoundaries.rightEdge;
-        let centerLine = extractedBoundaries.centerLine;
-        let pitLane = extractedBoundaries.pitLane;
-        if (!centerLine?.length) {
-          const minLen = Math.min(leftEdge.length, rightEdge.length);
-          centerLine = [];
-          for (let i = 0; i < minLen; i++) {
-            centerLine.push({
-              x: (leftEdge[i].x + rightEdge[i].x) / 2,
-              z: (leftEdge[i].z + rightEdge[i].z) / 2,
-            });
-          }
-        }
-
-        return c.json({
-          leftEdge,
-          rightEdge,
-          centerLine,
-          // Game reference racing line, if the game shipped one (ACC/AC Evo only).
-          // A driving line, not track geometry — the analyse map may draw it as an
-          // overlay on top of leftEdge/rightEdge. Null for every other game.
-          raceLine: getTrackRacelineById(trackId, validGameId),
-          pitLane,
-          ...(extractedBoundaries.additionalSections ? { additionalSections: extractedBoundaries.additionalSections } : {}),
-          coordSystem: validGameId === "ams2" ? "ams2-world" : validGameId === "f1-2025" ? "f1-2025" : (validGameId === "acc" || validGameId === "ac-evo") ? "acc" : "forza",
-        });
-      }
-
-      // Shared TUMFTM boundaries only work for Forza (has calibration transforms).
-      // F1/ACC use different coordinate spaces — shared data would be misaligned.
-      if (validGameId !== "fm-2023") return c.json(null);
-      const calibration = getServerGame(validGameId).runtime.trackCalibration!;
-
-      // Fall back to shared TUMFTM boundaries (need coordinate transform)
-      type SharedBoundary = { leftEdge: { x: number; z: number }[]; rightEdge: { x: number; z: number }[]; pitLane: { x: number; z: number }[] | null };
-      const boundaries: SharedBoundary | null = sharedName ? loadSharedBoundary(sharedName) as SharedBoundary : null;
-      if (!boundaries) return c.json(null);
-
-      // If we have a recorded Forza-coords outline AND a bundled TUMFTM outline,
-      // compute static alignment so boundaries match without needing live driving.
-      const recordedOutline = (await getDbTrackOutline(trackId, validGameId)) ?? (hasRecordedOutlineById(trackId, validGameId) ? getTrackOutlineById(trackId, validGameId) : null);
-      const bundledOutline = getBundledOutlineByOrdinal(Number(trackId));
-      if (recordedOutline && bundledOutline) {
-        calibration.computeStaticAlignment(trackId, bundledOutline, recordedOutline);
-      }
-
-      // Compute geometric center-line from midpoint of left/right edges
-      const minLen = Math.min(boundaries.leftEdge.length, boundaries.rightEdge.length);
-      const centerLine: { x: number; z: number }[] = [];
-      for (let i = 0; i < minLen; i++) {
-        centerLine.push({
-          x: (boundaries.leftEdge[i].x + boundaries.rightEdge[i].x) / 2,
-          z: (boundaries.leftEdge[i].z + boundaries.rightEdge[i].z) / 2,
-        });
-      }
-
-      // Transform TUMFTM coords -> Forza coords (uses live calibration or static alignment)
-      const leftForza = calibration.transformToSourceSpace(trackId, boundaries.leftEdge);
-      const rightForza = calibration.transformToSourceSpace(trackId, boundaries.rightEdge);
-      const centerForza = calibration.transformToSourceSpace(trackId, centerLine);
-      const pitForza = boundaries.pitLane ? calibration.transformToSourceSpace(trackId, boundaries.pitLane) : null;
-
-      if (leftForza && rightForza && centerForza) {
-        return c.json({
-          leftEdge: leftForza,
-          rightEdge: rightForza,
-          centerLine: centerForza,
-          pitLane: pitForza,
-          coordSystem: "forza",
-        });
-      }
-
-      // No transform available — return raw TUMFTM coords
-      return c.json({
-        leftEdge: boundaries.leftEdge,
-        rightEdge: boundaries.rightEdge,
-        centerLine,
-        pitLane: boundaries.pitLane,
-        coordSystem: "tumftm",
-      });
+      return c.json(await trackBoundariesBody(trackId, validGameId, routeId));
     }
   );

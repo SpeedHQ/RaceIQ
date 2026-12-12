@@ -17,6 +17,8 @@ import { availableSpectateFocusModes, buildSpectateFocus, FOCUS_MODES, type Spec
 import { SpectateFocusToolbar } from "./SpectateFocusToolbar";
 import { SpectateDataPanel } from "./SpectateDataPanel";
 import { ReplaySegmentsPanel } from "./ReplaySegmentsPanel";
+import { RacingLinePanel } from "./racing-line/RacingLinePanel";
+import { RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
 import { useLocalStorage } from "./host"
 import { SpectateWorkspace } from "./SpectateWorkspace"
@@ -74,6 +76,8 @@ const [aiHeaderControls, setAiHeaderControls] = useState<HTMLDivElement | null>(
 const [dataOpen, setDataOpen] = useLocalStorage(single ? "replay-data-open" : "spectate-data-open", single);
 const [insightsOpen, setInsightsOpen] = useLocalStorage(single ? "replay-insights-open" : "spectate-insights-open", false);
 const [segmentsOpen, setSegmentsOpen] = useLocalStorage("replay-segments-open", false);
+const [racingLineOpen, setRacingLineOpen] = useLocalStorage("replay-racing-line-open", false);
+const racingLineSupported = single && !opponentPair && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId);
 const view = useRef<HTMLDivElement>(null);
 useLayoutEffect(() => {
   const root = view.current;
@@ -114,6 +118,8 @@ return (
       content: <div className="h-full overflow-y-auto"><SpectateDataPanel pair={pair} controller={controller} /></div> }] : []),
     ...(single ? [{ id: "replay-segments-panel", label: m.overlay_segments(), open: segmentsOpen, width: 288, closedWidth: 88, toggle: setSegmentsOpen,
       content: <ReplaySegmentsPanel lap={pair.a} controller={controller} segments={segments} /> }] : []),
+    ...(racingLineSupported ? [{ id: "replay-racing-line-panel", label: m.overlay_racing_line(), open: racingLineOpen, width: 416, closedWidth: 88, toggle: setRacingLineOpen,
+      content: <RacingLinePanel pair={pair} controller={controller} segments={segments} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-insights-panel" : "spectate-insights-panel", label: m.analyse_tab_insights(), open: insightsOpen, width: 384, closedWidth: 88, toggle: setInsightsOpen,
       content: <SpectateInsightsPanel pair={pair} controller={controller} /> }] : []),
     ...(!opponentPair ? [{ id: single ? "replay-ai-panel" : "spectate-ai-panel", label: m.label_ai_analysis(), open: aiOpen, closedWidth: 112, toggle: onAiOpenChange,

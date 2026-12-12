@@ -45,6 +45,8 @@ export class EventRun {
 }
 import type { LapPathPoint } from "@raceiq/shared/racing/tracks/path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
+import type { TrackCorridor } from "../track-excursions";
 
 export type InsightCategory = "suspension" | "tires" | "driving" | "mechanical";
 export const RACING_LINE_SEMANTIC_ID = "track.racing-line" as const;
@@ -57,12 +59,41 @@ export type RacingLineReference =
     }
   | {
       semanticId: typeof RACING_LINE_SEMANTIC_ID;
+      source: "generated";
+      points: readonly LapPathPoint[];
+    }
+  | {
+      semanticId: typeof RACING_LINE_SEMANTIC_ID;
+      /** Committed geometric line solved from the track edges, independent of any driver's laps. */
+      source: "minimum-curvature";
+      points: readonly LapPathPoint[];
+    }
+  | {
+      semanticId: typeof RACING_LINE_SEMANTIC_ID;
       source: "unavailable";
       reason: "missing-track-identity" | "missing-track-data";
     };
 
+export const TRACK_BOUNDARY_SEMANTIC_ID = "track.boundaries" as const;
+
+/** Track edges in the lap's telemetry coordinates, for wheels-off-track detection. */
+export type TrackBoundaryReference =
+  | {
+      semanticId: typeof TRACK_BOUNDARY_SEMANTIC_ID;
+      source: "track-data";
+      corridor: TrackCorridor;
+    }
+  | {
+      semanticId: typeof TRACK_BOUNDARY_SEMANTIC_ID;
+      source: "unavailable";
+      reason: "unverified-game" | "missing-track-identity" | "missing-track-data";
+    };
+
 export interface LapAnalysisContext {
   racingLine?: RacingLineReference;
+  trackBoundaries?: TrackBoundaryReference;
+  /** Curated segments, used to name the corner a finding happened in. */
+  segments?: readonly NamedSegment[];
   /** Canonical electronics channels, aligned with the prepared analysis packets. */
   tractionControlActive?: readonly (boolean | undefined)[];
   tractionControlIntervention?: readonly (number | undefined)[];
@@ -151,6 +182,7 @@ export const INSIGHT_DETECTORS: readonly Omit<LapDetectorCoverage, "status" | "r
   { id: "mech-peak-power", category: "mechanical", label: "Peak Power" },
   { id: "mech-boost-anomaly", category: "mechanical", label: "Boost Drop" },
   { id: "driving-low-pedal-window", category: "driving", label: "Longest Low-Pedal Interval" },
+  { id: "driving-wheels-off-track", category: "driving", label: "Wheels Off Track" },
 ];
 
 export const INSIGHT_ORDER = {
@@ -164,7 +196,7 @@ export const INSIGHT_ORDER = {
   brakeDrag: 26, downshiftOverRev: 27, lateBrakingOvershoot: 28,
   understeerScrub: 29, oversteerSlide: 30, steeringSawing: 31,
   throttleMicroLifts: 32, kerbRiding: 33, fuel: 34, peakPower: 35, boost: 36,
-  lowPedalWindow: 37,
+  lowPedalWindow: 37, wheelsOffTrack: 38,
 } as const;
 
 export interface OrderedInsight {

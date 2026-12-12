@@ -124,8 +124,8 @@ export function TrackCard({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cardRef = useRef<HTMLButtonElement>(null);
   const [outlineVisible, setOutlineVisible] = useState(false);
-  const [parsedOutline, setParsedOutline] = useState<ParsedTrackOutline>(NO_TRACK_OUTLINE);
-  const { points: outline, pitLines, flipX, flipZ } = parsedOutline;
+  const [parsedOutline, setParsedOutline] = useState<ParsedTrackOutline | null>(null);
+  const { points: outline, pitLines, flipX, flipZ } = parsedOutline ?? NO_TRACK_OUTLINE;
 
   useEffect(() => {
     if (!track.hasOutline || !cardRef.current) return;
@@ -136,7 +136,7 @@ export function TrackCard({
     if (!track.hasOutline || !outlineVisible) return;
     operations.outline(track.id, gameId ?? undefined)
       .then((data) => setParsedOutline(parseTrackOutline(data)))
-      .catch(() => {});
+      .catch(() => setParsedOutline(NO_TRACK_OUTLINE));
   }, [track.id, track.hasOutline, gameId, outlineVisible]);
 
   useEffect(() => {
@@ -153,6 +153,7 @@ export function TrackCard({
       type="button"
       ref={cardRef}
       data-testid={`track-card-${track.id}`}
+      data-outline={!track.hasOutline ? "none" : parsedOutline ? "settled" : "loading"}
       className={`${TRACK_CARD_SHELL_CLASS} text-left cursor-pointer transition-all hover:border-app-border-hover hover:bg-app-surface-hover/50`}
       onClick={() => onSelect(track)}
     >

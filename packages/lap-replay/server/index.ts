@@ -10,7 +10,7 @@ import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/an
 import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { INSIGHT_DETECTORS } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
-import { resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
+import { loadGeneratedRacingLineReference, resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
 import { getOrComputeLapInsights, recomputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { getLapMetaById, getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { getLapReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -184,7 +184,7 @@ export const replayRoutes = new Hono()
         return c.body(JSON.stringify(encoder.finish({ lapId: id, requestedSemanticIds, sectorTimes: meta.sectorTimes, sectorStarts: nativeLayout?.starts })), 200, { "Content-Type": MOTION_REPLAY_MEDIA_TYPE });
       }
       const processed = processLap(replayPackets, meta.gameId);
-      const analysis = runInsightScanWithCoverage(processed.packets, meta.gameId, resolveLapAnalysisContext(meta.gameId, meta.trackId, processed.packets));
+      const analysis = runInsightScanWithCoverage(processed.packets, meta.gameId, resolveLapAnalysisContext(meta.gameId, meta.trackId, processed.packets, await loadGeneratedRacingLineReference(meta.gameId, meta.trackId, meta.carId)));
       restoreFrameIndices(analysis.insights, processed.sourceIndices);
       const metadata = {
         lapId: id, requestedSemanticIds: requestedSemanticIds ?? replay!.requestedSemanticIds,

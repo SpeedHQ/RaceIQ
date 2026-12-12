@@ -11,7 +11,9 @@
     "./data/seed-snapshot": "./src/data/seed-snapshot.ts",
     "./lib/compression": "./src/lib/compression.ts",
     "./tracks/track-coverage": "./src/tracks/track-coverage.ts",
-    "./telemetry/generate-demo-fixture": "./src/telemetry/generate-demo-fixture.ts"
+    "./telemetry/generate-demo-fixture": "./src/telemetry/generate-demo-fixture.ts",
+    "./tracks/racing-line-corridors": "./src/tracks/racing-line-corridors.ts",
+    "./tracks/station-fractions": "./src/tracks/station-fractions.ts"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -29,6 +31,12 @@
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "@raceiq/game-acc-metadata": "workspace:*",
+    "@raceiq/game-ac-evo-metadata": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-fm-2023-metadata": "workspace:*",
+    "@raceiq/game-f1-2025-metadata": "workspace:*",
+    "@raceiq/game-ams2-metadata": "workspace:*",
+    "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/test-support": "workspace:*",

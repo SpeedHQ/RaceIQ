@@ -2238,6 +2238,22 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `CREATE INDEX IF NOT EXISTS time_attack_runs_route ON time_attack_runs(map, route_id)`,
     ],
   },
+  {
+    version: 88,
+    name: "racing line cache",
+    sql: [
+      `CREATE TABLE IF NOT EXISTS racing_line_cache (
+        game_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        lap_set_hash TEXT NOT NULL,
+        algorithm_version INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        computed_at TEXT NOT NULL,
+        PRIMARY KEY (game_id, track_id, car_id)
+      )`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);
