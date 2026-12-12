@@ -121,7 +121,7 @@
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-55-22-777Z.bin.gz",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-eifel-time-attack-2026-12-10/**",
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-eifel-restart-2026-12-12/**",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z/**",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/**",
