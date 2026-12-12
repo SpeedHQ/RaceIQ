@@ -4,22 +4,6 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapDetectorFactory } from "../lap-detection/types";
 import type { LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
-import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
-import type { Transform } from "../tracks/calibration";
-
-export interface TrackCalibration {
-  feedCalibrationPosition(trackId: string, position: Point, lap: number, outline: Point[], progress?: number, boundary?: TrackBoundary): void;
-  resetLiveCalibration(trackId: string): void;
-  calibrateFromPositions(trackId: string, positions: Point[], outline: Point[], boundary?: TrackBoundary): boolean;
-  computeStaticAlignment(trackId: string, outline: Point[], source: Point[]): void;
-  transformToSourceSpace(trackId: string, points: Point[]): Point[] | null;
-  getCalibrationStatus(trackId: string): { calibrated: boolean; collecting: boolean; pointsCollected: number; transform: Transform | null };
-  getCalibrationComparison(trackId: string): {
-    calibrated: boolean; pointsCollected: number; current: Transform | null;
-    history: { sequence: number; lapNumber: number; transform: Transform; rmse: number | null; points: number }[];
-  };
-}
-
 
 export interface ImportedPacketWindow { offset: number; count: number }
 export interface ImportedTelemetryRow {
@@ -40,8 +24,6 @@ export interface ServerGameRuntimePolicy {
 
   /** Override packet BestLap from session detector state when native field is weak. */
   bestLapFromSession: boolean;
-
-  trackCalibration?: TrackCalibration;
 
   /** Per-pipeline tracker of the route the player is driving, shown in the live header. */
   createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;

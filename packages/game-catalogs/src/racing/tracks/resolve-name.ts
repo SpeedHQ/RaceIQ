@@ -3,7 +3,7 @@ import { loadAcEvoCenterLineByName, loadAcEvoRaceLineByName } from "@raceiq/shar
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import { SHARED_DIR, USER_TRACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
+import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { getAccSharedTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { getF1TrackInfo } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { getFmBundledTrackName, getFmTrackName } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
@@ -65,25 +65,6 @@ export function computedAverageFileName(gameId: string, ordinal: number): string
 
 export function bundledTrackDir(gameId: string): string {
   return resolve(SHARED_DIR, "tracks", gameId);
-}
-
-export function toBundledPath(gameId: string, relativePath: string): string | null {
-  const normalized = relativePath.startsWith("extracted/")
-    ? relativePath.slice("extracted/".length)
-    : relativePath;
-  const match = normalized.match(/^(\w+)-(\d+)\.(json|csv)$/);
-  if (!match) return normalized;
-  const name = getBundledTrackName(gameId, Number.parseInt(match[2], 10));
-  if (!name) return null;
-  const kind = match[1] === "recorded" ? "centerline" : match[1];
-  return `${name}-${kind}.${match[3]}`;
-}
-
-export function readUserOrBundled(gameId: string, relativePath: string): string | null {
-  const userResult = readDataFile(resolve(USER_TRACKS_DIR, gameId, relativePath));
-  if (userResult !== null) return userResult;
-  const bundledPath = toBundledPath(gameId, relativePath);
-  return bundledPath ? readDataFile(resolve(bundledTrackDir(gameId), bundledPath)) : null;
 }
 
 const bundledPointCache = new Map<string, TrackPoint[] | null>();
