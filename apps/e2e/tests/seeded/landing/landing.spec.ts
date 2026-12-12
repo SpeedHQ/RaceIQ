@@ -8,8 +8,8 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 test("global landing cards, period filters, and recent sessions navigate", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Latest Session" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent sessions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
 
   for (const game of SEEDED_GAME_CASES) {
     await expect(page.locator(`a[data-game-brand="${game.gameId}"]`)).toHaveAttribute("href", `/${game.prefix}`);

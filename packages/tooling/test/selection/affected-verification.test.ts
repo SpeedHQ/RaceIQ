@@ -328,6 +328,37 @@ describe("affected verification selector", () => {
       expect(docs.expected.test).toBe(true);
     });
 
+    const editLockfile = (lockEdit: (lock: string) => string, manifest = true) => {
+      const lockPath = resolve(fixture, "bun.lock");
+      const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
+      const [lock, pkg] = [readFileSync(lockPath, "utf8"), readFileSync(manifestPath, "utf8")];
+      return selectChanges(() => {
+        writeFileSync(lockPath, lockEdit(lock));
+        if (manifest) writeFileSync(manifestPath, pkg.replace('"dependencies": {', '"dependencies": {\n    "effect": "4.1.5",'));
+      }, () => {
+        writeFileSync(lockPath, lock);
+        writeFileSync(manifestPath, pkg);
+      });
+    };
+    const addCaptureFormatsEffect = (lock: string) =>
+      lock.replace('"name": "@raceiq/capture-formats",\n      "dependencies": {', '"name": "@raceiq/capture-formats",\n      "dependencies": {\n        "effect": "4.1.5",');
+
+    scenario("a lockfile edit matching a changed manifest selects what the manifest edit alone selects", () => {
+      const withLockfile = editLockfile(addCaptureFormatsEffect);
+      assertAffected(withLockfile);
+      const manifestOnly = editLockfile((lock) => lock);
+      // Desktop packaging hashes bun.lock directly, so only the desktop job may differ.
+      const browserWork = ({ browserMatrix, responsive, storybook, build }: Record<string, unknown>) => ({ browserMatrix, responsive, storybook, build });
+      expect(browserWork(withLockfile)).toEqual(browserWork(manifestOnly));
+      expect(withLockfile.desktop).toBe(true);
+    });
+
+    scenario("lockfile edits a manifest does not explain select the full inventory", () => {
+      expect(editLockfile(addCaptureFormatsEffect, false).reason).toBe("verification contract changed: bun.lock");
+      const resolved = editLockfile((lock) => addCaptureFormatsEffect(lock).replace(/("effect": \["effect@4\.1\.5", "", \{\}, ")sha512-/, "$1sha512-X"));
+      expect(resolved.reason).toBe("verification contract changed: bun.lock");
+    });
+
     scenario("a package markdown edit does not select browser or build work", () => {
       const markdown = select("apps/client/src/components/README.md");
       assertAffected(markdown);

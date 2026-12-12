@@ -21,6 +21,9 @@
 - New Le Mans Ultimate recordings that keep opponent data load and process faster. Older RaceIQ versions cannot read opponent data from these recordings.
 - F1 25 braking and acceleration g-force now come from the right sensor axis instead of the car's vertical load.
 
+- Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.
+- RaceIQ no longer shuts down mid-session when saving a lap or starting a session on slower disks, which previously required restarting RaceIQ.
+
 ### Internal
 - Dump mode writes `.riqdump` files that also hold the game's raw output 1:1 (full shared-memory pages for ACC, AC Evo and LMU, raw SDK bytes for iRacing), so fields a game adds later can be extracted from old dumps. Raw capture is dump-only; production processing is unchanged, and legacy `.bin` dumps still replay. New recording fixtures must be `.riqdump` captures: `bun run fixtures:create` rejects legacy dumps, and existing `.bin` fixtures stay only for the tests that already use them.
 - Development startup and translation edits no longer wait on full Paraglide type generation; messages are ready in about a second and declarations follow in the background.
@@ -33,3 +36,6 @@
 - Assetto Corsa EVO and F1 25 track scenes share one scene engine (wire contract, venue lifecycle, viewer stream) and decode on a pool of worker threads, so venue indexing and cell requests no longer wait behind decoding and another game's scene needs only its own file readers.
 - The CI telemetry catalog check no longer fails when the base branch moves during a pull request run.
 - The release upgrade smoke runs against releases from before the workspace move and skips imported .ibt sessions when verifying per-lap captures, and release E2E covers Eifel without an installed game, Space on focused Spectate controls, and the F1 live ERS gauge.
+- Pull requests whose lockfile changes only follow their own package manifest edits no longer run every CI browser and render check.
+- Diagnostics downloads now include `crash.log` and `launcher.log`, and the server log records every process exit code, main-thread stalls, and slow capture flushes and database writes, so unexpected shutdowns and freezes can be traced.
+- Session capture files are now written and flushed on a worker thread so disk flushes can't stall live telemetry.
