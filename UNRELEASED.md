@@ -7,6 +7,8 @@
 - OBS stream overlays have a sharper broadcast look and add lap times, a pace chart, steering inputs, sectors, tyres, fuel, ERS, track map, g-force, weather and a post-session recap.
 - Car damage on the F1 live dashboard and the OBS damage overlay now shows a labelled top-down car, with damaged parts highlighted by severity.
 ### Fixes
+- F1 25 gaps to the car ahead and to the leader now use the game's own timing instead of an estimate from distance and speed.
+- Live iRacing telemetry now shows channels such as suspension travel while you drive, instead of reporting them as unavailable.
 - On the Sessions page, show a hand cursor over desktop rows that can expand.
 - On the Sessions page, Replay works again for laps from recent recordings instead of showing "Raw telemetry removed".
 - Recording and importing Assetto Corsa EVO sessions no longer slows down when the game reports no track name, such as in solo or time-attack sessions.
