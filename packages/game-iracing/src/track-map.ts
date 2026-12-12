@@ -153,14 +153,15 @@ async function loadMap(ordinal: number): Promise<IRacingSvgTrackMap | null> {
     fetchSvg(track.turnsMapUrl || layerUrl("turns.svg")),
     track.pitMapUrl ? fetchSvg(track.pitMapUrl) : null,
   ]);
-  if (!activeSvg) {
+  const map = activeSvg ? parseIRacingActiveSvg(activeSvg, startFinishSvg, turnsSvg, pitRoadSvg) : null;
+  if (!map) {
+    // Proxies and captive portals can answer 200 with non-SVG bodies; keep the bundled map.
     memoryCache.delete(ordinal);
     return cached ? orient(cached.map) : null;
   }
-  const map = parseIRacingActiveSvg(activeSvg, startFinishSvg, turnsSvg, pitRoadSvg);
-  const oriented = map ? orient(map) : null;
-  if (oriented) writeCachedMap(ordinal, mapUrl, oriented, !!pitRoadSvg || !track.pitMapUrl);
-  if ((!pitRoadSvg && track.pitMapUrl) || !oriented?.startFinishAligned || !oriented.forwardDirectionKnown) memoryCache.delete(ordinal);
+  const oriented = orient(map);
+  writeCachedMap(ordinal, mapUrl, oriented, !!pitRoadSvg || !track.pitMapUrl);
+  if ((!pitRoadSvg && track.pitMapUrl) || !oriented.startFinishAligned || !oriented.forwardDirectionKnown) memoryCache.delete(ordinal);
   return oriented;
 }
 

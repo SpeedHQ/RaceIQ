@@ -14,9 +14,6 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { PitTracker } from "../live-strategy/pit-tracker";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
-import type { TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
@@ -83,7 +80,6 @@ export class LiveTelemetryPipeline {
   private _onSessionFinalized?: (sessionId: number, gameId: GameId) => Promise<void>;
   private _finalizedResultSessions = new Set<number>();
   private _resultFinalizations = new Map<number, Promise<void>>();
-  private _calibrationBoundary: TrackBoundary | null = null;
   private _ingressBarrier: Promise<void> | null = null;
   private _activePacketProcessing = new Set<Promise<void>>();
   private _packetQueue = Promise.resolve();
@@ -544,9 +540,6 @@ export class LiveTelemetryPipeline {
         const trackIdentity = session.trackId;
         const carIdentity = session.carId;
         const adapter = getServerGame(session.gameId);
-        const calibration = adapter.runtime.trackCalibration;
-        calibration?.resetLiveCalibration(trackIdentity);
-        this._calibrationBoundary = calibration ? getTrackBoundariesById(trackIdentity, session.gameId) : null;
 
         await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
         this.pitTracker.reset();
@@ -826,23 +819,6 @@ export class LiveTelemetryPipeline {
     }
 
     const pit = this.pitTracker.feed(packet, this.sectorTracker.getTrackLength(), this.sectorTracker.getLapDistStart());
-
-    // Collect calibration positions for adapters that require track-outline alignment.
-    if (this._totalProcessed % 6 === 0 && adapter.runtime.trackCalibration) {
-      const session = detector.session;
-      const trackIdentity = session?.trackId;
-      if (session && trackIdentity) {
-        const outline = getTrackOutlineById(trackIdentity, session.gameId);
-        if (outline) {
-          const trackLength = this.sectorTracker.getTrackLength();
-          const normalizedProgress =
-            Number.isFinite(packet.DistanceTraveled) && Number.isFinite(trackLength) && trackLength > 0
-              ? (((packet.DistanceTraveled % trackLength) + trackLength) % trackLength) / trackLength
-              : undefined;
-          adapter.runtime.trackCalibration.feedCalibrationPosition(trackIdentity, { x: packet.PositionX, z: packet.PositionZ }, packet.LapNumber, outline, normalizedProgress, this._calibrationBoundary ?? undefined);
-        }
-      }
-    }
 
     // Live Tuning Dashboard transient detector — gated, off by default. Stateless
     // per-packet call; skipped entirely (no cost) unless the client opted in.

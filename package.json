@@ -100,6 +100,7 @@
     "@types/bun": "^1.4.5",
     "concurrently": "^10.0.7",
     "drizzle-kit": "^0.31.11",
+    "fallow": "^3.57.0",
     "lefthook": "^2.2.3",
     "lighthouse": "^13.6.0",
     "oxlint": "1.95.0",

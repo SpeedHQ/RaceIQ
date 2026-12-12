@@ -69,8 +69,3 @@ export interface TrackBoundaries {
   generatedRaceLine?: Point[] | null;
   raceLineSource?: "game" | "generated" | null;
 }
-
-export interface TrackCalibration {
-  calibrated: boolean;
-  pointsCollected: number;
-}

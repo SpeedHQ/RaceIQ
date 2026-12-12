@@ -106,9 +106,12 @@ Source: "..\dist\credstore.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "raceiq-launcher.vbs"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-; Public contains only packaged assets; replace it completely on every install/upgrade.
-; User data lives under data and is intentionally preserved.
+; public, data and node_modules hold only packaged software files; replace them completely on every
+; install/upgrade so files removed from a release don't linger. User data lives in %APPDATA%\RaceIQ
+; (database, settings, logs, userdata) and is never touched by the installer.
 Type: filesandordirs; Name: "{app}\public\*"
+Type: filesandordirs; Name: "{app}\data\*"
+Type: filesandordirs; Name: "{app}\node_modules\*"
 
 [Registry]
 ; Create startup entry on install (enabled by default)
