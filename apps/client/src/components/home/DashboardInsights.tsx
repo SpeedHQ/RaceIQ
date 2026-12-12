@@ -232,7 +232,7 @@ function TrackDistribution({ insights, trackNames, periodSummary, loading, error
           {Array.from({ length: 6 }, (_, index) => {
             const slice = unavailable ? undefined : slices[index];
             const name = !slice ? "—" : slice.track
-              ? resolveTrackDisplayName(slice.track.gameId, { trackIdentity: slice.track.trackIdentity }, trackNames) ?? m.home_insights_unknown_track()
+              ? slice.track.routeName ?? resolveTrackDisplayName(slice.track.gameId, { trackIdentity: slice.track.trackIdentity }, trackNames) ?? m.home_insights_unknown_track()
               : m.home_insights_other_tracks({ count: othersCount });
             return <li key={index} className="grid min-w-0 grid-cols-[0.5rem_minmax(0,1fr)_2.25rem] items-center gap-1.5 text-app-detail">
               <span className="size-2 rounded-full" style={{ backgroundColor: slice ? colors[index % colors.length] : "var(--app-progress-track)" }} aria-hidden="true" />

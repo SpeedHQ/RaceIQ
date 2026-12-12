@@ -62,7 +62,7 @@ async function waitForScreenshotData(page: Page, name: string) {
   } else if (name === "fm23-track-detail") {
     await expect(workspace.getByText("Paddock Hill Bend (1)", { exact: true })).toBeVisible();
   } else if (name === "home" || name.endsWith("-landing")) {
-    await expect(workspace.getByRole("heading", { name: "Recent sessions" })).toBeVisible();
+    await expect(workspace.getByRole("heading", { name: "Recent activity" })).toBeVisible();
     await expect(workspace.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
     await expect(workspace.getByRole("alert")).toHaveCount(0);
   } else {

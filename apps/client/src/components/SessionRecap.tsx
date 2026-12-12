@@ -137,10 +137,10 @@ function Tile({ label, value, sub, color }: { label: string; value: string; sub?
 function formatDelta(sec: number): string {
   return `${sec >= 0 ? "-" : "+"}${Math.abs(sec).toFixed(3)}`;
 }
-function formatDistance(m: number): string {
+export function formatDistance(m: number): string {
   return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
 }
-function formatDuration(sec: number): string {
+export function formatDuration(sec: number): string {
   const totalMin = Math.round(sec / 60);
   if (totalMin < 60) return `${totalMin}m`;
   const h = Math.floor(totalMin / 60);
@@ -159,6 +159,18 @@ function compactTrackPoints(outlineData?: TrackOutlineData): { points: { x: numb
   }
   if (maxX <= minX || maxZ <= minZ) return null;
   return { points, viewBox: `${minX} ${minZ} ${maxX - minX} ${maxZ - minZ}` };
+}
+
+export function CompactTrackOutline({ outlineData }: { outlineData?: TrackOutlineData }) {
+  const track = compactTrackPoints(outlineData);
+  if (!track) return null;
+  const flipX = !Array.isArray(outlineData) && outlineData?.flipX;
+  const polyline = <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />;
+  return (
+    <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className="h-12 w-16 shrink-0 overflow-visible text-app-text">
+      {flipX ? <g transform={`translate(${Number(track.viewBox.split(" ")[0]) * 2 + Number(track.viewBox.split(" ")[2])},0) scale(-1,1)`}>{polyline}</g> : polyline}
+    </svg>
+  );
 }
 
 function Sparkline({ laps }: { laps: SessionRecapDto["sparkline"] }) {
@@ -213,8 +225,6 @@ export interface SessionRecapViewProps {
 export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishPosition, showTrackMap = true, compact = false, sessionType, resultClassification, copied = false, onCopy, onAnalyse, outlineData, bounds, carImage, processing, processingLoading = false, onRefreshProcessing }: SessionRecapViewProps) {
   const canRequestAnalyse = linkToAnalyse && gameId === recap.gameId && recap.bestLapId != null && onAnalyse != null;
   const canAnalyse = canRequestAnalyse && !processingLoading && processing?.state === "ready";
-  const track = compactTrackPoints(outlineData);
-  const flipX = !Array.isArray(outlineData) && outlineData?.flipX;
   const typeLabel = sessionType?.trim() && sessionType.trim().toLowerCase() !== "unknown" ? sessionType.trim().replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "—";
   const isRace = /^(race|sprint)/i.test(sessionType?.trim() ?? "");
   const classification = resultClassification?.trim().toLowerCase();
@@ -236,7 +246,7 @@ export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishP
         <div className={`min-w-0 ${compact ? "relative max-w-[65%] @max-sm:max-w-full" : ""}`}>
           {compact ? <>
             <div className="flex items-center gap-3">
-              {track && <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className="h-12 w-16 shrink-0 overflow-visible text-app-text">{flipX ? <g transform={`translate(${Number(track.viewBox.split(" ")[0]) * 2 + Number(track.viewBox.split(" ")[2])},0) scale(-1,1)`}><polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g> : <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />}</svg>}
+              <CompactTrackOutline outlineData={outlineData} />
               <div className="min-w-0 break-words text-app-heading font-semibold leading-tight text-app-text">{recap.trackName}</div>
             </div>
             <div className="mt-2 flex items-start gap-2 text-app-subtext text-app-text-secondary">

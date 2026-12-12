@@ -95,8 +95,14 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
     const recent = dashboard.recentSessions.filter(entry => entry.id === recorded[0]!.id);
     expect(recent).toEqual([expect.objectContaining({
       lapCount: 1, bestLapSeconds: null,
-      run: { kind: "time-attack", map: "eifel", routeId: "ta_meuspath_nurburg_uphill", routeName: "Meuspath–Nürburg Bergauf", lapId: finished.id, lapTime: expect.closeTo(123.545, 3), isValid: false },
+      run: { kind: "time-attack", map: "eifel", routeId: "ta_meuspath_nurburg_uphill", routeName: "Meuspath–Nürburg Bergauf", lapId: finished.id, lapTime: expect.closeTo(123.545, 3), isValid: false,
+        sectorTimes: expect.any(Array), distanceM: expect.any(Number) },
     })]);
+    expect(recent[0]!.run!.sectorTimes).toHaveLength(3);
+    expect(recent[0]!.run!.sectorTimes.every(time => time > 0)).toBe(true);
+    expect(recent[0]!.run!.distanceM).toBeGreaterThan(0);
+    // Track time distribution names the route, not the free-roam world.
+    expect(dashboard.trackDistribution.topFive.some(entry => entry.route?.routeId === "ta_meuspath_nurburg_uphill")).toBe(true);
     expect(dashboard.latestRecapSessionId).toBe(recorded[0]!.id);
 
     // The Sessions page reads each lap's run and each free-roam visit's flag.

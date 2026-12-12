@@ -156,13 +156,20 @@ function tileGeometry(ground: VenueGround, heights: Float32Array, tx: number, tz
  * Add the aerial-photo ground of a free-roam world under `root`: fetch its heights, then one textured mesh
  * per photo tile within the focus radius or under the track corridor as each image arrives. Ground past the
  * radius is cut off, except within the corridor of `trackLines`, so the photo terrain ends with the streamed
- * scenery instead of running to the horizon while the distant track still sits on terrain. Cosmetic: a
+ * scenery instead of running to the horizon while the distant track still sits on terrain. With `wireframeFill`
+ * the terrain matches wireframe scenery instead: no photos, a flat fill of that (live) colour. Cosmetic: a
  * failure leaves the ground bare and is reported to the console.
  */
 export function streamGround(
   root: THREE.Object3D,
   ground: VenueGround,
-  { resourceBase, request, invalidate, trackLines = [] }: { resourceBase: string; request: GroundRequest; invalidate: () => void; trackLines?: readonly GroundPolyline[] },
+  { resourceBase, request, invalidate, trackLines = [], wireframeFill }: {
+    resourceBase: string;
+    request: GroundRequest;
+    invalidate: () => void;
+    trackLines?: readonly GroundPolyline[];
+    wireframeFill?: THREE.Color;
+  },
 ): GroundStream {
   const group = new THREE.Group();
   group.name = "venue-ground";
@@ -182,6 +189,13 @@ export function streamGround(
     ? max(focusFade, texture(corridor.map, positionLocal.xz.sub(vec2(ground.x0, ground.z0)).div(corridor.texel).add(0.5).div(vec2(corridor.cols, corridor.rows))).r)
     : focusFade;
   const maskNode = fade.greaterThan(0.004);
+  // Opaque like wireframe scenery fills, so hills hide what is behind them; pushed back so scenery edges on it still draw.
+  const fillMaterial = wireframeFill && new THREE.MeshBasicNodeMaterial({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  if (fillMaterial) {
+    fillMaterial.colorNode = uniform(wireframeFill);
+    fillMaterial.maskNode = maskNode;
+    resources.push(fillMaterial);
+  }
   const requested = new Map<string, GroundTile>();
   let heights: Float32Array | undefined;
   let focusX = 0, focusZ = 0, focusRadius = Infinity, focused = false;
@@ -200,6 +214,12 @@ export function streamGround(
     const geometry = tileGeometry(ground, heights, tx, tz);
     if (!geometry) return;
     tile.resources.push(geometry);
+    if (fillMaterial) {
+      tile.mesh = new THREE.Mesh(geometry, fillMaterial);
+      group.add(tile.mesh);
+      invalidate();
+      return;
+    }
     try {
       const tileSignal = AbortSignal.any([signal, tile.abort.signal]);
       const response = await request(`${resourceBase}/ground/${tx}_${tz}`, { signal: tileSignal, mode: "same-origin" });
