@@ -170,7 +170,8 @@ export class PreopenedFileWriter {
   private makeState(): FileState {
     const id = randomUUID();
     const info: PreopenedFileInfo = { id, path: join(this.directory, `${id}.bin`), byteLength: 0 };
-    const recorder = new WorkerSessionRecorder("lmu", {
+    // Raw bytes bypass the sparse encoder, so its game id never reaches the file.
+    const recorder = new WorkerSessionRecorder(undefined, {
       exclusiveFile: true, preopen: true, headerCountOffset: null, patchCountOnClose: false, syncIntervalMs: 0,
       maxBatchDelayMs: this.delay, maxBatchBytes: UNBOUNDED_BYTES, maxInFlightBytes: UNBOUNDED_BYTES, slowFlushLabel: id,
     });

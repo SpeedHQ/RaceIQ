@@ -705,8 +705,12 @@ export class LiveTelemetryPipeline {
     const reservedBytes = LIVE_INGRESS_PACKET_OVERHEAD_BYTES + (Buffer.isBuffer(source) ? source.length + (this._parserSourceFrames.get(source)?.locator?.byteCost ?? 0) : 0);
     if (this._queuedPacketBytes + reservedBytes > LIVE_INGRESS_QUEUE_BYTES) {
       const error = new Error("Recording detector queue capacity exhausted");
-      this.ws.broadcastNotification({ type: "recording-failed", sessionId: this._recordingSession?.sessionId, error: error.message });
-      this._recordingSession?.directCapture?.fail(error);
+      const capture = this._recordingSession?.directCapture;
+      // Overflow persists for every packet of a stall; report the failed recording once.
+      if (capture && !capture.hasFailed) {
+        this.ws.broadcastNotification({ type: "recording-failed", sessionId: this._recordingSession?.sessionId, error: error.message });
+        capture.fail(error);
+      }
       throw error;
     }
     this._queuedPacketBytes += reservedBytes;

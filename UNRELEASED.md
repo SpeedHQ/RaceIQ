@@ -3,7 +3,7 @@
 ### Fixes
 
 - Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.
-- RaceIQ no longer disconnects mid-session or stops recording when saving a lap or starting a session on slower disks, which previously required restarting RaceIQ.
+- RaceIQ no longer shuts down mid-session when saving a lap or starting a session on slower disks, which previously required restarting RaceIQ.
 
 ### Internal
 

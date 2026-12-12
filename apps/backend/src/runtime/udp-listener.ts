@@ -28,7 +28,10 @@ const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
 const PACKETS_PER_SEC_WINDOW = 1000;
 class PacketProcessingFailed extends Data.TaggedError("PacketProcessingFailed")<{ readonly cause: unknown }> {}
 
-class UdpListener {
+export class UdpListener {
+  private readonly ingest: typeof processPacket;
+  constructor(ingest: typeof processPacket = processPacket) { this.ingest = ingest; }
+
   private _droppedPackets = 0;
   private _totalPackets = 0;
   private _receiving = false;
@@ -229,7 +232,7 @@ class UdpListener {
 
     this._receiving = true;
     if (packet.gameId === "fm-2023") this._forzaRaceActive = true;
-    await processPacket(packet, sourceFrame, frameTimeMs);
+    await this.ingest(packet, sourceFrame, frameTimeMs);
     this._lastProcessingError = null;
   }
 
