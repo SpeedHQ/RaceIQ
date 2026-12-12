@@ -173,7 +173,6 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                 Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&handle),
                 Err(_) => {}
             }
-            eprintln!("{line}");
         }
     });
     std::thread::spawn(move || {
