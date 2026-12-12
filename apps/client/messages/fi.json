@@ -3217,6 +3217,7 @@
   "trackdetail_splits_native": "Pelin väliajat",
   "spectate_track_scene_wireframe": "{game}:n maisema rautalankamallina",
   "racing_line_overlay_label": "Optimaalinen linjasi",
+  "generated_racing_line_label": "Laskettu ajolinja",
   "racing_line_status_computing": "Linjaa luodaan",
   "racing_line_status_unsupported_game": "Ei vielä saatavilla tälle pelille",
   "racing_line_status_no_track_boundaries": "Radalle ei ole ratarajoja",

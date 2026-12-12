@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { readDataFile } from "@raceiq/shared/racing/tracks/storage/files";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
+import { getAMS2TrackLayout } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { bundledTrackDir } from "../resolve-name";
 
 export const GENERATED_RACELINES_FILE = "generated-racelines.json";
@@ -22,9 +23,20 @@ export function acEvoFreeRoamRacelineKey(mapKey: string, routeId: string): strin
   return `free-roam/${mapKey}/${routeId}`;
 }
 
+export function ams2LayoutRacelineKey(layout: string): string {
+  return `layout/${layout}`;
+}
+
+/** AMS2 ordinals share SVG layouts, so its lines are stored per layout rather than per track id. */
+export function generatedRacelineKey(gameId: string, trackId: string): string | null {
+  if (gameId !== "ams2") return trackId;
+  const layout = getAMS2TrackLayout(Number(trackId));
+  return layout ? ams2LayoutRacelineKey(layout) : null;
+}
+
 /**
- * Minimum-curvature line written by `bun run tracks:racelines` for a corridor the game ships
- * no racing line for. Stored as positions across each edge station, so it is rebuilt on the
+ * Minimum-curvature line written by `bun run tracks:racelines` for every corridor, offered beside
+ * any line the game ships. Stored as positions across each edge station, so it is rebuilt on the
  * edges actually served, including any telemetry alignment applied to them.
  */
 export function getGeneratedRaceline(gameId: string, key: string, leftEdge: Point[], rightEdge: Point[]): Point[] | null {

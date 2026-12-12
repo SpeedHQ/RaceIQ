@@ -3220,6 +3220,7 @@
   "trackdetail_splits_native": "Game splits",
   "spectate_track_scene_wireframe": "{game} wireframe scenery",
   "racing_line_overlay_label": "Your optimal line",
+  "generated_racing_line_label": "Generated racing line",
   "racing_line_status_computing": "Generating your line",
   "racing_line_status_unsupported_game": "Not available for this game yet",
   "racing_line_status_no_track_boundaries": "No track boundaries for this track",

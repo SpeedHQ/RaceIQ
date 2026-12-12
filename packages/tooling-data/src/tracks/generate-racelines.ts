@@ -1,6 +1,6 @@
 /**
- * Writes the minimum-curvature racing line for every bundled track and AC Evo free-roam route
- * the game ships no line for, to packages/shared/data/tracks/<game>/generated-racelines.json.
+ * Writes the minimum-curvature racing line for every bundled track, AMS2 layout and AC Evo
+ * free-roam route, to packages/shared/data/tracks/<game>/generated-racelines.json.
  * Lines are stored as positions across the served edge stations, so rerun after any boundary
  * data change; the generated-racelines test fails while a corridor has no matching line.
  *
@@ -77,7 +77,6 @@ function stationFractions(leftEdge: Point[], rightEdge: Point[], line: Point[], 
 const files = new Map<string, GeneratedRacelines>();
 let written = 0;
 for (const corridor of racingLineCorridors()) {
-  if (corridor.hasNativeLine) continue;
   const solved = minimumCurvatureLine(corridor.leftEdge, corridor.rightEdge, { margin: MARGIN, closed: corridor.closed });
   const t = stationFractions(corridor.leftEdge, corridor.rightEdge, solved.points, corridor.closed).map((value) => (value < 0 ? -1 : Math.round(value * 1000)));
   let file = files.get(corridor.gameId);

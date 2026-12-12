@@ -3217,6 +3217,7 @@
   "trackdetail_splits_native": "Intermédiaires du jeu",
   "spectate_track_scene_wireframe": "Décor {game} en fil de fer",
   "racing_line_overlay_label": "Votre trajectoire optimale",
+  "generated_racing_line_label": "Trajectoire générée",
   "racing_line_status_computing": "Génération de votre trajectoire",
   "racing_line_status_unsupported_game": "Pas encore disponible pour ce jeu",
   "racing_line_status_no_track_boundaries": "Aucune limite de piste pour ce circuit",

@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
+import { ams2LayoutRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
+import { getAMS2LayoutBoundaries } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { trackGeometryRoutes } from "@raceiq/tracks-catalogue/server";
 import { racingLineCorridors } from "@raceiq/tooling-data/tracks/racing-line-corridors";
 import { initServerGameAdapters } from "../../src/games/init";
@@ -24,16 +25,15 @@ function distanceToPolyline(point: Point, polyline: Point[]): number {
   return best;
 }
 
-test("every corridor without a game racing line has a committed line matching its current edges", () => {
+test("every corridor, including ones with a game racing line, has a committed line matching its current edges", () => {
   const stale: string[] = [];
   let checked = 0;
   for (const corridor of racingLineCorridors()) {
-    if (corridor.hasNativeLine) continue;
     checked++;
     const line = getGeneratedRaceline(corridor.gameId, corridor.key, corridor.leftEdge, corridor.rightEdge);
     if (!line || line.length < corridor.leftEdge.length * 0.95) stale.push(`${corridor.gameId}/${corridor.key}`);
   }
-  expect(checked).toBeGreaterThan(200);
+  expect(checked).toBeGreaterThan(400);
   expect(stale, "rerun `bun run tracks:racelines`").toEqual([]);
 }, 120_000);
 
@@ -44,7 +44,8 @@ test("AC Evo Time Attack and sprint routes serve a racing line that runs start t
   const sprint = routes.find((route) => route.id.startsWith("sr_"));
   for (const route of [timeAttack!, sprint!]) {
     const response = await trackGeometryRoutes.request(`/api/track-boundaries/${encodeURIComponent(map.id)}?gameId=ac-evo&routeId=${route.id}`);
-    const body = await response.json() as { raceLine: Point[] | null };
+    const body = await response.json() as { raceLine: Point[] | null; raceLineSource: string | null };
+    expect(body.raceLineSource, route.id).toBe("generated");
     expect(body.raceLine, route.id).not.toBeNull();
     const line = body.raceLine!;
     const middle = (i: number) => ({ x: (route.leftEdge[i].x + route.rightEdge[i].x) / 2, z: (route.leftEdge[i].z + route.rightEdge[i].z) / 2 });
@@ -56,13 +57,37 @@ test("AC Evo Time Attack and sprint routes serve a racing line that runs start t
   }
 });
 
-test("tracks without a game racing line serve the generated one in every supported game", async () => {
-  const served = new Map<string, boolean>();
+type Served = { raceLine: Point[] | null; generatedRaceLine: Point[] | null; raceLineSource: string | null } | null;
+
+async function servedByGame(native: boolean): Promise<Map<string, Served>> {
+  const served = new Map<string, Served>();
   for (const corridor of racingLineCorridors()) {
-    if (corridor.hasNativeLine || corridor.key.startsWith("free-roam/") || served.has(corridor.gameId)) continue;
-    const response = await trackGeometryRoutes.request(`/api/track-boundaries/${encodeURIComponent(corridor.key)}?gameId=${corridor.gameId}`);
-    const body = await response.json() as { raceLine: Point[] | null } | null;
-    served.set(corridor.gameId, (body?.raceLine?.length ?? 0) > 10);
+    if (corridor.hasNativeLine !== native || corridor.trackId === null || served.has(corridor.gameId)) continue;
+    const response = await trackGeometryRoutes.request(`/api/track-boundaries/${encodeURIComponent(corridor.trackId)}?gameId=${corridor.gameId}`);
+    served.set(corridor.gameId, await response.json() as Served);
   }
-  expect(Object.fromEntries(served)).toEqual({ "fm-2023": true, "f1-2025": true, ams2: true });
+  return served;
+}
+
+test("tracks without a game racing line serve the generated one in every supported game", async () => {
+  const served = await servedByGame(false);
+  const verdict = new Map<string, boolean>();
+  for (const [gameId, body] of served) {
+    verdict.set(gameId, body?.raceLineSource === "generated" && (body.raceLine?.length ?? 0) > 10 && JSON.stringify(body.generatedRaceLine) === JSON.stringify(body.raceLine));
+  }
+  expect(Object.fromEntries(verdict)).toEqual({ "fm-2023": true, "f1-2025": true, ams2: true });
 }, 120_000);
+
+test("tracks with a game racing line serve it and also offer the generated one", async () => {
+  const served = await servedByGame(true);
+  const verdict = new Map<string, boolean>();
+  for (const [gameId, body] of served) {
+    verdict.set(gameId, body?.raceLineSource === "game" && (body.raceLine?.length ?? 0) > 0 && (body.generatedRaceLine?.length ?? 0) > 10 && JSON.stringify(body.generatedRaceLine) !== JSON.stringify(body.raceLine));
+  }
+  expect(Object.fromEntries(verdict)).toEqual({ acc: true, "ac-evo": true, lmu: true });
+}, 120_000);
+
+test("AMS2 layouts missing from the catalogue geometry still have a committed line", () => {
+  const boundaries = getAMS2LayoutBoundaries("Buenos_Aires_12")!;
+  expect(getGeneratedRaceline("ams2", ams2LayoutRacelineKey("Buenos_Aires_12"), boundaries.leftEdge, boundaries.rightEdge)).not.toBeNull();
+});

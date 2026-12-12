@@ -3217,6 +3217,7 @@
   "trackdetail_splits_native": "Відсічки гри",
   "spectate_track_scene_wireframe": "Оточення {game} у каркасному вигляді",
   "racing_line_overlay_label": "Ваша оптимальна траєкторія",
+  "generated_racing_line_label": "Згенерована траєкторія",
   "racing_line_status_computing": "Будуємо вашу траєкторію",
   "racing_line_status_unsupported_game": "Поки недоступно для цієї гри",
   "racing_line_status_no_track_boundaries": "Для цієї траси немає меж",

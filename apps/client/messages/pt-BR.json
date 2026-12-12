@@ -3217,6 +3217,7 @@
   "trackdetail_splits_native": "Parciais do jogo",
   "spectate_track_scene_wireframe": "Cenário do {game} em wireframe",
   "racing_line_overlay_label": "Sua linha ideal",
+  "generated_racing_line_label": "Linha de corrida gerada",
   "racing_line_status_computing": "Gerando sua linha",
   "racing_line_status_unsupported_game": "Ainda não disponível para este jogo",
   "racing_line_status_no_track_boundaries": "Sem limites de pista para este circuito",

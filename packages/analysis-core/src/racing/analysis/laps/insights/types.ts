@@ -64,6 +64,12 @@ export type RacingLineReference =
     }
   | {
       semanticId: typeof RACING_LINE_SEMANTIC_ID;
+      /** Committed geometric line solved from the track edges, independent of any driver's laps. */
+      source: "minimum-curvature";
+      points: readonly LapPathPoint[];
+    }
+  | {
+      semanticId: typeof RACING_LINE_SEMANTIC_ID;
       source: "unavailable";
       reason: "missing-track-identity" | "missing-track-data";
     };

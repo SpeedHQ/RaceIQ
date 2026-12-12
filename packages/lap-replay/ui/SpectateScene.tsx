@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { Navigation, Footprints, CarFront, Route, Spline, Map, Info, Mountain, Grid3x3, X } from "lucide-react";
+import { Navigation, Footprints, CarFront, Route, Spline, Sparkles, Map, Info, Mountain, Grid3x3, X } from "lucide-react";
 import type { SpectateController, ReplaySession } from "../contracts/spectate";
 import type { TrackMapBoundaries } from "../contracts/host"
 import { useSettings, useReplayHost, useUnits, useTirePressureOptimal } from "./host"
@@ -92,6 +92,12 @@ const hasMeasuredGPS = useMemo(() => pair.a.samples.some((sample) => sample.scen
 const boundaries = useMemo(() => pair.gameId === "iracing"
   ? fixedIRacingBoundaries(trackProjection, hasMeasuredGPS)
   : projectionBoundaries ?? fetchedBoundaries, [pair.gameId, trackProjection, hasMeasuredGPS, projectionBoundaries, fetchedBoundaries]);
+const [generatedLinePreferred, setGeneratedLinePreferred] = useToolbarToggle("spectate-generated-line", false);
+const lineBoundaries = pair.gameId === "iracing" ? undefined : projectionBoundaries ?? fetchedBoundaries;
+const generatedRaceLine = lineBoundaries?.raceLineSource === "game" && (lineBoundaries.generatedRaceLine?.length ?? 0) > 1 ? lineBoundaries.generatedRaceLine : null;
+const generatedLineChoice = generatedRaceLine !== null;
+const generatedLineOn = generatedLineChoice && generatedLinePreferred;
+const sceneBoundaries = useMemo(() => generatedLineOn && boundaries ? { ...boundaries, raceLine: generatedRaceLine } : boundaries, [generatedLineOn, boundaries, generatedRaceLine]);
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
 const canLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().canLock, () => controller.getSnapshot().canLock);
 const host = useRef<HTMLDivElement>(null);
@@ -212,8 +218,8 @@ useEffect(() => {
   runtime.current?.setFocus(focus.mode);
 }, [focus.mode, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
-  runtime.current?.setOutline(pair.gameId === "iracing" ? null : outline, boundaries ?? null);
-}, [pair.gameId, outline, boundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
+  runtime.current?.setOutline(pair.gameId === "iracing" ? null : outline, sceneBoundaries ?? null);
+}, [pair.gameId, outline, sceneBoundaries, key, controller, displaySettings.renderFpsCap, spectateWorker]);
 useEffect(() => {
   runtime.current?.setDirectionLock(directionLock);
 }, [directionLock, key, controller, displaySettings.renderFpsCap, spectateWorker]);
@@ -449,6 +455,18 @@ return (
           >
             <Route size={16} className={trackRacingLine?.available ? undefined : "opacity-40"} aria-hidden="true" />
           </ToolbarTooltip>
+          {generatedLineChoice && <ToolbarTooltip
+            type="button"
+            role="switch"
+            data-generated-line-toggle=""
+            aria-checked={generatedLineOn}
+            aria-label={m.generated_racing_line_label()}
+            tooltip={m.generated_racing_line_label()}
+            onClick={() => setGeneratedLinePreferred((shown) => !shown)}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${generatedLineOn ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+          >
+            <Sparkles size={16} aria-hidden="true" />
+          </ToolbarTooltip>}
           {personalLap && <ToolbarTooltip
             type="button"
             role="switch"

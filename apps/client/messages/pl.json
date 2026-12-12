@@ -3217,6 +3217,7 @@
   "trackdetail_splits_native": "Międzyczasy gry",
   "spectate_track_scene_wireframe": "Sceneria {game} jako siatka",
   "racing_line_overlay_label": "Twoja optymalna linia",
+  "generated_racing_line_label": "Wygenerowana linia wyścigowa",
   "racing_line_status_computing": "Generowanie linii",
   "racing_line_status_unsupported_game": "Jeszcze niedostępne dla tej gry",
   "racing_line_status_no_track_boundaries": "Brak granic toru dla tego toru",

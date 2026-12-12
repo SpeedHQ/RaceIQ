@@ -3217,6 +3217,7 @@
   "trackdetail_splits_native": "Intertempi del gioco",
   "spectate_track_scene_wireframe": "Scenario {game} in wireframe",
   "racing_line_overlay_label": "La tua traiettoria ottimale",
+  "generated_racing_line_label": "Traiettoria generata",
   "racing_line_status_computing": "Generazione della traiettoria",
   "racing_line_status_unsupported_game": "Non ancora disponibile per questo gioco",
   "racing_line_status_no_track_boundaries": "Nessun limite pista per questo tracciato",

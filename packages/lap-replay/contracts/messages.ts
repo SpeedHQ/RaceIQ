@@ -63,6 +63,7 @@ export interface ReplayMessages {
   overlay_follow: () => string;
   overlay_racing_line: () => string;
   racing_line_overlay_label: () => string;
+  generated_racing_line_label: () => string;
   racing_line_target_speed: () => string;
   racing_line_status_computing: () => string;
   racing_line_error: () => string;

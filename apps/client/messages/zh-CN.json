@@ -3217,6 +3217,7 @@
   "trackdetail_splits_native": "游戏分段",
   "spectate_track_scene_wireframe": "{game} 线框场景",
   "racing_line_overlay_label": "你的最优路线",
+  "generated_racing_line_label": "生成的赛车线",
   "racing_line_status_computing": "正在生成你的路线",
   "racing_line_status_unsupported_game": "此游戏暂不支持",
   "racing_line_status_no_track_boundaries": "此赛道没有赛道边界",

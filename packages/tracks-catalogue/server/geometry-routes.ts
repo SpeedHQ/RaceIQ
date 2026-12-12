@@ -8,7 +8,8 @@ import { getLapMetaById, getLapById } from "@raceiq/backend-core/db/lap-read-que
 import { getTrackOutline as getDbTrackOutline } from "@raceiq/backend-core/db/track-queries";
 import { getBundledOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/geometry/outlines";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
-import { acEvoFreeRoamRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
+import { acEvoFreeRoamRacelineKey, generatedRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import {
   getTrackOutlineById,
   getTrackRacelineById,
@@ -80,6 +81,16 @@ export const trackCalibrationRoutes = new Hono()
     }
   );
 
+/** `raceLine` keeps the game's own line first; `generatedRaceLine` is always the minimum-curvature one. */
+function raceLines(gameLine: Point[] | null | undefined, generated: Point[] | null) {
+  const hasGameLine = (gameLine?.length ?? 0) > 1;
+  return {
+    raceLine: hasGameLine ? gameLine! : generated,
+    generatedRaceLine: generated,
+    raceLineSource: hasGameLine ? "game" as const : generated ? "generated" as const : null,
+  };
+}
+
 export const trackGeometryRoutes = new Hono()
 
   // GET /api/track-boundaries/:trackId — track boundary edges (left/right + pit lane). On an AC EVO free-roam
@@ -93,13 +104,13 @@ export const trackGeometryRoutes = new Hono()
       if (!validGameId) return c.json({ error: "gameId query parameter is required" }, 400);
       if (validGameId === "lmu") {
         const boundaries = getLMUTrackBoundaries(trackId);
-        return c.json(boundaries ? { ...boundaries, raceLine: boundaries.raceLine?.length ? boundaries.raceLine : getGeneratedRaceline("lmu", trackId, boundaries.leftEdge, boundaries.rightEdge), coordSystem: "lmu" } : null);
+        return c.json(boundaries ? { ...boundaries, ...raceLines(boundaries.raceLine, getGeneratedRaceline("lmu", trackId, boundaries.leftEdge, boundaries.rightEdge)), coordSystem: "lmu" } : null);
       }
       const freeRoamMap = validGameId === "ac-evo" ? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === trackId) : undefined;
       if (freeRoamMap) {
         const route = routeId ? findAcEvoFreeRoamRoute(freeRoamMap.key, routeId)?.route : undefined;
-        const raceLine = route ? getGeneratedRaceline("ac-evo", acEvoFreeRoamRacelineKey(freeRoamMap.key, route.id), route.leftEdge, route.rightEdge) : null;
-        return c.json(route ? { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, raceLine, pitLane: null, coordSystem: "acc" } : null);
+        const generated = route ? getGeneratedRaceline("ac-evo", acEvoFreeRoamRacelineKey(freeRoamMap.key, route.id), route.leftEdge, route.rightEdge) : null;
+        return c.json(route ? { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, ...raceLines(null, generated), pitLane: null, coordSystem: "acc" } : null);
       }
       const sharedName = getSharedTrackName(trackId, validGameId);
       const extractedBoundaries = getTrackBoundariesById(trackId, validGameId);
@@ -108,6 +119,7 @@ export const trackGeometryRoutes = new Hono()
         let rightEdge = extractedBoundaries.rightEdge;
         let centerLine = extractedBoundaries.centerLine;
         let pitLane = extractedBoundaries.pitLane;
+        const generatedKey = generatedRacelineKey(validGameId, trackId);
         if (!centerLine?.length) {
           const minLen = Math.min(leftEdge.length, rightEdge.length);
           centerLine = [];
@@ -123,10 +135,10 @@ export const trackGeometryRoutes = new Hono()
           leftEdge,
           rightEdge,
           centerLine,
-          // Racing line the game ships, else the committed minimum-curvature line.
-          // A driving line, not track geometry — the analyse map may draw it as an
-          // overlay on top of leftEdge/rightEdge.
-          raceLine: getTrackRacelineById(trackId, validGameId) ?? getGeneratedRaceline(validGameId, trackId, leftEdge, rightEdge),
+          // Racing line the game ships, else the committed minimum-curvature line; the generated
+          // line is always offered as an alternative. Driving lines, not track geometry — the
+          // analyse map may draw one as an overlay on top of leftEdge/rightEdge.
+          ...raceLines(getTrackRacelineById(trackId, validGameId), generatedKey ? getGeneratedRaceline(validGameId, generatedKey, leftEdge, rightEdge) : null),
           pitLane,
           ...(extractedBoundaries.additionalSections ? { additionalSections: extractedBoundaries.additionalSections } : {}),
           coordSystem: validGameId === "ams2" ? "ams2-world" : validGameId === "f1-2025" ? "f1-2025" : (validGameId === "acc" || validGameId === "ac-evo") ? "acc" : "forza",

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { projectRacingLinePacket } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-advanced";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { compareLapToCachedRacingLine } from "@raceiq/backend-core/racing-line/service";
-import { loadGeneratedRacingLineReference, resolveRacingLineReference } from "@raceiq/backend-core/lap-analysis/insights";
+import { loadGeneratedRacingLineReference, resolveMinimumCurvatureRacingLineReference, resolveRacingLineReference } from "@raceiq/backend-core/lap-analysis/insights";
+import type { RacingLineReference } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import type { TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
@@ -53,7 +54,7 @@ export const reportWindowsTool = createTool({
     const report = context && reportLaps.get(context);
     if (!report || resolveScopedLap(context, undefined) !== report.lap.id) throw new Error("No report lap in this request.");
     const { lap, alerts } = report;
-    const generated = input.racingLine ? await loadGeneratedRacingLineReference(lap.gameId!, lap.trackId, lap.carId) : undefined;
+    const lineReference = input.racingLine ? resolveRacingLineReference(lap.gameId!, lap.trackId, await loadGeneratedRacingLineReference(lap.gameId!, lap.trackId, lap.carId)) : undefined;
     const ranges = input.ranges ?? [];
     const read = lapChannelReader(lap, input.channels);
     const occurrences = input.occurrences?.map(({ alert, ordinal }) => {
@@ -61,7 +62,7 @@ export const reportWindowsTool = createTool({
       const index = finding?.occurrencePackets[ordinal - 1];
       if (index === undefined || !lap.telemetry[index]) return { alert, ordinal, available: false };
       const row = read.read(index);
-      return { alert, ordinal, available: true, packet: index, fraction: row.fraction, inputs: driverInputs(lap.telemetry[index]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null), line: input.racingLine ? racingLineEvidence(lap, { packet: index }, generated) : undefined };
+      return { alert, ordinal, available: true, packet: index, fraction: row.fraction, inputs: driverInputs(lap.telemetry[index]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null), line: input.racingLine ? racingLineEvidence(lap, { packet: index }, lineReference!) : undefined };
     });
     const bins = ranges.map(() => Array.from({ length: 4 }, () => ({ first: -1, last: -1 })));
     for (let i = 0; ranges.length && i < lap.telemetry.length; i++) {
@@ -76,7 +77,7 @@ export const reportWindowsTool = createTool({
         bin.last = i;
       }
     }
-    return { channels: input.channels, occurrences, line: input.racingLine && !occurrences?.length ? racingLineEvidence(lap, {}, generated) : undefined, windows: bins.map(group => [...new Set(group.flatMap(b => [b.first, b.last]))].filter(i => i >= 0).sort((a, b) => a - b).map(i => {
+    return { channels: input.channels, occurrences, line: input.racingLine && !occurrences?.length ? racingLineEvidence(lap, {}, lineReference!) : undefined, windows: bins.map(group => [...new Set(group.flatMap(b => [b.first, b.last]))].filter(i => i >= 0).sort((a, b) => a - b).map(i => {
       const row = read.read(i);
       return { packet: i, fraction: row.fraction, inputs: driverInputs(lap.telemetry[i]), values: read.slots.map(slot => row.frame.readNumber(slot) ?? null) };
     })) };
@@ -131,9 +132,8 @@ const windowTool = createTool({
 
 type Location = { packet: number; fraction: number; offsetM: number; side: string };
 type Span = { start: Location; peak: Location; end: Location };
-export function racingLineEvidence(lap: Lap, input: { packet?: number; range?: { start: number; end: number } }, generated?: Parameters<typeof resolveRacingLineReference>[2]) {
+export function racingLineEvidence(lap: Lap, input: { packet?: number; range?: { start: number; end: number } }, reference: RacingLineReference) {
     if (lap.source === "motec") return { available: false, reason: "Imported positions are dead-reckoned", lapId: lap.id };
-    const reference = resolveRacingLineReference(lap.gameId!, lap.trackId, generated);
     if (reference.source === "unavailable") return { available: false, reason: reference.reason, lapId: lap.id };
     if (input.packet !== undefined && input.packet >= lap.telemetry.length) return { available: false, reason: "Packet outside lap", lapId: lap.id };
     const read = lapChannelReader(lap, []);
@@ -206,12 +206,13 @@ async function generatedLineTargets(lap: Lap) {
 
 const lineTool = createTool({
   id: "get-racing-line-delta",
-  description: "Lateral distance from measured racing line, never seconds lost. Default: separate same-side excursions ≥1 m. Range: half the matched native points, rounded up; keeps signed extrema in groups of four. Request narrow ranges; different runs have a gap, never interpolate. Packet: exact measurement. Positive signed offset is right.",
-  inputSchema: z.object({ lapId, range: range.optional(), packet: packet.optional() }),
+  description: "Lateral distance from measured racing line, never seconds lost. Default: separate same-side excursions ≥1 m. Range: half the matched native points, rounded up; keeps signed extrema in groups of four. Request narrow ranges; different runs have a gap, never interpolate. Packet: exact measurement. Positive signed offset is right. reference: \"minimum-curvature\" measures against the geometric line solved from the track edges (exists on every track with edges, even where the game ships a line); compare with the default to separate line choice from execution.",
+  inputSchema: z.object({ lapId, range: range.optional(), packet: packet.optional(), reference: z.enum(["default", "minimum-curvature"]).optional() }),
   execute: async (input, ctx) => {
     const lap = await load(ctx?.requestContext, input.lapId);
-    const generated = await loadGeneratedRacingLineReference(lap.gameId!, lap.trackId, lap.carId);
-    const evidence = racingLineEvidence(lap, input, generated);
+    if (input.reference === "minimum-curvature") return racingLineEvidence(lap, input, resolveMinimumCurvatureRacingLineReference(lap.gameId!, lap.trackId));
+    const reference = resolveRacingLineReference(lap.gameId!, lap.trackId, await loadGeneratedRacingLineReference(lap.gameId!, lap.trackId, lap.carId));
+    const evidence = racingLineEvidence(lap, input, reference);
     const targets = await generatedLineTargets(lap);
     return targets ? { ...evidence, generatedLineTargets: targets } : evidence;
   },

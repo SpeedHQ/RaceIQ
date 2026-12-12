@@ -3220,6 +3220,7 @@
   "trackdetail_splits_native": "Spiel-Splits",
   "spectate_track_scene_wireframe": "{game}-Szenerie als Drahtgitter",
   "racing_line_overlay_label": "Deine optimale Linie",
+  "generated_racing_line_label": "Generierte Ideallinie",
   "racing_line_status_computing": "Deine Linie wird erstellt",
   "racing_line_status_unsupported_game": "Für dieses Spiel noch nicht verfügbar",
   "racing_line_status_no_track_boundaries": "Keine Streckenbegrenzungen für diese Strecke",

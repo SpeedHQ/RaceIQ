@@ -37,7 +37,10 @@ async function sceneCount(page: Page, attribute: string): Promise<number> {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
+    if (sessionStorage.getItem("racing-line-spec-reset")) return;
+    sessionStorage.setItem("racing-line-spec-reset", "true");
     localStorage.removeItem("spectate-personal-line");
+    localStorage.removeItem("spectate-generated-line");
     localStorage.setItem("replay-racing-line-open", "false");
   });
 });
@@ -182,4 +185,37 @@ test("F1 lap exposes the personal line toggle and the racing line panel", async 
   await openAnalyseLap(page, lap, "f125");
   await expect(page.locator('[data-panel-toggle="replay-racing-line-panel"]')).toBeVisible();
   await expect(page.locator(PERSONAL_TOGGLE)).toHaveCount(1);
+});
+
+type BoundariesPayload = { raceLineSource: "game" | "generated" | null; generatedRaceLine: unknown[] | null };
+
+test("ACC lap: generated racing line toggle appears for game lines and persists across reload", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const lap = await accBrandsHatchLap(request);
+  const boundaries = page.waitForResponse((response) => response.url().includes("/api/track-boundaries/") && response.ok());
+  await openAnalyseLap(page, lap, "acc");
+  const payload = await (await boundaries).json() as BoundariesPayload;
+  expect(payload.raceLineSource).toBe("game");
+  expect(payload.generatedRaceLine?.length ?? 0).toBeGreaterThan(10);
+
+  const toggle = page.locator("[data-generated-line-toggle]");
+  await expect(toggle).toBeVisible({ timeout: BUILD_TIMEOUT });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  expect(await page.evaluate(() => localStorage.getItem("spectate-generated-line"))).toBe("true");
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("[data-generated-line-toggle]")).toHaveAttribute("aria-checked", "true", { timeout: BUILD_TIMEOUT });
+});
+
+test("F1 lap without a game racing line has no generated line toggle", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const lap = await getSeededLapMeta(request, "f1-2025");
+  const boundaries = page.waitForResponse((response) => response.url().includes("/api/track-boundaries/") && response.ok());
+  await openAnalyseLap(page, lap, "f125");
+  const payload = await (await boundaries).json() as BoundariesPayload;
+  expect(payload.raceLineSource).not.toBe("game");
+  await expect(page.locator(PERSONAL_TOGGLE)).toHaveCount(1);
+  await expect(page.locator("[data-generated-line-toggle]")).toHaveCount(0);
 });
