@@ -9,7 +9,7 @@ Load FM/F1 boundaries from `.track.svg`; delete TUMFTM data, readers, importers 
 Owned paths:
 
 - `packages/shared/racing/tracks/geometry/` — new `native-svg.ts` (generic loader by game + slug, `racing-line` optional, anchored at `start-finish`); delete `shared.ts`; `types.ts` drop `TrackSource` `"tumftm"`/`"osm"`.
-- `packages/game-catalogs/src/racing/tracks/geometry/extracted.ts` — FM/F1 branch of `loadExtractedBoundary` reads SVG; remove `loadBoundaryByName` fallback in `getTrackBoundariesByOrdinal`.
+- `packages/game-catalogs/src/racing/tracks/geometry/extracted.ts` — FM/F1 branch of `getTrackBoundariesByOrdinal` reads SVG; remove `loadBoundaryByName` fallback in `getTrackBoundariesByOrdinal`.
 - `packages/game-catalogs/src/racing/tracks/geometry/outlines.ts` — delete `TRACK_FILES`, `loadOutlineByName`, `loadBoundaryByName`, `OUTLINE_LENGTH_KM`, GPS projection/interpolation, `getBundledOutlineByOrdinal`, `hasBundled*ByOrdinal`, `getTrackSource`; keep ordinal→name helpers still referenced.
 - `packages/game-catalogs/src/racing/tracks/recording/outlines.ts` — drop `loadSharedOutline` and bundled-TUMFTM fallbacks (lines ~30–45, ~402–463).
 - `packages/tracks-catalogue/server/geometry-routes.ts`, `catalog-routes.ts` — remove TUMFTM fallback block (~134–185), calibration endpoints, `loadSharedOutline` availability check.
@@ -48,8 +48,8 @@ Non-goals: client code (UI plan); ACC/AC Evo/AMS2/LMU loaders beyond extracting 
 |SVG missing for a slug|Loader returns `null`; route returns `null`; logged once at debug.|
 |SVG without `racing-line`|Boundary still loads; `raceLine: null`.|
 |Malformed SVG path|`null`, cached; no throw to route.|
-|User `extracted/boundaries-<ord>.json` override (FM)|Still wins over bundled SVG (existing user-dir precedence kept).|
-|`getTrackAltitudeByOrdinal`|Reads `extracted/boundaries-*` only; unaffected.|
+|Leftover user `extracted/boundaries-<ord>.json` (written only by extraction tools removed in #427)|Ignored; bundled SVG is the only FM/F1 source. Its telemetry-outline refit is removed: both sides were already game coordinates.|
+|`getTrackAltitudeByOrdinal`|Reads `center-line` `data-heights` from the FM SVG.|
 
 ## Verification (main session, after all writers stop)
 
