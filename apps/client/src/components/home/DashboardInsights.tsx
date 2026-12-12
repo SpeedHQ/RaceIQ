@@ -19,7 +19,7 @@ import { formatDrivenTime } from "./Stats";
 import type { PeriodStats } from "./types";
 import { trackRoutePath } from "@/lib/track-routes";
 import { piClass } from "@raceiq/frontend-pure/pi-class";
-import { useDashboardCars } from "@/hooks/dashboard-cars";
+import { useDashboardCar } from "@/hooks/dashboard-cars";
 
 
 type PeriodSummary = Pick<PeriodStats["year"], "laps" | "tracks" | "cars" | "sessions" | "totalTime">;
@@ -86,10 +86,8 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
       transform: !Array.isArray(outlineData) && outlineData?.flipX ? `translate(${minX + maxX},0) scale(-1,1)` : undefined,
     };
   }, [outlineData]);
-  const { data: cars } = useDashboardCars(contextGameId, kind === "car" && !!insight && !unavailable);
-  const car = kind === "car" && insight
-    ? cars?.find((candidate) => candidate.id === identity)
-    : undefined;
+  const matchedCar = useDashboardCar(contextGameId, identity, kind === "car" && !!insight && !unavailable);
+  const car = kind === "car" && insight ? matchedCar : undefined;
   const carImageUrl = car?.imageUrl || car?.specs?.imageUrl || undefined;
   const carClass = car?.class?.trim() || (contextGameId === "fm-2023" && car?.specs?.pi != null && car.specs.pi > 0 ? piClass(car.specs.pi) : undefined);
   const unknown = kind === "track" ? m.home_insights_unknown_track() : m.home_insights_unknown_car();

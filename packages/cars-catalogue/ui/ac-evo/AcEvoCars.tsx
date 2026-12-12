@@ -89,6 +89,18 @@ export function AcEvoCars() {
                     className="group relative bg-app-surface-alt/20 rounded-lg border border-app-border/10 overflow-hidden hover:border-app-border-hover/30 transition-all"
                   >
                     <div className="brand-color-strip h-0.5" />
+                    {car.imageModel && (
+                      <div className="relative w-full aspect-[2/1] overflow-hidden bg-app-surface-alt/10">
+                        <img
+                          src={`/car-images/ac-evo-${car.imageModel}.png`}
+                          alt={car.name}
+                          className="w-full h-full object-cover object-[50%_54%]"
+                          onError={(e) => {
+                            e.currentTarget.parentElement!.style.display = "none";
+                          }}
+                        />
+                      </div>
+                    )}
                     <div className="p-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>

@@ -12,7 +12,7 @@ import { getGameRoute, useGameId } from "@/stores/game";
 import { rpcJson } from "@/lib/rpc-json";
 import { HomePageView } from "./HomePageView";
 import type { GameStats, PeriodKey } from "./types";
-import { useDashboardCars } from "@/hooks/dashboard-cars";
+import { useDashboardCar } from "@/hooks/dashboard-cars";
 
 function cardStats(cards: Record<string, { laps: number; drivenSeconds: number }>): GameStats {
   const display = (seconds: number) => seconds <= 0 ? "—" : seconds >= 86400 ? `${Math.floor(seconds / 86400)}d` : seconds >= 3600 ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(seconds / 60)}m`;
@@ -43,8 +43,7 @@ export function HomePageContainer() {
   const latestProcessingReady = !latestProcessingLoading && latestProcessing?.state === "ready";
   const recapGameId = latestSession?.gameId ?? null;
   const { data: latestRecap, isLoading: latestRecapLoading, isError: latestRecapError } = useDashboardRecap(latestProcessingReady ? latestSession?.id ?? null : null, recapGameId);
-  const { data: recapCars } = useDashboardCars(recapGameId, latestRecap?.carId != null);
-  const matchedRecapCar = recapCars?.find((car) => car.id === latestRecap?.carId);
+  const matchedRecapCar = useDashboardCar(recapGameId, latestRecap?.carId, latestRecap?.carId != null);
   const latestRecapCarImageUrl = matchedRecapCar?.imageUrl || matchedRecapCar?.specs?.imageUrl || undefined;
   const { data: latestRecapOutline } = useTrackOutline(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
   const { data: latestRecapBounds } = useTrackSectorBoundaries(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);

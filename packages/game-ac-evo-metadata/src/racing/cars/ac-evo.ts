@@ -13,7 +13,7 @@ function getCatalog(): KunosCarCatalog {
 
 export function injectDiscoveredAcEvoCars(cars: { id: string; name: string; model?: string }[]): void {
   for (const car of cars) {
-    const entry = { id: car.id, model: car.model ?? "", name: car.name, class: "Discovered" };
+    const entry = { id: car.id, model: car.model || catalogCarByLooseName(car.name)?.model || "", name: car.name, class: "Discovered" };
     discoveredById.set(car.id, entry);
     discoveredBySource.set(car.name.trim().normalize("NFC").toLowerCase(), entry);
   }
@@ -36,6 +36,15 @@ function looseNameKey(name: string): string {
   return name.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+// The game reports some names with different punctuation than the catalog ("Ferrari SF25" vs "Ferrari SF-25").
+function catalogCarByLooseName(name: string): KunosCar | undefined {
+  const loose = looseNameKey(name);
+  for (const car of getCatalog().byId.values()) {
+    if (looseNameKey(car.name) === loose) return car;
+  }
+  return undefined;
+}
+
 export function getAcEvoCarByDisplayName(displayName: string): AcEvoCar | undefined {
   const needle = displayName.trim().normalize("NFC").toLowerCase();
   if (!needle) return undefined;
@@ -46,12 +55,8 @@ export function getAcEvoCarByDisplayName(displayName: string): AcEvoCar | undefi
       return { ...car, id: displayName.trim() };
     }
   }
-  // The game reports some names with different punctuation than the catalog ("Ferrari SF25" vs "Ferrari SF-25").
-  const loose = looseNameKey(displayName);
-  for (const car of getCatalog().byId.values()) {
-    if (looseNameKey(car.name) === loose) return { ...car, id: displayName.trim() };
-  }
-  return undefined;
+  const car = catalogCarByLooseName(displayName);
+  return car && { ...car, id: displayName.trim() };
 }
 
 export function getAcEvoCarClass(id: string): string | undefined {
