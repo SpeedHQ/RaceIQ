@@ -62,10 +62,9 @@ async function main() {
   compileArgs.push(
     "--define",
     `process.env.RACEIQ_FEATURE_F1_EXPERIMENTS=${JSON.stringify(process.env.RACEIQ_FEATURE_F1_EXPERIMENTS)}`,
+    // Live Spotter and Race Engineer radio stays out of production builds; Bun auto-loads .env.development here.
     "--define",
-    `process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER=${JSON.stringify(process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER)}`,
-    "--define",
-    `process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS=${JSON.stringify(process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER_GAME_IDS)}`,
+    'process.env.RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER="false"',
   );
 
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {

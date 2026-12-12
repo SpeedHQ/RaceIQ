@@ -8,6 +8,8 @@ releaseFeatureFlags({
 });
 const featureDefines = Object.entries({
   RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS ?? "false",
+  // Live Spotter and Race Engineer radio stays out of production builds.
+  RACEIQ_FEATURE_LIVE_SPOTTER_ENGINEER: "false",
 }).flatMap(([name, value]) => ["--define", `process.env.${name}=${JSON.stringify(value)}`]);
 
 const version = process.argv[2] ?? "";

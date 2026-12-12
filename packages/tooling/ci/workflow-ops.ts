@@ -162,7 +162,8 @@ switch (operation) {
       });
       if (!body || typeof body !== "object" || !("features" in body) ||
           !body.features || typeof body.features !== "object" ||
-          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments) {
+          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments ||
+          !("liveSpotterEngineer" in body.features) || body.features.liveSpotterEngineer !== false) {
         throw new Error("Packaged RaceIQ feature flags do not match .env.production");
       }
     } finally {
