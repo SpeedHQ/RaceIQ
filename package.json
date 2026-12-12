@@ -2,7 +2,7 @@
   "name": "raceiq",
   "private": true,
   "packageManager": "bun@1.4.4",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "type": "module",
   "workspaces": [
     "packages/tooling/test/selection",
