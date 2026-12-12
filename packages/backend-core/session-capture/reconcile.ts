@@ -20,7 +20,10 @@ export interface HistoricalSessionReconcileResult {
   errors: HistoricalSessionReconcileError[];
 }
 
-export async function reconcileHistoricalSessions(onReprocessed?: (reprocessed: ReprocessResult) => void): Promise<HistoricalSessionReconcileResult> {
+export async function reconcileHistoricalSessions(
+  onReprocessed?: (reprocessed: ReprocessResult) => void,
+  sessionIdHighWater?: number,
+): Promise<HistoricalSessionReconcileResult> {
   const result: HistoricalSessionReconcileResult = {
     scanned: 0,
     reprocessed: 0,
@@ -31,11 +34,11 @@ export async function reconcileHistoricalSessions(onReprocessed?: (reprocessed: 
   const migrationMeta = await db.select({ cutoffSessionId: classificationMigrationMeta.cutoffSessionId })
     .from(classificationMigrationMeta).where(eq(classificationMigrationMeta.id, 1)).get();
   const historicalCutoff = migrationMeta?.cutoffSessionId ?? 0;
-  const upperBoundRow = await db
+  const upperBoundRow = sessionIdHighWater == null ? await db
     .select({ id: sql<number>`coalesce(max(${sessions.id}), 0)` })
     .from(sessions)
-    .get();
-  const upperSessionId = upperBoundRow?.id ?? 0;
+    .get() : null;
+  const upperSessionId = sessionIdHighWater ?? upperBoundRow?.id ?? 0;
   if (upperSessionId === 0) return result;
   let afterSessionId = 0;
   while (true) {

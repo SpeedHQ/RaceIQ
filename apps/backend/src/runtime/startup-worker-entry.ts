@@ -11,7 +11,7 @@ import { initMotecTargets } from "../games/motec-init";
 import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
 import { ALL_DETECTOR_IDS } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
-import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
+import { countStaleSessions, deleteEmptySessions, getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
 import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
@@ -26,6 +26,7 @@ let backgroundTasks: Promise<void>[] = [];
 let processor: DashboardProcessorHandle | null = null;
 let workerInitialized = false;
 let shutdownPromise: Promise<void> | null = null;
+let sessionIdHighWater: number | undefined = (workerData as { sessionIdHighWater?: number } | undefined)?.sessionIdHighWater;
 const leaseListeners = new Set<(message: WriteLeaseResponse) => void>();
 const testPort = (workerData as { workerTestPort?: MessagePort } | undefined)?.workerTestPort;
 let testEventSequence = 0;
@@ -118,7 +119,7 @@ const startupStages = {
     async run() {
       const counts = await reconcileHistoricalSessions((reprocessed) => {
         if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
-      });
+      }, sessionIdHighWater);
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
       return { ...counts, stale };
     },
@@ -128,7 +129,7 @@ const startupStages = {
       return `failed=${counts.failed}, missingCapture=${counts.missingCapture}, stale=${counts.stale}`;
     },
     async onComplete(counts, signal) {
-      await deleteEmptySessions();
+      await deleteEmptySessions({ throughSessionId: sessionIdHighWater });
       if (signal.aborted) return;
       port.postMessage({ type: "clear-stale-sessions" });
       console.log("[SessionRepair] Historical session reconciliation complete:", counts);
@@ -179,6 +180,7 @@ async function start(): Promise<void> {
     initServerGameAdapters();
     initMotecTargets();
     await initDb();
+    sessionIdHighWater ??= await getSessionIdHighWater();
     await hydrateDiscoveredAcEvoCars();
     await hydrateDiscoveredAcEvoTracks();
     for (const gameId of ["iracing", "lmu"] as const) {
