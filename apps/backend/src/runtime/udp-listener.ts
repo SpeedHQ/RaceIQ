@@ -10,6 +10,7 @@
  * The parser auto-detects whether incoming packets are Forza Dash (324 bytes)
  * or F1 2025 format based on packet structure and header signatures.
  */
+import { Data, Effect } from "effect";
 import { resolve } from "node:path";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
@@ -25,6 +26,7 @@ import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
 const PACKETS_PER_SEC_WINDOW = 1000;
+class PacketProcessingFailed extends Data.TaggedError("PacketProcessingFailed")<{ readonly cause: unknown }> {}
 
 class UdpListener {
   private _droppedPackets = 0;
@@ -179,7 +181,7 @@ class UdpListener {
     // Use dgram for socket buffer tuning — Bun.udpSocket doesn't expose setsockopt
     const dgram = require("node:dgram");
     const sock = dgram.createSocket("udp4");
-    sock.on("message", (sourceFrame: Buffer) => { void this.handlePacket(sourceFrame).catch((error: unknown) => this.onPacketFailed(error)); });
+    sock.on("message", (sourceFrame: Buffer) => { Effect.runFork(this.receivePacket(sourceFrame)); });
     await new Promise<void>((resolve, reject) => {
       sock.bind(port, hostname, () => {
         this._port = sock.address().port;
@@ -232,6 +234,12 @@ class UdpListener {
   }
 
   // A rejected datagram handler is an unhandled rejection, which bootstrap.ts turns into process exit.
+  private receivePacket(sourceFrame: Buffer) {
+    return Effect.tryPromise({ try: () => this.handlePacket(sourceFrame), catch: cause => new PacketProcessingFailed({ cause }) }).pipe(
+      Effect.catchTag("PacketProcessingFailed", ({ cause }) => Effect.sync(() => this.onPacketFailed(cause))),
+    );
+  }
+
   private onPacketFailed(error: unknown): void {
     this._droppedPackets++;
     const message = error instanceof Error ? error.message : String(error);

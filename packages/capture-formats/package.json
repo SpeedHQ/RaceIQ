@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "effect": "4.1.5",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/shared": "workspace:*"
   },

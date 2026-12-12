@@ -1,8 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { Cause, Data, Effect, Exit } from "effect";
 import { WorkerSessionRecorder } from "./worker-recorder";
 
 const UNBOUNDED_BYTES = 2 ** 40;
+
+class WriterQueueCapacityExceeded extends Data.TaggedError("WriterQueueCapacityExceeded")<{ readonly message: string }> {
+  constructor() { super({ message: "Writer queue capacity exceeded" }); }
+}
+class WriterClosed extends Data.TaggedError("WriterClosed")<{ readonly message: string }> {
+  constructor() { super({ message: "Writer is closing" }); }
+}
+class StandbyNotReady extends Data.TaggedError("StandbyNotReady")<{ readonly message: string }> {
+  constructor() { super({ message: "Standby file is not ready" }); }
+}
+class RetiringLimitReached extends Data.TaggedError("RetiringLimitReached")<{ readonly message: string }> {
+  constructor() { super({ message: "Retiring file limit reached" }); }
+}
+
+const attempt = <A>(thunk: () => PromiseLike<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: thunk, catch: error => error });
+
+const runEdge = async <A>(effect: Effect.Effect<A, unknown>): Promise<A> => {
+  const exit = await Effect.runPromiseExit(effect);
+  if (Exit.isSuccess(exit)) return exit.value;
+  throw Cause.squash(exit.cause);
+};
 
 export interface PreopenedFileInfo { id: string; path: string; byteLength: number }
 export interface PreopenedFileWriterOptions {
@@ -64,12 +87,20 @@ export class PreopenedFileWriter {
     if (![this.maxQueued, this.maxRetiring, this.maxBatch].every(Number.isSafeInteger) || this.maxQueued < 1 || this.maxRetiring < 1 || this.maxBatch < 1 || !Number.isFinite(this.delay) || this.delay < 0) throw new RangeError("Invalid writer limits");
     this.activeState = this.makeState();
     this.standby = this.makeState();
-    this.standbyPromise = Promise.all([this.activeState.openPromise, this.standby.openPromise]).then(() => this.standby!).catch(error => { this.fail(error); throw error; });
+    const bothOpen = Effect.all([attempt(() => this.activeState.openPromise), attempt(() => this.standby!.openPromise)], { concurrency: "unbounded" });
+    this.standbyPromise = runEdge(bothOpen.pipe(
+      Effect.as(this.standby),
+      Effect.tapError(error => Effect.sync(() => this.fail(error))),
+    ));
     void this.standbyPromise.catch(() => {});
-    this.ready = Promise.all([this.activeState.openPromise, this.standby.openPromise]).then(() => undefined).catch(error => {
-      this.fail(error);
-      return Promise.allSettled([...this.states].map(state => this.closeState(state, true))).then(() => { throw error; });
-    });
+    this.ready = runEdge(bothOpen.pipe(
+      Effect.asVoid,
+      Effect.catch(error => Effect.gen({ self: this }, function* () {
+        this.fail(error);
+        yield* Effect.forEach([...this.states], state => Effect.promise(() => this.closeState(state, true)), { concurrency: "unbounded" });
+        return yield* Effect.fail(error);
+      })),
+    ));
     void this.ready.catch(() => {});
   }
 
@@ -80,10 +111,10 @@ export class PreopenedFileWriter {
 
   appendOwned(bytes: Buffer): void {
     if (this.failure !== undefined) throw this.failure;
-    if (this.closing) throw new Error("Writer is closing");
+    if (this.closing) throw new WriterClosed();
     if (!Buffer.isBuffer(bytes)) throw new TypeError("appendOwned requires a Buffer");
     if (this.queued + bytes.length > this.maxQueued) {
-      const error = new Error("Writer queue capacity exceeded"); this.fail(error); throw error;
+      const error = new WriterQueueCapacityExceeded(); this.fail(error); throw error;
     }
     if (bytes.length === 0) return;
     const state = this.activeState;
@@ -97,9 +128,9 @@ export class PreopenedFileWriter {
 
   rotate(): { previous: PreopenedFileInfo; current: PreopenedFileInfo } {
     if (this.failure !== undefined) throw this.failure;
-    if (this.closing) throw new Error("Writer is closing");
-    if (!this.standby?.opened) throw new Error("Standby file is not ready");
-    if (this.retirees.size >= this.maxRetiring) throw new Error("Retiring file limit reached");
+    if (this.closing) throw new WriterClosed();
+    if (!this.standby?.opened) throw new StandbyNotReady();
+    if (this.retirees.size >= this.maxRetiring) throw new RetiringLimitReached();
     const previous = this.activeState;
     this.activeState = this.standby;
     this.standby = undefined;
@@ -128,7 +159,7 @@ export class PreopenedFileWriter {
   }
 
   close(): Promise<void> {
-    if (!this.closing) this.closing = this.closeImpl();
+    if (!this.closing) this.closing = runEdge(this.closeEffect());
     return this.closing;
   }
 
@@ -140,7 +171,7 @@ export class PreopenedFileWriter {
       maxBatchDelayMs: this.delay, maxBatchBytes: UNBOUNDED_BYTES, maxInFlightBytes: UNBOUNDED_BYTES, slowFlushLabel: id,
     });
     const state: FileState = { info, recorder, openPromise: Promise.resolve(), opened: false, queued: 0, writtenBytes: 0, durable: false };
-    state.openPromise = recorder.opened.then(() => { state.opened = true; });
+    state.openPromise = runEdge(attempt(() => recorder.opened).pipe(Effect.andThen(() => Effect.sync(() => { state.opened = true; }))));
     void state.openPromise.catch(() => {});
     recorder.onWrittenAcknowledgement(acknowledgement => {
       const bytes = acknowledgement.sourceByteLength - state.writtenBytes;
@@ -180,18 +211,24 @@ export class PreopenedFileWriter {
   }
 
   private closeState(state: FileState, removeEmpty: boolean): Promise<void> {
-    if (state.closing) return state.closing;
-    state.closing = (async () => {
+    state.closing ??= runEdge(this.closeStateEffect(state, removeEmpty));
+    return state.closing;
+  }
+
+  private closeStateEffect(state: FileState, removeEmpty: boolean): Effect.Effect<void> {
+    const report = Effect.catch((error: unknown) => Effect.sync(() => this.fail(error)));
+    return Effect.gen({ self: this }, function* () {
       let closeSuccessful = false;
-      try { await state.recorder.stop({ removeEmpty }); closeSuccessful = true; } catch (error) { this.fail(error); }
-      await state.durablePromise;
+      yield* attempt(() => state.recorder.stop({ removeEmpty })).pipe(
+        Effect.andThen(() => Effect.sync(() => { closeSuccessful = true; })),
+        report,
+      );
+      yield* Effect.promise(async () => { await state.durablePromise; });
       const removeFile = removeEmpty && state.info.byteLength === 0;
       if (closeSuccessful && state.durable && state.writtenBytes === state.info.byteLength && !removeFile) {
-        try { await this.onClosed?.(state.info); } catch (error) { this.fail(error); }
+        yield* attempt(async () => { await this.onClosed?.(state.info); }).pipe(report);
       }
-      this.states.delete(state);
-    })();
-    return state.closing;
+    }).pipe(Effect.ensuring(Effect.sync(() => { this.states.delete(state); })));
   }
 
   private fail(error: unknown): void {
@@ -200,13 +237,15 @@ export class PreopenedFileWriter {
     try { this.onFailure?.(error); } catch {}
   }
 
-  private async closeImpl(): Promise<void> {
-    this.closing = Promise.resolve();
-    const closing = [...this.states].map(state => this.closeState(state, true));
-    await this.ready.catch(() => {});
-    await Promise.allSettled(closing);
-    await this.standbyPromise.catch(() => {});
-    await Promise.allSettled([...this.retirees]);
-    if (this.failure !== undefined) throw this.failure;
+  private closeEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.closing = Promise.resolve();
+      const closing = [...this.states].map(state => this.closeState(state, true));
+      yield* Effect.promise(() => this.ready.catch(() => {}));
+      yield* Effect.promise(() => Promise.allSettled(closing));
+      yield* Effect.promise(() => this.standbyPromise.catch(() => {}));
+      yield* Effect.promise(() => Promise.allSettled([...this.retirees]));
+      if (this.failure !== undefined) return yield* Effect.fail(this.failure);
+    });
   }
 }
