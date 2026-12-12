@@ -203,4 +203,17 @@ test.describe("game overlays layout", () => {
     await expect(streaming.rows).toHaveCount(MAX_PLACEMENTS);
     expect(await getLayout(request), "stored layout unchanged after rejected UI save").toEqual(full);
   });
+
+  test("released builds without the game overlays flag hide the desktop overlay controls but keep OBS overlays", async ({ page }) => {
+    await page.route("**/api/auth/status", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { features: Record<string, boolean> };
+      await route.fulfill({ response, json: { ...body, features: { ...body.features, gameOverlays: false } } });
+    });
+    await page.goto("/portable", { waitUntil: "domcontentloaded" });
+    await page.getByRole("tab", { name: "Streaming" }).click();
+    await expect(page.getByRole("button", { name: "Copy URL" }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Overlay layout", exact: true })).toHaveCount(0);
+    await expect(page.getByText("On-screen overlays", { exact: true })).toHaveCount(0);
+  });
 });

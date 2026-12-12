@@ -127,34 +127,16 @@ loopback access for its own window. If an explicit `SERVER_PORT` is occupied, st
 
 ## Updates (Windows)
 
-The desktop app updates itself on its own channel, separate from the standalone
-`raceiq.exe` installer (whose updater is off when `RACEIQ_DESKTOP=1`). It checks
-`https://github.com/SpeedHQ/RaceIQ/releases/latest/download/latest-desktop.json`
-once the backend is ready and from the tray item **Check for updates**. If a newer
-version exists it asks before installing. Install runs the normal quit path first
-(overlays close, the backend drains any recording), then the NSIS installer replaces
-the app and relaunches it. Errors are logged and never fatal.
+Windows uses the same `latest.json` channel as macOS: its `windows-x86_64` entry
+points at `raceiq-desktop-windows-x64-setup.exe`, the NSIS installer, which Tauri
+uses directly as the update artifact. The release workflow signs it with the
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository
+secrets; the public key is committed in `tauri.conf.json`. Install runs the normal
+quit path first (overlays close, the backend drains any recording), then NSIS
+replaces the app and relaunches it. Errors are logged and never fatal.
 
-The release workflow signs the installer and publishes `latest-desktop.json` next to
-`raceiq-desktop-windows-x64-setup.exe`. The server updater only matches
-`RaceIQ-Setup-v*.exe`, so the two channels never see each other's assets.
-
-The public key is not committed. `.github/workflows/release.yml` fetches signing keys
-from Infisical (env `prod`) with OIDC and passes `createUpdaterArtifacts` plus
-`plugins.updater.pubkey` to the build through `TAURI_CONFIG`. Builds without that
-config (local, forks) work, but skip the updater plugin: no tray item, one log line.
-
-Repository variables (Settings, Secrets and variables, Actions, Variables):
-
-| Variable | Purpose |
-|---|---|
-| `INFISICAL_IDENTITY_ID` | Machine identity (OIDC) the workflow logs in as. Unset skips signing. |
-| `INFISICAL_PROJECT_ID` | Infisical project holding the keys. |
-| `INFISICAL_SECRET_PATH` | Optional folder, default `/`. Use a dedicated one: every secret there is exported to the job. |
-
-Secrets in Infisical (`prod`): `TAURI_SIGNING_PRIVATE_KEY`,
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `TAURI_SIGNING_PUBLIC_KEY`. The identity's OIDC
-subject must allow this repository's release workflow.
+The standalone `raceiq.exe` server updater only matches `RaceIQ-Setup-v*.exe`, so
+the two channels never see each other's assets.
 
 ## Verification
 
