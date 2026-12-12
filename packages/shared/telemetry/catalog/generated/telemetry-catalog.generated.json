@@ -6,12 +6,12 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.25.0",
-      "sourceHash": "7aefe238a739df2f391dec32e9fee855ee2f23a3044e928898bd410a232abf68"
+      "sourceHash": "99f36dfdcbcabd0114d04355e63bf670399965a7cbe4e2a95b1377b107cdbb35"
     },
     "sourceHashes": {
       "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
-      "packages/game-ac-evo/src/parser.ts": "04d4f125fe2677d59b66a91f889a3b6a396cd9d653be9197bad0b39407298e42",
+      "packages/game-ac-evo/src/parser.ts": "cb5088540144031a2fe0e695966c4c4b0bde094557d1c060c03438386b03ebb8",
       "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
       "packages/game-ams2/src/normalizer.ts": "216d2d25c44bc2a055ddc0b7c89733e269a3b83807afb0b09b43e69945cd608b",
       "packages/game-f1-2025/src/f1-state.ts": "3faff77fad9bb684e58d2f23fc11a4213d85f0f275436e4c8d8afac8e8653e4d",
@@ -22,7 +22,7 @@
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "57a6bb37fb20bc69f4a7e2ac181441ec465a612b01764ceab7684e3a3d816d54"
+    "contentHash": "91cf37cac7908fa60c3163d4b680d8614ae6fb4df46a7f033d68cab1d3c9ece1"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -830,6 +830,7 @@
         "session.session-joker-laps-remain",
         "session.session-km",
         "session.session-num",
+        "session.session-phase",
         "session.session-state",
         "session.session-tick",
         "session.session-type",
@@ -2936,9 +2937,9 @@
     {
       "id": "damage.car-damage-centre",
       "label": "Car Damage centre",
-      "description": "Car Damage centre source value reported by acc in %.",
+      "description": "Native Kunos carDamage centre magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
       "parentId": "damage",
-      "canonicalUnit": "%",
+      "canonicalUnit": "unitless",
       "shape": "scalar",
       "games": {
         "fm-2023": {
@@ -2953,7 +2954,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.centre"
           ],
@@ -2967,7 +2968,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.centre"
           ],
@@ -2997,23 +2998,19 @@
       },
       "valueType": "number",
       "dimensions": [
-        "dimensionless"
+        "unit:unitless"
       ],
       "cardinality": {
         "kind": "scalar"
-      },
-      "range": {
-        "min": 0,
-        "max": 100
       },
       "limitations": []
     },
     {
       "id": "damage.car-damage-front",
       "label": "Car Damage front",
-      "description": "Car Damage front source value reported by acc in %.",
+      "description": "Native Kunos carDamage front magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
       "parentId": "damage",
-      "canonicalUnit": "%",
+      "canonicalUnit": "unitless",
       "shape": "scalar",
       "games": {
         "fm-2023": {
@@ -3028,7 +3025,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.front"
           ],
@@ -3042,7 +3039,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.front"
           ],
@@ -3072,23 +3069,19 @@
       },
       "valueType": "number",
       "dimensions": [
-        "dimensionless"
+        "unit:unitless"
       ],
       "cardinality": {
         "kind": "scalar"
-      },
-      "range": {
-        "min": 0,
-        "max": 100
       },
       "limitations": []
     },
     {
       "id": "damage.car-damage-left",
       "label": "Car Damage left",
-      "description": "Car Damage left source value reported by acc in %.",
+      "description": "Native Kunos carDamage left magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
       "parentId": "damage",
-      "canonicalUnit": "%",
+      "canonicalUnit": "unitless",
       "shape": "scalar",
       "games": {
         "fm-2023": {
@@ -3103,7 +3096,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.left"
           ],
@@ -3117,7 +3110,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.left"
           ],
@@ -3147,23 +3140,19 @@
       },
       "valueType": "number",
       "dimensions": [
-        "dimensionless"
+        "unit:unitless"
       ],
       "cardinality": {
         "kind": "scalar"
-      },
-      "range": {
-        "min": 0,
-        "max": 100
       },
       "limitations": []
     },
     {
       "id": "damage.car-damage-rear",
       "label": "Car Damage rear",
-      "description": "Car Damage rear source value reported by acc in %.",
+      "description": "Native Kunos carDamage rear magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
       "parentId": "damage",
-      "canonicalUnit": "%",
+      "canonicalUnit": "unitless",
       "shape": "scalar",
       "games": {
         "fm-2023": {
@@ -3178,7 +3167,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.rear"
           ],
@@ -3192,7 +3181,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.rear"
           ],
@@ -3222,23 +3211,19 @@
       },
       "valueType": "number",
       "dimensions": [
-        "dimensionless"
+        "unit:unitless"
       ],
       "cardinality": {
         "kind": "scalar"
-      },
-      "range": {
-        "min": 0,
-        "max": 100
       },
       "limitations": []
     },
     {
       "id": "damage.car-damage-right",
       "label": "Car Damage right",
-      "description": "Car Damage right source value reported by acc in %.",
+      "description": "Native Kunos carDamage right magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
       "parentId": "damage",
-      "canonicalUnit": "%",
+      "canonicalUnit": "unitless",
       "shape": "scalar",
       "games": {
         "fm-2023": {
@@ -3253,7 +3238,7 @@
         },
         "acc": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.right"
           ],
@@ -3267,7 +3252,7 @@
         },
         "ac-evo": {
           "kind": "direct",
-          "nativeUnit": "%",
+          "nativeUnit": "unitless",
           "sources": [
             "acc.carDamage.right"
           ],
@@ -3297,14 +3282,10 @@
       },
       "valueType": "number",
       "dimensions": [
-        "dimensionless"
+        "unit:unitless"
       ],
       "cardinality": {
         "kind": "scalar"
-      },
-      "range": {
-        "min": 0,
-        "max": 100
       },
       "limitations": []
     },
@@ -44299,6 +44280,68 @@
       "limitations": []
     },
     {
+      "id": "session.session-phase",
+      "label": "Session Phase",
+      "description": "Native session phase name, e.g. \"Session\", \"Waiting_For_PitBox\" (Time Attack finish).",
+      "parentId": "session",
+      "canonicalUnit": "text",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "text",
+          "sources": [
+            "acc.acEvo.sessionPhase"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "string",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "session.session-state",
       "label": "Session State",
       "description": "Session state",
@@ -62037,7 +62080,7 @@
     {
       "id": "timing.session-time-left-ms",
       "label": "Session Time Left Ms",
-      "description": "Session-state block (GRAPHICS_EVO embedded SESSION_STATE)",
+      "description": "Session Time Left Ms source value reported by ac-evo in ms.",
       "parentId": "timing",
       "canonicalUnit": "ms",
       "shape": "scalar",
@@ -78937,10 +78980,10 @@
       {
         "path": "acc.carDamage.centre",
         "label": "Centre",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage centre source value reported by acc in %.",
+        "description": "Native Kunos carDamage centre magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-centre",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -78949,10 +78992,10 @@
       {
         "path": "acc.carDamage.front",
         "label": "Front",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage front source value reported by acc in %.",
+        "description": "Native Kunos carDamage front magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-front",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -78961,10 +79004,10 @@
       {
         "path": "acc.carDamage.left",
         "label": "Left",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage left source value reported by acc in %.",
+        "description": "Native Kunos carDamage left magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-left",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -78973,10 +79016,10 @@
       {
         "path": "acc.carDamage.rear",
         "label": "Rear",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage rear source value reported by acc in %.",
+        "description": "Native Kunos carDamage rear magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-rear",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -78985,10 +79028,10 @@
       {
         "path": "acc.carDamage.right",
         "label": "Right",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage right source value reported by acc in %.",
+        "description": "Native Kunos carDamage right magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-right",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -81865,12 +81908,24 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.sessionPhase",
+        "label": "Session Phase",
+        "unit": "text",
+        "dataType": "string",
+        "count": 1,
+        "description": "Native session phase name, e.g. \"Session\", \"Waiting_For_PitBox\" (Time Attack finish).",
+        "semanticId": "session.session-phase",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.sessionTimeLeftMs",
         "label": "Session Time Left Ms",
         "unit": "ms",
         "dataType": "number",
         "count": 1,
-        "description": "Session-state block (GRAPHICS_EVO embedded SESSION_STATE)",
+        "description": "Session Time Left Ms source value reported by ac-evo in ms.",
         "semanticId": "timing.session-time-left-ms",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -82059,10 +82114,10 @@
       {
         "path": "acc.carDamage.centre",
         "label": "Centre",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage centre source value reported by ac-evo in %.",
+        "description": "Native Kunos carDamage centre magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-centre",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -82071,10 +82126,10 @@
       {
         "path": "acc.carDamage.front",
         "label": "Front",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage front source value reported by ac-evo in %.",
+        "description": "Native Kunos carDamage front magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-front",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -82083,10 +82138,10 @@
       {
         "path": "acc.carDamage.left",
         "label": "Left",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage left source value reported by ac-evo in %.",
+        "description": "Native Kunos carDamage left magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-left",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -82095,10 +82150,10 @@
       {
         "path": "acc.carDamage.rear",
         "label": "Rear",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage rear source value reported by ac-evo in %.",
+        "description": "Native Kunos carDamage rear magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-rear",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -82107,10 +82162,10 @@
       {
         "path": "acc.carDamage.right",
         "label": "Right",
-        "unit": "%",
+        "unit": "unitless",
         "dataType": "number",
         "count": 1,
-        "description": "Car Damage right source value reported by ac-evo in %.",
+        "description": "Native Kunos carDamage right magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.",
         "semanticId": "damage.car-damage-right",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -98296,7 +98351,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 868,
+    "semanticVariables": 869,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -98326,13 +98381,13 @@
         "recorded": 173
       },
       "ac-evo": {
-        "total": 260,
+        "total": 261,
         "packet": 127,
-        "extension": 101,
+        "extension": 102,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 228
+        "recorded": 229
       },
       "iracing": {
         "total": 957,

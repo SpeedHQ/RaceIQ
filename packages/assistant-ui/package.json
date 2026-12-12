@@ -25,12 +25,14 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
+    "@raceiq/lap-replay": "workspace:*",
     "@assistant-ui/react": "0.15.38",
     "@assistant-ui/react-ai-sdk": "1.4.25",
     "@assistant-ui/react-markdown": "0.14.26",
     "ai": "7.0.181",
     "class-variance-authority": "^0.7.1",
     "html-to-image": "^1.11.13",
+    "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {

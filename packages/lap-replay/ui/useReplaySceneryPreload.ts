@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import { useReplayHost } from "./host";
-import type { VenueStyle } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import {
   loadReplaySceneryVenue, replaySceneryFailure, replayScenerySetting, replayScenerySource, storedReplaySceneryStyle,
   type ReplaySceneryPreload, type ReplayScenerySource, type ReplaySceneryVenue,

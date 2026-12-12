@@ -68,6 +68,8 @@ export class KunosLapDetector implements ILapDetector {
       backfillSessionIdentifiers: packet => this.backfillSessionIdentifiers(packet),
       isPitOnly: packets => classifyPitCycleLap(packets) === "pit lap",
       isOpenRoute: packet => this.isOpenRoute(packet),
+      openRouteFinished: packet => this.isOpenRouteFinished(packet),
+      isRoadNetwork: packet => this.isRoadNetwork(packet),
       emitLap: capture => this.emitLap(capture),
     });
   }
@@ -140,11 +142,14 @@ export class KunosLapDetector implements ILapDetector {
       const quality = assessLapRecording(packets, lapTime, { closed: !openRoute && !pitCycleInvalid });
       classification = classifyLapCategory(packets, pitReason, capture.trigger, quality.valid);
       isValid = !pitCycleInvalid && recordedValidity !== false && quality.valid;
-      invalidReason = pitCycleInvalid ? pitReason : recordedValidity === false ? "game reported invalid" : quality.valid ? null : quality.reason;
-      if (isValid) { const cutReason = this.classifyTrackLimits(packets); if (cutReason) { isValid = false; invalidReason = cutReason; } }
+      invalidReason = pitCycleInvalid ? this.classifyCarReset(packets) ?? pitReason : recordedValidity === false ? "game reported invalid" : quality.valid ? null : quality.reason;
+      if (isValid) {
+        const reason = this.classifyCarReset(packets) ?? this.classifyTrackLimits(packets);
+        if (reason) { isValid = false; invalidReason = reason; }
+      }
     }
     const trackIdentity = session.trackId;
-    if (isValid && openRoute) {
+    if (isValid && openRoute && !this.isRoadNetwork(packets[0]!)) {
       const path = lapPath(packets);
       recordOpenLapTraceById(trackIdentity, path.x.map((x, index) => ({ x, z: path.z[index] })), session.gameId);
     }
@@ -167,6 +172,7 @@ export class KunosLapDetector implements ILapDetector {
     } catch (error) {
       console.error(`${this.loggerLabel} Failed to persist lap metrics for ${lapId}:`, error);
     }
+    if (!capture.silent && !capture.invalidReason) await this.onCompletedLapPersisted(lapId, packets);
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, lapId, stage: "metrics", durationMs: performance.now() - traceStageAt });
     traceStageAt = performance.now();
     try {
@@ -211,5 +217,13 @@ export class KunosLapDetector implements ILapDetector {
     Object.assign(session, identity);
   }
   protected isOpenRoute(_packet: TelemetryPacket): boolean { return false; }
+  /** The game finished an open-route run on this packet without changing a lap counter. */
+  protected isOpenRouteFinished(_packet: TelemetryPacket): boolean { return false; }
+  /** Open-route laps here follow many routes through one road network, so they never form a track outline. */
+  protected isRoadNetwork(_packet: TelemetryPacket): boolean { return false; }
+  /** Game-specific records attached to a saved completed lap, valid or not; aborted and incomplete laps are excluded. */
+  protected async onCompletedLapPersisted(_lapId: number, _packets: readonly TelemetryPacket[]): Promise<void> {}
+  /** A teleport of the car inside the lap, which no driven lap time can stand for. */
+  protected classifyCarReset(_packets: readonly TelemetryPacket[]): "car reset" | null { return null; }
   protected classifyTrackLimits(_packets: TelemetryPacket[]): "track limits" | null { return null; }
 }

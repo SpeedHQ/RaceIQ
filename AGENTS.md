@@ -493,6 +493,8 @@ initServerGameAdapters();
 
 **Known issue**: ACC shared memory tests fail on macOS due to `@libsql/client` module resolution (Windows-only feature).
 
+**Recording fixtures**: new recording-driven tests use dump-mode `.riqdump` fixtures created with `bun run fixtures:create`. Existing `.bin` recordings are kept only for the tests already using them; see [test fixtures](packages/test-fixtures/README.md#fixtures-and-artifacts).
+
 ### CI/CD
 **Mars runner labels:** In GitHub Actions, a `runs-on` list of Mars labels is an OR selector. Use both the Windows and macOS labels when a job must be eligible for either platform; do not create a per-OS matrix unless the job must run once on each platform.
 - **Cross-platform CI:** CI scripts and workflow commands must run on Windows and macOS. Prefer Bun/TypeScript and platform-neutral APIs over shell-specific syntax; when shell code is unavoidable, declare and test its shell explicitly.

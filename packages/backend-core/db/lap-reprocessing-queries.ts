@@ -6,7 +6,7 @@ import { clearSessionCaptureCache, loadCaptureManifest } from "../session-captur
 import type { DownsampleCaptureBundle } from "../session-capture/downsample-bundles";
 import { and, eq, isNotNull, or, inArray, sql } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
-import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers } from "@raceiq/db/schema";
+import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers, timeAttackRuns } from "@raceiq/db/schema";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { Transaction } from "@libsql/client";
@@ -254,6 +254,8 @@ export async function replaceLapsForSession(
     nativeSectors?: number[] | null;
     classification: LapClassification | null;
     versionIdentity?: TelemetryVersionIdentity;
+    /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
+    timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
   }>,
   sessionIdentity: { carId: string; trackId: string } | undefined,
   transaction: Transaction,
@@ -323,8 +325,9 @@ export async function replaceLapsForSession(
       classification: replacement.classification,
       ...replacement.versionIdentity,
     };
-    if (replacement.lapId !== null) {
-      await executeTransactionStatement(transaction, db.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, replacement.lapId)));
+    let lapId = replacement.lapId;
+    if (lapId !== null) {
+      await executeTransactionStatement(transaction, db.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, lapId)));
     } else {
       const inserted = await executeTransactionStatement(transaction, db.insert(laps).values({
         sessionId,
@@ -333,7 +336,14 @@ export async function replaceLapsForSession(
         tuneId: replacement.tuneId,
         notes: replacement.notes,
       }).returning({ id: laps.id }));
-      invalidated.push(Number(inserted.rows[0]!.id));
+      lapId = Number(inserted.rows[0]!.id);
+      invalidated.push(lapId);
+    }
+    if (replacement.timeAttackRun !== undefined) {
+      await executeTransactionStatement(transaction, db.delete(timeAttackRuns).where(eq(timeAttackRuns.lapId, lapId)));
+      if (replacement.timeAttackRun) {
+        await executeTransactionStatement(transaction, db.insert(timeAttackRuns).values({ ...replacement.timeAttackRun, lapId, splitsMs: JSON.stringify(replacement.timeAttackRun.splitsMs) }));
+      }
     }
   }
   if (sessionIdentity) {

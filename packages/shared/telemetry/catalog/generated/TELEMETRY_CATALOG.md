@@ -7,8 +7,8 @@
 - Catalog version: `0.25.0`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator@0.25.0`
-- Generator source SHA-256: `7aefe238a739df2f391dec32e9fee855ee2f23a3044e928898bd410a232abf68`
-- Content SHA-256: `57a6bb37fb20bc69f4a7e2ac181441ec465a612b01764ceab7684e3a3d816d54`
+- Generator source SHA-256: `99f36dfdcbcabd0114d04355e63bf670399965a7cbe4e2a95b1377b107cdbb35`
+- Content SHA-256: `91cf37cac7908fa60c3163d4b680d8614ae6fb4df46a7f033d68cab1d3c9ece1`
 
 ## Coverage
 
@@ -17,7 +17,7 @@
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
 | f1-2025 | 303 | 303 | 120 | 183 | 0 | 0 | 0 |
 | acc | 206 | 173 | 125 | 48 | 0 | 0 | 33 |
-| ac-evo | 260 | 228 | 127 | 101 | 0 | 0 | 32 |
+| ac-evo | 261 | 229 | 127 | 102 | 0 | 0 | 32 |
 | iracing | 957 | 707 | 116 | 18 | 328 | 495 | 0 |
 | lmu | 252 | 252 | 127 | 125 | 0 | 0 | 0 |
 | ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
@@ -46,11 +46,11 @@
 | `damage.brake-disc-life` | Brake Disc Life | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-pad-wear` | Brake Pad Wear | number | length | mm | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.brakes-damage` | Brakes Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
-| `damage.car-damage-centre` | Car Damage centre | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-front` | Car Damage front | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-left` | Car Damage left | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-rear` | Car Damage rear | number | dimensionless | % | scalar |  |  |  |
-| `damage.car-damage-right` | Car Damage right | number | dimensionless | % | scalar |  |  |  |
+| `damage.car-damage-centre` | Car Damage centre | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-front` | Car Damage front | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-left` | Car Damage left | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-rear` | Car Damage rear | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.car-damage-right` | Car Damage right | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.diffuser-damage` | Diffuser Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.drs-fault` | DRS Fault | number | dimensionless | count | scalar |  |  |  |
 | `damage.engine-ce-wear` | Engine CE Wear | number | dimensionless | % | scalar |  |  |  |
@@ -581,6 +581,7 @@
 | `session.session-joker-laps-remain` | Session Joker Laps Remain | number | dimensionless | count | scalar |  |  |  |
 | `session.session-km` | Session Km | number | dimensionless | count | scalar |  |  |  |
 | `session.session-num` | Session Num | number | dimensionless | count | scalar |  |  |  |
+| `session.session-phase` | Session Phase | string | dimensionless | text | scalar |  |  |  |
 | `session.session-state` | Session State | number | unit:irsdk_sessionstate | irsdk_SessionState | scalar |  |  |  |
 | `session.session-tick` | Session Tick | number | dimensionless | count | scalar |  |  |  |
 | `session.session-type` | Session Type | string | dimensionless | text | scalar |  |  |  |

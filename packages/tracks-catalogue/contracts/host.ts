@@ -9,6 +9,7 @@ import type { TrackLap } from "./laps";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashboard";
 import type { CalibrationComparison } from "./calibration";
+import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "./time-attack";
 
 export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
 export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]; flipX?: boolean; flipZ?: boolean } | Point[];
@@ -131,11 +132,14 @@ export type TracksCatalogueSimpleMessage =
   | "trackviewer_loading" | "trackviewer_search_placeholder" | "trackviewer_sort_label" | "label_laps"
   | "trackviewer_with_outlines" | "trackviewer_without_outlines_suffix" | "trackviewer_no_tracks_matching" | "trackviewer_without_outlines_title"
   | "trackcard_lap_singular" | "pitwindow_laps" | "trackcard_no_outline" | "trackcard_setup_count" | "trackcard_setup_counts" | "trackcard_guide_count" | "trackcard_guide_counts"
-  | "trackdetailroute_not_found" | "track_detail_race" | "track_detail_quali" | "common_back" | "track_detail_info_tab" | "track_detail_guides_tab" | "track_detail_setup_tab" | "trackdetail_debug_tab"
+  | "trackdetailroute_not_found" | "track_detail_race" | "track_detail_quali" | "common_back" | "track_detail_info_tab" | "track_detail_3d_tab" | "track_detail_guides_tab" | "track_detail_setup_tab" | "trackdetail_debug_tab"
   | "trackinfo_source_curated" | "trackinfo_source_auto" | "trackinfo_length" | "trackinfo_turns" | "trackinfo_official_layout_data" | "trackinfo_pit_speed" | "trackinfo_max_cars" | "trackinfo_straights" | "trackinfo_rain_racing" | "trackinfo_night_racing"
   | "trackdetail_sector_boundaries" | "trackinfo_no_named_corners" | "trackdetail_no_sector_data" | "trackinfo_guide" | "trackinfo_priority" | "trackinfo_trap" | "track_detail_segments"
   | "trackinfo_col_section" | "trackinfo_col_type" | "trackinfo_col_direction" | "trackinfo_col_sector" | "trackinfo_col_lap_position" | "trackinfo_type_corner" | "trackinfo_type_straight" | "trackinfo_dir_left" | "trackinfo_dir_right" | "trackinfo_no_segments" | "trackdetail_no_outline_available"
   | "track_map_loading" | "track_map_zoom_in" | "track_map_zoom_out" | "track_map_reset_view" | "track_map_racing_line" | "track_map_left_edge" | "track_map_right_edge" | "track_map_pit_lane" | "track_map_start_finish" | "track_map_pit" | "track_map_garage"
+  | "track_map_roads" | "track_map_town_hint" | "trackdetail_free_roam_note" | "sessions_showing_prefix" | "sessions_showing_of"
+  | "track_map_poi_title" | "track_map_poi_filter" | "track_map_poi_search" | "track_map_poi_no_match" | "track_map_marker_time_attack" | "track_map_marker_sprint_race" | "track_map_marker_parking" | "track_map_marker_gas_station"
+  | "track_map_marker_garage" | "track_map_marker_landmark" | "track_map_marker_restaurant" | "track_map_marker_hotel" | "track_map_marker_statue"
   | "leaderboard_no_data" | "communityleaderboard_car" | "communityleaderboard_driver" | "communityleaderboard_time"
   | "tune_category_circuit" | "tune_category_wet" | "tune_category_low_drag" | "tune_category_stable" | "tune_category_track_specific" | "catalogtracksetups_setups"
   | "tune_section_tires" | "tune_field_front_pressure" | "tune_field_rear_pressure" | "accsetup_compound" | "tune_section_gearing" | "tune_field_final_drive" | "tune_field_top_speed"
@@ -151,6 +155,7 @@ export type TracksCatalogueSimpleMessage =
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
   | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history"
+  | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m"
   | "trackdetail_pace_over_time" | "trackdetail_since_first_session" | "trackdetail_per_session" | "trackdetail_vs_first_session" | "trackdetail_show_source_laps" | "trackdetail_lap_spread" | "trackdetail_lap_spread_caption" | "trackdetail_sector_spread" | "trackdetail_sector_spread_caption" | "trackdetail_best_by_lap_number" | "trackdetail_best_by_lap_number_caption"
   | "trackdetail_gap_to_best" | "trackdetail_left_on_table" | "trackdetail_left_on_table_tooltip" | "trackdetail_consistency_tooltip" | "trackdetail_all_session_types"
   | "trackdetail_no_session" | "trackdetail_all_tyres" | "label_tires" | "trackfocus_consistency" | "label_sessions" | "label_lap" | "common_unknown";
@@ -162,7 +167,18 @@ export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () 
   trackcalibration_rmse_unavailable: (input: { points: number }) => string;
   trackcalibration_rmse: (input: { rmse: string; points: number }) => string;
   trackcalibration_no_history: (input: { points: number }) => string;
+  spectate_track_scene_loading: (input: { game: string }) => string;
+  free_roam_scene_not_found: (input: { game: string }) => string;
+  free_roam_scene_unavailable: (input: { game: string }) => string;
+  free_roam_scene_error: (input: { game: string }) => string;
 };
+
+/** The game's road chart pyramid: which transparent tiles exist at each zoom level. */
+export interface RoadChartIndex {
+  tileM: number;
+  tilePx: number;
+  levels: Record<string, [number, number][]>;
+}
 
 export interface TracksCatalogueOperations {
   f125Tracks: () => Promise<F125TrackCounts[]>;
@@ -176,6 +192,11 @@ export interface TracksCatalogueOperations {
   saveSectorBounds: (id: string, gameId: GameId | undefined, bounds: SectorBounds) => Promise<{ ok: boolean }>;
   boundaries: (id: string, gameId?: GameId) => Promise<TrackBoundaries | null>;
   calibrationComparison: (id: string) => Promise<CalibrationComparison | null>;
+  freeRoamRoutes: (map: string, kind: FreeRoamRouteKind) => Promise<TimeAttackRoutesResponse>;
+  /** `null` when the map or route is unknown (404). */
+  freeRoamRoute: (map: string, kind: FreeRoamRouteKind, routeId: string) => Promise<TimeAttackRouteResponse | null>;
+  /** Rejects when the chart is unavailable, e.g. the game is not installed. */
+  roadChartIndex: (map: string) => Promise<RoadChartIndex>;
 }
 
 export interface TracksCatalogueHost {
@@ -206,6 +227,8 @@ export interface TracksCatalogueHost {
   F125TrackGuide: ComponentType<{ trackId: string }>;
   F125SetupsWithGuide: ComponentType<{ trackId: string; trackName: string }>;
   F125Leaderboard: ComponentType<{ trackId: string }>;
+  /** The game's 3D scenery around one free-roam route; `points` is the route's driving path in world x/z. Without the scenery it draws the route's road edges. */
+  FreeRoamRouteScene: ComponentType<{ map: string; kind: FreeRoamRouteKind; routeId: string; points: readonly { x: number; z: number }[]; leftEdge: readonly { x: number; y: number; z: number }[]; rightEdge: readonly { x: number; y: number; z: number }[] }>;
   ProcessingStatus: ComponentType<ProcessingStatusProps>;
   useTracks: () => QueryValue<TrackInfo[]>;
   useCatalogTunes: () => QueryValue<CatalogueTune[]>;

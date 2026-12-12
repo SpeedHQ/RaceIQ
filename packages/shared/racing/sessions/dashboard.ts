@@ -1,7 +1,7 @@
 import { isPaceLap } from "../lap-classification";
 import { KNOWN_GAME_IDS, type GameId } from "../../games/ids";
 import { isPracticeSession } from "./session-type";
-import type { LapMeta, SessionMeta } from "./types";
+import type { FreeRoamRunMeta, LapMeta, SessionMeta } from "./types";
 
 export interface DashboardRequest {
   from: string;
@@ -82,6 +82,8 @@ export interface DashboardRecentSession {
   track: { id: string | null; name: string | null };
   lapCount: number;
   bestLapSeconds: number | null;
+  /** Set when the entry is one AC EVO free-roam run (a single lap), not a session; open it as a lap replay. */
+  run?: Omit<FreeRoamRunMeta, "checkpointsMs"> & { lapId: number; lapTime: number; isValid: boolean };
 }
 export interface DashboardResponse {
   request: DashboardRequest;

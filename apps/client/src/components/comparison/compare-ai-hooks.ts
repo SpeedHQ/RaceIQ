@@ -19,7 +19,8 @@ export function useInputsAnalysis(lapAId: number, lapBId: number, panelOpen: boo
       if (!res.ok) return;
       const data = (await res.json()) as { analysis: string | object | null; cached: boolean };
       if (!data.cached || !data.analysis) return;
-      setAnalysis(typeof data.analysis === "string" ? JSON.parse(data.analysis) : data.analysis);
+      const parsed = (typeof data.analysis === "string" ? JSON.parse(data.analysis) : data.analysis) as InputsAnalysis;
+      setAnalysis({ ...parsed, pair: { lapAId, lapBId } });
     } catch {
       /* cache probing is best-effort */
     }
@@ -38,7 +39,8 @@ export function useInputsAnalysis(lapAId: number, lapBId: number, panelOpen: boo
         }
         const data = (await res.json()) as { analysis: string | object | null };
         if (!data.analysis) throw new Error(m.compare_analyse_inputs_failed());
-        setAnalysis(typeof data.analysis === "string" ? JSON.parse(data.analysis) : data.analysis);
+        const parsed = (typeof data.analysis === "string" ? JSON.parse(data.analysis) : data.analysis) as InputsAnalysis;
+        setAnalysis({ ...parsed, pair: { lapAId, lapBId } });
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : m.compare_analyse_inputs_failed());
       } finally {

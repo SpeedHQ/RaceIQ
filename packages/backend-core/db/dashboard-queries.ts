@@ -4,7 +4,9 @@ import { DB_PATH } from "@raceiq/db";
 import { registerProcessDisposer } from "../runtime/process-disposers";
 import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest } from "@raceiq/shared/racing/sessions/dashboard";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
-import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
+import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardRecentSession, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { findAcEvoFreeRoamRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 
 const DAY_MS = 86_400_000;
 const BUCKET_MS = 900_000;
@@ -609,7 +611,7 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
       sessions: n(consistency?.sessions), averageStandardDeviation: nullableNumber(consistency?.average_sd),
       deviations: Array.from({ length: 7 }, (_, index) => n(consistency?.[`b${index}`])),
     };
-    const recentResult = tx.execute({
+    const queryRecent = (offset: number) => tx.execute({
       sql: `SELECT si.session_id,si.game_id,si.created_at_ms,si.session_type,si.car_id,si.track_id,
         CASE WHEN st.metadata_dirty=0 AND st.deleted=0
           AND st.processor_version=${DASHBOARD_PROCESSOR_VERSION} AND p.processor_version=${DASHBOARD_PROCESSOR_VERSION}
@@ -624,10 +626,10 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
         LEFT JOIN dashboard_summary_state st ON st.session_id=si.session_id
         LEFT JOIN dashboard_session_summaries p ON p.session_id=si.session_id
         WHERE si.ownership='mine' AND si.created_at_ms>=? AND si.created_at_ms<?${request.gameId ? " AND si.game_id=?" : ""}
-        ORDER BY si.created_at_ms DESC,si.session_id DESC LIMIT 10`,
-      args: [bounds.from, bounds.to, ...(request.gameId ? [request.gameId] : [])],
+        ORDER BY si.created_at_ms DESC,si.session_id DESC LIMIT 10 OFFSET ?`,
+      args: [bounds.from, bounds.to, ...(request.gameId ? [request.gameId] : []), offset],
     });
-    response.recentSessions = recentResult.rows.map((raw) => {
+    const toRecentSession = (raw: unknown): DashboardRecentSession => {
       const row = raw as Row, gameId = String(row.game_id) as GameId;
       return {
         id: n(row.session_id), gameId, createdAt: new Date(n(row.created_at_ms)).toISOString(),
@@ -636,8 +638,46 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
         track: { id: row.track_id == null ? null : String(row.track_id), name: null },
         lapCount: n(row.lap_count), bestLapSeconds: nullableNumber(row.best_lap_seconds),
       };
-    });
-    response.latestRecapSessionId = response.recentSessions[0]?.id ?? null;
+    };
+    // An AC EVO free-roam visit is no session to the driver: list each of its recorded runs instead, newest first.
+    // A visit without a matched run lists nothing, so later pages fill the rows it would have taken.
+    const recentRows: DashboardRecentSession[] = [];
+    for (let offset = 0; recentRows.length < 10; offset += 10) {
+      const page = queryRecent(offset).rows.map(toRecentSession);
+      const freeRoam = new Map(page
+        .filter((session) => session.gameId === "ac-evo" && AC_EVO_FREE_ROAM_MAPS.some((map) => map.id === session.track.id))
+        .map((session) => [session.id, session]));
+      recentRows.push(...page.filter((session) => !freeRoam.has(session.id)));
+      if (freeRoam.size > 0) {
+        const runResult = tx.execute({
+          sql: `SELECT l.id,l.session_id,l.lap_time,l.is_valid,l.created_at,r.map,r.route_id
+            FROM time_attack_runs r JOIN laps l ON l.id=r.lap_id
+            WHERE l.session_id IN (${[...freeRoam.keys()].map(() => "?").join(",")})`,
+          args: [...freeRoam.keys()],
+        });
+        for (const raw of runResult.rows) {
+          const row = raw as Row;
+          const session = freeRoam.get(n(row.session_id))!;
+          const map = String(row.map), routeId = String(row.route_id);
+          const found = findAcEvoFreeRoamRoute(map, routeId);
+          if (!found) continue;
+          recentRows.push({
+            ...session,
+            // SQLite `datetime('now')` is UTC without a zone marker.
+            createdAt: new Date(`${String(row.created_at).replace(" ", "T")}Z`).toISOString(),
+            lapCount: 1,
+            bestLapSeconds: n(row.is_valid) ? n(row.lap_time) : null,
+            run: { kind: found.kind, map, routeId, routeName: found.route.name, lapId: n(row.id), lapTime: n(row.lap_time), isValid: Boolean(n(row.is_valid)) },
+          });
+        }
+      }
+      if (page.length < 10) break;
+    }
+    response.recentSessions = recentRows
+      .sort((a, b) => instant(b.createdAt) - instant(a.createdAt) || b.id - a.id || (b.run?.lapId ?? 0) - (a.run?.lapId ?? 0))
+      .slice(0, 10);
+    // A free-roam run is a single lap, not a session to recap.
+    response.latestRecapSessionId = response.recentSessions.find((session) => !session.run)?.id ?? null;
     const sessionStats = tx.execute({
       sql: `SELECT
           SUM(CASE WHEN duration_status='available' AND elapsed_seconds>=0 THEN elapsed_seconds ELSE 0 END) duration_seconds,

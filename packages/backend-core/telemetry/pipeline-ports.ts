@@ -10,6 +10,7 @@ import {
   type DbAdapter,
   type PersistedLapBinding,
   type SessionIdentity,
+  type TimeAttackRunRecord,
   type SessionRecorderAdapter,
 } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { insertSession, updateSessionRawFile, updateSessionCarTrack, correctProvisionalAcEvoSessionType, markSessionCaptureFormatCurrent } from "../db/session-queries";
@@ -19,6 +20,7 @@ import { getLapsForExclusionScope, setLapAutoExclusion, getLapExperimentScope } 
 import { notifyDriverProfileLap } from "../driver-profile/lap-notifier";
 import type { ExclusionScopeLap } from "@raceiq/game-sdk/experiments/auto-exclude";
 import { getTuneAssignment } from "@raceiq/db/tune-queries";
+import { insertTimeAttackRun } from "@raceiq/db/time-attack-queries";
 import { WorkerSessionRecorder, type WorkerRecorderOptions } from "@raceiq/capture-formats/session/worker-recorder";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
@@ -130,6 +132,9 @@ export class RealDbAdapter implements DbAdapter {
   }
   async correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
     await correctProvisionalAcEvoSessionType(sessionId, provisionalType, sessionType);
+  }
+  async insertTimeAttackRun(run: TimeAttackRunRecord): Promise<void> {
+    await insertTimeAttackRun(run);
   }
 
   async updateSessionCarTrack(sessionId: number, carId: string, trackId: string): Promise<void> {

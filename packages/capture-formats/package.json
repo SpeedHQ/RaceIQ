@@ -12,6 +12,7 @@
     "./f1-2025/f1-wire": "./src/f1-2025/f1-wire.ts",
     "./iracing/dump": "./src/iracing/dump.ts",
     "./iracing/dump-decoder": "./src/iracing/dump-decoder.ts",
+    "./iracing/raw-dump": "./src/iracing/raw-dump.ts",
     "./iracing/session-info": "./src/iracing/session-info.ts",
     "./iracing/source-frame-codec": "./src/iracing/source-frame-codec.ts",
     "./iracing/source-frame": "./src/iracing/source-frame.ts",
@@ -35,7 +36,8 @@
     "./session/preopened-file-writer": "./src/session/preopened-file-writer.ts",
     "./session/source-writer-worker": "./src/session/source-writer-worker.ts",
     "./session/durable-directory": "./src/session/durable-directory.ts",
-    "./ams2/dump": "./src/ams2/dump.ts"
+    "./ams2/dump": "./src/ams2/dump.ts",
+    "./raw-dump": "./src/raw-dump.ts"
   },
   "scripts": {
     "lint": "oxlint .",

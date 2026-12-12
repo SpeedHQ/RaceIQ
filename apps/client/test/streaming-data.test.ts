@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { hasPaceLap, projectOverlayData } from "../src/lib/streaming-data";
-import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import { projectOverlayData } from "../src/lib/streaming-data";
 import type { OverlayConfig } from "../src/lib/streaming-config";
+
+initGameAdapters();
 
 const config: OverlayConfig = { widget: "driving", unit: "metric" };
 function makeSchema(ids: string[], game: GameId = "acc", units: Record<string, string> = {}): LiveTelemetrySchemaMessageV1 {
@@ -54,6 +56,14 @@ describe("streaming data", () => {
     const stale = makeFrame(ratio, [0.5]);
     expect(project(ratio, { ...stale, freshness: { 0: "stale" } } as LiveTelemetryFrameMessageV1).clutchPct).toBeUndefined();
   });
+  it("projects steering as signed percent of the game's steering range", () => {
+    const schema = makeSchema(["inputs.steer"], "acc");
+    expect(project(schema, makeFrame(schema, [63.5])).steerPct).toBe(50);
+    expect(project(schema, makeFrame(schema, [-127])).steerPct).toBe(-100);
+    expect(project(schema, makeFrame(schema, [-128])).steerPct).toBe(-100);
+    expect(project(schema, makeFrame(schema, [0])).steerPct).toBe(0);
+    expect(project(makeSchema([]), makeFrame(makeSchema([]), [])).steerPct).toBeUndefined();
+  });
 
 
   it("clears values for disconnect, mismatch, and stale frames while accepting the 2000ms boundary", () => {
@@ -70,13 +80,6 @@ describe("streaming data", () => {
     expect(projectOverlayData(schema, { ...frame, sequence: 2 }, view, true, 0, config).status).toBe("waiting");
     expect(projectOverlayData(schema, { ...frame, streamId: "new-stream" }, view, true, 0, config).status).toBe("waiting");
     expect(projectOverlayData(schema, { ...frame, sessionId: 2 }, view, true, 0, config).status).toBe("waiting");
-  });
-
-  it("reports pace laps only for valid, positive, pace-classified laps", () => {
-    const lap = (patch: Partial<LapMeta>) => ({ id: 1, lapTime: 90, isValid: true, classification: "pace", ...patch }) as LapMeta;
-    expect(hasPaceLap([])).toBe(false);
-    expect(hasPaceLap([lap({ isValid: false }), lap({ lapTime: 0 }), lap({ classification: "out_lap" }), lap({ experimentExcluded: true })])).toBe(false);
-    expect(hasPaceLap([lap({}), lap({ isValid: false })])).toBe(true);
   });
 
   it("withholds sparse non-fresh channels independently", () => {
@@ -120,20 +123,54 @@ describe("streaming data", () => {
   });
   it("projects native damage channels independently and distinguishes unsupported from waiting", () => {
     const accIds = ["front", "rear", "left", "right", "centre"].map((part) => `damage.car-damage-${part}`);
-    const acc = makeSchema(accIds, "acc", Object.fromEntries(accIds.map((id) => [id, "%"])));
-    const accData = project(acc, makeFrame(acc, [0, 10, 20, 30, 40]));
+    const acc = makeSchema(accIds, "acc", Object.fromEntries(accIds.map((id) => [id, "unitless"])));
+    const accData = project(acc, makeFrame(acc, [0, 49, 0, 12.9, 171.7]));
     expect(accData.damageDataStatus).toBe("available");
-    expect(accData.damage.map(({ semanticId, pct }) => [semanticId, pct])).toEqual(accIds.map((id, i) => [id, [0, 10, 20, 30, 40][i]]));
+    expect(accData.damage).toEqual({ variant: "closed-wheel", front: 0, rear: 49, left: 0, right: 12.9, centre: 171.7 });
     expect(project(acc, makeFrame(acc, [undefined, undefined, undefined, undefined, undefined])).damageDataStatus).toBe("waiting");
-    const f1Ids = ["damage.front-left-wing-damage", "damage.front-right-wing-damage", "damage.rear-wing-damage", "damage.floor-damage", "damage.diffuser-damage", "damage.sidepod-damage"];
-    const f1 = makeSchema(f1Ids, "f1-2025", Object.fromEntries(f1Ids.map((id) => [id, "%"])));
-    expect(project(f1, makeFrame(f1, [1, 2, 3, 4, 5, 6])).damage.map((row) => row.pct)).toEqual([1, 2, 3, 4, 5, 6]);
-    const unsupported = makeSchema(["damage.car-damage-front"], "fm-2023", { "damage.car-damage-front": "%" });
+    const f1Ids = ["damage.front-left-wing-damage", "damage.front-right-wing-damage", "damage.rear-wing-damage", "damage.floor-damage", "damage.diffuser-damage", "damage.sidepod-damage", "damage.tyres-damage", "damage.brakes-damage", "damage.engine-damage", "damage.drs-fault", "damage.ers-fault"];
+    const f1 = makeSchema(f1Ids, "f1-2025");
+    expect(project(f1, makeFrame(f1, [1, 2, 3, 4, 5, 6, [7, 8, 9, 10], [11, 12, 13, 14], 15, 1, 0])).damage).toMatchObject({
+      variant: "open-wheel", frontLeftWingPct: 1, frontRightWingPct: 2, rearWingPct: 3, floorPct: 4, diffuserPct: 5, sidepodPct: 6,
+      tyresPct: { fl: 7, fr: 8, rl: 9, rr: 10 }, brakesPct: { fl: 11, fr: 12, rl: 13, rr: 14 }, enginePct: 15, drsFault: 1, ersFault: 0,
+    });
+    const unsupported = makeSchema(["damage.car-damage-front"], "fm-2023", { "damage.car-damage-front": "unitless" });
     expect(project(unsupported, makeFrame(unsupported, [8])).damageDataStatus).toBe("unsupported");
     const sparse = makeFrame(acc, [0, 10, 20, 30, 40]);
     sparse.freshness = { 1: "stale" };
-    const sparseData = project(acc, sparse);
-    expect(sparseData.damage[0]?.pct).toBe(0);
-    expect(sparseData.damage[1]?.pct).toBeUndefined();
+    expect(project(acc, sparse).damage).toMatchObject({ front: 0, rear: undefined });
+  });
+
+  it("projects sector splits and rejects malformed sector layouts", () => {
+    const schema = makeSchema(["motion.speed"], "acc");
+    const sectors = { sectorCount: 3, currentSector: 1, currentTimes: [30.1, 0], lastTimes: [30.3, 31.1, 31.2], bestTimes: [30.1, 30.9, 31.0] };
+    expect(project(schema, makeFrame(schema, [50], { sectors } as never)).sectors).toEqual({
+      count: 3,
+      current: 1,
+      currentTimes: [30.1, undefined, undefined],
+      lastTimes: [30.3, 31.1, 31.2],
+      bestTimes: [30.1, 30.9, 31.0],
+    });
+    expect(project(schema, makeFrame(schema, [50], { sectors: { ...sectors, sectorCount: 0 } } as never)).sectors).toBeUndefined();
+    expect(project(schema, makeFrame(schema, [50], { sectors: { ...sectors, currentSector: 9 } } as never)).sectors?.current).toBe(0);
+  });
+
+  it("projects fuel with pit estimates and g-force from native acceleration", () => {
+    const schema = makeSchema(["fuel.fuel", "fuel.fuel-capacity", "motion.acceleration-x", "motion.acceleration-z"], "acc");
+    const pit = { fuelPerLap: 2.5, fuelLapsRemaining: 12, pitInLaps: 11.5, limitedBy: "fuel" };
+    const data = project(schema, makeFrame(schema, [30, 60, -19.62, 9.81], { pit } as never));
+    expect(data.fuel).toMatchObject({ perLap: 2.5, lapsRemaining: 12, pitInLaps: 11.5, limitedBy: "fuel" });
+    expect(data.fuel?.amount).toBeCloseTo(30);
+    expect(data.gLat).toBeCloseTo(2);
+    expect(data.gLon).toBeCloseTo(-1);
+    expect(project(makeSchema(["motion.speed"], "acc"), makeFrame(makeSchema(["motion.speed"], "acc"), [10])).fuel).toBeUndefined();
+  });
+
+  it("projects F1 ERS charge and hides charge percentage for the 2026 wire format", () => {
+    const schema = makeSchema(["fuel.ers-store-energy", "fuel.ers-deploy-mode", "identity.telemetry-wire-format"], "f1-2025");
+    expect(project(schema, makeFrame(schema, [2_000_000, 2, 2025])).ers).toMatchObject({ format2026: false, storePct: 50, mode: "hotlap" });
+    expect(project(schema, makeFrame(schema, [2_000_000, 2, 2026])).ers).toMatchObject({ format2026: true, storePct: undefined, storeJ: 2_000_000 });
+    const acc = makeSchema(["fuel.ers-store-energy"], "acc");
+    expect(project(acc, makeFrame(acc, [2_000_000])).ers).toBeUndefined();
   });
 });

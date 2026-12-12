@@ -2227,6 +2227,19 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
   },
   {
     version: 87,
+    name: "add AC EVO free-roam time attack runs",
+    sql: [
+      `CREATE TABLE IF NOT EXISTS time_attack_runs (
+        lap_id INTEGER PRIMARY KEY REFERENCES laps(id) ON DELETE CASCADE,
+        map TEXT NOT NULL,
+        route_id TEXT NOT NULL,
+        splits_ms TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS time_attack_runs_route ON time_attack_runs(map, route_id)`,
+    ],
+  },
+  {
+    version: 88,
     name: "persist saved race plans",
     sql: [
       `CREATE TABLE race_plans (
@@ -2243,7 +2256,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 88,
+    version: 89,
     name: "persist durable stint strategy evidence and ordering",
     sql: [
       `CREATE TABLE strategy_stints (
@@ -2327,7 +2340,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 89,
+    version: 90,
     name: "pin race plans by combo",
     sql: [
       `CREATE TABLE active_race_plans (
@@ -2343,7 +2356,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 90,
+    version: 91,
     name: "mark failed strategy backfill attempts",
     sql: [
       `ALTER TABLE strategy_session_state ADD COLUMN backfill_failed_version TEXT`,

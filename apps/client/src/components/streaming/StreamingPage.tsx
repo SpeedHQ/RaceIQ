@@ -3,18 +3,11 @@ import { Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { m } from "@/paraglide/messages";
 import { useSettings } from "@/hooks/settings";
-import { buildOverlayUrl, type OverlayConfig, type OverlayWidget } from "@/lib/streaming-config";
+import { buildOverlayUrl, OVERLAY_WIDGET_SIZES, OVERLAY_WIDGETS, type OverlayConfig, type OverlayWidget } from "@/lib/streaming-config";
 import { useOverlayData } from "@/hooks/useOverlayData";
 import { StreamOverlay } from "./StreamOverlay";
 import type { OverlayData } from "@/lib/streaming-data";
-import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-
-const SAMPLE_LAP_TIMES = [92.8, 91.9, 91.4, 91.6, 90.7, 91.2, 95.9, 91.0];
-const SAMPLE_LAPS: LapMeta[] = SAMPLE_LAP_TIMES.map((lapTime, index) => ({
-  id: index + 1, sessionId: 1, lapNumber: index + 1, lapTime, isValid: true, classification: "pace",
-  createdAt: "2025-01-01T00:00:00.000Z", carId: "sample", trackId: "sample",
-  processing: { state: "ready", stage: null, error: null },
-}));
+import type { RecapSample } from "./widgets/RecapWidget";
 
 const SAMPLE_STANDINGS: OverlayData["standings"] = [
   { sourceIndex: 0, position: 1, name: "A. Driver", gapToLeaderS: 0, isPlayer: false },
@@ -23,6 +16,38 @@ const SAMPLE_STANDINGS: OverlayData["standings"] = [
   { sourceIndex: 3, position: 4, name: "D. Speed", gapToLeaderS: 4.103, isPlayer: false },
   { sourceIndex: 4, position: 5, name: "E. Apex", gapToLeaderS: 5.776, isPlayer: false },
 ];
+
+const SAMPLE_RECAP_LAP_TIMES = [98.742, 97.315, 96.904, 96.488, 101.902, 96.231, 96.105, 95.977, 96.312, 95.844, 96.02, 96.158];
+
+const SAMPLE_RECAP: RecapSample = {
+  session: { finishingPosition: 3 },
+  recap: {
+    sessionId: 0,
+    gameId: "fm-2023",
+    carName: "2023 Cadillac V-Series.R",
+    trackName: "Hakone Club",
+    carId: "sample",
+    trackId: "sample",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    lapsValid: 11,
+    lapsTotal: 12,
+    bestLapSec: 95.844,
+    bestLapId: 10,
+    timeOnTrackSec: 1062.096,
+    distanceM: 11_880,
+    sparkline: SAMPLE_RECAP_LAP_TIMES.map((lapTimeSec, index) => ({ lapId: index + 1, lapNumber: index + 1, lapTimeSec, isValid: index !== 4 })),
+    theoretical: { bestSectorTimes: [31.781, 32.044, 31.812], sumSec: 95.637, deltaToBestSec: 0.207 },
+    sectorStarts: [0, 1 / 3, 2 / 3],
+    improvementSec: 2.898,
+    consistency: { stdDevSec: 0.642, rating: 4 },
+    personalBest: { isNew: true, previousBestSec: 96.201 },
+    sectors: [
+      { index: 1, bestLapSec: 31.9, sessionBestSec: 31.781, allTimeBestSec: 31.84, status: "record" },
+      { index: 2, bestLapSec: 32.044, sessionBestSec: 32.044, allTimeBestSec: 31.98, status: "session-best" },
+      { index: 3, bestLapSec: 31.9, sessionBestSec: 31.812, allTimeBestSec: 31.75, status: "lost" },
+    ],
+  },
+};
 
 function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
   return {
@@ -34,42 +59,69 @@ function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     rpmFraction: 0.84,
     throttlePct: 82,
     brakePct: 0,
+    steerPct: -18,
     clutchPct: 15,
     lapNumber: 8,
+    totalLaps: 20,
     currentLapS: 74.326,
+    lastLapS: 92.611,
+    bestLapS: 92.184,
+    estimatedLapS: 91.966,
     racePosition: 3,
     deltaToBestS: -0.218,
+    distanceDrivenM: 48_612,
     standings: SAMPLE_STANDINGS,
     nearby: SAMPLE_STANDINGS.slice(1, 4),
     raceDataStatus: "available",
-    damage: [
-      { semanticId: "damage.car-damage-front", labelKey: "streaming_damage_front", pct: 12 },
-      { semanticId: "damage.car-damage-rear", labelKey: "streaming_damage_rear", pct: 0 },
-      { semanticId: "damage.car-damage-left", labelKey: "streaming_damage_left", pct: 4 },
-      { semanticId: "damage.car-damage-right", labelKey: "streaming_damage_right", pct: 18 },
-      { semanticId: "damage.car-damage-centre", labelKey: "streaming_damage_centre", pct: 7 },
-    ],
+    damage: { variant: "closed-wheel", front: 109.7, rear: 49, left: 0, right: 12.9, centre: 171.7 },
     damageDataStatus: "available",
-    sessionLaps: SAMPLE_LAPS,
+    sectors: { count: 3, current: 2, currentTimes: [30.112, 31.004, undefined], lastTimes: [30.288, 31.102, 31.221], bestTimes: [30.112, 30.951, 31.034] },
+    tires: {
+      compound: "Soft",
+      thresholdsC: { cold: 70, warm: 100, hot: 120 },
+      wheels: {
+        fl: { tempC: 92, healthPct: 88, pressurePsi: 27.6, brakeTempC: 512 },
+        fr: { tempC: 104, healthPct: 81, pressurePsi: 27.9, brakeTempC: 548 },
+        rl: { tempC: 86, healthPct: 93, pressurePsi: 27.1, brakeTempC: 401 },
+        rr: { tempC: 95, healthPct: 90, pressurePsi: 27.3, brakeTempC: 433 },
+      },
+    },
+    fuel: { amount: 42.6, unit: "L", fillRatio: 0.39, perLap: 2.41, lapsRemaining: 17.7, pitInLaps: 9.5, limitedBy: "tires" },
+    gLat: 1.84,
+    gLon: -0.42,
+    weather: { airTempC: 24.5, trackTempC: 36.2, rainPct: 10, f1Kind: 1 },
+    ers: { format2026: false, storePct: 64, storeJ: 2_560_000, mode: "hotlap", deployedJ: 1_180_000, harvestedJ: 940_000, drsActive: false, drsAvailable: true },
   };
 }
 
-const WIDGETS: readonly { widget: OverlayWidget; width: number; height: number; title: () => string; explain: () => string }[] = [
-  { widget: "driving", width: 640, height: 200, title: () => m.streaming_driving_title(), explain: () => m.streaming_driving_description() },
-  { widget: "inputs", width: 640, height: 260, title: () => m.streaming_inputs_title(), explain: () => m.streaming_inputs_description() },
-  { widget: "timing", width: 640, height: 120, title: () => m.streaming_timing_title(), explain: () => m.streaming_timing_description() },
-  { widget: "standings", width: 420, height: 900, title: () => m.streaming_standings_title(), explain: () => m.streaming_standings_description() },
-  { widget: "nearby", width: 420, height: 220, title: () => m.streaming_nearby_title(), explain: () => m.streaming_nearby_description() },
-  { widget: "damage", width: 420, height: 360, title: () => m.streaming_damage_title(), explain: () => m.streaming_damage_description() },
-  { widget: "distance", width: 420, height: 160, title: () => m.streaming_distance_title(), explain: () => m.streaming_distance_description() },
-  { widget: "pace", width: 640, height: 240, title: () => m.streaming_pace_title(), explain: () => m.streaming_pace_description() },
-];
+const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => string }> = {
+  driving: { title: m.streaming_driving_title, explain: m.streaming_driving_description },
+  inputs: { title: m.streaming_inputs_title, explain: m.streaming_inputs_description },
+  steering: { title: m.streaming_steering_title, explain: m.streaming_steering_description },
+  timing: { title: m.streaming_timing_title, explain: m.streaming_timing_description },
+  laps: { title: m.streaming_laps_title, explain: m.streaming_laps_description },
+  pace: { title: m.streaming_pace_title, explain: m.streaming_pace_description },
+  sectors: { title: m.streaming_sectors_title, explain: m.streaming_sectors_description },
+  standings: { title: m.streaming_standings_title, explain: m.streaming_standings_description },
+  nearby: { title: m.streaming_nearby_title, explain: m.streaming_nearby_description },
+  tires: { title: m.streaming_tires_title, explain: m.streaming_tires_description },
+  fuel: { title: m.streaming_fuel_title, explain: m.streaming_fuel_description },
+  damage: { title: m.streaming_damage_title, explain: m.streaming_damage_description },
+  ers: { title: m.streaming_ers_title, explain: m.streaming_ers_description },
+  trackmap: { title: m.streaming_trackmap_title, explain: m.streaming_trackmap_description },
+  gforce: { title: m.streaming_gforce_title, explain: m.streaming_gforce_description },
+  weather: { title: m.streaming_weather_title, explain: m.streaming_weather_description },
+  distance: { title: m.streaming_distance_title, explain: m.streaming_distance_description },
+  recap: { title: m.streaming_recap_title, explain: m.streaming_recap_description },
+};
+
+const WIDGETS = OVERLAY_WIDGETS.map((widget) => ({ widget, ...OVERLAY_WIDGET_SIZES[widget], ...WIDGET_COPY[widget] }));
 
 function OverlayPreview({ config }: { config: OverlayConfig }) {
   const liveData = useOverlayData(config);
-  const isSample = liveData.status !== "live";
+  const isSample = liveData.status !== "live" && config.widget !== "recap";
   const data = isSample ? sampleOverlayData(config.unit) : liveData;
-  return <div className="relative aspect-video overflow-hidden rounded-md" style={{ backgroundColor: "transparent", backgroundImage: "linear-gradient(45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(-45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%),linear-gradient(-45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%)", backgroundSize: "16px 16px", backgroundPosition: "0 0,0 8px,8px -8px,-8px 0" }}><div className="absolute inset-0 origin-top-left" style={{ transform: "scale(.55)", width: "182%", height: "182%" }}><StreamOverlay config={config} data={data} /></div>{isSample && <span className="absolute right-2 top-2 rounded bg-app-surface/90 px-2 py-1 text-xs font-medium text-app-text">{m.streaming_sample_data()}</span>}</div>;
+  return <div className="relative aspect-video overflow-hidden rounded-md" style={{ backgroundColor: "transparent", backgroundImage: "linear-gradient(45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(-45deg,color-mix(in srgb,var(--app-text) 8%,transparent) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%),linear-gradient(-45deg,transparent 75%,color-mix(in srgb,var(--app-text) 8%,transparent) 75%)", backgroundSize: "16px 16px", backgroundPosition: "0 0,0 8px,8px -8px,-8px 0" }}><div className="absolute inset-0 origin-top-left" style={{ transform: "scale(.55)", width: "182%", height: "182%" }}><StreamOverlay config={config} data={data} recapSample={SAMPLE_RECAP} /></div>{isSample && <span className="absolute right-2 top-2 rounded bg-app-surface/90 px-2 py-1 text-xs font-medium text-app-text">{m.streaming_sample_data()}</span>}</div>;
 }
 
 export function StreamingPage() {

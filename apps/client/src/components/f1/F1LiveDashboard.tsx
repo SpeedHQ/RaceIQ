@@ -2,7 +2,8 @@ import { Cloud, CloudLightning, CloudRain, CloudSun, Sun } from "lucide-react";
 import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { severityColor } from "@raceiq/scene-3d/colors";
-import { CarDamageDiagram, damageColor } from "./CarDamageDiagram";
+import { CarDamageDiagram } from "../telemetry/CarDamageDiagram";
+import { isUndamaged } from "@/lib/car-damage";
 import { m } from "@/paraglide/messages";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
@@ -163,36 +164,15 @@ function DrsIndicator({ aero }: { aero: LiveTelemetryView["aero"] }) {
 // ── Car Damage Section ──────────────────────────────────────────────────────
 
 function CarDamageSection({ damage }: { damage: LiveTelemetryView["damage"] }) {
-  const parts = [
-    { label: m.f1live_damage_fl_wing(), value: damage.frontLeftWingPct },
-    { label: m.f1live_damage_fr_wing(), value: damage.frontRightWingPct },
-    { label: m.f1live_damage_rear_wing(), value: damage.rearWingPct },
-    { label: m.f1live_damage_floor(), value: damage.floorPct },
-    { label: m.f1live_damage_diffuser(), value: damage.diffuserPct },
-    { label: m.f1live_damage_sidepod(), value: damage.sidepodPct },
-  ];
-  const availablePartCount = parts.filter((part) => part.value !== undefined).length;
-  const hasDamage = parts.some((part) => part.value !== undefined && part.value > 0);
+  const carDamage = { variant: "open-wheel", ...damage } as const;
 
   return (
     <div className="border-b border-app-border">
       <div className="h-8 px-2 border-b border-app-border flex items-center justify-between">
         <h2 className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.f1live_section_damage()}</h2>
-        {availablePartCount > 0 && !hasDamage && <span className="text-xs text-status-success">{m.f1live_damage_all_clear()}</span>}
+        {isUndamaged(carDamage) && <span className="text-xs text-status-success">{m.f1live_damage_all_clear()}</span>}
       </div>
-      <div className="p-3 flex items-center gap-4">
-        <CarDamageDiagram damage={damage} />
-        <div className="flex-1 grid grid-cols-2 gap-x-3 gap-y-1.5">
-          {parts.map((part) => (
-            <div key={part.label} className="flex items-center justify-between">
-              <span className="text-xs text-app-text-muted">{part.label}</span>
-              <span className="text-sm font-mono font-bold tabular-nums" style={{ color: damageColor(part.value) }}>
-                {part.value === undefined ? "—" : part.value === 0 ? m.f1live_damage_ok() : `${part.value}%`}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <CarDamageDiagram damage={carDamage} className="w-full px-1 pt-1" />
     </div>
   );
 }

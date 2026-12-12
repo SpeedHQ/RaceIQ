@@ -2,7 +2,7 @@ import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types"
 import { useId } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useSessionsPageHost } from "./host";
-import type { SessionsTab } from "./types";
+import type { SessionsActivity, SessionsTab } from "./types";
 type RunExport = (selection: { lapIds?: number[]; sessionIds?: number[] }) => void;
 
 export type SessionToolbarProps = {
@@ -15,6 +15,9 @@ export type SessionToolbarProps = {
   setTab: (tab: SessionsTab) => void;
   favoriteOnly: boolean;
   setFavoriteOnly: (value: boolean) => void;
+  /** The AC EVO activity filter; null hides it for games without free-roam runs. */
+  activity: SessionsActivity | null;
+  setActivity: (activity: SessionsActivity) => void;
   search: string;
   setSearch: (value: string) => void;
   setPage: (page: number) => void;
@@ -42,6 +45,8 @@ export function SessionToolbar({
   setTab,
   favoriteOnly,
   setFavoriteOnly,
+  activity,
+  setActivity,
   search,
   setSearch,
   setPage,
@@ -89,6 +94,21 @@ export function SessionToolbar({
           { value: "others", label: m.sessions_tab_others() },
         ]}
       />
+      {activity !== null && (
+        <ToggleGroup03
+          ariaLabel={m.sessions_activity_filter()}
+          value={activity}
+          onValueChange={(next) => {
+            if (next === "all" || next === "circuits" || next === "time-attack" || next === "sprint-race") setActivity(next);
+          }}
+          options={[
+            { value: "all", label: m.sessions_activity_all() },
+            { value: "circuits", label: m.sessions_activity_circuits() },
+            { value: "time-attack", label: m.sessions_activity_time_attack() },
+            { value: "sprint-race", label: m.sessions_activity_sprints() },
+          ]}
+        />
+      )}
       <Toggle
         variant="app-outline"
         size="app-md"

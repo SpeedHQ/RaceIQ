@@ -320,11 +320,13 @@ bun run dev:dump:ac-evo
 bun run dev:dump:iracing
 ```
 
-Compress selected recordings for fixtures:
+Dump mode writes `.riqdump` files: the processed frames plus the game's raw output 1:1 (raw capture is dump-only; production processing is unchanged). Convert a dump into a committed recording fixture:
 
 ```sh
-bun run gzip:recording path/to/recording.bin
+bun run fixtures:create path/to/acc-2026-12-10T12-00-00-000Z.riqdump [--name <fixture-name>] [--game <gameId>]
 ```
+
+This writes `packages/test-fixtures/artifacts/sessions/<name>/fixture.json` (index version 3) and the gzipped dump, split into 64 MiB parts, and proves the fixture restores byte-for-byte. Legacy `.bin`/`.bin.gz` dumps convert the same way, and existing version 2 fixtures keep working. Add the new `fixture.json` to `FIXTURES` in `packages/test-support/src/data/seed-db-options.ts` when it should seed the demo database. `bun run fixtures:raw` materializes every fixture's raw dump.
 
 Replay through existing parser/lap assertions and retain game id in filename. Native ACC, AC Evo, and iRacing capture requires Windows game process, telemetry source, and permissions; F1/FM require their UDP source. A missing source is capture-blocked, not a passing unsupported check.
 

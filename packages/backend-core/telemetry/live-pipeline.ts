@@ -1107,8 +1107,11 @@ export function setDumpOnlyTelemetryRouting(enabled: boolean): void { dumpOnlyTe
 export const processPacket = (packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number) =>
   dumpOnlyTelemetry ? publishLivePacket(packet, frameTimeMs) : defaultPipeline().processPacket(packet, source, frameTimeMs);
 export const drainSessionRecorderWrites = () => defaultPipeline().drainSessionRecorderWrites();
+/** Run one stale-session check now; the maintenance interval does the same every 5 s. */
+export const flushStaleSession = () => defaultPipeline().flushStaleSession();
 const _dumpProjector = new LiveTelemetryProjector();
-async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: number): Promise<void> {
+/** Publish a packet to live clients without capture, lap detection, or live trackers. */
+export async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: number): Promise<void> {
   applyFrameTime(packet, frameTimeMs);
   const adapter = getServerGame(packet.gameId);
   normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);

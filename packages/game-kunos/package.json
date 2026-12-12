@@ -22,6 +22,7 @@
     "./memory-reader": "./src/memory-reader.ts",
     "./motec-packets": "./src/motec-packets.ts",
     "./motec-synthesis": "./src/motec-synthesis.ts",
+    "./raw-dump-reader": "./src/raw-dump-reader.ts",
     "./recorder": "./src/recorder.ts",
     "./triplet-assembler": "./src/triplet-assembler.ts",
     "./triplet-pipeline": "./src/triplet-pipeline.ts"

@@ -13,6 +13,7 @@ import { BufferedKunosMemoryReader } from "@raceiq/game-kunos/buffered-memory-re
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
 import { ACEVO_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
+import { withKunosRawDumpTap } from "@raceiq/game-kunos/raw-dump-reader";
 import {
   createKunosTripletPipeline,
   TripletPipeline,
@@ -22,6 +23,8 @@ import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/
 import { acEvoRecorder } from "./recorder";
 import { KunosRecorder } from "@raceiq/game-kunos/recorder";
 import { ACEVO_STATUS, GRAPHICS_EVO, PHYSICS, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
+import { isAcEvoFreeRoam } from "./layout-policy";
+import { readAcEvoSessionPhase, TIME_ATTACK_FINISH_PHASE, TIME_ATTACK_RUN_PHASE } from "./time-attack";
 
 /** Gates live capture while AC Evo is outside a live or paused session. */
 export class AcEvoStatusCheckProcessor implements TripletProcessor {
@@ -47,8 +50,14 @@ export class AcEvoStatusCheckProcessor implements TripletProcessor {
   }
 }
 
+/**
+ * Parses live frames. Free Roam is published to the dashboard without a session or recording,
+ * except Time Attack runs, which are recorded as open-route laps (docs/plans/ac-evo-time-attack-contract.md).
+ */
 class AcEvoParsingProcessor implements TripletProcessor {
   private readonly ports: GameHostPorts | undefined;
+  private inFreeRoam = false;
+  private liveOnly = false;
 
   constructor(ports: GameHostPorts | undefined) {
     this.ports = ports;
@@ -58,6 +67,22 @@ class AcEvoParsingProcessor implements TripletProcessor {
     try {
       const sourceFrame = packTriplet(ACEVO_PACKED_MAGIC, 0, 0, triplet.physics, triplet.graphics, triplet.staticData);
       const ingest = requireHostPort(this.ports, "ingest", "AcEvoParsingProcessor");
+      const freeRoam = isAcEvoFreeRoam(triplet.staticData);
+      if (freeRoam !== this.inFreeRoam) {
+        this.inFreeRoam = freeRoam;
+        if (freeRoam) await ingest.finalizeActiveSession("ac-evo");
+      }
+      const phase = freeRoam ? readAcEvoSessionPhase(triplet.graphics) : undefined;
+      if (freeRoam && phase !== TIME_ATTACK_RUN_PHASE && phase !== TIME_ATTACK_FINISH_PHASE) {
+        this.liveOnly = true;
+        await ingest.publishLiveFrame(sourceFrame, triplet.frameTimeMs);
+        return undefined;
+      }
+      if (this.liveOnly) {
+        // Live-only frames advanced parser state outside replay history.
+        this.liveOnly = false;
+        ingest.resetParserState("ac-evo");
+      }
       const packet = ingest.parsePacket(sourceFrame, triplet.frameTimeMs ?? Date.now());
       if (packet) await ingest.processPacket(packet, sourceFrame, triplet.frameTimeMs);
     } catch (err) {
@@ -98,7 +123,7 @@ export class AcEvoSharedMemoryReader {
       ? { recordingEnabled: options }
       : options;
     this._recordingEnabled = config.recordingEnabled ?? false;
-    this._bufferedReader = config.memoryReader ?? new BufferedKunosMemoryReader({
+    this._bufferedReader = config.memoryReader ?? withKunosRawDumpTap(this._recordingEnabled, new BufferedKunosMemoryReader({
       // AC Evo v0.6 uses acevo_pmf_* names (confirmed via handle.exe against
       // AssettoCorsaEVO.exe — ACC's acpmf_* names are not owned by the game).
       physicsName: "Local\\acevo_pmf_physics",
@@ -109,7 +134,7 @@ export class AcEvoSharedMemoryReader {
       staticSize: STATIC_EVO.SIZE,
       sessionIdOffset: null,
       logPrefix: "AC Evo",
-    });
+    }), { physics: "Local\\acevo_pmf_physics", graphics: "Local\\acevo_pmf_graphics", staticData: "Local\\acevo_pmf_static" });
     const enableMetrics = config.enableMetrics ??
       (process.env.NODE_ENV !== "production" || process.env.ACC_METRICS === "1");
     this._tripletAssembler = new TripletAssembler(this._bufferedReader, enableMetrics, "AC Evo", config.ports?.logger);
@@ -151,6 +176,8 @@ export class AcEvoSharedMemoryReader {
     this._running = false;
     await this._tripletAssembler.stop();
     await this._bufferedReader.stop();
+    // Free-roam sessions are exempt from stale flush, so the source ending (game exit, shutdown) is what closes them.
+    await this._ports?.ingest.finalizeActiveSession("ac-evo");
     this._connected = false;
     // Drop the timer resolution once no capture interval needs it. Guarded so a
     // stop() without a matching start() cannot underflow the refcount.

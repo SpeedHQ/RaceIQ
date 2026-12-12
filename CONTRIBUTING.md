@@ -2,6 +2,10 @@
 
 RaceIQ welcomes code, documentation, game data, telemetry fixtures, setup data, and bug reports. Start with [project documentation](docs/README.md) and keep each change focused.
 
+## Contributor License Agreement
+
+By opening a pull request or otherwise submitting a contribution, you agree to the [Contributor License Agreement](CLA.md) for that contribution. There is nothing separate to sign.
+
 ## Development setup
 
 RaceIQ uses Bun, Hono, SQLite with Drizzle types, React, TanStack Router and Query, Zustand, Tailwind CSS, and shared Base UI/shadcn primitives.

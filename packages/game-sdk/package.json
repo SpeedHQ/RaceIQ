@@ -33,6 +33,7 @@
     "./runtime/config/recording-frequency": "./src/runtime/config/recording-frequency.ts",
     "./runtime/trace-logger": "./src/runtime/trace-logger.ts",
     "./session-capture/filename": "./src/session-capture/filename.ts",
+    "./session-capture/raw-section-tap": "./src/session-capture/raw-section-tap.ts",
     "./setups/rules/catalog": "./src/setups/rules/catalog.ts",
     "./telemetry/pipeline-ports": "./src/telemetry/pipeline-ports.ts",
     "./tracks/calibration": "./src/tracks/calibration.ts",

@@ -54,7 +54,7 @@ import { Route as GameidExperimentsIndexRouteImport } from './routes/$gameid/exp
 import { Route as GameidExperimentsExperimentIdRouteImport } from './routes/$gameid/experiments.$experimentId'
 import { Route as GameidSessionsIndexRouteImport } from './routes/$gameid/sessions.index'
 import { Route as GameidSessionsAnalyseRouteImport } from './routes/$gameid/sessions.analyse'
-import { Route as GameidTracksIndexRouteImport } from './routes/$gameid/tracks.index'
+import { Route as GameidTracksListRouteImport } from './routes/$gameid/tracks._list'
 import { Route as AcEvoSetupsIndexRouteImport } from './routes/ac-evo/setups/index'
 import { Route as AcEvoSetupsImportRouteImport } from './routes/ac-evo/setups/import'
 import { Route as AcEvoSetupsNewRouteImport } from './routes/ac-evo/setups/new'
@@ -71,10 +71,16 @@ import { Route as GameidExperimentsExperimentIdReviewRouteImport } from './route
 import { Route as GameidSessionsSessionIdAnalyseRouteImport } from './routes/$gameid/sessions/$sessionId/analyse'
 import { Route as GameidTracksTrackIdIndexRouteImport } from './routes/$gameid/tracks.$trackId.index'
 import { Route as GameidTracksTrackIdTabRouteImport } from './routes/$gameid/tracks.$trackId.$tab'
+import { Route as GameidTracksListIndexRouteImport } from './routes/$gameid/tracks._list.index'
+import { Route as GameidTracksListSprintRaceRouteImport } from './routes/$gameid/tracks._list.sprint-race'
+import { Route as GameidTracksListTimeAttackRouteImport } from './routes/$gameid/tracks._list.time-attack'
 import { Route as AcEvoSetupsEditTuneIdRouteImport } from './routes/ac-evo/setups/edit.$tuneId'
 import { Route as AccSetupsEditTuneIdRouteImport } from './routes/acc/setups/edit.$tuneId'
 import { Route as Fm23SetupsEditTuneIdRouteImport } from './routes/fm23/setups/edit.$tuneId'
 import { Route as GameidSessionsSessionIdReplayLapIdRouteImport } from './routes/$gameid/sessions/$sessionId/replay/$lapId'
+import { Route as GameidTracksTrackIdSprintRaceRouteIdIndexRouteImport } from './routes/$gameid/tracks.$trackId.sprint-race.$routeId.index'
+import { Route as GameidTracksTrackIdTimeAttackRouteIdIndexRouteImport } from './routes/$gameid/tracks.$trackId.time-attack.$routeId.index'
+import { Route as GameidTracksTrackIdTimeAttackRouteIdRunsRouteImport } from './routes/$gameid/tracks.$trackId.time-attack.$routeId.runs'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -302,9 +308,8 @@ const GameidSessionsAnalyseRoute = GameidSessionsAnalyseRouteImport.update({
   path: '/analyse',
   getParentRoute: () => GameidSessionsRoute,
 } as any)
-const GameidTracksIndexRoute = GameidTracksIndexRouteImport.update({
-  id: '/',
-  path: '/',
+const GameidTracksListRoute = GameidTracksListRouteImport.update({
+  id: '/_list',
   getParentRoute: () => GameidTracksRoute,
 } as any)
 const AcEvoSetupsIndexRoute = AcEvoSetupsIndexRouteImport.update({
@@ -390,6 +395,23 @@ const GameidTracksTrackIdTabRoute = GameidTracksTrackIdTabRouteImport.update({
   path: '/$trackId/$tab',
   getParentRoute: () => GameidTracksRoute,
 } as any)
+const GameidTracksListIndexRoute = GameidTracksListIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GameidTracksListRoute,
+} as any)
+const GameidTracksListSprintRaceRoute =
+  GameidTracksListSprintRaceRouteImport.update({
+    id: '/sprint-race',
+    path: '/sprint-race',
+    getParentRoute: () => GameidTracksListRoute,
+  } as any)
+const GameidTracksListTimeAttackRoute =
+  GameidTracksListTimeAttackRouteImport.update({
+    id: '/time-attack',
+    path: '/time-attack',
+    getParentRoute: () => GameidTracksListRoute,
+  } as any)
 const AcEvoSetupsEditTuneIdRoute = AcEvoSetupsEditTuneIdRouteImport.update({
   id: '/edit/$tuneId',
   path: '/edit/$tuneId',
@@ -410,6 +432,24 @@ const GameidSessionsSessionIdReplayLapIdRoute =
     id: '/$sessionId/replay/$lapId',
     path: '/$sessionId/replay/$lapId',
     getParentRoute: () => GameidSessionsRoute,
+  } as any)
+const GameidTracksTrackIdSprintRaceRouteIdIndexRoute =
+  GameidTracksTrackIdSprintRaceRouteIdIndexRouteImport.update({
+    id: '/$trackId/sprint-race/$routeId/',
+    path: '/$trackId/sprint-race/$routeId/',
+    getParentRoute: () => GameidTracksRoute,
+  } as any)
+const GameidTracksTrackIdTimeAttackRouteIdIndexRoute =
+  GameidTracksTrackIdTimeAttackRouteIdIndexRouteImport.update({
+    id: '/$trackId/time-attack/$routeId/',
+    path: '/$trackId/time-attack/$routeId/',
+    getParentRoute: () => GameidTracksRoute,
+  } as any)
+const GameidTracksTrackIdTimeAttackRouteIdRunsRoute =
+  GameidTracksTrackIdTimeAttackRouteIdRunsRouteImport.update({
+    id: '/$trackId/time-attack/$routeId/runs',
+    path: '/$trackId/time-attack/$routeId/runs',
+    getParentRoute: () => GameidTracksRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -465,7 +505,6 @@ export interface FileRoutesByFullPath {
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
   '/$gameid/experiments/': typeof GameidExperimentsIndexRoute
   '/$gameid/sessions/': typeof GameidSessionsIndexRoute
-  '/$gameid/tracks/': typeof GameidTracksIndexRoute
   '/ac-evo/setups/': typeof AcEvoSetupsIndexRoute
   '/acc/setups/': typeof AccSetupsIndexRoute
   '/f125/setups/': typeof F125SetupsIndexRoute
@@ -474,11 +513,17 @@ export interface FileRoutesByFullPath {
   '/$gameid/experiments/$experimentId/review': typeof GameidExperimentsExperimentIdReviewRoute
   '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRoute
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
+  '/$gameid/tracks/sprint-race': typeof GameidTracksListSprintRaceRoute
+  '/$gameid/tracks/time-attack': typeof GameidTracksListTimeAttackRoute
   '/ac-evo/setups/edit/$tuneId': typeof AcEvoSetupsEditTuneIdRoute
   '/acc/setups/edit/$tuneId': typeof AccSetupsEditTuneIdRoute
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
+  '/$gameid/tracks/': typeof GameidTracksListIndexRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
+  '/$gameid/tracks/$trackId/time-attack/$routeId/runs': typeof GameidTracksTrackIdTimeAttackRouteIdRunsRoute
+  '/$gameid/tracks/$trackId/sprint-race/$routeId/': typeof GameidTracksTrackIdSprintRaceRouteIdIndexRoute
+  '/$gameid/tracks/$trackId/time-attack/$routeId/': typeof GameidTracksTrackIdTimeAttackRouteIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -493,6 +538,7 @@ export interface FileRoutesByTo {
   '/$gameid/driver': typeof GameidDriverRoute
   '/$gameid/raw': typeof GameidRawRoute
   '/$gameid/strategy': typeof GameidStrategyRoute
+  '/$gameid/tracks': typeof GameidTracksListIndexRoute
   '/iracing/live': typeof IracingLiveRoute
   '/live/pit': typeof LivePitRoute
   '/portable/combo-1': typeof PortableCombo1Route
@@ -517,7 +563,6 @@ export interface FileRoutesByTo {
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
   '/$gameid/experiments': typeof GameidExperimentsIndexRoute
   '/$gameid/sessions': typeof GameidSessionsIndexRoute
-  '/$gameid/tracks': typeof GameidTracksIndexRoute
   '/ac-evo/setups': typeof AcEvoSetupsIndexRoute
   '/acc/setups': typeof AccSetupsIndexRoute
   '/f125/setups': typeof F125SetupsIndexRoute
@@ -526,11 +571,16 @@ export interface FileRoutesByTo {
   '/$gameid/experiments/$experimentId/review': typeof GameidExperimentsExperimentIdReviewRoute
   '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRoute
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
+  '/$gameid/tracks/sprint-race': typeof GameidTracksListSprintRaceRoute
+  '/$gameid/tracks/time-attack': typeof GameidTracksListTimeAttackRoute
   '/ac-evo/setups/edit/$tuneId': typeof AcEvoSetupsEditTuneIdRoute
   '/acc/setups/edit/$tuneId': typeof AccSetupsEditTuneIdRoute
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
+  '/$gameid/tracks/$trackId/time-attack/$routeId/runs': typeof GameidTracksTrackIdTimeAttackRouteIdRunsRoute
+  '/$gameid/tracks/$trackId/sprint-race/$routeId': typeof GameidTracksTrackIdSprintRaceRouteIdIndexRoute
+  '/$gameid/tracks/$trackId/time-attack/$routeId': typeof GameidTracksTrackIdTimeAttackRouteIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -577,6 +627,7 @@ export interface FileRoutesById {
   '/portable/': typeof PortableIndexRoute
   '/$gameid/experiments/$experimentId': typeof GameidExperimentsExperimentIdRoute
   '/$gameid/sessions/analyse': typeof GameidSessionsAnalyseRoute
+  '/$gameid/tracks/_list': typeof GameidTracksListRouteWithChildren
   '/ac-evo/setups/import': typeof AcEvoSetupsImportRoute
   '/ac-evo/setups/new': typeof AcEvoSetupsNewRoute
   '/acc/setups/import': typeof AccSetupsImportRoute
@@ -586,7 +637,6 @@ export interface FileRoutesById {
   '/fm23/setups/new': typeof Fm23SetupsNewRoute
   '/$gameid/experiments/': typeof GameidExperimentsIndexRoute
   '/$gameid/sessions/': typeof GameidSessionsIndexRoute
-  '/$gameid/tracks/': typeof GameidTracksIndexRoute
   '/ac-evo/setups/': typeof AcEvoSetupsIndexRoute
   '/acc/setups/': typeof AccSetupsIndexRoute
   '/f125/setups/': typeof F125SetupsIndexRoute
@@ -595,11 +645,17 @@ export interface FileRoutesById {
   '/$gameid/experiments/$experimentId_/review': typeof GameidExperimentsExperimentIdReviewRoute
   '/$gameid/sessions/$sessionId/analyse': typeof GameidSessionsSessionIdAnalyseRoute
   '/$gameid/tracks/$trackId/$tab': typeof GameidTracksTrackIdTabRoute
+  '/$gameid/tracks/_list/sprint-race': typeof GameidTracksListSprintRaceRoute
+  '/$gameid/tracks/_list/time-attack': typeof GameidTracksListTimeAttackRoute
   '/ac-evo/setups/edit/$tuneId': typeof AcEvoSetupsEditTuneIdRoute
   '/acc/setups/edit/$tuneId': typeof AccSetupsEditTuneIdRoute
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
+  '/$gameid/tracks/_list/': typeof GameidTracksListIndexRoute
   '/$gameid/sessions/$sessionId/replay/$lapId': typeof GameidSessionsSessionIdReplayLapIdRoute
+  '/$gameid/tracks/$trackId/time-attack/$routeId/runs': typeof GameidTracksTrackIdTimeAttackRouteIdRunsRoute
+  '/$gameid/tracks/$trackId/sprint-race/$routeId/': typeof GameidTracksTrackIdSprintRaceRouteIdIndexRoute
+  '/$gameid/tracks/$trackId/time-attack/$routeId/': typeof GameidTracksTrackIdTimeAttackRouteIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -656,7 +712,6 @@ export interface FileRouteTypes {
     | '/fm23/setups/new'
     | '/$gameid/experiments/'
     | '/$gameid/sessions/'
-    | '/$gameid/tracks/'
     | '/ac-evo/setups/'
     | '/acc/setups/'
     | '/f125/setups/'
@@ -665,11 +720,17 @@ export interface FileRouteTypes {
     | '/$gameid/experiments/$experimentId/review'
     | '/$gameid/sessions/$sessionId/analyse'
     | '/$gameid/tracks/$trackId/$tab'
+    | '/$gameid/tracks/sprint-race'
+    | '/$gameid/tracks/time-attack'
     | '/ac-evo/setups/edit/$tuneId'
     | '/acc/setups/edit/$tuneId'
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId/'
+    | '/$gameid/tracks/'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
+    | '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
+    | '/$gameid/tracks/$trackId/sprint-race/$routeId/'
+    | '/$gameid/tracks/$trackId/time-attack/$routeId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -684,6 +745,7 @@ export interface FileRouteTypes {
     | '/$gameid/driver'
     | '/$gameid/raw'
     | '/$gameid/strategy'
+    | '/$gameid/tracks'
     | '/iracing/live'
     | '/live/pit'
     | '/portable/combo-1'
@@ -708,7 +770,6 @@ export interface FileRouteTypes {
     | '/fm23/setups/new'
     | '/$gameid/experiments'
     | '/$gameid/sessions'
-    | '/$gameid/tracks'
     | '/ac-evo/setups'
     | '/acc/setups'
     | '/f125/setups'
@@ -717,11 +778,16 @@ export interface FileRouteTypes {
     | '/$gameid/experiments/$experimentId/review'
     | '/$gameid/sessions/$sessionId/analyse'
     | '/$gameid/tracks/$trackId/$tab'
+    | '/$gameid/tracks/sprint-race'
+    | '/$gameid/tracks/time-attack'
     | '/ac-evo/setups/edit/$tuneId'
     | '/acc/setups/edit/$tuneId'
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
+    | '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
+    | '/$gameid/tracks/$trackId/sprint-race/$routeId'
+    | '/$gameid/tracks/$trackId/time-attack/$routeId'
   id:
     | '__root__'
     | '/'
@@ -767,6 +833,7 @@ export interface FileRouteTypes {
     | '/portable/'
     | '/$gameid/experiments/$experimentId'
     | '/$gameid/sessions/analyse'
+    | '/$gameid/tracks/_list'
     | '/ac-evo/setups/import'
     | '/ac-evo/setups/new'
     | '/acc/setups/import'
@@ -776,7 +843,6 @@ export interface FileRouteTypes {
     | '/fm23/setups/new'
     | '/$gameid/experiments/'
     | '/$gameid/sessions/'
-    | '/$gameid/tracks/'
     | '/ac-evo/setups/'
     | '/acc/setups/'
     | '/f125/setups/'
@@ -785,11 +851,17 @@ export interface FileRouteTypes {
     | '/$gameid/experiments/$experimentId_/review'
     | '/$gameid/sessions/$sessionId/analyse'
     | '/$gameid/tracks/$trackId/$tab'
+    | '/$gameid/tracks/_list/sprint-race'
+    | '/$gameid/tracks/_list/time-attack'
     | '/ac-evo/setups/edit/$tuneId'
     | '/acc/setups/edit/$tuneId'
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId/'
+    | '/$gameid/tracks/_list/'
     | '/$gameid/sessions/$sessionId/replay/$lapId'
+    | '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
+    | '/$gameid/tracks/$trackId/sprint-race/$routeId/'
+    | '/$gameid/tracks/$trackId/time-attack/$routeId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1129,11 +1201,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GameidSessionsAnalyseRouteImport
       parentRoute: typeof GameidSessionsRoute
     }
-    '/$gameid/tracks/': {
-      id: '/$gameid/tracks/'
-      path: '/'
-      fullPath: '/$gameid/tracks/'
-      preLoaderRoute: typeof GameidTracksIndexRouteImport
+    '/$gameid/tracks/_list': {
+      id: '/$gameid/tracks/_list'
+      path: ''
+      fullPath: '/$gameid/tracks'
+      preLoaderRoute: typeof GameidTracksListRouteImport
       parentRoute: typeof GameidTracksRoute
     }
     '/ac-evo/setups/': {
@@ -1248,6 +1320,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GameidTracksTrackIdTabRouteImport
       parentRoute: typeof GameidTracksRoute
     }
+    '/$gameid/tracks/_list/': {
+      id: '/$gameid/tracks/_list/'
+      path: '/'
+      fullPath: '/$gameid/tracks/'
+      preLoaderRoute: typeof GameidTracksListIndexRouteImport
+      parentRoute: typeof GameidTracksListRoute
+    }
+    '/$gameid/tracks/_list/sprint-race': {
+      id: '/$gameid/tracks/_list/sprint-race'
+      path: '/sprint-race'
+      fullPath: '/$gameid/tracks/sprint-race'
+      preLoaderRoute: typeof GameidTracksListSprintRaceRouteImport
+      parentRoute: typeof GameidTracksListRoute
+    }
+    '/$gameid/tracks/_list/time-attack': {
+      id: '/$gameid/tracks/_list/time-attack'
+      path: '/time-attack'
+      fullPath: '/$gameid/tracks/time-attack'
+      preLoaderRoute: typeof GameidTracksListTimeAttackRouteImport
+      parentRoute: typeof GameidTracksListRoute
+    }
     '/ac-evo/setups/edit/$tuneId': {
       id: '/ac-evo/setups/edit/$tuneId'
       path: '/edit/$tuneId'
@@ -1275,6 +1368,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/$gameid/sessions/$sessionId/replay/$lapId'
       preLoaderRoute: typeof GameidSessionsSessionIdReplayLapIdRouteImport
       parentRoute: typeof GameidSessionsRoute
+    }
+    '/$gameid/tracks/$trackId/sprint-race/$routeId/': {
+      id: '/$gameid/tracks/$trackId/sprint-race/$routeId/'
+      path: '/$trackId/sprint-race/$routeId'
+      fullPath: '/$gameid/tracks/$trackId/sprint-race/$routeId/'
+      preLoaderRoute: typeof GameidTracksTrackIdSprintRaceRouteIdIndexRouteImport
+      parentRoute: typeof GameidTracksRoute
+    }
+    '/$gameid/tracks/$trackId/time-attack/$routeId/': {
+      id: '/$gameid/tracks/$trackId/time-attack/$routeId/'
+      path: '/$trackId/time-attack/$routeId'
+      fullPath: '/$gameid/tracks/$trackId/time-attack/$routeId/'
+      preLoaderRoute: typeof GameidTracksTrackIdTimeAttackRouteIdIndexRouteImport
+      parentRoute: typeof GameidTracksRoute
+    }
+    '/$gameid/tracks/$trackId/time-attack/$routeId/runs': {
+      id: '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
+      path: '/$trackId/time-attack/$routeId/runs'
+      fullPath: '/$gameid/tracks/$trackId/time-attack/$routeId/runs'
+      preLoaderRoute: typeof GameidTracksTrackIdTimeAttackRouteIdRunsRouteImport
+      parentRoute: typeof GameidTracksRoute
     }
   }
 }
@@ -1314,16 +1428,40 @@ const GameidSessionsRouteWithChildren = GameidSessionsRoute._addFileChildren(
   GameidSessionsRouteChildren,
 )
 
+interface GameidTracksListRouteChildren {
+  GameidTracksListSprintRaceRoute: typeof GameidTracksListSprintRaceRoute
+  GameidTracksListTimeAttackRoute: typeof GameidTracksListTimeAttackRoute
+  GameidTracksListIndexRoute: typeof GameidTracksListIndexRoute
+}
+
+const GameidTracksListRouteChildren: GameidTracksListRouteChildren = {
+  GameidTracksListSprintRaceRoute: GameidTracksListSprintRaceRoute,
+  GameidTracksListTimeAttackRoute: GameidTracksListTimeAttackRoute,
+  GameidTracksListIndexRoute: GameidTracksListIndexRoute,
+}
+
+const GameidTracksListRouteWithChildren =
+  GameidTracksListRoute._addFileChildren(GameidTracksListRouteChildren)
+
 interface GameidTracksRouteChildren {
-  GameidTracksIndexRoute: typeof GameidTracksIndexRoute
+  GameidTracksListRoute: typeof GameidTracksListRouteWithChildren
   GameidTracksTrackIdTabRoute: typeof GameidTracksTrackIdTabRoute
   GameidTracksTrackIdIndexRoute: typeof GameidTracksTrackIdIndexRoute
+  GameidTracksTrackIdTimeAttackRouteIdRunsRoute: typeof GameidTracksTrackIdTimeAttackRouteIdRunsRoute
+  GameidTracksTrackIdSprintRaceRouteIdIndexRoute: typeof GameidTracksTrackIdSprintRaceRouteIdIndexRoute
+  GameidTracksTrackIdTimeAttackRouteIdIndexRoute: typeof GameidTracksTrackIdTimeAttackRouteIdIndexRoute
 }
 
 const GameidTracksRouteChildren: GameidTracksRouteChildren = {
-  GameidTracksIndexRoute: GameidTracksIndexRoute,
+  GameidTracksListRoute: GameidTracksListRouteWithChildren,
   GameidTracksTrackIdTabRoute: GameidTracksTrackIdTabRoute,
   GameidTracksTrackIdIndexRoute: GameidTracksTrackIdIndexRoute,
+  GameidTracksTrackIdTimeAttackRouteIdRunsRoute:
+    GameidTracksTrackIdTimeAttackRouteIdRunsRoute,
+  GameidTracksTrackIdSprintRaceRouteIdIndexRoute:
+    GameidTracksTrackIdSprintRaceRouteIdIndexRoute,
+  GameidTracksTrackIdTimeAttackRouteIdIndexRoute:
+    GameidTracksTrackIdTimeAttackRouteIdIndexRoute,
 }
 
 const GameidTracksRouteWithChildren = GameidTracksRoute._addFileChildren(

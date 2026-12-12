@@ -13,6 +13,7 @@
     "./test-support/memory-reader": "./src/memory-reader.ts",
     "./test-support/supplemental-rest": "./src/supplemental-rest.ts",
     "./test-support/recorder": "./src/recorder.ts",
+    "./dump-reader": "./src/dump-reader.ts",
     "./game-parser": "./src/game-parser.ts"
   },
   "dependencies": {
