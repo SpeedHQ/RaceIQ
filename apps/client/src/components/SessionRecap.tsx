@@ -14,6 +14,12 @@ import { Button } from "./ui/button";
 import { getLocale } from "@/paraglide/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { buildRecapText } from "../lib/session-recap-text";
+import { STUDIO_CAR_IMAGE_CLASS } from "@/hooks/dashboard-cars";
+
+export interface CarImage {
+  url: string;
+  studio?: boolean;
+}
 
 export type TrackOutlineData =
   | {
@@ -199,12 +205,12 @@ export interface SessionRecapViewProps {
   onAnalyse?: () => void;
   outlineData?: TrackOutlineData;
   bounds?: TrackSectorBounds;
-  carImageUrl?: string;
+  carImage?: CarImage;
   processing?: ProcessingMetadata;
   processingLoading?: boolean;
   onRefreshProcessing?: () => void;
 }
-export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishPosition, showTrackMap = true, compact = false, sessionType, resultClassification, copied = false, onCopy, onAnalyse, outlineData, bounds, carImageUrl, processing, processingLoading = false, onRefreshProcessing }: SessionRecapViewProps) {
+export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishPosition, showTrackMap = true, compact = false, sessionType, resultClassification, copied = false, onCopy, onAnalyse, outlineData, bounds, carImage, processing, processingLoading = false, onRefreshProcessing }: SessionRecapViewProps) {
   const canRequestAnalyse = linkToAnalyse && gameId === recap.gameId && recap.bestLapId != null && onAnalyse != null;
   const canAnalyse = canRequestAnalyse && !processingLoading && processing?.state === "ready";
   const track = compactTrackPoints(outlineData);
@@ -225,7 +231,7 @@ export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishP
   return (
     <div data-compact={compact} aria-busy={processingLoading || processing == null || processing.state === "queued" || processing.state === "processing"} className={`group/recap @container flex min-w-0 flex-col ${compact ? "recap-cinematic relative isolate gap-3 overflow-hidden" : "gap-4"}`}>
       <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={onRefreshProcessing} className="relative z-10" />
-      {compact && carImageUrl && <img aria-hidden="true" src={carImageUrl} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} className="pointer-events-none absolute -right-4 top-0 h-32 w-2/3 object-contain object-right [mask-image:linear-gradient(to_right,transparent,black_35%)] @max-sm:opacity-35" />}
+      {compact && carImage && <img aria-hidden="true" src={carImage.url} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} className={`pointer-events-none absolute top-0 h-32 w-2/3 @max-sm:opacity-35 ${carImage.studio ? `right-0 ${STUDIO_CAR_IMAGE_CLASS}` : "-right-4 object-contain object-right [mask-image:linear-gradient(to_right,transparent,black_35%)]"}`} />}
       <div className={`relative flex flex-col gap-3 @sm:flex-row @sm:items-start @sm:justify-between ${compact ? "min-h-20 min-w-0 justify-center @sm:items-center" : ""}`}>
         <div className={`min-w-0 ${compact ? "relative max-w-[65%] @max-sm:max-w-full" : ""}`}>
           {compact ? <>

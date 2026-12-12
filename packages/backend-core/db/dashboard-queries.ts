@@ -707,8 +707,7 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
     response.recentSessions = recentRows
       .sort((a, b) => instant(b.createdAt) - instant(a.createdAt) || b.id - a.id || (b.run?.lapId ?? 0) - (a.run?.lapId ?? 0))
       .slice(0, 10);
-    // A free-roam run is a single lap, not a session to recap.
-    response.latestRecapSessionId = response.recentSessions.find((session) => !session.run)?.id ?? null;
+    response.latestRecapSessionId = response.recentSessions[0]?.id ?? null;
     const sessionStats = tx.execute({
       sql: `SELECT
           SUM(CASE WHEN duration_status='available' AND elapsed_seconds>=0 THEN elapsed_seconds ELSE 0 END) duration_seconds,

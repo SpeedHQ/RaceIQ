@@ -97,7 +97,7 @@ test("AC Evo free-roam Time Attack runs are recorded as laps with their route an
       lapCount: 1, bestLapSeconds: null,
       run: { kind: "time-attack", map: "eifel", routeId: "ta_meuspath_nurburg_uphill", routeName: "Meuspath–Nürburg Bergauf", lapId: finished.id, lapTime: expect.closeTo(123.545, 3), isValid: false },
     })]);
-    expect(dashboard.latestRecapSessionId).not.toBe(recorded[0]!.id);
+    expect(dashboard.latestRecapSessionId).toBe(recorded[0]!.id);
 
     // The Sessions page reads each lap's run and each free-roam visit's flag.
     const lapList = await getLaps("ac-evo" as GameId, 1_000);

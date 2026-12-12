@@ -33,7 +33,7 @@ export function HomePageView({
   latestRecapError,
   latestRecapOutline,
   latestRecapBounds,
-  latestRecapCarImageUrl,
+  latestRecapCarImage,
   onAnalyseSession,
   lapsLoading = false,
   lapsError = false,
@@ -77,7 +77,7 @@ export function HomePageView({
           resultClassification={undefined}
           outlineData={latestRecapOutline}
           bounds={latestRecapBounds}
-          carImageUrl={latestRecapCarImageUrl}
+          carImage={latestRecapCarImage}
           processing={latestProcessing}
           processingLoading={latestProcessingLoading}
           onRefreshProcessing={refreshProcessing}

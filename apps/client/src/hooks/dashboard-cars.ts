@@ -8,8 +8,13 @@ interface DashboardCar {
   id?: string | null;
   class?: string;
   imageUrl?: string | null;
+  /** A square studio shot on an opaque backdrop, cropped to the car band rather than fitted whole. */
+  studioImage?: boolean;
   specs?: { imageUrl?: string | null; pi?: number } | null;
 }
+
+/** Crop a studio shot to its car band and fade its backdrop's edges into the card. */
+export const STUDIO_CAR_IMAGE_CLASS = "object-cover object-[50%_52%] [mask-image:linear-gradient(to_right,transparent,black_35%),linear-gradient(to_bottom,black_75%,transparent)] [mask-composite:intersect]";
 
 /** The catalog car a dashboard card shows, matched by the recorded car id. */
 export function useDashboardCar(gameId: GameId | null | undefined, carId: string | null | undefined, enabled: boolean): DashboardCar | undefined {
@@ -21,7 +26,7 @@ export function useDashboardCar(gameId: GameId | null | undefined, carId: string
       const car = await rpcJson<{ id: string; class: string; imageModel: string | null } | null>(
         await client.api["ac-evo"].cars[":carId"].$get({ param: { carId: carId! } }),
       );
-      return car && { id: car.id, class: car.class, imageUrl: car.imageModel ? `/car-images/ac-evo-${car.imageModel}.png` : null };
+      return car && { id: car.id, class: car.class, imageUrl: car.imageModel ? `/car-images/ac-evo-${car.imageModel}.png` : null, studioImage: true };
     },
     enabled: gameId === "ac-evo" && !!carId && enabled,
     staleTime: Infinity,

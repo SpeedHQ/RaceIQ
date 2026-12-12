@@ -19,7 +19,7 @@ import { formatDrivenTime } from "./Stats";
 import type { PeriodStats } from "./types";
 import { trackRoutePath } from "@/lib/track-routes";
 import { piClass } from "@raceiq/frontend-pure/pi-class";
-import { useDashboardCar } from "@/hooks/dashboard-cars";
+import { STUDIO_CAR_IMAGE_CLASS, useDashboardCar } from "@/hooks/dashboard-cars";
 
 
 type PeriodSummary = Pick<PeriodStats["year"], "laps" | "tracks" | "cars" | "sessions" | "totalTime">;
@@ -66,7 +66,7 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
     ? insight.route?.routeName ?? resolveTrackDisplayName(insight.gameId, { trackIdentity: identity }, trackNames)
     : carName;
   const trackIdentity = kind === "track" && !unavailable ? identity : undefined;
-  const { data: outlineData } = useTrackOutline(trackIdentity, contextGameId);
+  const { data: outlineData } = useTrackOutline(trackIdentity, contextGameId, insight?.route?.routeId);
   const track = useMemo(() => {
     const points = (Array.isArray(outlineData) ? outlineData : outlineData?.points ?? [])
       .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.z));
@@ -108,7 +108,9 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
     <div className="mt-3 min-h-0 flex-1 @3xl/workspace:mt-2">
       <div className="relative">
         {kind === "track" && !unavailable && track && <svg viewBox={track.viewBox} aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-20 w-28 text-app-text @min-[440px]/favourite:h-full @min-[440px]/favourite:w-[28%]"><polyline points={track.points} transform={track.transform} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
-        {kind === "car" && !unavailable && carImageUrl && <img key={carImageUrl} src={carImageUrl} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.style.display = "none"; }} className="pointer-events-none absolute -right-3 -top-3 h-28 w-2/3 object-contain object-right opacity-70 [mask-image:linear-gradient(to_right,transparent,black_35%)] @min-[360px]/favourite:opacity-100 @min-[440px]/favourite:right-0 @min-[440px]/favourite:top-0 @min-[440px]/favourite:h-full! @min-[440px]/favourite:w-[28%] @3xl/workspace:top-0! @3xl/workspace:h-10" />}
+        {kind === "car" && !unavailable && carImageUrl && <img key={carImageUrl} src={carImageUrl} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.style.display = "none"; }} className={car?.studioImage
+          ? `pointer-events-none absolute right-0 top-0 h-full w-1/2 opacity-70 @min-[360px]/favourite:opacity-100 @min-[440px]/favourite:w-[40%] ${STUDIO_CAR_IMAGE_CLASS}`
+          : "pointer-events-none absolute -right-3 -top-3 h-28 w-2/3 object-contain object-right opacity-70 [mask-image:linear-gradient(to_right,transparent,black_35%)] @min-[360px]/favourite:opacity-100 @min-[440px]/favourite:right-0 @min-[440px]/favourite:top-0 @min-[440px]/favourite:h-full! @min-[440px]/favourite:w-[28%] @3xl/workspace:top-0! @3xl/workspace:h-10"} />}
         <div className="relative mt-1 flex h-20 items-center @min-[440px]/favourite:h-16 @3xl/workspace:h-8">
           {trackHref
             ? <Link to={trackHref as never} className="relative min-w-0 max-w-[65%] break-words text-app-heading font-semibold leading-tight text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">{name ?? unknown}</Link>

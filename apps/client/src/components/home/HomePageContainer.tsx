@@ -44,9 +44,13 @@ export function HomePageContainer() {
   const recapGameId = latestSession?.gameId ?? null;
   const { data: latestRecap, isLoading: latestRecapLoading, isError: latestRecapError } = useDashboardRecap(latestProcessingReady ? latestSession?.id ?? null : null, recapGameId);
   const matchedRecapCar = useDashboardCar(recapGameId, latestRecap?.carId, latestRecap?.carId != null);
-  const latestRecapCarImageUrl = matchedRecapCar?.imageUrl || matchedRecapCar?.specs?.imageUrl || undefined;
-  const { data: latestRecapOutline } = useTrackOutline(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
-  const { data: latestRecapBounds } = useTrackSectorBoundaries(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
+  const latestRecapCarImageUrl = matchedRecapCar?.imageUrl || matchedRecapCar?.specs?.imageUrl;
+  const latestRecapCarImage = latestRecapCarImageUrl ? { url: latestRecapCarImageUrl, studio: matchedRecapCar?.studioImage } : undefined;
+  const latestRun = latestSession?.run;
+  // A free-roam run is recapped as its route: the route's name and layout, not the free-roam map's.
+  const { data: latestRecapOutline } = useTrackOutline(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId, latestRun?.routeId);
+  const { data: latestRecapBounds } = useTrackSectorBoundaries(latestRun ? undefined : latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
+  const recap = latestRecap && latestRun ? { ...latestRecap, trackName: latestRun.routeName } : latestRecap;
   const trackNameRequests = useMemo(() => {
     const idsByGame = new Map<string, Set<string>>();
     const identities = [...(response?.trackDistribution.topFive ?? []), ...(response?.favouriteTrack ? [response.favouriteTrack] : [])];
@@ -118,12 +122,12 @@ export function HomePageContainer() {
     gameStats={cardStats(response?.cards ?? {})}
     hiddenGames={hiddenGames}
     latestSession={latestSession}
-    latestRecap={latestRecap}
+    latestRecap={recap}
     latestRecapLoading={latestRecapLoading}
     latestRecapError={latestRecapError}
     latestRecapOutline={latestRecapOutline}
     latestRecapBounds={latestRecapBounds}
-    latestRecapCarImageUrl={latestRecapCarImageUrl}
+    latestRecapCarImage={latestRecapCarImage}
     onAnalyseSession={sessionForNavigation}
     periodTab={periodTab}
     periodStats={periodStats}
