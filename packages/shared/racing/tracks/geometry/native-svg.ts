@@ -117,16 +117,16 @@ function parseNumberList(value: string | undefined, allowGaps = false): number[]
   return numbers.every((n, i) => Number.isFinite(n) || (allowGaps && tokens[i] === "NaN")) ? numbers : null;
 }
 
-function pathElevation(svg: string, className: string): number[] | null {
+function pathHeights(svg: string, className: string): number[] | null {
   const tag = [...svg.matchAll(/<path\b[^>]*>/g)].find(([attributes]) =>
     attributes.match(/\bclass="([^"]*)"/)?.[1].split(/\s+/).includes(className),
   )?.[0];
-  return parseNumberList(tag?.match(/\bdata-elevation="([^"]*)"/)?.[1], true);
+  return parseNumberList(tag?.match(/\bdata-heights="([^"]*)"/)?.[1], true);
 }
 
-function toEdge(points: SvgPoint[], elevation: number[] | null): (Point & { y?: number })[] {
-  return elevation?.length === points.length
-    ? points.map((p, i) => Number.isFinite(elevation[i]) ? { x: p.x, y: elevation[i], z: p.y } : { x: p.x, z: p.y })
+function withHeights(points: SvgPoint[], heights: number[] | null): (Point & { y?: number })[] {
+  return heights?.length === points.length
+    ? points.map((p, i) => Number.isFinite(heights[i]) ? { x: p.x, y: heights[i], z: p.y } : { x: p.x, z: p.y })
     : toPoints(points);
 }
 
@@ -145,18 +145,18 @@ function loadNativeSvgTrack(gameId: string, slug: string): NativeSvgTrack | null
   const center = parseSvgPath(svg, "center-line");
   const pit = parseSvgPath(svg, "pit-lane");
   const race = parseSvgPath(svg, "racing-line");
-  const leftEdge = toEdge(left, pathElevation(svg, "left"));
-  const rightEdge = toEdge(right, pathElevation(svg, "right"));
-  const altitude = parseNumberList(svg.match(/<svg\b[^>]*\bdata-altitude="([^"]*)"/)?.[1]);
+  const leftEdge = withHeights(left, pathHeights(svg, "left"));
+  const rightEdge = withHeights(right, pathHeights(svg, "right"));
+  const centerHeights = center ? pathHeights(svg, "center-line") : null;
   const result: NativeSvgTrack = {
     boundary: {
       leftEdge,
       rightEdge,
-      centerLine: center ? toPoints(center) : leftEdge.map((p, i) => ({ x: (p.x + (rightEdge[i] ?? p).x) / 2, z: (p.z + (rightEdge[i] ?? p).z) / 2 })),
+      centerLine: center ? withHeights(center, centerHeights) : leftEdge.map((p, i) => ({ x: (p.x + (rightEdge[i] ?? p).x) / 2, z: (p.z + (rightEdge[i] ?? p).z) / 2 })),
       pitLane: pit ? toPoints(pit) : null,
     },
     raceLine: race ? toPoints(race) : null,
-    altitude: altitude?.length === leftEdge.length ? altitude : null,
+    altitude: center && centerHeights?.length === center.length && centerHeights.every(Number.isFinite) ? centerHeights : null,
   };
   nativeCache.set(key, result);
   return result;
@@ -167,7 +167,7 @@ export function loadNativeSvgBoundary(gameId: string, slug: string): TrackBounda
   return loadNativeSvgTrack(gameId, slug)?.boundary ?? null;
 }
 
-/** Optional root `data-altitude` station elevations, indexed like the track-limit vertices. */
+/** Optional `center-line` `data-heights`: per-vertex game Y along the centerline. */
 export function loadNativeSvgAltitude(gameId: string, slug: string): number[] | null {
   return loadNativeSvgTrack(gameId, slug)?.altitude ?? null;
 }

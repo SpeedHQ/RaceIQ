@@ -37,14 +37,14 @@ Elements (one `<path>` each, absolute `M`/`L` commands only):
 |`pit-lane`|optional|`pitLane`|Omitted when source has none.|
 |`start-finish`|yes|station 0 of left/right|Two-point segment `M left0 L right0`.|
 
-Elevation attributes (optional, emitted whenever the source carries them):
+Heights: optional `data-heights` on a path, emitted whenever the source carries elevation. Same convention as AC Evo track SVGs: space-separated game world Y (metres), one value per `d` vertex.
 
-|Attribute|On|Source|Semantics|
-|---|---|---|---|
-|`data-elevation`|`track-limit left` / `track-limit right`|edge point `y`|Space-separated game world Y (metres), one value per path vertex. All FM 2023 layouts; F1 25 edges carry no Y. Spectate and 3D replay lift track edges with it.|
-|`data-altitude`|root `<svg>`|`altitude`|Space-separated station elevation (metres), indexed like the track-limit vertices. All FM 2023 and F1 25 sources. Served as `altitude` by `/api/track-outline` for FM 2023.|
+|Path|Source|Coverage|
+|---|---|---|
+|`track-limit left` / `right`|edge point `y`|All FM 2023 layouts; F1 25 edges carry no Y. Spectate and 3D replay lift track edges with it.|
+|`center-line`|`altitude` (station-indexed like the centerline)|All FM 2023 and F1 25 sources. Served as `altitude` by `/api/track-outline` for FM 2023.|
 
-`data-elevation` writes `NaN` for a vertex whose source Y is missing; that vertex loads without `y`. Loaders ignore an elevation list whose length differs from its vertex count.
+`NaN` marks a vertex whose source height is missing; that vertex loads without `y`. Loaders ignore a heights list whose length differs from its vertex count.
 
 Not carried: `waypoints` (no production reader; verified in backend plan B1).
 

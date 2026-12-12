@@ -26,7 +26,7 @@ Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<
   - header `x,z`, one point per row.
 - **track SVG** (`packages/game-<id>/assets/tracks/<slug>.track.svg`):
   - `track-limit left`/`right`, `center-line`, optional `racing-line`, `pit-lane`, `start-finish` paths; x = game X, y = game Z, metres.
-  - Optional elevation: `data-elevation` on track-limit paths (game Y per vertex) and `data-altitude` on the root `<svg>` (station elevation indexed like track-limit vertices).
+  - Optional `data-heights` on any path: game Y per `d` vertex, space-separated (same convention as AC Evo track SVGs); `NaN` marks a vertex without a source height.
 - **detect hints**:
   - `{ [slug]: { [turnNumber]: { spans?, optional? } } }`.
 - **guide JSON**:
