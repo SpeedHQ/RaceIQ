@@ -114,3 +114,65 @@ Drag the panel separator or focus it and use Left/Right arrows to resize. Its wi
 The enlarged circuit overview shows both laps in the selected focus colors. Smaller, sequentially numbered markers sit outside the track with leader lines and spacing to avoid overlaps. Their **A − B** section split colors remain separate: green means A is faster, red means A is slower, and neutral means equal at millisecond precision or timing is unavailable. These are section indices, not corner numbers. Hover a section for its split in seconds, or focus it to hear the split with a screen reader. Splits use elapsed times at each section's physical start and end, not the cumulative lap delta. Select a numbered section to seek to its start.
 
 The gain/loss bar beside the time delta compares the current delta with one replay second earlier. It remains unavailable during the first replay second or when either sample is unavailable.
+
+## Dock widgets
+
+Dock widgets come in four kinds. **Basics** widgets show the car and driver as pictures for a quick read. **Current packet** widgets show the recorded values at the replay position. **Segment** plots and traces show every sample in the section under lap A's cursor. **Section stats** summarise that section. When comparing, lap A and lap B are shown side by side.
+
+| Basics widget | What it shows |
+|---|---|
+| Corner coach | Which lap is faster through the section under the cursor and what it did differently, each with both laps' values and the size of the difference: braked later or earlier, more or less apex speed, back on full throttle sooner or later, coasted less or more. Compare only |
+| Pedals & wheel | Throttle, brake, and steering over the last four seconds before the cursor, with the current values beside each trace. Steering is drawn in proportion to the largest steering input of the lap, not as a measured wheel angle |
+| Gain and loss by section | One bar per section, sized by the time gap: green up where lap A is faster, red down where it is slower, with the current section and the biggest gain and loss. Compare only |
+| Grip gauge | Share of the lap's peak grip in use through the section and right now: grip to spare, near the limit (70% and above), or on the limit (95% and above) |
+| Tires & balance | A car per lap with each tire coloured cold, optimal, or hot from its surface temperature and the game's thresholds, the sliding axle outlined while cornering (front for understeer, rear for oversteer), and the balance in words |
+
+The corner coach reports a difference only above 3 m of brake point, 0.5 m/s of apex speed, or 0.05 s of throttle pickup or coasting; smaller differences are within recording noise.
+
+| Current packet widget | What it shows |
+|---|---|
+| G-force circle | Lateral and longitudinal g at the cursor, with the last second as a trail |
+| Driver inputs | Throttle, brake, and clutch as a share of travel, and the recorded steering value |
+| Gear & RPM | Gear, engine RPM against the recorded limit, and speed |
+| Tire temperatures | Surface and core temperature per wheel |
+| Suspension travel | Travel per wheel, in mm or as the game's normalised value |
+| Slip ratio & angle | Slip ratio and slip angle per wheel |
+
+| Segment widget | What it shows |
+|---|---|
+| G-G plot | Lateral against longitudinal g for every sample in the section |
+| Steering vs lateral G | How much steering each level of cornering load took |
+| RPM vs speed | Engine speed against road speed, showing the gears used |
+| Brake vs longitudinal G | Brake pressure against deceleration |
+| Slip angle vs lateral G | Each wheel's slip angle against cornering load |
+| Speed & input traces | Speed, throttle, brake, and steering across the section |
+| Input distribution | Share of section time at each throttle, brake, steering, and speed level |
+
+Segment plots use the same axes for the whole lap, so sections can be compared. Inside a section the points stay still and only the cursor marker moves; they change when the cursor enters the next section.
+
+Section stats analyse the section under lap A's cursor, or the whole lap when the track has no sections or the lap has no recorded distance. When comparing, they show A, B, and **A − B** for the same section. Each value comes from the recorded samples inside that section; recording gaps add no time.
+
+| Section stat | What it shows |
+|---|---|
+| Grip | Peak combined g and the average share of the lap's peak used while above 0.3 g |
+| Braking | Brake point from section start (first sample above 10% brake), peak pressure, and time from peak to release below 5% |
+| Throttle | Time from minimum speed to 95% throttle, and share of section time on 10–95% throttle |
+| Corner phases | Time before, within, and after the band within 5% of minimum speed |
+| Apex | Minimum speed and its position from section start |
+| Delta movement | Change in the A − B time delta over the last 100 m and across the section; negative means A gained |
+| Coasting | Time and distance with both pedals below 5% above 9 m/s |
+| Shifts | Upshifts, average shift RPM as a share of the recorded limit, shifts below 90%, and shifts at 99% or above |
+| Handling | Share of samples above 0.3 g lateral classified as understeer, neutral, or oversteer |
+| Wheel slip | Lock-ups (slip ratio below −0.15 while braking) and wheelspin (above 0.15 on throttle), with recorded brake bias |
+| ERS | Energy deployed and harvested in the section, and battery change |
+| Tires | Average surface temperature per axle and inner − outer spread |
+
+Widgets whose recorded channels are missing for both laps are not offered; a missing value for one lap shows **—**. These are recorded-sample summaries, not game-reported measurements. Widgets in a column share its height, so a column fills the dock from top to bottom and no widget scrolls on its own. On a screen too short for a column, that column scrolls as a whole.
+
+## Edit the dock
+
+On desktop, select **Edit dock** in the panel header to choose which panels the dock shows. A catalog lists panels that are not docked, grouped by category (**Basics**, **Current packet**, **Segment plots**, **Segment traces**, **Section stats**, **Panels**), each with a live preview of the current laps. Select a category to show only that group, or type in the search field to find a widget by name. Select **Add** or drag a card onto the dock to place it. Select **X** on a panel's title bar to remove it. Panels are added and removed only this way. Every docked panel is always shown with a title bar; in edit mode, drag title bars to reorder or stack panels. The **AI Analysis** button is always at the right of the header and cannot be removed; the AI panel takes no room while closed.
+
+Docked section stats show **Now** (values at the current position) and **So far** (the section up to that position); hover a row for the section total. A header above the columns names the section under the cursor, with the lap colors and its **A − B** time. The dock has pages: use the page buttons, **Alt+1** to **Alt+9**, or **Alt+0** for the tenth page. Page 1 is the classic layout. Each premade page after it has one focus, with its widgets stacked in two columns: **Basics** shows the corner coach, pedal traces, gain and loss, grip, and tires, **Current** the car at the replay position, **Segment** the inputs and grip across the section, **Corners** the traces with braking, apex, and throttle numbers, **Car** the G-G plot with balance, grip, tires, and suspension, **Braking** the stop, the coasting around it, and the corner phases, and **Traction** throttle pickup and wheel slip. F1 25 adds a **Hybrid** page for ERS. Widgets only appear when the game records their data. AI Analysis is not part of any page: it always sits at the right of the dock. In edit mode, select **New page** to add a page or the delete button to remove one. The dock holds up to ten pages, so delete one before adding another when it is full. The first page cannot be deleted.
+
+Select **Done** to save the dock. Press **Esc** or **Cancel** to discard your changes. Narrow screens do not offer dock editing. On phones, the page's panels stack vertically, each with its title bar, and a page switcher at the top changes pages.

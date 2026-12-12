@@ -5,6 +5,7 @@ import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 import { CornerActionText } from "@raceiq/assistant-ui/ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { m } from "@/paraglide/messages";
 import type { InputsAnalysis } from "./compare-ai-types";
 
@@ -87,7 +88,7 @@ export function InputsModal({
                       event.preventDefault();
                       activate();
                     } : undefined}
-                    className={`rounded-lg border border-app-border-input/40 px-2.5 py-2 ${clickable ? "cursor-pointer hover:border-app-accent/40 hover:bg-app-surface-hover/60 transition-colors" : ""}`}
+                    className={`block w-full text-left rounded-lg border border-app-border-input/40 px-2.5 py-2 ${clickable ? "cursor-pointer hover:border-app-accent/40 hover:bg-app-surface-hover/60 transition-colors focus-visible:outline-2 focus-visible:outline-app-accent" : ""}`}
                   >
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className={`size-1.5 rounded-full ${SEVERITY_DOT[seg.severity] ?? SEVERITY_DOT.minor}`} />
@@ -97,8 +98,7 @@ export function InputsModal({
                         <span
                           className={`ml-auto text-app-caption font-mono ${seg.deltaSeconds > 0.05 ? "text-(--delta-loss)" : seg.deltaSeconds < -0.05 ? "text-(--delta-gain)" : "text-app-text-muted"}`}
                         >
-                          {seg.deltaSeconds >= 0 ? "+" : ""}
-                          {seg.deltaSeconds.toFixed(3)}s
+                          {formatSignedSeconds(seg.deltaSeconds)}
                         </span>
                       )}
                     </div>

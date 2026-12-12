@@ -5,6 +5,7 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../../contracts";
 import { resetPanelLayouts } from "../../support/panel-layouts";
+import { actionsMenu, toggleEdit } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
@@ -30,16 +31,44 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     };
     const finding = replay.insights.find((insight) => insight.frameIndices[0]! > 0);
     expect(finding, "seeded replay needs a seekable finding").toBeDefined();
+    const desktop = viewport.width > 800;
+    const dockedIds = ["telemetry", "car", "data", "segments", "insights"].map((name) => `replay-${name}-panel`);
+    expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: { widths: {}, railWidth: null, docked: dockedIds } })).ok()).toBe(true);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
     const scene = page.locator("[data-replay-scene]");
     await expect(scene.locator("canvas").first()).toBeVisible();
     if (viewport.width < 640) await scene.getByRole("button", { name: "Close Circuit overview", exact: true }).click();
     const timeline = page.getByRole("slider", { name: "Replay position", exact: true });
     const clock = page.locator("[data-spectate-playback]");
+    const edit = page.locator("[data-dock-edit]");
+    const aiToggle = page.locator('[data-panel-toggle="replay-ai-panel"]');
+    const workspaceLocator = page.locator("[data-spectate-workspace]");
+    const rightEdge = async (locator: typeof clock) => { const box = (await locator.boundingBox())!; return box.x + box.width; };
+    const expectTitlebarInsideSection = async (id: string) => {
+      const section = page.locator(`#${id}`), bar = page.locator(`[data-panel-titlebar="${id}"]`);
+      await expect(section).toBeVisible();
+      await expect(bar).toContainText(/\S/);
+      await expect.poll(async () => {
+        const [outer, inner] = [(await section.boundingBox())!, (await bar.boundingBox())!];
+        return Math.max(outer.x - inner.x, outer.y - inner.y, inner.x + inner.width - (outer.x + outer.width), inner.y + inner.height - (outer.y + outer.height));
+      }, { message: `${id} title bar sits inside its section` }).toBeLessThanOrEqual(1);
+    };
+    // Removing a panel in the edit-dock draft hides it; Esc restores the saved dock.
+    const removeInDraft = async (id: string) => {
+      await toggleEdit(page);
+      await page.locator(`[data-dock-remove="${id}"]`).click();
+      await expect(page.locator(`#${id}`)).toHaveCount(0);
+    };
+    const restoreDraft = async () => {
+      await page.keyboard.press("Escape");
+      await expect(page.locator("[data-dock-catalog]")).toHaveCount(0);
+    };
+    // AC24: AI is the only panel with a header toggle.
+    expect(await page.locator("[data-panel-toggle]").evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute("data-panel-toggle")))).toEqual(["replay-ai-panel"]);
+    // AC25: every docked panel is visible with a labelled title bar.
+    for (const id of dockedIds) await expectTitlebarInsideSection(id);
     await timeline.press("Home");
     await expect(clock).toHaveAttribute("data-time", "0");
-    const segmentsToggle = page.locator('[data-panel-toggle="replay-segments-panel"]');
-    await segmentsToggle.click();
     const segmentsPanel = page.locator("#replay-segments-panel");
     const activeSegment = segmentsPanel.locator('[aria-current="true"]');
     await expect(activeSegment).toHaveCount(1);
@@ -52,20 +81,20 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await expect(segmentsPanel).toHaveText(segmentTimes);
     await timeline.press("Home");
     await expect(activeSegment).toHaveText(firstSegment);
-    await segmentsToggle.click();
-    await expect(segmentsPanel).toHaveCount(0);
-    await segmentsToggle.click();
-    await expect(activeSegment).toHaveText(firstSegment);
-    await segmentsToggle.click();
-    // Closing Data must not disable the replay clock or its timeline cursor.
-    const dataToggle = page.locator('[data-panel-toggle="replay-data-panel"]');
-    if (viewport.width < 800) await dataToggle.click();
-    await dataToggle.click();
-    await expect(dataToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(scene.getByRole("toolbar", { name: "Follow", exact: true })).toBeVisible();
-    await expect(scene.getByRole("img", { name: "A", exact: true })).toHaveCount(0);
+    if (desktop) {
+      await removeInDraft("replay-segments-panel");
+      await restoreDraft();
+      await expect(segmentsPanel).toBeVisible();
+      await expect(activeSegment).toHaveText(firstSegment);
+      // Hiding Data must not disable the replay clock or its timeline cursor.
+      await removeInDraft("replay-data-panel");
+      await expect(scene.getByRole("toolbar", { name: "Follow", exact: true })).toBeVisible();
+      await expect(scene.getByRole("img", { name: "A", exact: true })).toHaveCount(0);
+      await restoreDraft();
+      await expect(page.locator("#replay-data-panel")).toBeVisible();
+    }
     for (const [semanticId, token] of [["inputs.brake", "--ch-brake"], ["inputs.accel", "--ch-throttle"]]) {
-      const pedal = page.locator(`[data-spectate-workspace] [data-pedal="${semanticId}"] i`);
+      const pedal = page.locator(`[data-spectate-workspace] [data-pedal="${semanticId}"] i`).first();
       expect(await pedal.evaluate((element, colorToken) => {
         const reference = document.createElement("span");
         reference.style.color = `var(${colorToken})`;
@@ -90,20 +119,24 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const paused = await clock.getAttribute("data-time");
     await page.getByRole("combobox", { name: "Playback speed", exact: true }).selectOption("2");
     await expect(page.getByRole("combobox", { name: "Playback speed", exact: true })).toHaveValue("2");
-    for (const id of ["telemetry", "car", "data", "segments", "insights", "ai"]) {
-      const toggle = page.locator(`[data-panel-toggle="replay-${id}-panel"]`);
-      await toggle.scrollIntoViewIfNeeded();
-      await toggle.click({ position: { x: 10, y: 10 } });
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await expect(page.locator(`#replay-${id}-panel`)).toBeVisible();
-      await toggle.click();
-      await expect(page.locator(`#replay-${id}-panel`)).toHaveCount(0);
+    for (const id of dockedIds) {
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+      await expectTitlebarInsideSection(id);
+      if (desktop) {
+        await removeInDraft(id);
+        await restoreDraft();
+        await expect(page.locator(`#${id}`)).toBeVisible();
+      }
     }
+    await aiToggle.scrollIntoViewIfNeeded();
+    await aiToggle.click();
+    await expect(aiToggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#replay-ai-panel")).toBeVisible();
+    await aiToggle.click();
+    await expect(page.locator("#replay-ai-panel")).toHaveCount(0);
     await expect(clock).toHaveAttribute("data-time", paused!);
     await expect.poll(() => aiStatuses).toContain(200);
     await expect(page.getByRole("switch", { name: "Lock cars to same track position" })).toHaveCount(0);
-    const insightsToggle = page.locator('[data-panel-toggle="replay-insights-panel"]');
-    await insightsToggle.click();
     const insights = page.locator("#replay-insights-panel");
     await insights.getByRole("button").filter({ has: page.getByText(finding!.label, { exact: true }) }).filter({ has: page.getByText(finding!.detail, { exact: true }) }).click();
     const frame = replay.envelopes[finding!.frameIndices[0]!]!;
@@ -113,7 +146,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       expect(typeof expected).toBe("number");
       await expect.poll(async () => Math.abs(Number(await renderer.getAttribute(`data-a-${axis}`)) - Number(expected))).toBeLessThan(0.25);
     }
-    if (viewport.width > 800) {
+    if (desktop) {
       const captureColors = await page.evaluate(async (index) => {
         const hooks = window as unknown as {
           __setFrame: (index: number) => Promise<void>;
@@ -134,47 +167,31 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       expect(captureColors, "GPU recording capture contains the rendered scene, not a blank canvas").toBeGreaterThan(3);
     }
     const findingTime = await clock.getAttribute("data-time");
-    await insightsToggle.click();
-    await dataToggle.click();
     await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible();
-    await dataToggle.click();
-    const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-    await telemetryToggle.click();
-    const expectHeaderTracksPanel = async (id: string) => {
-      if (viewport.width <= 800) return;
-      const header = page.locator(`[data-replay-panel-header] [data-panel-header="${id}"]`);
-      const body = page.locator(`#${id}`);
-      await expect.poll(async () => {
-        const [headerBox, bodyBox] = await Promise.all([header.boundingBox(), body.boundingBox()]);
-        if (!headerBox || !bodyBox) return Infinity;
-        return Math.max(
-          Math.abs(headerBox.x - bodyBox.x),
-          Math.abs(headerBox.width - bodyBox.width),
-          Math.abs(headerBox.y + headerBox.height - bodyBox.y),
-        );
-      }, { message: `${id} tab follows its panel` }).toBeLessThanOrEqual(1);
-    };
-    await expect(telemetryToggle).toBeVisible();
-    await expectHeaderTracksPanel("replay-telemetry-panel");
-    if (viewport.width > 800) {
+    await expectTitlebarInsideSection("replay-telemetry-panel");
+    if (desktop) {
       const separator = page.getByRole("separator", { name: "Resize panels", exact: true });
       await separator.focus();
       const beforeResize = Number(await separator.getAttribute("aria-valuenow"));
       await separator.press("ArrowRight");
       await expect(separator).toHaveAttribute("aria-valuenow", String(Math.max(270, beforeResize - 20)));
-      await expectHeaderTracksPanel("replay-telemetry-panel");
+      await expectTitlebarInsideSection("replay-telemetry-panel");
     }
-    const aiToggle = page.locator('[data-panel-toggle="replay-ai-panel"]');
     await aiToggle.click();
-    await expectHeaderTracksPanel("replay-telemetry-panel");
-    await expectHeaderTracksPanel("replay-ai-panel");
-    const aiHeader = page.locator('[data-panel-header="replay-ai-panel"]');
-    await aiHeader.getByRole("button", { name: "Manage", exact: true }).click();
+    await expectTitlebarInsideSection("replay-telemetry-panel");
+    await expectTitlebarInsideSection("replay-ai-panel");
+    if (desktop) expect(Math.abs(await rightEdge(page.locator("#replay-ai-panel")) - await rightEdge(workspaceLocator))).toBeLessThanOrEqual(1);
+    const aiBar = page.locator('[data-panel-titlebar="replay-ai-panel"]');
+    await aiBar.getByRole("button", { name: "Manage", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Clear chat only", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator("#replay-ai-panel").getByRole("button", { name: "Manage", exact: true })).toHaveCount(0);
+    await expect(page.locator("#replay-ai-panel").getByRole("button", { name: "Manage", exact: true })).toHaveCount(1);
     await aiToggle.click();
-    if (viewport.width < 800) await telemetryToggle.click();
+    await expect(page.locator("#replay-ai-panel")).toHaveCount(0);
+    if (desktop) {
+      // AC27: a closed AI panel adds no width.
+      expect(Math.abs(await rightEdge(page.locator("[data-panel-rail]")) - await rightEdge(workspaceLocator))).toBeLessThanOrEqual(1);
+    }
     await expect(clock).toHaveAttribute("data-time", findingTime!);
     const panel = page.locator("#replay-telemetry-panel");
     await expect(panel.getByRole("tablist", { name: "Category", exact: true })).toBeVisible();
@@ -195,16 +212,18 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       expect(panelBox!.y).toBeGreaterThanOrEqual(playbackBox!.y + playbackBox!.height);
     }
     await page.screenshot({ path: testInfo.outputPath(`replay-wheel-charts-${viewport.width}.png`), animations: "disabled" });
-    await telemetryToggle.click();
-    await expect(page.getByRole("toolbar", { name: "Focus mode" }).getByRole("switch", { name: "Tires", exact: true })).toHaveCount(0);
-    const carToggle = page.locator('[data-panel-toggle="replay-car-panel"]');
-    await carToggle.click();
-    await expect(carToggle).toHaveAttribute("aria-expanded", "true");
+    if (desktop) {
+      await removeInDraft("replay-telemetry-panel");
+      await expect(page.getByRole("toolbar", { name: "Focus mode" }).getByRole("switch", { name: "Tires", exact: true })).toHaveCount(0);
+      await restoreDraft();
+    }
     await expect(page.locator("#replay-car-panel")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`replay-tire-panel-${viewport.width}.png`), animations: "disabled" });
-    await carToggle.click();
-    await expect(carToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(page.locator("#replay-car-panel")).toHaveCount(0);
+    if (desktop) {
+      await removeInDraft("replay-car-panel");
+      await restoreDraft();
+      await expect(page.locator("#replay-car-panel")).toBeVisible();
+    }
     const lapList = await request.get("/api/laps?gameId=fm-2023");
     expect(lapList.ok()).toBe(true);
     const alternatives = await lapList.json() as { id: number; sessionId: number; lapNumber: number }[];
@@ -216,13 +235,19 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await expect(clock).toHaveAttribute("data-time", "0");
     await expect(page.getByRole("button", { name: "Play replay", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    if (viewport.width > 800) {
+    if (desktop) {
       await page.setViewportSize({ width: 390, height: 844 });
-      await telemetryToggle.click();
+      // AC24 at 390px: the top bar holds the page strip and AI; no panel tabs and no editing.
+      expect(await page.locator("[data-panel-toggle]").evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute("data-panel-toggle")))).toEqual(["replay-ai-panel"]);
+      await expect(edit).toHaveCount(0);
       await page.setViewportSize(viewport);
       await expect(page.locator("[data-panel-rail]")).toHaveCSS("position", "relative");
+      // The rail is relative at every width; the desktop-only Edit dock button proves the wide layout rendered before narrowing again.
+      await actionsMenu(page).click();
+      await expect(page.getByRole("menuitem", { name: "Duplicate page", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(telemetryToggle).toHaveAttribute("aria-expanded", "false");
+      await expect(page.locator("#replay-telemetry-panel")).toBeVisible();
     }
     await expect(renderer).toHaveCount(1);
     expect(await renderer.evaluate((canvas) => canvas.getBoundingClientRect().height)).toBeLessThanOrEqual(viewport.height);
@@ -239,19 +264,25 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
     for (const single of [true, false]) {
       const prefix = single ? "replay" : "spectate";
       const ids = ["telemetry", single ? "car" : "2d", "data", "insights", "ai"].map((name) => `${prefix}-${name}-panel`);
+      expect((await request.put(`/api/settings/panel-layouts/${prefix}-panel-width`, { data: { widths: {}, railWidth: null, docked: [ids[2]] } })).ok()).toBe(true);
       await page.goto(single
         ? `/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`
         : `/fm23/compare?${compareQuery(pair)}&view=spectate`);
       const workspace = page.locator("[data-spectate-workspace]");
       await expect(workspace).toBeVisible();
+      const catalog = page.locator("[data-dock-catalog]");
+      // Panels are docked and removed through the edit dock; docked means shown.
       const toggle = async (index: number, open: boolean) => {
-        const button = page.locator(`[data-panel-toggle="${ids[index]}"]`);
-        if (await button.getAttribute("aria-expanded") !== String(open)) {
-          await button.scrollIntoViewIfNeeded();
-          await button.click();
-        }
+        const id = ids[index]!;
+        if ((await page.locator(`#${id}`).count() > 0) === open) return;
+        await toggleEdit(page);
+        await expect(catalog).toBeVisible();
+        if (open) await page.locator(`[data-dock-card="${id}"]`).locator(":scope > div:first-child").getByRole("button", { name: /^Add /, exact: false }).click();
+        else await page.locator(`[data-dock-remove="${id}"]`).click();
+        await toggleEdit(page);
+        await expect(catalog).toHaveCount(0);
+        await expect(page.locator(`#${id}`)).toHaveCount(open ? 1 : 0);
       };
-      for (let index = 0; index < ids.length; index++) await toggle(index, index === 2);
       const rail = workspace.locator("[data-panel-rail]");
       const outer = page.getByRole("separator", { name: "Resize panels", exact: true });
       const width = async (locator: typeof rail) => {
@@ -275,14 +306,17 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
           for (const id of panelIds) {
             const panel = document.getElementById(id);
             if (!panel) continue;
-            const header = document.querySelector(`[data-panel-header="${id}"]`)!;
-            const a = header.getBoundingClientRect(), b = panel.getBoundingClientRect();
-            difference = Math.max(difference, Math.abs(a.x - b.x), Math.abs(a.width - b.width), Math.abs(a.bottom - b.top));
+            const bar = document.querySelector(`[data-panel-titlebar="${id}"]`)!;
+            const a = bar.getBoundingClientRect(), b = panel.getBoundingClientRect();
+            difference = Math.max(difference, b.left - a.left, b.top - a.top, a.right - b.right, a.bottom - b.bottom);
           }
           return difference;
         }, ids)).toBeLessThanOrEqual(1);
       };
       const workspaceWidth = await width(workspace);
+      // AC27: with AI closed the rail reaches the workspace's right edge.
+      const [workspaceBox, initialRail] = [(await workspace.boundingBox())!, (await rail.boundingBox())!];
+      expect(Math.abs(workspaceBox.x + workspaceBox.width - (initialRail.x + initialRail.width))).toBeLessThanOrEqual(1);
       const manualWidth = Math.min(Math.floor(workspaceWidth / 2) + 100, workspaceWidth - 320);
       expect(await width(rail)).toBeLessThanOrEqual(workspaceWidth / 2);
       await toggle(0, true);
@@ -326,8 +360,11 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       expect(await width(rail)).toBeLessThanOrEqual(workspaceWidth / 2);
       await dragBy(outer, (await width(rail)) - manualWidth);
       await expect.poll(() => width(rail)).toBeCloseTo(manualWidth, 0);
-      const left = page.locator(`#${ids[0]}`), right = page.locator(`#${ids[2]}`);
-      const inner = workspace.locator(`[data-panel-column="${ids[2]}"] > [role="separator"]`);
+      // Re-docking appends to the page order, so read the actual column order.
+      const columnIds = await workspace.locator("[data-panel-column]").evaluateAll((columns) => columns.map((column) => column.getAttribute("data-panel-column")!));
+      expect(columnIds.slice().sort()).toEqual([ids[0], ids[2]].sort());
+      const left = page.locator(`#${columnIds[0]}`), right = page.locator(`#${columnIds[1]}`);
+      const inner = workspace.locator(`[data-column-resize="${columnIds[1]}"]`);
       const leftBefore = await width(left), rightBefore = await width(right), railBefore = await width(rail);
       await dragBy(outer, 20);
       await expect.poll(() => width(rail)).toBeCloseTo(railBefore - 20, 0);
@@ -370,10 +407,6 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       await aligned();
       await workspace.locator("aside").evaluate((element) => { element.scrollLeft = element.scrollWidth; });
       await expect.poll(() => workspace.locator("aside").evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
-      await expect.poll(() => page.evaluate(() => Math.abs(
-        document.querySelector("[data-spectate-panel-headers]")!.scrollLeft -
-        document.querySelector("[data-panel-rail] aside")!.scrollLeft,
-      ))).toBeLessThanOrEqual(1);
       await aligned();
       // With columns overflowing the rail, the rightmost edge stays pinned in view and still resizes that column.
       const aside = workspace.locator("aside");
@@ -388,8 +421,8 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       await expect.poll(() => width(right)).toBeCloseTo(overflowRight - 10, 0);
       expect(await width(rail)).toBeCloseTo(railBefore - 180, 0);
       await aligned();
-      orders.push(await page.locator("[data-panel-toggle]").evaluateAll((tabs, panelIds) =>
-        tabs.map((tab) => panelIds.indexOf(tab.getAttribute("data-panel-toggle")!)).filter((index) => index >= 0), ids).then((indices) => indices.map((index) => ["telemetry", "car", "data", "insights", "ai"][index]!)));
+      orders.push(await workspace.locator("[data-panel-titlebar]").evaluateAll((bars, panelIds) =>
+        bars.map((bar) => panelIds.indexOf(bar.getAttribute("data-panel-titlebar")!)).filter((index) => index >= 0), ids).then((indices) => indices.map((index) => ["telemetry", "car", "data", "insights", "ai"][index]!)));
       const saved = { rail: await width(rail), left: await width(left), right: await width(right) };
       await page.reload();
       await expect(left).toBeVisible();
@@ -507,11 +540,10 @@ test("Replay segment timings retain position-based fallback without native dista
     }
     await route.fulfill({ response, contentType: SEMANTIC_REPLAY_MEDIA_TYPE, json: packSemanticLapTelemetry(replay) });
   });
+  expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: { widths: {}, railWidth: null, docked: ["replay-segments-panel"] } })).ok()).toBe(true);
   await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
   const clock = page.locator("[data-spectate-playback]");
   await expect(clock).toHaveAttribute("data-a-distance", "");
-  const toggle = page.locator('[data-panel-toggle="replay-segments-panel"]');
-  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
   const panel = page.locator("#replay-segments-panel");
   const times = panel.getByText(/^\d+\.\d{3}s$/);
   await expect.poll(async () => (await times.allTextContents()).reduce((sum, time) => sum + Number.parseFloat(time), 0)).toBeCloseTo(duration, 1);

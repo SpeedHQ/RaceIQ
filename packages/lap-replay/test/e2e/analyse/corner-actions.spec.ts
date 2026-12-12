@@ -144,8 +144,6 @@ test("solo analysis and chat actions highlight the focused segment and play entr
   try {
     await mockAnalysis(page, lap.id, fixture, segments);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
-    const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-    if (await telemetryToggle.getAttribute("aria-expanded") !== "true") await telemetryToggle.click();
     await expect(page.locator("#replay-telemetry-panel")).toBeVisible();
     await page.getByRole("combobox", { name: "Playback speed", exact: true }).selectOption("4");
     await openAnalysis(page);

@@ -1,11 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useMessages, usePanelLayout } from "./host";
-import type { ReplayPanelLayout } from "../contracts/host";
+import { ChevronDown, PanelRightClose, PanelRightOpen, Sparkles, X } from "lucide-react";
+import { Button, DropdownMenu, useMessages, usePanelLayout } from "./host";
+import type { ReplayPanelLayout, ReplayPanelPage } from "../contracts/host";
+import { SpectateDockCatalog } from "./SpectateDockCatalog";
+import { useDockWidgets, type DockWidgetsInput } from "./dock-widgets/useDockWidgets";
+import type { DockCategory } from "./dock-widgets/catalog";
+import { CLASSIC_PRESET, MAX_DOCK_PAGES, activePageIndex, addPage, addToDock, adoptNewPresets, deletePage, dockPages, dockedPanelIds, duplicatePage, pageLayout, removeFromDock, removedPresets, restorePreset, setActivePage, visiblePageIndexes, withActivePage, type DockPagePreset } from "./panel-dock";
+import { DockActionsContext, type DockAction } from "./dock-actions";
 
 const DEFAULT_WIDTH = 310;
+/** Catalog card ids for premade pages, kept apart from panel ids. */
+const PAGE_CARD = "page:";
+const BLANK_CARD = `${PAGE_CARD}blank`;
+/** Height of a panel title bar (`h-9`), added to a panel's `minHeight` for its whole box. */
+const TITLE_BAR_HEIGHT = 36;
 const MIN_WIDTH = 270;
 const MIN_SCENE_WIDTH = 320;
+/** Width a page of dock widgets leaves the scene before its rail stops growing past half the workspace. */
+const WIDGET_PAGE_SCENE_WIDTH = 480;
 const MIN_STACK_HEIGHT = 96;
 function clampWidth(value: number, available: number) {
   const maximum = Math.max(0, available - Math.min(MIN_SCENE_WIDTH, available * 0.5));
@@ -16,15 +29,39 @@ export interface SpectateWorkspacePanel {
   id: string;
   label: string;
   open: boolean;
+  /** Catalog group; base panels without one are listed under panels. */
+  category?: DockCategory;
   width?: number;
-  closedWidth: number;
   toggle: (open: boolean) => void;
   content: ReactNode;
   headerControls?: ReactNode;
   collapseOnNarrow?: boolean;
+  defaultDocked?: boolean;
+  /** Shown on every dock page, never offered by the catalog, and not removable. */
+  pinned?: boolean;
+  /** Share of its column's height against the panels stacked with it; 1 when absent. The user's own resize overrides it. */
+  grow?: number;
+  /** Least height the panel body needs, in px. A column shorter than its panels' minimums scrolls as one. */
+  minHeight?: number;
+  /** Describes the section under the cursor, so a page showing it carries the dock's section header. */
+  scoped?: boolean;
 }
 type PanelLayout = ReplayPanelLayout;
-const EMPTY_LAYOUT: PanelLayout = { widths: {}, railWidth: null };
+const EMPTY_LAYOUT: PanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };
+export interface WorkspacePagePreset extends DockPagePreset {
+  label: string;
+  /** The driving problem a premade page answers, and what on it shows the answer. */
+  question?: string;
+  lookFor?: string;
+}
+
+function DockBrief({ preset, border }: { preset: WorkspacePagePreset | undefined; border: string }) {
+  if (!preset?.question) return null;
+  return <div data-dock-brief={preset.id} className={`shrink-0 border-app-border bg-app-bg px-3.5 py-2 ${border}`}>
+    <p className="text-app-label font-semibold text-app-text">{preset.question}</p>
+    {preset.lookFor && <p className="text-app-caption leading-4 text-app-text-muted">{preset.lookFor}</p>}
+  </div>;
+}
 interface ResizeDrag {
   pointer: number;
   startX: number;
@@ -46,6 +83,14 @@ interface TabDrop {
   source: string;
   target: string | null;
   position?: StackPosition;
+  /** A drop beside the pinned panel lands after the last tab of its group, which sits before the pinned panel. */
+  placeAfter?: boolean;
+}
+interface PinnedResize {
+  pointer: number;
+  startX: number;
+  id: string;
+  width: number;
 }
 
 function positiveNumbers(value: unknown): Record<string, number> {
@@ -71,6 +116,16 @@ function withoutPanel(stacks: PanelLayout["stacks"], id: string) {
 function stringList(value: unknown) {
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : undefined;
 }
+function parsePage(saved: Partial<Record<keyof PanelLayout, unknown>>, panels: readonly SpectateWorkspacePanel[]): ReplayPanelPage {
+  return {
+    widths: positiveNumbers(saved.widths),
+    railWidth: typeof saved.railWidth === "number" && Number.isFinite(saved.railWidth) && saved.railWidth > 0 ? saved.railWidth : null,
+    railPanels: stringList(saved.railPanels) ?? panels.filter((panel) => panel.open && !panel.pinned).map((panel) => panel.id),
+    order: stringList(saved.order), stacks: parseStacks(saved.stacks), heights: positiveNumbers(saved.heights), docked: stringList(saved.docked),
+    preset: typeof saved.preset === "string" ? saved.preset : undefined, edited: saved.edited === true ? true : undefined,
+    name: typeof saved.name === "string" && saved.name ? saved.name : undefined,
+  };
+}
 /** Accepts the current layout shape and the legacy single telemetry width. */
 function parseLayout(stored: unknown, panels: readonly SpectateWorkspacePanel[]): PanelLayout | null {
   if (typeof stored === "number" && Number.isFinite(stored) && stored > 0) {
@@ -79,11 +134,12 @@ function parseLayout(stored: unknown, panels: readonly SpectateWorkspacePanel[])
   }
   if (!stored || typeof stored !== "object") return null;
   const saved = stored as Partial<Record<keyof PanelLayout, unknown>>;
+  const pages = Array.isArray(saved.pages)
+    ? saved.pages.filter((page): page is Record<string, unknown> => !!page && typeof page === "object").slice(0, MAX_DOCK_PAGES - 1).map((page) => parsePage(page, panels))
+    : undefined;
   return {
-    widths: positiveNumbers(saved.widths),
-    railWidth: typeof saved.railWidth === "number" && Number.isFinite(saved.railWidth) && saved.railWidth > 0 ? saved.railWidth : null,
-    railPanels: stringList(saved.railPanels) ?? panels.filter((panel) => panel.open).map((panel) => panel.id),
-    order: stringList(saved.order), stacks: parseStacks(saved.stacks), heights: positiveNumbers(saved.heights),
+    ...parsePage(saved, panels), pages, knownPresets: stringList(saved.knownPresets),
+    activePage: typeof saved.activePage === "number" && Number.isInteger(saved.activePage) && saved.activePage >= 0 ? saved.activePage : undefined,
   };
 }
 function readLocalLayout(key: string): unknown {
@@ -91,87 +147,110 @@ function readLocalLayout(key: string): unknown {
 }
 
 /** Shared scene, resizable right rail, and independently sized panels that can share a column. */
-export function SpectateWorkspace({ children, panels, panelHeaderTarget, storageKey }: {
+export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock }: {
   children: ReactNode;
   panels: readonly SpectateWorkspacePanel[];
   panelHeaderTarget?: HTMLDivElement | null;
   storageKey: string;
+  dock?: DockWidgetsInput;
 }) {
   const m = useMessages();
+  const dockWidgets = useDockWidgets(dock);
+  const panels: readonly SpectateWorkspacePanel[] = dockWidgets.panels.length ? [...basePanels, ...dockWidgets.panels] : basePanels;
+  const classicDocked = dockedPanelIds({ widths: {}, railWidth: null }, basePanels.filter((panel) => !panel.pinned)).join("\n");
+  const pagePresets: readonly WorkspacePagePreset[] = useMemo(() => [
+    { id: CLASSIC_PRESET, label: m.spectate_dock_page_classic(), docked: classicDocked ? classicDocked.split("\n") : [] },
+    ...dockWidgets.presets,
+  ], [m, classicDocked, dockWidgets.presets]);
   const root = useRef<HTMLDivElement>(null);
-  const panelHeaders = useRef<HTMLDivElement>(null);
-  const panelBody = useRef<HTMLElement>(null);
-  const focusedPanelTab = useRef<string | null>(null);
   const drag = useRef<ResizeDrag | null>(null);
   const stackDrag = useRef<StackResize | null>(null);
+  const pinnedDrag = useRef<PinnedResize | null>(null);
   const tabDrag = useRef<{ id: string; pointer: number; x: number; y: number; moved: boolean } | null>(null);
-  const suppressTabClick = useRef(false);
   const [tabDrop, setTabDrop] = useState<TabDrop | null>(null);
+  const [editing, setEditing] = useState(false);
+  const editSnapshot = useRef<{ layout: PanelLayout } | null>(null);
+  const cardDrag = useRef<{ pointer: number; x: number; y: number; moved: boolean; stop: () => void } | null>(null);
+  const publishActions = useContext(DockActionsContext);
+  const dockApi = useRef<{ cardDropAt: (id: string, x: number, y: number) => { target: string | null; position?: StackPosition } | null; dockPanel: (id: string, target: string | null, position?: StackPosition) => void; finishEdit: () => void; cancelEdit: () => void; commit: () => void; cancelCardDrag: () => void; goToPage: (index: number) => void }>(null!);
   // Desktop layout lives in host settings, mirrored in a browser cache so first paint already has it.
-  // Mobile view keeps only a browser-local tab order and never touches either.
   const { layout: savedLayout, loaded: savedLoaded, save: saveLayout } = usePanelLayout(storageKey);
   const desktopCacheKey = `${storageKey}-desktop`;
   const [desktopLayout, setDesktopLayout] = useState<PanelLayout>(() => parseLayout(readLocalLayout(desktopCacheKey), panels) ?? EMPTY_LAYOUT);
-  const [mobileLayout, setMobileLayout] = useState<PanelLayout>(EMPTY_LAYOUT);
   const desktopRef = useRef(desktopLayout);
   const loadedKey = useRef<string | null>(null);
   const initialViewport = useRef(typeof window === "undefined" ? 1024 : window.innerWidth);
   const [viewport, setViewport] = useState(initialViewport.current);
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
   const panelsRef = useRef(panels);
-  const previousOpenPanels = useRef<Set<string> | null>(null);
-  const previousColumnCount = useRef(0);
   panelsRef.current = panels;
   const narrow = viewport <= 800;
-  const layout = narrow ? mobileLayout : desktopLayout;
+  const layout: ReplayPanelPage = pageLayout(desktopLayout, pagePresets);
   const available = workspaceWidth || viewport;
-  const panelTabs = panels.map((panel) => ({ ...panel, width: narrow ? available : clampWidth(layout.widths[panel.id] ?? panel.width ?? DEFAULT_WIDTH, available) }))
+  const dockable = panels.filter((panel) => !panel.pinned);
+  const dockHiddenKey = `${storageKey}-dock-hidden`;
+  const [dockHidden, setDockHiddenState] = useState(() => readLocalLayout(dockHiddenKey) === true);
+  const setDockHidden = (hidden: boolean) => {
+    setDockHiddenState(hidden);
+    try { localStorage.setItem(dockHiddenKey, JSON.stringify(hidden)); } catch { /* Storage may be unavailable. */ }
+  };
+  // Hiding the dock closes its panels so the scene takes the full width; editing always shows it.
+  const dockShown = narrow || editing || !dockHidden;
+  const dockedIds = new Set(dockShown ? dockedPanelIds(layout, dockable) : []);
+  const pinnedColumns = narrow ? [] : panels.filter((panel) => panel.pinned && panel.open)
+    .map((panel) => ({ ...panel, width: clampWidth(desktopLayout.widths[panel.id] ?? panel.width ?? DEFAULT_WIDTH, available) }));
+  // Pinned panels narrow the scene and rail together, like a narrower page, instead of taking width from the scene alone.
+  const pinnedScale = available > 0 ? Math.max(0, available - pinnedColumns.reduce((total, panel) => total + panel.width, 0)) / available : 1;
+  const panelTabs = panels.filter((panel) => dockedIds.has(panel.id)).map((panel) => ({ ...panel, width: narrow ? available : clampWidth(layout.widths[panel.id] ?? panel.width ?? DEFAULT_WIDTH, available) }))
     .sort((a, b) => {
       const left = layout.order?.indexOf(a.id) ?? -1, right = layout.order?.indexOf(b.id) ?? -1;
       return (left < 0 ? Number.MAX_SAFE_INTEGER : left) - (right < 0 ? Number.MAX_SAFE_INTEGER : right);
     });
   type PanelTab = (typeof panelTabs)[number];
-  const openTabs = panelTabs.filter((panel) => panel.open).slice(0, narrow ? 1 : panelTabs.length);
-  const closedTabs = panelTabs.filter((panel) => !panel.open);
-  // A column sits where its first open member falls in the tab order; stacked members follow stack order.
+  const movableTabs = panelTabs;
+  // A column sits where its first member falls in page order; stacked members follow stack order.
   const columns: { id: string; width: number; panels: PanelTab[] }[] = [];
   const placed = new Set<string>();
-  for (const panel of openTabs) {
+  if (!narrow) for (const panel of panelTabs) {
     if (placed.has(panel.id)) continue;
-    const stack = narrow ? undefined : layout.stacks?.find((ids) => ids.includes(panel.id));
-    const members = stack ? stack.map((id) => openTabs.find((tab) => tab.id === id)).filter((tab): tab is PanelTab => !!tab) : [panel];
+    const stack = layout.stacks?.find((ids) => ids.includes(panel.id));
+    const members = stack ? stack.map((id) => panelTabs.find((tab) => tab.id === id)).filter((tab): tab is PanelTab => !!tab) : [panel];
     for (const member of members) placed.add(member.id);
     columns.push({ id: members[0]!.id, width: members[0]!.width, panels: members });
   }
   const contentWidth = columns.reduce((total, column) => total + column.width, 0);
   const railMaximum = Math.max(0, narrow ? available : available - Math.min(MIN_SCENE_WIDTH, available * 0.5));
   const railMinimum = Math.min(MIN_WIDTH, railMaximum);
-  const railWidth = columns.length ? narrow ? available : Math.round(Math.min(railMaximum, Math.max(Math.min(railMinimum, available * 0.5), layout.railWidth ?? Math.min(contentWidth, Math.floor(available * 0.5))))) : 0;
+  // A page made only of dock widgets is a dashboard: its rail takes the width its columns ask for while the scene keeps a usable share.
+  const widgetPage = columns.length > 0 && columns.every((column) => column.panels.every((panel) => panel.minHeight));
+  const defaultRail = Math.min(contentWidth, Math.floor(widgetPage ? Math.max(available * 0.5, available - WIDGET_PAGE_SCENE_WIDTH) : available * 0.5));
+  const railWidth = narrow ? panelTabs.length ? available : 0 : columns.length ? Math.round(Math.min(railMaximum, Math.max(Math.min(railMinimum, available * 0.5), layout.railWidth ?? defaultRail))) : 0;
   if (!narrow && columns.length === 1) columns[0]!.width = railWidth;
+  // Widget columns the user never sized share the rail before it scrolls sideways.
+  if (!narrow && widgetPage && columns.length > 1 && contentWidth > railWidth && columns.every((column) => layout.widths[column.id] === undefined)) {
+    const fitted = Math.max(MIN_WIDTH, Math.floor(railWidth / columns.length));
+    for (const column of columns) column.width = Math.min(column.width, fitted);
+  }
+  const shownRailWidth = Math.round(railWidth * pinnedScale);
   const columnIds = columns.map((column) => column.id);
   const columnIdsRef = useRef(columnIds);
   columnIdsRef.current = columnIds;
-  const weightOf = (id: string) => layout.heights?.[id] ?? 1;
+  const weightOf = (id: string) => layout.heights?.[id] ?? panels.find((panel) => panel.id === id)?.grow ?? 1;
   const commitDesktop = useCallback((next: PanelLayout) => {
     try { localStorage.setItem(desktopCacheKey, JSON.stringify(next)); } catch { /* Storage may be unavailable. */ }
     if (loadedKey.current === storageKey) saveLayout(next);
   }, [desktopCacheKey, storageKey, saveLayout]);
-  const persistLayout = useCallback((next: PanelLayout, commit = true) => {
-    if (narrow) {
-      setMobileLayout(next);
-      try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Storage may be unavailable. */ }
-      return;
-    }
+  const applyDesktop = useCallback((next: PanelLayout, commit = true) => {
     desktopRef.current = next;
     setDesktopLayout(next);
-    if (commit) commitDesktop(next);
-  }, [narrow, storageKey, commitDesktop]);
+    if (commit && !editSnapshot.current) commitDesktop(next);
+  }, [commitDesktop]);
+  const persistLayout = useCallback((next: ReplayPanelPage, commit = true) => {
+    applyDesktop(withActivePage(desktopRef.current, pagePresets, next), commit);
+  }, [applyDesktop, pagePresets]);
 
-  useEffect(() => {
-    setMobileLayout(parseLayout(readLocalLayout(storageKey), panelsRef.current) ?? EMPTY_LAYOUT);
-  }, [storageKey]);
   useLayoutEffect(() => {
-    if (!savedLoaded || narrow || loadedKey.current === storageKey) return;
+    if (!savedLoaded || loadedKey.current === storageKey) return;
     loadedKey.current = storageKey;
     const saved = parseLayout(savedLayout, panelsRef.current);
     // Without a saved layout, adopt this browser's cache or the layout stored before layouts lived in settings.
@@ -181,16 +260,16 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
     } else if (next !== EMPTY_LAYOUT) commitDesktop(next);
     desktopRef.current = next;
     setDesktopLayout(next);
-  }, [savedLoaded, savedLayout, narrow, storageKey, desktopCacheKey, commitDesktop]);
+  }, [savedLoaded, savedLayout, storageKey, desktopCacheKey, commitDesktop]);
+  useLayoutEffect(() => {
+    if (loadedKey.current !== storageKey) return;
+    const adopted = adoptNewPresets(desktopRef.current, pagePresets);
+    if (adopted !== desktopRef.current) applyDesktop(adopted);
+  }, [desktopLayout, pagePresets, storageKey, applyDesktop]);
   useEffect(() => {
-    let previousViewport = initialViewport.current;
     const update = () => {
       const next = window.innerWidth;
       setViewport(next);
-      if (next <= 800 && previousViewport > 800) {
-        for (const panel of panelsRef.current) if (panel.collapseOnNarrow) panel.toggle(false);
-      }
-      previousViewport = next;
       setWorkspaceWidth(root.current?.clientWidth || next);
     };
     const observer = new ResizeObserver(update);
@@ -199,28 +278,12 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
     update();
     return () => { observer.disconnect(); window.removeEventListener("resize", update); };
   }, []);
-  useLayoutEffect(() => {
-    const open = panels.filter((panel) => panel.open);
-    const previous = previousOpenPanels.current;
-    const selected = open.find((panel) => !previous?.has(panel.id)) ?? open[0];
-    const ids = columnIdsRef.current;
-    const restoresResizedPanels = layout.railPanels?.length === ids.length && ids.every((id) => layout.railPanels!.includes(id));
-    // Only a panel that opens as a new column resets the rail; opening into a stack keeps its width.
-    if (!narrow && previous && ids.length > 1 && ids.length > previousColumnCount.current && !restoresResizedPanels && open.some((panel) => !previous.has(panel.id))) {
-      persistLayout({ ...layout, railWidth: null });
+  // Docked means shown: a panel is open exactly when the active page docks it.
+  useEffect(() => {
+    for (const panel of panels) {
+      const docked = dockedIds.has(panel.id);
+      if (!panel.pinned && panel.open !== docked) panel.toggle(docked);
     }
-    if (narrow && open.length > 1) {
-      for (const panel of open) if (panel !== selected) panel.toggle(false);
-    }
-    previousOpenPanels.current = new Set((narrow && selected ? [selected] : open).map((panel) => panel.id));
-    previousColumnCount.current = ids.length;
-  }, [narrow, panels, layout, persistLayout]);
-  useLayoutEffect(() => {
-    const id = focusedPanelTab.current;
-    if (!id) return;
-    const selector = `[data-panel-toggle="${id}"]`;
-    (panelHeaderTarget?.querySelector<HTMLButtonElement>(selector) ?? root.current?.querySelector<HTMLButtonElement>(selector))?.focus();
-    focusedPanelTab.current = null;
   });
 
   const snapshot = (pointer: number, startX: number, left?: string): ResizeDrag => ({
@@ -229,10 +292,10 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
   });
   const applyResize = (current: ResizeDrag, delta: number, commit = true) => {
     if (current.left) {
-      const width = clampWidth(current.widths[current.left]! + delta, available);
+      const width = clampWidth(current.widths[current.left]! + delta / pinnedScale, available);
       persistLayout({ ...layout, railWidth: current.railWidth, railPanels: Object.keys(current.widths), widths: { ...layout.widths, ...current.widths, [current.left]: width } }, commit);
     } else {
-      const target = Math.max(railMinimum, Math.min(railMaximum, current.railWidth - delta));
+      const target = Math.max(railMinimum, Math.min(railMaximum, current.railWidth - delta / pinnedScale));
       const widths = { ...layout.widths };
       const ids = Object.keys(current.widths);
       let remaining = target - Object.values(current.widths).reduce((total, width) => total + width, 0);
@@ -262,7 +325,7 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
   };
   // Pointer drags update the layout live and save once on release.
   const flushLayout = () => {
-    if (!narrow) commitDesktop(desktopRef.current);
+    if (!editSnapshot.current) commitDesktop(desktopRef.current);
   };
   const endResize = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointer !== event.pointerId) return;
@@ -317,27 +380,46 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
     const current = stackSnapshot(event.currentTarget, 0, 0, upper, lower);
     if (current) applyStackResize(current, event.key === "ArrowUp" ? -20 : 20);
   };
-  const canReorder = (source: string, target: string | null): target is string => {
-    const from = panelTabs.find((panel) => panel.id === source), to = panelTabs.find((panel) => panel.id === target);
-    return !!from && !!to && from !== to && (narrow || from.open === to.open);
+  // A pinned column's width is stored on page 1 so it stays the same on every page.
+  const resizePinned = (id: string, width: number, commit = true) =>
+    applyDesktop({ ...desktopRef.current, widths: { ...desktopRef.current.widths, [id]: clampWidth(width, available) } }, commit);
+  const beginPinnedResize = (event: PointerEvent<HTMLDivElement>, id: string, width: number) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pinnedDrag.current = { pointer: event.pointerId, startX: event.clientX, id, width };
   };
-  /** Moves a tab beside the target's column; an open stacked tab leaves its stack to become its own column. */
+  const movePinned = (event: PointerEvent<HTMLDivElement>) => {
+    const current = pinnedDrag.current;
+    if (current?.pointer === event.pointerId) resizePinned(current.id, current.width - (event.clientX - current.startX), false);
+  };
+  const endPinned = (event: PointerEvent<HTMLDivElement>) => {
+    if (pinnedDrag.current?.pointer !== event.pointerId) return;
+    pinnedDrag.current = null;
+    flushLayout();
+  };
+  const keyboardPinned = (event: KeyboardEvent<HTMLDivElement>, id: string, width: number) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    event.stopPropagation();
+    resizePinned(id, width + (event.key === "ArrowLeft" ? 20 : -20));
+  };
+  const canReorder = (source: string, target: string | null): target is string =>
+    !!target && source !== target && movableTabs.some((panel) => panel.id === source) && movableTabs.some((panel) => panel.id === target);
+  /** Moves a panel beside the target's column; a stacked panel leaves its stack to become its own column. */
   const reorder = (source: string, target: string | null, placeAfter?: boolean) => {
     if (!canReorder(source, target)) return;
-    const ids = panelTabs.map((panel) => panel.id);
-    const display = narrow ? ids : [...closedTabs.map((panel) => panel.id), ...columns.flatMap((column) => column.panels.map((panel) => panel.id))];
+    const ids = movableTabs.map((panel) => panel.id);
+    const display = columns.flatMap((column) => column.panels.map((panel) => panel.id));
     const after = placeAfter ?? display.indexOf(source) < display.indexOf(target);
-    const unstack = !narrow && panelTabs.find((panel) => panel.id === source)!.open;
-    const anchors = (unstack ? columns.find((column) => column.panels.some((panel) => panel.id === target))?.panels.map((panel) => panel.id).filter((id) => id !== source) : undefined) ?? [target];
+    const anchors = columns.find((column) => column.panels.some((panel) => panel.id === target))?.panels.map((panel) => panel.id).filter((id) => id !== source) ?? [target];
     const order = ids.filter((id) => id !== source);
     const positions = anchors.map((id) => order.indexOf(id));
     order.splice(after ? Math.max(...positions) + 1 : Math.min(...positions), 0, source);
-    focusedPanelTab.current = source;
-    persistLayout({ ...layout, order, stacks: unstack ? withoutPanel(layout.stacks, source) : layout.stacks });
+    persistLayout({ ...layout, order, stacks: withoutPanel(layout.stacks, source) });
   };
   const canStack = (source: string, target: string | null, position?: StackPosition): target is string =>
-    !narrow && !!position && source !== target && panelTabs.some((panel) => panel.id === source) && openTabs.some((panel) => panel.id === target);
-  /** Snaps a tab above or below an open panel so both share its column; a closed tab opens there. */
+    !narrow && !!position && source !== target && movableTabs.some((panel) => panel.id === source) && movableTabs.some((panel) => panel.id === target);
+  /** Snaps a panel above or below another so both share its column. */
   const stackPanel = (source: string, target: string | null, position?: StackPosition) => {
     if (!canStack(source, target, position)) return;
     const stacks = withoutPanel(layout.stacks, source);
@@ -346,15 +428,16 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
     stack.splice(stack.indexOf(target) + (position === "below" ? 1 : 0), 0, source);
     if (index < 0) stacks.push(stack);
     else stacks[index] = stack;
-    const order = panelTabs.map((panel) => panel.id).filter((id) => id !== source);
+    const order = movableTabs.map((panel) => panel.id).filter((id) => id !== source);
     order.splice(order.indexOf(target) + 1, 0, source);
-    focusedPanelTab.current = source;
     persistLayout({ ...layout, order, stacks });
-    const panel = panels.find((item) => item.id === source);
-    if (panel && !panel.open) panel.toggle(true);
   };
   const dropAt = (source: string, x: number, y: number): TabDrop => {
     const element = document.elementFromPoint(x, y);
+    if (element?.closest("[data-panel-pinned]")) {
+      const edge = columns.at(-1)?.panels.at(-1)?.id ?? null;
+      return { source, target: edge !== null && canReorder(source, edge) ? edge : null, placeAfter: true };
+    }
     const header = element?.closest<HTMLElement>("[data-panel-header]:not([data-panel-inline])");
     if (header) {
       const id = header.dataset.panelHeader ?? null;
@@ -368,133 +451,374 @@ export function SpectateWorkspace({ children, panels, panelHeaderTarget, storage
     return canStack(source, id, position) ? { source, target: id, position } : { source, target: null };
   };
   const cancelTabDrag = () => { tabDrag.current = null; setTabDrop(null); };
-  const moveTab = (event: PointerEvent<HTMLButtonElement>) => {
+  // Premade pages always show their preset and cannot enter edit mode; the driver duplicates one to rearrange it.
+  const pageLocked = !!layout.preset;
+  const editActive = editing && !narrow && !pageLocked;
+  const cardDropAt = (id: string, x: number, y: number): { target: string | null; position?: StackPosition } | null => {
+    let inRail = false;
+    for (const element of document.elementsFromPoint(x, y)) {
+      if (element.closest("[data-dock-catalog]")) return null;
+      const header = element.closest<HTMLElement>("[data-panel-header]:not([data-panel-inline])");
+      if (header) {
+        const target = header.dataset.panelHeader ?? null;
+        return { target: columns.some((column) => column.id === target) ? target : null };
+      }
+      const row = element.closest<HTMLElement>("[data-panel-drop]");
+      const rowId = row?.dataset.panelDrop;
+      if (row && rowId && rowId !== id) {
+        const box = row.getBoundingClientRect();
+        return { target: rowId, position: y < box.top + box.height / 2 ? "above" : "below" };
+      }
+      if (element.closest("[data-panel-rail], [data-panel-pinned]")) inRail = true;
+    }
+    return inRail ? { target: null } : null;
+  };
+  const dockPanel = (id: string, target: string | null, position?: StackPosition) => {
+    const base = addToDock(layout, dockable, id);
+    const order = movableTabs.map((panel) => panel.id).filter((item) => item !== id);
+    let stacks = base.stacks;
+    if (target && position && order.includes(target)) {
+      stacks = withoutPanel(base.stacks, id);
+      const index = stacks.findIndex((stack) => stack.includes(target));
+      const stack = index < 0 ? [target] : [...stacks[index]!];
+      stack.splice(stack.indexOf(target) + (position === "below" ? 1 : 0), 0, id);
+      if (index < 0) stacks.push(stack);
+      else stacks[index] = stack;
+      order.splice(order.indexOf(target) + 1, 0, id);
+    } else if (target && order.includes(target)) {
+      const anchors = columns.find((column) => column.id === target)?.panels.map((panel) => panel.id) ?? [target];
+      order.splice(Math.max(...anchors.map((anchor) => order.indexOf(anchor))) + 1, 0, id);
+    } else order.push(id);
+    const newColumns = target && position ? columns.map((column) => column.id) : [...columns.map((column) => column.id), id];
+    const restoresResizedPanels = layout.railPanels?.length === newColumns.length && newColumns.every((column) => layout.railPanels!.includes(column));
+    persistLayout({ ...base, order, stacks, railWidth: newColumns.length > columns.length && newColumns.length > 1 && !restoresResizedPanels ? null : base.railWidth });
+  };
+  const undockPanel = (id: string) => {
+    persistLayout(removeFromDock(layout, dockable, id));
+  };
+  const cancelCardDrag = () => { cardDrag.current?.stop(); cardDrag.current = null; setTabDrop(null); };
+  const beginCardDrag = (id: string, event: PointerEvent<HTMLElement>) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    cancelCardDrag();
+    const state = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false, stop: () => {} };
+    const hover = (x: number, y: number) => {
+      const drop = dockApi.current.cardDropAt(id, x, y);
+      return drop ? { source: id, target: drop.target, position: drop.position } : null;
+    };
+    const onMove = (e: globalThis.PointerEvent) => {
+      if (e.pointerId !== state.pointer) return;
+      if (!state.moved && Math.hypot(e.clientX - state.x, e.clientY - state.y) < 6) return;
+      state.moved = true;
+      const next = hover(e.clientX, e.clientY);
+      setTabDrop((previous) => previous?.source === next?.source && previous?.target === next?.target && previous?.position === next?.position ? previous : next);
+    };
+    const onUp = (e: globalThis.PointerEvent) => {
+      if (e.pointerId !== state.pointer) return;
+      const drop = state.moved ? dockApi.current.cardDropAt(id, e.clientX, e.clientY) : null;
+      dockApi.current.cancelCardDrag();
+      if (drop) dockApi.current.dockPanel(id, drop.target, drop.position);
+    };
+    const onCancel = (e: globalThis.PointerEvent) => { if (e.pointerId === state.pointer) dockApi.current.cancelCardDrag(); };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    state.stop = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+    cardDrag.current = state;
+  };
+  const finishEdit = () => {
+    if (!editSnapshot.current) return;
+    editSnapshot.current = null;
+    setEditing(false);
+    commitDesktop(desktopRef.current);
+  };
+  const cancelEdit = () => {
+    const snapshot = editSnapshot.current;
+    if (!snapshot) return;
+    cancelCardDrag();
+    editSnapshot.current = null;
+    setEditing(false);
+    desktopRef.current = snapshot.layout;
+    setDesktopLayout(snapshot.layout);
+  };
+  const beginEdit = () => {
+    editSnapshot.current = { layout: desktopRef.current };
+    setDockHidden(false);
+    setEditing(true);
+  };
+  const goToPage = (index: number) => {
+    if (!editSnapshot.current && dockHidden) setDockHidden(false);
+    if (!visiblePageIndexes(desktopRef.current, pagePresets).includes(index) || index === activePageIndex(desktopRef.current, pagePresets)) return;
+    const next = setActivePage(desktopRef.current, pagePresets, index);
+    applyDesktop(next);
+  };
+  dockApi.current = { cardDropAt, dockPanel, finishEdit, cancelEdit, commit: () => commitDesktop(desktopRef.current), cancelCardDrag, goToPage };
+  useEffect(() => {
+    if ((narrow || pageLocked) && editing) dockApi.current.finishEdit();
+  }, [narrow, pageLocked, editing]);
+  useEffect(() => {
+    if (narrow) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      // Alt+1 … Alt+9 are pages 1–9; Alt+0 is page 10, as on a keyboard's number row.
+      const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+      if (!digit || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+      event.preventDefault();
+      const pageIndex = visiblePageIndexes(desktopRef.current, pagePresets)[digit === "0" ? 9 : Number(digit) - 1];
+      if (pageIndex !== undefined) dockApi.current.goToPage(pageIndex);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [narrow, pagePresets]);
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (cardDrag.current) { event.preventDefault(); dockApi.current.cancelCardDrag(); return; }
+      if (tabDrag.current) { event.preventDefault(); event.stopPropagation(); cancelTabDrag(); return; }
+      dockApi.current.cancelEdit();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [editing]);
+  useEffect(() => () => {
+    cardDrag.current?.stop();
+    if (editSnapshot.current) dockApi.current.commit();
+  }, []);
+  const moveTab = (event: PointerEvent<HTMLElement>) => {
     const current = tabDrag.current;
     if (!current || current.pointer !== event.pointerId) return;
     if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 6) return;
     current.moved = true;
     const next = dropAt(current.id, event.clientX, event.clientY);
-    setTabDrop((previous) => previous?.source === next.source && previous.target === next.target && previous.position === next.position ? previous : next);
+    setTabDrop((previous) => previous?.source === next.source && previous.target === next.target && previous.position === next.position && previous.placeAfter === next.placeAfter ? previous : next);
   };
-  const renderPanelTab = (panel: PanelTab, width?: number, inline = false) => (
-    <div key={panel.id} data-panel-header={panel.id} data-panel-inline={inline ? "" : undefined}
-      className={`flex min-w-0 shrink-0 items-center border-b-2 border-l border-l-app-border bg-app-bg ${narrow ? "h-11" : "h-10"} ${inline ? "border-t border-t-app-border" : ""} ${narrow && panel.open && panel.headerControls ? "col-span-3" : ""} ${panel.open || (tabDrop?.target === panel.id && !tabDrop.position) ? "border-b-app-accent" : "border-b-transparent"} ${tabDrop?.source === panel.id ? "opacity-60" : ""}`}
-      style={{ width: narrow || inline ? undefined : panel.open ? width ?? panel.width : panel.closedWidth }}>
-      <button data-panel-toggle={panel.id} type="button" aria-pressed={panel.open} aria-expanded={panel.open} aria-controls={panel.open ? panel.id : undefined}
-        aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
-        onPointerDown={(event) => {
-          if (!event.isPrimary || event.button !== 0) return;
-          suppressTabClick.current = false;
-          tabDrag.current = { id: panel.id, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }}
-        onPointerMove={moveTab}
-        onPointerUp={(event) => {
-          const current = tabDrag.current;
-          if (!current || current.pointer !== event.pointerId) return;
-          if (current.moved) {
-            suppressTabClick.current = true;
-            const drop = dropAt(current.id, event.clientX, event.clientY);
-            if (drop.position) stackPanel(current.id, drop.target, drop.position);
-            else reorder(current.id, drop.target);
-          }
-          cancelTabDrag();
-        }}
-        onPointerCancel={cancelTabDrag}
-        onLostPointerCapture={(event) => { if (tabDrag.current?.pointer === event.pointerId) cancelTabDrag(); }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && tabDrag.current) {
-            suppressTabClick.current = true;
-            cancelTabDrag();
-          }
-          if (!event.altKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
-          event.preventDefault();
-          // Open desktop tabs step between columns; a stacked tab first steps out beside its own column.
-          const after = event.key === "ArrowRight";
-          const column = !narrow && panel.open ? columns.find((item) => item.panels.some((member) => member.id === panel.id)) : undefined;
-          const sequence = column ? columns.map((item) => item.id) : panelTabs.filter((item) => narrow || item.open === panel.open).map((item) => item.id);
-          const next = column && column.panels.length > 1
-            ? column.panels.find((member) => member.id !== panel.id)!.id
-            : sequence[sequence.indexOf(panel.id) + (after ? 1 : -1)];
-          if (next) reorder(panel.id, next, after);
-        }}
-        onClick={(event) => {
-          if (suppressTabClick.current && event.detail !== 0) { suppressTabClick.current = false; return; }
-          suppressTabClick.current = false;
-          focusedPanelTab.current = panel.id;
-          if (narrow) for (const other of panels) if (other.id !== panel.id && other.open) other.toggle(false);
-          panel.toggle(!panel.open);
-        }}
-        className={`flex h-full min-w-0 flex-1 cursor-grab touch-none select-none items-center px-3 text-left text-app-label active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-app-accent ${panel.open ? "text-app-accent" : "text-app-text-secondary hover:text-app-text"}`}>
-        <span className="truncate">{panel.label}</span>
-      </button>
-      {panel.open && panel.headerControls}
+  const renderTitleBar = (panel: SpectateWorkspacePanel, inline = false) => {
+    const dockedPanel = !panel.pinned;
+    const draggable = editActive && dockedPanel;
+    return <div key={`${panel.id}-titlebar`} data-panel-titlebar={panel.id} data-panel-header={dockedPanel ? panel.id : undefined} data-panel-inline={dockedPanel && inline ? "" : undefined}
+      className={`flex h-9 min-w-0 shrink-0 items-center gap-2 px-3.5 text-app-label ${inline ? "border-t border-t-app-border" : ""} ${draggable ? "cursor-grab touch-none select-none bg-app-surface active:cursor-grabbing" : "bg-app-bg"} ${tabDrop?.target === panel.id && !tabDrop.position ? "bg-app-accent/10" : ""} ${tabDrop?.source === panel.id ? "opacity-60" : ""}`}
+      onPointerDown={draggable ? (event) => {
+        if (!event.isPrimary || event.button !== 0 || (event.target as HTMLElement).closest("[data-dock-remove], [data-panel-titlebar-controls]")) return;
+        tabDrag.current = { id: panel.id, pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } : undefined}
+      onPointerMove={draggable ? moveTab : undefined}
+      onPointerUp={draggable ? (event) => {
+        const current = tabDrag.current;
+        if (!current || current.pointer !== event.pointerId) return;
+        if (current.moved) {
+          const drop = dropAt(current.id, event.clientX, event.clientY);
+          if (drop.position) stackPanel(current.id, drop.target, drop.position);
+          else reorder(current.id, drop.target, drop.placeAfter);
+        }
+        cancelTabDrag();
+      } : undefined}
+      onPointerCancel={draggable ? cancelTabDrag : undefined}
+      onLostPointerCapture={draggable ? (event) => { if (tabDrag.current?.pointer === event.pointerId) cancelTabDrag(); } : undefined}>
+      <span className="min-w-0 flex-1 truncate text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-app-text-secondary">{panel.label}</span>
+      {panel.headerControls && <span data-panel-titlebar-controls="" className="flex shrink-0 items-center gap-1">{panel.headerControls}</span>}
+      {draggable && <button data-dock-remove={panel.id} type="button" aria-label={m.spectate_dock_remove({ panel: panel.label })}
+        onClick={() => undockPanel(panel.id)}
+        className="flex h-8 w-8 shrink-0 items-center justify-center text-app-text-secondary hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent"><X size={14} aria-hidden="true" /></button>}
+    </div>;
+  };
+  const activeIndex = activePageIndex(desktopLayout, pagePresets);
+  const pages = dockPages(desktopLayout, pagePresets);
+  const pageTabs = visiblePageIndexes(desktopLayout, pagePresets).map((index, position) => {
+    const preset = pagePresets.find((item) => item.id === pages[index]!.preset);
+    return { index, question: preset?.question, label: preset?.label ?? (pages[index]!.name?.trim() || m.spectate_dock_page({ number: position + 1 })) };
+  });
+  const activePreset = pagePresets.find((preset) => preset.id === pages[activeIndex]?.preset);
+  const panelLabel = (id: string) => panels.find((panel) => panel.id === id)?.label ?? id;
+  const [undo, setUndo] = useState<{ name: string; before: PanelLayout; after: PanelLayout } | null>(null);
+  const [undoPaused, setUndoPaused] = useState(false);
+  useEffect(() => {
+    if (undo && desktopLayout !== undo.after) setUndo(null);
+  }, [undo, desktopLayout]);
+  useEffect(() => {
+    if (!undo || undoPaused) return;
+    const timer = window.setTimeout(() => setUndo(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [undo, undoPaused]);
+  const deleteActivePage = () => {
+    const before = desktopRef.current;
+    const after = deletePage(before, pagePresets, activeIndex);
+    if (after === before) return;
+    const name = pageTabs.find(({ index }) => index === activeIndex)?.label ?? "";
+    applyDesktop(after);
+    setUndoPaused(false);
+    setUndo({ name, before, after });
+  };
+  const undoDelete = () => {
+    if (!undo) return;
+    applyDesktop(undo.before);
+    setUndo(null);
+  };
+  const pageCards = !editActive || pages.length >= MAX_DOCK_PAGES ? [] : [
+    { id: BLANK_CARD, label: m.spectate_dock_page_blank(), category: "pages" as const, preview: <div className="size-full bg-app-bg" /> },
+    ...removedPresets(desktopLayout, pagePresets).map((preset) => ({
+    id: `${PAGE_CARD}${preset.id}`, label: preset.label, category: "pages" as const,
+    preview: <div className="flex size-full gap-2 bg-app-bg p-3">
+      {preset.docked.flatMap((id) => {
+        const stack = preset.stacks?.find((column) => column.includes(id));
+        return stack && stack[0] !== id ? [] : [stack ?? [id]];
+      }).map((column) => <div key={column.join()} className="flex min-w-0 flex-1 flex-col gap-2">
+        {column.map((id) => <div key={id} className="flex min-h-0 flex-1 items-start rounded border border-app-border bg-app-surface p-2 text-sm text-app-text-secondary">{panelLabel(id)}</div>)}
+      </div>)}
+    </div>,
+  }))];
+  const pagesFull = pages.length >= MAX_DOCK_PAGES;
+  const pageLimit = m.spectate_dock_page_limit({ max: MAX_DOCK_PAGES });
+  const dockActions: DockAction[] = editing ? [] : [
+    ...(pageLocked || narrow ? [] : [{ key: "dock-edit", label: m.spectate_dock_edit(), onClick: beginEdit }]),
+    ...(narrow ? [] : [{ key: "dock-page-add", label: m.spectate_dock_page_add(), title: pagesFull ? pageLimit : undefined, disabled: pagesFull, onClick: () => { applyDesktop(addPage(desktopRef.current, pagePresets)); beginEdit(); } }]),
+    { key: "dock-page-duplicate", label: m.spectate_dock_page_duplicate(), title: pagesFull ? pageLimit : pageLocked ? m.spectate_dock_page_locked() : undefined, disabled: pagesFull, onClick: () => applyDesktop(duplicatePage(desktopRef.current, pagePresets, activeIndex)) },
+    { key: "dock-page-separator", type: "separator" },
+    { key: "dock-page-delete", label: m.spectate_dock_page_delete(), disabled: pageTabs.length <= 1, onClick: deleteActivePage },
+  ];
+  const dockActionsRef = useRef(dockActions);
+  dockActionsRef.current = dockActions;
+  const dockActionsKey = dockActions.map((action) => action.type === "separator" ? action.key : `${action.key}:${action.label}:${action.disabled ? 1 : 0}:${action.title ?? ""}`).join("|");
+  useEffect(() => {
+    publishActions?.(dockActionsRef.current.map((action) => action.type === "separator" ? action : {
+      ...action,
+      onClick: () => { const current = dockActionsRef.current.find((item) => item.key === action.key); if (current && current.type !== "separator") current.onClick(); },
+    }));
+  }, [publishActions, dockActionsKey]);
+  useEffect(() => () => publishActions?.([]), [publishActions]);
+  const headerRow = <div className="flex h-10 min-w-0 items-center justify-end gap-1 px-1">
+    <div role="group" aria-label={m.spectate_dock_pages()} data-dock-pages="" className="flex h-8 min-w-0 gap-0.5 overflow-x-auto whitespace-nowrap rounded-lg bg-app-surface-alt p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {pageTabs.map(({ index, label, question }) => editActive && index === activeIndex
+        ? <input key={index} data-dock-page-name="" type="text" aria-label={m.spectate_dock_page_name()} value={layout.name ?? ""} placeholder={label} maxLength={40}
+          onChange={(event) => persistLayout({ ...layout, name: event.target.value || undefined })}
+          className="w-40 min-w-0 shrink-0 rounded-md bg-app-surface-hover px-3 text-app-label font-medium text-app-text placeholder:text-app-text-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent" />
+        : <button key={index} data-dock-page={index} type="button" title={question} aria-pressed={index === activeIndex} onClick={() => goToPage(index)}
+          className={`flex shrink-0 items-center rounded-md px-3 text-app-label focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-app-accent ${index === activeIndex ? "bg-app-surface-hover font-medium text-app-text" : "text-app-text-secondary hover:text-app-text"}`}>{label}</button>)}
     </div>
-  );
-  const headers = narrow ? <div data-mobile-panel-tabs="" className="grid w-full shrink-0 grid-cols-3 border-y border-app-border">{panelTabs.map((panel) => renderPanelTab(panel))}</div> : <>
-    {closedTabs.length > 0 && <div className="flex max-w-full shrink-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{closedTabs.map((panel) => renderPanelTab(panel))}</div>}
-    <div ref={panelHeaders} data-spectate-panel-headers="" className="flex shrink-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ width: railWidth }}
-      onScroll={(event) => { if (panelBody.current) panelBody.current.scrollLeft = event.currentTarget.scrollLeft; }}>
-      {columns.map((column) => renderPanelTab(column.panels[0]!, column.width))}
-    </div>
-  </>;
+    {editActive && <button data-dock-edit="" type="button" aria-pressed="true" onClick={finishEdit}
+      className="flex h-8 shrink-0 items-center rounded-md bg-app-accent/10 px-3 text-app-label text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent">
+      {m.spectate_dock_done()}
+    </button>}
+    {!editing && !publishActions && <DropdownMenu align="right"
+      trigger={<button data-dock-actions="" type="button" className="flex h-8 shrink-0 items-center gap-1 rounded-md px-3 text-app-label text-app-text-secondary hover:bg-app-surface-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">
+        {m.label_actions()}<ChevronDown size={14} aria-hidden="true" />
+      </button>}
+      items={dockActions} />}
+    {!narrow && !editActive && <button data-dock-toggle="" type="button" aria-pressed={!dockHidden} aria-label={dockHidden ? m.spectate_dock_show() : m.spectate_dock_hide()} title={dockHidden ? m.spectate_dock_show() : m.spectate_dock_hide()}
+      onClick={() => setDockHidden(!dockHidden)}
+      className="flex size-8 shrink-0 items-center justify-center rounded-md text-app-text-secondary hover:bg-app-surface-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">
+      {dockHidden ? <PanelRightOpen size={16} aria-hidden="true" /> : <PanelRightClose size={16} aria-hidden="true" />}
+    </button>}
+    {!editActive && panels.filter((panel) => panel.pinned).map((panel) => <Button key={panel.id} data-panel-toggle={panel.id} variant="app-outline" aria-pressed={panel.open} aria-expanded={panel.open} aria-controls={panel.open ? panel.id : undefined}
+      onClick={() => panel.toggle(!panel.open)}
+      className={`m-0.5 ml-1 flex h-8 shrink-0 items-center justify-center gap-1 border-app-accent px-3 text-app-label font-semibold ${panel.open ? "bg-app-accent text-app-bg hover:bg-app-accent" : "bg-transparent text-app-accent hover:bg-app-accent/10"}`}>
+      <Sparkles size={14} aria-hidden="true" /><span className="truncate">{panel.label}</span>
+    </Button>)}
+  </div>;
+  const undoBar = undo && <div role="status" data-dock-page-undo="" className="flex h-8 min-w-0 items-center justify-end gap-2 px-2 text-app-label text-app-text-secondary"
+    onMouseEnter={() => setUndoPaused(true)} onMouseLeave={() => setUndoPaused(false)}
+    onFocus={() => setUndoPaused(true)} onBlur={() => setUndoPaused(false)}>
+    <span className="min-w-0 truncate">{m.spectate_dock_page_deleted({ name: undo.name })}</span>
+    <button data-dock-page-undo-action="" type="button" onClick={undoDelete}
+      className="flex h-7 shrink-0 items-center rounded-md px-2 font-medium text-app-accent hover:bg-app-accent/10 focus-visible:outline-2 focus-visible:outline-app-accent">{m.spectate_dock_undo()}</button>
+  </div>;
+  const headers = <>{headerRow}{undoBar}</>;
+  // One header names the section for every section widget on the page, instead of each widget repeating it.
+  const scope = panelTabs.some((panel) => panel.scoped) ? dockWidgets.scope : null;
+  const keySlot = scope ?? (panelTabs.length > 0 ? dockWidgets.lapKey : null);
+  const panelSection = (panel: SpectateWorkspacePanel, sectionClass: string, inline = false) => <section id={panel.id} aria-label={panel.label} className={sectionClass}>
+    {renderTitleBar(panel, inline)}
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">{panel.content}</div>
+  </section>;
   return <div ref={root} className="relative flex min-h-[32rem] w-full flex-1 flex-col overflow-hidden bg-app-bg @5xl/workspace:min-h-0"
     data-spectate-workspace="" data-spectate-view="" data-panel-width={railWidth} data-panel-collapsed={!panels.some((panel) => panel.collapseOnNarrow && panel.open)}>
-    {!narrow && (panelHeaderTarget ? createPortal(headers, panelHeaderTarget) : <div className="flex shrink-0 flex-wrap items-end justify-end border-b border-app-border">{headers}</div>)}
-    <div className={`relative flex min-h-0 flex-1 overflow-hidden ${narrow ? "flex-col" : ""}`}>
-      <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[42rem] flex-none" : "flex-1"}`}>{children}</main>
-      {narrow && headers}
-      <div data-panel-rail="" className={`relative z-30 min-h-0 shrink-0 ${narrow && columns.length ? "h-96 border-t border-app-border" : ""}`} style={{ width: railWidth }}>
-        {columns.length > 0 && !narrow && <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_panel()}
+    {panelHeaderTarget && !narrow ? createPortal(headers, panelHeaderTarget) : <div className="flex shrink-0 justify-end border-b border-app-border">{headers}</div>}
+    <div className={`relative flex min-h-0 flex-1 ${narrow ? "flex-col overflow-y-auto" : "overflow-hidden"}`}>
+      <main className={`relative isolate flex min-h-0 min-w-0 flex-col overflow-hidden bg-app-bg ${narrow ? "h-[max(16rem,min(42rem,60svh))] flex-none" : "flex-1"}`}>
+        {children}
+        {editActive && <div className="absolute inset-0 z-[70]">
+          <SpectateDockCatalog
+            entries={[...pageCards, ...panels.filter((panel) => !dockedIds.has(panel.id) && !panel.pinned).map((panel) => ({ id: panel.id, label: panel.label, category: panel.category ?? "panels", preview: panel.content }))]}
+            onAdd={(id) => !id.startsWith(PAGE_CARD) ? dockPanel(id, null)
+              : id === BLANK_CARD ? applyDesktop(addPage(desktopRef.current, pagePresets))
+              : applyDesktop(restorePreset(desktopRef.current, pagePresets, id.slice(PAGE_CARD.length)))}
+            onCancel={cancelEdit} onDone={finishEdit} onCardPointerDown={(id, event) => { if (!id.startsWith(PAGE_CARD)) beginCardDrag(id, event); }} />
+        </div>}
+      </main>
+      {narrow ? <div data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="flex shrink-0 flex-col" aria-label={m.spectate_telemetry()}>
+        <DockBrief preset={activePreset} border="border-t" />
+        {keySlot && <div className="sticky top-0 z-20 border-y border-app-border bg-app-bg">{keySlot}</div>}
+        {[...panelTabs, ...panels.filter((panel) => panel.pinned && panel.open)].map((panel) => <div key={panel.id} className="flex flex-col border-t border-app-border" style={{ height: panel.minHeight ? panel.minHeight + TITLE_BAR_HEIGHT : undefined }}>
+          {panelSection(panel, `relative flex flex-col overflow-hidden border-l border-app-border bg-app-bg ${panel.minHeight ? "min-h-0 flex-1" : "h-[min(28rem,80svh)]"}`)}
+        </div>)}
+      </div> : <>
+      <div data-panel-rail="" data-dock-scoped={scope ? "" : undefined} className="relative z-30 flex min-h-0 shrink-0 flex-col" style={{ width: shownRailWidth }}>
+        {columns.length > 0 && <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_panel()}
           aria-valuemin={railMinimum} aria-valuemax={railMaximum} aria-valuenow={railWidth}
-          className="absolute inset-y-0 -left-1.5 z-50 w-3 cursor-col-resize touch-none outline-none focus-visible:bg-app-accent/30"
+          className="absolute inset-y-0 -left-1.5 z-50 w-3 cursor-col-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
           onPointerDown={(event) => beginResize(event)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize} onKeyDown={(event) => keyboardResize(event)} />}
-        <aside ref={panelBody} onScroll={(event) => { if (panelHeaders.current) panelHeaders.current.scrollLeft = event.currentTarget.scrollLeft; }}
-          className={`flex h-full min-h-0 w-full overflow-y-hidden border-l border-app-border bg-app-bg ${narrow ? "overflow-x-hidden" : "overflow-x-auto"}`} aria-label={m.spectate_telemetry()}>
-          {columns.map((column, index) => <div key={column.id} data-panel-column={column.id}
-            className="relative flex h-full shrink-0 flex-col" style={{ width: narrow ? "100%" : column.width }}>
-            {index > 0 && !narrow && <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_between({ left: columns[index - 1]!.panels[0]!.label, right: column.panels[0]!.label })}
-              aria-valuemin={clampWidth(0, available)}
-              aria-valuemax={clampWidth(available, available)}
-              aria-valuenow={columns[index - 1]!.width}
-              className="absolute inset-y-0 left-0 z-40 w-3 cursor-col-resize touch-none outline-none focus-visible:bg-app-accent/30"
-              onPointerDown={(event) => beginResize(event, columns[index - 1]!.id)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}
-              onKeyDown={(event) => keyboardResize(event, columns[index - 1]!.id)} />}
+        <DockBrief preset={activePreset} border="border-b border-l" />
+        {keySlot && <div className="shrink-0 border-b border-l border-app-border bg-app-bg">{keySlot}</div>}
+        <aside className="flex min-h-0 min-w-0 flex-1 overflow-y-hidden overflow-x-auto border-l border-app-border bg-app-bg" aria-label={m.spectate_telemetry()}>
+          {columns.map((column, index) => <Fragment key={column.id}>
+            {/* Outside the column so it stays put while a column of fixed-size panels scrolls. */}
+            {index > 0 && <div className="relative z-40 w-0 shrink-0 self-stretch">
+              <div role="separator" data-column-resize={column.id} tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_between({ left: columns[index - 1]!.panels[0]!.label, right: column.panels[0]!.label })}
+                aria-valuemin={clampWidth(0, available)}
+                aria-valuemax={clampWidth(available, available)}
+                aria-valuenow={columns[index - 1]!.width}
+                className="absolute inset-y-0 left-0 w-3 cursor-col-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
+                onPointerDown={(event) => beginResize(event, columns[index - 1]!.id)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}
+                onKeyDown={(event) => keyboardResize(event, columns[index - 1]!.id)} />
+            </div>}
+            <div data-panel-column={column.id}
+              className={`relative flex h-full shrink-0 flex-col overflow-y-auto ${index > 0 ? "shadow-[inset_1px_0_0_var(--app-border)]" : ""}`} style={{ width: Math.round(column.width * pinnedScale) }}>
             {column.panels.map((panel, row) => {
               const upper = column.panels[row - 1];
               const drop = tabDrop?.target === panel.id ? tabDrop.position : undefined;
-              return <div key={panel.id} data-panel-drop={panel.id} className="relative flex min-h-0 flex-col"
-                style={{ flex: column.panels.length > 1 ? `${weightOf(panel.id)} 1 0px` : "1 1 0px" }}>
-                {upper && <>
-                  <div role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={m.spectate_resize_between({ left: upper.label, right: panel.label })}
-                    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * weightOf(upper.id) / (weightOf(upper.id) + weightOf(panel.id)))}
-                    className="absolute inset-x-0 -top-1.5 z-40 h-3 cursor-row-resize touch-none outline-none focus-visible:bg-app-accent/30"
-                    onPointerDown={(event) => beginStackResize(event, upper.id, panel.id)} onPointerMove={moveStack} onPointerUp={endStackResize} onPointerCancel={endStackResize} onLostPointerCapture={endStackResize}
-                    onKeyDown={(event) => keyboardStackResize(event, upper.id, panel.id)} />
-                  {renderPanelTab(panel, undefined, true)}
-                </>}
-                <section id={panel.id} aria-label={panel.label}
-                  className="relative flex min-h-0 flex-1 flex-col overflow-hidden border-l border-app-border bg-app-bg">
-                  {panel.content}
-                </section>
+              const stretch = column.panels.length > 1 ? `${weightOf(panel.id)} 1 0px` : "1 1 0px";
+              // Panels share the column's height down to their minimums; below that the column scrolls as one.
+              const minHeight = panel.minHeight ? panel.minHeight + TITLE_BAR_HEIGHT : column.panels.some((other) => other.minHeight) ? 256 : 0;
+              return <div key={panel.id} data-panel-drop={panel.id} className="relative flex flex-col" style={{ flex: stretch, minHeight }}>
+                {upper && <div role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={m.spectate_resize_between({ left: upper.label, right: panel.label })}
+                  aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * weightOf(upper.id) / (weightOf(upper.id) + weightOf(panel.id)))}
+                  className="absolute inset-x-0 -top-1.5 z-40 h-3 cursor-row-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
+                  onPointerDown={(event) => beginStackResize(event, upper.id, panel.id)} onPointerMove={moveStack} onPointerUp={endStackResize} onPointerCancel={endStackResize} onLostPointerCapture={endStackResize}
+                  onKeyDown={(event) => keyboardStackResize(event, upper.id, panel.id)} />}
+                {panelSection(panel, "relative flex min-h-0 flex-1 flex-col overflow-hidden border-l border-app-border bg-app-bg", row > 0)}
                 {drop && <div aria-hidden="true" data-panel-drop-indicator={drop}
                   className={`pointer-events-none absolute inset-x-0 z-50 h-1/2 bg-app-accent/15 ${drop === "above" ? "top-0 border-t-2" : "bottom-0 border-b-2"} border-app-accent`} />}
               </div>;
             })}
-          </div>)}
+            </div>
+          </Fragment>)}
           {/* Pinned to the visible right edge while columns overflow, so the last column stays resizable. */}
-          {columns.length > 1 && !narrow && <div className="sticky right-0 z-40 w-0 shrink-0 self-stretch">
+          {columns.length > 1 && <div className="sticky right-0 z-40 w-0 shrink-0 self-stretch">
             <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_column({ panel: columns.at(-1)!.panels[0]!.label })}
               aria-valuemin={clampWidth(0, available)}
               aria-valuemax={clampWidth(available, available)}
               aria-valuenow={columns.at(-1)!.width}
               data-panel-end-resize=""
-              className="absolute inset-y-0 right-0 w-2 cursor-col-resize touch-none outline-none before:absolute before:inset-y-0 before:right-0 before:w-px before:bg-app-border hover:before:w-0.5 hover:before:bg-app-accent focus-visible:bg-app-accent/30"
+              className="absolute inset-y-0 right-0 w-2 cursor-col-resize touch-none outline-none before:absolute before:inset-y-0 before:right-0 before:w-px before:bg-app-border hover:before:w-0.5 hover:before:bg-app-accent after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-0.5 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
               onPointerDown={(event) => beginResize(event, columns.at(-1)!.id)} onPointerMove={move} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize}
               onKeyDown={(event) => keyboardResize(event, columns.at(-1)!.id)} />
           </div>}
         </aside>
       </div>
+        {pinnedColumns.map((panel) => <aside key={panel.id} data-panel-pinned={panel.id} aria-label={panel.label} className="relative z-30 flex h-full min-h-0 shrink-0 flex-col bg-app-bg" style={{ width: panel.width }}>
+          <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={m.spectate_resize_column({ panel: panel.label })}
+            aria-valuemin={clampWidth(0, available)} aria-valuemax={clampWidth(available, available)} aria-valuenow={panel.width}
+            className="absolute inset-y-0 left-0 z-40 w-3 cursor-col-resize touch-none outline-none after:pointer-events-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:bg-app-accent after:opacity-0 focus-visible:after:opacity-100"
+            onPointerDown={(event) => beginPinnedResize(event, panel.id, panel.width)} onPointerMove={movePinned} onPointerUp={endPinned} onPointerCancel={endPinned} onLostPointerCapture={endPinned}
+            onKeyDown={(event) => keyboardPinned(event, panel.id, panel.width)} />
+          {panelSection(panel, "relative flex min-h-0 flex-1 flex-col overflow-hidden border-l border-app-border bg-app-bg")}
+        </aside>)}
+      </>}
     </div>
   </div>;
 }

@@ -1,3 +1,4 @@
+import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { useMessages } from "./host"
 import { useMemo, useSyncExternalStore } from "react";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -115,10 +116,10 @@ function splitLookup(pair: ReplaySession) {
   };
 }
 function splitColor(delta: number | null) {
-  return delta === null || delta === 0 ? "var(--app-text-secondary)" : delta < 0 ? "var(--status-success)" : "var(--status-danger)";
+  return delta === null || delta === 0 ? "var(--app-text-secondary)" : delta < 0 ? "var(--delta-gain)" : "var(--delta-loss)";
 }
 function splitText(delta: number | null, unavailable: string) {
-  return delta === null ? unavailable : `${delta > 0 ? "+" : ""}${delta.toFixed(3)} s`;
+  return delta === null ? unavailable : formatSignedSeconds(delta);
 }
 
 export function SpectateOverview({ pair, controller, segments, focus, cornerFocus }: { pair: ReplaySession; controller: SpectateController; segments: readonly SpectateSegment[]; focus: SpectateFocus ; cornerFocus: CornerFocusController }) { const m = useMessages(); const coloredRuns = useMemo(() => [focusRuns(pair.a.samples, focus, "opponentLapId" in pair.a.replay ? 0.3 : pair.a.maximumGapSeconds), ...(pair.b ? [focusRuns(pair.b.samples, focus, "opponentLapId" in pair.b.replay ? 0.3 : pair.b.maximumGapSeconds)] : [])], [pair, focus]);
@@ -287,16 +288,19 @@ return (
                 controller.seekDistance(segment.startFrac * maximum - distanceOrigin);
               }
             } : undefined}
-            className={`${seekable ? "cursor-pointer" : "cursor-not-allowed"} outline-none focus-visible:opacity-70 sm:pointer-events-none sm:opacity-0 sm:group-hover/overview:pointer-events-auto sm:group-hover/overview:opacity-100 sm:group-focus-within/overview:pointer-events-auto sm:group-focus-within/overview:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100`}
+            className={`group/seg ${seekable ? "cursor-pointer" : "cursor-not-allowed"} outline-none focus-visible:pointer-events-auto focus-visible:opacity-100 sm:pointer-events-none sm:opacity-0 sm:group-hover/overview:pointer-events-auto sm:group-hover/overview:opacity-100 sm:group-focus-within/overview:pointer-events-auto sm:group-focus-within/overview:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100`}
           >
             <title>{pair.b ? `${label} · A − B: ${splitText(delta, m.analyse_unavailable())}` : label}</title>
             {sectionPaths.map((path, index) => (
-              <polyline key={index} points={path} fill="none" stroke="transparent" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" />
+              <g key={index}>
+                <polyline points={path} fill="none" stroke="var(--app-accent)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" className="opacity-0 group-focus-visible/seg:opacity-100" />
+                <polyline points={path} fill="none" stroke="transparent" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" />
+              </g>
             ))}
             {position && (
               <>
                 {anchor && <line x1={anchor.x} y1={anchor.y} x2={position.x} y2={position.y} stroke="var(--app-text-secondary)" strokeWidth="0.6" opacity="0.5" pointerEvents="none" />}
-                <circle className="max-sm:[r:7]" cx={position.x} cy={position.y} r="5.5" fill={splitColor(delta)} stroke="var(--app-bg)" strokeWidth="0.8" />
+                <circle className="max-sm:[r:7] group-focus-visible/seg:[stroke:var(--app-accent)] group-focus-visible/seg:[stroke-width:2]" cx={position.x} cy={position.y} r="5.5" fill={splitColor(delta)} stroke="var(--app-bg)" strokeWidth="0.8" />
                 <text className="max-sm:text-[8px]" x={position.x} y={position.y} textAnchor="middle" dominantBaseline="central" fill={delta === null ? "var(--app-text)" : delta > 0 ? "var(--app-text)" : "var(--app-bg)"} fontSize="6" fontWeight="var(--font-weight-bold)">
                   {badge}
                 </text>
@@ -323,8 +327,8 @@ function OverviewCars({ pair, controller, project }: {
   const poseB = snapshot.b?.pose && project(snapshot.b.pose);
   return <>
         {poseA && Number.isFinite(poseA.x) && Number.isFinite(poseA.y) && (
-          <circle role="img" aria-label={pair.b ? "A" : "kind" in pair.comparison.lapA ? "Opponent" : `${m.compare_lap_label()} ${pair.comparison.lapA.lapNumber}`} cx={poseA.x} cy={poseA.y} r="3.5" fill={pair.b ? "var(--comparison-lap-a)" : "var(--app-accent)"} stroke="var(--app-bg)" strokeWidth="1.5">
-            <title>{pair.b ? "A" : "kind" in pair.comparison.lapA ? "Opponent" : `${m.compare_lap_label()} ${pair.comparison.lapA.lapNumber}`}</title>
+          <circle role="img" aria-label={pair.b ? "A" : "kind" in pair.comparison.lapA ? m.spectate_view_opponent() : `${m.compare_lap_label()} ${pair.comparison.lapA.lapNumber}`} cx={poseA.x} cy={poseA.y} r="3.5" fill={pair.b ? "var(--comparison-lap-a)" : "var(--app-accent)"} stroke="var(--app-bg)" strokeWidth="1.5">
+            <title>{pair.b ? "A" : "kind" in pair.comparison.lapA ? m.spectate_view_opponent() : `${m.compare_lap_label()} ${pair.comparison.lapA.lapNumber}`}</title>
           </circle>
         )}
         {pair.b && poseB && Number.isFinite(poseB.x) && Number.isFinite(poseB.y) && (

@@ -1,96 +1,131 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
-import { EMPTY_PANEL_LAYOUT, resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
+import { resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
+import { toggleEdit } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
 
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+
 for (const single of [true, false]) {
   for (const width of [1440, 390]) {
-    test(`${single ? "Replay" : "Spectate"} tabs retain drag order and open state at ${width}px`, async ({ page, request }) => {
+    test(`${single ? "Replay" : "Spectate"} title bars retain drag order across Done and reload at ${width}px`, async ({ page, request }) => {
       await page.setViewportSize({ width, height: 1000 });
       const pair = await getDistinctPair(request, "fm-2023");
       const prefix = single ? "replay" : "spectate";
+      const key = `${prefix}-panel-width`;
+      const dataId = `${prefix}-data-panel`, telemetryId = `${prefix}-telemetry-panel`, aiId = `${prefix}-ai-panel`;
+      const carId = `${prefix}-${single ? "car" : "2d"}-panel`, insightsId = `${prefix}-insights-panel`;
+      const seed = async (docked: string[]) => {
+        const layout = { widths: {}, railWidth: null, docked, order: docked, knownPresets: ["classic"] };
+        expect((await request.put(`/api/settings/panel-layouts/${key}`, { data: layout })).ok()).toBe(true);
+        return layout;
+      };
+      const seeded = await seed([telemetryId, dataId]);
       await page.goto(single ? `/fm23/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}` : `/fm23/compare?${compareQuery(pair)}&view=spectate`);
       const workspace = page.locator("[data-spectate-workspace]");
       await expect(workspace).toBeVisible();
       await expect(workspace.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true");
-      const dataId = `${prefix}-data-panel`, telemetryId = `${prefix}-telemetry-panel`;
-      const tab = (id: string) => page.locator(`[data-panel-toggle="${id}"]`);
-      const initialIds = await page.locator("[data-panel-toggle]").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("data-panel-toggle")!));
-      for (const id of initialIds) {
-        const open = id === dataId || (width > 800 && id === telemetryId);
-        if (await tab(id).getAttribute("aria-expanded") !== String(open)) await tab(id).click({ position: { x: 10, y: 10 } });
-      }
-      const order = () => page.locator("[data-panel-toggle]").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("data-panel-toggle")!));
-      const panelOrder = () => workspace.locator("[data-panel-rail] > aside [data-panel-drop] > section").evaluateAll((panels) => panels.map((panel) => panel.id));
-      const touch = width < 800 ? await page.context().newCDPSession(page) : null;
-      const drag = async (from: string, to: string, cancel = false) => {
-        if (touch) await tab(from).evaluate((button) => button.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
-        else await tab(from).scrollIntoViewIfNeeded();
-        const visiblePoint = (id: string) => tab(id).evaluate((button) => {
-          const box = button.getBoundingClientRect();
-          for (const fraction of [0.25, 0.5, 0.75]) {
-            for (const vertical of [0.25, 0.5, 0.75]) {
-              const x = box.x + box.width * fraction, y = box.y + box.height * vertical;
-              if (document.elementFromPoint(x, y)?.closest("[data-panel-toggle]") === button) return { x, y };
-            }
-          }
-          throw new Error(`Tab has no unobstructed drag point: ${button.getAttribute("data-panel-toggle")}`);
-        });
-        const start = await visiblePoint(from), end = await visiblePoint(to);
-        if (touch) {
-          await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...start, id: 1 }] });
-          await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...end, id: 1 }] });
-          await touch.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
-        } else {
-          await page.mouse.move(start.x, start.y);
-          await page.mouse.down();
-          await page.mouse.move(end.x, end.y, { steps: 8 });
-          if (cancel) await page.keyboard.press("Escape");
-          await page.mouse.up();
-        }
+      const titlebar = (id: string) => page.locator(`[data-panel-titlebar="${id}"]`);
+      const section = (id: string) => page.locator(`section#${id}`);
+      const rail = workspace.locator("[data-panel-rail]");
+      const edit = page.locator("[data-dock-edit]");
+      const catalog = page.locator("[data-dock-catalog]");
+      const titlebarOrder = () => workspace.locator("[data-panel-titlebar]").evaluateAll((bars) => bars.map((bar) => bar.getAttribute("data-panel-titlebar")!));
+      const columnOrder = () => workspace.locator("[data-panel-column]").evaluateAll((columns) =>
+        columns.flatMap((column) => [...column.querySelectorAll(":scope > [data-panel-drop] > section")].map((panel) => panel.id)));
+      const expectTitlebarInsideSection = async (id: string) => {
+        await expect(section(id)).toBeVisible();
+        await expect(titlebar(id)).toBeVisible();
+        await expect(titlebar(id)).toContainText(/\S/);
+        await expect.poll(async () => {
+          const [outer, bar] = [await box(section(id)), await box(titlebar(id))];
+          return Math.max(outer.x - bar.x, outer.y - bar.y, bar.x + bar.width - (outer.x + outer.width), bar.y + bar.height - (outer.y + outer.height));
+        }).toBeLessThanOrEqual(1);
       };
-      await drag(dataId, telemetryId);
-      await expect.poll(async () => { const ids = await order(); return ids.indexOf(dataId) < ids.indexOf(telemetryId); }).toBe(true);
-      await expect(tab(dataId)).toHaveAttribute("aria-expanded", "true");
-      await expect(tab(telemetryId)).toHaveAttribute("aria-expanded", String(width > 800));
-      expect(await panelOrder()).toEqual(width > 800 ? [dataId, telemetryId] : [dataId]);
-      const draggedOrder = await order();
-      await tab(dataId).press("Alt+ArrowLeft");
-      expect(await order()).toEqual(draggedOrder);
-      await tab(dataId).press("Alt+ArrowRight");
-      await expect.poll(async () => { const ids = await order(); return ids.indexOf(telemetryId) < ids.indexOf(dataId); }).toBe(true);
-      await expect(tab(dataId)).toBeFocused();
-      await tab(dataId).press("Alt+ArrowLeft");
-      expect(await order()).toEqual(draggedOrder);
-      await drag(dataId, telemetryId, true);
-      expect(await order()).toEqual(draggedOrder);
-      await expect(tab(dataId)).toHaveAttribute("aria-expanded", "true");
-      if (width > 800) {
-        const carId = `${prefix}-${single ? "car" : "2d"}-panel`, insightsId = `${prefix}-insights-panel`;
-        await drag(insightsId, carId);
-        const ids = await order();
-        expect(ids.indexOf(insightsId)).toBeLessThan(ids.indexOf(carId));
-        await drag(dataId, carId);
-        expect(await order()).toEqual(ids);
+      const mouseDrag = async (from: string, to: string, cancel = false) => {
+        await titlebar(from).scrollIntoViewIfNeeded();
+        const start = await box(titlebar(from)), end = await box(titlebar(to));
+        await page.mouse.move(start.x + Math.min(24, start.width / 4), start.y + start.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 });
+        if (cancel) await page.keyboard.press("Escape");
+        await page.mouse.up();
+      };
+
+      // AC24: AI is the only panel with a header toggle.
+      expect(await page.locator("[data-panel-toggle]").evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute("data-panel-toggle")))).toEqual([aiId]);
+      // AC25: every docked panel is visible with a labelled title bar inside its section.
+      for (const id of [telemetryId, dataId]) await expectTitlebarInsideSection(id);
+
+      if (width < 800) {
+        // The page strip and AI button replace the tabs; panels stack in page order and nothing edits.
+        await expect(edit).toHaveCount(0);
+        expect(await titlebarOrder()).toEqual([telemetryId, dataId]);
+        const [first, second] = [await box(section(telemetryId)), await box(section(dataId))];
+        expect(second.y).toBeGreaterThanOrEqual(first.y + first.height - 1);
+        const touch = await page.context().newCDPSession(page);
+        const start = await box(titlebar(dataId)), end = await box(titlebar(telemetryId));
+        await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: start.x + 24, y: start.y + start.height / 2, id: 1 }] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: end.x + 24, y: end.y + end.height / 2, id: 1 }] });
+        await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        expect(await titlebarOrder()).toEqual([telemetryId, dataId]);
+        await touch.detach();
+        await page.reload();
+        await expect(workspace).toBeVisible();
+        expect(await titlebarOrder()).toEqual([telemetryId, dataId]);
+        // Mobile never rewrites the desktop layout.
+        expect(await savedPanelLayout(request, key)).toEqual(seeded);
+        return;
       }
-      const savedOrder = await order();
+
+      expect(await columnOrder()).toEqual([telemetryId, dataId]);
+      // AC27: a closed AI panel adds no width.
+      await expect(section(aiId)).toHaveCount(0);
+      const [workspaceBox, railBox] = [await box(workspace), await box(rail)];
+      expect(Math.abs(workspaceBox.x + workspaceBox.width - (railBox.x + railBox.width))).toBeLessThanOrEqual(1);
+
+      // AC26: outside edit mode a title bar drag changes nothing.
+      await mouseDrag(dataId, telemetryId);
+      expect(await columnOrder()).toEqual([telemetryId, dataId]);
+
+      // AC26: in edit mode the drag reorders, and Done persists it.
+      await toggleEdit(page);
+      await expect(catalog).toBeVisible();
+      await mouseDrag(dataId, telemetryId);
+      await expect.poll(columnOrder).toEqual([dataId, telemetryId]);
+      await toggleEdit(page);
+      await expect(catalog).toHaveCount(0);
+      await expect.poll(async () => (await savedPanelLayout(request, key) as { order?: string[] }).order?.slice(0, 2)).toEqual([dataId, telemetryId]);
       await page.reload();
       await expect(workspace).toBeVisible();
-      await expect.poll(order).toEqual(savedOrder);
-      expect(await panelOrder()).toEqual(width > 800 ? [dataId, telemetryId] : [dataId]);
-      if (width > 800) {
-        for (const id of [dataId, telemetryId]) {
-          const a = (await page.locator(`[data-panel-header="${id}"]`).boundingBox())!;
-          const b = (await page.locator(`#${id}`).boundingBox())!;
-          expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1);
-          expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
-        }
-      }
-      // Mobile tab order stays in this browser; it never rewrites the desktop layout.
-      if (width < 800) expect(await savedPanelLayout(request, `${prefix}-panel-width`)).toEqual(EMPTY_PANEL_LAYOUT);
-      await touch?.detach();
+      await expect.poll(columnOrder).toEqual([dataId, telemetryId]);
+      for (const id of [dataId, telemetryId]) await expectTitlebarInsideSection(id);
+
+      // A drag cancelled with Escape keeps the committed order.
+      await toggleEdit(page);
+      await expect(catalog).toBeVisible();
+      await mouseDrag(telemetryId, dataId, true);
+      expect(await columnOrder()).toEqual([dataId, telemetryId]);
+      if (await catalog.isVisible()) await toggleEdit(page);
+      await expect(catalog).toHaveCount(0);
+      expect(await columnOrder()).toEqual([dataId, telemetryId]);
+
+      // A second pair of panels reorders the same way, in the same session.
+      await seed([carId, insightsId]);
+      await page.reload();
+      await expect(workspace).toBeVisible();
+      await expect.poll(columnOrder).toEqual([carId, insightsId]);
+      await toggleEdit(page);
+      await expect(catalog).toBeVisible();
+      await mouseDrag(insightsId, carId);
+      await expect.poll(columnOrder).toEqual([insightsId, carId]);
+      await toggleEdit(page);
+      await expect(catalog).toHaveCount(0);
+      await page.reload();
+      await expect(workspace).toBeVisible();
+      await expect.poll(columnOrder).toEqual([insightsId, carId]);
     });
   }
 }

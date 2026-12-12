@@ -1,4 +1,5 @@
 import type { AlignedTrace } from "@raceiq/shared/racing/comparison/types";
+import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 
 export const COLOR_A = "var(--comparison-lap-a)";
 export const COLOR_B = "var(--comparison-lap-b)";
@@ -308,5 +309,5 @@ export function computeZoom(traces: AlignedTrace, hoveredDistance: number, track
 }
 
 export function formatSectionTime(seconds: number): string {
-  return seconds <= 0 ? "-" : seconds.toFixed(3);
+  return seconds <= 0 ? EMPTY_VALUE : seconds.toFixed(3);
 }

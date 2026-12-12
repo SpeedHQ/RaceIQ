@@ -105,8 +105,6 @@ test("compare linked A/B focus highlights both bounds and targets each lap", asy
     await mock(page, pair.lapA.id, pair.lapB.id, inputsFixture(corner));
     await page.goto(`/fm23/compare?${compareQuery(pair)}&view=spectate&ai=1`);
     await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
-    const telemetryToggle = page.locator('[data-panel-toggle="spectate-telemetry-panel"]');
-    if (await telemetryToggle.getAttribute("aria-expanded") !== "true") await telemetryToggle.click();
     await expect(page.locator("#spectate-telemetry-panel")).toBeVisible();
 
     await openInputsView(page);
