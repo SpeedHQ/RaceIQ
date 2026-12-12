@@ -7,5 +7,6 @@
 
 ### Internal
 
+- Pull requests whose lockfile changes only follow their own package manifest edits no longer run every CI browser and render check.
 - Diagnostics downloads now include `crash.log` and `launcher.log`, and the server log records every process exit code, main-thread stalls, and slow capture flushes and database writes, so unexpected shutdowns and freezes can be traced.
 - Session capture files are now written and flushed on a worker thread so disk flushes can't stall live telemetry.
