@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useRaceStrategyHost } from "./host";
+import { Disclosure } from "./Disclosure";
 import { compoundLabel, setupText, useStrategyFormat } from "./strategy-format";
 import type { RaceStrategyMessages } from "../contracts";
 
@@ -152,7 +153,7 @@ function percentileText(show: boolean, label: string, value: number | null, rate
 }
 
 function EmptyScatter({ group, m }: { group: Group; m: RaceStrategyMessages }) {
-  return <div role="group" aria-label={group.label}><h4 className="break-words text-xs text-app-text-muted">{group.label}</h4><details className="text-xs text-app-text-muted"><summary className="cursor-pointer">{m.strategy_stint_details()}</summary><p>{group.context}</p></details><p role="status" className="p-5 text-center text-sm text-app-text-muted">{m.strategy_unavailable()}</p></div>;
+  return <div role="group" aria-label={group.label}><h4 className="break-words text-xs text-app-text-muted">{group.label}</h4><Disclosure className="text-xs text-app-text-muted" summary={m.strategy_stint_details()}><p className="mt-1 break-words">{group.context}</p></Disclosure><p role="status" className="p-5 text-center text-sm text-app-text-muted">{m.strategy_unavailable()}</p></div>;
 }
 
 function ScatterContextChart({ group, metricLabel, metric, showP50, showP95, focusedLapId, onFocusLap }: {
@@ -181,9 +182,9 @@ function ScatterContextChart({ group, metricLabel, metric, showP50, showP95, foc
   const ticks = [xMin, xMin + (xMax - xMin) / 2, xMax];
   return <div role="group" aria-label={group.label} className="min-w-0 space-y-1.5">
     <h4 className="break-words text-xs text-app-text-muted">{group.label}</h4>
-    <details className="text-xs text-app-text-muted"><summary className="cursor-pointer">{m.strategy_stint_details()}</summary><p className="break-words">{group.context}</p></details>
+    <Disclosure className="text-xs text-app-text-muted" summary={m.strategy_stint_details()}><p className="mt-1 break-words">{group.context}</p></Disclosure>
     <div className="min-w-0 overflow-x-auto rounded border border-app-border/60" role="region" aria-label={group.label} tabIndex={0}>
-    <svg data-testid="stint-lap-scatter-plot" data-context={group.key} data-point-count={points.length} role="group" aria-label={`${metricLabel} · ${group.label}`} viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="block min-w-[560px] rounded focus-visible:outline-2">
+    <svg data-testid="stint-lap-scatter-plot" data-context={group.key} data-point-count={points.length} role="group" aria-label={`${metricLabel} · ${group.label}`} viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="block h-auto w-full min-w-[560px] rounded focus-visible:outline-2">
       <text x={width / 2} y={height - 5} textAnchor="middle" className="fill-app-text-muted" fontSize="11">{m.strategy_lap_axis()}</text>
       <text x="12" y={height / 2} transform={`rotate(-90 12 ${height / 2})`} textAnchor="middle" className="fill-app-text-muted" fontSize="11">{unit}</text>
       {[0, 0.5, 1].map((fraction) => <g key={fraction}><line x1={left} x2={width - right} y1={top + fraction * (height - top - bottom)} y2={top + fraction * (height - top - bottom)} stroke="var(--app-border)" strokeOpacity=".5"/><text x={left - 6} y={top + fraction * (height - top - bottom) + 4} textAnchor="end" className="fill-app-text-muted" fontSize="11">{rate(yMax * (1 - fraction))}</text></g>)}

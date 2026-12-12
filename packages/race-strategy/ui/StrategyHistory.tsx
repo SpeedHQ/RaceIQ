@@ -9,6 +9,7 @@ import { useRaceStrategyHost } from "./host";
 import { compoundLabel, formatSessionClock, setupText, useStrategyFormat } from "./strategy-format";
 import { useCatalogLabels } from "./catalog-labels";
 import { supportsRaceRefueling } from "../contracts/race-rules";
+import { Disclosure } from "./Disclosure";
 import type { RaceStrategyMessages } from "../contracts";
 
 const wheelLabels = ["FL", "FR", "RL", "RR"] as const;
@@ -71,20 +72,30 @@ function EstimateEntry({ item, supportsRefueling, m }: { item: PitEstimateRecord
   const unknown = m.strategy_unknown();
   const { compatibility } = item;
   const lastObserved = item.baseline?.lastObservedAt;
-  return <article data-estimate-id={item.id} className="min-w-0 break-words border-l-2 border-app-border pl-2 text-xs"><details className="space-y-1">
-    <summary className="cursor-pointer"><time dateTime={item.observedAt}>{new Date(item.observedAt).toLocaleString()}</time> · {pitLapText(item, hidden, m)}</summary>
-    <p>{m.analyse_game_label()}: {getGame(item.gameId).displayName} · {m.analyse_car_label()}: {carLabel(item.carId)} · {m.analyse_track_label()}: {trackLabel(item.trackId)} · {m.cars_pi()}: {item.pi ?? "—"}</p>
-    <p>{m.label_tires()}: {item.compounds.map((compound, index) => `${wheelLabels[index]} ${compound == null ? "—" : compoundLabel(compound, m)}`).join(" · ")} · {m.strategy_evidence_link({ session: item.sessionId, stint: item.stintId })}</p>
-    <p>{pitLapText(item, hidden, m)} · {pitTimeText(item, hidden, m)}</p>
-    <p>{limiterText(item, hidden, m)} · {tyreSuggestionText(item.tyreChangeSuggestion, m)}{supportsRefueling && <> · {fuelSuggestionText(item.fuelChangeSuggestion, m)}</>}</p>
-    <p>{m.strategy_historical_evidence()} · {m.strategy_last_observed({ time: lastObserved ? new Date(lastObserved).toLocaleString() : unknown })}</p>
-    {(["fuel", "fl", "fr", "rl", "rr"] as const).map((metric, index) => <BaselineMetric key={metric} item={item} metric={metric} index={index} m={m} />)}
-    {item.baseline?.limitations.map((limitation, index) => <p key={index}>{reasonText(limitation)}</p>)}
-    <p>{m.strategy_fuel_rate()}: <RateText rate={item.fuel} m={m} /></p>
-    {item.tires.map((rate, index) => <p key={index}>{wheelLabels[index]}: <RateText rate={rate} m={m} /></p>)}
-    <p>{m.strategy_setup()}: {setupText(compatibility.setupKey, m)}</p>
-    <p>{m.strategy_conditions()}: {weatherText(compatibility.conditions.weather)} · {temperatureText(compatibility.conditions.airTemperatureC, m)} · {temperatureText(compatibility.conditions.trackTemperatureC, m)}</p>
-  </details></article>;
+  return <article data-estimate-id={item.id} className="min-w-0 break-words rounded-lg border border-app-border bg-app-surface/40 text-xs">
+    <Disclosure summaryClassName="min-h-10 px-3 py-2" summary={<span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+      <time dateTime={item.observedAt} className="text-app-text-muted tabular-nums">{new Date(item.observedAt).toLocaleString()}</time>
+      <span className="font-semibold text-app-text tabular-nums"><span className="sr-only"> · </span>{pitLapText(item, hidden, m)}</span>
+    </span>}>
+      <div className="space-y-1.5 border-t border-app-border/60 px-3 py-3 text-app-text-muted">
+        <p className="text-app-text">{pitLapText(item, hidden, m)} · {pitTimeText(item, hidden, m)}</p>
+        <p className="text-app-text">{limiterText(item, hidden, m)} · {tyreSuggestionText(item.tyreChangeSuggestion, m)}{supportsRefueling && <> · {fuelSuggestionText(item.fuelChangeSuggestion, m)}</>}</p>
+        <p>{m.analyse_game_label()}: {getGame(item.gameId).displayName} · {m.analyse_car_label()}: {carLabel(item.carId)} · {m.analyse_track_label()}: {trackLabel(item.trackId)} · {m.cars_pi()}: {item.pi ?? "—"}</p>
+        <p>{m.label_tires()}: {item.compounds.map((compound, index) => `${wheelLabels[index]} ${compound == null ? "—" : compoundLabel(compound, m)}`).join(" · ")} · {m.strategy_evidence_link({ session: item.sessionId, stint: item.stintId })}</p>
+        <div className="space-y-1 border-t border-app-border/40 pt-1.5">
+          <p>{m.strategy_historical_evidence()} · {m.strategy_last_observed({ time: lastObserved ? new Date(lastObserved).toLocaleString() : unknown })}</p>
+          {(["fuel", "fl", "fr", "rl", "rr"] as const).map((metric, index) => <BaselineMetric key={metric} item={item} metric={metric} index={index} m={m} />)}
+          {item.baseline?.limitations.map((limitation, index) => <p key={index} className="text-status-warning">{reasonText(limitation)}</p>)}
+        </div>
+        <div className="space-y-1 border-t border-app-border/40 pt-1.5 tabular-nums">
+          <p>{m.strategy_fuel_rate()}: <RateText rate={item.fuel} m={m} /></p>
+          {item.tires.map((rate, index) => <p key={index}>{wheelLabels[index]}: <RateText rate={rate} m={m} /></p>)}
+        </div>
+        <p className="border-t border-app-border/40 pt-1.5">{m.strategy_setup()}: {setupText(compatibility.setupKey, m)}</p>
+        <p>{m.strategy_conditions()}: {weatherText(compatibility.conditions.weather)} · {temperatureText(compatibility.conditions.airTemperatureC, m)} · {temperatureText(compatibility.conditions.trackTemperatureC, m)}</p>
+      </div>
+    </Disclosure>
+  </article>;
 }
 
 /** Falls back to the live, then newest, session when the selected one disappears from the loaded list. */
@@ -111,28 +122,29 @@ function useClearedEstimates(gameId: GameId, sessionId: number | null, driverKey
 }
 
 function RetryAlert({ message, onRetry }: { message: string; onRetry(): void }) {
-  const { m } = useRaceStrategyHost();
-  return <p role="alert">{message} <button type="button" className="underline" onClick={onRetry}>{m.strategy_retry()}</button></p>;
+  const { m, Button } = useRaceStrategyHost();
+  return <p role="alert" className="flex flex-wrap items-center gap-2 text-status-danger">{message} <Button variant="app-ghost" size="app-sm" onClick={onRetry}>{m.strategy_retry()}</Button></p>;
 }
 
+const fieldLabelClass = "flex min-w-0 flex-col gap-1 text-xs text-app-text-muted";
+
 function SessionSelect({ sessions, currentSessionId, sessionId, onSelect, m }: { sessions: SessionMeta[]; currentSessionId: number | null; sessionId: number | null; onSelect(id: number): void; m: RaceStrategyMessages }) {
+  const { Select } = useRaceStrategyHost();
   const currentListed = sessions.some((item) => item.id === currentSessionId);
-  return <>
-    <label className="block">{m.review_session()}<select className="ml-2 max-w-full rounded border border-app-border bg-app-surface p-1" value={sessionId ?? ""} onChange={(event) => onSelect(Number(event.target.value))}>
-      {currentSessionId != null && !currentListed && <option value={currentSessionId}>{m.review_session()} {currentSessionId} · {m.strategy_current_stint()}</option>}
-      {sessions.map((item) => <option key={item.id} value={item.id}>{m.review_session()} {item.id} · {new Date(item.createdAt).toLocaleString()}{item.id === currentSessionId ? ` · ${m.strategy_current_stint()}` : ""}</option>)}
-    </select></label>
-    <p className="text-xs text-app-text-muted">{m.review_session()} {sessionId} · {sessionId === currentSessionId ? m.strategy_current_stint() : m.strategy_previous_sessions()}</p>
-  </>;
+  return <div className={fieldLabelClass}>
+    <label className={fieldLabelClass}>{m.review_session()}
+      <Select value={sessionId ?? ""} onChange={(event) => onSelect(Number(event.target.value))}>
+        {currentSessionId != null && !currentListed && <option value={currentSessionId}>{m.review_session()} {currentSessionId} · {m.strategy_current_stint()}</option>}
+        {sessions.map((item) => <option key={item.id} value={item.id}>{m.review_session()} {item.id} · {new Date(item.createdAt).toLocaleString()}{item.id === currentSessionId ? ` · ${m.strategy_current_stint()}` : ""}</option>)}
+      </Select>
+    </label>
+    <span className="text-[11px]">{m.review_session()} {sessionId} · {sessionId === currentSessionId ? m.strategy_current_stint() : m.strategy_previous_sessions()}</span>
+  </div>;
 }
 
 function driverLabel(driver: string, m: RaceStrategyMessages) {
   if (driver === "local-player") return m.strategy_local_player();
   return driver.startsWith("unidentified-source:") ? m.strategy_unidentified_driver() : driver;
-}
-
-function driverName(driver: string, m: RaceStrategyMessages) {
-  return m.strategy_driver({ driver: driverLabel(driver, m) });
 }
 
 function ClearConfirmDialog({ open, driver, session, onConfirm, onCancel, m }: { open: boolean; driver: string; session: number | null; onConfirm(): void; onCancel(): void; m: RaceStrategyMessages }) {
@@ -154,20 +166,21 @@ function ClearConfirmDialog({ open, driver, session, onConfirm, onCancel, m }: {
 type EstimatePageQuery = { isLoading: boolean; isError: boolean; data?: { estimates: PitEstimateRecord[]; nextCursor: string | null }; refetch(): unknown };
 
 function EstimateList({ query, supportsRefueling, m }: { query: EstimatePageQuery; supportsRefueling: boolean; m: RaceStrategyMessages }) {
-  if (query.isLoading) return <p role="status">{m.common_loading()}</p>;
+  if (query.isLoading) return <p role="status" className="text-app-text-muted">{m.common_loading()}</p>;
   if (query.isError) return <RetryAlert message={m.strategy_history_error()} onRetry={() => void query.refetch()} />;
   const estimates = query.data?.estimates ?? [];
-  if (estimates.length === 0) return <p className="text-app-text-muted">{m.strategy_history_empty()}</p>;
-  return <>{estimates.map((item) => <EstimateEntry key={item.id} item={item} supportsRefueling={supportsRefueling} m={m} />)}</>;
+  if (estimates.length === 0) return <p className="rounded-lg border border-dashed border-app-border px-3 py-4 text-center text-app-text-muted">{m.strategy_history_empty()}</p>;
+  return <div className="space-y-1.5">{estimates.map((item) => <EstimateEntry key={item.id} item={item} supportsRefueling={supportsRefueling} m={m} />)}</div>;
 }
 
 function HistoryActions({ cursor, nextCursor, driverKey, clearing, onLatest, onOlder, onClear, m }: {
   cursor: string | null; nextCursor: string | null | undefined; driverKey: string | null; clearing: boolean; onLatest(): void; onOlder(cursor: string): void; onClear(): void; m: RaceStrategyMessages;
 }) {
-  return <div className="flex flex-wrap gap-3">
-    {cursor && <button type="button" className="underline" onClick={onLatest}>{m.strategy_recent_estimates()}</button>}
-    {nextCursor && <button type="button" className="underline" onClick={() => onOlder(nextCursor)}>{m.strategy_older_estimates()}</button>}
-    {driverKey && <button type="button" className="underline" disabled={clearing} onClick={onClear}>{clearing ? m.strategy_clearing() : m.strategy_clear()}</button>}
+  const { Button } = useRaceStrategyHost();
+  return <div className="flex flex-wrap items-center gap-2">
+    {cursor && <Button variant="app-outline" size="app-sm" onClick={onLatest}>{m.strategy_recent_estimates()}</Button>}
+    {nextCursor && <Button variant="app-outline" size="app-sm" onClick={() => onOlder(nextCursor)}>{m.strategy_older_estimates()}</Button>}
+    {driverKey && <Button variant="app-ghost" size="app-sm" className="ml-auto text-status-danger" disabled={clearing} onClick={onClear}>{clearing ? m.strategy_clearing() : m.strategy_clear()}</Button>}
   </div>;
 }
 
@@ -193,8 +206,8 @@ function useHistorySelection(gameId: GameId, currentSessionId: number | null, de
 
 function SessionsGate({ query, empty, m, children }: { query: { isError: boolean; isLoading: boolean; refetch(): unknown }; empty: boolean; m: RaceStrategyMessages; children: ReactNode }) {
   if (query.isError) return <RetryAlert message={m.strategy_history_error()} onRetry={() => void query.refetch()} />;
-  if (query.isLoading) return <p role="status">{m.common_loading()}</p>;
-  if (empty) return <p className="text-app-text-muted">{m.strategy_history_empty()}</p>;
+  if (query.isLoading) return <p role="status" className="text-app-text-muted">{m.common_loading()}</p>;
+  if (empty) return <p className="rounded-lg border border-dashed border-app-border px-3 py-4 text-center text-app-text-muted">{m.strategy_history_empty()}</p>;
   return <>{children}</>;
 }
 
@@ -221,16 +234,19 @@ export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSe
     setConfirmingClear(false);
     clearMutation.mutate(undefined, { onSuccess: () => { setCursor(null); void estimatesQuery.refetch(); } });
   };
+  const { Select } = useRaceStrategyHost();
   return <section data-testid="strategy-history" className="min-w-0 space-y-3 text-sm">
-    <h3 className="font-semibold">{m.strategy_recent_estimates()}</h3>
+    <h3 className="text-sm font-semibold text-app-text">{m.strategy_recent_estimates()}</h3>
     <SessionsGate query={sessionsQuery} empty={sessions.length === 0 && currentSessionId == null} m={m}>
-      <SessionSelect sessions={sessions} currentSessionId={currentSessionId} sessionId={sessionId} onSelect={(id) => { setSelectedSessionId(id); setCursor(null); }} m={m} />
-      <label className="block">{m.strategy_driver({ driver: "" })}<select className="ml-2 max-w-full rounded border border-app-border bg-app-surface p-1" value={driverKey ?? ""} onChange={(event) => { setDriverKey(event.target.value || null); setCursor(null); }}><option value="">{m.browser_all()}</option>{allDrivers.map((driver) => <option key={driver} value={driver}>{driverName(driver, m)}</option>)}</select></label>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <SessionSelect sessions={sessions} currentSessionId={currentSessionId} sessionId={sessionId} onSelect={(id) => { setSelectedSessionId(id); setCursor(null); }} m={m} />
+        <label className={fieldLabelClass}>{m.label_driver()}<Select value={driverKey ?? ""} onChange={(event) => { setDriverKey(event.target.value || null); setCursor(null); }}><option value="">{m.browser_all()}</option>{allDrivers.map((driver) => <option key={driver} value={driver}>{driverLabel(driver, m)}</option>)}</Select></label>
+      </div>
       {stintsQuery.isError && <RetryAlert message={m.strategy_history_error()} onRetry={() => void stintsQuery.refetch()} />}
       <EstimateList query={estimatesQuery} supportsRefueling={supportsRaceRefueling(gameId)} m={m} />
       <HistoryActions cursor={cursor} nextCursor={estimatesQuery.data?.nextCursor} driverKey={driverKey} clearing={clearMutation.isPending} onLatest={() => setCursor(null)} onOlder={setCursor} onClear={() => setConfirmingClear(true)} m={m} />
       <ClearConfirmDialog open={confirmingClear} driver={driverKey ? driverLabel(driverKey, m) : ""} session={sessionId} onConfirm={clear} onCancel={() => setConfirmingClear(false)} m={m} />
-      {clearMutation.isError && <p role="alert">{m.strategy_clear_error()}</p>}
+      {clearMutation.isError && <p role="alert" className="text-status-danger">{m.strategy_clear_error()}</p>}
     </SessionsGate>
   </section>;
 });

@@ -85,7 +85,7 @@ export type RacePlanStintInput = {
   changeTires?: boolean;
 };
 
-export const RacePlanInputSchema = z.object({
+const racePlanFields = {
   name: nonemptyTrimmed(120),
   gameId: GameIdSchema,
   carId: nonemptyTrimmed(200),
@@ -98,7 +98,12 @@ export const RacePlanInputSchema = z.object({
   notes: z.string().max(4_000),
   generation: RacePlanGenerationSchema.nullable().default(null),
   stints: z.array(RacePlanStintInputSchema).min(1).max(100),
-}).strict().superRefine((plan, context) => {
+};
+
+/** An in-progress planner draft: unnamed and with unordered stints allowed, identity still required. */
+export const RacePlanDraftSchema = z.object({ ...racePlanFields, name: z.string().max(120) }).strict();
+
+export const RacePlanInputSchema = z.object(racePlanFields).strict().superRefine((plan, context) => {
 
   if (plan.raceLength.mode === "time" &&
       estimateRaceLaps(plan.raceLength.durationSeconds, plan.raceLength.averageLapSeconds) !== plan.totalLaps) {

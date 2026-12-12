@@ -21,6 +21,9 @@ import { NumberField } from "./NumberField";
 import { PlanSummary } from "./PlanSummary";
 import { PlanTimeline } from "./PlanTimeline";
 import { derivePlanOverview, stintAlerts, wheels, worstTireOf } from "./plan-overview";
+import { validDraft, validStintFuel } from "../contracts/plan-validation";
+import { draftHolds, emptyStint, withCarriedCompounds, withChangeTires, withFinalEnd, writeDraftChanges, type DraftChange } from "../contracts/draft-ops";
+import { StrategistPanel, type StrategistBridge, type StrategistEdit } from "./StrategistPanel";
 
 type PlannerDraft = RacePlanInput & { id?: string };
 type RetryAction = { type: "save" };
@@ -39,57 +42,13 @@ function toDraft(plan: RacePlan): PlannerDraft {
   const { id, name, gameId, carId, trackId, pi, totalLaps, raceLength, fuelUnit, notes, generation } = plan;
   return { id, name, gameId, carId, trackId, pi, totalLaps, raceLength: raceLength ?? { mode: "laps" }, weather: plan.weather, fuelUnit, notes, generation, stints: plan.stints.map(({ evidence: _evidence, baseline: _baseline, ...stint }) => stint) };
 }
-function emptyStint(endLap: number): RacePlanStintInput {
-  return { endLap, startFuel: null, compounds: [null, null, null, null], sourceSessionId: null, sourceStintId: null };
-}
 function makeDraft(gameId: GameId, carId: string, trackId: string, pi: number | null): PlannerDraft {
   const fuelUnit = getGame(gameId).telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L";
   return { name: "", gameId, carId, trackId, pi, totalLaps: 20, raceLength: { mode: "laps" }, fuelUnit, notes: "", stints: [emptyStint(20)] };
 }
-function validStintFuel(draft: PlannerDraft, startFuel: number | null) {
-  return startFuel == null || Number.isFinite(startFuel) && startFuel >= 0 && (draft.fuelUnit !== "tankFraction" || startFuel <= 1);
-}
-function validStints(draft: PlannerDraft) {
-  return draft.stints.length > 0 && draft.stints.length <= 100 &&
-    draft.stints.every((stint, index) => Number.isInteger(stint.endLap) && stint.endLap > (draft.stints[index - 1]?.endLap ?? 0) && stint.endLap <= draft.totalLaps && validStintFuel(draft, stint.startFuel)) &&
-    draft.stints.at(-1)?.endLap === draft.totalLaps && draft.stints.every((stint) => (stint.sourceSessionId == null) === (stint.sourceStintId == null));
-}
-function validDraft(draft: PlannerDraft) {
-  if (draft.raceLength?.mode === "time" && estimateRaceLaps(draft.raceLength.durationSeconds, draft.raceLength.averageLapSeconds) !== draft.totalLaps) return false;
-  const name = draft.name.trim();
-  return name.length > 0 && name.length <= 120 && draft.carId.trim().length > 0 && draft.trackId.trim().length > 0 &&
-    draft.totalLaps >= 1 && draft.totalLaps <= 10_000 && Number.isInteger(draft.totalLaps) && validStints(draft) &&
-    (draft.gameId !== "fm-2023" || draft.pi != null);
-}
 
 function draftKey(draft: PlannerDraft) {
   return JSON.stringify(draft);
-}
-
-/** A stint that keeps its tires mirrors the previous stint's compounds; the first stint has no tire change to record. */
-function withCarriedCompounds(draft: PlannerDraft): PlannerDraft {
-  let changed = false;
-  const stints: RacePlanStintInput[] = [];
-  draft.stints.forEach((stint, index) => {
-    const previous = stints[index - 1];
-    if (index === 0 && stint.changeTires !== undefined) {
-      const { changeTires: _changeTires, ...rest } = stint;
-      stints.push(rest);
-      changed = true;
-    } else if (previous && stint.changeTires === false && stint.compounds.some((compound, slot) => compound !== previous.compounds[slot])) {
-      stints.push({ ...stint, compounds: [...previous.compounds] as RacePlanStintInput["compounds"] });
-      changed = true;
-    } else stints.push(stint);
-  });
-  return changed ? { ...draft, stints } : draft;
-}
-
-function withChangeTires(stints: RacePlanStintInput[], index: number, change: boolean): RacePlanStintInput[] {
-  return stints.map((stint, row) => {
-    if (row !== index) return stint;
-    const { changeTires: _changeTires, ...rest } = stint;
-    return change ? rest : { ...rest, changeTires: false, sourceSessionId: null, sourceStintId: null, sourceStints: undefined };
-  });
 }
 
 type IssueField = "name" | "car" | "track" | "pi" | "totalLaps" | "duration" | "stintEnd" | "stintFuel" | "source";
@@ -266,10 +225,6 @@ function withRaceLength(current: PlannerDraft, raceLength: RacePlanLength): Plan
   const totalLaps = raceLength.mode === "time" ? estimateRaceLaps(raceLength.durationSeconds, raceLength.averageLapSeconds) : null;
   if (totalLaps == null) return { ...current, raceLength };
   return { ...current, raceLength, totalLaps, stints: withFinalEnd(current.stints, totalLaps) };
-}
-
-function withFinalEnd(stints: RacePlanStintInput[], totalLaps: number): RacePlanStintInput[] {
-  return stints.map((stint, index) => index === stints.length - 1 ? { ...stint, endLap: totalLaps } : stint);
 }
 
 function attachedSourcesExcept(draft: PlannerDraft, targetIndex: number, sourceFor: SourceLookup): StintSummary[] {
@@ -911,9 +866,54 @@ function savedComboFor(draft: PlannerDraft, savedCombo: PlanCombo | null) {
   return draft.id ? savedCombo : null;
 }
 
+/**
+ * Counts draft changes so a strategist edit applies only to the draft it was computed from.
+ * Starts at mount time so edits replayed from chat history never match a fresh planner.
+ */
+function useDraftRevision(draft: PlannerDraft) {
+  const ref = useRef({ value: Date.now(), key: draftKey(draft), draft });
+  const key = draftKey(draft);
+  if (key !== ref.current.key) ref.current = { value: ref.current.value + 1, key, draft };
+  return ref;
+}
+
+function strategistBody(draft: PlannerDraft, draftRevision: number) {
+  const { id: _id, ...input } = draft;
+  return { draft: input, draftRevision };
+}
+
+function useStrategistBridge(state: ReturnType<typeof usePlannerState>) {
+  const { draft, setDraft, setDraftBaselines } = state;
+  const revision = useDraftRevision(draft);
+  const [highlight, setHighlight] = useState<{ revision: number; paths: readonly string[] } | null>(null);
+  const write = (changes: readonly DraftChange[], side: "from" | "to") => {
+    const next = writeDraftChanges(revision.current.draft, changes, side);
+    revision.current = { value: revision.current.value + 1, key: draftKey(next), draft: next };
+    setDraft(() => next);
+    return revision.current.value;
+  };
+  const bridge: StrategistBridge = {
+    revision: () => revision.current.value,
+    holds: (changes, side) => draftHolds(revision.current.draft, changes, side),
+    apply: (edit: StrategistEdit) => {
+      const applied = write(edit.changes, "to");
+      setDraftBaselines((current) => new Map([...current, ...edit.baselines.map((baseline) =>
+        [sourceGroupKey(baseline.sources.map(({ sessionId, id }) => ({ sessionId, stintId: id })))!, baseline] as const)]));
+      setHighlight({ revision: applied, paths: edit.changes.map((change) => change.path) });
+    },
+    undo: (edit: StrategistEdit) => {
+      write(edit.changes, "from");
+      setHighlight(null);
+    },
+  };
+  const highlighted = highlight?.revision === revision.current.value ? highlight.paths : [];
+  const changed = (prefix: string) => highlighted.some((path) => path === prefix || path.startsWith(`${prefix}.`));
+  return { bridge, body: () => strategistBody(revision.current.draft, revision.current.value), changed, replacedStints: highlighted.includes("stints") };
+}
+
 export function RaceStrategyPlanner(props: PlannerProps) {
   const { gameId, sessionId, onSavingChange, onDirtyChange } = props;
-  const { m } = useRaceStrategyHost();
+  const { m, api } = useRaceStrategyHost();
   const labels = useCatalogLabels(gameId);
   const { sessionsQuery, sessions } = useOwnSessions(gameId);
   const save = usePlanMutation(onSavingChange);
@@ -937,7 +937,16 @@ export function RaceStrategyPlanner(props: PlannerProps) {
   const issues = draftIssues(draft, (stint) => stintSourceAvailable(draft, stint, sources), m);
   const { chooseSource, selectSession } = useSourceActions({ draft, setDraft, sources, sessions, selectedSessionId, setSelectedSessionId, setSourceSnapshots, sourceFor, compatibleSources, onUnavailable: () => setError(m.race_plan_source_unavailable()), clearMessages });
   const setStint = (index: number, patch: Partial<RacePlanStintInput>) => update({ stints: withStintPatch(draft.stints, index, patch) });
-  const applySaved = useApplySaved(state, m);
+  const applySavedDraft = useApplySaved(state, m);
+  const strategist = useStrategistBridge(state);
+  const [draftId] = useState(() => crypto.randomUUID());
+  const [chatPlanId, setChatPlanId] = useState(props.initialPlan?.id);
+  const applySaved = (saved: RacePlan) => {
+    applySavedDraft(saved);
+    if (chatPlanId) return;
+    // A failed move leaves the new plan with a fresh conversation, which is still usable.
+    void api.adoptChat(saved.id, draftId).then(() => setChatPlanId(saved.id), () => setChatPlanId(saved.id));
+  };
   const savePlan = useSavePlan({ draft, draftValid, draftSourcesValid, save: save.mutateAsync, applySaved, messages });
   const forecasts = forecastPlan(draft, baselineFor, sourceFor, thresholds, timedUnresolved(timedLength, estimatedLaps));
   const fuelText = (value: number) => planFuelText(draft.fuelUnit, value, m);
@@ -952,18 +961,27 @@ export function RaceStrategyPlanner(props: PlannerProps) {
   };
   const { sourcesFailed, retrySources } = sourceRetry(sessionsQuery, sourceQueries);
   const unloadableCombo = savedComboFor(draft, savedCombo);
-  return <section data-testid="race-strategy-planner" className="min-w-0 space-y-4 rounded border border-app-border bg-app-surface p-4" aria-labelledby="race-plan-title">
+  const raceFieldsChanged = ["totalLaps", "raceLength", "weather", "notes", "generation"].some(strategist.changed);
+  return <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+  <section data-testid="race-strategy-planner" className="min-w-0 space-y-4 rounded border border-app-border bg-app-surface p-4" aria-labelledby="race-plan-title">
     <div><h2 id="race-plan-title" className="text-app-heading font-semibold">{m.race_plan_title()}</h2><p className="mt-1 text-app-subtext text-app-text-muted">{m.race_plan_generate_help()}</p></div>
     <SourcesAlert failed={sourcesFailed} onRetry={retrySources} />
     <PlanSummary overview={overview} timed={timedLength != null} fuelText={fuelText} />
     <PlanTimeline endLaps={draft.stints.map((stint) => stint.endLap)} forecasts={forecasts} anchorId={ctx.anchorId} />
       <BaselineSources draft={draft} baselineFor={baselineFor} labels={labels} />
       <div className="min-w-0 space-y-3">
+        <div data-strategist-changed={raceFieldsChanged || undefined} className={raceFieldsChanged ? "rounded ring-2 ring-app-accent" : undefined}>
         <PlanFields gameId={gameId} draft={draft} sessions={sessions} labels={labels} issues={issues} selectedSessionId={selectedSessionId} timedLength={timedLength} estimatedLaps={estimatedLaps} measuredPace={measuredPace} disabled={save.isPending} update={update} setRaceLength={setRaceLength} selectSession={selectSession} />
+        </div>
         <StintsHeader canSplit={canSplitStint(save.isPending, draft.stints.length, splitIndex)} onAddStop={() => update({ stints: splitStint(draft.stints, splitIndex) })} />
-        {draft.stints.map((stint, index) => <StintEditor key={stintKey(stint, index)} ctx={ctx} index={index} stint={stint} />)}
+        {draft.stints.map((stint, index) => {
+          const stintChanged = strategist.replacedStints || strategist.changed(`stints.${index}`);
+          return <div key={stintKey(stint, index)} data-strategist-changed={stintChanged || undefined} className={stintChanged ? "rounded ring-2 ring-app-accent" : undefined}><StintEditor ctx={ctx} index={index} stint={stint} /></div>;
+        })}
         <PlannerActions canSave={draftValid} saving={save.isPending} existing={!!draft.id} savedCombo={unloadableCombo} onSave={() => void savePlan()} onNotice={setNotice} onError={setError} />
         <PlannerMessages error={error} notice={notice} retryable={retryAction != null} onRetry={() => void savePlan()} onDismiss={() => setError(null)} />
       </div>
-  </section>;
+  </section>
+    {draft.carId && draft.trackId && <StrategistPanel planId={chatPlanId} draftId={draftId} bridge={strategist.bridge} body={strategist.body} />}
+  </div>;
 }

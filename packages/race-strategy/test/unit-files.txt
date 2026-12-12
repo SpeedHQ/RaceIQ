@@ -4,3 +4,4 @@ packages/race-strategy/test/unit/race-plan-evidence.test.ts
 packages/race-strategy/test/unit/generate-race-plan.test.ts
 packages/race-strategy/test/unit/race-plan-projection.test.ts
 packages/race-strategy/test/unit/stint-percentile.test.ts
+packages/race-strategy/test/unit/draft-ops.test.ts

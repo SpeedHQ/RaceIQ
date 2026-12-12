@@ -49,6 +49,7 @@ export interface RaceStrategyMessages {
   common_error: () => string;
   common_loading: () => string;
   label_fuel: () => string;
+  label_driver: () => string;
   label_laps: () => string;
   label_pit_window: () => string;
   label_tires: () => string;
@@ -373,4 +374,22 @@ export interface RaceStrategyMessages {
   race_plan_unit_percent: () => string;
   race_plan_time_estimate_lap: (inputs: { laps: string | number; lap: string | number }) => string;
   race_plan_use_measured_pace_value: (inputs: { pace: string | number }) => string;
+  race_strategist_title: () => string;
+  race_strategist_empty: () => string;
+  race_strategist_working: () => string;
+  race_strategist_tool_failed: (inputs: { message: string | number }) => string;
+  race_strategist_simulated: (inputs: { stops: string | number; laps: string | number }) => string;
+  race_strategist_history_checked: () => string;
+  race_strategist_changed: (inputs: { fields: string | number }) => string;
+  race_strategist_edit_applied: () => string;
+  race_strategist_edit_stale: () => string;
+  race_strategist_edit_undone: () => string;
+  race_strategist_undo: () => string;
+  race_strategist_apply_anyway: () => string;
+  race_strategist_field_stints: () => string;
+  race_strategist_field_stint: (inputs: { ordinal: string | number }) => string;
+  race_strategist_field_generation: () => string;
+  race_strategist_field_race_length: () => string;
+  race_strategist_field_weather: () => string;
+  race_strategist_field_notes: () => string;
 }

@@ -130,6 +130,7 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrateg
     estimates: async () => ({ estimates: [], nextCursor: null }),
     baseline: async () => ({ baseline: null }),
     clearEstimates: async () => ({ cleared: 0 }),
+    adoptChat: async () => ({ adopted: false }),
   };
 }
 

@@ -25,6 +25,7 @@ import { compareChatAgent } from "./agents/compare-chat";
 import { setupEngineerAgent } from "./agents/setup-engineer";
 import { driverProfilerAgent } from "@raceiq/assistant/mastra/agents/driver-profiler";
 import { driverCoachAgent } from "./agents/driver-coach";
+import { raceStrategistAgent } from "./agents/race-strategist";
 import { compareAnalyseWorkflow } from "@raceiq/assistant/mastra/workflows/compare-analyse";
 import { setupEngineerTurnWorkflow } from "./workflows/setup-engineer-turn";
 import { scorerRegistry } from "@raceiq/assistant/mastra/evals/index";
@@ -55,6 +56,7 @@ export const mastra = new Mastra({
     "setup-engineer": setupEngineerAgent,
     "driver-profiler": driverProfilerAgent,
     "driver-coach": driverCoachAgent,
+    "race-strategist": raceStrategistAgent,
   },
   workflows: {
     "compare-analyse": compareAnalyseWorkflow,

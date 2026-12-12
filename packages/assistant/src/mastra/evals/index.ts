@@ -16,6 +16,7 @@ import { unitConsistencyScorer } from "./scorers/unit-consistency";
 import { compareDirectionalityScorer } from "./scorers/compare-directionality";
 import { chatFreeformShapeScorer } from "./scorers/chat-freeform-shape";
 import { drillQualityScorer } from "./scorers/drill-quality";
+import { strategyGroundingScorer } from "./scorers/strategy-grounding";
 import { llmFaithfulnessScorer } from "./scorers/llm-faithfulness";
 import { telemetryCorrectnessScorer } from "./scorers/telemetry-correctness";
 
@@ -78,6 +79,7 @@ export const scorerRegistry: Record<string, MastraScorer> = IS_TEST
       "compare-directionality": compareDirectionalityScorer,
       "chat-freeform-shape": chatFreeformShapeScorer,
       "drill-quality": drillQualityScorer,
+      "strategy-grounding": strategyGroundingScorer,
       "llm-faithfulness": llmFaithfulnessScorer,
       "code-trajectory-scorer": trajectoryScorer,
       "check-no-tool-errors": noToolErrorsScorer,
@@ -120,6 +122,7 @@ export const SCORER_THRESHOLDS: Record<string, number> = {
   "compare-directionality": 0.9,
   "chat-freeform-shape": 0.8,
   "drill-quality": 0.75,
+  "strategy-grounding": 1.0,
   "llm-faithfulness": 1.0,
   "code-trajectory-scorer": 1.0,
   "check-no-tool-errors": 1.0,

@@ -42,14 +42,15 @@ function PlanStatus({ plan, applicable, finished, currentStint, currentLap, m }:
 function LivePlanBody({ loading, failed, onRetry, plan, applicable, finished, currentStint, currentLap, m }: {
   loading: boolean; failed: boolean; onRetry(): void; plan: RacePlan | null; applicable: boolean; finished: boolean; currentStint: PlanStint | null; currentLap: number | null; m: RaceStrategyMessages;
 }) {
+  const { Button } = useRaceStrategyHost();
   if (loading) return <p role="status" className="text-sm text-app-text-muted">{m.common_loading()}</p>;
-  if (failed) return <p role="alert" className="text-sm text-status-danger">{m.race_plan_live_error()} <button type="button" className="underline" onClick={onRetry}>{m.strategy_retry()}</button></p>;
+  if (failed) return <p role="alert" className="text-sm text-status-danger">{m.race_plan_live_error()} <Button variant="app-ghost" size="app-sm" onClick={onRetry}>{m.strategy_retry()}</Button></p>;
   if (!plan) return <p className="text-sm text-app-text-muted">{m.race_plan_none_loaded()}</p>;
   return <div className="min-w-0 break-words text-sm"><p className="font-medium">{plan.name}</p><PlanStatus plan={plan} applicable={applicable} finished={finished} currentStint={currentStint} currentLap={currentLap} m={m} /></div>;
 }
 
 export function LiveRaceStrategy({ gameId, carId, trackId, pi, currentLap, onManage }: { gameId: GameId; carId: string | null; trackId: string | null; pi: number | null; currentLap: number | null; onManage?: () => void }) {
-  const { m } = useRaceStrategyHost();
+  const { m, Button } = useRaceStrategyHost();
   const query = useActiveRacePlans();
   const plan = carId == null || trackId == null ? null : query.data?.plans.find((item) => item.gameId === gameId && item.carId === carId && item.trackId === trackId) ?? null;
   const applicable = isRacePlanApplicable(plan, { gameId, carId, trackId, pi });
@@ -57,7 +58,7 @@ export function LiveRaceStrategy({ gameId, carId, trackId, pi, currentLap, onMan
   const baseline = currentStint?.baseline;
   const body = <LivePlanBody loading={query.isLoading} failed={query.isError} onRetry={() => void query.refetch()} plan={plan} applicable={applicable} finished={finished} currentStint={currentStint} currentLap={currentLap} m={m} />;
   return <section data-testid="live-race-strategy" className="min-w-0 space-y-2 rounded-xl border border-app-border bg-app-surface p-3" aria-labelledby="live-race-strategy-title">
-    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 id="live-race-strategy-title" className="text-sm font-semibold">{m.race_plan_live_title()}</h2>{body}</div>{onManage && <button type="button" className="shrink-0 rounded border border-app-border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-app-accent" onClick={onManage}>{m.race_plan_manage()}</button>}</div>
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 id="live-race-strategy-title" className="text-sm font-semibold">{m.race_plan_live_title()}</h2>{body}</div>{onManage && <Button variant="app-outline" size="app-sm" className="shrink-0" onClick={onManage}>{m.race_plan_manage()}</Button>}</div>
     {baseline && <ul aria-label={m.race_plan_sources_label()} className="flex flex-wrap gap-x-3 text-xs text-app-text-muted">
       {baseline.sources.map((source) => <li key={`${source.sessionId}:${source.id}`}><Link className="underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(source.sessionId) }} hash={`stint-${encodeURIComponent(source.id)}`}>{m.review_session()} {source.sessionId} · {new Date(source.endedAt ?? source.startedAt).toLocaleDateString()}</Link></li>)}
     </ul>}

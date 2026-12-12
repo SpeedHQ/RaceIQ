@@ -1,6 +1,9 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type PropsWithChildren, type ReactNode } from "react";
+import type { UIMessage } from "ai";
+import type { ToolCallMessagePartProps } from "@assistant-ui/react";
+import { ChatPanel } from "@raceiq/assistant-ui/ui";
 import { RaceStrategyProvider } from "@raceiq/race-strategy/ui";
-import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
+import type { RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import { Button } from "../components/ui/button";
 import { DropdownMenu } from "../components/ui/DropdownMenu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "../components/ui/dialog";
@@ -19,9 +22,42 @@ import { m } from "../paraglide/messages";
 
 import { useCarsForGame, useTracksForGame } from "../hooks/catalog-queries";
 const sessionApi = client.api.sessions[":id"];
+const racePlanChat = client.api["race-plans"];
+
+async function strategistHistory(planId: string | undefined, draftId: string): Promise<UIMessage[]> {
+  const response = planId
+    ? await racePlanChat[":id"].chat.$get({ param: { id: planId } })
+    : await racePlanChat.drafts[":draftId"].chat.$get({ param: { draftId } });
+  const { messages } = await rpcJson<{ messages: UIMessage[] }>(response);
+  return messages.filter((message) => message.role === "user" || message.role === "assistant");
+}
+
+function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className }: RaceStrategyChatProps) {
+  const api = planId ? `/api/race-plans/${encodeURIComponent(planId)}/chat` : `/api/race-plans/drafts/${draftId}/chat`;
+  const threadKey = planId ?? draftId;
+  const components = useMemo(() => ({
+    ToolFallback: ({ toolName, toolCallId, args, result, status }: ToolCallMessagePartProps) =>
+      <ToolCall toolName={toolName} toolCallId={toolCallId} args={args} result={result} status={status} />,
+    // Strategist edits apply when their card mounts, so tool calls must not hide in a collapsed group.
+    ToolGroup: ({ children }: PropsWithChildren) => <>{children}</>,
+  }), [ToolCall]);
+  return (
+    <ChatPanel
+      api={api}
+      clearChatApi={api}
+      fetchHistory={() => strategistHistory(planId, draftId)}
+      historyQueryKey={["race-strategist-chat", threadKey]}
+      remountKey={threadKey}
+      extraBody={body}
+      components={components}
+      emptyState={emptyState}
+      className={className}
+    />
+  );
+}
 const baseHost = {
   m, Button, DropdownMenu, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger,
-  Input: AppInput, Select: NativeSelect, Textarea, SearchSelect,
+  Input: AppInput, Select: NativeSelect, Textarea, SearchSelect, StrategistChat,
   useSessions, useTracksForGame, useCarsForGame, useSettings, useTelemetryState: useTelemetryStore,
   api: {
     generationEvidence: async (gameId, carId, trackId, weather, signal) => rpcJson<unknown>(await client.api["race-plans"]["generation-evidence"].$get({ query: { gameId, carId, trackId, weather } }, { init: { signal } })),
@@ -40,6 +76,7 @@ const baseHost = {
     estimates: async (gameId, sessionId, driverKey, cursor, compact) => rpcJson<unknown>(await sessionApi["pit-estimates"].$get({ param: { id: String(sessionId) }, query: { driverKey: driverKey ?? undefined, before: cursor ?? undefined, limit: "25", ...(compact ? { compact: "1" } : {}) } }, { headers: { "X-Game-Id": gameId } })),
     baseline: async (gameId, sessionId, stintId) => rpcJson<unknown>(await sessionApi["strategy-baseline"].$get({ param: { id: String(sessionId) }, query: { stintId } }, { headers: { "X-Game-Id": gameId } })),
     clearEstimates: async (gameId, sessionId, driverKey) => rpcJson<unknown>(await sessionApi["pit-estimates"].$delete({ param: { id: String(sessionId) }, json: { driverKey } }, { headers: { "X-Game-Id": gameId } })),
+    adoptChat: async (planId, draftId) => rpcJson<unknown>(await client.api["race-plans"][":id"].chat.adopt.$post({ param: { id: planId }, json: { draftId } })),
   },
 } satisfies Omit<RaceStrategyHost, "supportsStrategy">;
 

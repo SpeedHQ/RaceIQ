@@ -36,6 +36,7 @@ import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
 
 import { racePlanRoutes } from "@raceiq/race-strategy/server";
+import { racePlanChatRoutes } from "./race-plan-chat-routes";
 const app = new Hono()
   .use("/*", async (c, next) => {
     const denied = await httpAccess.authorize(c.req.raw);
@@ -67,6 +68,7 @@ const app = new Hono()
   .route("/", chatsRoutes)
   .route("/", chatRunRoutes)
   .route("/", dashboardRoutes)
+  .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)
   .route("/", createSessionRoutes(isSessionIdentityInCatalog))
   .route("/", trackRoutes)

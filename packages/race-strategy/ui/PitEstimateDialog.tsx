@@ -4,6 +4,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
 import { useRaceStrategyHost } from "./host";
+import { Disclosure } from "./Disclosure";
 import type { RaceStrategyMessages } from "../contracts";
 import { useStrategyFormat } from "./strategy-format";
 import { StrategyHistory } from "./StrategyHistory";
@@ -204,7 +205,7 @@ function TireReadingsTable({ titleId, tires, m }: { titleId: string; tires: Tire
 }
 
 function ProjectionEvidence({ strategy, m, strategyRateText }: { strategy: LiveStrategy | null; m: RaceStrategyMessages; strategyRateText: RateText }) {
-  return <details className="rounded-xl border border-app-border bg-app-surface"><summary className="cursor-pointer px-4 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent">{m.pit_timeline_projection_evidence()}</summary><div className="space-y-2 border-t border-app-border px-4 py-3 text-sm text-app-text-muted"><p>{strategy ? `${m.pit_timeline_fuel_rate({ rate: strategyRateText(strategy.fuel) })} · ${m.strategy_eligible_laps({ count: strategy.fuel.eligibleLaps })} · ${sourceText(strategy.fuel.source, m)}` : m.pit_timeline_evidence_unavailable()}</p>{strategy?.tires.map((rate, index) => <p key={index}>{(["FL", "FR", "RL", "RR"] as const)[index]} · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {sourceText(rate.source, m)}</p>)}<p>{m.pit_timeline_projection_note()}</p></div></details>;
+  return <Disclosure className="rounded-xl border border-app-border bg-app-surface" summaryClassName="px-4 py-3 font-semibold" summary={m.pit_timeline_projection_evidence()}><div className="space-y-2 border-t border-app-border px-4 py-3 text-sm text-app-text-muted"><p>{strategy ? `${m.pit_timeline_fuel_rate({ rate: strategyRateText(strategy.fuel) })} · ${m.strategy_eligible_laps({ count: strategy.fuel.eligibleLaps })} · ${sourceText(strategy.fuel.source, m)}` : m.pit_timeline_evidence_unavailable()}</p>{strategy?.tires.map((rate, index) => <p key={index}>{(["FL", "FR", "RL", "RR"] as const)[index]} · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {sourceText(rate.source, m)}</p>)}<p>{m.pit_timeline_projection_note()}</p></div></Disclosure>;
 }
 
 export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackId, pi, pit, fuelAmount, fuelUnit, strategy, tires, historyDriverKey }: {
@@ -243,14 +244,13 @@ export function PitEstimateDialog({ gameId, sessionId, currentLap, carId, trackI
 
         {strategy?.persistence === "error" && <p role="alert" data-testid="strategy-persistence-error" className="text-status-danger">{m.strategy_persistence_error()}</p>}
         <ProjectionEvidence strategy={strategy} m={m} strategyRateText={strategyRateText} />
-        <details className="rounded-xl border border-app-border bg-app-surface"><summary className="cursor-pointer px-4 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-accent">{m.pit_timeline_projection_history()}</summary><div className="border-t border-app-border p-4">{sessionId == null ? <p className="text-sm text-app-text-muted">{m.strategy_history_empty()}</p> : <StrategyHistory key={`${gameId}:${sessionId}`} gameId={gameId} currentSessionId={sessionId} defaultDriverKey={historyDriverKey} />}</div></details>
-        <details className="rounded-xl border border-app-border bg-app-surface">
-          <summary className="cursor-pointer px-4 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-app-accent">{m.race_plan_title()}</summary>
+        <Disclosure className="rounded-xl border border-app-border bg-app-surface" summaryClassName="px-4 py-3 font-semibold" summary={m.pit_timeline_projection_history()}><div className="border-t border-app-border p-4">{sessionId == null ? <p className="text-sm text-app-text-muted">{m.strategy_history_empty()}</p> : <StrategyHistory key={`${gameId}:${sessionId}`} gameId={gameId} currentSessionId={sessionId} defaultDriverKey={historyDriverKey} />}</div></Disclosure>
+        <Disclosure className="rounded-xl border border-app-border bg-app-surface" summaryClassName="px-4 py-3 font-semibold" summary={m.race_plan_title()}>
           <div className="space-y-4 border-t border-app-border p-4">
             <LiveRaceStrategy gameId={gameId} carId={carId} trackId={trackId} pi={pi} currentLap={currentLap} />
             <Link className="inline-block text-sm text-app-accent underline" to="/$gameid/strategy" params={{ gameid: getGame(gameId).routePrefix }}>{m.race_plan_title()}</Link>
           </div>
-        </details>
+        </Disclosure>
       </div>
     </DialogContent>
   </Dialog>;

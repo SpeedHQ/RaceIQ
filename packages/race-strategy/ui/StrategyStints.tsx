@@ -10,6 +10,7 @@ import { useStrategyLapMetrics, useStrategyStints } from "./stint-strategy";
 import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
 import { StintDumbbellChart, knownCompoundLabel, sampleLapsText, type StintContextLabels, type StintMetric, type ThermalPopulation } from "./StintDumbbellChart";
 import { useCatalogLabels } from "./catalog-labels";
+import { Disclosure, checkboxClass } from "./Disclosure";
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
 type Statistics = { p50: number | null; p95: number | null };
@@ -190,15 +191,16 @@ function ChartControls({ showP50, showP95, compounds, selectedCompound, onP50, o
   showP50: boolean; showP95: boolean; compounds: (string | null)[]; selectedCompound: string;
   onP50(value: boolean): void; onP95(value: boolean): void; onCompound(value: string): void; m: RaceStrategyMessages;
 }) {
-  return <div role="group" aria-label={m.strategy_chart_heading()} className="flex flex-wrap items-center gap-3 text-xs text-app-text-muted">
-    <label className="inline-flex min-h-10 items-center gap-2"><input type="checkbox" checked={showP50} onChange={(event) => onP50(event.target.checked)} />{m.strategy_percentile_p50()}</label>
-    <label className="inline-flex min-h-10 items-center gap-2"><input type="checkbox" checked={showP95} onChange={(event) => onP95(event.target.checked)} />{m.strategy_percentile_p95()}</label>
+  const { Select } = useRaceStrategyHost();
+  return <div role="group" aria-label={m.strategy_chart_heading()} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-app-text-muted">
+    <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-app-text"><input type="checkbox" className={checkboxClass} checked={showP50} onChange={(event) => onP50(event.target.checked)} />{m.strategy_percentile_p50()}</label>
+    <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-app-text"><input type="checkbox" className={checkboxClass} checked={showP95} onChange={(event) => onP95(event.target.checked)} />{m.strategy_percentile_p95()}</label>
     {compounds.length > 1 && <label className="inline-flex min-h-10 items-center gap-2">{m.strategy_compounds()}
-      <select aria-label={m.strategy_compounds()} value={selectedCompound} onChange={(event) => onCompound(event.target.value)} className="min-h-10 rounded border border-app-border bg-app-surface px-2 text-app-text">
+      <Select aria-label={m.strategy_compounds()} value={selectedCompound} onChange={(event) => onCompound(event.target.value)} className="w-auto">
         <option value="all">{m.strategy_filter_all()}</option>
         {compounds.includes(null) && <option value="unknown">{m.strategy_unknown()}</option>}
         {compounds.filter((compound): compound is string => compound != null).sort().map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}
-      </select>
+      </Select>
     </label>}
   </div>;
 }
@@ -239,13 +241,11 @@ function StintCharts({ stints, laps, population, selectedCompound, showP50, show
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [gameId, catalog.sessions.data, catalog.trackCatalog.data, catalog.carCatalog.data]);
   const shared = { stints, laps, population, selectedCompound, showP50, showP95, focusedLapId, onFocusLap, names };
-  return <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-flow-dense xl:grid-cols-2 xl:grid-rows-2">
-    <div className="min-w-0 xl:row-span-2"><StintDumbbellChart {...shared} metric="fuel" /></div>
+  return <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,560px),1fr))] gap-x-4 gap-y-6">
+    <div className="min-w-0"><StintDumbbellChart {...shared} metric="fuel" /></div>
     {noTireData
       ? <p role="status" className="min-w-0 self-center text-center text-sm text-app-text-muted">{m.strategy_tire_wear_not_recorded()}</p>
-      : <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:col-start-2 xl:row-span-2">
-        {wheels.map((wheel, index) => <div key={wheel} className="min-w-0"><StintDumbbellChart {...shared} metric={index} /></div>)}
-      </div>}
+      : wheels.map((wheel, index) => <div key={wheel} className="min-w-0"><StintDumbbellChart {...shared} metric={index} /></div>)}
   </div>;
 }
 
@@ -290,6 +290,7 @@ function StintCard({ stint, selectable, checked, selectionFull, showCold, onSele
   stint: StintSummary; selectable: boolean; checked: boolean; selectionFull: boolean; showCold: boolean;
   onSelect(checked: boolean): void; onViewComparison(): void; m: RaceStrategyMessages;
 }) {
+  const { Button } = useRaceStrategyHost();
   const metricRows = <StintMetricRows stint={stint} m={m} />;
   const audit = <StintAudit stint={stint} showCold={showCold} m={m} />;
   const locked = !checked && selectionFull;
@@ -299,18 +300,15 @@ function StintCard({ stint, selectable, checked, selectionFull, showCold, onSele
     <div className="min-w-0">
       <h3 className="font-semibold text-app-text">{m.strategy_stint({ ordinal: stint.ordinal })}</h3>
       <p className="text-sm text-app-text-muted">{m.strategy_stint_lap_range({ range: lapRange })} · {statusText(stint.status, m)}</p>
-    {selectable && <label className="flex items-center gap-2 text-sm text-app-text">
-      <input type="checkbox" checked={checked} disabled={locked} aria-label={m.strategy_compare_stint({ ordinal: stint.ordinal })} aria-describedby={locked ? "stint-selection-limit" : undefined} onChange={(event) => onSelect(event.target.checked)} className="accent-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" />
+    {selectable && <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-sm text-app-text">
+      <input type="checkbox" checked={checked} disabled={locked} aria-label={m.strategy_compare_stint({ ordinal: stint.ordinal })} aria-describedby={locked ? "stint-selection-limit" : undefined} onChange={(event) => onSelect(event.target.checked)} className={checkboxClass} />
       {m.strategy_compare()}
     </label>}
     </div>
-    {selectionFull && checked && <button type="button" className="text-sm underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={onViewComparison}>{m.strategy_view_comparison()}</button>}
+    {selectionFull && checked && <Button variant="app-outline" size="app-sm" onClick={onViewComparison}>{m.strategy_view_comparison()}</Button>}
   </header>
-  {hasStintEvidence(stint) ? <>{metricRows}<details className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted">
-    <summary className="cursor-pointer text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">{m.strategy_stint_details()}</summary>{audit}
-  </details></> : <details className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted">
-    <summary className="cursor-pointer text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">{m.strategy_stint_details()}</summary>{metricRows}{audit}
-  </details>}
+  {hasStintEvidence(stint) ? <>{metricRows}<Disclosure className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted" summary={m.strategy_stint_details()}>{audit}</Disclosure></>
+    : <Disclosure className="mt-4 border-t border-app-border/60 pt-3 text-sm text-app-text-muted" summary={m.strategy_stint_details()}>{metricRows}{audit}</Disclosure>}
 </article>;
 }
 
@@ -329,7 +327,8 @@ function useComparisonFocus(selectedCount: number) {
 }
 
 function RetryError({ onRetry, m }: { onRetry(): void; m: RaceStrategyMessages }) {
-  return <div role="alert" className="text-status-danger">{m.common_error()}: {m.strategy_stints_error()} <button type="button" className="underline" onClick={onRetry}>{m.strategy_retry()}</button></div>;
+  const { Button } = useRaceStrategyHost();
+  return <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-status-danger">{m.common_error()}: {m.strategy_stints_error()} <Button variant="app-ghost" size="app-sm" onClick={onRetry}>{m.strategy_retry()}</Button></div>;
 }
 
 function useStintFilters(gameId: GameId, sessionId: number, laps: StrategyLapMetric[]) {
@@ -412,7 +411,8 @@ function StintsStatus({ query, empty, m }: { query: { isLoading: boolean; isErro
 }
 
 function CompareBar({ count, onView, m }: { count: number; onView(): void; m: RaceStrategyMessages }) {
-  return <div className="flex items-center gap-3 text-sm text-app-text-muted"><span role="status">{m.strategy_compare_selected({ count })}</span>{count === 2 && <button type="button" className="underline focus-visible:outline-2 focus-visible:outline-app-accent" onClick={onView}>{m.strategy_view_comparison()}</button>}</div>;
+  const { Button } = useRaceStrategyHost();
+  return <div className="flex min-h-8 items-center gap-3 text-sm text-app-text-muted"><span role="status">{m.strategy_compare_selected({ count })}</span>{count === 2 && <Button variant="app-outline" size="app-sm" onClick={onView}>{m.strategy_view_comparison()}</Button>}</div>;
 }
 
 export function StrategyStints({ gameId, sessionId }: { gameId: GameId; sessionId: number }) {

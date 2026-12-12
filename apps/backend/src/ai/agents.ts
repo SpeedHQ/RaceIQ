@@ -31,6 +31,7 @@ import { compareChatAgent as rawCompareChatAgent } from "../mastra/agents/compar
 import { setupEngineerAgent as rawSetupEngineerAgent } from "../mastra/agents/setup-engineer";
 import { driverProfilerAgent as rawDriverProfilerAgent } from "@raceiq/assistant/mastra/agents/driver-profiler";
 import { driverCoachAgent as rawDriverCoachAgent } from "../mastra/agents/driver-coach";
+import { raceStrategistAgent as rawRaceStrategistAgent } from "../mastra/agents/race-strategist";
 
 type LapAnalystAgent = typeof rawLapAnalystAgent;
 type LapChatAgent = typeof rawLapChatAgent;
@@ -39,6 +40,7 @@ type CompareChatAgent = typeof rawCompareChatAgent;
 type SetupEngineerAgent = typeof rawSetupEngineerAgent;
 type DriverProfilerAgent = typeof rawDriverProfilerAgent;
 type DriverCoachAgent = typeof rawDriverCoachAgent;
+type RaceStrategistAgent = typeof rawRaceStrategistAgent;
 
 export function isMastraSignalMigrationRequiredError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
@@ -55,6 +57,7 @@ let compareChatAgent: CompareChatAgent = rawCompareChatAgent;
 let setupEngineerAgent: SetupEngineerAgent = rawSetupEngineerAgent;
 let driverProfilerAgent: DriverProfilerAgent = rawDriverProfilerAgent;
 let driverCoachAgent: DriverCoachAgent = rawDriverCoachAgent;
+let raceStrategistAgent: RaceStrategistAgent = rawRaceStrategistAgent;
 export function shouldUseMastraRuntime(
   nodeEnv = process.env.NODE_ENV,
   argv = process.argv,
@@ -73,6 +76,7 @@ if (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test" && 
     setupEngineerAgent = mastra.getAgent("setup-engineer") as unknown as SetupEngineerAgent;
     driverProfilerAgent = mastra.getAgent("driver-profiler") as unknown as DriverProfilerAgent;
     driverCoachAgent = mastra.getAgent("driver-coach") as unknown as DriverCoachAgent;
+    raceStrategistAgent = mastra.getAgent("race-strategist") as unknown as RaceStrategistAgent;
   } catch (err) {
     if (isMastraSignalMigrationRequiredError(err)) {
       const dataDir = process.env.DATA_DIR ?? resolve(process.cwd(), "data");
@@ -103,4 +107,5 @@ export {
   compareEngineerAgent,
   compareChatAgent,
   driverProfilerAgent,
+  raceStrategistAgent,
 };

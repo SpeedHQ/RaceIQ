@@ -35,6 +35,22 @@ export interface RaceStrategyApi {
   estimates(gameId: GameId, sessionId: number, driverKey: string | null, cursor: string | null, compact?: boolean): Promise<unknown>;
   baseline(gameId: GameId, sessionId: number, stintId: string): Promise<unknown>;
   clearEstimates(gameId: GameId, sessionId: number, driverKey: string): Promise<unknown>;
+  /** Moves a new plan's strategist conversation onto the plan once it is saved. */
+  adoptChat(planId: string, draftId: string): Promise<unknown>;
+}
+
+/** A strategist tool call as the chat renders it; `result` is untrusted until parsed. */
+export interface RaceStrategyToolCall { toolName: string; toolCallId: string; args: unknown; result?: unknown; status: { type: string } }
+
+export interface RaceStrategyChatProps {
+  /** Saved plans chat on their id; unsaved plans on a client draft id. */
+  planId?: string;
+  draftId: string;
+  /** Read at send time so each turn carries the current unsaved draft. */
+  body: () => Record<string, unknown>;
+  ToolCall: ComponentType<RaceStrategyToolCall>;
+  emptyState?: ReactNode;
+  className?: string;
 }
 
 export interface RaceStrategyHost {
@@ -61,4 +77,5 @@ export interface RaceStrategyHost {
   DialogTitle: ComponentType<DialogPrimitive.Title.Props>;
   DialogDescription: ComponentType<DialogPrimitive.Description.Props>;
   DialogTrigger: ComponentType<DialogPrimitive.Trigger.Props>;
+  StrategistChat: ComponentType<RaceStrategyChatProps>;
 }

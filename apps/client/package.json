@@ -32,7 +32,7 @@
     "lint:client": "oxlint .",
     "format": "oxfmt --write .",
     "preview": "vite preview",
-    "storybook": "storybook dev -p 6006",
+    "storybook": "storybook dev",
     "build-storybook": "storybook build",
     "snapshot:test": "playwright test --update-snapshots",
     "snapshot:compare": "bun ../../packages/tooling-ui/src/ui/local-ui-diff.ts --storybook-only",
