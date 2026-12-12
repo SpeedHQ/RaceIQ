@@ -114,3 +114,4 @@ apps/backend/test/session-capture/direct-recording-ingress.test.ts
 apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
 apps/backend/test/lap-analysis/ac-evo-overview-reference.test.ts
+apps/backend/test/runtime/udp-listener-failure.test.ts

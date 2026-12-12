@@ -9,7 +9,7 @@ import { sessions, laps } from "@raceiq/db/schema";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { DirectCaptureRecording, DirectSessionRecorderAdapter } from "@raceiq/backend-core/session-capture/direct-recorder";
-import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { LIVE_INGRESS_PACKET_OVERHEAD_BYTES, LIVE_INGRESS_QUEUE_BYTES, LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import { parsePacket, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
@@ -107,19 +107,21 @@ test("paused ingress rejects excess packets before release and drains accepted p
   const processed: number[] = [];
   pipeline["_processPacket"] = async packet => { processed.push(packet.TimestampMS); };
   const packet = { gameId: "fm-2023", TimestampMS: 0 } as TelemetryPacket;
-  const submit = (index: number) => pipeline.processPacket({ ...packet, TimestampMS: index }, Buffer.alloc(16 * 1024));
-  const accepted = Array.from({ length: 256 }, (_, i) => submit(i));
+  const sourceBytes = 16 * 1024;
+  const capacity = LIVE_INGRESS_QUEUE_BYTES / (LIVE_INGRESS_PACKET_OVERHEAD_BYTES + sourceBytes);
+  const submit = (index: number) => pipeline.processPacket({ ...packet, TimestampMS: index }, Buffer.alloc(sourceBytes));
+  const accepted = Array.from({ length: capacity }, (_, i) => submit(i));
   try {
-    const rejected = Array.from({ length: 544 }, (_, i) => submit(256 + i).then(() => null, error => error.message));
-    expect(await Promise.all(rejected)).toEqual(Array(544).fill("Recording detector queue capacity exhausted"));
+    const rejected = Array.from({ length: 64 }, (_, i) => submit(capacity + i).then(() => null, error => error.message));
+    expect(await Promise.all(rejected)).toEqual(Array(64).fill("Recording detector queue capacity exhausted"));
     expect(processed).toEqual([]);
   } finally {
     gate.resolve();
     await pause;
     await Promise.all(accepted);
   }
-  await submit(256);
-  expect(processed).toEqual(Array.from({ length: 257 }, (_, i) => i));
+  await submit(capacity);
+  expect(processed).toEqual(Array.from({ length: capacity + 1 }, (_, i) => i));
   expect(pipeline["_queuedPacketBytes"]).toBe(0);
 });
 
