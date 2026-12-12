@@ -10,7 +10,7 @@
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {
-    "lint": "bun ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/live-engineer",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/live-engineer",

@@ -57,6 +57,14 @@ const CANONICAL_PASS_THROUGH: Readonly<Record<string, true>> = {
   "timing.competitor.last-lap-time": true,
 };
 
+const IRACING_IDENTITY_CONVERSIONS: Readonly<Record<string, true>> = {
+  "timing.competitor.lap-fraction": true,
+  "race.competitor.track-location": true,
+  "identity.player-car-index": true,
+  "session.laps-remaining": true,
+  "timing.total-laps": true,
+};
+
 export function trustedNativeExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
   if (mapping.kind !== "normalized" || mapping.execution?.kind !== "conversion") {
     return undefined;
@@ -66,6 +74,12 @@ export function trustedNativeExecutor(variable: TelemetryVariableDefinition, map
   const nativeUnit = mapping.nativeUnit.trim().toLowerCase();
   const canonicalUnit = variable.canonicalUnit.trim().toLowerCase();
   const reading = {} as SourceReading;
+  // iRacing SDK values whose declared conversion is an identity: CarIdxLapDistPct is already 0-1,
+  // CarIdxTrackSurface already carries irsdk_TrkLoc ordinals, counts/indices need no rescaling,
+  // and the first available source (Ex before deprecated, SessionLapsTotal first) wins.
+  if (IRACING_IDENTITY_CONVERSIONS[variable.id] === true && !(CANONICAL_PASS_THROUGH[variable.id] && variable.id.includes(".competitor.")) && sourcePaths.every((source) => source.toLowerCase().startsWith("iracing."))) {
+    return readerFor(variable, mapping);
+  }
   const nativeTemperature = (variable.id === "engine.coolant-temperature" || variable.id === "engine.oil-temperature") && nativeUnit === "c" && canonicalUnit === "°c";
   const nativeSteeringTorque = variable.id === "inputs.steering-wheel-torque" && nativeUnit === "n*m" && canonicalUnit === "n·m";
   if (nativeTemperature || nativeSteeringTorque) {

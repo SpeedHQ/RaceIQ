@@ -75,6 +75,12 @@ function hasFiniteFields(value: unknown, fields: string[], booleanFields: string
   return fields.every((field) => typeof record[field] === "number" && Number.isFinite(record[field])) && booleanFields.every((field) => typeof record[field] === "boolean");
 }
 
+/** Fields added after checkpoints were first written: absent is fine, present must be finite. */
+function optionalFinite(value: unknown, fields: string[]): boolean {
+  const record = value as Record<string, unknown>;
+  return fields.every((field) => record[field] === undefined || (typeof record[field] === "number" && Number.isFinite(record[field])));
+}
+
 function validF1StateObject(key: string, value: unknown): boolean {
   if (value === null) return true;
   const fields: Record<string, string[]> = {
@@ -293,10 +299,13 @@ function validF1StateObject(key: string, value: unknown): boolean {
   if (!fields[key] || !hasFiniteFields(value, fields[key], booleans[key] ?? [])) return false;
   if (key === "carDamage" && ((record.engineBlown !== undefined && typeof record.engineBlown !== "boolean") ||
     (record.engineSeized !== undefined && typeof record.engineSeized !== "boolean"))) return false;
-  if (key === "lapData") return Array.isArray(record.allCars) &&
-    record.allCars.every((car) => hasFiniteFields(car, ["currentLapTime", "lastLapTime", "bestLapTime", "position", "pitStatus", "numPitStops", "totalDistance"]));
-  if (key === "carStatus") return Array.isArray(record.allCars) &&
-    record.allCars.every((car) => hasFiniteFields(car, ["tyreCompound", "tyreVisualCompound", "tyreAge"]));
+  if (key === "lapData")
+    return (
+      Array.isArray(record.allCars) && record.allCars.every((car) =>
+        hasFiniteFields(car, ["currentLapTime", "lastLapTime", "bestLapTime", "position", "pitStatus", "numPitStops", "totalDistance"])
+        && optionalFinite(car, ["deltaToCarInFront", "deltaToRaceLeader"]))
+    );
+  if (key === "carStatus") return Array.isArray(record.allCars) && record.allCars.every((car) => hasFiniteFields(car, ["tyreCompound", "tyreVisualCompound", "tyreAge"]));
   return true;
 }
 
@@ -602,8 +611,6 @@ export class F1StateAccumulator {
     // Build grid data
     const grid: F1GridEntry[] = [];
     if (ld.allCars.length > 0 && this.participants.length > 0) {
-      const leaderBestDist = ld.allCars.reduce((max, c) => Math.max(max, c.totalDistance), 0);
-
       for (let i = 0; i < ld.allCars.length && i < this.participants.length; i++) {
         const car = ld.allCars[i];
         const participant = this.participants[i];
@@ -632,8 +639,8 @@ export class F1StateAccumulator {
           currentLapTime: car.currentLapTime,
           lastLapTime: car.lastLapTime,
           bestLapTime: history?.bestLapTime ?? car.bestLapTime,
-          gapToLeader: car.position === 1 ? 0 : (leaderBestDist - car.totalDistance) / Math.max(1, ct.speed / 3.6),
-          gapToCarAhead: 0,
+          gapToLeader: car.deltaToRaceLeader,
+          gapToCarAhead: car.deltaToCarInFront,
           pitStatus: car.pitStatus,
           pitState: f1PitState(car.pitStatus),
           numPitStops: car.numPitStops,
@@ -650,10 +657,7 @@ export class F1StateAccumulator {
         });
       }
 
-      const positionSorted = [...grid].sort((a, b) => a.position - b.position);
-      for (let i = 1; i < positionSorted.length; i++) {
-        positionSorted[i]!.gapToCarAhead = positionSorted[i]!.gapToLeader - positionSorted[i - 1]!.gapToLeader;
-      }
+
     }
     const playerCar = ld.allCars[this.playerCarIndex];
     const playerFormulaClassId = String(sess?.formula ?? 0);

@@ -31,7 +31,7 @@
     "./race-engineer-triggers/timing-opponent-triggers": "./src/race-engineer-triggers/timing-opponent-triggers.ts"
   },
   "scripts": {
-    "lint": "bun ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/live-engineer-core",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/live-engineer-core",

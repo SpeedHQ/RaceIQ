@@ -94,6 +94,8 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@inlang/plugin-m-function-matcher": "2.2.12",
+    "@inlang/plugin-message-format": "4.4.3",
     "@playwright/test": "1.65.1",
     "@raceiq/backend": "workspace:*",
     "@raceiq/backend-core": "workspace:*",

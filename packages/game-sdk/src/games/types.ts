@@ -1,4 +1,5 @@
 import type { GameAdapter } from "@raceiq/shared/games/types";
+import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapDetectorFactory } from "../lap-detection/types";
 import type { LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
@@ -41,6 +42,9 @@ export interface ServerGameRuntimePolicy {
   bestLapFromSession: boolean;
 
   trackCalibration?: TrackCalibration;
+
+  /** Per-pipeline tracker of the route the player is driving, shown in the live header. */
+  createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;
 }
 
 /** Server-only extensions for game adapters — parsing, AI prompts. */
@@ -63,6 +67,12 @@ export interface ServerGameAdapter extends GameAdapter {
 
   /** Parse only detector-facing fields for canonical metadata/index scans. */
   tryParseLapIndex(buf: Buffer, state: unknown, timestampMs?: number): LapIndexPacket | null;
+
+  /**
+   * Native source channels the live schema reads beyond the normalized packet,
+   * snapshotted from parser `state` right after `tryParse` produced a packet.
+   */
+  liveNativeValues?(state: unknown): Readonly<Record<string, unknown>> | undefined;
 
   /** Advance state without constructing a full live telemetry packet. */
   primeParserState(buf: Buffer, state: unknown): void;

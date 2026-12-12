@@ -39,6 +39,7 @@ import { configureHttpAccess, httpAccess } from "./http-access";
 import { readDesktopHostOptions } from "./desktop-host";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
+import { startEventLoopMonitor } from "./event-loop-monitor";
 
 import { liveEngineerVoicePack } from "./live-engineer";
 export interface BootOptions {
@@ -158,11 +159,13 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let startupWorker: StartupWorkerHandle | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
   let stopLiveEngineerVoicePackChecks: (() => void) | null = null;
+  const stopEventLoopMonitor = startEventLoopMonitor();
   installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
     stopLiveEngineerVoicePackChecks: () => stopLiveEngineerVoicePackChecks?.(),
+    stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
       wsManager.clearDashboardUpdateNotification();

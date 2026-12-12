@@ -73,6 +73,7 @@ apps/backend/test/lap-analysis/f1-opportunities.test.ts
 apps/backend/test/lap-analysis/heuristic-evidence.test.ts
 apps/backend/test/lap-analysis/lap-cache.test.ts
 apps/backend/test/lap-analysis/lap-consistency.test.ts
+apps/backend/test/lap-analysis/lap-detector-ac.test.ts
 apps/backend/test/lap-analysis/lap-insight-time-loss.test.ts
 apps/backend/test/lap-analysis/lap-path.test.ts
 apps/backend/test/lap-analysis/lap-target.test.ts

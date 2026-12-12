@@ -160,7 +160,7 @@ export function SessionDesktopTable({
                     aria-disabled={isBlocked || undefined}
                     aria-busy={isProcessing || undefined}
                     data-state={isExpanded ? "selected" : undefined}
-                    className={isExpanded && sessionLaps.length > 0 ? "border-b-0" : undefined}
+                    className={`${isBlocked ? "" : "cursor-pointer"}${isExpanded && sessionLaps.length > 0 ? " border-b-0" : ""}`}
                   >
                     <TableCell className="text-center" onClick={(event) => event.stopPropagation()}>
                       <input type="checkbox" checked={selectedSessions.has(session.id)} onChange={(event) => toggleSessionSelection(session.id, event)} className="accent-app-accent w-4 h-4" />

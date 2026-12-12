@@ -20,6 +20,8 @@ export interface TestOwner {
   preloads: TestPreloads;
   /** Package names declared in the owner's dependencies/devDependencies. */
   declaredDependencies: string[];
+  /** Concurrent processes for the integration suite, each with its own DATA_DIR. */
+  integrationShards: number;
 }
 
 export function ownerTestRoot(owner: TestOwner): string {
@@ -41,7 +43,7 @@ export function discoverTestOwners(root: string, options: { includeDisabled?: bo
       const ownerRoot = manifestPath.slice(0, -"/package.json".length);
       const manifest = JSON.parse(readFileSync(resolve(root, manifestPath), "utf8")) as {
         name?: string;
-        raceiq?: { testOwner?: boolean; testRoot?: string; testPreloads?: Partial<TestPreloads> };
+        raceiq?: { testOwner?: boolean; testRoot?: string; testPreloads?: Partial<TestPreloads>; integrationShards?: unknown };
         dependencies?: Record<string, string>;
         devDependencies?: Record<string, string>;
       };
@@ -53,6 +55,10 @@ export function discoverTestOwners(root: string, options: { includeDisabled?: bo
       if (testRoot !== normalizedRoot && !testRoot.startsWith(`${normalizedRoot}/`)) {
         throw new Error(`${manifestPath}: raceiq.testRoot must stay inside ${normalizedRoot}`);
       }
+      const integrationShards = manifest.raceiq?.integrationShards ?? 1;
+      if (typeof integrationShards !== "number" || !Number.isInteger(integrationShards) || integrationShards < 1) {
+        throw new Error(`${manifestPath}: raceiq.integrationShards must be a positive integer`);
+      }
       owners.push({
         name: manifest.name,
         root: normalizedRoot,
@@ -60,6 +66,7 @@ export function discoverTestOwners(root: string, options: { includeDisabled?: bo
         ...(disabled ? { disabled: true } : {}),
         preloads: { all: manifest.raceiq?.testPreloads?.all ?? [], nonUnit: manifest.raceiq?.testPreloads?.nonUnit ?? [] },
         declaredDependencies: [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})],
+        integrationShards,
       });
     }
   }

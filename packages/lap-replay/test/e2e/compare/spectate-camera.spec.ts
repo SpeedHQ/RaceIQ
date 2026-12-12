@@ -16,7 +16,7 @@ async function settle(page: Page, frames = 4) {
 const game = SEEDED_GAME_CASES.find((candidate) => candidate.gameId === "fm-2023" && candidate.supportedFeatures.includes("compare"));
 if (!game) throw new Error("Spectate camera acceptance requires seeded FM compare case");
 
-test("Space controls Spectate playback instead of focused buttons", async ({ page, request }) => {
+test("Space activates focused Spectate controls and drives playback elsewhere", async ({ page, request }) => {
   test.setTimeout(60_000);
   const pair = await getDistinctPair(request, game.gameId);
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
@@ -26,31 +26,34 @@ test("Space controls Spectate playback instead of focused buttons", async ({ pag
   // Software-rendered browser frames can be slow; keep playback away from
   // the lap end while checking held-key and focused-control behavior.
   await page.getByRole("combobox", { name: "Playback speed", exact: true }).selectOption("0.25");
-  await page.getByRole("slider", { name: "Replay position" }).fill("0");
-  await headingToggle.focus();
+  const position = page.getByRole("slider", { name: "Replay position" });
+  await position.fill("0");
+  // A focused range input has no native Space action, so the replay shortcut owns it.
+  await position.focus();
   await page.keyboard.down("Space");
   await expect(clock).toHaveAttribute("data-playing", "true");
   await page.keyboard.down("Space");
   await page.keyboard.up("Space");
   await expect(clock).toHaveAttribute("data-playing", "true");
-  await expect(headingToggle).not.toBeChecked();
   await page.keyboard.press("Space");
   await expect(clock).toHaveAttribute("data-playing", "false");
+  // Focused switches keep native Space activation instead of toggling playback.
+  await headingToggle.focus();
+  await page.keyboard.press("Space");
+  await expect(headingToggle).toBeChecked();
+  await expect(clock).toHaveAttribute("data-playing", "false");
+  await page.keyboard.press("Space");
   await expect(headingToggle).not.toBeChecked();
   const positionLockToggle = page.getByRole("switch", { name: "Lock cars to same track position" });
+  await expect(positionLockToggle).toBeChecked();
   await positionLockToggle.focus();
   await page.keyboard.press("Space");
-  await expect(clock).toHaveAttribute("data-playing", "true");
-  await expect(positionLockToggle).toBeChecked();
-  await page.keyboard.press("Space");
+  await expect(positionLockToggle).not.toBeChecked();
   await expect(clock).toHaveAttribute("data-playing", "false");
+  await page.keyboard.press("Space");
   await expect(positionLockToggle).toBeChecked();
+  // The focused play button activates natively, which toggles playback once per press.
   await page.getByRole("button", { name: "Play replay", exact: true }).focus();
-  await page.keyboard.press("Space");
-  await expect(clock).toHaveAttribute("data-playing", "true");
-  await page.keyboard.press("Space");
-  await expect(clock).toHaveAttribute("data-playing", "false");
-  await page.getByRole("slider", { name: "Replay position" }).focus();
   await page.keyboard.press("Space");
   await expect(clock).toHaveAttribute("data-playing", "true");
   await page.keyboard.press("Space");

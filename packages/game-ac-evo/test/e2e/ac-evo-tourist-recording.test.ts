@@ -198,6 +198,29 @@ describe("AC EVO tourist timed-attempt lifecycle", () => {
   });
 
 
+  test("activity restart while paused ends the attempt and records the restarted run as a new lap", async () => {
+    const captures: KunosLapCapture[] = [];
+    const engine = createTouristEngine(captures);
+    for (const packet of [
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 0 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 38 }),
+      touristPacket({ CurrentLap: 60, DistanceTraveled: 1500 }),
+      touristPacket({ CurrentLap: 0.5, LastLap: 118.98, LapNumber: 2, DistanceTraveled: 2800 }),
+    ]) await engine.feed(packet);
+    await engine.finalize();
+    expect(captures.map(({ lapNumber, lapTime, invalidReason }) => [lapNumber, lapTime, invalidReason])).toEqual([
+      [1, 11.451, "restarted"],
+      [2, 118.98, undefined],
+    ]);
+    expect(captures[1].packets[0].DistanceTraveled).toBe(38);
+  });
+
   test("mid-attempt attachment does not fabricate timed attempts", async () => {
     const captures: KunosLapCapture[] = [];
     const engine = createTouristEngine(captures);

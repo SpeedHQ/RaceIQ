@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRecentSession, DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import type { SessionRecap as SessionRecapDto } from "@raceiq/shared/racing/sessions/types";
-import type { TrackOutlineData, TrackSectorBounds } from "@/components/SessionRecap";
+import type { CarImage, TrackOutlineData, TrackSectorBounds } from "@/components/SessionRecap";
 
 export type PeriodKey = "today" | "week" | "month" | "year";
 
@@ -39,7 +39,7 @@ export interface HomePageViewProps {
   latestRecapError: boolean;
   latestRecapOutline?: TrackOutlineData;
   latestRecapBounds?: TrackSectorBounds;
-  latestRecapCarImageUrl?: string;
+  latestRecapCarImage?: CarImage;
   onAnalyseSession: (session: DashboardRecentSession) => void;
   lapsLoading?: boolean;
   lapsError?: boolean;
