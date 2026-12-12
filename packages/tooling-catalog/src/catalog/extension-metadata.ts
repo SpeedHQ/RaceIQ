@@ -290,14 +290,6 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     unit: "level",
     description: "F1 anti-lock-brake assist level.",
   },
-  "f1.grid[].gapToLeader": {
-    unit: "s",
-    description: "F1 LapData deltaToRaceLeader (minutes part * 60 + millisecond part) for each competitor; native game value, not estimated.",
-  },
-  "f1.grid[].gapToCarAhead": {
-    unit: "s",
-    description: "F1 LapData deltaToCarInFront (minutes part * 60 + millisecond part) for each competitor; native game value, not estimated.",
-  },
   "f1.grid[].driverId": {
     unit: "id",
     description: "F1 participant identifier for each competitor.",

@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Nog één ronde tot groen",
   "overlays_car_flag_white": "Witte vlag",
   "overlays_car_flag_checkered": "Geblokte vlag",
-  "overlays_car_flag_green": "Groene vlag"
+  "overlays_car_flag_green": "Groene vlag",
+  "spectate_track_scene_wireframe": "{game}-omgeving als draadmodel"
 }

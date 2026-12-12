@@ -3357,5 +3357,6 @@
   "overlays_car_flag_one_lap_to_green": "Eine Runde bis Grün",
   "overlays_car_flag_white": "Weiße Flagge",
   "overlays_car_flag_checkered": "Zielflagge",
-  "overlays_car_flag_green": "Grüne Flagge"
+  "overlays_car_flag_green": "Grüne Flagge",
+  "spectate_track_scene_wireframe": "{game}-Szenerie als Drahtgitter"
 }

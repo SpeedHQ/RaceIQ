@@ -31,7 +31,7 @@ Reuse existing components first: track drawing from `apps/client/src/components/
 
 Phase 1:
 
-- **U1. Widgets.** `relative`, `delta`, `fuel`, `tyres`, `track-map`, `sectors`, `session`, `flags`. Each projects from schema semantics only and implements `live`, `waiting`, `unsupported`, `stale` and `disconnected`. A widget starts once backend task B1 has fixed its semantics in the contract; until B2 lands, develop against schema fixtures that conform to the contract. Fixtures stay in tests and stories only.
+- **U1. Widgets.** New: `relative`, `delta`, `session`, `flags`. Extended (ids from #604): `fuel`, `tires`, `trackmap`, `sectors`. Each projects from schema semantics only and implements `live`, `waiting`, `unsupported`, `stale` and `disconnected`. A widget starts once backend task B1 has fixed its semantics in the contract; until B2 lands, develop against schema fixtures that conform to the contract. Fixtures stay in tests and stories only.
 - **U2. Streaming tab catalogue.** Previews and URL copy for the new widgets, with the per-game availability the schema reports.
 - **U3. Layout editor.** List of placements with add, remove, enable, size and opacity; saves through `PUT /api/overlays/layout`; refetches on `overlay-layout-updated`.
 - **U4. Copy and guide.** Paraglide messages in every locale; widget table and sizes in the user guide.
@@ -65,7 +65,7 @@ U1–U4 need only backend B1 and B3. U5–U6 can be built against the contract w
 | UE1 | Game without the semantic (for example no competitor data) | Widget shows `unsupported`, never an empty list that looks live | Capability check against the schema before rendering | UA2 |
 | UE2 | Telemetry stops mid-session | Widget goes `stale`, then `waiting`; last values are not frozen as live | Existing frame-age logic in `useOverlayData` | UA2 |
 | UE3 | WebSocket reconnect | Widget returns to `live` without reload | Existing store reconnect | UA2 |
-| UE4 | Track with no outline | `track-map` shows `unsupported` for that track | Outline presence is part of the capability check | UA2 |
+| UE4 | Track with no outline | `trackmap` shows `unsupported` for that track | Outline presence is part of the capability check | UA2 |
 | UE5 | Unknown `widget` in URL | Renders `driving` (existing behaviour) | `parseOverlayConfig` unchanged | UA1 |
 | UE6 | Layout with 24 placements | Add control disabled with an explanation | Limit read from the shared contract module | UA5 |
 | UE7 | Two tabs edit at once | Later save wins; the other tab refetches and shows it | Query invalidation on broadcast; unsaved local edits are kept until saved or discarded | UA6, UA7 |

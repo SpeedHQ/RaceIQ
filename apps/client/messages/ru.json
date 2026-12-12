@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Один круг до зелёного",
   "overlays_car_flag_white": "Белый флаг",
   "overlays_car_flag_checkered": "Клетчатый флаг",
-  "overlays_car_flag_green": "Зелёный флаг"
+  "overlays_car_flag_green": "Зелёный флаг",
+  "spectate_track_scene_wireframe": "Окружение {game} в каркасном виде"
 }

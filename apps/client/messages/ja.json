@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "グリーンまであと1周",
   "overlays_car_flag_white": "白旗",
   "overlays_car_flag_checkered": "チェッカーフラッグ",
-  "overlays_car_flag_green": "緑旗"
+  "overlays_car_flag_green": "緑旗",
+  "spectate_track_scene_wireframe": "{game}の風景をワイヤーフレーム表示"
 }

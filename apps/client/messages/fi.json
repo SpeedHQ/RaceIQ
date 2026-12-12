@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Yksi kierros vihreään",
   "overlays_car_flag_white": "Valkoinen lippu",
   "overlays_car_flag_checkered": "Ruutulippu",
-  "overlays_car_flag_green": "Vihreä lippu"
+  "overlays_car_flag_green": "Vihreä lippu",
+  "spectate_track_scene_wireframe": "{game}:n maisema rautalankamallina"
 }

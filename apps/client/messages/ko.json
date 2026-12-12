@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "그린까지 1랩",
   "overlays_car_flag_white": "백색 플래그",
   "overlays_car_flag_checkered": "체커 플래그",
-  "overlays_car_flag_green": "녹색 플래그"
+  "overlays_car_flag_green": "녹색 플래그",
+  "spectate_track_scene_wireframe": "{game} 와이어프레임 풍경"
 }

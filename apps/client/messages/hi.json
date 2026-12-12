@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "हरे तक एक लैप",
   "overlays_car_flag_white": "सफेद झंडा",
   "overlays_car_flag_checkered": "चेकर्ड झंडा",
-  "overlays_car_flag_green": "हरा झंडा"
+  "overlays_car_flag_green": "हरा झंडा",
+  "spectate_track_scene_wireframe": "{game} वायरफ़्रेम दृश्य"
 }

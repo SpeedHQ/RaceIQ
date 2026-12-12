@@ -84,7 +84,7 @@ function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     sectorsDataStatus: "available",
     tiresDataStatus: "available",
     fuelDataStatus: "available",
-    sectors: { count: 3, current: 2, currentTimes: [30.112, 31.004, undefined], lastTimes: [30.288, 31.102, 31.221], bestTimes: [30.112, 30.951, 31.034] },
+    sectors: { count: 3, current: 2, currentTimes: [30.112, 31.004, undefined], lastTimes: [30.288, 31.102, 31.221], bestTimes: [30.112, 30.951, 31.034], lastLapS: 92.611, bestLapS: 92.184 },
     tires: {
       compound: "Soft",
       thresholdsC: { cold: 70, warm: 100, hot: 120 },

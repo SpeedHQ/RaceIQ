@@ -110,9 +110,6 @@ export function decodeF1Motion(data: Buffer, playerCarIndex: number): F1MotionDa
 // specification (v3): https://forums.ea.com/t5/s/tghpe58374/attachments/tghpe58374/f1-games-game-info-hub-en/61/4/Data%20Output%20from%20F1%2025%20v3.pdf
 // - PacketSessionData: sessionType u8 @6, trackId i8 @7, formula u8 @8, sessionTimeLeft u16 @9 (seconds),
 //   sessionDuration u16 @11, pitSpeedLimit u8 @13.
-// - LapData (57 B/car): sector2TimeMinutesPart u8 @13, deltaToCarInFrontMSPart u16 @14,
-//   deltaToCarInFrontMinutesPart u8 @16, deltaToRaceLeaderMSPart u16 @17,
-//   deltaToRaceLeaderMinutesPart u8 @19, lapDistance f32 @20.
 export function decodeF1Session(data: Buffer): F1SessionData | null {
   if (data.length < 8) return null;
   const samples = data.length >= 127 ? data.readUInt8(126) : 0;

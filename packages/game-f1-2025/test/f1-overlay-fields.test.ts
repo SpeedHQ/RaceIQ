@@ -26,27 +26,7 @@ test("Session decoder reads native sessionTimeLeft seconds at body offset 9", ()
   expect(decodeF1Session(body)).toMatchObject({ sessionTimeLeft: 1234, pitSpeedLimit: 80 });
 });
 
-test("LapData decoder combines native minute and millisecond delta parts per car", () => {
-  const body = Buffer.alloc(57 * 22);
-  const set = (car: number, ahead: [number, number], leader: [number, number]) => {
-    const o = car * 57;
-    body.writeUInt16LE(ahead[1], o + 14);
-    body[o + 16] = ahead[0];
-    body.writeUInt16LE(leader[1], o + 17);
-    body[o + 19] = leader[0];
-    body.writeFloatLE(1500, o + 20); // lapDistance neighbours the delta fields
-  };
-  set(0, [0, 0], [0, 0]);
-  set(5, [0, 1500], [2, 30_250]);
-  set(6, [1, 59_999], [3, 500]);
-  const lap = decodeF1LapData(body, 5);
-  expect(lap?.lapDistance).toBe(1500);
-  expect(lap?.allCars[0]).toMatchObject({ deltaToCarInFront: 0, deltaToRaceLeader: 0 });
-  expect(lap?.allCars[5]).toMatchObject({ deltaToCarInFront: 1.5, deltaToRaceLeader: 150.25 });
-  expect(lap?.allCars[6]).toMatchObject({ deltaToCarInFront: 119.999, deltaToRaceLeader: 180.5 });
-});
-
-test("parser publishes native gaps and session time left in milliseconds", () => {
+test("parser publishes session time left in milliseconds", () => {
   const state = f1Parser.createParserState();
   const session = frame(1, 926);
   session.writeUInt16LE(900, 29 + 9);
@@ -67,6 +47,4 @@ test("parser publishes native gaps and session time left in milliseconds", () =>
   const status = frame(7, 1445);
   const packet = f1Parser.tryParse(status, state);
   expect(packet?.f1?.sessionTimeLeftMs).toBe(900_000);
-  expect(packet?.f1?.grid.find((entry) => entry.position === 1)).toMatchObject({ gapToLeader: 0, gapToCarAhead: 0 });
-  expect(packet?.f1?.grid.find((entry) => entry.position === 2)).toMatchObject({ gapToLeader: 67, gapToCarAhead: 62.5 });
 });

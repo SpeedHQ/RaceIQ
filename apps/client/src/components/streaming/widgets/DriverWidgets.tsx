@@ -156,8 +156,8 @@ export function SectorsWidget({ data }: { data: OverlayData }) {
             </div>
             <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-app-border pt-1.5 font-mono text-app-caption tabular-nums text-app-text-muted">
               <span className="truncate">{m.streaming_current_time()} <span className="text-app-text">{formatOverlayLapTime(data.currentLapS)}</span></span>
-              <span className="truncate text-center">{m.streaming_last_lap()} <span className="text-app-text">{formatOverlayLapTime(data.lastLapS)}</span></span>
-              <span className="truncate text-right">{m.streaming_best_lap()} <span style={{ color: "var(--lap-record)" }}>{formatOverlayLapTime(data.bestLapS)}</span></span>
+              <span className="truncate text-center">{m.streaming_last_lap()} <span className="text-app-text">{formatOverlayLapTime(sectors.lastLapS)}</span></span>
+              <span className="truncate text-right">{m.streaming_best_lap()} <span style={{ color: "var(--lap-record)" }}>{formatOverlayLapTime(sectors.bestLapS)}</span></span>
             </div>
           </div>
         )}

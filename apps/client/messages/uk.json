@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Одне коло до зеленого",
   "overlays_car_flag_white": "Білий прапор",
   "overlays_car_flag_checkered": "Картатий прапор",
-  "overlays_car_flag_green": "Зелений прапор"
+  "overlays_car_flag_green": "Зелений прапор",
+  "spectate_track_scene_wireframe": "Оточення {game} у каркасному вигляді"
 }

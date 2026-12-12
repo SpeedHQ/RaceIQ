@@ -48,6 +48,9 @@ interface OverlaySectors {
   currentTimes: readonly (number | undefined)[];
   lastTimes: readonly (number | undefined)[];
   bestTimes: readonly (number | undefined)[];
+  /** Lap totals from the same sector context as the splits. */
+  lastLapS?: number;
+  bestLapS?: number;
 }
 interface OverlayFuel extends FuelDisplay {
   /** Tank capacity in litres; only when the capacity channel declares litres. */
@@ -138,7 +141,7 @@ function projectSectors(sectors: LiveTelemetryFrameMessageV1["context"]["sectors
   const count = sectors.sectorCount;
   const times = (values: readonly number[] | undefined) => Array.from({ length: count }, (_, index) => positive(values?.[index]));
   const current = Number.isInteger(sectors.currentSector) && sectors.currentSector >= 0 && sectors.currentSector < count ? sectors.currentSector : 0;
-  return { count, current, currentTimes: times(sectors.currentTimes), lastTimes: times(sectors.lastTimes), bestTimes: times(sectors.bestTimes) };
+  return { count, current, currentTimes: times(sectors.currentTimes), lastTimes: times(sectors.lastTimes), bestTimes: times(sectors.bestTimes), lastLapS: positive(sectors.lastLapTime), bestLapS: positive(sectors.bestLapTime) };
 }
 
 export const KPA_PER_PSI = 6.894757293168361;

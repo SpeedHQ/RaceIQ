@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Jedno okrążenie do zielonej",
   "overlays_car_flag_white": "Biała flaga",
   "overlays_car_flag_checkered": "Flaga w szachownicę",
-  "overlays_car_flag_green": "Zielona flaga"
+  "overlays_car_flag_green": "Zielona flaga",
+  "spectate_track_scene_wireframe": "Sceneria {game} jako siatka"
 }

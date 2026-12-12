@@ -3357,5 +3357,6 @@
   "overlays_car_flag_one_lap_to_green": "One lap to green",
   "overlays_car_flag_white": "White flag",
   "overlays_car_flag_checkered": "Checkered flag",
-  "overlays_car_flag_green": "Green flag"
+  "overlays_car_flag_green": "Green flag",
+  "spectate_track_scene_wireframe": "{game} wireframe scenery"
 }

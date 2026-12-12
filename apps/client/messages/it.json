@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Un giro al verde",
   "overlays_car_flag_white": "Bandiera bianca",
   "overlays_car_flag_checkered": "Bandiera a scacchi",
-  "overlays_car_flag_green": "Bandiera verde"
+  "overlays_car_flag_green": "Bandiera verde",
+  "spectate_track_scene_wireframe": "Scenario {game} in wireframe"
 }

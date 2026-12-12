@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Un tour avant le vert",
   "overlays_car_flag_white": "Drapeau blanc",
   "overlays_car_flag_checkered": "Drapeau à damier",
-  "overlays_car_flag_green": "Drapeau vert"
+  "overlays_car_flag_green": "Drapeau vert",
+  "spectate_track_scene_wireframe": "Décor {game} en fil de fer"
 }

@@ -3354,5 +3354,6 @@
   "overlays_car_flag_one_lap_to_green": "Una vuelta para verde",
   "overlays_car_flag_white": "Bandera blanca",
   "overlays_car_flag_checkered": "Bandera de cuadros",
-  "overlays_car_flag_green": "Bandera verde"
+  "overlays_car_flag_green": "Bandera verde",
+  "spectate_track_scene_wireframe": "Escenario de {game} en malla de alambre"
 }
