@@ -1,10 +1,17 @@
+# Slowest files first: integration shards pull from this list in order.
+apps/backend/test/runtime/ac-evo-free-roam-visit.test.ts
+apps/backend/test/session-capture/f1-rewind-live.test.ts
+apps/backend/test/session-capture/bundle-consumers.test.ts
+apps/backend/test/db/database-path.test.ts
+apps/backend/test/db/dashboard-queries.test.ts
+apps/backend/test/session-capture/raw-binary-storage.test.ts
+apps/backend/test/session-capture/historical-reconciliation.test.ts
+apps/backend/test/motec/motec-import.test.ts
 apps/backend/test/ai/chat/chat-generations.test.ts
 apps/backend/test/ai/chat/chat-route-context.test.ts
 apps/backend/test/ai/providers/tune-intent-provider.test.ts
 apps/backend/test/ai/tools/corner-coaching-reader.test.ts
 apps/backend/test/ai/tools/driver-inputs.test.ts
-apps/backend/test/db/database-path.test.ts
-apps/backend/test/db/dashboard-queries.test.ts
 apps/backend/test/db/dashboard-mutations.test.ts
 apps/backend/test/db/dashboard-summaries.test.ts
 apps/backend/test/db/lap-ownership.test.ts
@@ -28,7 +35,6 @@ apps/backend/test/experiments/drills/atomic-chat-mutations.test.ts
 apps/backend/test/experiments/drills/versions.test.ts
 apps/backend/test/lap-analysis/lap-export-zip.test.ts
 apps/backend/test/lap-analysis/recap/dashboard-read.test.ts
-apps/backend/test/motec/motec-import.test.ts
 apps/backend/test/race-results/f1-session-metadata-repair.test.ts
 apps/backend/test/race-results/race-results-storage.test.ts
 apps/backend/test/race-results/raw-capture-identity.test.ts
@@ -48,7 +54,6 @@ apps/backend/test/runtime/dashboard-auth.test.ts
 apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/ac-evo-time-attack.test.ts
 apps/backend/test/runtime/ac-evo-free-roam.test.ts
-apps/backend/test/runtime/ac-evo-free-roam-visit.test.ts
 apps/backend/test/runtime/iracing-supervisor-capture.test.ts
 apps/backend/test/runtime/release-feature-flags.test.ts
 apps/backend/test/runtime/stale-session-jobs.test.ts
@@ -60,9 +65,7 @@ apps/backend/test/session-capture/seed-splits.test.ts
 apps/backend/test/session-capture/dashboard-processing.test.ts
 apps/backend/test/session-capture/elapsed-duration.test.ts
 apps/backend/test/session-capture/generic-sparse-recorder.test.ts
-apps/backend/test/session-capture/historical-reconciliation.test.ts
 apps/backend/test/session-capture/lap-index-import.test.ts
-apps/backend/test/session-capture/raw-binary-storage.test.ts
 apps/backend/test/session-capture/session-cleanup.test.ts
 apps/backend/test/session-capture/session-downsample.test.ts
 apps/backend/test/session-capture/session-downsample-publication.test.ts
@@ -72,7 +75,6 @@ apps/backend/test/session-capture/session-compressor.test.ts
 apps/backend/test/session-capture/session-recorder.test.ts
 apps/backend/test/routes/iracing-incident-report.test.ts
 apps/backend/test/routes/iracing-semantic-telemetry.test.ts
-apps/backend/test/session-capture/bundle-consumers.test.ts
 apps/backend/test/session-capture/live-capture-boundaries.test.ts
 apps/backend/test/session-capture/live-parser-evidence.test.ts
 apps/backend/test/session-capture/live-recovery.test.ts
@@ -108,7 +110,6 @@ apps/backend/test/lap-analysis/corner-resolution.test.ts
 apps/backend/test/session-capture/live-source-reader.test.ts
 apps/backend/test/session-capture/live-worker-catchup.test.ts
 apps/backend/test/session-capture/direct-recorder.test.ts
-apps/backend/test/session-capture/f1-rewind-live.test.ts
 apps/backend/test/session-capture/direct-recording-ingress.test.ts
 apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
