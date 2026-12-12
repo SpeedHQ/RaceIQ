@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTracksCatalogueHost } from "../host";
 import type { TrackInfo } from "../../contracts/types";
@@ -17,7 +18,8 @@ function MarkerIcon({ type, size }: { type: FreeRoamMarkerType; size: number }) 
 
 /** Detail view of a free-roam world: an explorable road map with the game's points of interest. Only Time Attack runs and sprints are recorded, and they are listed on their own tabs, so there are no laps here. */
 export function FreeRoamDetail({ track, onBack }: { track: TrackInfo & { mapUrl: string }; onBack: () => void }) {
-  const { AppInput, Button, m, getLocale } = useTracksCatalogueHost();
+  const { AppInput, Button, m, getLocale, operations } = useTracksCatalogueHost();
+  const { data: sceneAvailable = false } = useQuery({ queryKey: ["evo-scene-available"], queryFn: operations.evoSceneAvailable, retry: false });
   const [markers, setMarkers] = useState<FreeRoamMarker[]>([]);
   const [hidden, setHidden] = useState<ReadonlySet<FreeRoamMarkerType>>(new Set());
   const [search, setSearch] = useState("");
@@ -75,8 +77,8 @@ export function FreeRoamDetail({ track, onBack }: { track: TrackInfo & { mapUrl:
         <InlineTrackMap
           src={track.mapUrl}
           alt={m.trackdetail_map_alt({ track: track.name, variant: track.variant })}
-          satellite={track.satelliteUrl ?? undefined}
-          roadChart={track.roadChartUrl ?? undefined}
+          satellite={sceneAvailable ? track.satelliteUrl ?? undefined : undefined}
+          roadChart={sceneAvailable ? track.roadChartUrl ?? undefined : undefined}
           layers="roads"
           className="min-h-[320px] flex-1 rounded-lg border border-app-border bg-app-bg"
           onMarkers={setMarkers}

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
@@ -7,6 +7,20 @@ import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/suppor
 
 import type { TrackLap } from "../../contracts/laps";
 import type { TimeAttackRouteResponse } from "../../contracts/time-attack";
+
+const ONE_PIXEL_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+
+/**
+ * STUBBED DATA: CI has no AC EVO install, so the install check, satellite photo and road chart answer as if the
+ * game's files were available.
+ */
+async function stubEvoSceneFilesAvailable(page: Page) {
+  await page.route("**/api/replay/game-installs/ac-evo", (route) => route.fulfill({ json: { directory: "/stub/ac-evo", source: "manual", detected: true } }));
+  await page.route("**/api/replay/evo-scene/satellite?*", (route) => route.fulfill({ contentType: "image/png", body: ONE_PIXEL_PNG }));
+  await page.route("**/api/replay/evo-scene/road-chart?*", (route) => new URL(route.request().url()).searchParams.has("level")
+    ? route.fulfill({ contentType: "image/png", body: ONE_PIXEL_PNG })
+    : route.fulfill({ json: { tileM: 512, tilePx: 1024, levels: { 0: [[0, 0]] } } }));
+}
 
 type TrackCapability = {
   guides: readonly string[];
@@ -197,6 +211,7 @@ test("track lap deletion uses imported disposable data and cleans imported sessi
 
 test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
+  await stubEvoSceneFilesAvailable(page);
   // STUBBED DATA: the catalogue as the real backend returns it, except the Eifel card reports one saved run.
   // The server-side count from real saved runs is covered by apps/backend/test/runtime/ac-evo-time-attack.test.ts.
   await page.route(/\/api\/tracks(\?.*)?$/, async (route) => {
@@ -321,6 +336,7 @@ async function stubTimeAttackRuns(page: import("@playwright/test").Page, routeId
 
 test("AC EVO Eifel time attack lists every route, un-stubbed", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
+  await stubEvoSceneFilesAvailable(page);
   // The Tracks page's Time Attack tab lists every route as a card (TA-1).
   await page.goto("/ac-evo/tracks/time-attack", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("tab", { name: "Time Attack", selected: true })).toBeVisible({ timeout: 20_000 });
