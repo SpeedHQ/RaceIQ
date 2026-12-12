@@ -1,5 +1,5 @@
 import type { RacePlanBaseline, RacePlanWeather, RacePlanWeatherCategory } from "./race-plan";
-import type { MetricRate, StintSummary } from "./strategy";
+import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 
 export function classifyRacePlanWeather(value: string | null): RacePlanWeatherCategory {
   if (value === "dry" || value === "0" || value === "1" || value === "2") return "dry";

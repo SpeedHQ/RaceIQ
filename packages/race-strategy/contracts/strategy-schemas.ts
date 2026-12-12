@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { GameIdSchema } from "../../games/ids";
-import type { CompatibilityContext, HistoricalBaseline, MetricRate, PitEstimatePage, PitEstimateRecord, SourceOrder, StintSummary, StrategyLapMetric, StrategyLapMetricsResponse, StrategyLapMetricValue, StrategyLapTireMetric } from "./strategy";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
+import type { CompatibilityContext, HistoricalBaseline, MetricRate, PitEstimatePage, PitEstimateRecord, SourceOrder, StintSummary, StrategyLapMetric, StrategyLapMetricsResponse, StrategyLapMetricValue, StrategyLapTireMetric } from "@raceiq/shared/racing/live/strategy";
 
 const finite = z.number().finite();
 const count = z.number().int().nonnegative().safe();

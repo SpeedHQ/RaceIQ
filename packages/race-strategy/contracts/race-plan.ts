@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { GameIdSchema, type GameId } from "../../games/ids";
+import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { CompatibilityContextSchema, MetricRateSchema, StintSummarySchema } from "./strategy-schemas";
-import type { StintSummary, StrategyFuelUnit } from "./strategy";
+import type { StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 
 const finite = z.number();
 const fourCompounds = z.tuple([z.string().nullable(), z.string().nullable(), z.string().nullable(), z.string().nullable()]);
