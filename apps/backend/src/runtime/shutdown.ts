@@ -13,6 +13,7 @@ export interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
   getStartupWorker(): StartupWorkerHandle | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;
+  stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
 }
 
@@ -20,6 +21,7 @@ export function installShutdown({
   getNativeSources,
   getStartupWorker,
   stopClassificationMigrationWorker,
+  stopEventLoopMonitor,
   clearDashboardPublicationNotifications,
 }: ShutdownOptions): void {
   let shutdownPromise: Promise<void> | null = null;
@@ -27,6 +29,7 @@ export function installShutdown({
     if (shutdownPromise) return shutdownPromise;
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
     stopLayoutMigrationAdmission();
+    void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();
     const startupStop = getStartupWorker()?.stop();
     // Observe rejection immediately while the other ingress owners are draining.

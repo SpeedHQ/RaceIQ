@@ -157,17 +157,18 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
+  const stopEventLoopMonitor = startEventLoopMonitor();
   installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
+    stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
       wsManager.clearDashboardUpdateNotification();
     },
   });
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
-  startEventLoopMonitor();
   if (!dumpMode) {
     startupWorker = startStartupWorker(
       () => wsManager.notifyDashboardUpdated(),

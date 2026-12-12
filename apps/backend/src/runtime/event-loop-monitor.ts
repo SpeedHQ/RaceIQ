@@ -1,14 +1,18 @@
+import { Effect, Fiber } from "effect";
+
 const SAMPLE_MS = 100;
 const REPORT_BLOCKED_MS = 250;
 
-export function startEventLoopMonitor(): () => void {
-  let expected = performance.now() + SAMPLE_MS;
-  const timer = setInterval(() => {
-    const now = performance.now();
-    const blockedMs = now - expected;
-    if (blockedMs > REPORT_BLOCKED_MS) console.warn(`[EventLoop] Main thread blocked for ${Math.round(blockedMs)}ms`);
-    expected = now + SAMPLE_MS;
-  }, SAMPLE_MS);
-  timer.unref();
-  return () => clearInterval(timer);
+const monitorEventLoop = Effect.gen(function* () {
+  while (true) {
+    const started = performance.now();
+    yield* Effect.sleep(SAMPLE_MS);
+    const blockedMs = performance.now() - started - SAMPLE_MS;
+    if (blockedMs > REPORT_BLOCKED_MS) yield* Effect.sync(() => console.warn(`[EventLoop] Main thread blocked for ${Math.round(blockedMs)}ms`));
+  }
+});
+
+export function startEventLoopMonitor(): () => Promise<void> {
+  const fiber = Effect.runFork(monitorEventLoop);
+  return () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined);
 }
