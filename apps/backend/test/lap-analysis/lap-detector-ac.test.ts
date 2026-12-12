@@ -57,6 +57,7 @@ function makeFakeDb() {
     },
     getTuneAssignment: async () => null,
     getTrackOutlineSectors: async () => null,
+    setLapMetrics: async () => {},
     // These fake laps never carry a tuning session / tune, so
     // reconcileAutoExclusionsForLap (packages/experiments/auto-exclude.ts) always
     // no-ops after seeing null/null here.
@@ -87,7 +88,7 @@ function packet(fields: Partial<TelemetryPacket>): TelemetryPacket {
 }
 
 test.each([["full", true], ["indexed", true], ["full", false], ["indexed", false]] as const)("native ACC %s import isolates reset and next-lap yellow evidence (reset=%s)", async (mode, reset) => {
-  const db = { ...makeFakeDb(), setLapMetrics: async () => {} };
+  const db = makeFakeDb();
   const detector = new LapDetectorAcc({ db, bypassPacketRateFilter: true });
   const physics = Buffer.alloc(PHYSICS.SIZE);
   const stat = Buffer.alloc(STATIC.SIZE);
