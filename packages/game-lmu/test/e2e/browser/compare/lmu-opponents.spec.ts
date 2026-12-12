@@ -518,8 +518,6 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   const speedGauge = inputs.locator('svg[role="img"]').first();
   await expect(speedGauge).toBeVisible();
   await expect(inputs.locator('[data-pedal="inputs.brake"]')).toHaveAttribute("aria-label", /—/);
-  const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-  if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
   await page.getByRole("tab", { name: "Dynamics", exact: true }).click();
   const speedChannel = page.locator('[data-channel-id="motion.speed"]');
   await expect(speedChannel).toBeVisible();
@@ -711,8 +709,6 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
     await expect(canvas).toHaveAttribute("data-a-rendered-car-world-y", "0.36");
     await expect(canvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
     const speedChannel = page.locator('[data-channel-id="motion.speed"]');
-    const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
-    if ((await telemetryToggle.getAttribute("aria-expanded")) !== "true") await telemetryToggle.click();
     await page.getByRole("tab", { name: "Dynamics", exact: true }).click();
     await expect(speedChannel).toBeVisible();
     const speedValue = speedChannel.locator("canvas[data-current-a]");
