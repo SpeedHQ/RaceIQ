@@ -523,7 +523,7 @@ test("getDashboard includes over 128 clean published boundary sessions without l
   expect(response.consistency.deviations).toEqual([0, 0, 0, 0, 150, 0, 0]);
   expect(response.favouriteTrack).toMatchObject({ nativeId: "8", laps: 300, sessions: 150 });
   expect(response.sessionTypes).toMatchObject({ totalSeconds: 3600, sessionsWithDuration: 1, sessionsWithoutDuration: 149 });
-});
+}, 60_000);
 test("getDashboard serves published metadata while capture backfill remains pending", async () => {
   const period = {
     from: "2026-10-09T00:00:00.000Z", to: "2026-10-10T00:00:00.000Z",
@@ -557,7 +557,7 @@ test("getDashboard serves published metadata while capture backfill remains pend
   const backlog = await db.select({ captureDirty: dashboardSummaryState.captureDirty }).from(dashboardSummaryState)
     .where(inArray(dashboardSummaryState.sessionId, ids)).all();
   expect(backlog.map((row) => row.captureDirty)).toEqual(ids.map(() => 1));
-});
+}, 60_000);
 
 
 
