@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "実行中",
   "overlays_shell_state_failed": "オーバーレイウィンドウを開けませんでした",
   "overlays_shell_remote_note": "これらの操作は、このデバイスではなく RaceIQ を実行している PC に作用します。",
+
+  "overlays_shell_focus_note": "オーバーレイはゲームが前面にあるときだけ表示されます。画面上で配置するには「レイアウトを編集」をオンにしてください。",
+
+  "overlays_toolbar_title": "オーバーレイエディター",
+
+  "overlays_toolbar_hint": "ウィジェットをドラッグして移動し、角をドラッグしてサイズを変更します。保存すると変更が保持されます。",
+
+  "overlays_toolbar_add": "ウィジェットを追加",
+
+  "overlays_toolbar_catalog_title": "ウィジェットを選択",
+
+  "overlays_toolbar_back": "戻る",
+
+  "overlays_toolbar_done": "完了",
+  "overlays_canvas_move": "{widget}を移動",
+  "overlays_canvas_resize": "{widget}のサイズを変更",
   "overlays_shell_unsupported_note": "画面オーバーレイには Windows 版 RaceIQ デスクトップアプリが必要です。代わりにブラウザソースの URL を使用してください。",
   "overlays_streaming_widget_relative_title": "リレイティブ",
   "overlays_streaming_widget_relative_description": "コース上で最も近い車と秒単位の差を表示します。",

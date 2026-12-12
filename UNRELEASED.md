@@ -5,9 +5,10 @@
 - In Replay and Compare’s Spectate view, show installed Assetto Corsa EVO and F1 2025 scenery in an optional black wireframe style that highlights kerbs and leaves out trees.
 - In Lap Replay and Compare, corner names in AI analysis and chat are clickable: the replay jumps to that corner, marks it on the map and telemetry chart, and plays it once (Shift-click to loop, Esc to stop).
 - OBS stream overlays have a sharper broadcast look and add lap times, a pace chart, steering inputs, sectors, tyres, fuel, ERS, track map, g-force, weather and a post-session recap.
+- OBS overlay widget URLs work without signing in, even with a dashboard password; anyone who can reach RaceIQ can view live telemetry, session recaps and track maps through them, but not change anything.
 - Car damage on the F1 live dashboard and the OBS damage overlay now shows a labelled top-down car, with damaged parts highlighted by severity.
 - On the Streaming tab, new Relative, Delta, Session and Flags overlay widgets join the existing ones, and a saved overlay layout with position, size and opacity is shared by browser sources and on-screen overlays.
-- RaceIQ Desktop for Windows can show your overlay widgets on top of your game in borderless or windowed mode, and Ctrl+Shift+O switches them to layout editing.
+- RaceIQ Desktop for Windows can show your overlay widgets on top of your game in borderless or windowed mode, only while the game is in front. Edit layout (or Ctrl+Shift+O) lets you add, drag, resize and save widgets directly on screen in one overlay layer.
 ### Fixes
 - F1 25 gaps to the car ahead and to the leader now use the game's own timing instead of an estimate from distance and speed.
 - Live iRacing telemetry now shows channels such as suspension travel while you drive, instead of reporting them as unavailable.

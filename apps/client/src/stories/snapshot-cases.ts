@@ -218,10 +218,10 @@ export const REUSABLE_UI_SNAPSHOT_CASES: readonly StorybookSnapshotCase[] = [
     viewport: { width: 1400, height: 800 },
   },
   {
-    name: "StreamingOverlaysDesktopEditMode",
-    id: "streaming-overlays--desktop-edit-mode",
-    outputName: "snapshot-StreamingOverlaysDesktopEditMode.png",
-    viewport: { width: 1400, height: 500 },
+    name: "StreamingOverlaysDesktopCanvasEditing",
+    id: "streaming-overlays--desktop-canvas-editing",
+    outputName: "snapshot-StreamingOverlaysDesktopCanvasEditing.png",
+    viewport: { width: 1280, height: 720 },
   },
   {
     name: "StreamingTab",

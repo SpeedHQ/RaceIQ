@@ -9,7 +9,7 @@ Owned here:
 - Live schema semantics the new widgets need (contract section 1).
 - Layout storage and routes (contract section 2).
 - Overlay host status, routes, broadcasts and the backend side of the host channel (contract section 3).
-- Overlay windows in the existing Tauri desktop app (`apps/desktop/`).
+- The overlay window (one `overlay-canvas` window) in the existing Tauri desktop app (`apps/desktop/`).
 - Shipping that desktop app on Windows as a new release: a wrapper that launches the bundled `raceiq.exe` server and connects its window to it. `raceiq.exe` itself and its standalone installer, tray and updater are not changed.
 
 Not owned here: widget rendering, the Streaming tab, translations, user docs.
@@ -25,7 +25,7 @@ Not owned here: widget rendering, the Streaming tab, translations, user docs.
 | WebSocket notifications | `packages/backend-core/runtime/websocket-manager.ts` (`broadcastNotification`) |
 | Release feature flag `gameOverlays` | `packages/shared/platform/runtime/release-feature-flags.ts` |
 | Host channel, backend side | `apps/backend/src/runtime/desktop-host.ts` (stdout records), `apps/backend/src/runtime/shutdown.ts` (stdin reader) |
-| Overlay windows | new `overlay` module in `apps/desktop/src-tauri/src/`, wired from `main.rs` and `backend.rs` |
+| Overlay window | new `overlay` module in `apps/desktop/src-tauri/src/`, wired from `main.rs` and `backend.rs` |
 | Windows desktop build and release | `packages/tooling/desktop/build.ts`, `apps/desktop/src-tauri/tauri.conf.json`, `.github/workflows/build-test.yml`, `.github/workflows/release.yml` |
 
 ## Tasks
@@ -50,9 +50,9 @@ Phase 2b (overlays in the host):
 
 - **B5. Feature flag.** `gameOverlays` / `RACEIQ_FEATURE_GAME_OVERLAYS`, default off.
 - **B6. Host channel.** Host launches the backend with `RACEIQ_DESKTOP_OVERLAYS=1` on Windows and pipes stdin on every platform it advertises overlays on. Backend emits `raceiq-overlay` stdout records; the stdin reader in `shutdown.ts` dispatches `overlay-*` lines and keeps the shutdown command unchanged.
-- **B7. Overlay windows.** Rust `overlay` module: parse `raceiq-overlay` records in the existing stdout reader thread; reconcile windows to the layout (create, move, close); transparent, undecorated, always-on-top, skip-taskbar, click-through unless editing; report bounds on gesture end; register the hotkey with `tauri-plugin-global-shortcut`. Window URLs come only from the host's validated `raceiq-ready` origin. Overlay windows get no capabilities.
+- **B7. Overlay window.** Rust `overlay` module: parse `raceiq-overlay` records in the existing stdout reader thread; reconcile the single borderless, transparent, always-on-top, skip-taskbar `overlay-canvas` window spanning the union of all monitors, loading `/overlay-canvas?monitors=<JSON>` (physical px relative to the window); click-through unless editing, mouse captured and focused while editing; show it while editing or while an enabled placement exists and a registered game is in front; send `overlay-editing false` on Alt+F4 while editing; register the hotkey with `tauri-plugin-global-shortcut`. The window URL comes only from the host's validated `raceiq-ready` origin. The window gets no capabilities.
 - **B8. Host routes and broadcast.** Contract section 3, including remembered running state and `starting` → `running` on `overlay-applied`.
-- **B9. Shutdown order.** Host closes overlay windows, then runs its existing `backend::stop` drain.
+- **B9. Shutdown order.** Host closes the overlay window, then runs its existing `backend::stop` drain.
 
 B1 blocks UI widget work per widget. B3 blocks UI layout work and should land first; it is small. W1–W6 block shipping phase 2 but not building it: B5–B9 can be developed and tested on a local Windows host build. Phase 2 work is independent of phase 1 UI work.
 
@@ -64,9 +64,9 @@ B1 blocks UI widget work per widget. B3 blocks UI layout work and should land fi
 - BA4: every semantic added in B2 appears in the live schema only for games that report it; no existing semantic changes meaning.
 - BA5: with the feature off, off Windows, or without `RACEIQ_DESKTOP_OVERLAYS=1`, host status is `unsupported` with the matching `reason`, and `start` returns `409`.
 - BA6: `start` emits one `apply` with `running: true` and reaches `running` after `overlay-applied`; a second `start` emits no duplicate windows.
-- BA7: an `overlay-bounds` message updates the stored placement and broadcasts `overlay-layout-updated`.
+- BA7: a layout saved from the canvas page with `PUT /api/overlays/layout` is persisted and broadcasts `overlay-layout-updated`; `overlay-editing false` from the host (Alt+F4 or hotkey) sets `editing` to `false`.
 - BA8: an `overlay-error` yields `failed`/`window-error`, with capture and WebSocket broadcast unaffected.
-- BA9: quitting the desktop app closes overlay windows before the backend drain starts; the drain completes as before.
+- BA9: quitting the desktop app closes the overlay window before the backend drain starts; the drain completes as before.
 - BA10: the Windows desktop app builds in CI, installs, starts at login when enabled, updates, and uninstalls cleanly (W1–W4).
 - BA11: installing, running, updating or uninstalling either Windows release leaves the other's files, data, login entry and update channel unchanged.
 - BA12: with replacement chosen, the standalone install is gone, laps and settings are intact, the start-at-login choice is unchanged and held only by the desktop app, and no lap in progress is lost. With replacement declined, nothing of the standalone install changes (W6).
@@ -79,13 +79,13 @@ B1 blocks UI widget work per widget. B3 blocks UI layout work and should land fi
 | BE2 | Two clients `PUT` concurrently | Last write wins; both receive the broadcast and converge | Single in-process write path | BA2 |
 | BE3 | Host never answers an `apply` | `failed`/`window-error` after a fixed timeout | Backend timer per `apply` | BA6, BA8 |
 | BE4 | Backend stdout carries log lines between overlay records | Host ignores non-record lines, as it does for `raceiq-ready` | Parse only standalone JSON lines with a known `type` | BA6 |
-| BE5 | Saved monitor id no longer connected, or bounds off-screen | Window placed on the primary monitor, clamped to its work area; stored bounds are not rewritten until the user moves it | Clamp in host reconcile | BA6 |
-| BE6 | Mixed-DPI monitors | Windows land at saved physical pixels on each monitor | Layout stores physical px; host uses physical positions and sizes | BA6, BA7 |
+| BE5 | Saved monitor id no longer connected, or bounds off-screen | Widget drawn on the primary monitor, clamped inside it; stored bounds are not rewritten until the user saves a move | Clamp in the canvas page's placement-to-rect conversion | BA6 |
+| BE6 | Mixed-DPI monitors | Widgets land at saved physical pixels on each monitor | Layout stores physical px; the host passes physical monitor rectangles and the page divides by `devicePixelRatio` | BA6, BA7 |
 | BE7 | Hotkey already registered elsewhere | Overlays run; hotkey inert; editing via route only | Registration failure is non-fatal and logged | BA6 |
-| BE8 | Dashboard password enabled | Overlay windows load the widget page without a manual sign-in | Same loopback access the host already grants its main window | BA6 |
-| BE9 | Backend port changes between runs | Overlay windows use the current origin | Host reads origin from each run's `raceiq-ready`; nothing stored | BA6 |
-| BE10 | Backend exits unexpectedly | Host shows its existing failure dialog; overlay windows close | Existing `backend::monitor` path closes overlays first | BA8 |
-| BE11 | Drag emits many moves | One stored update per completed move or resize | Host reports on gesture end | BA7 |
+| BE8 | Dashboard password enabled | Overlay canvas loads without a manual sign-in | Same loopback access the host already grants its main window | BA6 |
+| BE9 | Backend port changes between runs | Overlay window uses the current origin | Host reads origin from each run's `raceiq-ready`; nothing stored | BA6 |
+| BE10 | Backend exits unexpectedly | Host shows its existing failure dialog; overlay window closes | Existing `backend::monitor` path closes overlays first | BA8 |
+| BE11 | Drag emits many moves | One stored update per **Save** | The page keeps a draft and saves once | BA7 |
 | BE12 | Game switches while overlays run | Windows stay; widgets follow the new live schema | No host action; widget page reacts to schema | BA4 |
 | BE13 | Second RaceIQ launch | No second set of windows | Existing single-instance plugin | BA6 |
 | BE14 | Dashboard opened from another device while overlays run | Controls act on the RaceIQ PC | Routes are the only control path | BA6 |

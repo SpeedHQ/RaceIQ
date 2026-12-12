@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "Actief",
   "overlays_shell_state_failed": "Overlayvensters konden niet worden geopend",
   "overlays_shell_remote_note": "Deze knoppen werken op de pc waarop RaceIQ draait, niet op dit apparaat.",
+
+  "overlays_shell_focus_note": "Overlays verschijnen alleen zolang je game op de voorgrond staat. Zet Indeling bewerken aan om ze op het scherm te schikken.",
+
+  "overlays_toolbar_title": "Overlay-editor",
+
+  "overlays_toolbar_hint": "Sleep widgets om ze te verplaatsen en sleep de hoek om het formaat te wijzigen. Opslaan bewaart je wijzigingen.",
+
+  "overlays_toolbar_add": "Widget toevoegen",
+
+  "overlays_toolbar_catalog_title": "Kies een widget",
+
+  "overlays_toolbar_back": "Terug",
+
+  "overlays_toolbar_done": "Klaar",
+  "overlays_canvas_move": "{widget} verplaatsen",
+  "overlays_canvas_resize": "Formaat van {widget} wijzigen",
   "overlays_shell_unsupported_note": "Overlays op het scherm vereisen de RaceIQ-desktopapp op Windows. Gebruik in plaats daarvan de browserbron-URL's.",
   "overlays_streaming_widget_relative_title": "Relatief",
   "overlays_streaming_widget_relative_description": "Dichtstbijzijnde auto's op de baan met het verschil in seconden.",

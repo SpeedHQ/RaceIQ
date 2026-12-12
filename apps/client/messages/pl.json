@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "Działa",
   "overlays_shell_state_failed": "Nie udało się otworzyć okien nakładek",
   "overlays_shell_remote_note": "Te elementy sterują komputerem, na którym działa RaceIQ, a nie tym urządzeniem.",
+
+  "overlays_shell_focus_note": "Nakładki są widoczne tylko wtedy, gdy gra jest na pierwszym planie. Włącz Edytuj układ, aby rozmieścić je na ekranie.",
+
+  "overlays_toolbar_title": "Edytor nakładek",
+
+  "overlays_toolbar_hint": "Przeciągaj widżety, aby je przesunąć, i przeciągnij róg, aby zmienić rozmiar. Zapisz zachowuje zmiany.",
+
+  "overlays_toolbar_add": "Dodaj widżet",
+
+  "overlays_toolbar_catalog_title": "Wybierz widżet",
+
+  "overlays_toolbar_back": "Wstecz",
+
+  "overlays_toolbar_done": "Gotowe",
+  "overlays_canvas_move": "Przesuń: {widget}",
+  "overlays_canvas_resize": "Zmień rozmiar: {widget}",
   "overlays_shell_unsupported_note": "Nakładki na ekranie wymagają aplikacji desktopowej RaceIQ w systemie Windows. Użyj zamiast tego adresów URL źródła przeglądarki.",
   "overlays_streaming_widget_relative_title": "Względem",
   "overlays_streaming_widget_relative_description": "Najbliższe samochody na torze z różnicą w sekundach.",

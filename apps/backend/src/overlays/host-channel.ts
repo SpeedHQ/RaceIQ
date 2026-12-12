@@ -1,12 +1,12 @@
 import type { OverlayHostReason, OverlayHostStatus, OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   getOverlayHostRemembered,
   getOverlayLayout,
   onOverlayLayoutChanged,
   setOverlayHostRemembered,
-  updateOverlayPlacementBounds,
 } from "./layout-store";
 
 export const OVERLAY_APPLY_TIMEOUT_MS = 10_000;
@@ -22,9 +22,10 @@ export interface OverlayHostChannelDeps {
   broadcast(message: { type: "overlay-host-status"; status: OverlayHostStatus }): void;
   setTimer(fn: () => void, ms: number): () => void;
   applyTimeoutMs: number;
+  /** Lower-case executable names without `.exe`; overlays show only while one of them is in front. */
+  gameProcesses(): string[];
   layoutStore: {
     getLayout(): OverlayLayoutV1;
-    updateBounds(b: { id: string; monitor: string | null; x: number; y: number; width: number; height: number }): OverlayLayoutV1 | null;
     onChanged(listener: (layout: OverlayLayoutV1) => void): () => void;
     getRemembered(): boolean;
     setRemembered(running: boolean): void;
@@ -95,7 +96,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   const emitApply = (running: boolean) => {
     const layout = deps.layoutStore.getLayout();
     try {
-      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, layout })}\n`);
+      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, gameProcesses: deps.gameProcesses(), layout })}\n`);
     } catch (error) {
       console.error("[Overlays] Could not reach desktop host:", error);
       if (running) fail();
@@ -159,13 +160,6 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
           monitors = parseMonitors(message.monitors);
           setState("running", undefined, editing);
           return;
-        case "overlay-bounds": {
-          const { id, monitor, x, y, width, height } = message;
-          if (typeof id !== "string" || (monitor !== null && typeof monitor !== "string")) return;
-          if (![x, y, width, height].every((n) => typeof n === "number" && Number.isFinite(n))) return;
-          deps.layoutStore.updateBounds({ id, monitor, x: x as number, y: y as number, width: width as number, height: height as number });
-          return;
-        }
         case "overlay-editing":
           if (state !== "running" || typeof message.editing !== "boolean" || message.editing === editing) return;
           setState("running", undefined, message.editing);
@@ -191,9 +185,9 @@ export const overlayHostChannel = createOverlayHostChannel({
     return () => clearTimeout(handle);
   },
   applyTimeoutMs: OVERLAY_APPLY_TIMEOUT_MS,
+  gameProcesses: () => [...new Set(getAllServerGames().flatMap((game) => game.processNames ?? []).map((name) => name.replace(/\.exe$/i, "").toLowerCase()))],
   layoutStore: {
     getLayout: getOverlayLayout,
-    updateBounds: updateOverlayPlacementBounds,
     onChanged: onOverlayLayoutChanged,
     getRemembered: getOverlayHostRemembered,
     setRemembered: setOverlayHostRemembered,

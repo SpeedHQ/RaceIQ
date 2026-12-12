@@ -3292,6 +3292,22 @@
   "overlays_shell_state_running": "Running",
   "overlays_shell_state_failed": "Overlay windows failed to open",
   "overlays_shell_remote_note": "These controls act on the PC running RaceIQ, not on this device.",
+
+  "overlays_shell_focus_note": "Overlays appear only while your game is in front. Turn on Edit layout to arrange them on screen.",
+
+  "overlays_toolbar_title": "Overlay editor",
+
+  "overlays_toolbar_hint": "Drag widgets to move them and drag the corner to resize. Save keeps your changes.",
+
+  "overlays_toolbar_add": "Add widget",
+
+  "overlays_toolbar_catalog_title": "Choose a widget",
+
+  "overlays_toolbar_back": "Back",
+
+  "overlays_toolbar_done": "Done",
+  "overlays_canvas_move": "Move {widget}",
+  "overlays_canvas_resize": "Resize {widget}",
   "overlays_shell_unsupported_note": "On-screen overlays need the RaceIQ desktop app on Windows. Use the browser source URLs instead.",
   "overlays_streaming_widget_relative_title": "Relative",
   "overlays_streaming_widget_relative_description": "Nearest cars on track with the gap in seconds.",

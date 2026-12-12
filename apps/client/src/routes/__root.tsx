@@ -264,6 +264,9 @@ function RootLayout() {
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const auth = await loadDashboardAuth();
+    // Overlays load without signing in: OBS browser sources read public data, and the desktop
+    // overlay canvas edits its layout through loopback-only routes.
+    if (isOverlayPath(location.pathname)) return { auth };
     if (auth.pending && location.pathname !== "/onboarding") {
       throw redirect({ to: "/onboarding", search: { redirect: location.href, welcome: undefined } });
     }

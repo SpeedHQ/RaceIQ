@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "运行中",
   "overlays_shell_state_failed": "无法打开叠加层窗口",
   "overlays_shell_remote_note": "这些控件作用于运行 RaceIQ 的电脑，而不是当前设备。",
+
+  "overlays_shell_focus_note": "叠加层仅在游戏位于前台时显示。打开“编辑布局”即可在屏幕上排列它们。",
+
+  "overlays_toolbar_title": "叠加层编辑器",
+
+  "overlays_toolbar_hint": "拖动小组件即可移动，拖动角落即可调整大小。保存后会保留你的更改。",
+
+  "overlays_toolbar_add": "添加小组件",
+
+  "overlays_toolbar_catalog_title": "选择小组件",
+
+  "overlays_toolbar_back": "返回",
+
+  "overlays_toolbar_done": "完成",
+  "overlays_canvas_move": "移动{widget}",
+  "overlays_canvas_resize": "调整{widget}的大小",
   "overlays_shell_unsupported_note": "屏幕叠加层需要 Windows 版 RaceIQ 桌面应用。请改用浏览器源链接。",
   "overlays_streaming_widget_relative_title": "相对位置",
   "overlays_streaming_widget_relative_description": "显示赛道上最近的车辆及以秒计的差距。",

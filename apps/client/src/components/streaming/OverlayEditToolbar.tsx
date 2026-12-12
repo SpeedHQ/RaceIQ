@@ -1,0 +1,92 @@
+import { useState, type CSSProperties, type HTMLAttributes } from "react";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS } from "@raceiq/shared/overlays/layout";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { m } from "@/paraglide/messages";
+import type { OverlayHost } from "@/hooks/useOverlayHost";
+import type { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
+import { addPlacement, canAddPlacement, removePlacement, updatePlacement } from "@/lib/overlay-layout-edit";
+import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
+
+export type OverlayLayoutDraft = ReturnType<typeof useOverlayLayoutDraft>;
+
+/**
+ * Edit-mode panel drawn inside the overlay canvas next to the game overlays. Widgets are moved and
+ * resized by dragging them on the canvas; this panel adds widgets from the catalog, shows, hides or
+ * removes them, and saves. The canvas positions the panel and wires `headerProps` to drag it.
+ */
+export function OverlayEditToolbar({ draft, host, style, headerProps }: {
+  draft: OverlayLayoutDraft;
+  host: OverlayHost;
+  style?: CSSProperties;
+  headerProps?: HTMLAttributes<HTMLElement>;
+}) {
+  const { query, save, layout, dirty, hasDraft, edit, discard, submit } = draft;
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const atLimit = !canAddPlacement(layout);
+  const busy = save.isPending || host.isPending;
+
+  function done() {
+    if (dirty) submit(() => host.setEditing(false));
+    else host.setEditing(false);
+  }
+
+  let body;
+  if (query.isPending) {
+    body = <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_loading()}</p>;
+  } else if (query.isError && !query.data) {
+    body = <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_load_error()}</p>;
+  } else if (catalogOpen) {
+    body = <section aria-label={m.overlays_toolbar_catalog_title()} className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Button type="button" size="sm" variant="app-ghost" onClick={() => setCatalogOpen(false)}><ArrowLeft className="size-3.5" />{m.overlays_toolbar_back()}</Button>
+        <h2 className="text-sm font-semibold">{m.overlays_toolbar_catalog_title()}</h2>
+      </div>
+      <ul className="space-y-2">{OVERLAY_WIDGETS.map((widget) => {
+        const copy = overlayWidgetCopy(widget);
+        return <li key={widget}>
+          <button type="button" className="w-full rounded-md border border-app-border bg-app-surface p-3 text-left hover:bg-app-surface-hover"
+            onClick={() => { edit((current) => addPlacement(current, widget, crypto.randomUUID())); setCatalogOpen(false); }}>
+            <span className="block text-sm font-semibold text-app-text">{copy.title}</span>
+            <span className="mt-1 block text-xs text-app-text-muted">{copy.explain}</span>
+            <span className="mt-1 block text-xs text-app-text-muted">{overlayWidgetAvailability(widget)}</span>
+          </button>
+        </li>;
+      })}</ul>
+    </section>;
+  } else {
+    body = <div className="space-y-3">
+      <Button type="button" size="sm" variant="app-primary" className="w-full" disabled={atLimit} onClick={() => setCatalogOpen(true)}><Plus className="size-3.5" />{m.overlays_toolbar_add()}</Button>
+      {atLimit && <p className="text-xs text-app-text-muted">{m.overlays_streaming_editor_limit_reached({ max: MAX_OVERLAY_PLACEMENTS })}</p>}
+      {layout.placements.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_empty()}</p>}
+      <ul className="space-y-2">{layout.placements.map((placement) => {
+        const title = overlayWidgetCopy(placement.widget).title;
+        return <li key={placement.id} className="flex items-center gap-2 rounded-md border border-app-border bg-app-surface px-3 py-2">
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
+          <Switch aria-label={`${m.overlays_streaming_editor_enabled()}: ${title}`} checked={placement.enabled}
+            onCheckedChange={(checked) => edit((current) => updatePlacement(current, placement.id, { enabled: checked }))} />
+          <Button type="button" size="icon-sm" variant="app-ghost" aria-label={`${m.overlays_streaming_editor_remove()}: ${title}`}
+            onClick={() => edit((current) => removePlacement(current, placement.id))}><Trash2 className="size-3.5" /></Button>
+        </li>;
+      })}</ul>
+    </div>;
+  }
+
+  return <aside style={style} className="pointer-events-auto absolute z-50 flex max-h-[560px] w-[380px] flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl">
+    <header {...headerProps} className={`border-b border-app-border p-3 ${headerProps?.className ?? ""}`}>
+      <h1 className="text-sm font-semibold">{m.overlays_toolbar_title()}</h1>
+      <p className="mt-1 text-xs text-app-text-muted">{m.overlays_toolbar_hint()}</p>
+    </header>
+    <div className="min-h-0 flex-1 overflow-y-auto p-3">{body}</div>
+    <footer className="space-y-2 border-t border-app-border p-3">
+      {save.isError && <p role="alert" className="text-xs text-destructive">{m.overlays_streaming_editor_save_error()}</p>}
+      {dirty && <p className="text-xs text-app-text-muted">{m.overlays_streaming_editor_unsaved()}</p>}
+      <div className="flex items-center gap-2">
+        <Button type="button" size="sm" variant="app-primary" disabled={!dirty || busy} onClick={() => submit()}>{save.isPending ? m.overlays_streaming_editor_saving() : m.overlays_streaming_editor_save()}</Button>
+        <Button type="button" size="sm" variant="app-outline" disabled={!hasDraft || busy} onClick={discard}>{m.overlays_streaming_editor_discard()}</Button>
+        <Button type="button" size="sm" variant="app-outline" className="ml-auto" disabled={busy} onClick={done}>{m.overlays_toolbar_done()}</Button>
+      </div>
+    </footer>
+  </aside>;
+}

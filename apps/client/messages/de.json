@@ -3292,6 +3292,22 @@
   "overlays_shell_state_running": "Läuft",
   "overlays_shell_state_failed": "Overlay-Fenster konnten nicht geöffnet werden",
   "overlays_shell_remote_note": "Diese Steuerung wirkt auf den PC, auf dem RaceIQ läuft, nicht auf dieses Gerät.",
+
+  "overlays_shell_focus_note": "Overlays erscheinen nur, solange dein Spiel im Vordergrund ist. Aktiviere „Layout bearbeiten“, um sie auf dem Bildschirm anzuordnen.",
+
+  "overlays_toolbar_title": "Overlay-Editor",
+
+  "overlays_toolbar_hint": "Ziehe Widgets zum Verschieben und die Ecke zum Ändern der Größe. Speichern übernimmt deine Änderungen.",
+
+  "overlays_toolbar_add": "Widget hinzufügen",
+
+  "overlays_toolbar_catalog_title": "Widget auswählen",
+
+  "overlays_toolbar_back": "Zurück",
+
+  "overlays_toolbar_done": "Fertig",
+  "overlays_canvas_move": "{widget} verschieben",
+  "overlays_canvas_resize": "Größe von {widget} ändern",
   "overlays_shell_unsupported_note": "Overlays im Spiel benötigen die RaceIQ-Desktop-App unter Windows. Nutze stattdessen die Browserquellen-URLs.",
   "overlays_streaming_widget_relative_title": "Relativ",
   "overlays_streaming_widget_relative_description": "Nächste Autos auf der Strecke mit Abstand in Sekunden.",

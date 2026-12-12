@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { OverlayLayoutV1, OverlayPlacement } from "@raceiq/shared/overlays/layout";
-import { getOverlayLayout, updateOverlayPlacementBounds } from "../../src/overlays/layout-store";
+import { getOverlayLayout } from "../../src/overlays/layout-store";
 import { createSettingsRoutes } from "@raceiq/settings/server";
 import { overlaysLayoutRoutes } from "../../src/routes/overlays-layout-routes";
 
@@ -113,25 +113,6 @@ describe("overlay layout store", () => {
     setRawLayout(raw);
     expect(getOverlayLayout()).toEqual(layout([placement(ID_A)], "imperial"));
     expect(diskLayout()).toEqual(raw);
-    expect(broadcasts).toEqual([]);
-  });
-
-  test("updateOverlayPlacementBounds changes one placement and broadcasts once", async () => {
-    await putLayout(layout([placement(ID_A), placement(ID_B, { x: 5, y: 6 })]));
-    broadcasts.length = 0;
-    const updated = updateOverlayPlacementBounds({ id: ID_A, monitor: "mon-2", x: 100, y: 200, width: 500, height: 150 });
-    expect(updated).toEqual(layout([placement(ID_A, { monitor: "mon-2", x: 100, y: 200, width: 500, height: 150 }), placement(ID_B, { x: 5, y: 6 })]));
-    expect(getOverlayLayout()).toEqual(updated!);
-    expect(broadcasts).toEqual([{ type: "overlay-layout-updated" }]);
-  });
-
-  test("updateOverlayPlacementBounds returns null for unknown id or invalid bounds", async () => {
-    const before = layout([placement(ID_A)]);
-    await putLayout(before);
-    broadcasts.length = 0;
-    expect(updateOverlayPlacementBounds({ id: ID_B, monitor: null, x: 0, y: 0, width: 300, height: 100 })).toBeNull();
-    expect(updateOverlayPlacementBounds({ id: ID_A, monitor: null, x: 0, y: 0, width: 10, height: 100 })).toBeNull();
-    expect(getOverlayLayout()).toEqual(before);
     expect(broadcasts).toEqual([]);
   });
 });

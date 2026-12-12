@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayHostStatus, type OverlayLayoutV1, type OverlayWidget } from "@raceiq/shared/overlays/layout";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { overlayWidgetCopy } from "../components/streaming/OverlayLayoutEditor";
+import { OverlayCanvas } from "../components/streaming/OverlayCanvas";
 import { StreamingPage } from "../components/streaming/StreamingPage";
 import { StreamOverlay } from "../components/streaming/StreamOverlay";
 import { OVERLAY_HOST_QUERY_KEY } from "../hooks/useOverlayHost";
@@ -79,10 +80,22 @@ const SAMPLE_LAYOUT: OverlayLayoutV1 = {
   ],
 };
 
-function makeQueryClient(host: OverlayHostStatus): QueryClient {
+const CANVAS_MONITORS = [{ id: "primary", primary: true, x: 0, y: 0, width: 1280, height: 720 }];
+
+const CANVAS_LAYOUT: OverlayLayoutV1 = {
+  version: 1,
+  unit: "metric",
+  placements: [
+    { id: "relative-1", widget: "relative", enabled: true, monitor: null, x: 40, y: 400, width: 420, height: 260, opacity: 0.9 },
+    { id: "delta-1", widget: "delta", enabled: true, monitor: null, x: 40, y: 40, width: 640, height: 80, opacity: 1 },
+    { id: "fuel-1", widget: "fuel", enabled: true, monitor: null, x: 900, y: 400, width: 300, height: 200, opacity: 1 },
+  ],
+};
+
+function makeQueryClient(host: OverlayHostStatus, layout: OverlayLayoutV1 = SAMPLE_LAYOUT): QueryClient {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(["settings"], DEFAULT_DISPLAY_SETTINGS);
-  queryClient.setQueryData(OVERLAY_LAYOUT_QUERY_KEY, SAMPLE_LAYOUT);
+  queryClient.setQueryData(OVERLAY_LAYOUT_QUERY_KEY, layout);
   queryClient.setQueryData(OVERLAY_HOST_QUERY_KEY, host);
   return queryClient;
 }
@@ -124,8 +137,8 @@ function useLiveStream(fixture: LiveFixture | null): void {
 /** Largest preview edge; full-screen widgets such as the recap are scaled down to fit. */
 const PREVIEW_MAX_WIDTH = 640;
 
-function WidgetPreview({ widget, host }: { widget: OverlayWidget; host?: OverlayConfig["host"] }) {
-  const config: OverlayConfig = { widget, unit: "metric", host };
+function WidgetPreview({ widget }: { widget: OverlayWidget }) {
+  const config: OverlayConfig = { widget, unit: "metric" };
   const data = useOverlayData(config);
   const size = OVERLAY_WIDGET_SIZES[widget];
   const scale = Math.min(1, PREVIEW_MAX_WIDTH / size.width);
@@ -139,20 +152,21 @@ function WidgetPreview({ widget, host }: { widget: OverlayWidget; host?: Overlay
   );
 }
 
-function WidgetGallery({ fixture, widgets, host }: { fixture: LiveFixture | null; widgets: readonly OverlayWidget[]; host?: OverlayConfig["host"] }) {
+function WidgetGallery({ fixture, widgets }: { fixture: LiveFixture | null; widgets: readonly OverlayWidget[] }) {
   useLiveStream(fixture);
   return (
     <div className="flex flex-wrap items-start gap-6 p-6">
-      {widgets.map((widget) => <WidgetPreview key={widget} widget={widget} host={host} />)}
+      {widgets.map((widget) => <WidgetPreview key={widget} widget={widget} />)}
     </div>
   );
 }
 
-function StoryShell({ host, children }: { host: OverlayHostStatus; children: ReactNode }) {
-  const [queryClient] = useState(() => makeQueryClient(host));
+function StoryShell({ host, layout, children }: { host: OverlayHostStatus; layout?: OverlayLayoutV1; children: ReactNode }) {
+  const [queryClient] = useState(() => makeQueryClient(host, layout));
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen bg-app-bg text-app-text">{children}</div>
+      {/* The app stylesheet hides body overflow, so the story scrolls its own container. */}
+      <div className="h-screen overflow-y-auto bg-app-bg text-app-text">{children}</div>
     </QueryClientProvider>
   );
 }
@@ -194,11 +208,25 @@ export const WidgetsDisconnected: Story = {
   ),
 };
 
-/** Desktop overlay windows while the driver edits the layout (Ctrl+Shift+O). */
-export const DesktopEditMode: Story = {
+function CanvasStory() {
+  useLiveStream(F1_OVERLAY_FIXTURE);
+  return <OverlayCanvas monitors={CANVAS_MONITORS} />;
+}
+
+/** Desktop overlay canvas in edit mode: dimmed screen, draggable widgets with resize handles and the in-page toolbar. */
+export const DesktopCanvasEditing: Story = {
   render: () => (
-    <StoryShell host={EDITING_HOST}>
-      <WidgetGallery fixture={F1_OVERLAY_FIXTURE} widgets={TIMING_WIDGETS} host="window" />
+    <StoryShell host={EDITING_HOST} layout={CANVAS_LAYOUT}>
+      <CanvasStory />
+    </StoryShell>
+  ),
+};
+
+/** Desktop overlay canvas while driving: widgets only, nothing captures the mouse. */
+export const DesktopCanvasLocked: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST} layout={CANVAS_LAYOUT}>
+      <CanvasStory />
     </StoryShell>
   ),
 };

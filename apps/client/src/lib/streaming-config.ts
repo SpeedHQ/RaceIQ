@@ -2,7 +2,7 @@ import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayWidget } from "@race
 
 export { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES };
 export type { OverlayWidget };
-export type OverlayConfig = { widget: OverlayWidget; unit: "metric" | "imperial"; host?: "window"; opacity?: number };
+export type OverlayConfig = { widget: OverlayWidget; unit: "metric" | "imperial"; opacity?: number };
 
 function parseOpacity(value: unknown): number | undefined {
   const parsed = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
@@ -18,7 +18,6 @@ export function parseOverlayConfig(search: Record<string, unknown>): OverlayConf
   return {
     widget,
     unit,
-    ...(search.host === "window" ? { host: "window" as const } : {}),
     ...(opacity === undefined ? {} : { opacity }),
   };
 }
@@ -27,7 +26,6 @@ export function buildOverlayUrl(origin: string, config: OverlayConfig): string {
   const url = new URL("/overlay", origin);
   url.searchParams.set("widget", config.widget);
   url.searchParams.set("unit", config.unit);
-  if (config.host) url.searchParams.set("host", config.host);
   if (config.opacity !== undefined && config.opacity !== 1) url.searchParams.set("opacity", String(config.opacity));
   return url.toString();
 }

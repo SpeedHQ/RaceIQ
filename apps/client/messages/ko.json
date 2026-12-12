@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "실행 중",
   "overlays_shell_state_failed": "오버레이 창을 열지 못했습니다",
   "overlays_shell_remote_note": "이 컨트롤은 이 기기가 아니라 RaceIQ를 실행 중인 PC에 적용됩니다.",
+
+  "overlays_shell_focus_note": "오버레이는 게임이 앞에 있을 때만 표시됩니다. 화면에서 배치하려면 레이아웃 편집을 켜세요.",
+
+  "overlays_toolbar_title": "오버레이 편집기",
+
+  "overlays_toolbar_hint": "위젯을 끌어 옮기고 모서리를 끌어 크기를 조절하세요. 저장하면 변경 내용이 유지됩니다.",
+
+  "overlays_toolbar_add": "위젯 추가",
+
+  "overlays_toolbar_catalog_title": "위젯 선택",
+
+  "overlays_toolbar_back": "뒤로",
+
+  "overlays_toolbar_done": "완료",
+  "overlays_canvas_move": "{widget} 이동",
+  "overlays_canvas_resize": "{widget} 크기 조절",
   "overlays_shell_unsupported_note": "화면 오버레이에는 Windows용 RaceIQ 데스크톱 앱이 필요합니다. 대신 브라우저 소스 URL을 사용하세요.",
   "overlays_streaming_widget_relative_title": "상대 간격",
   "overlays_streaming_widget_relative_description": "트랙에서 가장 가까운 차량과 초 단위 간격을 표시합니다.",

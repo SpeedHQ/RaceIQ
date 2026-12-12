@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createHttpAccess } from "../../src/runtime/http-access";
+import { beginRequestAuthorization, createHttpAccess } from "../../src/runtime/http-access";
 import { availableInterfaces, type DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 
 const password = "abcdefgh";
@@ -233,7 +233,7 @@ describe("HTTP access policy", () => {
   });
 
   test("requires LAN credentials even when a client spoofs a loopback Host", async () => {
-    for (const path of ["/", "/api/settings", "/studio-api", "/ws"]) {
+    for (const path of ["/", "/api/settings", "/studio-api"]) {
       expect((await lan.authorize(request(path)))?.status).toBe(401);
       expect((await lan.authorize(request(path, { authorization: "Basic invalid" })))?.status).toBe(401);
       expect(await lan.authorize(request(path, { authorization: basic }))).toBeUndefined();
@@ -241,6 +241,42 @@ describe("HTTP access policy", () => {
     const req = new Request("http://192.168.1.10:3117/api/settings", { headers: { authorization: basic, origin: "http://192.168.1.10:3117" } });
     expect(await lan.authorize(req)).toBeUndefined();
     expect((await lan.authorize(request("/api/settings", { authorization: basic, origin: "https://attacker.example" })))?.status).toBe(403);
+  });
+
+  test("stream overlay reads need no sign-in; writes and other data still do", async () => {
+    for (const path of ["/ws", "/api/overlays/layout", "/api/overlays/host", "/api/sessions", "/api/sessions/12/recap", "/api/track-outline/7", "/api/track-boundaries/7", "/api/track-sector-boundaries/7"]) {
+      expect(await lan.authorize(request(path))).toBeUndefined();
+    }
+    for (const path of ["/api/settings", "/api/sessions/12", "/api/sessions/12/laps", "/api/overlays/layout/extra", "/api/laps"]) {
+      expect((await lan.authorize(request(path)))?.status).toBe(401);
+    }
+    for (const [method, path] of [["PUT", "/api/overlays/layout"], ["POST", "/api/overlays/host/start"], ["POST", "/api/overlays/host/editing"], ["DELETE", "/api/track-outline/7"]] as const) {
+      expect((await lan.authorize(new Request(`http://localhost:3117${path}`, { method })))?.status).toBe(401);
+    }
+    expect((await lan.authorize(request("/ws", { origin: "https://attacker.example" })))?.status).toBe(403);
+  });
+
+  test("the desktop overlay canvas edits its layout without sign-in only from the loopback origin", async () => {
+    const signedOut = {
+      getNetwork: async () => ({ hosts: ["0.0.0.0"], origins: [], originsEnabled: false }),
+      status: async () => ({ pending: false, protected: true, authenticated: false }),
+    } as unknown as DashboardAuth;
+    const desktop = await createHttpAccess({ NODE_ENV: "production", RACEIQ_DESKTOP: "1" }, signedOut);
+    const listener = { port: 3117, requestIP: () => ({ address: "127.0.0.1", family: "IPv4" as const, port: 50000 }) };
+    const local = (method: string, path: string, origin: string | null, peer = listener) => {
+      const headers: Record<string, string> = { host: "127.0.0.1:3117" };
+      if (origin) headers.origin = origin;
+      const req = new Request(`http://127.0.0.1:3117${path}`, { method, headers });
+      beginRequestAuthorization(req, peer);
+      return desktop.authorize(req);
+    };
+    expect(await local("PUT", "/api/overlays/layout", "http://127.0.0.1:3117")).toBeUndefined();
+    expect(await local("POST", "/api/overlays/host/editing", "http://127.0.0.1:3117")).toBeUndefined();
+    // Other overlay writes, a missing Origin and LAN peers still need sign-in.
+    expect((await local("POST", "/api/overlays/host/start", "http://127.0.0.1:3117"))?.status).toBe(401);
+    expect((await local("PUT", "/api/overlays/layout", null))?.status).toBe(401);
+    const lanPeer = { port: 3117, requestIP: () => ({ address: "192.168.1.20", family: "IPv4" as const, port: 50000 }) };
+    expect((await local("PUT", "/api/overlays/layout", "http://127.0.0.1:3117", lanPeer))?.status).toBe(401);
   });
 
   test("permits trusted credentialless preflight but not the subsequent unauthenticated write", async () => {

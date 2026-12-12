@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "चालू",
   "overlays_shell_state_failed": "ओवरले विंडो नहीं खुल सकीं",
   "overlays_shell_remote_note": "ये नियंत्रण RaceIQ चलाने वाले PC पर काम करते हैं, इस डिवाइस पर नहीं।",
+
+  "overlays_shell_focus_note": "ओवरले केवल तभी दिखते हैं जब आपका गेम सामने हो। उन्हें स्क्रीन पर व्यवस्थित करने के लिए लेआउट संपादित करें चालू करें।",
+
+  "overlays_toolbar_title": "ओवरले संपादक",
+
+  "overlays_toolbar_hint": "विजेट को खींचकर ले जाएँ और आकार बदलने के लिए कोने को खींचें। सहेजें दबाने पर आपके बदलाव रखे जाते हैं।",
+
+  "overlays_toolbar_add": "विजेट जोड़ें",
+
+  "overlays_toolbar_catalog_title": "विजेट चुनें",
+
+  "overlays_toolbar_back": "वापस",
+
+  "overlays_toolbar_done": "हो गया",
+  "overlays_canvas_move": "{widget} को खिसकाएँ",
+  "overlays_canvas_resize": "{widget} का आकार बदलें",
   "overlays_shell_unsupported_note": "ऑन-स्क्रीन ओवरले के लिए Windows पर RaceIQ डेस्कटॉप ऐप चाहिए। इसके बजाय ब्राउज़र सोर्स URL इस्तेमाल करें।",
   "overlays_streaming_widget_relative_title": "सापेक्ष",
   "overlays_streaming_widget_relative_description": "ट्रैक पर सबसे नज़दीकी कारें और सेकंड में अंतर।",

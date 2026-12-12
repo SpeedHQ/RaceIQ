@@ -1,8 +1,8 @@
 /**
- * Game-overlay desktop E2E (scenarios S6-S9 of docs/plans/game-overlays-ui-plan.md).
+ * Game-overlay desktop E2E (scenarios S6-S10 of docs/plans/game-overlays-ui-plan.md).
  *
- * Drives the real Tauri host and real compiled backend and inspects the overlay
- * windows through the Win32 API (bun:ffi), not through the page.
+ * Drives the real Tauri host and real compiled backend and inspects the single
+ * transparent overlay canvas window ("RaceIQ overlays") through the Win32 API (bun:ffi), not through the page.
  *
  * Prerequisites (this script never builds anything):
  *   1. bun run build                                                          -> dist/raceiq.exe
@@ -23,7 +23,7 @@
  */
 import { dlopen } from "bun:ffi";
 import { JSCallback } from "bun:ffi";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -61,10 +61,11 @@ function finish(code?: number): never {
 
 if (process.platform !== "win32") {
   for (const [id, title] of [
-    ["S6", "Start creates topmost, layered, click-through windows"],
-    ["S7", "Edit mode, move, disable, restart persistence"],
+    ["S6", "Start creates one borderless topmost click-through canvas over all monitors"],
+    ["S7", "Edit mode, WM_CLOSE ends editing, API layout edits, restart persistence"],
     ["S8", "Window failure and graceful quit"],
     ["S9", "Backend without desktop host"],
+    ["S10", "Overlays follow the game's foreground state"],
   ])
     record(id, title, "NOT-RUN", "Windows only");
   finish(0);
@@ -89,9 +90,14 @@ const user32 = dlopen("user32.dll", {
   ClientToScreen: { args: ["u64", "ptr"], returns: "bool" },
   GetWindowTextW: { args: ["u64", "ptr", "i32"], returns: "i32" },
   IsWindowVisible: { args: ["u64"], returns: "bool" },
-  SetWindowPos: { args: ["u64", "u64", "i32", "i32", "i32", "i32", "u32"], returns: "bool" },
+  GetSystemMetrics: { args: ["i32"], returns: "i32" },
   PostMessageW: { args: ["u64", "u32", "u64", "i64"], returns: "bool" },
   SetProcessDpiAwarenessContext: { args: ["i64"], returns: "bool" },
+  SetForegroundWindow: { args: ["u64"], returns: "bool" },
+  GetForegroundWindow: { args: [], returns: "u64" },
+  keybd_event: { args: ["u8", "u8", "u32", "u64"], returns: "void" },
+  GetDC: { args: ["u64"], returns: "u64" },
+  ReleaseDC: { args: ["u64", "u64"], returns: "i32" },
 }).symbols;
 const kernel32 = dlopen("kernel32.dll", {
   OpenProcess: { args: ["u32", "i32", "u32"], returns: "u64" },
@@ -99,22 +105,39 @@ const kernel32 = dlopen("kernel32.dll", {
   GetExitCodeProcess: { args: ["u64", "ptr"], returns: "bool" },
   CloseHandle: { args: ["u64"], returns: "bool" },
 }).symbols;
+const gdi32 = dlopen("gdi32.dll", {
+  GetPixel: { args: ["u64", "i32", "i32"], returns: "u32" },
+}).symbols;
+
+/** Composed screen colour at a virtual-screen point (COLORREF). */
+function screenPixel(x: number, y: number): number {
+  const dc = user32.GetDC(0n);
+  try {
+    return gdi32.GetPixel(dc, x, y);
+  } finally {
+    user32.ReleaseDC(0n, dc);
+  }
+}
+/** Inside the fake game window and outside every test placement on the primary monitor. */
+const CLEAR_POINT = { x: 480, y: 560 } as const;
 
 // Physical pixels everywhere: per-monitor-v2 awareness (-4).
 user32.SetProcessDpiAwarenessContext(-4n);
 
 const GWL_STYLE = -16;
 const GWL_EXSTYLE = -20;
-const framed = (w: { client: { width: number; height: number }; outer: { width: number; height: number } }): boolean =>
-  w.outer.width > w.client.width || w.outer.height > w.client.height;
+const CANVAS_TITLE = "RaceIQ overlays";
+const EDITOR_TITLE = "RaceIQ overlay editor";
 const WS_EX_TRANSPARENT = 0x20;
 const WS_EX_TOPMOST = 0x8;
 const WS_EX_APPWINDOW = 0x40000;
 const WS_EX_LAYERED = 0x80000;
 const WM_CLOSE = 0x10;
-const SWP_NOSIZE = 0x1;
-const SWP_NOZORDER = 0x4;
-const SWP_NOACTIVATE = 0x10;
+const WS_EX_TOOLWINDOW = 0x80;
+const SM_XVIRTUALSCREEN = 76;
+const SM_YVIRTUALSCREEN = 77;
+const SM_CXVIRTUALSCREEN = 78;
+const SM_CYVIRTUALSCREEN = 79;
 const SYNCHRONIZE = 0x100000;
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
@@ -314,35 +337,6 @@ class Api {
   putLayout = (layout: Layout) => this.call("PUT", "/api/overlays/layout", layout);
 }
 
-/** Counts `overlay-layout-updated` broadcasts on /ws. */
-class LayoutWatcher {
-  count = 0;
-  usable = false;
-  private socket: WebSocket | null = null;
-
-  async open(api: Api): Promise<void> {
-    const url = `${api.origin.replace("http", "ws")}/ws`;
-    const socket = new WebSocket(url, { headers: api.headers() } as never);
-    socket.onmessage = (event) => {
-      try {
-        if (JSON.parse(String(event.data)).type === "overlay-layout-updated") this.count += 1;
-      } catch {
-        // binary or non-JSON frame
-      }
-    };
-    this.socket = socket;
-    this.usable = await new Promise<boolean>((done) => {
-      socket.onopen = () => done(true);
-      socket.onerror = () => done(false);
-      setTimeout(() => done(false), 3000);
-    });
-  }
-
-  close(): void {
-    this.socket?.close();
-  }
-}
-
 // ---------------------------------------------------------------- host ---
 interface Session {
   dataDir: string;
@@ -375,6 +369,53 @@ function collect(stream: ReadableStream<Uint8Array> | null | undefined, sink: { 
 
 const sessions: Session[] = [];
 const standalone: { proc: Bun.Subprocess | null } = { proc: null };
+const fakeApps: Bun.Subprocess[] = [];
+
+// ---------------------------------------------------------- fake game ---
+const FAKE_APP_TITLE = "RaceIQ overlay e2e app";
+/** Runs under a renamed copy of Bun: one plain top-level window, with its messages pumped. */
+const FAKE_APP_SCRIPT = `
+import { dlopen } from "bun:ffi";
+const user32 = dlopen("user32.dll", {
+  CreateWindowExW: { args: ["u32", "ptr", "ptr", "u32", "i32", "i32", "i32", "i32", "u64", "u64", "u64", "u64"], returns: "u64" },
+  PeekMessageW: { args: ["ptr", "u64", "u32", "u32", "u32"], returns: "bool" },
+  TranslateMessage: { args: ["ptr"], returns: "bool" },
+  DispatchMessageW: { args: ["ptr"], returns: "i64" },
+}).symbols;
+const wide = (text) => Buffer.from(text + "\\0", "utf16le");
+const WS_OVERLAPPEDWINDOW_VISIBLE = 0x10cf0000;
+user32.CreateWindowExW(0, wide("STATIC"), wide(${JSON.stringify(FAKE_APP_TITLE)}), WS_OVERLAPPEDWINDOW_VISIBLE, 200, 200, 640, 480, 0n, 0n, 0n, 0n);
+const msg = new Uint8Array(64);
+setInterval(() => { while (user32.PeekMessageW(msg, 0n, 0, 0, 1)) { user32.TranslateMessage(msg); user32.DispatchMessageW(msg); } }, 20);
+`;
+
+interface FakeApp {
+  hwnd: bigint;
+}
+
+/** Overlays show only while a registered game executable is in front, so the E2E needs one. */
+async function launchFakeApp(exeName: string): Promise<FakeApp> {
+  const exe = join(tmpRoot, exeName);
+  const script = join(tmpRoot, "fake-app.js");
+  copyFileSync(process.execPath, exe);
+  writeFileSync(script, FAKE_APP_SCRIPT);
+  const proc = Bun.spawn([exe, script], { stdout: "ignore", stderr: "inherit" });
+  fakeApps.push(proc);
+  const hwnd = await waitFor(`${exeName} window`, () => windowsOfProcess(proc.pid).find((w) => w.visible && w.title === FAKE_APP_TITLE)?.hwnd, 15_000);
+  return { hwnd };
+}
+
+async function bringToFront(app: FakeApp): Promise<void> {
+  // A tapped Alt key lets this process move the foreground (Windows foreground lock).
+  const VK_MENU = 0x12;
+  const KEYEVENTF_KEYUP = 0x2;
+  await waitFor("foreground window", () => {
+    user32.keybd_event(VK_MENU, 0, 0, 0n);
+    user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0n);
+    user32.SetForegroundWindow(app.hwnd);
+    return user32.GetForegroundWindow() === app.hwnd;
+  }, 5000, 200);
+}
 
 async function launchHost(dataDir: string, port: number): Promise<Session> {
   const env = baseEnv();
@@ -410,21 +451,40 @@ async function launchHost(dataDir: string, port: number): Promise<Session> {
   return session;
 }
 
-const overlaysOf = (session: Session, widgets: readonly string[]): WinInfo[] =>
-  windowsOfProcess(session.pid).filter((w) => w.visible && widgets.includes(w.title));
+const canvasWindowsOf = (session: Session): WinInfo[] =>
+  windowsOfProcess(session.pid).filter((w) => w.title === CANVAS_TITLE);
+const overlaysOf = (session: Session): WinInfo[] => canvasWindowsOf(session).filter((w) => w.visible);
+/** Visible windows that belong to the retired per-widget / editor designs. */
+const extraOverlayWindows = (session: Session): WinInfo[] =>
+  windowsOfProcess(session.pid).filter((w) => w.visible && (w.title === EDITOR_TITLE || w.title === "fuel" || w.title === "delta"));
 
-function expectOverlayWindow(win: WinInfo, bounds: Rect, mode: "locked" | "editing"): void {
-  check(has(win.exStyle, WS_EX_TOPMOST), `${win.title}: expected TOPMOST, exStyle=0x${win.exStyle.toString(16)}`);
-  check(!has(win.exStyle, WS_EX_APPWINDOW), `${win.title}: WS_EX_APPWINDOW set (taskbar button), exStyle=0x${win.exStyle.toString(16)}`);
+/** The union of all monitor rectangles, in physical pixels. */
+function virtualScreen(): Rect {
+  return {
+    x: user32.GetSystemMetrics(SM_XVIRTUALSCREEN),
+    y: user32.GetSystemMetrics(SM_YVIRTUALSCREEN),
+    width: user32.GetSystemMetrics(SM_CXVIRTUALSCREEN),
+    height: user32.GetSystemMetrics(SM_CYVIRTUALSCREEN),
+  };
+}
+
+function expectCanvasWindow(win: WinInfo, mode: "locked" | "editing"): void {
+  const ex = `exStyle=0x${win.exStyle.toString(16)}`;
+  check(has(win.exStyle, WS_EX_TOPMOST), `canvas: expected TOPMOST, ${ex}`);
+  check(has(win.exStyle, WS_EX_TOOLWINDOW), `canvas: expected TOOLWINDOW, ${ex}`);
+  check(!has(win.exStyle, WS_EX_APPWINDOW), `canvas: WS_EX_APPWINDOW set (taskbar button), ${ex}`);
+  check(
+    win.client.width === win.outer.width && win.client.height === win.outer.height,
+    `canvas: not borderless (outer ${fmt(win.outer)}, client ${fmt(win.client)})`,
+  );
+  const screen = virtualScreen();
+  check(sameRect(win.outer, screen), `canvas: rect ${fmt(win.outer)} != all-monitor union ${fmt(screen)}`);
   if (mode === "locked") {
-    check(has(win.exStyle, WS_EX_LAYERED), `${win.title}: expected LAYERED, exStyle=0x${win.exStyle.toString(16)}`);
-    check(has(win.exStyle, WS_EX_TRANSPARENT), `${win.title}: expected click-through, exStyle=0x${win.exStyle.toString(16)}`);
-    check(!framed(win), `${win.title}: unexpected frame while locked (outer ${fmt(win.outer)}, client ${fmt(win.client)})`);
+    check(has(win.exStyle, WS_EX_LAYERED), `canvas: expected LAYERED while locked, ${ex}`);
+    check(has(win.exStyle, WS_EX_TRANSPARENT), `canvas: expected click-through while locked, ${ex}`);
   } else {
-    check(!has(win.exStyle, WS_EX_TRANSPARENT), `${win.title}: still click-through while editing`);
-    check(framed(win), `${win.title}: no frame while editing`);
+    check(!has(win.exStyle, WS_EX_TRANSPARENT), `canvas: still click-through while editing, ${ex}`);
   }
-  check(sameRect(win.client, bounds), `${win.title}: client ${fmt(win.client)} != expected ${fmt(bounds)}`);
 }
 
 interface QuitOutcome {
@@ -435,14 +495,14 @@ interface QuitOutcome {
 }
 
 /** WM_CLOSE to the main window; records whether overlays vanish before the backend process exits. */
-async function quitHost(session: Session, widgets: readonly string[]): Promise<QuitOutcome> {
+async function quitHost(session: Session): Promise<QuitOutcome> {
   const main = windowsOfProcess(session.pid).find((w) => w.title === "RaceIQ");
   check(main, "main RaceIQ window not found");
   const backendHandle = session.backendPid
     ? kernel32.OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, session.backendPid)
     : 0n;
   const backendGone = (): boolean => backendHandle !== 0n && kernel32.WaitForSingleObject(backendHandle, 0) === 0;
-  const startOverlays = overlaysOf(session, widgets).length;
+  const startOverlays = overlaysOf(session).length;
   user32.PostMessageW(main.hwnd, WM_CLOSE, 0n, 0n);
   let overlaysGoneAt: number | null = null;
   let backendGoneAt: number | null = null;
@@ -450,7 +510,7 @@ async function quitHost(session: Session, widgets: readonly string[]): Promise<Q
   const deadline = Date.now() + 60_000;
   const t0 = performance.now();
   while (alive() && Date.now() < deadline) {
-    if (overlaysGoneAt === null && startOverlays > 0 && overlaysOf(session, widgets).length === 0)
+    if (overlaysGoneAt === null && startOverlays > 0 && overlaysOf(session).length === 0)
       overlaysGoneAt = performance.now() - t0;
     if (backendGoneAt === null && backendGone()) backendGoneAt = performance.now() - t0;
     await sleep(5);
@@ -497,7 +557,6 @@ const placement = (widget: string, x: number, y: number, width: number, height: 
 });
 const fuel = placement("fuel", 120, 120, 420, 200);
 const delta = placement("delta", 620, 120, 640, 80);
-const widgets = [fuel.widget, delta.widget];
 const boundsOf = (p: Placement): Rect => ({ x: p.x, y: p.y, width: p.width, height: p.height });
 
 const quits: QuitOutcome[] = [];
@@ -509,123 +568,153 @@ async function runDesktopScenarios(): Promise<void> {
   let session: Session | null = null;
   let passwordSet = false;
   let s6ok = false;
+  let game: FakeApp | null = null;
+  let other: FakeApp | null = null;
 
   // ------------------------------------------------------------- S6 ---
   try {
+    game = await launchFakeApp("F1_25.exe");
+    other = await launchFakeApp("raceiq-e2e-other.exe");
     session = await launchHost(dataDir, port);
+    // The desktop app's main window takes the foreground on launch; overlays show only over the game.
+    await bringToFront(game);
+    await sleep(500);
+    const clearBefore = screenPixel(CLEAR_POINT.x, CLEAR_POINT.y);
     const api = new Api(session.origin);
     passwordSet = await api.setPassword(PASSWORD);
-    const watcher = new LayoutWatcher();
-    await watcher.open(api);
-    const put = await api.putLayout(layoutBase([fuel, delta]));
+    const put = await api.putLayout(layoutBase([fuel]));
     check(put.status === 200, `PUT layout -> ${put.status} ${JSON.stringify(put.json)}`);
     const start = await api.call("POST", "/api/overlays/host/start");
     check(start.status === 200, `POST start -> ${start.status} ${JSON.stringify(start.json)}`);
     await waitFor("host state running", async () => (await api.host()).state === "running", 30_000, 200);
-    const wins = await waitFor("2 overlay windows", () => {
-      const found = overlaysOf(session!, widgets);
-      return found.length === 2 ? found : null;
-    }, 15_000);
-    await waitFor("locked (no caption) windows", () => overlaysOf(session!, widgets).every((w) => !framed(w)), 5000).catch(() => undefined);
-    wins.splice(0, wins.length, ...overlaysOf(session, widgets));
-    for (const p of [fuel, delta]) {
-      const win = wins.find((w) => w.title === p.widget);
-      check(win, `no window titled ${p.widget}`);
-      expectOverlayWindow(win, boundsOf(p), "locked");
-    }
-    const first = wins.map((w) => String(w.hwnd)).sort();
+    await waitFor("one visible canvas window", () => overlaysOf(session!).length === 1, 15_000);
+    await waitFor("locked canvas window", () => has(overlaysOf(session!)[0]?.exStyle ?? 0, WS_EX_TRANSPARENT), 5000);
+    const canvas = overlaysOf(session)[0]!;
+    expectCanvasWindow(canvas, "locked");
+    // The canvas page must stay see-through where no widget is drawn (no sign-in page, no backdrop).
+    await sleep(3000);
+    const clearAfter = screenPixel(CLEAR_POINT.x, CLEAR_POINT.y);
+    check(clearAfter === clearBefore, `canvas is not transparent: pixel 0x${clearBefore.toString(16)} became 0x${clearAfter.toString(16)}`);
+
+    // A second enabled placement is drawn by the same window.
+    check((await api.putLayout(layoutBase([fuel, delta]))).status === 200, "PUT layout with 2 placements failed");
+    await sleep(1500);
+    check(canvasWindowsOf(session).length === 1, `second placement changed canvas window count to ${canvasWindowsOf(session).length}`);
+    check(overlaysOf(session).length === 1, "canvas window not visible with 2 placements");
+    check(overlaysOf(session)[0]!.hwnd === canvas.hwnd, "second placement recreated the canvas window");
+    check(extraOverlayWindows(session).length === 0, "per-widget or editor windows exist");
     await api.call("POST", "/api/overlays/host/start");
     await sleep(1500);
-    const again = overlaysOf(session, widgets);
-    check(again.length === 2, `second start changed window count to ${again.length}`);
-    check(
-      JSON.stringify(again.map((w) => String(w.hwnd)).sort()) === JSON.stringify(first),
-      "second start recreated windows",
-    );
+    check(canvasWindowsOf(session).length === 1, "second start changed canvas window count");
+    check(overlaysOf(session)[0]?.hwnd === canvas.hwnd, "second start recreated the canvas window");
     check((await api.host()).state === "running", "state not running after second start");
+
+    // Disabling every placement hides the window while the host keeps running.
+    check(
+      (await api.putLayout(layoutBase([{ ...fuel, enabled: false }, { ...delta, enabled: false }]))).status === 200,
+      "PUT disabling all placements failed",
+    );
+    await waitFor("canvas hidden with no enabled placement", () => overlaysOf(session!).length === 0, 5000);
+    check(canvasWindowsOf(session).length === 1, "canvas window destroyed instead of hidden");
+    check((await api.host()).state === "running", "host not running after disabling all placements");
+    check((await api.putLayout(layoutBase([fuel, delta]))).status === 200, "PUT re-enabling placements failed");
+    await waitFor("canvas shown again", () => overlaysOf(session!).length === 1, 5000);
     s6ok = true;
     record(
       "S6",
-      "Start: 2 topmost/layered/click-through windows at saved bounds; second start idempotent",
+      "Start: ONE borderless topmost layered click-through canvas over all monitors; extra placements add no window; disabling all hides it",
       "PASS",
       passwordSet ? "dashboard password set" : "auth setup refused; ran without dashboard password",
     );
+
+    // ---------------------------------------------------------- S10 ---
+    try {
+      await bringToFront(other);
+      await waitFor("canvas hidden while another app is in front", () => overlaysOf(session!).length === 0, 3000);
+      check((await api.host()).state === "running", "hiding the canvas changed the host state");
+      await bringToFront(game);
+      await waitFor("canvas shown with the game in front", () => overlaysOf(session!).length === 1, 3000);
+      record("S10", "Canvas hides when another app is in front and returns with the game", "PASS");
+    } catch (error) {
+      record("S10", "Overlays follow the game's foreground state", "FAIL", String(error));
+      await bringToFront(game);
+    }
 
     // ----------------------------------------------------------- S7 ---
     try {
       check(s6ok, "S6 did not pass");
       const edit = await api.call("POST", "/api/overlays/host/editing", { editing: true });
       check(edit.status === 200 && edit.json?.editing === true, `editing true -> ${edit.status}`);
-      await waitFor("edit frames", () => {
-        const found = overlaysOf(session!, widgets);
-        return found.length === 2 && found.every((w) => framed(w) && !has(w.exStyle, WS_EX_TRANSPARENT));
+      await waitFor("canvas captures the mouse while editing", () => {
+        const found = overlaysOf(session!);
+        return found.length === 1 && !has(found[0]!.exStyle, WS_EX_TRANSPARENT);
       }, 5000);
-      for (const p of [fuel, delta])
-        expectOverlayWindow(overlaysOf(session, widgets).find((w) => w.title === p.widget)!, boundsOf(p), "editing");
+      expectCanvasWindow(overlaysOf(session)[0]!, "editing");
+      check(canvasWindowsOf(session).length === 1, "more than one canvas window while editing");
+      await sleep(1000);
+      check(extraOverlayWindows(session).length === 0, "toolbar or per-widget window exists while editing");
+      await bringToFront(other);
+      await sleep(750);
+      check(overlaysOf(session).length === 1, "canvas hid while editing with another app in front");
+      await bringToFront(game);
 
-      const dx = 60;
-      const dy = 40;
-      const fuelWin = overlaysOf(session, widgets).find((w) => w.title === "fuel")!;
-      await sleep(500);
-      watcher.count = 0;
-      const ok = user32.SetWindowPos(
-        fuelWin.hwnd,
-        0n,
-        fuelWin.outer.x + dx,
-        fuelWin.outer.y + dy,
-        0,
-        0,
-        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-      );
-      check(ok, "SetWindowPos failed");
-      const moved: Rect = { ...boundsOf(fuel), x: fuel.x + dx, y: fuel.y + dy };
-      await waitFor("layout shows moved bounds within 2s", async () => {
-        const stored = (await api.layout()).placements.find((p) => p.id === fuel.id);
-        return stored && sameRect(boundsOf(stored), moved);
-      }, 2000, 50);
-      await sleep(1500);
-      if (watcher.usable) check(watcher.count === 1, `expected exactly 1 overlay-layout-updated, got ${watcher.count}`);
-      expectOverlayWindow(overlaysOf(session, widgets).find((w) => w.title === "fuel")!, moved, "editing");
+      // Layout edits go through the HTTP API.
+      const movedFuel: Placement = { ...fuel, x: fuel.x + 60, y: fuel.y + 40 };
+      check((await api.putLayout(layoutBase([movedFuel, delta]))).status === 200, "PUT moved layout failed");
+      const movedStored = (await api.layout()).placements.find((p) => p.id === fuel.id);
+      check(movedStored && sameRect(boundsOf(movedStored), boundsOf(movedFuel)), "moved bounds not stored");
+      check(canvasWindowsOf(session).length === 1 && overlaysOf(session).length === 1, "layout edit changed the canvas window");
 
+      // Closing the canvas while editing ends edit mode; the window stays.
+      user32.PostMessageW(overlaysOf(session)[0]!.hwnd, WM_CLOSE, 0n, 0n);
+      await waitFor("closing the canvas ends editing", async () => (await api.host()).editing === false, 5000);
+      check(canvasWindowsOf(session).length === 1, "canvas window gone after WM_CLOSE while editing");
+      await waitFor("click-through restored after WM_CLOSE", () => {
+        const found = overlaysOf(session!);
+        return found.length === 1 && has(found[0]!.exStyle, WS_EX_TRANSPARENT);
+      }, 5000);
+      expectCanvasWindow(overlaysOf(session)[0]!, "locked");
+      await bringToFront(game);
+
+      // Editing can be re-entered and left through the API.
+      check((await api.call("POST", "/api/overlays/host/editing", { editing: true })).status === 200, "editing true (again) failed");
+      await waitFor("canvas captures the mouse again", () => {
+        const found = overlaysOf(session!);
+        return found.length === 1 && !has(found[0]!.exStyle, WS_EX_TRANSPARENT);
+      }, 5000);
       const lock = await api.call("POST", "/api/overlays/host/editing", { editing: false });
       check(lock.status === 200 && lock.json?.editing === false, `editing false -> ${lock.status}`);
-      await waitFor("locked windows", () => {
-        const found = overlaysOf(session!, widgets);
-        return found.length === 2 && found.every((w) => has(w.exStyle, WS_EX_TRANSPARENT) && !framed(w));
-      }, 5000);
-      expectOverlayWindow(overlaysOf(session, widgets).find((w) => w.title === "fuel")!, moved, "locked");
-      expectOverlayWindow(overlaysOf(session, widgets).find((w) => w.title === "delta")!, boundsOf(delta), "locked");
+      await waitFor("locked canvas", () => has(overlaysOf(session!)[0]?.exStyle ?? 0, WS_EX_TRANSPARENT), 5000);
+      expectCanvasWindow(overlaysOf(session)[0]!, "locked");
 
-      const current = await api.layout();
-      const disabled = layoutBase(current.placements.map((p) => (p.id === delta.id ? { ...p, enabled: false } : p)));
-      check((await api.putLayout(disabled)).status === 200, "PUT disabling placement failed");
-      await waitFor("disabled window closed", () => {
-        const found = overlaysOf(session!, widgets);
-        return found.length === 1 && found[0]!.title === "fuel";
-      }, 5000);
+      check((await api.putLayout(layoutBase([movedFuel, { ...delta, enabled: false }]))).status === 200, "PUT disabling placement failed");
+      await sleep(1000);
+      check(overlaysOf(session).length === 1, "canvas hid while one placement is still enabled");
 
-      watcher.close();
-      const q1 = await quitHost(session, widgets);
+      const q1 = await quitHost(session);
       quits.push(q1);
       check(q1.hostExitCode !== null, q1.detail);
       session = await launchHost(dataDir, port);
+      await bringToFront(game);
       const api2 = new Api(session.origin);
       if (passwordSet) await api2.login(PASSWORD);
       await waitFor("remembered overlays auto-start", async () => (await api2.host()).state === "running", 30_000, 200);
-      const back = await waitFor("1 overlay window after restart", () => {
-        const found = overlaysOf(session!, widgets);
+      const back = await waitFor("canvas window after restart", () => {
+        const found = overlaysOf(session!);
         return found.length === 1 ? found : null;
       }, 15_000);
-      expectOverlayWindow(back[0]!, moved, "locked");
+      expectCanvasWindow(back[0]!, "locked");
       const stored = await api2.layout();
+      const storedFuel = stored.placements.find((p) => p.id === fuel.id);
+      check(storedFuel && sameRect(boundsOf(storedFuel), boundsOf(movedFuel)), "moved bounds not persisted across restart");
       check(stored.placements.find((p) => p.id === delta.id)?.enabled === false, "disabled flag not persisted");
-      record("S7", "Edit mode frame, move persisted once, disable closes window, restart keeps position and auto-starts", "PASS");
+      record("S7", "Edit mode captures mouse with one window and no toolbar; API edits persist; WM_CLOSE ends editing; restart keeps layout and auto-starts", "PASS");
     } catch (error) {
-      record("S7", "Edit mode / move / disable / restart", "FAIL", String(error));
+      record("S7", "Edit mode / layout edit / WM_CLOSE / restart", "FAIL", String(error));
     }
   } catch (error) {
-    if (!results.some((r) => r.id === "S6")) record("S6", "Start creates overlay windows", "FAIL", String(error));
-    if (!results.some((r) => r.id === "S7")) record("S7", "Edit mode / move / disable / restart", "NOT-RUN", "S6 failed");
+    if (!results.some((r) => r.id === "S6")) record("S6", "Start creates the overlay canvas window", "FAIL", String(error));
+    if (!results.some((r) => r.id === "S7")) record("S7", "Edit mode / layout edit / WM_CLOSE / restart", "NOT-RUN", "S6 failed");
   }
 
   // ------------------------------------------------------------- S8 ---
@@ -633,9 +722,9 @@ async function runDesktopScenarios(): Promise<void> {
     const live = sessions.at(-1);
     let outcome = quits.at(-1);
     if (live && live.proc.exitCode === null && quits.length < 2) {
-      const before = overlaysOf(live, widgets).length;
+      const before = overlaysOf(live).length;
       if (before > 0) {
-        outcome = await quitHost(live, widgets);
+        outcome = await quitHost(live);
         quits.push(outcome);
       }
     }
@@ -729,6 +818,7 @@ try {
   for (const s of sessions) if (s.proc.exitCode === null) killTree(s.pid);
   for (const s of sessions) killTree(s.backendPid ?? undefined);
   if (standalone.proc && standalone.proc.exitCode === null) killTree(standalone.proc.pid);
+  for (const proc of fakeApps) if (proc.exitCode === null) proc.kill();
   await sleep(500);
   if (tmpRoot) {
     for (const path of [tmpRoot, `${tmpRoot}-webview`])

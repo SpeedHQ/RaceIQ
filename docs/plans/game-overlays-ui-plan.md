@@ -11,7 +11,7 @@ Owned here:
 - Translations and the user guide.
 - The shared end-to-end scenario definitions for this feature.
 
-Not owned here: schema semantics, layout storage, the desktop app's overlay windows, packaging.
+Not owned here: schema semantics, layout storage, the desktop app's overlay window, packaging.
 
 ## Owned files and components
 
@@ -38,7 +38,7 @@ Phase 1:
 
 Phase 2:
 
-- **U5. Window mode.** `host=window` layout for the widget page: fill the window, show frame and widget name while editing.
+- **U5. Overlay canvas page.** `/overlay?monitors=<JSON>` mode of the public overlay route: one transparent full-window page that draws every enabled placement at its saved bounds (physical px divided by `devicePixelRatio`). While editing it dims the screen, lets the driver drag widgets to move them and drag a corner handle to resize them, and shows an in-page panel with the catalog, per-placement enable and remove, **Save**, **Discard** and **Done**. It saves with `PUT /api/overlays/layout` and leaves edit mode with `POST /api/overlays/host/editing`. It has no Tauri IPC.
 - **U6. Host controls.** Start, stop, edit toggle and status in the Streaming tab, driven by `GET /api/overlays/host` and `overlay-host-status`. Hidden when `unsupported`, with a short note that on-screen overlays need the RaceIQ desktop app on Windows; retry action when `failed`.
 - **U7. Guide.** In-game overlay section: borderless requirement, edit hotkey, why windows are not in OBS game capture.
 
@@ -56,7 +56,7 @@ U1–U4 need only backend B1 and B3. U5–U6 can be built against the contract w
 - UA8: every new string exists in every locale; no hard-coded copy.
 - UA9 (phase 2): with the host `unsupported`, no start, stop or edit control is shown.
 - UA10 (phase 2): start, stop and edit controls reflect host status changes pushed over WebSocket, including `failed` with retry.
-- UA11 (phase 2): with `host=window`, the edit frame is visible only while editing.
+- UA11 (phase 2): the canvas page shows the dimmed screen, move and resize handles and the editor panel only while editing; otherwise it draws widgets only.
 
 ## Edge cases
 
@@ -70,8 +70,8 @@ U1–U4 need only backend B1 and B3. U5–U6 can be built against the contract w
 | UE6 | Layout with 24 placements | Add control disabled with an explanation | Limit read from the shared contract module | UA5 |
 | UE7 | Two tabs edit at once | Later save wins; the other tab refetches and shows it | Query invalidation on broadcast; unsaved local edits are kept until saved or discarded | UA6, UA7 |
 | UE8 | Older server without overlay routes | Streaming tab still offers widget URLs; layout editor hidden | Treat `404` as feature absent | UA4 |
-| UE9 | Widget resized below its minimum in a window | Content scales down; nothing is clipped | Container-relative sizing | UA1, UA11 |
-| UE10 | Overlay windows fail while the tab is open | Status changes to `failed`; controls update | `overlay-host-status` handler | UA10 |
+| UE9 | Widget resized below its minimum on the canvas | Content scales down; nothing is clipped | Container-relative sizing | UA1, UA11 |
+| UE10 | Overlay window fails while the tab is open | Status changes to `failed`; controls update | `overlay-host-status` handler | UA10 |
 | UE11 | Dashboard opened from another device | Host controls act on the RaceIQ PC and say so | Copy only; no behaviour difference | UA10 |
 
 ## End-to-end scenarios
@@ -85,8 +85,8 @@ Shared definition for both plans. Extend the existing Playwright suite and its r
 | S3 | Fresh data directory | Open **Streaming**, add a placement, save, restart the backend, reload | Empty layout first; placement present after restart | IC3, UA4, UA5, BA1, BA2 |
 | S4 | Two browser contexts on the Streaming tab; a `settings.json` containing one unknown widget id | Save a change in context A | Context B shows it without reload; the unknown placement is absent; exactly one broadcast observed | IC5, UA6, UE7, BE1, BE2 |
 | S5 | Layout at 24 placements | Try to add in the UI; send an over-limit and a duplicate-id `PUT` through the API | Add disabled; `400 invalid-layout`; stored layout unchanged; UI keeps edits and shows the error | IC4, UA7, UE6, BA3 |
-| S6 | Windows desktop app built with the feature on, dashboard password set, non-default port, two enabled placements | Press **Start** | Two top-level overlay windows exist at the saved bounds with topmost, layered and click-through styles; each shows a live widget without a sign-in page; status `running`; a second **Start** creates no further windows; the same works when **Start** is pressed from a browser on another device | IC6, BA6, BE4, BE7, BE8, BE9, BE13, BE14, UA10, UE11 |
-| S7 | S6 running | Enable editing, move a window by a known offset, disable editing; disable one placement; restart RaceIQ | Dashboard shows the new position after one update; the disabled window closes; position survives restart; edit frame only while editing | IC7, BA7, BE5, BE6, BE11, UA11 |
+| S6 | Windows desktop app built with the feature on, dashboard password set, non-default port, two enabled placements | Press **Start** | One top-level `overlay-canvas` window titled "RaceIQ overlays" exists spanning all monitors with topmost, layered, transparent and click-through styles; it draws two live widgets at the saved bounds without a sign-in page; status `running`; a second **Start** creates no further windows; the same works when **Start** is pressed from a browser on another device | IC6, BA6, BE4, BE7, BE8, BE9, BE13, BE14, UA10, UE11 |
+| S7 | S6 running | Enable editing; check the window stops being click-through and takes focus; drag a widget by a known offset and drag its corner to resize; press **Save**; disable one placement in the panel and **Save**; press Alt+F4 on the canvas; restart RaceIQ | Dashboard shows the new position and size after one update; the disabled widget is no longer drawn; Alt+F4 ends edit mode (window click-through again, still running); position survives restart; handles, dimming and panel only while editing | IC7, BA7, BE5, BE6, BE11, UA11 |
 | S8 | S6 running with telemetry recording | Force a window failure; then press **Start**; then quit RaceIQ from the tray; separately, run with a host build that never answers `apply` | Recording continues and the lap is saved; status `failed`/`window-error` with retry; retry reaches `running`; overlay windows close before the backend drain and the drain completes; the silent host ends in `failed` | IC8, BA8, BA9, BE3, BE10, UE10 |
 | S9 | Feature off; or `raceiq.exe`/`bun run dev` without the desktop app; or macOS desktop app | Open **Streaming** | No start, stop or edit control; browser-source URLs still offered; `start` through the API returns `409` with the matching reason | IC9, UA9, BA5, UE8 |
 

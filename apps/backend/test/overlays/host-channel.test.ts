@@ -6,7 +6,6 @@ import { classifyStdinLine } from "../../src/runtime/desktop-host";
 function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean } = {}) {
   const lines: Record<string, unknown>[] = [];
   const broadcasts: OverlayHostStatus[] = [];
-  const bounds: unknown[] = [];
   const listeners = new Set<(l: OverlayLayoutV1) => void>();
   let remembered = overrides.remembered ?? false;
   let timer: (() => void) | null = null;
@@ -19,16 +18,16 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
     broadcast: (m) => broadcasts.push(m.status),
     setTimer: (fn) => { timer = fn; timerCancelled = false; return () => { timerCancelled = true; timer = null; }; },
     applyTimeoutMs: 10_000,
+    gameProcesses: () => ["f1_25"],
     layoutStore: {
       getLayout: () => EMPTY_OVERLAY_LAYOUT,
-      updateBounds: (b) => { bounds.push(b); return b.id === "known" ? EMPTY_OVERLAY_LAYOUT : null; },
       onChanged: (l) => { listeners.add(l); return () => listeners.delete(l); },
       getRemembered: () => remembered,
       setRemembered: (r) => { remembered = r; },
     },
   });
   return {
-    channel, lines, broadcasts, bounds, listeners,
+    channel, lines, broadcasts, listeners,
     remembered: () => remembered,
     fireTimer: () => timer?.(),
     timerArmed: () => timer !== null && !timerCancelled,
@@ -58,7 +57,7 @@ describe("overlay host status", () => {
     expect(h.channel.getStatus()).toEqual({ state: "stopped", editing: false });
     expect(h.channel.start()).toEqual({ state: "starting", editing: false });
     expect(h.remembered()).toBe(true);
-    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, layout: EMPTY_OVERLAY_LAYOUT }]);
+    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, gameProcesses: ["f1_25"], layout: EMPTY_OVERLAY_LAYOUT }]);
     expect(h.channel.start().state).toBe("starting");
     expect(h.lines).toHaveLength(1);
     h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
@@ -108,14 +107,6 @@ describe("overlay host status", () => {
     expect(h.lines.at(-1)).toMatchObject({ running: true, editing: true });
     h.channel.handleMessage({ type: "overlay-editing", editing: true });
     expect(h.lines).toHaveLength(2);
-  });
-
-  test("overlay-bounds forwards to layout store; bad shapes ignored", () => {
-    const h = harness();
-    h.channel.start();
-    h.channel.handleMessage({ type: "overlay-bounds", id: "known", monitor: null, x: 1, y: 2, width: 300, height: 100 });
-    h.channel.handleMessage({ type: "overlay-bounds", id: "known", monitor: null, x: "1", y: 2, width: 300, height: 100 });
-    expect(h.bounds).toEqual([{ id: "known", monitor: null, x: 1, y: 2, width: 300, height: 100 }]);
   });
 
   test("overlay-error -> failed/window-error, start retries", () => {

@@ -1,6 +1,6 @@
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { parseOverlayLayoutLenient, parseOverlayLayoutStrict, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
+import { parseOverlayLayoutLenient, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 
 const listeners = new Set<(layout: OverlayLayoutV1) => void>();
 
@@ -19,27 +19,6 @@ function persist(layout: OverlayLayoutV1): OverlayLayoutV1 {
 
 export function saveOverlayLayout(layout: OverlayLayoutV1): OverlayLayoutV1 {
   return persist(layout);
-}
-
-export function updateOverlayPlacementBounds(bounds: {
-  id: string;
-  monitor: string | null;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}): OverlayLayoutV1 | null {
-  const current = getOverlayLayout();
-  if (!current.placements.some((placement) => placement.id === bounds.id)) return null;
-  const next = parseOverlayLayoutStrict({
-    ...current,
-    placements: current.placements.map((placement) =>
-      placement.id === bounds.id
-        ? { ...placement, monitor: bounds.monitor, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
-        : placement,
-    ),
-  });
-  return next ? persist(next) : null;
 }
 
 export function onOverlayLayoutChanged(listener: (layout: OverlayLayoutV1) => void): () => void {

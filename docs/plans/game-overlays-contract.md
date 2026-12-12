@@ -6,18 +6,17 @@ Plans: [Backend and host](game-overlays-backend-plan.md), [UI](game-overlays-ui-
 
 ## Outcome
 
-Drivers pick instrument widgets, arrange them once, and see them either as OBS browser sources (phase 1) or as transparent windows over the game, drawn by the RaceIQ desktop app on Windows (phase 2). Both use the same widget page and the same saved layout.
+Drivers pick instrument widgets, arrange them once, and see them either as OBS browser sources (phase 1) or as one transparent overlay layer over the game, drawn by the RaceIQ desktop app on Windows (phase 2). Both use the same widget components and the same saved layout.
 
 ## 1. Widget page (existing, extended)
 
-`GET /overlay?widget=<id>&unit=<metric|imperial>[&host=window][&opacity=<0.2..1>]`
+`GET /overlay?widget=<id>&unit=<metric|imperial>[&opacity=<0.2..1>]`
 
 | Parameter | Values | Rule |
 | --- | --- | --- |
 | `widget` | existing (incl. #604): `driving`, `inputs`, `steering`, `timing`, `laps`, `pace`, `sectors`, `standings`, `nearby`, `tires`, `fuel`, `damage`, `ers`, `trackmap`, `gforce`, `weather`, `distance`, `recap`; new: `relative`, `delta`, `session`, `flags`. `sectors`, `tires`, `fuel` and `trackmap` keep their #604 ids and gain this contract's semantics and states. | Unknown or missing value renders `driving` (unchanged behaviour). |
 | `unit` | `metric`, `imperial` | Anything else renders `metric` (unchanged). |
-| `host` | `window` or absent | `window` marks a desktop-host overlay window: the page fills the window (section 4). Absent means browser source. |
-| `opacity` | number 0.2..1 | Opacity of the widget content. Missing or invalid renders 1. The desktop host passes each placement's `opacity`. |
+| `opacity` | number 0.2..1 | Opacity of the widget content. Missing or invalid renders 1. |
 
 The page background is transparent in every case.
 
@@ -54,7 +53,7 @@ interface OverlayLayoutV1 {
 interface OverlayPlacement {
   id: string;            // UUID, assigned by the client, stable for the placement's life
   widget: OverlayWidget; // any id from section 1
-  enabled: boolean;      // false: kept in the layout, no window shown
+  enabled: boolean;      // false: kept in the layout, not drawn
   monitor: string | null; // host-reported monitor id; null = primary
   x: number;             // integer physical px, relative to the monitor's origin
   y: number;
@@ -74,9 +73,9 @@ Rules:
 - `PUT` replaces the whole layout. Last write wins.
 - Duplicate `id` values, unknown `widget` ids, out-of-range numbers or more than 24 placements fail validation.
 - The same widget may appear in several placements.
-- Every stored change, whatever its origin (client `PUT` or a window dragged in the desktop host), broadcasts `{ "type": "overlay-layout-updated" }` on `/ws`. Clients refetch.
+- Every stored change, whatever its origin (client `PUT`, including one saved from the in-page overlay editor), broadcasts `{ "type": "overlay-layout-updated" }` on `/ws`. Clients refetch.
 - No `X-Game-Id` header is required; the layout is not game data.
-- Existing dashboard authentication and origin rules apply unchanged.
+- Origin rules apply unchanged. Sign-in is not required for the overlay page's reads: `GET` on `/ws`, `/api/overlays/layout`, `/api/overlays/host`, `/api/sessions`, `/api/sessions/:id/recap` and `/api/track-{outline,boundaries,sector-boundaries}/:trackId` (`PUBLIC_OVERLAY_READS` in `apps/backend/src/runtime/http-access.ts`), so OBS browser sources need no login. `PUT` and every other route keep dashboard authentication.
 
 Example:
 
@@ -92,7 +91,7 @@ Example:
 
 ## 3. Overlay host (phase 2)
 
-The overlay host is the existing Tauri desktop app. It already starts and supervises the Bun backend (`apps/desktop/src-tauri/src/backend.rs`); overlay windows are extra windows of that same process. There is no second executable.
+The overlay host is the existing Tauri desktop app. It already starts and supervises the Bun backend (`apps/desktop/src-tauri/src/backend.rs`); the overlay is one extra window of that same process. There is no second executable.
 
 Available only when the `gameOverlays` release feature is enabled.
 
@@ -113,14 +112,14 @@ interface OverlayHostStatus {
 
 Every status change broadcasts `{ "type": "overlay-host-status", "status": OverlayHostStatus }` on `/ws`.
 
-The dashboard stays the only control surface. Start, stop and edit go through these routes, so they work from the desktop window, a browser on the same PC, or another device. The main window page keeps no Tauri IPC capabilities.
+The dashboard stays the only control surface for starting and stopping overlays. Start, stop and edit go through these routes, so they work from the desktop window, a browser on the same PC, or another device. The main window page keeps no Tauri IPC capabilities.
 
 State rules:
 
 - `unsupported` is fixed for the process lifetime: not Windows (`platform`), feature off (`feature-disabled`), or the backend was not started by an overlay-capable desktop host (`no-desktop-host`: `raceiq.exe`, `bun run dev`, headless servers).
 - `failed`/`window-error` means the host reported that it could not create or update an overlay window. `start` retries.
-- Overlay windows run in the host process, not the backend. Opening, closing or failing them never stops or delays telemetry capture.
-- Overlays close before the host starts its existing graceful backend shutdown.
+- The overlay window runs in the host process, not the backend. Opening, closing or failing it never stops or delays telemetry capture.
+- The overlay window closes before the host starts its existing graceful backend shutdown.
 - Whether overlays were running is remembered, so they start with RaceIQ next time.
 
 ### Host channel
@@ -133,18 +132,19 @@ The backend and host already talk over the backend's stdio: the backend prints a
 
 | Direction | Message | Meaning |
 | --- | --- | --- |
-| backend → host | `{ "type": "raceiq-overlay", "protocolVersion": 1, "command": "apply", "running": boolean, "editing": boolean, "layout": OverlayLayoutV1 }` | Reconcile windows: none while `running` is false, otherwise one per enabled placement. Sent on start, stop, edit toggle and every stored layout change. |
-| host → backend | `{ "type": "overlay-applied", "monitors": [{ "id": string, "width": number, "height": number, "primary": boolean }] }` | Windows match the last `apply`. Moves `starting` to `running`. |
-| host → backend | `{ "type": "overlay-bounds", "id": string, "monitor": string \| null, "x": number, "y": number, "width": number, "height": number }` | The user finished moving or resizing a window in edit mode. |
-| host → backend | `{ "type": "overlay-editing", "editing": boolean }` | The user pressed the edit hotkey. |
-| host → backend | `{ "type": "overlay-error", "code": "window-error", "message": string }` | Window creation or update failed; the host has closed all overlay windows. |
+| backend → host | `{ "type": "raceiq-overlay", "protocolVersion": 1, "command": "apply", "running": boolean, "editing": boolean, "gameProcesses": string[], "layout": OverlayLayoutV1 }` | Reconcile the overlay window: none while `running` is false, otherwise the one `overlay-canvas` window. It is shown while `editing`, or while some placement is `enabled` and the foreground window belongs to `gameProcesses`. `gameProcesses` lists every registered game's executable names, lower-case without `.exe`; a host that receives none treats it as empty. Sent on start, stop, edit toggle and every stored layout change. |
+| host → backend | `{ "type": "overlay-applied", "monitors": [{ "id": string, "width": number, "height": number, "primary": boolean }] }` | The window matches the last `apply`. Moves `starting` to `running`. |
+| host → backend | `{ "type": "overlay-editing", "editing": boolean }` | The user pressed the edit hotkey, or pressed Alt+F4 on the canvas while editing (`false`). |
+| host → backend | `{ "type": "overlay-error", "code": "window-error", "message": string }` | Window creation or update failed; the host has closed the overlay window. |
 
-Overlay windows load only `<backend origin>/overlay?...&host=window`. The host takes that origin from its own validated `raceiq-ready` URL, never from an overlay message. Overlay windows have no Tauri IPC capabilities.
+The overlay window loads only `<backend origin>/overlay?monitors=<JSON>` (the public overlay route; `monitors` selects the canvas instead of one `widget`). The host takes that origin from its own validated `raceiq-ready` URL, never from an overlay message. `monitors` is a JSON array of `{ id: string, primary: boolean, x: number, y: number, width: number, height: number }`, one per connected monitor, in physical pixels with `x`/`y` relative to the window's top-left. The page may receive it already parsed or as a string, and divides physical pixels by `window.devicePixelRatio` for CSS pixels. A placement's `monitor` id resolves against this list; an unknown id falls back to the primary monitor, then the first. The canvas page has no Tauri IPC capabilities; it talks to the backend over the HTTP API (`/api/overlays/layout`, `/api/overlays/host/editing`).
 
 ## 4. Edit mode
 
-- Not editing: windows are click-through, undecorated, always on top, hidden from the taskbar. Input reaches the game.
-- Editing: windows accept the mouse and show a native window frame whose title is the widget name, so they can be dragged and resized without giving the page any IPC capability. Bounds are always the window's client area, so the widget does not move when the frame appears or disappears. Each completed move or resize is stored and broadcast (section 2).
+- The overlay is one borderless, transparent, always-on-top, skip-taskbar window titled "RaceIQ overlays", spanning the union of all monitors and hosting a single web view that draws every enabled placement.
+- Not editing: the window ignores cursor events (click-through), so input reaches the game. It is shown only while some placement is `enabled` and the foreground window belongs to a process in `gameProcesses`; alt-tabbing out of the game hides it. The host polls the foreground window every 250 ms and keeps the current state when there is no foreground window.
+- Editing: the window is always shown, takes focus and captures the mouse, and the page dims the screen. Everything is edited in the page: drag a widget to move it, drag its corner handle to resize it. An in-page panel adds placements from the widget catalog, enables, disables and removes them, and has **Save**, **Discard** and **Done**. Nothing is stored until **Save**, which uses `PUT /api/overlays/layout` and broadcasts as in section 2. **Done** saves a dirty draft, then sets `editing` to `false` with `POST /api/overlays/host/editing`.
+- Alt+F4 on the canvas while editing ends edit mode (the host sends `overlay-editing` `false`); it does not close the window.
 - The edit hotkey is `Ctrl+Shift+O`. If another application already holds it, overlays still run and editing is toggled from the dashboard only.
 
 ## Integration acceptance criteria
@@ -154,7 +154,7 @@ Overlay windows load only `<backend origin>/overlay?...&host=window`. The host t
 - IC3: a layout saved in the dashboard is returned unchanged by `GET /api/overlays/layout` after a backend restart.
 - IC4: an invalid `PUT` returns `400` and leaves the stored layout unchanged.
 - IC5: a second dashboard tab reflects a layout change without reload.
-- IC6 (phase 2): in the Windows desktop app, starting overlays from the dashboard creates one topmost, transparent, click-through window per enabled placement at the saved bounds; disabling a placement closes its window.
-- IC7 (phase 2): dragging a window in edit mode updates the layout shown in the dashboard, and the position survives a restart of RaceIQ.
+- IC6 (phase 2): in the Windows desktop app, starting overlays from the dashboard creates one topmost, transparent, click-through `overlay-canvas` window spanning all monitors, drawing each enabled placement at its saved bounds; disabling a placement stops it being drawn.
+- IC7 (phase 2): moving or resizing a widget in edit mode and pressing **Save** updates the layout shown in the dashboard, and the position survives a restart of RaceIQ.
 - IC8 (phase 2): an overlay window failure leaves telemetry recording running and the dashboard shows the `failed` state with a retry action.
 - IC9 (phase 2): when the backend runs outside the Windows desktop app, or the feature is off, the dashboard offers browser sources only and no start control.

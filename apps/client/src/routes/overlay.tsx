@@ -1,12 +1,30 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { OverlayCanvas } from "@/components/streaming/OverlayCanvas";
 import { StreamOverlay } from "@/components/streaming/StreamOverlay";
 import { useOverlayData } from "@/hooks/useOverlayData";
-import { parseOverlayConfig } from "@/lib/streaming-config";
+import { parseCanvasMonitors, type CanvasMonitor } from "@/lib/overlay-canvas";
+import { parseOverlayConfig, type OverlayConfig } from "@/lib/streaming-config";
 
-function OverlayRoute() {
-  const config = Route.useSearch();
+/**
+ * `/overlay?widget=…` is one widget for an OBS browser source. `/overlay?monitors=…` is the
+ * desktop overlay window: every placement on one transparent canvas, edited in place.
+ * Both are public overlay pages and load without signing in.
+ */
+type OverlaySearch = OverlayConfig & { monitors?: CanvasMonitor[] };
+
+function validateOverlaySearch(search: Record<string, unknown>): OverlaySearch {
+  const config = parseOverlayConfig(search);
+  return search.monitors === undefined ? config : { ...config, monitors: parseCanvasMonitors(search.monitors) };
+}
+
+function WidgetOverlay({ config }: { config: OverlayConfig }) {
   const data = useOverlayData(config);
   return <StreamOverlay config={config} data={data} />;
 }
 
-export const Route = createFileRoute("/overlay")({ validateSearch: parseOverlayConfig, component: OverlayRoute });
+function OverlayRoute() {
+  const { monitors, ...config } = Route.useSearch();
+  return monitors ? <OverlayCanvas monitors={monitors} /> : <WidgetOverlay config={config} />;
+}
+
+export const Route = createFileRoute("/overlay")({ validateSearch: validateOverlaySearch, component: OverlayRoute });

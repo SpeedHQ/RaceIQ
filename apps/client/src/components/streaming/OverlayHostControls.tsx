@@ -32,6 +32,7 @@ export function OverlayHostControls() {
         <span role="status" className={`text-xs ${status.state === "failed" ? "text-status-danger" : "text-app-text-muted"}`}>{stateText}</span>
         {status.state === "failed" ? <Button variant="app-outline" size="sm" disabled={host.isPending} onClick={host.start}>{m.overlays_shell_retry()}</Button> : null}
       </div>
+      <p className="text-xs text-app-text-muted">{m.overlays_shell_focus_note()}</p>
       <p className="text-xs text-app-text-muted">{m.overlays_shell_remote_note()}</p>
     </section>
   );

@@ -67,14 +67,23 @@ Overlays can draw widgets directly over your game, without OBS. This needs **Rac
 1. Open RaceIQ Desktop and go to the **Streaming** tab.
 2. Under **On-screen overlays**, select **Start overlays**. The status changes to **Running**.
 3. Set your game to **borderless** or **windowed** mode. Overlays can't show over exclusive fullscreen.
-4. To move or resize widgets, press **Ctrl+Shift+O** or select **Edit layout**. Drag the widget windows, then press **Ctrl+Shift+O** again to lock them.
+4. Switch to your game. Overlays show only while the game is in front, and hide when you alt-tab out.
 5. Select **Stop overlays** to close them.
+
+### Edit overlays on screen
+
+1. Turn on **Edit layout** on the **Streaming** tab, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front.
+2. Drag a widget to move it. Drag its corner to resize it.
+3. To add a widget, select **Add widget** in the editor panel and pick one from the list.
+4. Turn a widget's switch off to hide it, or select the bin icon to remove it.
+5. Select **Save** to keep your changes. Select **Discard** to go back to the last saved layout.
+6. Select **Done**, or press **Ctrl+Shift+O** or **Alt+F4**, to lock the widgets. **Done** also saves unsaved changes.
 
 Things to know:
 
-- Overlay windows don't appear in OBS **Game Capture**. To stream them, use **Display Capture**, or add the widgets as browser sources instead.
+- Overlays don't appear in OBS **Game Capture**. To stream them, use **Display Capture**, or add the widgets as browser sources instead.
 - If you open the RaceIQ dashboard on another device, the overlay controls still act on the PC that runs RaceIQ, not on that device.
-- If the windows fail to open, you see **Overlay windows failed to open**. Select **Retry**.
+- If the overlays fail to open, you see **Overlay windows failed to open**. Select **Retry**.
 - In a normal browser or the standalone server, the controls tell you that on-screen overlays need the desktop app.
 
 ## Streaming from a second PC
@@ -83,17 +92,13 @@ If OBS runs on a different computer from RaceIQ, open the RaceIQ dashboard on th
 
 ## If you use a dashboard password
 
-OBS needs to sign in once:
+Widget URLs work without signing in, so OBS needs no extra setup. The on-screen overlay editor in RaceIQ Desktop still needs you to be signed in.
 
-1. Temporarily set the browser source URL to the RaceIQ sign-in page, for example `http://127.0.0.1:3117/login`.
-2. Right-click the source, choose **Interact**, and enter your dashboard password.
-3. Set the URL back to the widget URL.
-
-The sign-in lasts 30 days, or until you change the password.
+Anyone who can reach RaceIQ can open a widget URL. Widgets can show your live telemetry, your overlay layout, your session list and session recaps, and track maps. They can't change anything.
 
 ## If something goes wrong
 
 - **The widget is empty or says it's waiting for telemetry.** Check that RaceIQ is running and your game is sending telemetry. See [No telemetry in RaceIQ](../troubleshooting/no-telemetry.md).
 - **Standings or Nearby are empty.** They only work in F1 25 races.
-- **Overlays don't show over the game.** Switch the game to borderless or windowed mode.
+- **Overlays don't show over the game.** Switch the game to borderless or windowed mode, and click into the game so it is in front. Overlays hide while another app is in front.
 - **The widget has a background or is cut off.** Use the exact size from the table, and don't add custom CSS to the source.

@@ -11,6 +11,25 @@ const directLocalAiAccess = new AsyncLocalStorage<boolean>();
 
 const devLocalAiProxyToken = process.env.NODE_ENV !== "production" ? process.env.DEV_LOCAL_AI_PROXY_TOKEN : undefined;
 
+/**
+ * Read-only data the stream overlay page (`/overlay`) needs. Public on purpose, so OBS browser
+ * sources work without signing in: live telemetry (`/ws`, which accepts only subscription
+ * messages), the overlay layout and host status, the session list and recap, and track geometry.
+ * Only GET/HEAD; other writes still need sign-in.
+ */
+const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+)$/;
+
+/**
+ * Edits from the desktop overlay canvas (`/overlay?monitors=…`), which runs over the game without a
+ * sign-in. Allowed only for same-PC requests from the loopback origin; the Origin header is
+ * required, so other web pages cannot forge them.
+ */
+function isLocalOverlayEdit(request: Request, pathname: string): boolean {
+  const edit = (request.method === "PUT" && pathname === "/api/overlays/layout")
+    || (request.method === "POST" && pathname === "/api/overlays/host/editing");
+  return edit && isTrustedLocalRequest(request, true);
+}
+
 function trustedLocalOrigin(request: Request): string | null {
   const listener = requestListeners.get(request);
   if (!listener?.port) return null;
@@ -58,11 +77,6 @@ export function hasDirectLocalAiAccess(): boolean {
 
 export function beginRequestAuthorization(request: Request, listener: RequestListener | null = null): void {
   requestListeners.set(request, listener);
-}
-
-export function endRequestAuthorization(request: Request): void {
-  requestListeners.delete(request);
-  sharedAuthorizationCache.delete(request);
 }
 
 export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth) {
@@ -191,10 +205,13 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
         },
       });
     }
+    if (["GET", "HEAD"].includes(request.method) && PUBLIC_OVERLAY_READS.test(url.pathname)) return;
+    if (isLocalOverlayEdit(request, url.pathname)) return;
     if (auth) {
       const bootstrap = ["/api/auth/status", "/api/auth/setup", "/api/auth/login"].includes(url.pathname);
-      // The public bundle contains only the login/setup shell. All application
-      // data, Studio, and telemetry stay behind the gate below.
+      // The public bundle contains only the login/setup shell. Apart from the
+      // public overlay reads above, application data, Studio and telemetry stay
+      // behind the gate below.
       const shell = !/^\/(?:api|studio-api|ws)(?:\/|$)/.test(url.pathname) && ["GET", "HEAD"].includes(request.method);
       if (bootstrap || shell) return;
       const status = await auth.status(request);

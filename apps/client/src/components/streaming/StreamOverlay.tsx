@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useOverlayHost } from "@/hooks/useOverlayHost";
 import { OVERLAY_WIDGET_SIZES, type OverlayConfig, type OverlayWidget } from "@/lib/streaming-config";
 import type { OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
@@ -57,9 +56,6 @@ function statusText(status: OverlayData["status"]): string {
 
 export function StreamOverlay({ config, data, recapSample }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample }) {
   const size = OVERLAY_WIDGET_SIZES[config.widget];
-  const windowHost = config.host === "window";
-  const host = useOverlayHost({ pollMs: windowHost ? 1000 : undefined });
-  const editing = windowHost && host.status?.editing === true;
   const canvasRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<{ width: number; height: number }>(size);
   useLayoutEffect(() => {
@@ -71,7 +67,9 @@ export function StreamOverlay({ config, data, recapSample }: { config: OverlayCo
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const scale = Math.min(1, viewport.width / size.width, viewport.height / size.height);
+  // Fill the browser source or overlay window in both directions, keeping the widget's aspect ratio,
+  // so OBS (or the desktop layout) decides the size rather than a fixed pixel size in RaceIQ.
+  const scale = Math.min(viewport.width / size.width, viewport.height / size.height);
   const showStatus = !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap";
   return (
     <div ref={canvasRef} className="absolute inset-0 overflow-hidden bg-transparent">
@@ -83,7 +81,6 @@ export function StreamOverlay({ config, data, recapSample }: { config: OverlayCo
           </OverlayPanel>
         ) : isFeedWidget(config.widget) ? FEED_WIDGETS[config.widget]({ unit: config.unit }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample })}
       </div>
-      {editing ? <div className="pointer-events-none absolute inset-0 border border-dashed border-app-accent" aria-hidden="true"><span className="absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-[10px] font-medium text-app-accent">{config.widget}</span></div> : null}
     </div>
   );
 }

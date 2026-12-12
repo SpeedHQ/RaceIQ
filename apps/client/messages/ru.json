@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "Работает",
   "overlays_shell_state_failed": "Не удалось открыть окна оверлеев",
   "overlays_shell_remote_note": "Эти элементы управляют ПК, на котором запущен RaceIQ, а не этим устройством.",
+
+  "overlays_shell_focus_note": "Оверлеи видны только когда игра на переднем плане. Включите «Изменить расположение», чтобы расставить их на экране.",
+
+  "overlays_toolbar_title": "Редактор оверлеев",
+
+  "overlays_toolbar_hint": "Перетаскивайте виджеты, чтобы переместить их, и тяните за угол, чтобы изменить размер. Сохранить закрепляет изменения.",
+
+  "overlays_toolbar_add": "Добавить виджет",
+
+  "overlays_toolbar_catalog_title": "Выберите виджет",
+
+  "overlays_toolbar_back": "Назад",
+
+  "overlays_toolbar_done": "Готово",
+  "overlays_canvas_move": "Переместить {widget}",
+  "overlays_canvas_resize": "Изменить размер {widget}",
   "overlays_shell_unsupported_note": "Оверлеи на экране требуют настольное приложение RaceIQ для Windows. Используйте вместо этого URL источника браузера.",
   "overlays_streaming_widget_relative_title": "Относительно",
   "overlays_streaming_widget_relative_description": "Ближайшие машины на трассе с разрывом в секундах.",

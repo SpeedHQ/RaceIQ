@@ -17,7 +17,7 @@ import {
 export const OVERLAY_COORD_LIMIT = 100_000;
 
 export type EditablePlacementField = "x" | "y" | "width" | "height" | "opacity";
-export type PlacementPatch = Partial<Pick<OverlayPlacement, "enabled" | "x" | "y" | "width" | "height" | "opacity" | "widget">>;
+export type PlacementPatch = Partial<Pick<OverlayPlacement, "enabled" | "monitor" | "x" | "y" | "width" | "height" | "opacity" | "widget">>;
 
 function clampInt(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;

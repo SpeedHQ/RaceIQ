@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "In esecuzione",
   "overlays_shell_state_failed": "Impossibile aprire le finestre overlay",
   "overlays_shell_remote_note": "Questi controlli agiscono sul PC su cui è in esecuzione RaceIQ, non su questo dispositivo.",
+
+  "overlays_shell_focus_note": "Gli overlay compaiono solo mentre il gioco è in primo piano. Attiva Modifica layout per disporli sullo schermo.",
+
+  "overlays_toolbar_title": "Editor overlay",
+
+  "overlays_toolbar_hint": "Trascina i widget per spostarli e trascina l'angolo per ridimensionarli. Salva conserva le tue modifiche.",
+
+  "overlays_toolbar_add": "Aggiungi widget",
+
+  "overlays_toolbar_catalog_title": "Scegli un widget",
+
+  "overlays_toolbar_back": "Indietro",
+
+  "overlays_toolbar_done": "Fine",
+  "overlays_canvas_move": "Sposta {widget}",
+  "overlays_canvas_resize": "Ridimensiona {widget}",
   "overlays_shell_unsupported_note": "Gli overlay su schermo richiedono l'app desktop RaceIQ su Windows. Usa invece gli URL delle sorgenti browser.",
   "overlays_streaming_widget_relative_title": "Relativo",
   "overlays_streaming_widget_relative_description": "Auto più vicine in pista con il distacco in secondi.",

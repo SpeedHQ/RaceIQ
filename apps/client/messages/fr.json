@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "En cours",
   "overlays_shell_state_failed": "Échec de l'ouverture des fenêtres de surimpression",
   "overlays_shell_remote_note": "Ces commandes agissent sur le PC qui exécute RaceIQ, pas sur cet appareil.",
+
+  "overlays_shell_focus_note": "Les overlays n'apparaissent que lorsque votre jeu est au premier plan. Activez Modifier la disposition pour les placer à l'écran.",
+
+  "overlays_toolbar_title": "Éditeur d'overlays",
+
+  "overlays_toolbar_hint": "Faites glisser les widgets pour les déplacer et tirez sur le coin pour les redimensionner. Enregistrer conserve vos modifications.",
+
+  "overlays_toolbar_add": "Ajouter un widget",
+
+  "overlays_toolbar_catalog_title": "Choisir un widget",
+
+  "overlays_toolbar_back": "Retour",
+
+  "overlays_toolbar_done": "Terminé",
+  "overlays_canvas_move": "Déplacer {widget}",
+  "overlays_canvas_resize": "Redimensionner {widget}",
   "overlays_shell_unsupported_note": "Les surimpressions à l'écran nécessitent l'application de bureau RaceIQ sous Windows. Utilisez plutôt les URL de source navigateur.",
   "overlays_streaming_widget_relative_title": "Relatif",
   "overlays_streaming_widget_relative_description": "Voitures les plus proches sur la piste avec l'écart en secondes.",

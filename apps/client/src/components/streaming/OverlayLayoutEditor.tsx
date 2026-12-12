@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import {
-  EMPTY_OVERLAY_LAYOUT,
   MAX_OVERLAY_PLACEMENTS,
   OVERLAY_MAX_HEIGHT,
   OVERLAY_MAX_OPACITY,
@@ -10,22 +9,20 @@ import {
   OVERLAY_MIN_OPACITY,
   OVERLAY_MIN_WIDTH,
   OVERLAY_WIDGETS,
-  type OverlayLayoutV1,
   type OverlayUnit,
   type OverlayWidget,
 } from "@raceiq/shared/overlays/layout";
+import { getAllGames } from "@raceiq/shared/games/registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
-import { useOverlayLayout } from "@/hooks/useOverlayLayout";
+import { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
+import { availableGameIdsForWidget } from "@/lib/overlay-widget-availability";
 import {
   addPlacement,
   canAddPlacement,
   clampPlacementField,
-  effectiveLayout,
-  isDirty,
-  layoutsEqual,
   removePlacement,
   setLayoutUnit,
   updatePlacement,
@@ -62,6 +59,12 @@ export function overlayWidgetCopy(widget: OverlayWidget): { title: string; expla
   return { title: copy.title(), explain: copy.explain() };
 }
 
+export function overlayWidgetAvailability(widget: OverlayWidget): string {
+  const games = getAllGames();
+  const names = availableGameIdsForWidget(widget, games.map((game) => game.id)).map((id) => games.find((game) => game.id === id)?.shortName ?? id);
+  return names.length > 0 ? m.overlays_streaming_available_for({ games: names.join(", ") }) : m.overlays_streaming_available_none();
+}
+
 const FIELD_BOUNDS: Record<EditablePlacementField, { min?: number; max?: number; step: number }> = {
   x: { step: 1 },
   y: { step: 1 },
@@ -88,34 +91,14 @@ function NumberField({ label, field, value, onCommit }: { label: string; field: 
 }
 
 export function OverlayLayoutEditor() {
-  const { query, save, unavailable } = useOverlayLayout();
-  const [draft, setDraft] = useState<OverlayLayoutV1 | null>(null);
-  const [base, setBase] = useState<OverlayLayoutV1 | null>(null);
+  const { query, save, unavailable, layout, dirty, hasDraft, remoteChanged, edit, discard, submit } = useOverlayLayoutDraft();
   const [newWidget, setNewWidget] = useState<OverlayWidget>(OVERLAY_WIDGETS[0]);
 
   if (unavailable) return null;
   if (query.isPending) return <section className="rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">{m.overlays_streaming_editor_loading()}</section>;
   if (query.isError && !query.data) return <section className="rounded-lg border border-app-border bg-app-surface p-4 text-sm text-app-text-muted">{m.overlays_streaming_editor_load_error()}</section>;
 
-  const server = query.data ?? EMPTY_OVERLAY_LAYOUT;
-  const layout = effectiveLayout(draft, server);
-  const dirty = isDirty(draft, server);
-  const remoteChanged = dirty && base !== null && !layoutsEqual(base, server);
   const atLimit = !canAddPlacement(layout);
-
-  function edit(change: (current: OverlayLayoutV1) => OverlayLayoutV1) {
-    if (draft === null) setBase(server);
-    setDraft(change(layout));
-    save.reset();
-  }
-  function discard() {
-    setDraft(null);
-    setBase(null);
-    save.reset();
-  }
-  function submit() {
-    save.mutate(layout, { onSuccess: () => { setDraft(null); setBase(null); } });
-  }
 
   return <section className="space-y-3 rounded-lg border border-app-border bg-app-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -153,8 +136,8 @@ export function OverlayLayoutEditor() {
     {remoteChanged && <p role="status" className="text-xs text-app-text-muted">{m.overlays_streaming_editor_remote_changed()}</p>}
     {save.isError && <p role="alert" className="text-sm text-destructive">{m.overlays_streaming_editor_save_error()}</p>}
     <div className="flex items-center gap-2">
-      <Button type="button" size="sm" disabled={!dirty || save.isPending} onClick={submit}>{save.isPending ? m.overlays_streaming_editor_saving() : m.overlays_streaming_editor_save()}</Button>
-      <Button type="button" size="sm" variant="app-outline" disabled={draft === null || save.isPending} onClick={discard}>{m.overlays_streaming_editor_discard()}</Button>
+      <Button type="button" size="sm" disabled={!dirty || save.isPending} onClick={() => submit()}>{save.isPending ? m.overlays_streaming_editor_saving() : m.overlays_streaming_editor_save()}</Button>
+      <Button type="button" size="sm" variant="app-outline" disabled={!hasDraft || save.isPending} onClick={discard}>{m.overlays_streaming_editor_discard()}</Button>
       {dirty && <span className="text-xs text-app-text-muted">{m.overlays_streaming_editor_unsaved()}</span>}
     </div>
   </section>;

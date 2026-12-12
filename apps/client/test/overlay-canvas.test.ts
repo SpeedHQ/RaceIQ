@@ -1,0 +1,111 @@
+import { describe, expect, test } from "bun:test";
+import { OVERLAY_MIN_WIDTH, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
+import { boundsFromRect, parseCanvasMonitors, placementRect, type CanvasMonitor } from "../src/lib/overlay-canvas";
+import { addPlacement, updatePlacement } from "../src/lib/overlay-layout-edit";
+
+// Secondary monitor sits left of primary; canvas origin is the union's top-left.
+const primary: CanvasMonitor = { id: "p", primary: true, x: 1920, y: 0, width: 2560, height: 1440 };
+const secondary: CanvasMonitor = { id: "s", primary: false, x: 0, y: 100, width: 1920, height: 1080 };
+const monitors = [secondary, primary];
+
+describe("parseCanvasMonitors", () => {
+  test("accepts an array and a JSON string", () => {
+    expect(parseCanvasMonitors(monitors)).toEqual(monitors);
+    expect(parseCanvasMonitors(JSON.stringify(monitors))).toEqual(monitors);
+  });
+
+  test("drops invalid entries and bad input", () => {
+    const parsed = parseCanvasMonitors([
+      primary,
+      { ...secondary, id: 5 },
+      { ...secondary, id: "nan", x: Number.NaN },
+      { ...secondary, id: "zero", width: 0 },
+      { ...secondary, id: "neg", height: -1 },
+      null,
+    ]);
+    expect(parsed).toEqual([primary]);
+    expect(parseCanvasMonitors("not json")).toEqual([]);
+    expect(parseCanvasMonitors(undefined)).toEqual([]);
+  });
+
+  test("marks the first monitor primary when none is", () => {
+    const parsed = parseCanvasMonitors([{ ...secondary }, { ...primary, primary: false }]);
+    expect(parsed.map((m) => m.primary)).toEqual([true, false]);
+  });
+});
+
+describe("placementRect", () => {
+  const base = { monitor: null, x: 40, y: 50, width: 300, height: 200 };
+
+  test("null without monitors", () => {
+    expect(placementRect(base, [])).toBeNull();
+  });
+
+  test("primary placement offsets by the primary origin", () => {
+    expect(placementRect(base, monitors)).toEqual({ x: 1960, y: 50, width: 300, height: 200 });
+  });
+
+  test("named secondary monitor", () => {
+    expect(placementRect({ ...base, monitor: "s" }, monitors)).toEqual({ x: 40, y: 150, width: 300, height: 200 });
+  });
+
+  test("negative-origin monitor", () => {
+    const left: CanvasMonitor = { id: "l", primary: false, x: -1000, y: -200, width: 1000, height: 800 };
+    expect(placementRect({ ...base, monitor: "l" }, [{ ...primary, x: 0 }, left])).toEqual({ x: -960, y: -150, width: 300, height: 200 });
+  });
+
+  test("unknown monitor falls back to primary", () => {
+    expect(placementRect({ ...base, monitor: "gone" }, monitors)).toEqual(placementRect(base, monitors));
+  });
+
+  test("offscreen rect is clamped inside its monitor", () => {
+    expect(placementRect({ ...base, x: 99_999, y: -500 }, monitors)).toEqual({ x: 1920 + 2560 - 300, y: 0, width: 300, height: 200 });
+    expect(placementRect({ ...base, monitor: "s", x: -50, y: 99_999 }, monitors)).toEqual({ x: 0, y: 100 + 1080 - 200, width: 300, height: 200 });
+  });
+
+  test("oversized rect shrinks to the monitor", () => {
+    expect(placementRect({ monitor: "s", x: 10, y: 10, width: 5000, height: 4000 }, monitors)).toEqual({ x: 0, y: 100, width: 1920, height: 1080 });
+  });
+});
+
+describe("boundsFromRect", () => {
+  test("null without monitors", () => {
+    expect(boundsFromRect({ x: 0, y: 0, width: 300, height: 200 }, [])).toBeNull();
+  });
+
+  test("round-trips a primary placement as monitor null", () => {
+    const stored = { monitor: null, x: 40, y: 50, width: 300, height: 200 };
+    expect(boundsFromRect(placementRect(stored, monitors)!, monitors)).toEqual(stored);
+  });
+
+  test("round-trips a secondary placement as its monitor id", () => {
+    const stored = { monitor: "s", x: 40, y: 50, width: 300, height: 200 };
+    expect(boundsFromRect(placementRect(stored, monitors)!, monitors)).toEqual(stored);
+  });
+
+  test("picks the monitor containing the rect centre", () => {
+    // Left edge on the secondary monitor, centre on the primary.
+    const straddle = boundsFromRect({ x: 1800, y: 200, width: 600, height: 200 }, monitors);
+    expect(straddle).toEqual({ monitor: null, x: -120, y: 200, width: 600, height: 200 });
+    // Left edge on primary, centre on the secondary.
+    const other = boundsFromRect({ x: 1500, y: 200, width: 600, height: 200 }, [secondary, primary]);
+    expect(other).toMatchObject({ monitor: "s", x: 1500 });
+  });
+
+  test("rounds fractional values", () => {
+    expect(boundsFromRect({ x: 1960.4, y: 50.6, width: 300.4, height: 200.5 }, monitors)).toEqual({ monitor: null, x: 40, y: 51, width: 300, height: 201 });
+  });
+
+  test("clamps width below the minimum", () => {
+    const bounds = boundsFromRect({ x: 1960, y: 50, width: 1, height: 200 }, monitors);
+    expect(bounds?.width).toBe(OVERLAY_MIN_WIDTH);
+  });
+});
+
+describe("updatePlacement monitor patch", () => {
+  test("applies monitor", () => {
+    const layout: OverlayLayoutV1 = addPlacement({ version: 1, unit: "metric", placements: [] }, "fuel", "a");
+    expect(updatePlacement(layout, "a", { monitor: "s" }).placements[0]?.monitor).toBe("s");
+    expect(updatePlacement(updatePlacement(layout, "a", { monitor: "s" }), "a", { monitor: null }).placements[0]?.monitor).toBeNull();
+  });
+});

@@ -3289,6 +3289,22 @@
   "overlays_shell_state_running": "En ejecución",
   "overlays_shell_state_failed": "No se pudieron abrir las ventanas de superposición",
   "overlays_shell_remote_note": "Estos controles actúan sobre el PC que ejecuta RaceIQ, no sobre este dispositivo.",
+
+  "overlays_shell_focus_note": "Las superposiciones solo aparecen mientras el juego está en primer plano. Activa Editar disposición para colocarlas en pantalla.",
+
+  "overlays_toolbar_title": "Editor de superposiciones",
+
+  "overlays_toolbar_hint": "Arrastra los widgets para moverlos y arrastra la esquina para cambiar su tamaño. Guardar conserva tus cambios.",
+
+  "overlays_toolbar_add": "Añadir widget",
+
+  "overlays_toolbar_catalog_title": "Elige un widget",
+
+  "overlays_toolbar_back": "Atrás",
+
+  "overlays_toolbar_done": "Listo",
+  "overlays_canvas_move": "Mover {widget}",
+  "overlays_canvas_resize": "Cambiar tamaño de {widget}",
   "overlays_shell_unsupported_note": "Las superposiciones en pantalla requieren la aplicación de escritorio de RaceIQ en Windows. Usa las URL de fuente de navegador.",
   "overlays_streaming_widget_relative_title": "Relativo",
   "overlays_streaming_widget_relative_description": "Coches más cercanos en pista con la diferencia en segundos.",

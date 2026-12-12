@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
+import { EMPTY_OVERLAY_LAYOUT, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import { client } from "../lib/rpc";
 import { errorFromResponse } from "../lib/rpc-error";
+import { effectiveLayout, isDirty, layoutsEqual } from "../lib/overlay-layout-edit";
 
 export const OVERLAY_LAYOUT_QUERY_KEY = ["overlays", "layout"] as const;
 
@@ -29,4 +31,42 @@ export function useOverlayLayout() {
   /** Older servers without the layout route answer 404: hide the editor. */
   const unavailable = (query.error as { status?: number } | null)?.status === 404;
   return { query, save, unavailable };
+}
+
+/** Unsaved edits on top of the stored layout; the draft is saved exactly as shown. */
+export function useOverlayLayoutDraft() {
+  const { query, save, unavailable } = useOverlayLayout();
+  const [draft, setDraft] = useState<OverlayLayoutV1 | null>(null);
+  /** Server layout when the first edit began; used to flag remote changes. */
+  const [base, setBase] = useState<OverlayLayoutV1 | null>(null);
+  const server = query.data ?? EMPTY_OVERLAY_LAYOUT;
+  const layout = effectiveLayout(draft, server);
+  const dirty = isDirty(draft, server);
+
+  function edit(change: (current: OverlayLayoutV1) => OverlayLayoutV1) {
+    if (draft === null) setBase(server);
+    setDraft(change(layout));
+    save.reset();
+  }
+  function discard() {
+    setDraft(null);
+    setBase(null);
+    save.reset();
+  }
+  function submit(onSaved?: () => void) {
+    save.mutate(layout, { onSuccess: () => { setDraft(null); setBase(null); onSaved?.(); } });
+  }
+
+  return {
+    query,
+    save,
+    unavailable,
+    layout,
+    dirty,
+    hasDraft: draft !== null,
+    remoteChanged: dirty && base !== null && !layoutsEqual(base, server),
+    edit,
+    discard,
+    submit,
+  };
 }
