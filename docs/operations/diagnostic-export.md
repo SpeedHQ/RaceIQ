@@ -83,7 +83,7 @@ for longer threads.
 
 `diagnostics.json` currently includes:
 
-- app version, compiled state, install/data directories, drive type, and Bun version;
+- app version, install kind (`docker`, `tauri` desktop app, or `server`), compiled state, install/data directories, drive type, and Bun version;
 - browser name, version, engine, user agent, and browser heap use when exposed by Chromium;
 - OS name, platform, architecture, release, uptime, CPU model/count/use, GPU
   name/use, memory, network type/link speed, and power mode;

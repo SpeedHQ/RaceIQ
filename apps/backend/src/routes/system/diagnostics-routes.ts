@@ -216,6 +216,11 @@ function parsePowerMode(raw: string): string | null {
   return match ? match[1].trim() : null;
 }
 
+function installKind(): "tauri" | "docker" | "server" {
+  if (process.env.RACEIQ_DESKTOP === "1") return "tauri";
+  return process.env.RACEIQ_DOCKER_BUILD === "1" ? "docker" : "server";
+}
+
 function probeWindowsHardware(): HardwareInfo {
   const probe = runHardwareScript();
   const str = (key: string) => (typeof probe[key] === "string" ? (probe[key] as string) : "");
@@ -288,6 +293,7 @@ export const diagnosticsRoutes = new Hono()
     const diagnostics = {
       app: {
         version: APP_VERSION,
+        installKind: installKind(),
         compiled: IS_COMPILED,
         installDir: ROOT_DIR,
         installDriveType,

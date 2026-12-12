@@ -14,9 +14,8 @@ function launch(directory: string, httpPort = 0) {
       ...process.env, DATA_DIR: directory, NODE_ENV: "production", RACEIQ_DESKTOP: "1",
       SERVER_PORT: String(httpPort), SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "",
       SERVER_ALLOWED_ORIGINS: "", RACEIQ_E2E: "1", RACEIQ_DEV_UDP_PORT: "",
-      RACEIQ_SHUTDOWN_STDIN: process.platform === "win32" ? "1" : "0",
     },
-    stdin: process.platform === "win32" ? "pipe" : "ignore", stdout: "pipe", stderr: "pipe",
+    stdin: "pipe", stdout: "pipe", stderr: "pipe",
     ipc() {},
   });
   let output = "";
@@ -41,9 +40,9 @@ function launch(directory: string, httpPort = 0) {
 
 async function stop(child: ReturnType<typeof launch>["child"]) {
   if (child.exitCode !== null) return child.exitCode;
-  // Windows signals terminate the child without running its shutdown handler; use the same stdin channel as the desktop shell.
-  if (process.platform === "win32") { child.stdin!.write("shutdown\n"); await child.stdin!.end(); }
-  else child.kill("SIGTERM");
+  // Same as the desktop host: closing stdin requests shutdown; Windows signals would skip the handler.
+  await child.stdin!.end();
+  if (process.platform !== "win32") child.kill("SIGTERM");
   const fallback = setTimeout(() => child.kill("SIGKILL"), 8000);
   try { return await child.exited; } finally { clearTimeout(fallback); }
 }

@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "native:build": "tauri build --bundles app",
+    "native:build": "tauri build",
     "native:dev": "tauri dev"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.12.6"
+    "@tauri-apps/cli": "^2.13.0"
   }
 }

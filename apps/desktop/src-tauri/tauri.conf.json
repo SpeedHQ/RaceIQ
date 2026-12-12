@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "RaceIQ",
-  "version": "0.22.0",
+  "version": "../../../package.json",
   "identifier": "com.speedhq.raceiq",
   "build": { "frontendDist": "../shell" },
   "app": {
-    "windows": [{ "label": "main", "title": "RaceIQ", "width": 1440, "height": 960, "minWidth": 440, "minHeight": 400 }],
+    "windows": [{ "label": "main", "title": "RaceIQ", "width": 1440, "height": 960, "minWidth": 440, "minHeight": 400, "titleBarStyle": "Transparent", "hiddenTitle": true, "create": false }],
     "security": {
       "capabilities": [],
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'"
@@ -16,6 +16,12 @@
     "targets": ["app"],
     "icon": ["../../../assets/raceiq.icns", "../../../assets/raceiq-icon.png", "../../../assets/raceiq.ico"],
     "resources": { "../../../dist/": "backend/" },
-    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
+    "macOS": { "minimumSystemVersion": "12.0" }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg5OTE0OTk0QkY3QzQwNDYKUldSR1FIeS9sRW1SaWIzbUtyWnJlNmo3YWxQaEVmcFZ0N2g0YnVqTFdJckV6eU0ra3FOZnN4b2cK",
+      "endpoints": ["https://github.com/SpeedHQ/RaceIQ/releases/latest/download/latest.json"]
+    }
   }
 }

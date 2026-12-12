@@ -203,6 +203,61 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-macos:
+    if: github.event_name == 'workflow_dispatch'
+    needs: compute-version
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.compute-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set package version
+        run: bun packages/tooling/ci/update-release-version.ts "$VERSION"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build, sign and notarize macOS app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run desktop:build
+      - name: Verify signature and notarization
+        working-directory: apps/desktop/src-tauri/target/release/bundle/macos
+        run: |
+          codesign --verify --deep --strict --verbose=2 RaceIQ.app
+          xcrun stapler validate RaceIQ.app
+          spctl --assess --type execute --verbose=2 RaceIQ.app
+      - name: Collect release artifacts
+        run: bun packages/tooling/desktop/collect-artifacts.ts "$VERSION"
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-v${{ needs.compute-version.outputs.version }}-macos
+          path: |
+            RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
+            RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
+            RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz.sig
+          if-no-files-found: error
+          retention-days: 14
+      # Rebuilds the bundle as an unsigned v0.0.1 app, so it runs after the release artifacts are collected.
+      - name: Build old app for the update smoke
+        run: |
+          bun packages/tooling/ci/update-release-version.ts 0.0.1
+          bun run desktop:build --config '{"plugins":{"updater":{"endpoints":["http://127.0.0.1:47821/latest.json"],"dangerousInsecureTransportProtocol":true}}}'
+          mv apps/desktop/src-tauri/target/release/bundle/macos/RaceIQ.app "$RUNNER_TEMP/RaceIQ-old.app"
+      - name: Update old app to this release in place
+        run: bun packages/tooling/ci/macos-update-smoke.ts "$RUNNER_TEMP/RaceIQ-old.app" "RaceIQ-v$VERSION-macos-arm64.app.tar.gz" "$VERSION"
+
 
   upgrade-smoke:
     if: github.event_name == 'workflow_dispatch'
@@ -238,8 +293,8 @@ jobs:
       hardware-webgpu: false
   draft-release:
     timeout-minutes: 30
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.compute-version.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.upgrade-smoke.result == 'success' && (needs.playwright-test.result == 'success' || needs.playwright-test.result == 'skipped') }}
-    needs: [compute-version, build-windows, build-linux, upgrade-smoke, playwright-test]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.compute-version.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' && needs.upgrade-smoke.result == 'success' && (needs.playwright-test.result == 'success' || needs.playwright-test.result == 'skipped') }}
+    needs: [compute-version, build-windows, build-linux, build-macos, upgrade-smoke, playwright-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -258,6 +313,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: bun packages/tooling/ci/delete-draft-release.ts
 
+      - name: Write desktop updater manifest
+        run: bun packages/tooling/desktop/updater-manifest.ts "${{ needs.compute-version.outputs.version }}" "https://github.com/${{ github.repository }}/releases/download/v${{ needs.compute-version.outputs.version }}" artifacts
+
       - name: Create draft release
         uses: softprops/action-gh-release@v3
         with:
@@ -267,6 +325,9 @@ jobs:
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-setup/RaceIQ-Setup-v${{ needs.compute-version.outputs.version }}.exe
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
+            artifacts/latest.json
           fail_on_unmatched_files: true
           body_path: artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-release-note/releasenote.md
           draft: true
