@@ -484,103 +484,79 @@ test("published favorite track session count stays within requested period", asy
   expect(response.favouriteTrack).toMatchObject({ nativeId: "8", laps: 1, sessions: 1 });
 });
 test("getDashboard includes over 128 clean published boundary sessions without losing exact-period facts", async () => {
-  const ids: number[] = [];
   const period = {
     from: "2026-10-09T00:00:00.000Z", to: "2026-10-09T00:45:00.000Z",
     gameId: "acc" as GameId,
   };
-  try {
-    ids.push(...await addSessionsWithLaps(Array.from({ length: 150 }, () => ({
-      gameId: "acc" as GameId, createdAt: "2026-10-09T00:30:00.000Z",
-      laps: [
-        { lapNumber: 1, lapTime: 90, isValid: true, createdAt: "2026-10-09T00:31:00.000Z" },
-        { lapNumber: 2, lapTime: 92, isValid: true, createdAt: "2026-10-09T00:32:00.000Z" },
-        { lapNumber: 3, lapTime: 94, isValid: true, createdAt: "2026-10-09T00:46:00.000Z" },
-      ],
-    }))));
-    for (const [index, id] of ids.entries()) {
-      const candidate = await prepareDashboardPublicationCandidate(id);
-      if (!candidate || !(await publishDashboardSession(candidate, {
-        sourceRevision: candidate.sourceRevision,
-        captureRevision: `boundary-${id}`,
-        duration: index === 0 ? { status: "available", elapsedSeconds: 3600 } : { status: "unavailable", elapsedSeconds: null },
-        sectorLayout: null,
-        weather: { status: "unavailable", revision: null, conditions: null },
-        trackLengthMeters: null,
-        sourceSectorStarts: null,
-      }))) throw new Error(`Failed to publish dashboard facts for ${id}`);
-    }
-
-    const response = await getDashboard(period);
-    expect(response.coverage).toMatchObject({
-      status: "complete", metadataComplete: true, mineSessions: 150, readySessions: 150, pendingSessions: 0,
-    });
-    expect(response.totals).toMatchObject({
-      laps: 300, positiveLaps: 300, validLaps: 300, drivenSeconds: 27300, validSeconds: 27300,
-      bestLapSeconds: 90, averageLapSeconds: 91, tracks: 1, cars: 1, sessions: 150,
-    });
-    expect(response.calendar).toHaveLength(1);
-    expect(response.calendar[0]).toMatchObject({ day: "2026-10-09", validLaps: 300, positiveLaps: 300, cleanRate: 1, drivenSeconds: 27300 });
-    expect(response.consistency).toMatchObject({ sessions: 150, averageStandardDeviation: 1 });
-    expect(response.consistency.deviations).toEqual([0, 0, 0, 0, 150, 0, 0]);
-    expect(response.favouriteTrack).toMatchObject({ nativeId: "8", laps: 300, sessions: 150 });
-    expect(response.sessionTypes).toMatchObject({ totalSeconds: 3600, sessionsWithDuration: 1, sessionsWithoutDuration: 149 });
-  } finally {
-    for (const id of ids) {
-      await deleteSession(id);
-      const deleted = await prepareDashboardPublicationCandidate(id);
-      if (deleted) await publishDashboardSession(deleted);
-    }
-    for (let index = ownedSessionIds.length - 1; index >= 0; index--) {
-      if (ids.includes(ownedSessionIds[index]!)) ownedSessionIds.splice(index, 1);
-    }
+  const ids = await addSessionsWithLaps(Array.from({ length: 150 }, () => ({
+    gameId: "acc" as GameId, createdAt: "2026-10-09T00:30:00.000Z",
+    laps: [
+      { lapNumber: 1, lapTime: 90, isValid: true, createdAt: "2026-10-09T00:31:00.000Z" },
+      { lapNumber: 2, lapTime: 92, isValid: true, createdAt: "2026-10-09T00:32:00.000Z" },
+      { lapNumber: 3, lapTime: 94, isValid: true, createdAt: "2026-10-09T00:46:00.000Z" },
+    ],
+  })));
+  for (const [index, id] of ids.entries()) {
+    const candidate = await prepareDashboardPublicationCandidate(id);
+    if (!candidate || !(await publishDashboardSession(candidate, {
+      sourceRevision: candidate.sourceRevision,
+      captureRevision: `boundary-${id}`,
+      duration: index === 0 ? { status: "available", elapsedSeconds: 3600 } : { status: "unavailable", elapsedSeconds: null },
+      sectorLayout: null,
+      weather: { status: "unavailable", revision: null, conditions: null },
+      trackLengthMeters: null,
+      sourceSectorStarts: null,
+    }))) throw new Error(`Failed to publish dashboard facts for ${id}`);
   }
+
+  const response = await getDashboard(period);
+  expect(response.coverage).toMatchObject({
+    status: "complete", metadataComplete: true, mineSessions: 150, readySessions: 150, pendingSessions: 0,
+  });
+  expect(response.totals).toMatchObject({
+    laps: 300, positiveLaps: 300, validLaps: 300, drivenSeconds: 27300, validSeconds: 27300,
+    bestLapSeconds: 90, averageLapSeconds: 91, tracks: 1, cars: 1, sessions: 150,
+  });
+  expect(response.calendar).toHaveLength(1);
+  expect(response.calendar[0]).toMatchObject({ day: "2026-10-09", validLaps: 300, positiveLaps: 300, cleanRate: 1, drivenSeconds: 27300 });
+  expect(response.consistency).toMatchObject({ sessions: 150, averageStandardDeviation: 1 });
+  expect(response.consistency.deviations).toEqual([0, 0, 0, 0, 150, 0, 0]);
+  expect(response.favouriteTrack).toMatchObject({ nativeId: "8", laps: 300, sessions: 150 });
+  expect(response.sessionTypes).toMatchObject({ totalSeconds: 3600, sessionsWithDuration: 1, sessionsWithoutDuration: 149 });
 });
 test("getDashboard serves published metadata while capture backfill remains pending", async () => {
-  const ids: number[] = [];
   const period = {
     from: "2026-10-09T00:00:00.000Z", to: "2026-10-10T00:00:00.000Z",
     gameId: "acc" as GameId,
   };
-  try {
-    ids.push(...await addSessionsWithLaps(Array.from({ length: 150 }, (_, index) => ({
-      gameId: "acc" as GameId, createdAt: "2026-10-09T00:30:00.000Z",
-      laps: [{ lapNumber: 1, lapTime: 90 + index, isValid: true, createdAt: "2026-10-09T00:31:00.000Z" }],
-    }))));
-    for (const id of ids) {
-      const candidate = await prepareDashboardPublicationCandidate(id);
-      if (!candidate || !(await publishDashboardSession(candidate, {
-        sourceRevision: candidate.sourceRevision,
-        captureRevision: `metadata-only-${id}`,
-        duration: { status: "unavailable", elapsedSeconds: null },
-        sectorLayout: null,
-        weather: { status: "unavailable", revision: null, conditions: null },
-        trackLengthMeters: null,
-        sourceSectorStarts: null,
-      }, { metadataOnly: true }))) throw new Error(`Failed to publish metadata for ${id}`);
-    }
-
-    const response = await getDashboard(period);
-    expect(response.coverage).toMatchObject({
-      status: "pending", metadataComplete: true, mineSessions: 150, readySessions: 150, pendingSessions: 0,
-    });
-    expect(response.totals).toMatchObject({ sessions: 150, laps: 150, validLaps: 150, drivenSeconds: 24675, tracks: 1, cars: 1 });
-    expect(response.favouriteTrack).toMatchObject({ nativeId: "8", laps: 150, sessions: 150 });
-    expect(response.recentSessions).toHaveLength(10);
-    expect(response.sessionTypes).toMatchObject({ totalSeconds: 0, sessionsWithDuration: 0, sessionsWithoutDuration: 150 });
-    const backlog = await db.select({ captureDirty: dashboardSummaryState.captureDirty }).from(dashboardSummaryState)
-      .where(inArray(dashboardSummaryState.sessionId, ids)).all();
-    expect(backlog.map((row) => row.captureDirty)).toEqual(ids.map(() => 1));
-  } finally {
-    for (const id of ids) {
-      await deleteSession(id);
-      const deleted = await prepareDashboardPublicationCandidate(id);
-      if (deleted) await publishDashboardSession(deleted);
-    }
-    for (let index = ownedSessionIds.length - 1; index >= 0; index--) {
-      if (ids.includes(ownedSessionIds[index]!)) ownedSessionIds.splice(index, 1);
-    }
+  const ids = await addSessionsWithLaps(Array.from({ length: 150 }, (_, index) => ({
+    gameId: "acc" as GameId, createdAt: "2026-10-09T00:30:00.000Z",
+    laps: [{ lapNumber: 1, lapTime: 90 + index, isValid: true, createdAt: "2026-10-09T00:31:00.000Z" }],
+  })));
+  for (const id of ids) {
+    const candidate = await prepareDashboardPublicationCandidate(id);
+    if (!candidate || !(await publishDashboardSession(candidate, {
+      sourceRevision: candidate.sourceRevision,
+      captureRevision: `metadata-only-${id}`,
+      duration: { status: "unavailable", elapsedSeconds: null },
+      sectorLayout: null,
+      weather: { status: "unavailable", revision: null, conditions: null },
+      trackLengthMeters: null,
+      sourceSectorStarts: null,
+    }, { metadataOnly: true }))) throw new Error(`Failed to publish metadata for ${id}`);
   }
+
+  const response = await getDashboard(period);
+  expect(response.coverage).toMatchObject({
+    status: "pending", metadataComplete: true, mineSessions: 150, readySessions: 150, pendingSessions: 0,
+  });
+  expect(response.totals).toMatchObject({ sessions: 150, laps: 150, validLaps: 150, drivenSeconds: 24675, tracks: 1, cars: 1 });
+  expect(response.favouriteTrack).toMatchObject({ nativeId: "8", laps: 150, sessions: 150 });
+  expect(response.recentSessions).toHaveLength(10);
+  expect(response.sessionTypes).toMatchObject({ totalSeconds: 0, sessionsWithDuration: 0, sessionsWithoutDuration: 150 });
+  const backlog = await db.select({ captureDirty: dashboardSummaryState.captureDirty }).from(dashboardSummaryState)
+    .where(inArray(dashboardSummaryState.sessionId, ids)).all();
+  expect(backlog.map((row) => row.captureDirty)).toEqual(ids.map(() => 1));
 });
 
 
