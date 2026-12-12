@@ -10,13 +10,14 @@ function getManufacturer(name: string): string {
 }
 
 export function AcEvoCars() {
-  const { Badge, Button, m, loadAcEvoCars } = useCarsCatalogueHost();
+  const { AppInput, Badge, Button, m, loadAcEvoCars } = useCarsCatalogueHost();
   const { data: cars = [], isLoading } = useQuery<AcEvoCatalogueCar[]>({
     queryKey: ["ac-evo-cars"],
     queryFn: loadAcEvoCars,
   });
 
   const [filterClass, setFilterClass] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
 
   const classes = useMemo(() => {
     const set = new Set(cars.map((c) => c.class));
@@ -24,10 +25,11 @@ export function AcEvoCars() {
   }, [cars]);
 
   const filtered = useMemo(() => {
-    let result = cars;
-    if (filterClass) result = result.filter((c) => c.class === filterClass);
-    return [...result].sort((a, b) => a.name.localeCompare(b.name));
-  }, [cars, filterClass]);
+    const query = search.trim().toLowerCase();
+    return cars
+      .filter((car) => (!filterClass || car.class === filterClass) && (!query || car.name.toLowerCase().includes(query) || car.class.toLowerCase().includes(query)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [cars, filterClass, search]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, AcEvoCatalogueCar[]>();
@@ -45,6 +47,11 @@ export function AcEvoCars() {
 
   return (
     <div className="flex-1 overflow-auto p-4 space-y-4">
+      <div className="flex items-center gap-3 flex-wrap">
+        <AppInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={m.cars_search_placeholder()} className="w-full @3xl/workspace:w-72" />
+        <span className="text-xs text-app-text/90 whitespace-nowrap">{filtered.length} / {cars.length}</span>
+      </div>
+
       {/* Filters */}
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex gap-1">
@@ -68,6 +75,8 @@ export function AcEvoCars() {
           })}
         </div>
       </div>
+
+      {filtered.length === 0 && <div className="text-center py-12 text-app-text/90 text-sm">{m.cars_no_match()}</div>}
 
       {/* Car grid by class */}
       {Array.from(grouped.entries()).map(([cls, classCars]) => {
