@@ -39,6 +39,7 @@ import { configureHttpAccess, httpAccess } from "./http-access";
 import { readDesktopHostOptions } from "./desktop-host";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
+import { startEventLoopMonitor } from "./event-loop-monitor";
 
 export interface BootOptions {
   httpPort?: number;
@@ -166,6 +167,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     },
   });
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
+  startEventLoopMonitor();
   if (!dumpMode) {
     startupWorker = startStartupWorker(
       () => wsManager.notifyDashboardUpdated(),

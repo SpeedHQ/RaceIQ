@@ -44,6 +44,7 @@ class UdpListener {
   private _forzaRaceActive = false;
   private _lastStatusAt = performance.now();
   private _statusTimer: ReturnType<typeof setInterval> | null = null;
+  private _lastProcessingError: string | null = null;
 
   get droppedPackets(): number {
     return this._droppedPackets;
@@ -178,7 +179,7 @@ class UdpListener {
     // Use dgram for socket buffer tuning — Bun.udpSocket doesn't expose setsockopt
     const dgram = require("node:dgram");
     const sock = dgram.createSocket("udp4");
-    sock.on("message", (sourceFrame: Buffer) => this.handlePacket(sourceFrame));
+    sock.on("message", (sourceFrame: Buffer) => { void this.handlePacket(sourceFrame).catch((error: unknown) => this.onPacketFailed(error)); });
     await new Promise<void>((resolve, reject) => {
       sock.bind(port, hostname, () => {
         this._port = sock.address().port;
@@ -227,6 +228,16 @@ class UdpListener {
     this._receiving = true;
     if (packet.gameId === "fm-2023") this._forzaRaceActive = true;
     await processPacket(packet, sourceFrame, frameTimeMs);
+    this._lastProcessingError = null;
+  }
+
+  // A rejected datagram handler is an unhandled rejection, which bootstrap.ts turns into process exit.
+  private onPacketFailed(error: unknown): void {
+    this._droppedPackets++;
+    const message = error instanceof Error ? error.message : String(error);
+    if (message === this._lastProcessingError) return;
+    this._lastProcessingError = message;
+    console.error("[UDP] Packet processing failed; dropping packet:", error);
   }
 
   async stop(): Promise<void> {

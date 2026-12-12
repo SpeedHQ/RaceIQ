@@ -13,6 +13,10 @@ export interface WorkerRecorderOptions {
   headerCountOffset?: number | null;
   patchCountOnClose?: boolean;
   exclusiveFile?: boolean;
+  /** Open the file as soon as the writer starts instead of on the first batch. */
+  preopen?: boolean;
+  /** When non-empty, the writer logs a warning if its closing sync and close are slow. */
+  slowFlushLabel?: string;
   /** Raw byte writes carry complete canonical records when true. */
   canonicalRawCaptureBytes?: boolean;
   /** Existing ordered worker; caller must load source-writer-worker.ts in its worker entry. */
@@ -41,7 +45,7 @@ export interface EncodedSourceEvent {
   frameTimeMs?: number;
 }
 
-const DEFAULTS = { maxInFlightBytes: 8 * 1024 * 1024, maxBatchBytes: 256 * 1024, maxBatchRecords: 256, maxBatchDelayMs: 8, syncIntervalMs: 1000, headerCountOffset: 8, patchCountOnClose: false, exclusiveFile: false, canonicalRawCaptureBytes: false };
+const DEFAULTS = { maxInFlightBytes: 8 * 1024 * 1024, maxBatchBytes: 256 * 1024, maxBatchRecords: 256, maxBatchDelayMs: 8, syncIntervalMs: 1000, headerCountOffset: 8, patchCountOnClose: false, exclusiveFile: false, preopen: false, slowFlushLabel: "", canonicalRawCaptureBytes: false };
 const RECORD_TRANSPORT_OVERHEAD_BYTES = 128;
 const SPARSE_MARKER_FRAME_BYTES = 16;
 /** Sparse source recorder whose ingress path only encodes, reserves, and copies bounded transport bytes. */
@@ -82,9 +86,19 @@ export class WorkerSessionRecorder {
   private listeners = new Set<(event: EncodedSourceEvent) => void>();
   private durableListeners = new Set<(ack: WorkerDurabilityAcknowledgement) => void>();
   private failureListeners = new Set<(error: Error) => void>();
+  private writtenListeners = new Set<(acknowledgement: WorkerDurabilityAcknowledgement) => void>();
+  private openedResolve!: () => void;
+  private openedReject!: (error: Error) => void;
+  /** Settles once the pre-opened file exists; rejects if the recorder fails first. */
+  readonly opened: Promise<void>;
   constructor(gameId: ConstructorParameters<typeof SparseCaptureEncoder>[0] = "lmu", options: WorkerRecorderOptions = {}) {
 
     this.encoder = new SparseCaptureEncoder(gameId);
+    const opened = Promise.withResolvers<void>();
+    this.opened = opened.promise;
+    this.openedResolve = opened.resolve;
+    this.openedReject = opened.reject;
+    void opened.promise.catch(() => {});
     this.options = {
       ...DEFAULTS,
       ...options,
@@ -121,6 +135,7 @@ export class WorkerSessionRecorder {
     this.worker.postMessage({
       type: "start", path, exclusiveFile: this.options.exclusiveFile,
       headerCountOffset: this.options.headerCountOffset,
+      preopen: this.options.preopen, slowFlushLabel: this.options.slowFlushLabel,
     });
     return path;
   }
@@ -226,7 +241,7 @@ export class WorkerSessionRecorder {
     return promise;
   }
 
-  stop(): Promise<void> {
+  stop(options: { removeEmpty?: boolean } = {}): Promise<void> {
     if (this.closePromise) return this.closePromise;
     if (this.writerFailed) return Promise.reject(this.failure);
     this.active = false;
@@ -265,6 +280,7 @@ export class WorkerSessionRecorder {
         this.worker.postMessage({
           type: "close", sequence, count: this.count, hadMeta: this.metaPending,
           headerCountOffset: this.options.headerCountOffset, patchCountOnClose: this.options.patchCountOnClose,
+          removeEmpty: options.removeEmpty === true,
         });
       }
       catch (error) { finish(); reject(error); }
@@ -278,6 +294,10 @@ export class WorkerSessionRecorder {
   onDurableAcknowledgement(listener: (acknowledgement: WorkerDurabilityAcknowledgement) => void): () => void {
     this.durableListeners.add(listener);
     return () => this.durableListeners.delete(listener);
+  }
+  onWrittenAcknowledgement(listener: (acknowledgement: WorkerDurabilityAcknowledgement) => void): () => void {
+    this.writtenListeners.add(listener);
+    return () => this.writtenListeners.delete(listener);
   }
   onFailure(listener: (error: Error) => void): () => void {
     this.failureListeners.add(listener);
@@ -393,6 +413,13 @@ export class WorkerSessionRecorder {
         frameCount: message.frameCount ?? 0, fileDev: message.fileDev ?? "", fileIno: message.fileIno ?? "",
         sourceRecordCount: message.sourceRecordCount!,
       };
+      try {
+        for (const listener of this.writtenListeners) listener(this.writtenProgress);
+      } catch (error) {
+        this.fail(error instanceof Error ? error : new Error(String(error)));
+      }
+    } else if (message.type === "opened") {
+      this.openedResolve();
     } else if (message.type === "capture-control-ack") {
       this.acknowledgedSequence = Math.max(this.acknowledgedSequence, message.sequence ?? 0);
       this.inFlightBytes = Math.max(0, this.inFlightBytes - (message.bytes ?? 0));
@@ -435,6 +462,7 @@ export class WorkerSessionRecorder {
   }
   private fail(error: Error, writerFailed = false): void {
     if (this.stateValue === "closed") return;
+    this.openedReject(error);
     if (writerFailed) {
       this.writerFailed = true;
       if (this.ownsWorker) void this.worker.terminate();

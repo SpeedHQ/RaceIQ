@@ -3,7 +3,9 @@
 ### Fixes
 
 - Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.
+- RaceIQ no longer disconnects mid-session or stops recording when saving a lap or starting a session on slower disks, which previously required restarting RaceIQ.
 
 ### Internal
 
-- Diagnostics downloads now include `crash.log` and `launcher.log`, and the server log records every process exit code, so unexpected shutdowns can be traced.
+- Diagnostics downloads now include `crash.log` and `launcher.log`, and the server log records every process exit code, main-thread stalls, and slow capture flushes and database writes, so unexpected shutdowns and freezes can be traced.
+- Session capture files are now written and flushed on a worker thread so disk flushes can't stall live telemetry.

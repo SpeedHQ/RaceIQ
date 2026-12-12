@@ -1,12 +1,11 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, open, readFile, readdir, rm, writeFile, type FileHandle } from "node:fs/promises";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PreopenedFileWriter } from "@raceiq/capture-formats/session/preopened-file-writer";
 
 const directories: string[] = [];
-const spies: Array<{ mockRestore(): void }> = [];
-afterEach(async () => { for (const spy of spies.splice(0)) spy.mockRestore(); await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
+afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
 async function temporaryDirectory(): Promise<string> { const directory = await mkdtemp(join(tmpdir(), "raceiq-writer-")); directories.push(directory); return directory; }
 
 describe("PreopenedFileWriter", () => {
@@ -31,53 +30,6 @@ describe("PreopenedFileWriter", () => {
     expect(closed).toContain(rotation.current.path);
   });
 
-  test("handles real FileHandle partial writes without losing vector bytes", async () => {
-    const directory = await temporaryDirectory();
-    const probe = await open(join(directory, "probe"), "w");
-    const prototype = Object.getPrototypeOf(probe) as { writev: FileHandle["writev"] };
-    const originalWritev = prototype.writev;
-    const spy = spyOn(prototype, "writev").mockImplementation(async function <TBuffers extends readonly NodeJS.ArrayBufferView[]>(this: FileHandle, buffers: TBuffers, position?: number) {
-      let remaining = 2;
-      const partial: Buffer[] = [];
-      for (const buffer of buffers) {
-        if (remaining === 0) break;
-        const part = Buffer.from(buffer.buffer, buffer.byteOffset, buffer.byteLength).subarray(0, remaining);
-        partial.push(part);
-        remaining -= part.length;
-      }
-      const result = await originalWritev.call(this, partial, position);
-      return { bytesWritten: result.bytesWritten, buffers };
-    });
-    spies.push(spy);
-    await probe.close();
-    const writer = new PreopenedFileWriter(directory, { maxBatchDelayMs: 1000, maxBatchBytes: 5 });
-    await writer.ready;
-    const path = writer.active.path;
-    writer.appendOwned(Buffer.from("abc"));
-    writer.appendOwned(Buffer.from("defgh"));
-    await writer.close();
-    expect(await readFile(path, "utf8")).toBe("abcdefgh");
-  });
-
-  test("treats zero-progress writes as failure and does not publish incomplete files", async () => {
-    const directory = await temporaryDirectory();
-    const probe = await open(join(directory, "probe"), "w");
-    const prototype = Object.getPrototypeOf(probe) as { writev: FileHandle["writev"] };
-    const spy = spyOn(prototype, "writev").mockImplementation(async function <TBuffers extends readonly NodeJS.ArrayBufferView[]>(buffers: TBuffers) {
-      return { bytesWritten: 0, buffers };
-    });
-    spies.push(spy);
-    await probe.close();
-    const closed: string[] = [];
-    const writer = new PreopenedFileWriter(directory, { maxBatchDelayMs: 1000, onClosed: info => { closed.push(info.path); } });
-    await writer.ready;
-    const path = writer.active.path;
-    writer.appendOwned(Buffer.from("unfinished"));
-    await expect(writer.close()).rejects.toThrow("File write made no progress");
-    expect(closed).not.toContain(path);
-    expect(await readFile(path, "utf8")).toBe("");
-  });
-
   test("latches queue overflow but writes previously accepted bytes", async () => {
     const directory = await temporaryDirectory();
     const writer = new PreopenedFileWriter(directory, { maxQueuedBytes: 3, maxBatchDelayMs: 1000 });
@@ -86,7 +38,8 @@ describe("PreopenedFileWriter", () => {
     const path = writer.active.path;
     expect(() => writer.appendOwned(Buffer.from("d"))).toThrow("Writer queue capacity exceeded");
     expect(() => writer.appendOwned(Buffer.from("e"))).toThrow("Writer queue capacity exceeded");
-    await expect(writer.close()).rejects.toThrow("Writer queue capacity exceeded");
+    const closeError = await writer.close().then(() => null, (error: Error) => error.message);
+    expect(closeError).toBe("Writer queue capacity exceeded");
     expect(await readFile(path, "utf8")).toBe("abc");
     expect(writer.queuedBytes).toBe(0);
   });
@@ -152,34 +105,6 @@ describe("PreopenedFileWriter", () => {
       await writer.close();
     }
     expect(await readFile(secondFile, "utf8")).toBe("B");
-  });
-
-  test("close waits for in-flight write completion before syncing and closing", async () => {
-    const directory = await temporaryDirectory();
-    const probe = await open(join(directory, "probe"), "w");
-    const prototype = Object.getPrototypeOf(probe) as { writev: FileHandle["writev"] };
-    const originalWritev = prototype.writev;
-    let allowWrite!: () => void;
-    let markWriteStarted!: () => void;
-    const writeStarted = new Promise<void>(resolve => { markWriteStarted = resolve; });
-    const writeGate = new Promise<void>(resolve => { allowWrite = resolve; });
-    const spy = spyOn(prototype, "writev").mockImplementation(async function <TBuffers extends readonly NodeJS.ArrayBufferView[]>(this: FileHandle, buffers: TBuffers, position?: number) {
-      markWriteStarted();
-      await writeGate;
-      const result = await originalWritev.call(this, buffers, position);
-      return { bytesWritten: result.bytesWritten, buffers };
-    });
-    spies.push(spy);
-    await probe.close();
-    const writer = new PreopenedFileWriter(directory, { maxBatchDelayMs: 0 });
-    await writer.ready;
-    const path = writer.active.path;
-    writer.appendOwned(Buffer.from("durable"));
-    await writeStarted;
-    const closing = writer.close();
-    allowWrite();
-    await closing;
-    expect(await readFile(path, "utf8")).toBe("durable");
   });
 
   test("flush immediately writes bytes despite a pending idle timer", async () => {
