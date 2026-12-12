@@ -15,9 +15,9 @@
     "effect": "4.1.5"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun run test:unit",
-    "test:unit": "bun ../../scripts/test/run-suite.ts unit --package @raceiq/capture-splitting"
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/capture-splitting"
   }
 }

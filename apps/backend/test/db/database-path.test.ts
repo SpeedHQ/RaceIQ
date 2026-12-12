@@ -5,12 +5,14 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { migrations } from "@raceiq/backend-core/db/migrations";
-import { DashboardAuth } from "../../src/runtime/dashboard-auth";
+import { migrations } from "@raceiq/db/migrations";
+import { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
 const REPO_ROOT = process.cwd();
-const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "server/db/index.ts")).href;
-const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "server/test-support/db/migrations.ts")).href;
+const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/db/index.ts")).href;
+// Fixture subprocesses run from the repo root, which does not depend on @libsql/client; hand them the resolved module.
+const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
+const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/test-support/src/db/migrations.ts")).href;
 const tempDirs: string[] = [];
 
 function makeDataDir(): string {
@@ -41,7 +43,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
   // Child import must occur after isolated env setup; application and auth share its client.
   const source = `
     import * as database from ${JSON.stringify(DATABASE_MODULE_URL)};
-    import { DashboardAuth } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "apps/backend/src/runtime/dashboard-auth.ts")).href)};
+    import { DashboardAuth } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/backend-core/runtime/dashboard-auth.ts")).href)};
     ${
       importRecording
         ? `
@@ -51,7 +53,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
     import { SparseSessionRecorder } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/capture-formats/src/session/sparse-recorder.ts")).href)};
     import { initGameAdapters } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/game-catalogs/src/games/init.ts")).href)};
     import { initServerGameAdapters } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "apps/backend/src/games/init.ts")).href)};
-    import { importSessionBin } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "server/session-capture/import-capture.ts")).href)};
+    import { importSessionBin } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/backend-core/session-capture/import-capture.ts")).href)};
     `
         : ""
     }
@@ -66,7 +68,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
         const recorder = new SparseSessionRecorder("iracing");
         recorder.start(sparsePath);
         recorder.writeMetaFrame();
-        for (const frame of readIRacingFrames("test/artifacts/sessions/iracing-road-america-gt3.bin.gz")) {
+        for (const frame of readIRacingFrames("packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz")) {
           recorder.writeRecord(frame);
         }
         await recorder.stop();
@@ -130,7 +132,7 @@ async function buildFixture(databasePath: string, throughVersion: number): Promi
 async function runFixtureScript(databasePath: string, body: string): Promise<void> {
   // Separate process guarantees native libSQL handles are gone before rename tests.
   const source = `
-    import { createClient } from "@libsql/client/sqlite3";
+    import { createClient } from ${JSON.stringify(LIBSQL_CLIENT_MODULE_URL)};
     import { bootstrap, runMigrations } from ${JSON.stringify(MIGRATIONS_MODULE_URL)};
 
     const client = createClient({ url: ${JSON.stringify(`file:${databasePath}`)} });
@@ -262,7 +264,7 @@ describe("production database path", () => {
       const ibtSessions = seeded.filter((row) => row.source === "ibt");
       expect(ibtSessions).toHaveLength(1);
       expect(seeded.filter((row) => row.source !== "ibt").every((row) => row.raw_file.endsWith(".bin"))).toBe(true);
-      const originalIbt = readFileSync(join(REPO_ROOT, "test/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt"));
+      const originalIbt = readFileSync(join(REPO_ROOT, "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt"));
       expect(ibtSessions.every((row) => readFileSync(row.raw_file).equals(originalIbt))).toBe(true);
     } finally {
       fresh.close();

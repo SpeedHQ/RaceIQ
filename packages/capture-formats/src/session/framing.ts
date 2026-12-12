@@ -317,16 +317,18 @@ export async function* iterateSessionCaptureRecordsAsync(
   const strict = options.strict ?? true;
   async function take(length: number): Promise<Buffer | null> {
     if (length < 0 || length > MAX_FRAME_LENGTH + 12) throw new Error("Invalid capture record length");
-    while (chunk.length - cursor < length && !ended) {
-      if (cursor) { chunk = chunk.subarray(cursor); cursor = 0; }
-      const next = await iterator.next();
-      if (next.done) { ended = true; break; }
-      const incoming = Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength);
-      if (chunk.length === 0) chunk = incoming;
-      else {
-        const merged = Buffer.allocUnsafe(chunk.length + incoming.length);
-        chunk.copy(merged); incoming.copy(merged, chunk.length); chunk = merged;
+    if (chunk.length - cursor < length && !ended) {
+      // Gather until the record fits, then copy once; merging per input chunk is quadratic for large frames.
+      const parts = cursor < chunk.length ? [chunk.subarray(cursor)] : [];
+      let available = chunk.length - cursor;
+      while (available < length) {
+        const next = await iterator.next();
+        if (next.done) { ended = true; break; }
+        parts.push(Buffer.from(next.value.buffer, next.value.byteOffset, next.value.byteLength));
+        available += next.value.byteLength;
       }
+      chunk = parts.length === 1 ? parts[0]! : Buffer.concat(parts, available);
+      cursor = 0;
     }
     if (chunk.length - cursor < length) {
       const remaining = chunk.length - cursor;

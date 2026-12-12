@@ -13,13 +13,13 @@ import { chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-s
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
-import { getAnalysis } from "@raceiq/backend-core/db/analysis-queries";
-import { sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
+import { getTuneById as getDbTune } from "@raceiq/db/tune-queries";
+import { getAnalysis } from "@raceiq/db/analysis-queries";
+import { sanitizeAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import { isCurrentLapReport } from "@raceiq/assistant/ai/lap-evidence";
 import { resolveLapCorners, resolveLapSegments } from "../../tracks/corner-resolution";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { buildChatSystemPrompt } from "@raceiq/assistant/ai/chat-prompt";
 import { buildChatStreamOptions } from "@raceiq/assistant/ai/chat-stream-options";
 import { streamAgentTurnResponse } from "@raceiq/assistant/ai/agent-stream";
@@ -37,7 +37,7 @@ import {
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { ChatBodySchema } from "./support";
-import { parseTuneRow } from "../tune-shared";
+import { parseTuneRow } from "@raceiq/setups/server";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 

@@ -1,0 +1,96 @@
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { selectableProjects, seededKindProjects, seededProjects, webgpuProject } from "./ci/e2e-project-inventory";
+import { type ProjectHash, partitionByReceipts, receiptDirectory, recordReceipts } from "./test/e2e-receipts";
+import { seededDatabase } from "./test/seeded-database";
+
+const [kind, ...rawArgs] = Bun.argv.slice(2);
+// `--affected` and `--force` belong to this runner; everything else goes to Playwright.
+const affected = rawArgs.includes("--affected");
+const force = rawArgs.includes("--force");
+const args = rawArgs.filter((arg) => arg !== "--affected" && arg !== "--force");
+const ci = Boolean(process.env.CI);
+if (affected && kind !== "e2e") throw new Error("--affected applies only to the e2e kind");
+if (force && !affected) throw new Error("--force applies only with --affected");
+const flags = {
+  RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
+};
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const projectArgs = (names: readonly string[]) => names.map((name) => `--project=${name}`);
+const projects: Record<string, string[]> = {
+  e2e: projectArgs(selectableProjects),
+  fresh: [...projectArgs(["fresh-install"]), "--max-failures=1"],
+  tunes: [...projectArgs(["tunes"]), "--max-failures=1"],
+  seeded: [...projectArgs(seededKindProjects), "--max-failures=1"],
+};
+if (kind !== "screenshots" && (!kind || !projects[kind])) throw new Error(`Unknown browser verification kind: ${kind}`);
+
+const run = (command: string[], env: Record<string, string>) =>
+  Bun.spawnSync(command, { cwd: root, env: { ...process.env, ...flags, ...env }, stdout: "inherit", stderr: "inherit" }).exitCode ?? 1;
+// The fresh-install server is unseeded; every other kind starts a seeded server.
+const seed = kind === "fresh" ? undefined : seededDatabase();
+
+// Selection comes from the same Turbo impact tasks CI uses, compared with the working tree.
+function selectAffected() {
+  const planned = Bun.spawnSync(["bun", "packages/tooling/ci/affected-verification.ts", "--mode", "local"], { cwd: root, stdout: "pipe", stderr: "inherit" });
+  if (planned.exitCode !== 0) throw new Error("Local affected selection failed");
+  const selection = JSON.parse(planned.stdout.toString()) as { mergeBase: string; projects: ProjectHash[] };
+  const { run: pending, reused } = partitionByReceipts(root, selection.projects, { force, ci });
+  const names = (entries: ProjectHash[]) => entries.map((entry) => entry.project).join(", ") || "none";
+  console.log(`Affected since ${selection.mergeBase.slice(0, 9)}: run ${names(pending)}; reuse earlier pass for ${names(reused)}`);
+  return { run: pending };
+}
+
+function prepare(): number {
+  const exitCode = run(["bun", "run", "build:browser"], flags);
+  return exitCode !== 0 || !seed ? exitCode : seed.prepare();
+}
+
+function runScreenshots(): number {
+  return run(["bunx", "playwright", "test", "--config=apps/e2e/responsive-screenshots.config.ts", ...args], {
+    E2E_SERVER_MODE: "compiled", PW_SERVER_SET: "seeded", PW_SCREENSHOT_ONLY: "1", PW_SEED_SCREENSHOTS: "1", ...seed?.env,
+  });
+}
+
+function serverSet(affectedRun: { run: ProjectHash[] } | undefined): string {
+  if (!affectedRun) return kind === "e2e" ? "all" : kind!;
+  const seededOnly = affectedRun.run.every((entry) => (seededProjects as readonly string[]).includes(entry.project) || entry.project === webgpuProject);
+  return seededOnly ? "seeded" : "all";
+}
+
+function runPlaywright(affectedRun: { run: ProjectHash[] } | undefined): number {
+  // build:browser already ran the only build; --only keeps turbo from re-running the test task's @raceiq/tooling-build#build dependency.
+  const recordingRun = affectedRun && !ci && args.length === 0 ? affectedRun : undefined;
+  const resultsFile = join(receiptDirectory(root), "last-run.json");
+  if (recordingRun) {
+    mkdirSync(receiptDirectory(root), { recursive: true });
+    rmSync(resultsFile, { force: true });
+  }
+  const projectFlags = affectedRun ? projectArgs(affectedRun.run.map((entry) => entry.project)) : projects[kind!]!;
+  const reporter = recordingRun ? ["--reporter=list,./support/receipt-reporter.ts"] : [];
+  const exitCode = run(["bunx", "turbo", "run", "test", "--filter=raceiq-e2e", "--only", "--", ...projectFlags, ...reporter, ...args], {
+    E2E_SERVER_MODE: "compiled", PW_SERVER_SET: serverSet(affectedRun), ...(recordingRun ? { PW_RECEIPT_FILE: resultsFile } : {}), ...seed?.env,
+  });
+  if (recordingRun && existsSync(resultsFile)) recordReceipts(root, recordingRun.run, JSON.parse(readFileSync(resultsFile, "utf8")));
+  return exitCode;
+}
+
+function verify(): number {
+  const affectedRun = affected ? selectAffected() : undefined;
+  if (affectedRun?.run.length === 0) {
+    console.log("No affected E2E projects need a run.");
+    return 0;
+  }
+  const prepared = prepare();
+  if (prepared !== 0) return prepared;
+  return kind === "screenshots" ? runScreenshots() : runPlaywright(affectedRun);
+}
+
+let exitCode = 1;
+try {
+  exitCode = verify();
+} finally {
+  seed?.cleanup();
+}
+process.exit(exitCode);

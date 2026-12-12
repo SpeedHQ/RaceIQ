@@ -6,12 +6,12 @@
  * Usage: bun run apps/backend/scripts/telemetry/recordings/verify-lap-alignment.ts <sessionId>
  */
 import { readFileSync } from "node:fs";
-import { db, initDb } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { db, initDb } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
 initGameAdapters();
 initServerGameAdapters();

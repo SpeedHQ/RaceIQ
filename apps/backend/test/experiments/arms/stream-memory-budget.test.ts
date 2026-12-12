@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { compareArmSamples, describeComparison } from "@raceiq/backend-core/experiments/comparison/compare";
+import { compareArmSamples, describeComparison } from "@raceiq/experiments/comparison/compare";
 import {
   selectWithinFrameBudget,
   streamArmSamples,
-} from "@raceiq/backend-core/experiments/comparison/stream";
-import { OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { buildStreamingArm, CORNERS, FRAMES_PER_LAP, REPEATABLE, SCATTERED, trackingLoader } from "@raceiq/backend-core/test-support/experiments/arms";
-import type { PairwiseFramesOutcomeMetric } from "@raceiq/backend-core/experiments/comparison/metrics";
+} from "@raceiq/experiments/comparison/stream";
+import { OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
+import { buildStreamingArm, CORNERS, FRAMES_PER_LAP, REPEATABLE, SCATTERED, trackingLoader } from "@raceiq/test-support/experiments/arms";
+import type { PairwiseFramesOutcomeMetric } from "@raceiq/experiments/comparison/metrics";
 
 
 // ── the memory bound, measured ──────────────────────────────────────────────

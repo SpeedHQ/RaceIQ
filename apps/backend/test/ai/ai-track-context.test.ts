@@ -3,7 +3,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { tryGetServerGame } from "@raceiq/backend-core/games/registry";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 
@@ -85,6 +85,10 @@ describe("analyst prompt carries the curated track data", () => {
   test("segment list labels corners with their turn numbers", () => {
     expect(prompt).toContain("--- Track Segments");
     expect(prompt).toContain("Eau Rouge/Raidillon (2-4)");
+  });
+  test("carries inline corner action instructions and schema", () => {
+    expect(prompt).toContain("INLINE CORNER ACTIONS");
+    expect(prompt).toContain('"actions"');
   });
   test("omits the Forza export for F1 prompts", () => {
     expect(prompt).not.toContain("=== Forza Motorsport Lap Export ===");

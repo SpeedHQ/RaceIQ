@@ -1,0 +1,32 @@
+{
+  "name": "@raceiq/e2e-support",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@playwright/test": "1.65.1",
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
+    "libsql": "^0.5.29"
+  },
+  "exports": {
+    "./compare/helpers": "./src/compare/helpers.ts",
+    "./compare/interaction-helpers": "./src/compare/interaction-helpers.ts",
+    "./config/runtime": "./src/config/runtime.ts",
+    "./server/seed-screenshot-data": "./src/server/seed-screenshot-data.ts",
+    "./server/seeded-database": "./src/server/seeded-database.ts",
+    "./support/browser-errors": "./src/support/browser-errors.ts",
+    "./support/responsive/assertions": "./src/support/responsive/assertions.ts",
+    "./support/responsive/cases": "./src/support/responsive/cases.ts",
+    "./support/responsive/live-screenshot": "./src/support/responsive/live-screenshot.ts",
+    "./support/seeded/analyse": "./src/support/seeded/analyse.ts",
+    "./support/seeded/cases": "./src/support/seeded/cases.ts",
+    "./support/seeded/laps": "./src/support/seeded/laps.ts",
+    "./support/session-fixtures": "./src/support/session-fixtures.ts",
+    "./support/tunes": "./src/support/tunes.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
+}

@@ -9,8 +9,8 @@ import { buildCompareEngineerRunOptions } from "@raceiq/assistant/ai/analysis-ag
 import { compareEvidence, compareEvidenceSession, compareEvidenceKey, compareTask } from "@raceiq/assistant/ai/compare-evidence";
 import { claimedFasterLap } from "@raceiq/assistant/mastra/evals/scorers/compare-directionality";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { db, initDb } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db, initDb } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { createChatGptMacAccounts } from "../../src/runtime/chatgpt-subscription-accounts";
 import { initServerGameAdapters } from "../../src/games/init";
 import { setupEngineerTools } from "../../src/mastra/tools/setup-engineer";

@@ -12,7 +12,7 @@ const fixtures: string[] = [];
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "storybook-cache-"));
   fixtures.push(root);
-  const clientRoot = path.join(root, "client");
+  const clientRoot = path.join(root, "apps", "client");
   await mkdir(clientRoot, { recursive: true });
   // Hooks export repository-local Git variables; fixtures must own their index.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));

@@ -10,12 +10,12 @@ import {
   listClassificationMigrationRecordings,
   retryClassificationMigrationRecording,
 } from "@raceiq/backend-core/session-capture/classification-migration";
-import { getSessionResult, getStaleRaceResultSessionIds } from "@raceiq/backend-core/db/session-result-queries";
-import { LAP_DETECTOR_ID } from "@raceiq/backend-core/lap-detection/detector";
+import { getSessionResult, getStaleRaceResultSessionIds } from "@raceiq/db/session-result-queries";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { LAP_DETECTOR_IRACING_ID } from "@raceiq/game-iracing/lap-detector";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { computeRecap } from "@raceiq/backend-core/lap-analysis/recap";
 import { tryGetGame } from "@raceiq/shared/games/registry";

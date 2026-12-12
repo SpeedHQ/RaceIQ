@@ -5,17 +5,17 @@ import { registerGame } from "@raceiq/shared/games/registry";
 import { decompressIfGzipSync, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY, SESSION_SEGMENT_CONTEXT, SESSION_SEGMENT_CONTEXT_END } from "@raceiq/capture-formats/session/framing";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { forzaServerAdapter } from "@raceiq/game-fm-2023";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, parseRawLapFramesFromBuffer, parseSessionLapsBatchedForTest } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { laps, sessions } from "@raceiq/db/schema";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 
 describe("FM running-start lap replay", () => {
   test("imported first lap replays trimmed across single, buffer, and batched paths", async () => {
-    const recording = new URL("../../../../test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz", import.meta.url);
+    const recording = new URL("../../../../packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz", import.meta.url);
     registerGame(forzaServerAdapter);
     registerServerGame(forzaServerAdapter);
     const source = decompressIfGzipSync(readFileSync(recording));

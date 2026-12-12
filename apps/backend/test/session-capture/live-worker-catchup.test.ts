@@ -24,7 +24,7 @@ for (const trimmedPrefixFrames of [0, 1]) test(`production live worker catches u
   const sourcePath = join(root, "source.bin"), archivePath = join(root, "capture.bin.gz");
   const captureEpoch = randomUUID(), attempt = randomUUID();
   const nativeFrames: Buffer[] = [];
-  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
+  const fixture = decompressIfGzipSync(await readFile(resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz")));
   for (const record of iterateSessionCaptureRecords(fixture)) {
     if (record.kind === "frame") nativeFrames.push(record.frame);
     if (nativeFrames.length === 16) break;

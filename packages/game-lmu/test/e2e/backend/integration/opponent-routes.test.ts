@@ -17,7 +17,7 @@ import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-form
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { encodeLmuResolvedValue } from "@raceiq/shared/telemetry/lmu-context";
 import { LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import { describe, expect, test } from "bun:test";

@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 import {
-  loadKunosTrackCatalog,
   normalizeKunosCatalogName,
+  parseKunosTrackCatalog,
   type KunosTrack,
 } from "@raceiq/shared/racing/tracks/catalogs/kunos";
 import { acEvoTrackId, parseAcEvoTrackId } from "../../../identity";
@@ -9,13 +12,40 @@ export interface AcEvoTrack extends Omit<KunosTrack, "id"> {
   id: string;
 }
 
+export interface AcEvoFreeRoamMap {
+  id: string;
+  /** URL-safe map key, the game's venue folder (`eifel`). */
+  key: string;
+  name: string;
+  variant: string;
+  /** Road-network SVG under the game's asset root. */
+  mapSvg: string;
+  /** Time Attack routes JSON under the game's asset root. */
+  timeAttacks: string;
+  /** Sprint race routes JSON under the game's asset root. */
+  sprintRaces: string;
+}
+
+/** Free-roam worlds: drivable maps without a circuit layout. Only Time Attack runs are recorded. */
+export const AC_EVO_FREE_ROAM_MAPS: readonly AcEvoFreeRoamMap[] = [
+  {
+    id: acEvoTrackId("Eifel", "Freeroam"), key: "eifel", name: "Eifel", variant: "Freeroam",
+    mapSvg: "free-roam/eifel.map.svg", timeAttacks: "free-roam/eifel.time-attacks.json", sprintRaces: "free-roam/eifel.sprint-races.json",
+  },
+];
+
 let tracks: Map<number, KunosTrack> | undefined;
 const discoveredTracksById = new Map<string, AcEvoTrack>();
 const discoveredTracksBySource = new Map<string, AcEvoTrack>();
 
 function getTracks(): Map<number, KunosTrack> {
-  tracks ??= loadKunosTrackCatalog("ac-evo");
+  tracks ??= parseKunosTrackCatalog(readFileSync(resolve(gameCatalogDir("ac-evo"), "tracks.csv"), "utf-8"));
   return tracks;
+}
+
+/** Legacy ordinal-keyed catalog rows, used to migrate pre-native recorded outline filenames. */
+export function getAcEvoLegacyOrdinalTracks(): Map<number, KunosTrack> {
+  return getTracks();
 }
 
 function curatedTrackName(name: string): string {
@@ -56,7 +86,7 @@ function asNativeTrack(track: KunosTrack): AcEvoTrack {
 }
 
 export function getAcEvoTrackName(id: string): string {
-  const track = getAcEvoTrackById(id);
+  const track = getAcEvoTrackById(id) ?? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === id);
   if (!track) return id;
   return `${track.name} - ${track.variant}`;
 }
@@ -128,9 +158,10 @@ export function getAcEvoTrackBySetupFolder(key: string): AcEvoTrack | undefined 
 
 export function getAcEvoTrackByLegacyName(trackName: string): AcEvoTrack | undefined {
   const needle = trackName.trim().normalize("NFC").toLowerCase();
-  const matches = [...getTracks().values()].filter((track) =>
-    track.name.trim().normalize("NFC").toLowerCase() === needle
-    || track.commonTrackName.trim().normalize("NFC").toLowerCase() === needle);
+  const tracks = [...getTracks().values()];
+  // A venue name spans every layout; its shared slug names exactly one.
+  const bySlug = tracks.filter((track) => track.commonTrackName.trim().normalize("NFC").toLowerCase() === needle);
+  const matches = bySlug.length ? bySlug : tracks.filter((track) => track.name.trim().normalize("NFC").toLowerCase() === needle);
   return matches.length === 1 ? asNativeTrack(matches[0]!) : undefined;
 }
 

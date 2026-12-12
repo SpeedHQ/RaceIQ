@@ -7,6 +7,7 @@ import { host, m } from "../fixtures/host";
 import type { SessionsPageHost } from "../../contracts";
 
 mock.module("@tanstack/react-router", () => ({
+  Link: () => null,
   useNavigate: () => () => undefined,
   useLocation: () => ({ state: {} }),
   useSearch: () => ({}),
@@ -42,6 +43,8 @@ function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarS
       setTab: () => undefined,
       favoriteOnly: false,
       setFavoriteOnly: () => undefined,
+      activity: null,
+      setActivity: () => undefined,
       search: "",
       setSearch: () => undefined,
       setPage: () => undefined,

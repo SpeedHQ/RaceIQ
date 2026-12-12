@@ -1,5 +1,7 @@
 use serde::Deserialize;
 use std::io::{BufRead, BufReader};
+#[cfg(windows)]
+use std::io::Write;
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -122,9 +124,11 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .env("SERVER_PORT", server_port.to_string())
         .env("RACEIQ_DISABLE_IN_APP_UPDATE", "1")
         .env_remove("RACEIQ_TEST_MODE")
+        .env("RACEIQ_SHUTDOWN_STDIN", if cfg!(windows) { "1" } else { "0" })
         .env_remove("RACEIQ_E2E")
         .env_remove("RACEIQ_DEV_UDP_PORT")
-        .stdin(Stdio::null())
+        // Windows has no SIGTERM; the backend watches this pipe for a shutdown command.
+        .stdin(if cfg!(windows) { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -219,11 +223,7 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             .map_err(|error| error.to_string())?
             .is_none()
         {
-            // SIGTERM lets Bun flush captures and drain workers. Never hard-kill recording work.
-            let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
-            if result != 0 {
-                return Err(std::io::Error::last_os_error().to_string());
-            }
+            request_graceful_exit(&mut child)?;
         }
         let status = child.wait().map_err(|error| error.to_string())?;
         if !status.success() {
@@ -231,6 +231,27 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn request_graceful_exit(child: &mut Child) -> Result<(), String> {
+    // SIGTERM lets Bun flush captures and drain workers. Never hard-kill recording work.
+    let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    if result != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn request_graceful_exit(child: &mut Child) -> Result<(), String> {
+    // Windows has no SIGTERM and killing skips Bun's handlers. A line on stdin lets Bun flush
+    // captures and drain workers; dropping the pipe (EOF) also requests shutdown. Never hard-kill.
+    let mut stdin = child.stdin.take().ok_or("Backend stdin unavailable")?;
+    stdin
+        .write_all(b"shutdown\n")
+        .and_then(|()| stdin.flush())
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

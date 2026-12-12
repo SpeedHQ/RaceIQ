@@ -1,7 +1,7 @@
 import { getGame } from "@raceiq/shared/games/registry";
 import { convertAcEvoMotecToPackets, resolveAcEvoMotecCarTrack } from "@raceiq/game-ac-evo/motec";
 import { convertAccMotecToPackets, resolveAccMotecCarTrack } from "@raceiq/game-acc/motec";
-import { MOTEC_IMPORT_LIMITATIONS } from "@raceiq/backend-core/motec/kunos-synthesis";
+import { MOTEC_IMPORT_LIMITATIONS } from "@raceiq/game-kunos/motec-synthesis";
 import { registerMotecTarget } from "@raceiq/backend-core/motec/targets";
 
 let initialised = false;

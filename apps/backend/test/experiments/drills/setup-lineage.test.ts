@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createExperiment, setSessionHead } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
+import { createExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
+import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { resolveSetupPathForVersion } from "../../../src/experiments/setup-lineage";
 
 /**

@@ -35,7 +35,7 @@ export interface UpgradeServer {
 /** Starts the production boot path against an isolated upgrade database. */
 export function startUpgradeServer(dataDir: string, extraEnv: NodeJS.ProcessEnv = {}): UpgradeServer {
   const proc = Bun.spawn([process.execPath, "--eval", `
-    import { captureConsole } from "./server/runtime/logger";
+    import { captureConsole } from "./packages/backend-core/runtime/logger";
     import { bootServer } from "./apps/backend/src/runtime/boot";
     captureConsole();
     const server = await bootServer({ httpPort: Number(process.env.RACEIQ_UPGRADE_HTTP_PORT ?? 0), udpPort: Number(process.env.RACEIQ_UPGRADE_UDP_PORT ?? 0), recordingGameId: null });

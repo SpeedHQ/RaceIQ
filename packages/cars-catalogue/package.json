@@ -3,16 +3,18 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
+    "./test-support/iracing-cars": "./ui/iracing/IRacingCars.tsx",
     "./server": "./server/index.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {
-    "lint": "node ../../client/node_modules/oxlint/bin/oxlint .",
+    "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
-    "test:boundaries": "bun ../../scripts/test/check-feature-boundaries.ts cars-catalogue",
-    "e2e:impact": "bun ../../scripts/test/check-feature-boundaries.ts cars-catalogue",
-    "test:e2e": "cd ../../playwright && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3125 PW_SEEDED_E2E_CLIENT_PORT=4125 PW_SEEDED_E2E_UDP_PORT=15325 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-cars-catalogue RACEIQ_FEATURE_F1_EXPERIMENTS=true bun ../scripts/test/seeded-database.ts bun ../scripts/playwright-ci.ts test --config=playwright.config.ts --project=cars-catalogue --output=test-results/cars-catalogue"
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts cars-catalogue",
+    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts cars-catalogue",
+    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3125 PW_SEEDED_E2E_CLIENT_PORT=4125 PW_SEEDED_E2E_UDP_PORT=15325 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-cars-catalogue RACEIQ_FEATURE_F1_EXPERIMENTS=true bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=cars-catalogue --output=test-results/cars-catalogue"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -34,6 +36,7 @@
     "@raceiq/frontend-pure": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/e2e-support": "workspace:*",
     "@types/react": "^19.3.2",
     "@playwright/test": "1.65.1"
   }

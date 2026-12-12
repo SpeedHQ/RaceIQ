@@ -2,8 +2,8 @@ import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 
 import { computeChildLabel, nextFreeLabel } from "@raceiq/assistant/ai/version-label";
-import { getExperiment } from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersionAndSetHead, nextVersion } from "@raceiq/backend-core/db/experiment-version-queries";
+import { getExperiment } from "@raceiq/db/experiment-queries";
+import { createExperimentVersionAndSetHead, nextVersion } from "@raceiq/db/experiment-version-queries";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { DrillChange } from "@raceiq/shared/racing/experiments/types";
 import { readSetupEngineerContext } from "./setup-engineer-request-context";

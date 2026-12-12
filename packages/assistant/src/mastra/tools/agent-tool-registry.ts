@@ -24,7 +24,7 @@ function withF1SetupCatalog<T extends object>(baseTools: T) {
 }
 
 export const agentToolRegistry = {
-  lapChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
+  lapChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
       get_corner_coaching: getCornerCoachingTool,
@@ -36,6 +36,7 @@ export const agentToolRegistry = {
       get_segment_gaps: getSegmentGapsTool,
       get_lap_analysis: getLapAnalysisTool,
       generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
+      ...extraTools,
     });
   },
   lapAnalyst(resolveLapCorners: ResolveLapCorners) {
@@ -47,7 +48,7 @@ export const agentToolRegistry = {
       list_track_guides: listTrackGuidesTool,
     });
   },
-  compareChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
+  compareChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
       get_track_guide: getTrackGuideTool,
@@ -56,6 +57,7 @@ export const agentToolRegistry = {
       get_lap_analysis: getLapAnalysisTool,
       get_compare_analysis: getCompareAnalysisTool,
       generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
+      ...extraTools,
     });
   },
   compareEngineer(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: CompareEngineerToolInput) {

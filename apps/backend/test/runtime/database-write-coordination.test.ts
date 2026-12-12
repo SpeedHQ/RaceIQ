@@ -12,7 +12,7 @@ import {
   withDatabaseWrite,
   type WriteLeaseRequest,
   type WriteLeaseResponse,
-} from "@raceiq/backend-core/db/write-coordination";
+} from "@raceiq/db/write-coordination";
 import { nativeDatabaseTest } from "../support/native-database-test";
 
 const test = nativeDatabaseTest(import.meta.path);

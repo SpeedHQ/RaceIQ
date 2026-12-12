@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { collectReleaseNotes, fetchReleases, getReleaseNotes, isNewer, mergeLatestRelease, shouldFetchReleaseArtifacts } from "@raceiq/backend-core/runtime/update/check";
 describe("resolveDataDir", () => {
   let originalDataDir: string | undefined;

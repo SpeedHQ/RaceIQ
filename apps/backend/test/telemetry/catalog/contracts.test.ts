@@ -108,7 +108,7 @@ describe("semantic telemetry catalog contracts", () => {
     }
     expect(setupProjection.provenance).toEqual({
       origin: "projection",
-      artifact: "shared/racing/setups/schema.ts",
+      artifact: "packages/shared/racing/setups/schema.ts",
     });
     const sectorDerivation =
       getTelemetryVariable("timing.sector.current-index").games["fm-2023"];

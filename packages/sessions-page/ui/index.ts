@@ -8,6 +8,6 @@ export { NoteCell } from "./NoteCell";
 export { MotecBadge } from "./MotecBadge";
 export { SessionResultMeta } from "./SessionResultMeta";
 export { SessionCaptureSplitStatus } from "./SessionCaptureSplitStatus";
-export type { SessionsTab, LapSortKey, SortKey, SortDir, SessionLapTableProps, SessionSelectionEvent, SessionSelectionHandlers } from "./types";
-export { PAGE_SIZE, normalize, fuzzyToken, sessionTrackName, sessionCarName, groupLapsBySession, sortSessions, filterSessions, paginateSessions, sortLaps, selectionIncludesMotec } from "./helpers";
+export type { SessionsActivity, SessionsTab, LapSortKey, SortKey, SortDir, SessionLapTableProps, SessionSelectionEvent, SessionSelectionHandlers } from "./types";
+export { PAGE_SIZE, normalize, fuzzyToken, sessionTrackName, sessionCarName, groupLapsBySession, buildSessionRows, sortSessionRows, filterSessionRows, paginateSessions, sortLaps, selectionIncludesMotec, type SessionRow } from "./helpers";
 export { SessionsPageProvider, useSessionsPageHost } from "./host";

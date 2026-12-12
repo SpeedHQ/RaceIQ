@@ -1,8 +1,8 @@
 import { describe, test, expect, beforeEach } from "bun:test";
 
-import { db } from "@raceiq/backend-core/db/index";
-import { driverProfileRuns } from "@raceiq/backend-core/db/schema";
-import { createDriverProfileRun, updateDriverProfileRun, getDriverProfileRun, listDriverProfileRuns, findDriverProfileRunByScopePool } from "@raceiq/backend-core/db/driver-profile-queries";
+import { db } from "@raceiq/db";
+import { driverProfileRuns } from "@raceiq/db/schema";
+import { createDriverProfileRun, updateDriverProfileRun, getDriverProfileRun, listDriverProfileRuns, findDriverProfileRunByScopePool } from "@raceiq/db/driver-profile-queries";
 
 const scope = { gameId: "fm-2023" as const, carId: "Car|\"42\"", trackId: "Track,7" };
 

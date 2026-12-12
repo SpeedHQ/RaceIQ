@@ -97,7 +97,7 @@ export async function optimizePeugeotModel(inputPath: string, outputPath: string
 
 if (import.meta.main) {
   const inputPath = process.argv[2] ?? resolve(REPO_ROOT, "assets/models/source/peugeot_9x8_evo_2024.glb");
-  const outputPath = process.argv[3] ?? resolve(REPO_ROOT, "client/public/models/peugeot_9x8_evo_2024_optimised.glb");
+  const outputPath = process.argv[3] ?? resolve(REPO_ROOT, "apps/client/public/models/peugeot_9x8_evo_2024_optimised.glb");
   optimizePeugeotModel(inputPath, outputPath)
     .then((report) => {
       console.log(JSON.stringify(report, null, 2));

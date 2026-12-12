@@ -1,12 +1,12 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
-import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "../runtime/dashboard-auth";
+import { AccessError, availableInterfaces, getDashboardAuth, NetworkSchema } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { httpAccess } from "../runtime/http-access";
-import { serverReleaseFeatures } from "@raceiq/backend-core/runtime/config/release-features";
+import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
 
 const ChoiceSchema = z.object({ password: z.string().max(1024).nullable(), exposureConfirmed: z.boolean(), language: z.enum(LOCALE_CODES as [string, ...string[]]).optional() });
 export const authRoutes = new Hono()

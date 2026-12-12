@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import {
   drainLayoutMigration,
   getLayoutMigrationStatus,

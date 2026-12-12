@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { consistencyAt, downsampleLap, sampleAt, stintStats } from "client/src/lib/stint-traces";
+import { downsampleLap } from "@raceiq/analysis-core/racing/laps/trace/build";
+import { consistencyAt, sampleAt } from "@raceiq/analysis-core/racing/laps/trace/sample";
+import { stintStats } from "@raceiq/analysis-core/racing/laps/stint-stats";
 
 function pkt(overrides: Partial<TelemetryPacket>): TelemetryPacket {
   return {

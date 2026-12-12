@@ -1,10 +1,10 @@
 import { fmRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
-import type { LapSavedNotification } from "@raceiq/backend-core/lap-detection/types"
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import { assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
-import { generateRecordingVisualizations } from "@raceiq/backend-core/test-support/laps/visualizations";
-import { getRecordingFixture } from "@raceiq/backend-core/test-support/recordings/fixtures";
+import type { LapSavedNotification } from "@raceiq/game-sdk/lap-detection/types"
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
+import { generateRecordingVisualizations } from "@raceiq/test-support/laps/visualizations";
+import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
 
 import { forzaServerAdapter } from "../../src/index";
 

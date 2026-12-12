@@ -1,0 +1,9 @@
+{
+  "$schema": "https://inlang.com/schema/project-settings",
+  "baseLocale": "en",
+  "locales": ["en", "de", "fr", "it", "es", "pt-BR", "pt-PT", "ja", "uk", "nl", "pl", "fi", "ru", "zh-CN", "ko", "hi"],
+  "modules": ["./node_modules/@inlang/plugin-message-format/dist/index.js", "./node_modules/@inlang/plugin-m-function-matcher/dist/index.js"],
+  "plugin.inlang.messageFormat": {
+    "pathPattern": "./messages/{locale}.json"
+  }
+}

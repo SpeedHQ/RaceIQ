@@ -1,4 +1,4 @@
-import { AsyncProcessorPipeline, type AsyncProcessor } from "@raceiq/backend-core/games/shared/pipeline";
+import { AsyncProcessorPipeline, type AsyncProcessor } from "@raceiq/game-sdk/games/shared/pipeline";
 import type { IRacingRecorder } from "./recorder";
 
 type CapturedFrame = Buffer | { rawFrame: Buffer; frameTimeMs: number };

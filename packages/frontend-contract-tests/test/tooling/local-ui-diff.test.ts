@@ -45,7 +45,7 @@ describe("local UI diff report", () => {
         baseRef: "origin/main",
         baseSha: "1111111111111111111111111111111111111111",
         currentSha: "2222222222222222222222222222222222222222",
-        dirtyFiles: [" M client/src/App.tsx"],
+        dirtyFiles: [" M apps/client/src/App.tsx"],
         partial: false,
         errors: [],
       },

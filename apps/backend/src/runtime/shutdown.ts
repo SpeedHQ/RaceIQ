@@ -1,6 +1,6 @@
-import { closeDb } from "@raceiq/backend-core/db/index";
+import { closeDb } from "@raceiq/db";
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
-import { stopDatabaseWriteAuthority } from "@raceiq/backend-core/db/write-coordination";
+import { stopDatabaseWriteAuthority } from "@raceiq/db/write-coordination";
 import { flushSessionRecorder } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { stopSessionCompressor } from "@raceiq/backend-core/session-capture/compressor";
 import { udpListener } from "./udp-listener";
@@ -13,6 +13,7 @@ export interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
   getStartupWorker(): StartupWorkerHandle | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;
+  stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
 }
 
@@ -20,6 +21,7 @@ export function installShutdown({
   getNativeSources,
   getStartupWorker,
   stopClassificationMigrationWorker,
+  stopEventLoopMonitor,
   clearDashboardPublicationNotifications,
 }: ShutdownOptions): void {
   let shutdownPromise: Promise<void> | null = null;
@@ -27,6 +29,7 @@ export function installShutdown({
     if (shutdownPromise) return shutdownPromise;
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
     stopLayoutMigrationAdmission();
+    void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();
     const startupStop = getStartupWorker()?.stop();
     // Observe rejection immediately while the other ingress owners are draining.
@@ -62,8 +65,22 @@ export function installShutdown({
   const onSignal = (signal: NodeJS.Signals) => { void gracefulShutdown(signal).catch((error) => console.error("[Server] Shutdown could not safely finish:", error)); };
   process.on("SIGINT", () => onSignal("SIGINT"));
   process.on("SIGTERM", () => onSignal("SIGTERM"));
+  // Absent from raceiq.log after an abrupt stop → native crash or external kill, not a JS exit.
+  process.on("exit", (code) => console.log(`[Server] Process exiting with code ${code}`));
   // The dump launcher uses IPC so console/process-tree termination cannot cut off file close.
   process.on("message", (message: unknown) => {
     if (message && typeof message === "object" && "type" in message && message.type === "shutdown") onSignal("SIGINT");
   });
+  // The Windows desktop shell has no SIGTERM and no IPC channel; it writes a line to stdin (or closes it).
+  if (process.env.RACEIQ_SHUTDOWN_STDIN === "1") {
+    let pending = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (chunk: string) => {
+      pending += chunk;
+      const lines = pending.split("\n");
+      pending = lines.pop()!;
+      if (lines.some((line) => line.trim() === "shutdown")) onSignal("SIGINT");
+    });
+    process.stdin.on("end", () => onSignal("SIGINT"));
+  }
 }

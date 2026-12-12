@@ -5,8 +5,8 @@ function checkPaths(assertions: string) {
   // Playwright support is a separate workspace; check its contract through Bun.
   const source = `
     import assert from "node:assert/strict";
-    import { DEFAULT_GAMES } from "./packages/tooling-data/src/data/seed-db-options";
-    import { portableCapturePath } from "./playwright/support/server/seeded-database";
+    import { DEFAULT_GAMES } from "./packages/test-support/src/data/seed-db-options";
+    import { portableCapturePath } from "./packages/e2e-support/src/server/seeded-database";
     ${assertions}
   `;
   const result = Bun.spawnSync([process.execPath, "--eval", source], {

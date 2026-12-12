@@ -3,13 +3,13 @@ import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup"
 import { useSessionsPageHost } from "./host";
-import { filterSessions, groupLapsBySession, PAGE_SIZE, paginateSessions, selectionIncludesMotec, sortSessions } from "./helpers";
+import { buildSessionRows, filterSessionRows, groupLapsBySession, PAGE_SIZE, paginateSessions, selectionIncludesMotec, sortSessionRows } from "./helpers";
 import { SessionDesktopTable } from "./SessionDesktopTable";
 import { SessionMobileList } from "./SessionMobileList";
 import { SessionImportModal } from "./SessionImportModal";
 import { SessionToolbar } from "./SessionToolbar";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import type { LapSortKey, SessionSelectionEvent, SessionsTab, SortDir, SortKey } from "./types";
+import type { LapSortKey, SessionSelectionEvent, SessionsActivity, SessionsTab, SortDir, SortKey } from "./types";
 
 export function SessionsPage() {
   const { SessionCleanupDialog, Button, useDeleteLap, useLaps, queryKeys, useSessions, invalidateDashboardQueries, useResolveNames, deleteSessions, deleteLaps, patchSessionNotes, exportLapsZip, storedLapsSectorCount, routePrefixForGameId, m, useGameId } = useSessionsPageHost();
@@ -61,12 +61,24 @@ export function SessionsPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [cleanupRequest, setCleanupRequest] = useState<SessionCleanupRequest | null>(null);
-  const routeSearch = useSearch({ strict: false }) as { tab?: string };
+  const routeSearch = useSearch({ strict: false }) as { tab?: string; activity?: string };
   const tab: SessionsTab = routeSearch.tab === "others" ? "others" : "mine";
+  // Only AC EVO has free-roam runs; other games list circuit sessions only.
+  const activity: SessionsActivity = gameId === "ac-evo" && (routeSearch.activity === "circuits" || routeSearch.activity === "time-attack" || routeSearch.activity === "sprint-race")
+    ? routeSearch.activity
+    : "all";
   const setTab = useCallback(
     (nextTab: SessionsTab) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       navigate({ to: ".", search: (previous: any) => ({ ...previous, tab: nextTab === "mine" ? undefined : nextTab }) } as any);
+      setPage(0);
+    },
+    [navigate],
+  );
+  const setActivity = useCallback(
+    (nextActivity: SessionsActivity) => {
+      // The sessions route validates its search; this updater only sets the activity key.
+      navigate({ to: ".", search: ((previous: Record<string, unknown>) => ({ ...previous, activity: nextActivity === "all" ? undefined : nextActivity })) as never });
       setPage(0);
     },
     [navigate],
@@ -119,8 +131,10 @@ export function SessionsPage() {
     [lapSortKey],
   );
 
-  const sorted = useMemo(() => sortSessions(sessions, sortKey, sortDir, { trackNames, carNames }), [sessions, sortKey, sortDir, trackNames, carNames]);
-  const filtered = useMemo(() => filterSessions(sorted, search, tab, { trackNames, carNames }, favoriteOnly), [sorted, search, tab, trackNames, carNames, favoriteOnly]);
+  const rows = useMemo(() => buildSessionRows(sessions, lapsBySession), [sessions, lapsBySession]);
+  const sorted = useMemo(() => sortSessionRows(rows, sortKey, sortDir, { trackNames, carNames }), [rows, sortKey, sortDir, trackNames, carNames]);
+  const filtered = useMemo(() => filterSessionRows(sorted, search, tab, { trackNames, carNames }, favoriteOnly, activity), [sorted, search, tab, trackNames, carNames, favoriteOnly, activity]);
+  const filteredSessionCount = useMemo(() => new Set(filtered.map((row) => row.session.id)).size, [filtered]);
   const { items: pageItems, totalPages } = useMemo(() => paginateSessions(filtered, page), [filtered, page]);
   useEffect(() => {
     setPage(0);
@@ -137,12 +151,12 @@ export function SessionsPage() {
     setExpandedSessions((previous) => new Set([...previous, returnSessionId]));
     const returnTab = session.ownership ?? "mine";
     if (tab !== returnTab) {
-      void navigate({ to: ".", search: { tab: returnTab } as never, replace: true, resetScroll: false });
+      void navigate({ to: ".", search: ((previous: Record<string, unknown>) => ({ ...previous, tab: returnTab })) as never, replace: true, resetScroll: false });
     }
-    const returnItems = filterSessions(sorted, search, returnTab, { trackNames, carNames }, favoriteOnly);
-    const index = returnItems.findIndex((item) => item.id === returnSessionId);
+    const returnItems = filterSessionRows(sorted, search, returnTab, { trackNames, carNames }, favoriteOnly, activity);
+    const index = returnItems.findIndex((item) => item.session.id === returnSessionId);
     if (index >= 0) setPage(Math.floor(index / PAGE_SIZE));
-  }, [returnSessionId, sessions, sorted, search, tab, trackNames, carNames, favoriteOnly, navigate]);
+  }, [returnSessionId, sessions, sorted, search, tab, trackNames, carNames, favoriteOnly, activity, navigate]);
 
   const toggleSessionSelection = useCallback(
     (sessionId: number, event: SessionSelectionEvent) => {
@@ -261,12 +275,14 @@ export function SessionsPage() {
       <SessionToolbar
         sessions={sessions}
         allLaps={allLaps}
-        filteredCount={filtered.length}
+        filteredCount={filteredSessionCount}
         isLoading={isLoading}
         sessionsError={sessionsError}
         tab={tab}
         setTab={setTab}
         favoriteOnly={favoriteOnly}
+        activity={gameId === "ac-evo" ? activity : null}
+        setActivity={setActivity}
         setFavoriteOnly={(value) => {
           setFavoriteOnly(value);
           setPage(0);
@@ -293,7 +309,7 @@ export function SessionsPage() {
         deleteError={deleteError}
       />
       <SessionMobileList
-        sessions={pageItems}
+        rows={pageItems}
         lapsBySession={lapsBySession}
         trackNames={trackNames}
         carNames={carNames}

@@ -1,0 +1,36 @@
+{
+  "name": "@raceiq/tooling",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./ci/e2e-project-inventory": "./ci/e2e-project-inventory.ts",
+    "./dev/dashboard-listeners": "./dev/dashboard-listeners.ts",
+    "./test/e2e-receipts": "./test/e2e-receipts.ts",
+    "./test/fixtures/nested-turbo": "./test/fixtures/nested-turbo.ts",
+    "./test/turbo-inputs": "./test/turbo-inputs.ts",
+    "./test-support/dump": "./dev/dump.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check --project tsconfig.json",
+    "lint": "oxlint .",
+    "test": "bun test/run-suite.ts all --package @raceiq/tooling",
+    "test:tooling": "bun test/run-suite.ts tooling --package @raceiq/tooling"
+  },
+  "dependencies": {
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@babel/parser": "^8.1.3",
+    "@raceiq/tooling-release": "workspace:*",
+    "libsql": "^0.5.29",
+    "@playwright/test": "1.65.1",
+    "@raceiq/runtime-config": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
+  }
+}

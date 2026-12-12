@@ -3,7 +3,7 @@
  */
 import { describe, test, expect, afterEach, beforeEach } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { insertTune } from "@raceiq/backend-core/db/tune-queries";
+import { insertTune } from "@raceiq/db/tune-queries";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionRecorder } from "@raceiq/capture-formats/session/recorder";
@@ -12,15 +12,15 @@ import {
   encodeMetaFrame,
 } from "@raceiq/capture-formats/session/framing";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { countStaleSessions, getStaleSessions } from "@raceiq/backend-core/db/session-queries";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { executeSessionCleanup } from "@raceiq/backend-core/session-capture/session-cleanup";
 import { copyAcEvoTouristCapture } from "../support/seed-capture";
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);

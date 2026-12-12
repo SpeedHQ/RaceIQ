@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildTuneChatIntentPrompt } from "@raceiq/assistant/ai/tune-intent";
-import { knownComponents } from "@raceiq/backend-core/setups/rules/catalog";
+import { knownComponents } from "@raceiq/game-sdk/setups/rules/catalog";
 import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 
 /**

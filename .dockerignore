@@ -15,11 +15,11 @@ docs
 artifacts
 assets
 test-results
-playwright/**
-!playwright/package.json
-client/test
-client/.storybook
-client/storybook-static
+apps/e2e/**
+!apps/e2e/package.json
+apps/client/test
+apps/client/.storybook
+apps/client/storybook-static
 *.db
 *.db-*
 *.log

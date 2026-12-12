@@ -4,7 +4,7 @@ import { ChatGptSubscriptionAdapter } from "./chatgpt-subscription-adapter";
 import { getChatGptCatalog } from "./chatgpt-subscription-catalog";
 import { getAiProviderApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { isSupportedAiProvider } from "@raceiq/assistant/ai/provider-capabilities";
-import { loadSettings, type AppSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
 import { AI_FEATURES, AI_PROVIDERS, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
 import {
   AiProviderError,

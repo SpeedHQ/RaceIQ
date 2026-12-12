@@ -5,7 +5,7 @@ import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { DeepSeekProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { createModelContext, getModel } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import {
   buildEvalCompareEngineerAgent,
   buildEvalLapAnalystAgent,

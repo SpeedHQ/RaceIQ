@@ -8,7 +8,7 @@ import { liveSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics
 import { runInsightScanWithCoverage } from "@raceiq/analysis-core/racing/analysis/laps/insights/scan";
 import { processLap, restoreFrameIndices } from "@raceiq/analysis-core/racing/analysis/laps/insights/process";
 import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { INSIGHT_DETECTORS } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
 import { getOrComputeLapInsights, recomputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
@@ -173,12 +173,14 @@ export const replayRoutes = new Hono()
                 sample.value = canonicalizeTelemetryScalar(sample.value, sample.semanticId);
                 return sample;
               }),
-              ...(!motionOnly && meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext) } : {}),
+              // Player-lap context omits the per-frame scoring table; opponent replays use the opponent routes.
+              ...(!motionOnly && meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext.playerVehicleId === null ? frame.packet.lmuContext : { ...frame.packet.lmuContext, competitors: undefined }) } : {}),
             });
           }, rawCapture)
         : undefined;
       const replay = encoder ? undefined : resolveTelemetryReplay(id, replaySource, replayPackets, semanticIds, rawCapture);
-      const nativeLayout = getGame(meta.gameId).getNativeSectorLayout?.(replayPackets[0]);
+      const replayGame = getGame(meta.gameId);
+      const nativeLayout = replayGame.nativeSectors ? replayGame.getNativeSectorLayout?.(replayPackets[0]) : undefined;
       if (motionOnly && encoder && requestedSemanticIds) {
         return c.body(JSON.stringify(encoder.finish({ lapId: id, requestedSemanticIds, sectorTimes: meta.sectorTimes, sectorStarts: nativeLayout?.starts })), 200, { "Content-Type": MOTION_REPLAY_MEDIA_TYPE });
       }
@@ -202,7 +204,7 @@ export const replayRoutes = new Hono()
           receivedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(envelope.receivedAt) },
           simulator: envelope.simulator,
           values: envelope.values.map(({ semanticId, value, unit, state, freshness }) => ({ semanticId, value, unit, state, freshness })),
-          ...(envelope.lmu ? { lmu: envelope.lmu } : {}),
+          ...(envelope.lmu ? { lmu: envelope.lmu.playerVehicleId === null ? envelope.lmu : { ...envelope.lmu, competitors: undefined } } : {}),
         })),
       } satisfies SemanticLapTelemetry);
     } catch (error) {

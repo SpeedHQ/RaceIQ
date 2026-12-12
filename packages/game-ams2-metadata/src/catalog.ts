@@ -1,5 +1,5 @@
-import cars from "./cars.json";
-import tracks from "./tracks.json";
+import cars from "./cars.json" with { type: "json" };
+import tracks from "./tracks.json" with { type: "json" };
 
 // Server inventory plus explicit compatibility mappings for recorded identities.
 export const ams2CarCatalog = cars;

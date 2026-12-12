@@ -86,6 +86,9 @@ export function threeColor(color: string): THREE.Color {
 }
 
 export const THREE_COLORS = {
+  get appBg() {
+    return threeColor("var(--app-bg)");
+  },
   get appText() {
     return threeColor("var(--app-text)");
   },

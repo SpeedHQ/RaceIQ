@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors"
-import { sessionsFor } from "../../../../playwright/tests/support/session-fixtures";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
+import { sessionsFor } from "@raceiq/e2e-support/support/session-fixtures";
 
 test("sessions loading and API error states remain visible", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);

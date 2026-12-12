@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessionCaptureSplitJobs } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { eq } from "drizzle-orm";

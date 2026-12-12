@@ -3,12 +3,12 @@
  *
  * Captures the exact output of every public entry point in
  * packages/assistant/src/ai/track-guides.ts, BEFORE the inline `guides` array is moved out to
- * shared/data/tracks/guides/<slug>.json. test/track-guide-golden.test.ts replays the
+ * packages/shared/data/tracks/guides/<slug>.json. test/track-guide-golden.test.ts replays the
  * result, so the migration is provably byte-faithful — including the prompt text
  * that the AI eval baselines are pinned to.
  *
  * Usage:
- *   bun packages/tooling-data/src/tracks/snapshot-track-guides.ts > test/fixtures/track-guide-context.golden.json
+ *   bun packages/tooling-data/src/tracks/snapshot-track-guides.ts > packages/test-fixtures/fixtures/track-guide-context.golden.json
  */
 
 import {

@@ -2,8 +2,8 @@ import { and, eq, asc } from "drizzle-orm";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 import { restoreIRacingParserCheckpoint } from "@raceiq/game-iracing/normalizer";
 import { stat } from "node:fs/promises";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { importedNativeValuesFor, iterateSessionCaptureRecordsFromSource, iterateImportedPackets, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { createIRacingSourceDecoderState, decodeIRacingSourceFrame } from "@raceiq/capture-formats/iracing/source-frame";
@@ -15,11 +15,33 @@ interface Window { lapId: number; offset: number; count: number; started: boolea
 const scalar = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 const integer = (value: unknown): number | null => typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 
-/** Saved windows, not capture-file ownership, define the evidence boundary. */
+type SessionRow = typeof sessions.$inferSelect;
+type LapRow = typeof laps.$inferSelect;
+
+// Rebuilding a report re-decodes every saved lap window from the capture (seconds for an IBT), and the
+// Analyse page asks again on each visit. The key covers every input: the session row, all lap rows and
+// the capture file's identity, so edits, re-detection or a growing live capture rebuild it.
+const REPORT_CACHE_LIMIT = 16;
+const reportCache = new Map<string, Promise<IRacingIncidentReport>>();
+
 export async function getIRacingIncidentReport(sessionId: number): Promise<IRacingIncidentReport | null> {
   const session = await db.select().from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.gameId, "iracing"))).get();
   if (!session) return null;
   const rows = await db.select().from(laps).where(eq(laps.sessionId, sessionId)).orderBy(asc(laps.lapNumber), asc(laps.id)).all();
+  const info = session.rawFile ? await stat(session.rawFile).catch(() => null) : null;
+  const key = JSON.stringify([session, rows, info && [info.size, info.mtimeMs, info.ino]]);
+  const cached = reportCache.get(key);
+  if (cached) return cached;
+  const report = buildIRacingIncidentReport(session, rows);
+  reportCache.set(key, report);
+  if (reportCache.size > REPORT_CACHE_LIMIT) reportCache.delete(reportCache.keys().next().value!);
+  report.catch(() => reportCache.delete(key));
+  return report;
+}
+
+/** Saved windows, not capture-file ownership, define the evidence boundary. */
+async function buildIRacingIncidentReport(session: SessionRow, rows: LapRow[]): Promise<IRacingIncidentReport> {
+  const sessionId = session.id;
   const inputs: IRacingIncidentLapInput[] = rows.map(lap => ({ lapId: lap.id, lapNumber: lap.lapNumber, eligibleForCleanStreak: !!lap.isValid && Number.isFinite(lap.lapTime) && lap.lapTime > 0 && !isPitCycleLap(lap) }));
   const reasons = new Set<IRacingIncidentCoverageReason>();
   const windows: Window[] = [];

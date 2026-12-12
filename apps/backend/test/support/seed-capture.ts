@@ -29,8 +29,8 @@ let touristCapture: Promise<{ path: string; cleanup(): void }> | undefined;
 
 async function convertTouristCapture() {
   const recording = await combineRecordingParts([
-    "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
-    "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
+    "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
+    "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
   ]);
   try {
     const bytes = decompressIfGzipSync(Buffer.from(readFileSync(recording.path)));

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { registerGame } from "@raceiq/shared/games/registry";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
@@ -14,7 +14,7 @@ registerGame(acEvoServerAdapter);
 registerServerGame(acEvoServerAdapter);
 afterAll(() => stopMaintenanceTasks());
 
-const FIXTURE = "test/artifacts/sessions/ac-evo-unknown-track-session17.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/ac-evo-unknown-track-session17.bin.gz";
 const extent = (values: ArrayLike<number>) => {
   const finite = Array.from(values).filter(Number.isFinite);
   return Math.max(...finite) - Math.min(...finite);

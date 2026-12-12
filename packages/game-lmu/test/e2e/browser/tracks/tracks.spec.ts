@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { collectBrowserErrors } from "raceiq-e2e/test-support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 test("LMU track cards center visible outlines within their map panels", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/lmu/tracks");

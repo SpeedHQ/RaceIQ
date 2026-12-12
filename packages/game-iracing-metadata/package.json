@@ -16,10 +16,14 @@
     "./session-info/formatting": "./src/session-info/formatting.ts",
     "./racing/cars/iracing": "./src/racing/cars/iracing.ts",
     "./racing/cars/iracing-classes": "./src/racing/cars/iracing-classes.ts",
-    "./racing/tracks/catalogs/iracing": "./src/racing/tracks/catalogs/iracing.ts"
+    "./racing/tracks/catalogs/iracing": "./src/racing/tracks/catalogs/iracing.ts",
+    "./racing/tracks/official-outline": "./src/racing/tracks/official-outline.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*"
   },
-  "scripts": {"lint":"node ../../client/node_modules/oxlint/bin/oxlint .","typecheck":"bun check --project tsconfig.json"}
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
 }

@@ -1,9 +1,8 @@
 import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
-import { trackFrameLocalParserInput } from "@raceiq/backend-core/games/packet-dispatch";
-import { processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
+import type { GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import type { TripletProcessor } from "@raceiq/backend-core/games/kunos/triplet-pipeline";
+import type { TripletProcessor } from "@raceiq/game-kunos/triplet-pipeline";
 import { parseAccBuffers } from "./parser";
 import { AC_STATUS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { readWString } from "./utils";
@@ -40,13 +39,20 @@ export class ParsingProcessor implements TripletProcessor {
   private trackId: string;
   private readonly sourceCarId: number;
   private readonly sourceTrackId: number;
-  private readonly dispatch: typeof processPacket;
+  private readonly dispatch: GameIngestPort["processPacket"];
+  private readonly trackParserInput: GameIngestPort["trackFrameLocalParserInput"] | undefined;
   private lastStaticPage?: Buffer;
 
-  constructor(sourceCarId: number, sourceTrackId: number, dispatch = processPacket) {
+  constructor(
+    sourceCarId: number,
+    sourceTrackId: number,
+    dispatch: GameIngestPort["processPacket"],
+    trackParserInput?: GameIngestPort["trackFrameLocalParserInput"],
+  ) {
     this.sourceCarId = sourceCarId;
     this.sourceTrackId = sourceTrackId;
     this.dispatch = dispatch;
+    this.trackParserInput = trackParserInput;
     this.carId = sourceCarId < 0 ? "" : String(sourceCarId);
     this.trackId = sourceTrackId < 0 ? "" : String(sourceTrackId);
   }
@@ -69,7 +75,7 @@ export class ParsingProcessor implements TripletProcessor {
         triplet.physics, triplet.graphics, triplet.staticData,
       );
       const timestampMs = triplet.frameTimeMs ?? Date.now();
-      trackFrameLocalParserInput("acc", sourceFrame, timestampMs);
+      this.trackParserInput?.("acc", sourceFrame, timestampMs);
       const packet = parseAccBuffers(triplet.physics, triplet.graphics, triplet.staticData, {
         carId: this.carId,
         trackId: this.trackId,

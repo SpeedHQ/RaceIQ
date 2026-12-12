@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fitLapToTrack } from "@raceiq/backend-core/tracks/calibration";
+import { fitLapToTrack } from "@raceiq/game-sdk/tracks/calibration";
 
 type Point = { x: number; z: number };
 

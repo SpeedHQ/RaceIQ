@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import { carSetupToKnobValues } from "@raceiq/game-ac-evo/carsetup";
-import { getSetupCapabilities } from "@raceiq/backend-core/setups/rules/catalog";
-import { sanitizeAnalystOutput, validateSetupRecommendations } from "@raceiq/backend-core/ai/schemas";
+import { getSetupCapabilities } from "@raceiq/game-sdk/setups/rules/catalog";
+import { sanitizeAnalystOutput, validateSetupRecommendations } from "@raceiq/game-sdk/ai/schemas";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import type { GameAdapter } from "@raceiq/shared/games/types";
 
-const fixturePath = resolve(import.meta.dir, "../../../../test/artifacts/carsetup/Default-12312.carsetup");
+const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 const gameId = "ac-evo" as const;
 const carModel = "audi_r8_lms_gt3_evo_2";
 const item = (component: string, target: string, direction: "increase" | "decrease" = "increase") => ({

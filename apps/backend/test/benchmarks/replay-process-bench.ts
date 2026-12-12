@@ -7,7 +7,7 @@ import { resolveTelemetryReplay } from "@raceiq/backend-core/telemetry/replay";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
 import { runMitataBenchmarks } from "./mitata-harness";
@@ -21,11 +21,11 @@ export const CROSS_SESSION_ALIAS = "replay/two cross-session laps";
 export const REPLAY_ALIASES = [REPLAY_PARSE_ALIAS, REPLAY_RESOLVE_ALIAS, SEED_SCAN_ALIAS, LATE_F1_ALIAS, SAME_SESSION_ALIAS, CROSS_SESSION_ALIAS] as const;
 
 const FRAME_COUNT = 20_000;
-const FIXTURE = "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
-const FM_FIXTURE = "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
+const FM_FIXTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
 const F1_FIXTURES = [
-  "test/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
-  "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
+  "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
+  "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
 ] as const;
 const SEMANTIC_IDS = ["motion.speed", "inputs.accel", "inputs.brake", "inputs.gear", "inputs.clutch-percent", "timing.current-lap", "timing.lap-number", "timing.distance-traveled"] as const;
 type Case = { name: string; gameId: GameId; capture: Buffer; offsets: number[]; counts: number[]; run: () => unknown; expected: string };

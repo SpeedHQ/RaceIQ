@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers";
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { EMPTY_PANEL_LAYOUT, resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));

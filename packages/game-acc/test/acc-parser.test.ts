@@ -1,13 +1,13 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, test, expect, afterAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { parseAccBuffers } from "../src/parser";
 import { parseAccLapIndex } from "../src/lap-index";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { parseRawLapFramesFromBuffer } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { getAccTrackName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
@@ -270,7 +270,7 @@ describe("ACC parser", () => {
   });
 });
 
-const ACC_SESSION_BIN = "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
+const ACC_SESSION_BIN = "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
 
 describe("parseRawLapFrames — ACC track coordinates", () => {
   test("keeps native X/Z and converts physics heading to world yaw", async () => {

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { db } from "@raceiq/backend-core/db/index";
-import { experiments } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { experiments } from "@raceiq/db/schema";
 import {
   createExperiment,
   getExperiment,
   listExperiments,
   updateExperiment,
-} from "@raceiq/backend-core/db/experiment-queries";
+} from "@raceiq/db/experiment-queries";
 
 /** Query layer behind the experiments endpoints — the Setup Engineer front
  *  door (plan §6a). Tests the DB layer directly (importing the composed app

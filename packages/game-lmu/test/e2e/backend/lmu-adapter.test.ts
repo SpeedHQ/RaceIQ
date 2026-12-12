@@ -1,3 +1,4 @@
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
 import { temporaryDirectory, createLMUDuckDB } from "@raceiq/game-lmu/test-support/duckdb";
 import { describe, expect, spyOn, test } from "bun:test";
 
@@ -11,7 +12,7 @@ import {
 } from "@raceiq/game-lmu-metadata/catalog";
 import { resolveLMUInvalidReason } from "@raceiq/telemetry-core/processor/kunos-policy";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 
@@ -43,7 +44,7 @@ import {
   encodeLMUSourceFrame,
   LMU_SOURCE_FRAME_SIZE,
 } from "@raceiq/capture-formats/lmu/source-frame";
-import { setRecordingFrequencyHz } from "@raceiq/backend-core/runtime/config/recording-frequency";
+import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 
 
 
@@ -366,6 +367,7 @@ describe("LMU adapter", () => {
     let recorderStopped = false;
     let readerStopped = false;
     const source = new LMUTelemetrySource({
+      ports: backendGameHostPorts,
       reader: {
         start() {},
         async stop() { readerStopped = true; },
@@ -454,6 +456,7 @@ describe("LMU adapter", () => {
     const clearSpy = spyOn(globalThis, "clearInterval").mockImplementation(() => {});
     const clockSpy = spyOn(performance, "now").mockImplementation(() => nowMs);
     const source = new LMUTelemetrySource({
+      ports: backendGameHostPorts,
       recordingEnabled: true, rest: false,
       reader: {
         start() {}, async stop() {},
@@ -509,6 +512,7 @@ describe("LMU adapter", () => {
     const clearSpy = spyOn(globalThis, "clearInterval").mockImplementation(() => {});
     const clockSpy = spyOn(performance, "now").mockImplementation(() => nowMs);
     const source = new LMUTelemetrySource({
+      ports: backendGameHostPorts,
       pollIntervalMs: 10,
       rest: false,
       reader: {

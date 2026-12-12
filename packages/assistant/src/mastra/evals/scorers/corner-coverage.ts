@@ -1,6 +1,6 @@
 import { createScorer } from "@mastra/core/evals";
-import { parseAnalystOutput } from "@raceiq/backend-core/ai/schemas";
-import type { AnalystOutput } from "@raceiq/backend-core/ai/output-schema";
+import { parseAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
+import type { AnalystOutput } from "@raceiq/game-sdk/ai/output-schema";
 
 /**
  * Fraction of the fixture's expected slowest corners that the analyst

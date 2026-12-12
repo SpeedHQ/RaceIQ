@@ -2,9 +2,9 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { RequestContext } from "@mastra/core/request-context";
 import type { ProcessLLMRequestArgs } from "@mastra/core/processors";
-import { db } from "@raceiq/backend-core/db/index";
-import { lapAnalyses, laps, sessions, tunes } from "@raceiq/backend-core/db/schema";
-import { getAnalysis, saveAnalysis } from "@raceiq/backend-core/db/analysis-queries";
+import { db } from "@raceiq/db";
+import { lapAnalyses, laps, sessions, tunes } from "@raceiq/db/schema";
+import { getAnalysis, saveAnalysis } from "@raceiq/db/analysis-queries";
 import { chatThreadId } from "@raceiq/assistant/ai/chat-agent";
 import { LOCAL_CHAT_MAX_OUTPUT_TOKENS } from "@raceiq/assistant/ai/chat-stream-options";
 import { CHAT_TURN_CONTEXT_KEY, CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
@@ -18,7 +18,7 @@ import { lapOverviewContextKey, recalledLapOverview } from "@raceiq/assistant/ma
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { tuneChatRoutes } from "../../../src/routes/tune-chat-routes";
-import * as settingsModule from "@raceiq/backend-core/runtime/config/settings";
+import * as settingsModule from "@raceiq/runtime-config/settings";
 import * as providerKeys from "@raceiq/assistant/ai/openai-compatible-provider";
 
 initGameAdapters();

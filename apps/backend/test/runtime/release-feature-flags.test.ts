@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, test } from "bun:test";
 import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/development-release-features";

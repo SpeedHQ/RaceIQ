@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { requestTuneIntents } from "@raceiq/assistant/ai/tune-intent";
 import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
-import { loadSettings, saveSettings, type AppSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings, saveSettings, type AppSettings } from "@raceiq/runtime-config/settings";
 import * as keystore from "@raceiq/backend-core/runtime/platform/keystore";
 
 type CapturedRequest = { url: string; init: RequestInit };

@@ -6,7 +6,7 @@ import {
   detectLapReset,
   type SessionSnapshot,
 } from "@raceiq/telemetry-core/processor/boundaries";
-import { assertSectorTimesMatchLapTime } from "@raceiq/backend-core/test-support/laps/assertions";
+import { assertSectorTimesMatchLapTime } from "@raceiq/test-support/laps/assertions";
 
 function pkt(overrides: Partial<TelemetryPacket> = {}): TelemetryPacket {
   return {

@@ -18,7 +18,7 @@ import type {
   ParserOutput,
 } from "./model";
 import { SETUP_GROUP_DEFINITIONS } from "@raceiq/shared/racing/setups/catalog/groups";
-import ams2Sources from "../../../game-ams2/src/packet-sources.json";
+import ams2Sources from "@raceiq/game-ams2/packet-sources.json" with { type: "json" };
 const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
   "f1-2025": {
     m: "F1.Motion",

@@ -3,10 +3,10 @@ import { getAccTrackByName, getAccTrackBySetupFolder } from "@raceiq/game-acc-me
 import {
   convertPreparedKunosMotecPackets,
   type KunosMotecPacketProfile,
-} from "@raceiq/backend-core/motec/kunos-packets";
-import { prepareKunosMotecCapture, MOTEC_IMPORT_LIMITATIONS } from "@raceiq/backend-core/motec/kunos-synthesis";
-import type { LdLog } from "@raceiq/backend-core/motec/ld";
-import type { MotecCarTrack, MotecCarTrackOverride, MotecConversionResult } from "@raceiq/backend-core/motec/types";
+} from "@raceiq/game-kunos/motec-packets";
+import { prepareKunosMotecCapture, MOTEC_IMPORT_LIMITATIONS } from "@raceiq/game-kunos/motec-synthesis";
+import type { LdLog } from "@raceiq/game-sdk/motec/ld";
+import type { MotecCarTrack, MotecCarTrackOverride, MotecConversionResult } from "@raceiq/game-sdk/motec/types";
 
 export function resolveAccMotecCarTrack(log: LdLog, override?: MotecCarTrackOverride): MotecCarTrack {
   const car = getAccCarByModel(log.vehicleId);

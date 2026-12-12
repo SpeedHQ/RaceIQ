@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { sessions } from "@raceiq/db/schema";
 import { CLASSIFICATION_MIGRATION_VERSION, getClassificationMigrationStatus, listClassificationMigrationRecordings } from "@raceiq/backend-core/session-capture/classification-migration";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

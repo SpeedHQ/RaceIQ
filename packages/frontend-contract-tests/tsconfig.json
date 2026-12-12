@@ -1,8 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // Client sources use the client-local `@/` alias; resolve it through the declared `client` workspace dependency.
     "paths": {
-      "@/*": ["../../client/src/*"]
+      "@/*": ["./node_modules/client/src/*"]
     }
   },
   "include": [

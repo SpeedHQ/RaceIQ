@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initServerGameAdapters } from "../../src/games/init";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import {
   encodeSegmentContextEndFrame,
@@ -21,8 +21,8 @@ import { ACEVO_PACKED_MAGIC, packTriplet, unpackTriplet } from "@raceiq/capture-
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import { enableParserInstrumentation, getParserInstrumentation, resetParserInstrumentation } from "@raceiq/backend-core/session-capture/test-instrumentation";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 
@@ -45,7 +45,7 @@ const FIXTURES = [
 
 describe("indexed canonical import oracle", () => {
   test.each(FIXTURES)("%s keeps detector projection equal to full parser", async (name, gameId) => {
-    const bytes = gunzipSync(readFileSync(`test/artifacts/sessions/${name}`));
+    const bytes = gunzipSync(readFileSync(`packages/test-fixtures/artifacts/sessions/${name}`));
     const game = getServerGame(gameId);
     const indexedState = game.createParserState();
     const fullState = game.createParserState();
@@ -95,7 +95,7 @@ describe("indexed canonical import oracle", () => {
   }, 180000);
 
   test.each([[-1, false], [0, false], [0, true]] as const)("AC EVO import corrects provisional mode %i unless edited (%s)", async (mode, edited) => {
-    const bytes = gunzipSync(readFileSync("test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"));
+    const bytes = gunzipSync(readFileSync("packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"));
     const first = iterateSessionFrames(bytes).next().value!;
     const { carOrdinal, trackOrdinal, physics, graphics, staticData } = unpackTriplet(first)!;
     graphics.writeInt32LE(ACEVO_STATUS.AC_LIVE, GRAPHICS_EVO.status.offset);

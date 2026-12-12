@@ -2,7 +2,7 @@ import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { STATIC } from "@raceiq/capture-formats/acc/structs";
 import { parseAccBuffers } from "./parser";
 import { readWString } from "./utils";
-import { processPacket } from "@raceiq/backend-core/telemetry/live-pipeline";
+import type { GameIngestPort } from "@raceiq/game-sdk/games/host-ports";
 import { getAccCarByModel } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 
@@ -19,6 +19,7 @@ import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catal
  */
 export async function replayRecording(
   filePath: string,
+  ingest: Pick<GameIngestPort, "processPacket">,
   options: { speed?: number; loop?: boolean } = {}
 ): Promise<{ stop: () => void; frameCount: number }> {
   const speed = options.speed ?? 1.0;
@@ -67,7 +68,7 @@ export async function replayRecording(
           if (cancelled) return;
         }
 
-        await processPacket(packet);
+        await ingest.processPacket(packet);
       }
     } while (loop && !cancelled);
 

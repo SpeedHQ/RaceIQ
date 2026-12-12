@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
 import { parseIRacingSessionInfo } from "@raceiq/capture-formats/iracing/session-info";
 import {

@@ -1,8 +1,18 @@
-import { loadVenue, VenueHttpError, type Venue } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, VenueHttpError, type Venue, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import type { SpectateSceneFetch } from "./spectate-scene-worker-protocol";
 
+/** Scene API prefix per game with an installed track scene. A game joins the 3D venue stream by adding its entry. */
 export const sceneApis = { "ac-evo": "/api/replay/evo-scene", "f1-2025": "/api/replay/f1-scene" } as const;
 export const replayScenerySetting = "spectate-scenery";
+export const replaySceneryStyleSetting = "spectate-scenery-style";
+
+export function storedReplaySceneryStyle(): VenueStyle {
+  try {
+    return localStorage.getItem(replaySceneryStyleSetting) === "wireframe" ? "wireframe" : "textured";
+  } catch {
+    return "textured";
+  }
+}
 
 export interface ReplayScenerySource {
   path: string;
@@ -10,8 +20,8 @@ export interface ReplayScenerySource {
 }
 
 export function replayScenerySource(gameId: string | null | undefined, trackId: string | null | undefined): ReplayScenerySource | undefined {
-  if ((gameId !== "ac-evo" && gameId !== "f1-2025") || !trackId?.trim()) return;
-  const api = sceneApis[gameId];
+  if (!gameId || !Object.hasOwn(sceneApis, gameId) || !trackId?.trim()) return;
+  const api = sceneApis[gameId as keyof typeof sceneApis];
   return { path: `${api}/venue?trackId=${encodeURIComponent(trackId)}`, resourcePrefix: `${api}/resources/` };
 }
 

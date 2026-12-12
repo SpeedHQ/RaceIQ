@@ -5,8 +5,8 @@ import {
   listExperimentFocusEvents,
   setExperimentFocus,
   setSessionHead,
-} from "@raceiq/backend-core/db/experiment-queries";
-import { createExperimentVersion, getExperimentVersion } from "@raceiq/backend-core/db/experiment-version-queries";
+} from "@raceiq/db/experiment-queries";
+import { createExperimentVersion, getExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { focusForVersionKind, headlineMetricForVersionKind } from "@raceiq/shared/racing/experiments/focus";
 
 /**

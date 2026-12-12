@@ -20,16 +20,17 @@ import { rmSync, readFileSync, truncateSync } from "node:fs";
 import { LAPS_ZIP_LIMITS } from "@raceiq/backend-core/archive/bounded-unzip";
 import { and, eq, inArray } from "drizzle-orm";
 import { unzipSync, zipSync } from "fflate";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { META_FRAME_BYTES, iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { META_FRAME_BYTES, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { isIRacingSessionFrame } from "@raceiq/capture-formats/iracing/source-frame";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
 import { getSessions } from "@raceiq/backend-core/db/session-queries";
-import { getSessionResult } from "@raceiq/backend-core/db/session-result-queries";
+import { getSessionResult } from "@raceiq/db/session-result-queries";
 import { buildLapsZip, detectLapsZip, importLapsZip, type LapsZipManifest } from "../../src/laps/archive";
 import { importMotec } from "@raceiq/backend-core/motec/import";
 import { parseRawLapFrames, parseSessionLapsBatched } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -39,7 +40,7 @@ import { setCaptureFileFactoryForTest, type SessionCaptureSource } from "@raceiq
 import { encodeLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
-import { buildLd, buildLdx, syntheticStint } from "@raceiq/backend-core/test-support/motec/ld";
+import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld";
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initMotecTargets } from "../../src/games/motec-init";
@@ -52,7 +53,7 @@ import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
-import { materializeRawFixture } from "@raceiq/tooling-data/data/materialize-recording-fixtures";
+import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
@@ -61,15 +62,15 @@ registerDriverProfileLapNotifier(() => {});
 /** Complete laps from committed capture with valid raw windows. */
 const MIN_FRAMES = 0;
 
-const CAPTURE = "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
-const IRACING_CAPTURE = "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
+const CAPTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+const IRACING_CAPTURE = "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
 const GAME_CAPTURES: Record<GameId, { capture: string; label: string }> = {
   "fm-2023": { capture: CAPTURE, label: "Forza Motorsport" },
-  "f1-2025": { capture: "test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
-  acc: { capture: "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
-  "ac-evo": { capture: "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", label: "Assetto Corsa Evo" },
+  "f1-2025": { capture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
+  acc: { capture: "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
+  "ac-evo": { capture: "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz", label: "Assetto Corsa Evo" },
   iracing: { capture: IRACING_CAPTURE, label: "iRacing" },
-  ams2: { capture: "test/artifacts/sessions/ams2-time-trial.bin.gz", label: "Automobilista 2" },
+  ams2: { capture: "packages/test-fixtures/artifacts/sessions/ams2-time-trial.bin.gz", label: "Automobilista 2" },
   lmu: { capture: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz", label: "Le Mans Ultimate" },
 };
 function captureSource(session: {
@@ -184,6 +185,33 @@ describe("lap export → import round-trip (real capture)", () => {
     const match = result.laps.find((l) => Math.abs(l.lapTime - exported.lapTime) < 0.001);
     expect(match).toBeDefined();
   }, 120000);
+
+  test("iRacing single-lap bundle opening with parser context imports its lap", async () => {
+    const { rows } = await seedSession({ capture: IRACING_CAPTURE, gameId: "iracing", minimumLaps: 1 });
+    const exported = rows.at(-1)!;
+    const { bytes: zip, manifest } = await buildLapsZip([exported.id]);
+    const member = Buffer.from(gunzipSync(Buffer.from(unzipSync(zip)[manifest.entries[0]!.file]!)));
+    // Rebuild the /export-bin per-lap bundle shape: no boundary, previous-lap frames as leading context.
+    const game = getServerGame("iracing");
+    const parserState = game.createParserState?.() ?? null;
+    const records = [...iterateSessionCaptureRecords(member)];
+    const boundary = records.find((record) => record.kind === "segment-boundary")!;
+    const lapStart = records.find((record) =>
+      record.kind === "frame" && game.tryParse(record.frame, parserState)?.LapNumber === exported.lapNumber,
+    )!;
+    expect(lapStart.offset).toBeGreaterThan(boundary.endOffset);
+    const bundle = Buffer.concat([
+      member.subarray(0, boundary.offset),
+      encodeSegmentContextFrame(),
+      member.subarray(boundary.endOffset, lapStart.offset),
+      encodeSegmentContextEndFrame(),
+      member.subarray(lapStart.offset),
+    ]);
+
+    const result = await importSessionBin(bundle, "iracing");
+    for (const lap of result.laps) createdSessions.push(lap.sessionId);
+    expect(result.laps.map((lap) => [lap.lapNumber, lap.lapTime])).toEqual([[exported.lapNumber, exported.lapTime]]);
+  }, 120000);
   test("IBT ZIP export and import retain original source bytes", async () => {
     const rows = drivenRows();
     const recording = createRecording("archive-source.ibt", [...rows, ...rows.slice(3).map(row => ({
@@ -252,7 +280,7 @@ describe("lap export → import round-trip (real capture)", () => {
   }, 120000);
 
   test("AMS2 native invalid finish and pit timer clear preserve saved timing and replay", async () => {
-    const capture = await materializeRawFixture("test/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/fixture.json");
+    const capture = await materializeRawFixture("packages/test-fixtures/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/fixture.json");
     const { rows } = await seedSession({ gameId: "ams2", capture, minimumLaps: 4 });
     expect(rows.map(row => row.lapTime.toFixed(3))).toEqual(["53.881", "53.682", "54.957", "52.909"]);
     expect(rows[2]).toMatchObject({ isValid: false, invalidReason: "game-invalidated" });
@@ -271,7 +299,7 @@ describe("lap export → import round-trip (real capture)", () => {
 
   test("AMS2 race cooldown has unavailable timing and survives capture and ZIP round-trip", async () => {
     const { sid, rows } = await seedSession({
-      gameId: "ams2", capture: "test/artifacts/sessions/ams2-race-pit-stop.bin.gz", minimumLaps: 6,
+      gameId: "ams2", capture: "packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop.bin.gz", minimumLaps: 6,
     });
     const finish = rows.find(row => row.lapNumber === 5)!;
     const cooldown = rows.find(row => row.lapNumber === 6)!;

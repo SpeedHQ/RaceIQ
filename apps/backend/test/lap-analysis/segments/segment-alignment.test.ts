@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -302,7 +302,7 @@ describe("validateFacts", () => {
 describe("real geometry: Spa (ACC SVG-derived centerline)", () => {
   const pts = loadAccSvgBoundaryByName("spa")!.centerLine!;
   const facts: TrackFacts = JSON.parse(
-    readFileSync(resolve(ROOT_DIR, "shared/data/tracks/meta/spa.json"), "utf-8"),
+    readFileSync(resolve(ROOT_DIR, "packages/shared/data/tracks/meta/spa.json"), "utf-8"),
   );
 
   test("detects and names the full corner sequence", () => {

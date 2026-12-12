@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHttpAccess } from "../../src/runtime/http-access";
-import { availableInterfaces, type DashboardAuth } from "../../src/runtime/dashboard-auth";
+import { availableInterfaces, type DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 
 const password = "abcdefgh";
 const basic = `Basic ${Buffer.from(`raceiq:${password}`).toString("base64")}`;

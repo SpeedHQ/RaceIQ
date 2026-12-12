@@ -1,0 +1,54 @@
+{
+  "name": "@raceiq/settings",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tailwind.css": "./tailwind.css",
+    "./ui": "./ui/index.ts",
+    "./contracts": "./contracts/index.ts",
+    "./server": "./server/index.ts",
+    "./test-support/host": "./test/fixtures/host.ts"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
+    "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts settings",
+    "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts settings",
+    "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3170 PW_SEEDED_E2E_CLIENT_PORT=4170 PW_SEEDED_E2E_UDP_PORT=15370 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-settings RACEIQ_FEATURE_F1_EXPERIMENTS=true bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=settings --output=test-results/settings"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "@base-ui/react": "^1.9.0",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-router": "^1.170.46",
+    "lucide-react": "^1.80.0",
+    "hono": "4.13.22",
+    "@hono/zod-validator": "0.9.1",
+    "zod": "^4.6.7",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/frontend-pure": "workspace:*",
+    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/assistant": "workspace:*",
+    "@raceiq/game-lmu-metadata": "workspace:*",
+    "react-icons": "^5.7.0",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@raceiq/e2e-support": "workspace:*",
+    "@types/react": "^19.3.2",
+    "@playwright/test": "1.65.1",
+    "@raceiq/telemetry-core": "workspace:*",
+    "@types/react-dom": "^19.3.0"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
+  }
+}

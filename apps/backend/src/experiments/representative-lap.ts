@@ -6,8 +6,8 @@ import { resolveLapCorners } from "../tracks/corner-resolution";
 import { getLapsForExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { telemetryToSymptoms, type TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { telemetryToTrackConditions, type TrackConditions } from "@raceiq/backend-core/ai/track-conditions";
-import { MIN_TELEMETRY_FRAMES } from "@raceiq/backend-core/experiments/lap-policy";
-import { medianSorted, percentileSorted } from "@raceiq/backend-core/experiments/statistics";
+import { MIN_TELEMETRY_FRAMES } from "@raceiq/experiments/lap-policy";
+import { medianSorted, percentileSorted } from "@raceiq/experiments/statistics";
 
 export type RepresentativeLap = LapMeta & {
   telemetry: TelemetryPacket[];

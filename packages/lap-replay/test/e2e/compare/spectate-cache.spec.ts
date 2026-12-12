@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 for (const resource of ["aligned", "semantic"] as const) {
   test(`Spectate defaults and shares ${resource} work across view switches`, async ({ page, request }) => {

@@ -8,7 +8,7 @@ Cross-game tools for inspecting, replaying, compressing, and auditing recorded t
 | --- | --- | --- |
 | `bun packages/tooling-data/src/telemetry/recordings/debug-fm-lap.ts` | Built-in Forza Motorsport recording fixture | Per-lap geometry, distance, and quality assessment |
 | `bun apps/backend/scripts/telemetry/recordings/check-mid-session-lap.ts` | Built-in gzip AC Evo fixture | Packet lap transitions and detector output |
-| `bun run gzip:recording <path/to/file.bin>` | Existing raw `.bin` | Adjacent `.bin.gz`; source remains unchanged |
+| `bun run gzip:recording <path/to/file.riqdump>` | Existing raw `.riqdump` (or legacy `.bin`) dump | Adjacent `.riqdump.gz`; source remains unchanged |
 | `bun apps/backend/scripts/telemetry/recordings/inspect-bin.ts <path> [--game <id>] [--no-import]` | `.bin` or `.bin.gz` capture | Header, game detection, and optional import summary |
 | `bun apps/backend/scripts/telemetry/recordings/probe-recording.ts <gameId> [path]` | Game ID and optional capture path | Parsed lap JSON; finds latest recording when path omitted |
 | `bun packages/tooling-data/src/telemetry/recordings/replay-udp-debug.ts <dump> [port] [speed]` | Length/timestamp-prefixed UDP dump | Packet statistics and localhost UDP replay |

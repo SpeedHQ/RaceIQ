@@ -1,13 +1,14 @@
 import { recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
+import { backfillTyreCompounds } from "@raceiq/backend-core/lap-analysis/tyre-compound-backfill";
 import { startCommunityTunesSync } from "@raceiq/backend-core/tunes/community-sync";
 import { countStaleSessions } from "@raceiq/backend-core/db/session-queries";
-import { countStaleRaceResults } from "@raceiq/backend-core/db/session-result-queries";
+import { countStaleRaceResults } from "@raceiq/db/session-result-queries";
 import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/reconcile";
-import { LAP_DETECTOR_ID } from "@raceiq/backend-core/lap-detection/detector";
+import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { LAP_DETECTOR_IRACING_ID } from "@raceiq/game-iracing/lap-detector";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { startSessionCompressor } from "@raceiq/backend-core/session-capture/compressor";
 import { startUpdateCheckSchedule } from "@raceiq/backend-core/runtime/update/check";
@@ -80,4 +81,5 @@ export async function startSyncAndStaleSessionJobs(dependencies: StartupJobDepen
 export function startMaintenanceJobs(): void {
   startSessionCompressor();
   startUpdateCheckSchedule();
+  backfillTyreCompounds().catch((error) => console.error("[Laps] Tyre compound backfill failed:", error));
 }

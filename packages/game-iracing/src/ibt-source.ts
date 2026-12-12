@@ -1,6 +1,6 @@
 import { parseIRacingSessionInfo, parseIRacingTrackGeography } from "@raceiq/capture-formats/iracing/session-info";
 import type { IRacingSessionSnapshot, IRacingSourceFrameV3 } from "@raceiq/capture-formats/iracing/source-frame";
-import type { ImportedTelemetryRow, ImportedPacketWindow } from "@raceiq/backend-core/games/types";
+import type { ImportedTelemetryRow, ImportedPacketWindow } from "@raceiq/game-sdk/games/types";
 import { IRacingIbtReader } from "./ibt-reader";
 import { createIRacingParserState, normalizeIRacingFrame, primeIRacingFrameState } from "./normalizer";
 import { isDrivingRecord, TIMING_ROLLOVER_SECONDS, type IbtImportPreview } from "./ibt-preview";

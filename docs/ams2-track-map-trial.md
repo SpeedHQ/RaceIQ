@@ -48,7 +48,7 @@ checked for exact equality before its metadata was updated.
 No extraction tool, game archive or experimental cosmetic correction is included.
 The existing production build copies game-owned assets into its data directory.
 
-Validation against `test/artifacts/sessions/ams2-race-pit-stop.bin.gz` selected
+Validation against `packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop.bin.gz` selected
 4,225 active non-pit driving samples. With no fitted coordinate transform,
 95.2426% were within the road corridor plus one metre; the 95th percentile
 outside distance was 0.3927 metres. This checks native alignment, not official

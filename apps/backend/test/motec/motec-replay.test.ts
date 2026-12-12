@@ -12,7 +12,7 @@ import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { buildLd, buildLdx, syntheticStint } from "@raceiq/backend-core/test-support/motec/ld";
+import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld";
 
 initGameAdapters();
 initServerGameAdapters();

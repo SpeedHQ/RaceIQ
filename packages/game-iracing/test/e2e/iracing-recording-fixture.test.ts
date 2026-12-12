@@ -7,11 +7,11 @@ import {
   test,
 } from "bun:test";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
-import type { DumpResult } from "@raceiq/backend-core/test-support/recordings/parse-dump";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { DumpResult } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 
 const FIXTURE =
-  "test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
+  "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
 
 let recording: DumpResult;
 let roadAmericaRecording: DumpResult;
@@ -20,7 +20,7 @@ beforeAll(async () => {
   recording = await parseDump(iracingRecordingSupport, FIXTURE);
   roadAmericaRecording = await parseDump(
     iracingRecordingSupport,
-    "test/artifacts/sessions/iracing-road-america-gt3.bin.gz",
+    "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz",
   );
 });
 
@@ -70,11 +70,12 @@ describe("committed iRacing recorder fixture", () => {
     ]);
   });
 
-  test("persists native three-sector timing from the recording", () => {
+  test("persists RaceIQ sectors and the three native splits from the recording", () => {
     for (const lap of roadAmericaRecording.laps) {
       expect(lap.sectors).not.toBeNull();
       const sectors = lap.sectors!;
       expect(sectors).toHaveLength(3);
+      expect(lap.nativeSectors).toHaveLength(3);
       expect(sectors[0]).toBeGreaterThan(10);
       expect(sectors[1]).toBeGreaterThan(10);
       expect(sectors[2]).toBeGreaterThan(9);
@@ -137,11 +138,12 @@ describe("committed iRacing seed fixture", () => {
     expect(pitLap!.packets.at(-1)?.Fuel).toBeGreaterThan(100);
   });
 
-  test("persists native five-sector timing from the recording", () => {
+  test("persists three RaceIQ sectors and the five native splits from the recording", () => {
     for (const lap of recording.laps) {
       expect(lap.sectors).not.toBeNull();
       const sectors = lap.sectors!;
-      expect(sectors).toHaveLength(5);
+      expect(sectors).toHaveLength(3);
+      expect(lap.nativeSectors).toHaveLength(5);
       expect(sectors.every((sector) => sector > 10)).toBe(true);
       expect(sectors.reduce((sum, time) => sum + time, 0)).toBeCloseTo(
         lap.lapTime,

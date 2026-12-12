@@ -3,15 +3,17 @@
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "entry": [
     "src/index.{ts,tsx,js,jsx}",
-    "src/main.{ts,tsx,js,jsx}"
+    "src/main.{ts,tsx,js,jsx}",
+    // Playwright loads these by path string (reporter flag, webServer command).
+    "apps/e2e/support/receipt-reporter.ts",
+    "apps/e2e/support/server/start-servers.ts",
+    // Run as `bun packages/tooling-build/src/build/<script>.ts` from package scripts.
+    "packages/tooling-build/src/build/*.ts"
   ],
+  // Fallow skips **/build/** by default; tooling-build keeps first-party build scripts there.
+  "ignorePatterns": ["!packages/tooling-build/src/build/**"],
   "workspaces": {
     "patterns": [
-      "client",
-      "playwright",
-      "shared",
-      "server",
-      "scripts",
       "apps/*",
       "packages/*",
       "packages/game-lmu/test"

@@ -1,7 +1,8 @@
 import { useLayoutEffect } from "react";
 import { useReplayHost } from "./host";
+import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import {
-  loadReplaySceneryVenue, replaySceneryFailure, replayScenerySetting, replayScenerySource,
+  loadReplaySceneryVenue, replaySceneryFailure, replayScenerySetting, replayScenerySource, storedReplaySceneryStyle,
   type ReplaySceneryPreload, type ReplayScenerySource, type ReplaySceneryVenue,
 } from "./replay-scenery-source";
 import { createReplaySceneryWarmup, type ReplaySceneryWarmup } from "./replay-scenery-assets";
@@ -43,7 +44,7 @@ async function loadBase(source: ReplayScenerySource, signal: AbortSignal, reques
   return { failure: "error" };
 }
 
-export function preloadReplayScenery(request: SpectateSceneFetch, gameId: ReplaySceneryId, trackId: ReplaySceneryId, enabled: boolean) {
+export function preloadReplayScenery(request: SpectateSceneFetch, gameId: ReplaySceneryId, trackId: ReplaySceneryId, enabled: boolean, style: VenueStyle) {
   if (!enabled) return;
   const source = replayScenerySource(gameId, trackId);
   if (!source) return;
@@ -54,7 +55,7 @@ export function preloadReplayScenery(request: SpectateSceneFetch, gameId: Replay
   let job = jobs.get(path);
   if (!job) {
     const abort = new AbortController();
-    const warmup = createReplaySceneryWarmup(request, abort.signal);
+    const warmup = createReplaySceneryWarmup(request, abort.signal, style === "textured");
     job = { abort, result: loadBase(source, abort.signal, request, warmup), takeAssets: warmup.take, owners: 0 };
     jobs.set(path, job);
   }
@@ -89,5 +90,5 @@ export function cancelReplaySceneryPreload(request: SpectateSceneFetch, gameId: 
 
 export function useReplaySceneryPreload(gameId: ReplaySceneryId, trackId: ReplaySceneryId) {
   const { requestScenery } = useReplayHost().spectateWorker;
-  useLayoutEffect(() => preloadReplayScenery(requestScenery, gameId, trackId, isReplaySceneryEnabled()), [requestScenery, gameId, trackId]);
+  useLayoutEffect(() => preloadReplayScenery(requestScenery, gameId, trackId, isReplaySceneryEnabled(), storedReplaySceneryStyle()), [requestScenery, gameId, trackId]);
 }

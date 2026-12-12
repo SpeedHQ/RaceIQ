@@ -200,6 +200,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         case "focus": runtime.setFocus(buildSpectateFocus(pair, data.mode)); break;
         case "indicator-setting":
           if (data.setting === "direction-lock") runtime.setDirectionLock(data.enabled);
+          else if (data.setting === "input-wall") runtime.setInputWall(data.enabled);
           else runtime.setRacingLine(data.enabled);
           break;
         case "tire-trail-mode": runtime.setTireTrailMode(data.mode); break;
@@ -217,7 +218,7 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
           const assets = data.warmAssetPaths?.length ? createWarmSceneryRequest(data.warmAssetPaths, request) : undefined;
           const active = { id: data.id, assets, stop: undefined as (() => void) | undefined };
           scenery = active;
-          active.stop = runtime.startEvoScene(data.trackId, assets?.request ?? request, state => {
+          active.stop = runtime.startEvoScene(data.trackId, data.style, assets?.request ?? request, state => {
             if (scenery !== active) return;
             if (state !== "loading" && state !== "ready") assets?.close();
             send({ type: "scenery", id: data.id, state });

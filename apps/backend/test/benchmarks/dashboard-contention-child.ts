@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import Database from "libsql";
 import { readdir, readFile } from "node:fs/promises";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { initDb } from "@raceiq/backend-core/db/index";
-import { RealDbAdapter, type DbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { initDb } from "@raceiq/db";
+import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { type DbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
 import { DASHBOARD_PROCESSOR_VERSION, prepareDashboardPublicationCandidate, publishDashboardSession, setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
@@ -33,7 +34,7 @@ function liveVisibilityRequest(): DashboardRequest {
   const to = Date.now();
   return { from: new Date(to - 365 * 86_400_000).toISOString(), to: new Date(to).toISOString(), gameId };
 }
-const fixture = args.fixture ?? "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
+const fixture = args.fixture ?? "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
 const dataDir = process.env.DATA_DIR;
 const httpPort = Number(args.httpPort);
 const udpPort = Number(args.udpPort);
@@ -302,7 +303,7 @@ const seedCaptureDirtyRowsAtReplayEnd = Number((db.prepare(
 ).get(beforeSessionId) as { count: number } | undefined)?.count ?? 0);
 await Bun.sleep(500);
 await udpListener.stop();
-const recordingDir = resolve(dataDir, "test", "artifacts", "sessions");
+const recordingDir = resolve(dataDir, "packages", "test-fixtures", "artifacts", "sessions");
 const recordingFiles = await readdir(recordingDir);
 if (recordingFiles.length !== 1) throw new Error(`Expected one isolated UDP dump, found ${recordingFiles.length}`);
 const recordedPackets = iterateSessionFrames(await readFile(resolve(recordingDir, recordingFiles[0]!)));

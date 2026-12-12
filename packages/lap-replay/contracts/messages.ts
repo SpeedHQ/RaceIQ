@@ -84,6 +84,7 @@ export interface ReplayMessages {
   spectate_geometry_unavailable: () => string;
   spectate_grip_demand: () => string;
   spectate_inputs: () => string;
+  spectate_input_wall: () => string;
   spectate_vehicle_sideslip: () => string;
   spectate_line_similarity: () => string;
   spectate_mean_spread: (input: { spread: string }) => string;
@@ -107,12 +108,14 @@ export interface ReplayMessages {
   spectate_scene_error: (input: { detail: string }) => string;
   spectate_scene_loading: () => string;
   spectate_track_scene: (inputs: { game: string }) => string;
+  spectate_track_scene_wireframe: (inputs: { game: string }) => string;
   spectate_track_scene_loading: (inputs: { game: string }) => string;
   spectate_track_scene_zoom: (inputs: { game: string }) => string;
   spectate_track_scene_not_found: (inputs: { game: string }) => string;
   spectate_track_scene_unavailable: (inputs: { game: string }) => string;
   spectate_track_scene_error: (inputs: { game: string }) => string;
   spectate_seek: () => string;
+  spectate_checkpoint: (input: { number: number; time: string }) => string;
   spectate_segment_map: () => string;
   spectate_segment_number: (input: { number: number }) => string;
   spectate_select_segment: () => string;

@@ -1,18 +1,9 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-// Isolate before importing any application module that initializes storage.
-const directory = process.env.DATA_DIR ?? await mkdtemp(join(tmpdir(), "raceiq-lmu-shutdown-"));
-process.env.DATA_DIR = directory;
-process.env.NODE_ENV = "production";
-process.env.RACEIQ_TEST_MODE = "0";
-process.env.RACEIQ_E2E = "1";
-process.chdir(directory);
-const { LMUTelemetrySource } = await import("@raceiq/game-lmu/source");
-const { setLmuSource } = await import("@raceiq/backend/test-support/live-readers");
-const { bootServer } = await import("@raceiq/backend/test-support/boot");
-const { LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE } = await import("@raceiq/capture-formats/lmu/layout");
+import { directory } from "./lmu-dump-env";
+import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
+import { setLmuSource } from "@raceiq/backend/test-support/live-readers";
+import { bootServer } from "@raceiq/backend/test-support/boot";
+import { LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE } from "@raceiq/capture-formats/lmu/layout";
 const memory = Buffer.alloc(LMU_SHARED_MEMORY_SIZE);
 memory.writeUInt8(1, LMU_TELEMETRY_HEADER_OFFSET);
 memory.writeUInt8(1, LMU_TELEMETRY_HEADER_OFFSET + 2);
@@ -26,6 +17,7 @@ memory.writeInt32LE(42, LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE.id);
 memory.writeUInt8(1, LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE.isPlayer);
 let index = 0;
 const source = new LMUTelemetrySource({
+  ports: backendGameHostPorts,
   reader: {
     start() {}, async stop() {},
     readLatest() {

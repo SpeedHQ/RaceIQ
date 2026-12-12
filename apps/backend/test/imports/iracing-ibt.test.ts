@@ -11,11 +11,11 @@ import {
   readdirSync,
 } from "node:fs";
 import { basename } from "node:path";
-import { db } from "@raceiq/backend-core/db/index";
-import { getDiscoveredCarName } from "@raceiq/backend-core/db/discovered-cars";
-import { getDiscoveredTrackName } from "@raceiq/backend-core/db/discovered-tracks";
-import { resolveRecordingGameDirectory } from "@raceiq/backend-core/runtime/config/recording-directory";
-import { discoveredCars, discoveredTracks, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { getDiscoveredCarName } from "@raceiq/db/discovered-cars";
+import { getDiscoveredTrackName } from "@raceiq/db/discovered-tracks";
+import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
+import { discoveredCars, discoveredTracks, sessions } from "@raceiq/db/schema";
 import { IRacingIbtReader } from "@raceiq/game-iracing/ibt-reader";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
 import { importedNativeValuesFor } from "@raceiq/backend-core/session-capture/source-loader";

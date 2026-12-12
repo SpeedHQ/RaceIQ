@@ -36,7 +36,7 @@ if (!output) throw new Error("--output=<path> is required");
 async function trial(mode: "baseline" | "worker") {
   // Bounded fixture working set, identical in fresh processes. Input repetition
   // tests recorder transport, not detector behavior or real game-rate coverage.
-  const fixture = join(ROOT, "test/artifacts/sessions/fm-2023-with-pitting.bin.gz");
+  const fixture = join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz");
   const frames: Buffer[] = [];
   {
     const source = decompressIfGzipSync(await readFile(fixture));

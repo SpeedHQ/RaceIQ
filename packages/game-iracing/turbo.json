@@ -4,13 +4,13 @@
   "tags": ["game"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/test/artifacts/sessions/iracing-road-america-gt3/**", "$TURBO_ROOT$/test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz"]
     },
     "test:integration": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/test/artifacts/sessions/iracing-road-america-gt3/**"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**"]
     },
     "test:e2e:recordings": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/test/artifacts/sessions/iracing-road-america-gt3/**", "$TURBO_ROOT$/test/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/**", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz"]
     }
   }
 }

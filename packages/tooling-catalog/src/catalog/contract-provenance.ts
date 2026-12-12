@@ -38,7 +38,7 @@ function mappingArtifact(
     };
   }
   if (sources.some((source) => source.includes(".SetupFile."))) {
-    return { origin: "schema", artifact: "shared/racing/setups/schema.ts" };
+    return { origin: "schema", artifact: "packages/shared/racing/setups/schema.ts" };
   }
   if (
     sources.some((source) =>

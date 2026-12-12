@@ -7,10 +7,10 @@ Backend: [release-readiness-remediation-backend-plan.md](./release-readiness-rem
 Repair existing integration behavior only. Preserve repository-defined routes, types, authentication, serialization, ordering, and data semantics. Do not introduce compatibility aliases or change endpoint payloads to conceal failures.
 
 ## Authoritative existing contracts
-- iRacing incident response/event types: [`shared/racing/sessions/iracing-incidents.ts`](../../shared/racing/sessions/iracing-incidents.ts).
-- Route and replay query contracts: [`client/src/routes/$gameid/sessions/$sessionId/replay/$lapId.tsx`](../../client/src/routes/$gameid/sessions/$sessionId/replay/$lapId.tsx), [`client/src/lib/game-routes.ts`](../../client/src/lib/game-routes.ts), and generated `client/src/routeTree.gen.ts`.
-- Compare/aligned telemetry request and response: [`client/src/components/comparison/LapComparison.tsx`](../../client/src/components/comparison/LapComparison.tsx), [`server/db/telemetry-replay-storage.ts`](../../server/db/telemetry-replay-storage.ts), and the backend route implementation/tests.
-- Recording and import ownership/source-byte contracts: [`apps/backend/src/imports/iracing-ibt.ts`](../../apps/backend/src/imports/iracing-ibt.ts), [`server/session-capture/README.md`](../../server/session-capture/README.md), and production import E2E.
+- iRacing incident response/event types: [`packages/shared/racing/sessions/iracing-incidents.ts`](../../packages/shared/racing/sessions/iracing-incidents.ts).
+- Route and replay query contracts: [`apps/client/src/routes/$gameid/sessions/$sessionId/replay/$lapId.tsx`](../../apps/client/src/routes/$gameid/sessions/$sessionId/replay/$lapId.tsx), [`apps/client/src/lib/game-routes.ts`](../../apps/client/src/lib/game-routes.ts), and generated `apps/client/src/routeTree.gen.ts`.
+- Compare/aligned telemetry request and response: [`apps/client/src/components/comparison/LapComparison.tsx`](../../apps/client/src/components/comparison/LapComparison.tsx), [`packages/backend-core/db/telemetry-replay-storage.ts`](../../packages/backend-core/db/telemetry-replay-storage.ts), and the backend route implementation/tests.
+- Recording and import ownership/source-byte contracts: [`apps/backend/src/imports/iracing-ibt.ts`](../../apps/backend/src/imports/iracing-ibt.ts), [`packages/backend-core/session-capture/README.md`](../../packages/backend-core/session-capture/README.md), and production import E2E.
 
 ## Integration invariants
 1. Incident replay selection targets the same game/session/lap path, sets cursor to the event frame, clears incompatible optional replay/opponent selection fields, and uses router navigation rather than an anchor.

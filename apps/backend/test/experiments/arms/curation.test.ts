@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { compareArms } from "@raceiq/backend-core/experiments/comparison/compare";
-import { type CurationSpec, OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { metadataArm } from "@raceiq/backend-core/test-support/experiments/arms";
+import { compareArms } from "@raceiq/experiments/comparison/compare";
+import { type CurationSpec, OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
+import { metadataArm } from "@raceiq/test-support/experiments/arms";
 
 const FASTEST_5: CurationSpec = { mode: "fastest-n", n: 5, outlierRule: "none" };
 function paceWith(curation: CurationSpec) {

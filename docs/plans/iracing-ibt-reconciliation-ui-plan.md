@@ -9,7 +9,7 @@ Shared boundary, policy, acceptance and E2E: [Reconciliation contract](iracing-i
 Expose unattended reconciliation honestly in the existing iRacing Connection card and affected session/replay surfaces. No upload workflow, file chooser, new enable preference, per-file confirmation or manual matching is required. Preserve incumbent layout, native capture connect/disconnect behavior and existing standalone IBT import. Do not redesign the application or make clients perform filesystem matching.
 
 Owned files/components:
-- `client/src/components/settings/connection/IRacingConnection.tsx`: existing capture query, connection state and local archive status.
+- `apps/client/src/components/settings/connection/IRacingConnection.tsx`: existing capture query, connection state and local archive status.
 - Existing Analyse/session replay source-status presentation and associated query consumers; extend the current source/provenance presentation, rather than render a separate duplicate track scene. Resolve the narrow presentation component before editing.
 - Existing replay/compare query invalidations, shared API consumption and locale messages.
 - Seeded sessions/analysis/compare Playwright assertions and narrowly scoped development fixtures.

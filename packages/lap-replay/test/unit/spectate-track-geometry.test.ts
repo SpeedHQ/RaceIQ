@@ -4,10 +4,11 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TrackMapBoundaries } from "../../contracts/host"
 import type { SpectatePair, SpectateReading } from "../../contracts/spectate";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
-import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/evo-venue-stream";
+import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/venue-stream";
 import { liftTrackLine } from "../../ui/spectate-elevation";
 import { center, leftEdge, rightEdge, origin, geometry, expectOnPaths, type GeometryProbe, type Point } from "../support/spectate-track-geometry";
 import { createSpectateController } from "../../ui/spectate-replay";
+import { createInputWall, disposeInputWall } from "../../ui/input-wall";
 
 initGameAdapters();
 
@@ -62,8 +63,8 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     modelLengths: [4, 4], initialized: true, interactionPending: true, settleFrames: 0, dirty: true, fpsCap: 30,
     controller: { getSnapshot: () => snapshot, getFrameSnapshot: () => snapshot },
     renderer: { render: () => {} }, trails: [null, null], fullTrails: [null, null], pendingFrames: [],
-    edgePool: createRibbonPool(), centerLinePool: createRibbonPool(),
-    linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()],
+    edgePool: createRibbonPool(), gatePool: createRibbonPool(), gateRuns: [], centerLinePool: createRibbonPool(),
+    linePools: [createRibbonPool(), createRibbonPool()], schematicLinePools: [createRibbonPool(), createRibbonPool()], inputWalls: [createInputWall(), createInputWall()],
     targetScratch: new THREE.Vector3(), positionScratch: new THREE.Vector3(), deltaScratch: new THREE.Vector3(),
     separationScratch: new THREE.Vector3(), quaternionScratch: new THREE.Quaternion(), sphericalScratch: new THREE.Spherical(),
     zoomIndicator: () => {}, ready: () => {}, error: (message: string) => { throw new Error(message); },
@@ -74,6 +75,7 @@ function drawGeometry(runtime: GeometryProbe, a: SpectateReading | null, b: Spec
     const value = Reflect.get(runtime, key);
     for (const pool of Array.isArray(value) ? value : [value]) disposeRibbonPool(pool);
   }
+  for (const wall of Reflect.get(runtime, "inputWalls")) disposeInputWall(wall);
   return target;
 }
 
@@ -271,7 +273,7 @@ test("fallback outline stays solid while recorded car lines retain true run gaps
 test("unregistered geometry retains validated coordinate fitting", () => {
   const runtime = geometry("fm-2023", center.map(p => ({ x: p.x + 3, z: p.z })));
   const raw = (points: Point[]) => points.map(p => ({ x: p.x * 10, z: p.z * 10 }));
-  runtime.setOutline(null, { leftEdge: raw(leftEdge), rightEdge: raw(rightEdge), centerLine: raw(center), pitLane: null, raceLine: null, coordSystem: "tumftm" });
+  runtime.setOutline(null, { leftEdge: raw(leftEdge), rightEdge: raw(rightEdge), centerLine: raw(center), pitLane: null, raceLine: null, coordSystem: "unregistered" });
   expect(runtime.edgeRuns[0][0].x).toBeCloseTo(leftEdge[0].x + 3 - origin.x, 6);
   expect(runtime.edgeRuns[0][0].z).toBeCloseTo(leftEdge[0].z - origin.z, 6);
 });

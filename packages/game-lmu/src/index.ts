@@ -1,8 +1,8 @@
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
-import { LapDetector } from "@raceiq/backend-core/lap-detection/detector";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
+import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 
 import { lmuParser } from "./game-parser";
 import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/telemetry-core/processor/lap-policy";

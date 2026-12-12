@@ -1,5 +1,5 @@
 import type { LapMeta, RacingIdentityFields, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import type { LapSortKey, SessionsTab, SortDir, SortKey } from "./types";
+import type { LapSortKey, SessionsActivity, SessionsTab, SortDir, SortKey } from "./types";
 import type { SessionNames } from "../contracts";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 
@@ -34,20 +34,51 @@ export function groupLapsBySession(laps: LapMeta[]): Map<number, LapMeta[]> {
   return grouped;
 }
 
-export function sortSessions(sessions: SessionMeta[], sortKey: SortKey, sortDir: SortDir, names: SessionNames): SessionMeta[] {
-  return [...sessions].sort((a, b) => {
+/**
+ * One row of the Sessions list. An AC EVO free-roam visit is no session to the driver: each of its laps is an
+ * independent route run (a Time Attack, a sprint race, or an attempt that matched no route) and gets its own row.
+ */
+export type SessionRow =
+  | { kind: "session"; session: SessionMeta }
+  | { kind: "run"; session: SessionMeta; lap: LapMeta };
+
+export function sessionRowKey(row: SessionRow): string {
+  return row.kind === "session" ? `session-${row.session.id}` : `run-${row.lap.id}`;
+}
+
+/** Expand free-roam visits into one row per run; a visit whose laps are not loaded stays one session row. */
+export function buildSessionRows(sessions: readonly SessionMeta[], lapsBySession: ReadonlyMap<number, readonly LapMeta[]>): SessionRow[] {
+  return sessions.flatMap((session): SessionRow[] => {
+    const laps = session.freeRoam ? lapsBySession.get(session.id) ?? [] : [];
+    return laps.length > 0 ? laps.map((lap) => ({ kind: "run", session, lap })) : [{ kind: "session", session }];
+  });
+}
+
+/** The run row's activity, or `circuits` for a session row; a free-roam attempt with no route has none. */
+function sessionRowActivity(row: SessionRow): Exclude<SessionsActivity, "all"> | null {
+  if (row.kind === "session") return row.session.freeRoam ? null : "circuits";
+  return row.lap.freeRoamRun?.kind ?? null;
+}
+
+function rowTrackName(row: SessionRow, names: SessionNames): string {
+  const track = sessionTrackName(row.session, names);
+  return row.kind === "run" && row.lap.freeRoamRun ? `${row.lap.freeRoamRun.routeName} ${track}` : track;
+}
+
+export function sortSessionRows(rows: SessionRow[], sortKey: SortKey, sortDir: SortDir, names: SessionNames): SessionRow[] {
+  return [...rows].sort((a, b) => {
     let valueA: string | number;
     let valueB: string | number;
     switch (sortKey) {
-      case "date": valueA = parseUtcTimestamp(a.createdAt).getTime(); valueB = parseUtcTimestamp(b.createdAt).getTime(); break;
-      case "track": valueA = sessionTrackName(a, names); valueB = sessionTrackName(b, names); break;
-      case "car": valueA = sessionCarName(a, names); valueB = sessionCarName(b, names); break;
-      case "laps": valueA = a.lapCount ?? 0; valueB = b.lapCount ?? 0; break;
-      case "best": valueA = a.bestLapTime ?? Infinity; valueB = b.bestLapTime ?? Infinity; break;
-      case "type": valueA = a.sessionType ?? ""; valueB = b.sessionType ?? ""; break;
+      case "date": valueA = parseUtcTimestamp(rowCreatedAt(a)).getTime(); valueB = parseUtcTimestamp(rowCreatedAt(b)).getTime(); break;
+      case "track": valueA = rowTrackName(a, names); valueB = rowTrackName(b, names); break;
+      case "car": valueA = sessionCarName(a.session, names); valueB = sessionCarName(b.session, names); break;
+      case "laps": valueA = rowLapCount(a); valueB = rowLapCount(b); break;
+      case "best": valueA = rowBestTime(a); valueB = rowBestTime(b); break;
+      case "type": valueA = rowType(a); valueB = rowType(b); break;
       case "result": {
-        const positionA = a.finishingPosition;
-        const positionB = b.finishingPosition;
+        const positionA = a.kind === "session" ? a.session.finishingPosition : null;
+        const positionB = b.kind === "session" ? b.session.finishingPosition : null;
         if (positionA == null) return positionB == null ? 0 : 1;
         if (positionB == null) return -1;
         valueA = positionA;
@@ -64,22 +95,30 @@ export function sortSessions(sessions: SessionMeta[], sortKey: SortKey, sortDir:
   });
 }
 
-export function filterSessions(sessions: SessionMeta[], search: string, tab: SessionsTab, names: SessionNames, favoriteOnly = false): SessionMeta[] {
+const rowCreatedAt = (row: SessionRow) => row.kind === "run" ? row.lap.createdAt : row.session.createdAt;
+const rowLapCount = (row: SessionRow) => row.kind === "run" ? 1 : row.session.lapCount ?? 0;
+const rowBestTime = (row: SessionRow) => row.kind === "run" ? (row.lap.isValid ? row.lap.lapTime : Infinity) : row.session.bestLapTime || Infinity;
+/** A run's type is its activity; a free-roam attempt with no route keeps its session's type. */
+export const rowType = (row: SessionRow) => (row.kind === "run" ? row.lap.freeRoamRun?.kind : undefined) ?? row.session.sessionType ?? "";
+
+export function filterSessionRows(rows: SessionRow[], search: string, tab: SessionsTab, names: SessionNames, favoriteOnly = false, activity: SessionsActivity = "all"): SessionRow[] {
   const query = search.toLowerCase().trim();
   const tokens = query.split(/\s+/).filter(Boolean);
-  return sessions.filter((session) => {
+  return rows.filter((row) => {
+    const { session } = row;
     if ((session.ownership ?? "mine") !== tab) return false;
-    if (favoriteOnly && !session.isFavorite) return false;
+    if (activity !== "all" && sessionRowActivity(row) !== activity) return false;
+    if (favoriteOnly && !(row.kind === "run" ? row.lap.isFavorite : session.isFavorite)) return false;
     if (!tokens.length) return true;
-    const track = sessionTrackName(session, names).toLowerCase();
+    const track = rowTrackName(row, names).toLowerCase();
     const car = sessionCarName(session, names).toLowerCase();
-    const notes = (session.notes ?? "").toLowerCase();
+    const notes = ((row.kind === "run" ? row.lap.notes : session.notes) ?? "").toLowerCase();
     return tokens.every((token) => fuzzyToken(token, track) || fuzzyToken(token, car) || fuzzyToken(token, notes));
   });
 }
 
-export function paginateSessions(sessions: SessionMeta[], page: number, pageSize = PAGE_SIZE): { items: SessionMeta[]; totalPages: number } {
-  return { items: sessions.slice(page * pageSize, (page + 1) * pageSize), totalPages: Math.max(1, Math.ceil(sessions.length / pageSize)) };
+export function paginateSessions<T>(rows: T[], page: number, pageSize = PAGE_SIZE): { items: T[]; totalPages: number } {
+  return { items: rows.slice(page * pageSize, (page + 1) * pageSize), totalPages: Math.max(1, Math.ceil(rows.length / pageSize)) };
 }
 
 export function sortLaps(laps: LapMeta[], sortKey: LapSortKey, sortDir: SortDir): LapMeta[] {

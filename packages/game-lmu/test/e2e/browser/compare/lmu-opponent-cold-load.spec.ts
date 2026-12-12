@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { performance } from "node:perf_hooks";
-import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/tooling-data/data/seed-db-options";
+import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/seed-db-options";
 import {
   readLmuOpponentColdLoadIdentity,
   seedLmuOpponentColdLoadData,
@@ -14,7 +14,7 @@ import {
   type SeededLmuOpponentIdentity,
 } from "../../../support/opponent-cold-load-server";
 
-const REPO_ROOT = resolve(__dirname, "../../../../../..");
+const REPO_ROOT = resolve(import.meta.dirname, "../../../../../..");
 const CATALOG_LIMIT_MS = 200;
 const COMPARISON_LIMIT_MS = 2_000;
 

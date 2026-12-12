@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { encodeMetaFrame, encodeSegmentBoundaryFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { initServerGameAdapters } from "../../src/games/init";
 import { detectCaptureLaps } from "@raceiq/backend-core/session-capture/capture-lap-detection";
 
@@ -18,7 +18,7 @@ initServerGameAdapters();
 const LAP_3_RESET_OFFSET = 63_967_244;
 
 test("a segment boundary delivers a completed lap still waiting for its reported time", async () => {
-  const source = gunzipSync(readFileSync(join(import.meta.dir, "../../../../test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")));
+  const source = gunzipSync(readFileSync(join(import.meta.dir, "../../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz")));
   const resetEnd = LAP_3_RESET_OFFSET + 4 + source.readUInt32LE(LAP_3_RESET_OFFSET);
   // The next segment starts a fresh detector, so the reported lap time never reaches the old one.
   const nextSegmentLimit = resetEnd + 200_000;

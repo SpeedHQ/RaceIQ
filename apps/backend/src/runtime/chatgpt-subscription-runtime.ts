@@ -1,6 +1,6 @@
 import { configureSubscriptionHost } from "@raceiq/assistant/ai/ai-runtime";
 import { hasDirectLocalAiAccess } from "./http-access";
-import { USER_DATA_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { createChatGptMacAccounts } from "./chatgpt-subscription-accounts";
 
 export const directChatGptPilot = process.env.RACEIQ_CHATGPT_LOCAL === "1" && process.env.SERVER_HOST === "127.0.0.1";

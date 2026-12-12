@@ -1,8 +1,8 @@
 import { updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { afterEach, expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import * as replayStorage from "@raceiq/backend-core/db/telemetry-replay-storage";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";

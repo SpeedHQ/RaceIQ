@@ -1,5 +1,7 @@
 # Session storage maintenance
 
+Maintenance internals. The user guide is [Recordings and disk space](../../user-docs/guides/recordings-and-storage.md).
+
 RaceIQ keeps retained raw session recordings under the configured recording
 directory, defaulting to `<DATA_DIR>/sessions/<gameId>/`, with `own` and `others`
 ownership folders. `sessions.rawFile` continues to identify the retained source.
@@ -28,9 +30,9 @@ startSessionCompressor()
 
 | Operation | Schedule | Source |
 | --- | --- | --- |
-| Empty-session deletion | Startup | `server/db/session-queries.ts` |
-| Background compression | Startup and every 5 minutes | `server/session-capture/compressor.ts` |
-| Orphan cleanup | Startup and every 5 minutes | `server/session-capture/cleanup.ts` |
+| Empty-session deletion | Startup | `packages/backend-core/db/session-queries.ts` |
+| Background compression | Startup and every 5 minutes | `packages/backend-core/session-capture/compressor.ts` |
+| Orphan cleanup | Startup and every 5 minutes | `packages/backend-core/session-capture/cleanup.ts` |
 | User compression | Settings **Compress now** | `POST /api/storage/compress` |
 
 ## Published per-lap files
@@ -112,8 +114,8 @@ Unreadable or concurrently removed files are skipped.
 - Active recordings are not compressed or deleted.
 - Background compression leaves recordings newer than 24 hours untouched.
 - User-triggered compression can process every uncompressed file immediately.
-- `test/artifacts/` is outside production session storage and is never scanned.
+- `packages/test-fixtures/artifacts/` is outside production session storage and is never scanned.
 - Manually placing a file under `<DATA_DIR>/sessions/` without a database row
-  makes it eligible for orphan removal. Use `test/artifacts/` for fixtures.
+  makes it eligible for orphan removal. Use `packages/test-fixtures/artifacts/` for fixtures.
 
 Intervals and age thresholds are code constants, not user settings.

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import type { DashboardAuth } from "./dashboard-auth";
+import type { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 
 type RequestListener = Pick<Bun.Server<unknown>, "port" | "requestIP">;
 const requestListeners = new WeakMap<Request, RequestListener | null>();

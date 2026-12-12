@@ -118,7 +118,7 @@ describe("processTelemetryBatch", () => {
     expect(mistimed.laps[0]).toMatchObject({ classification: "grid_start", valid: false, invalidReason: "telemetry lap time mismatch" });
   });
   test("parses committed FM race capture through session and lap transitions", async () => {
-    const frames = udpFixtureFrames(resolve(import.meta.dir, "../../../test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"));
+    const frames = udpFixtureFrames(resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"));
     expect(frames).toHaveLength(11_912);
     const result = await processTelemetryBatch("fm-2023", frames);
     expect(result.sessions.map(({ sessionKey, carId, trackId }) => ({ sessionKey, carId, trackId }))).toEqual([
@@ -145,7 +145,7 @@ describe("processTelemetryBatch", () => {
   });
 
   test("finalizes ACC capture silently at EOF and preserves only supplied offsets", async () => {
-    const path = resolve(import.meta.dir, "../../../test/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz");
+    const path = resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz");
     const withOffsets = await processTelemetryBatch("acc", kunosFixtureFrames(path, true));
     const withoutOffsets = await processTelemetryBatch("acc", kunosFixtureFrames(path, false));
     expect(withOffsets.sessions).toHaveLength(1);
@@ -155,7 +155,7 @@ describe("processTelemetryBatch", () => {
   });
 
   test("processes complete AC Evo capture with its own packet magic and policy", async () => {
-    const path = resolve(import.meta.dir, "../../../test/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz");
+    const path = resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz");
     const result = await processTelemetryBatch("ac-evo", kunosFixtureFrames(path, true, ACEVO_PACKED_MAGIC));
     expect(result.sessions).toHaveLength(1);
     expect(result.sessions[0]).toMatchObject({ gameId: "ac-evo", carId: "Porsche 992 GT3 R Rennsport" });
@@ -264,7 +264,7 @@ describe("processTelemetryBatch", () => {
     expect(result.laps[0]).toMatchObject({ classification: "out_lap", valid: true, invalidReason: null });
   });
   test("merges host pit transition with policy pit evidence", async () => {
-    const frames = udpFixtureFrames(resolve(import.meta.dir, "../../../test/artifacts/sessions/fm-2023-with-pitting.bin.gz"));
+    const frames = udpFixtureFrames(resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz"));
     const policy = {
       resolveLapTime: (_packets: readonly TelemetryPacket[], next: TelemetryPacket) => next.LastLap,
       classifyPitCycle: () => "outlap" as const,
@@ -274,7 +274,7 @@ describe("processTelemetryBatch", () => {
   });
 
   test("accepts authoritative iRacing complete-lap-start context on committed capture", async () => {
-    const path = resolve(import.meta.dir, "../../../test/artifacts/sessions/iracing-road-america-gt3.bin.gz");
+    const path = resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz");
     const frames = readIRacingFrames(path).map((data, index) => ({ data, rawByteOffset: index }));
     expect(frames.length).toBeGreaterThan(0);
     const result = await processTelemetryBatch("iracing", [
@@ -286,7 +286,7 @@ describe("processTelemetryBatch", () => {
     }]);
   });
   test("preserves canonical F1 session, lap, offset, and timing results", async () => {
-    const path = resolve(import.meta.dir, "../../../test/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
+    const path = resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz");
     const result = await processTelemetryBatch("f1-2025", sessionFixtureInputs(path));
     expect(result.sessions.map(({ sessionKey, carId, trackId }) => ({ sessionKey, carId, trackId }))).toEqual([
       { sessionKey: 1, carId: "", trackId: "19" },

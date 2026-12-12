@@ -1,0 +1,47 @@
+{
+  "name": "raceiq-e2e",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "lint": "oxlint .",
+    "test": "playwright test",
+    "ci:check-shards": "cd ../.. && bun run test:shards",
+    "ci:check-locales": "cd ../.. && bun run i18n:check-keys",
+    "ci:check-db-upgrade": "cd ../.. && bun packages/tooling/ci/check-db-upgrade.ts",
+    "ci:check-telemetry": "cd ../.. && bun packages/tooling/ci/check-telemetry-catalog.ts",
+    "test:ui": "bunx turbo run test --filter=raceiq-e2e -- --ui",
+    "screenshots": "playwright test --config=marketing-screenshots.config.ts",
+    "screenshots:mobile": "bun ../../packages/tooling/run-browser-verification.ts screenshots",
+    "test:tooling": "bun ../../packages/tooling/test/run-suite.ts tooling --package raceiq-e2e"
+  },
+  "devDependencies": {
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
+    "@playwright/test": "1.65.1",
+    "@raceiq/assistant": "workspace:*",
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
+    "@raceiq/game-lmu": "workspace:*",
+    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/backend": "workspace:*",
+    "@raceiq/tooling": "workspace:*"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "libsql": "^0.5.29",
+    "zod": "^4.6.7",
+    "@raceiq/tooling-data": "workspace:*",
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/db": "workspace:*"
+  },
+  "raceiq": {
+    "testPreloads": {
+      "nonUnit": [
+        "@raceiq/backend-core/runtime/test-preload"
+      ]
+    }
+  }
+}

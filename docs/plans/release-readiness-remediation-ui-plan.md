@@ -3,7 +3,7 @@
 Shared contract: [release-readiness-remediation-contract.md](./release-readiness-remediation-contract.md). Backend plan: [release-readiness-remediation-backend-plan.md](./release-readiness-remediation-backend-plan.md).
 
 ## Scope and ownership
-Repair client type errors and consumer-visible failures in iRacing incident navigation, replay/Compare and browser integration. Own `client/src/components/iracing/IRacingIncidentReport.tsx`, related route-search types/generated route tree only if required, client tests, and relevant Playwright tests. Do not change backend response contracts.
+Repair client type errors and consumer-visible failures in iRacing incident navigation, replay/Compare and browser integration. Own `apps/client/src/components/iracing/IRacingIncidentReport.tsx`, related route-search types/generated route tree only if required, client tests, and relevant Playwright tests. Do not change backend response contracts.
 
 ## Acceptance criteria and edge handling
 - **UI1:** incident replay uses `useNavigate` and shared `Button`, retains target game/session/lap and replay frame, and clears stale optional search values. Null replay remains non-navigable. Maps to IC1 and E1/E5.

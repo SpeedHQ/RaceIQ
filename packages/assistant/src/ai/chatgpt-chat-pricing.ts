@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { USER_DATA_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import type { ChatGptPricingSnapshot, ChatGptTokenRates } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { z } from "zod";
 

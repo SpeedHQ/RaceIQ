@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { SEEDED_GAME_CASES } from "../../../../../playwright/tests/support/seeded/cases"
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 const gapThresholdS = 0.5;
 
 test("ACC Spectate preserves recorded gaps and recovers beyond them", async ({ page, request }) => {
@@ -69,42 +69,28 @@ test("iRacing Spectate projects measured geography without native world position
   if (!game) throw new Error("Spectate acceptance prerequisite missing: seeded compare case for iracing");
   const pair = await getDistinctPair(request, "iracing");
   await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=spectate`, { waitUntil: "domcontentloaded" });
-  let gps: Array<{ time: number; latitude: number; longitude: number }> = [];
-  for (const lap of [pair.lapA, pair.lapB]) {
-    // Read through the browser, retaining only reference channels across the protocol.
-    // Full native replay bodies can exceed Chromium's inspector response cache.
-    const replay = await page.evaluate(async (lapId) => {
-      const response = await fetch(`/api/laps/${lapId}/semantic-telemetry`, { headers: { "X-Game-Id": "iracing" } });
-      if (!response.ok) throw new Error(`Native iRacing replay failed: ${response.status}`);
-      const body = await response.json() as { envelopes: Array<{ values: Array<{ semanticId: string; value: unknown; state?: string; freshness?: string }> }> };
-      const ids: Record<string, true | undefined> = { "motion.latitude": true, "motion.longitude": true, "motion.position-x": true, "motion.position-z": true, "timing.current-lap": true };
-      return { envelopes: body.envelopes.map((frame) => ({ values: frame.values.filter((entry) => ids[entry.semanticId] === true) })) };
-    }, lap.id);
-    if (lap.id === pair.lapA.id) {
-      const firstTime = replay.envelopes[0]!.values.find((entry) => entry.semanticId === "timing.current-lap")?.value;
-      if (typeof firstTime !== "number") throw new Error("iRacing replay has no native lap clock");
-      gps = replay.envelopes.flatMap((frame) => {
-        const latitude = frame.values.find((entry) => entry.semanticId === "motion.latitude");
-        const longitude = frame.values.find((entry) => entry.semanticId === "motion.longitude");
-        const time = frame.values.find((entry) => entry.semanticId === "timing.current-lap")?.value;
-        return typeof time === "number" && typeof latitude?.value === "number" && typeof longitude?.value === "number"
-          && latitude.state === "ok" && longitude.state === "ok" && latitude.freshness === "fresh" && longitude.freshness === "fresh"
-          ? [{ time: time - firstTime, latitude: latitude.value, longitude: longitude.value }] : [];
-      });
-      expect(gps.length, "iRacing canonical measured GPS samples").toBeGreaterThan(2);
-    }
-    for (const frame of replay.envelopes) {
-      for (const id of ["motion.position-x", "motion.position-z"]) {
-        const position = frame.values.find((entry) => entry.semanticId === id);
-        expect(
-          position && typeof position.value === "number" && Number.isFinite(position.value)
-            && (position.state == null || position.state === "ok")
-            && (position.freshness == null || position.freshness === "fresh"),
-          `iRacing replay keeps unsupported ${id} unavailable`,
-        ).toBe(false);
-      }
-    }
-  }
+  // Only lap A's measured GPS is needed to check the scene; "position-x/z stay unavailable" is covered by
+  // apps/backend/test/routes/iracing-semantic-telemetry.test.ts.
+  // Read through the browser, retaining only GPS channels across the protocol.
+  // Full native replay bodies can exceed Chromium's inspector response cache.
+  const replay = await page.evaluate(async (lapId) => {
+    const response = await fetch(`/api/laps/${lapId}/semantic-telemetry`, { headers: { "X-Game-Id": "iracing" } });
+    if (!response.ok) throw new Error(`Native iRacing replay failed: ${response.status}`);
+    const body = await response.json() as { envelopes: Array<{ values: Array<{ semanticId: string; value: unknown; state?: string; freshness?: string }> }> };
+    const ids: Record<string, true | undefined> = { "motion.latitude": true, "motion.longitude": true, "timing.current-lap": true };
+    return { envelopes: body.envelopes.map((frame) => ({ values: frame.values.filter((entry) => ids[entry.semanticId] === true) })) };
+  }, pair.lapA.id);
+  const firstTime = replay.envelopes[0]!.values.find((entry) => entry.semanticId === "timing.current-lap")?.value;
+  if (typeof firstTime !== "number") throw new Error("iRacing replay has no native lap clock");
+  const gps: Array<{ time: number; latitude: number; longitude: number }> = replay.envelopes.flatMap((frame) => {
+    const latitude = frame.values.find((entry) => entry.semanticId === "motion.latitude");
+    const longitude = frame.values.find((entry) => entry.semanticId === "motion.longitude");
+    const time = frame.values.find((entry) => entry.semanticId === "timing.current-lap")?.value;
+    return typeof time === "number" && typeof latitude?.value === "number" && typeof longitude?.value === "number"
+      && latitude.state === "ok" && longitude.state === "ok" && latitude.freshness === "fresh" && longitude.freshness === "fresh"
+      ? [{ time: time - firstTime, latitude: latitude.value, longitude: longitude.value }] : [];
+  });
+  expect(gps.length, "iRacing canonical measured GPS samples").toBeGreaterThan(2);
 
   const scene = page.locator("[data-spectate-scene]");
   await expect.poll(async () => scene.getAttribute("data-scene-ready")).toBe("true");

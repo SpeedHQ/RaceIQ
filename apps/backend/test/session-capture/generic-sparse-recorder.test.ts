@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +29,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 function fixtureFrames(name: string, gameId: GameId): Buffer[] {
   const path = gameId === "lmu"
     ? join(ROOT_DIR, "packages/game-lmu/test/fixtures/sessions", name)
-    : join(ROOT_DIR, "test/artifacts/sessions", name);
+    : join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions", name);
   if (gameId === "acc") {
     return readKunosFrames(path).slice(0, 260).map(({ physics, graphics, staticData }) =>
       packTriplet(ACC_PACKED_MAGIC, 1, 1, physics, graphics, staticData));

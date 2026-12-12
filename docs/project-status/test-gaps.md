@@ -8,7 +8,7 @@ Each entry must name the missing behavior, evidence or blocker, coverage that re
 
 **Missing coverage:** Seeded browser coverage for AC Evo session review reusing base aligned telemetry across sector/view interactions and requesting higher-resolution telemetry only for a selected detail range.
 
-**Evidence and blocker:** The AC Evo seed in `packages/tooling-data/src/data/seed-db-options.ts` uses `session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`. Import produces four invalid laps:
+**Evidence and blocker:** The AC Evo seed in `packages/test-support/src/data/seed-db-options.ts` uses `session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz`. Import produces four invalid laps:
 
 - Partial-start lap: `start/end positions too far apart`.
 - Two laps: `track limits`.
@@ -16,7 +16,7 @@ Each entry must name the missing behavior, evidence or blocker, coverage that re
 
 None qualifies for `/api/laps/review`. Other checked-in AC Evo recordings also yielded no valid complete laps during investigation. Do not bypass validity filtering or relabel invalid telemetry to satisfy the test.
 
-**Existing coverage:** [`group-review.spec.ts`](../../playwright/tests/seeded/analyse/group-review.spec.ts) actively verifies AC Evo invalid-session status, exclusion from valid review selection, the dashboard's invalid-lap indicator, and lap-header navigation back to session review. ACC exercises base-telemetry reuse, sector/view interactions, and detail-range requests. No case is skipped for this fixture limitation; ACC coverage does not establish AC Evo parity.
+**Existing coverage:** [`group-review.spec.ts`](../../apps/e2e/tests/seeded/analyse/group-review.spec.ts) actively verifies AC Evo invalid-session status, exclusion from valid review selection, the dashboard's invalid-lap indicator, and lap-header navigation back to session review. ACC exercises base-telemetry reuse, sector/view interactions, and detail-range requests. No case is skipped for this fixture limitation; ACC coverage does not establish AC Evo parity.
 
 **Close when:**
 
@@ -27,5 +27,5 @@ None qualifies for `/api/laps/review`. Other checked-in AC Evo recordings also y
 ```sh
 cd playwright
 E2E_SERVER_MODE=dev PW_SERVER_SET=seeded bunx playwright test \
-  --project=seeded-e2e tests/seeded/analyse/group-review.spec.ts --workers=1
+  --project=seeded-analyse tests/seeded/analyse/states.spec.ts --workers=1
 ```

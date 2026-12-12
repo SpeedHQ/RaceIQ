@@ -1,14 +1,14 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, test, expect, spyOn } from "bun:test";
 import { gunzipSync } from "node:zlib";
-import { KunosRecorder } from "@raceiq/backend-core/games/kunos/recorder";
+import { KunosRecorder } from "@raceiq/game-kunos/recorder";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAccBuffers } from "../src/parser";
 import { PHYSICS, GRAPHICS, STATIC } from "@raceiq/capture-formats/acc/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import os from "node:os";
@@ -16,7 +16,7 @@ import os from "node:os";
 registerGame(accServerAdapter);
 registerServerGame(accServerAdapter);
 
-const ACC_CAPTURE_FIXTURE = "test/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
+const ACC_CAPTURE_FIXTURE = "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz";
 
 describe("readKunosFrames", () => {
   test("emits one triplet per [physics, graphics, static] group", async () => {

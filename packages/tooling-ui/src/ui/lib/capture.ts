@@ -17,7 +17,7 @@ export async function captureResponsive(
   mkdirSync(screenshotDir, { recursive: true });
   const [serverPort, clientPort, udpPort] = await reservePorts(3);
   const dataDir = join(repoRoot, ".ui-diff", "runtime", `test-data-${serverPort}`);
-  const playwrightCli = requirePlaywrightCli(repoRoot, "playwright");
+  const playwrightCli = requirePlaywrightCli(repoRoot, "apps/e2e");
   try {
     await run(["bun", "run", "build"], {
       cwd: revisionRoot,
@@ -26,7 +26,7 @@ export async function captureResponsive(
     await run(
       [nodePath, playwrightCli, "test", "--config=responsive-screenshots.config.ts"],
       {
-        cwd: join(revisionRoot, "playwright"),
+        cwd: join(revisionRoot, "apps", "e2e"),
         env: {
           E2E_SERVER_MODE: "compiled",
           PW_SERVER_SET: "seeded",
@@ -62,9 +62,9 @@ export async function captureStorybook(
     "runtime",
     `test-results-${storybookPort}`,
   );
-  const playwrightCli = requirePlaywrightCli(repoRoot, "client");
+  const playwrightCli = requirePlaywrightCli(repoRoot, "apps/client");
   const hasReusableUiStories = existsSync(
-    join(revisionRoot, "client", "src", "stories", "ReusableUi.stories.tsx"),
+    join(revisionRoot, "apps", "client", "src", "stories", "ReusableUi.stories.tsx"),
   );
   const snapshotSpecs = [
     "dashboards.snapshot.ts",
@@ -83,10 +83,10 @@ export async function captureStorybook(
         "--workers=1",
       ],
       {
-        cwd: join(repoRoot, "client"),
+        cwd: join(repoRoot, "apps", "client"),
         env: {
           RACEIQ_STORYBOOK_PORT: String(storybookPort),
-          RACEIQ_STORYBOOK_ROOT: join(revisionRoot, "client"),
+          RACEIQ_STORYBOOK_ROOT: join(revisionRoot, "apps", "client"),
           RACEIQ_SNAPSHOT_DIR: screenshotDir,
           RACEIQ_SNAPSHOT_RESULTS_DIR: resultsDir,
           RACEIQ_CAPTURE_REUSABLE_UI: hasReusableUiStories ? "1" : "0",

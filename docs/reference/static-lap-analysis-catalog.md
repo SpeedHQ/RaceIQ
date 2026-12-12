@@ -116,7 +116,7 @@ F1 source-packet ages are not retained in normalized telemetry. DRS/ERS require 
 
 `lap_metrics.insight_version` stores the detector contract. Current-version rows are reused; missing, malformed, or stale rows recompute on user-triggered analysis reads. Concurrent reads of one lap are deduplicated in-process.
 
-When output changes, update detectors and focused behavioral tests, bump `STATIC_LAP_ANALYSIS_VERSION` in `server/lap-analysis/insights.ts`, and update this catalog. Segment-stat changes additionally bump `LAP_METRICS_ALGO_VERSION`. Existing rows become stale without destructive migration.
+When output changes, update detectors and focused behavioral tests, bump `STATIC_LAP_ANALYSIS_VERSION` in `packages/backend-core/lap-analysis/insights.ts`, and update this catalog. Segment-stat changes additionally bump `LAP_METRICS_ALGO_VERSION`. Existing rows become stale without destructive migration.
 
 ```http
 POST /api/lap-insights/backfill
@@ -138,5 +138,5 @@ Forces recomputation regardless of stored version.
 - Dispatch and capability guards: `packages/analysis-core/src/racing/analysis/laps/insights/analyze.ts`
 - Insight schema and event timing: `packages/analysis-core/src/racing/analysis/laps/insights/types.ts`
 - Detectors: sibling `suspension.ts`, `tires.ts`, `driving-core.ts`, `driving-advanced.ts`, `electronics.ts`, and `mechanical.ts`
-- Track-aware entry point and version: `server/lap-analysis/insights.ts`
-- Persistence, cache, backfill, and rerun: `server/lap-analysis/metrics-store.ts`
+- Track-aware entry point and version: `packages/backend-core/lap-analysis/insights.ts`
+- Persistence, cache, backfill, and rerun: `packages/backend-core/lap-analysis/metrics-store.ts`

@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { RECORDINGS_DIR } from "./shared";
 
 const recordingFile = "acc-2026-04-10T02-59-28-972Z.bin.gz";

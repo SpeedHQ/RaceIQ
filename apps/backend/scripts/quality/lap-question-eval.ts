@@ -1,10 +1,10 @@
 import { parseArgs } from "node:util";
-import { getAnalysis } from "@raceiq/backend-core/db/analysis-queries";
+import { getAnalysis } from "@raceiq/db/analysis-queries";
 import { analysisRoutes } from "../../src/routes/laps/analysis-routes";
 import { freshLapReport } from "./fresh-lap-report";
-import { initDb } from "@raceiq/backend-core/db/index";
+import { initDb } from "@raceiq/db";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { createChatRoutes } from "../../src/routes/laps/chat-routes";

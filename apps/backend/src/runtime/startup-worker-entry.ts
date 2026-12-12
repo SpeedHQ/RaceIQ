@@ -2,7 +2,7 @@ import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
-import { initDb, closeDb } from "@raceiq/backend-core/db/index";
+import { initDb, closeDb } from "@raceiq/db";
 import { backfillAllRaceResults } from "@raceiq/backend-core/race-results/reconcile";
 import { backfillLMUSessionIdentity } from "../imports/lmu-session-identity-backfill";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
@@ -10,14 +10,14 @@ import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboa
 import { initMotecTargets } from "../games/motec-init";
 import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
 import { ALL_DETECTOR_IDS } from "./startup-jobs";
-import { getAllServerGames } from "@raceiq/backend-core/games/registry";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
-import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/backend-core/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/backend-core/db/discovered-tracks";
+import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/db/discovered-cars";
+import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 
-import { configureDatabaseWriteWorkerTransport, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/backend-core/db/write-coordination";
+import { configureDatabaseWriteWorkerTransport, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
 import { createStartupStageRunner, orderStartupStages, registerStartupStage } from "./startup-stage-runner";
 type StartupStageId = keyof typeof startupStages;
 const port = parentPort!;

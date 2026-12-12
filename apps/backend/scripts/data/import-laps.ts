@@ -8,7 +8,7 @@
 import { importLapsZip } from "../../src/laps/archive";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { closeDb, initDb } from "@raceiq/backend-core/db/index";
+import { closeDb, initDb } from "@raceiq/db";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { initMotecTargets } from "../../src/games/motec-init";

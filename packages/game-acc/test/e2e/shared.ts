@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 
 export function assertBrandHatchSectorBounds(lap: CapturedLap): void {
   if (!lap.sectors) return;
@@ -21,4 +21,4 @@ export function lapSummary(l: CapturedLap): string {
   return `  Lap ${l.lapNumber}: ${mins}:${secs.padStart(6, "0")} ${valid} | ${ss}`;
 }
 
-export const RECORDINGS_DIR = "test/artifacts/sessions";
+export const RECORDINGS_DIR = "packages/test-fixtures/artifacts/sessions";
