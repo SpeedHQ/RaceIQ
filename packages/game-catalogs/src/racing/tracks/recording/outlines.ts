@@ -7,8 +7,7 @@ import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledT
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { filterOutlierPoints } from "@raceiq/shared/racing/tracks/geometry/points";
-import { getBundledOutlineByOrdinal, hasBundledOutlineByOrdinal } from "../geometry/outlines";
-import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
+import { loadNativeSvgRaceLine } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { ttlCache } from "@raceiq/shared/racing/tracks/storage/cache";
 
@@ -26,14 +25,9 @@ export function getTrackOutlineById(trackId: string, gameId: string, sharedName?
   }
   if (gameId !== "ac-evo") {
     const ordinal = Number(trackId);
-    if (!Number.isInteger(ordinal)) {
-      return loadRecordedOutline(trackId, gameId) ?? loadSharedOutline(sharedName ?? trackId);
-    }
-    const resolvedSharedName = sharedName ?? getBundledTrackName(gameId, ordinal);
+    if (!Number.isInteger(ordinal)) return loadRecordedOutline(trackId, gameId);
     return loadBundledPointCsv(ordinal, gameId, "centerline")
-      ?? loadRecordedOutline(trackId, gameId)
-      ?? loadSharedOutline(resolvedSharedName ?? "")
-      ?? (gameId === "fm-2023" ? getBundledOutlineByOrdinal(ordinal) : null);
+      ?? loadRecordedOutline(trackId, gameId);
   }
   const recorded = loadRecordedOutline(trackId, gameId);
   if (recorded) return recorded;
@@ -42,7 +36,7 @@ export function getTrackOutlineById(trackId: string, gameId: string, sharedName?
   const name = sharedName ?? catalogName;
   return loadBundledPointCsvByName(name, gameId, "centerline")
     ?? loadAccSvgBoundaryByName(name)?.centerLine
-    ?? loadSharedOutline(name);
+    ?? null;
 }
 
 /** Resolve native game's extracted racing line by string identity. */
@@ -54,7 +48,9 @@ export function getTrackRacelineById(trackId: string, gameId: string): Point[] |
     return name ? loadBundledPointCsvByName(name, gameId, "raceline") : null;
   }
   const ordinal = Number(trackId);
-  return Number.isInteger(ordinal) ? loadBundledPointCsv(ordinal, gameId, "raceline") : null;
+  if (!Number.isInteger(ordinal)) return null;
+  const name = gameId === "fm-2023" || gameId === "f1-2025" ? getBundledTrackName(gameId, ordinal) : undefined;
+  return (name ? loadNativeSvgRaceLine(gameId, name) : null) ?? loadBundledPointCsv(ordinal, gameId, "raceline");
 }
 
 /** Track length derived from native-identity centerline. */
@@ -399,17 +395,13 @@ export function recordOpenLapTraceById(trackId: string, trace: Point[], gameId: 
 
 
 /**
- * Get centerline for a track. Priority: bundled game data → computed average → TUMFTM.
- * sharedName: optional shared outline file name (e.g. "silverstone") for cross-game tracks.
+ * Get centerline for a track. Priority: bundled game data → computed average.
  */
-export function getTrackOutlineByOrdinal(ordinal: number, gameId: string, sharedName?: string): Point[] | null {
+export function getTrackOutlineByOrdinal(ordinal: number, gameId: string): Point[] | null {
   validateGameId(gameId);
   if (gameId === "ac-evo") return null;
-  const resolvedSharedName = sharedName ?? getBundledTrackName(gameId, ordinal);
   return loadBundledPointCsv(ordinal, gameId, "centerline") ??
-    loadRecordedOutline(ordinal, gameId) ??
-    loadSharedOutline(resolvedSharedName ?? "") ??
-    (gameId === "fm-2023" ? getBundledOutlineByOrdinal(ordinal) : null);
+    loadRecordedOutline(ordinal, gameId);
 }
 
 /**
@@ -429,8 +421,8 @@ export function getTrackRacelineByOrdinal(ordinal: number, gameId: string): Poin
  * Total track length in metres, derived by summing consecutive point distances
  * along the outline. Returns null when no outline is available (never guess a length).
  */
-export function getTrackLengthMeters(ordinal: number, gameId: string, sharedName?: string): number | null {
-  const outline = getTrackOutlineByOrdinal(ordinal, gameId, sharedName);
+export function getTrackLengthMeters(ordinal: number, gameId: string): number | null {
+  const outline = getTrackOutlineByOrdinal(ordinal, gameId);
   if (!outline || outline.length < 2) return null;
   let length = 0;
   for (let i = 1; i < outline.length; i++) {
@@ -460,7 +452,7 @@ export function hasRecordedOutlineById(trackId: string, gameId: string): boolean
 
 export function hasTrackOutline(ordinal: number, gameId: string): boolean {
   validateGameId(gameId);
-  return hasRecordedOutline(ordinal, gameId) || hasBundledOutlineByOrdinal(ordinal);
+  return hasRecordedOutline(ordinal, gameId);
 }
 
 

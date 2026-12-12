@@ -67,7 +67,6 @@ describe("iRacing track catalog", () => {
     expect(getIRacingTrackOrdinalByName("tracks\\roadamerica\\full")).toBe(
       18,
     );
-    expect(getTrackOutlineByOrdinal(18, "iracing")).not.toBeNull();
 
     // Summit Point's native ID collides with another game's ordinal. It must
     // not inherit that unrelated centerline merely because the number matches.

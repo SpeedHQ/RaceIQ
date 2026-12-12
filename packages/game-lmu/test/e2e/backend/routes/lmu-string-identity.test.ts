@@ -283,15 +283,9 @@ describe("LMU string identity routes", () => {
 });
 
 describe("processing-gated track reads", () => {
-  test("queued laps block calibration and every telemetry-backed track route", async () => {
+  test("queued laps block every telemetry-backed track route", async () => {
     const { lapId } = await createProcessingLap("queued");
-    const forza = await createProcessingLap("queued", "fm-2023");
     const requests = [
-      await trackRoutes.request("/api/track-calibration/20/from-lap?gameId=fm-2023", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lapId: forza.lapId }),
-      }),
       await trackRoutes.request(`/api/tracks/20/recompute-outline?lapId=${lapId}&gameId=acc`, { method: "POST" }),
       await trackRoutes.request("/api/tracks/20/recompute-outline?gameId=acc", { method: "POST" }),
       await trackRoutes.request("/api/tracks/20/lap-sectors?gameId=acc"),

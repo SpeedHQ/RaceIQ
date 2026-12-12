@@ -1,10 +1,10 @@
 import { resolve } from "node:path";
-import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledTrackName, readUserOrBundled } from "../resolve-name";
+import { computedAverageFileName, getBundledTrackName, readUserOrBundled } from "../resolve-name";
 import { readDataFile, userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
-import { getTrackNameByOrdinal, hasBundledBoundaryByOrdinal, loadBoundaryByName } from "./outlines";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
+import { loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { getAMS2TrackBoundaries } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { getRecordedOutlineById } from "../recording/outlines";
@@ -113,15 +113,7 @@ export function getTrackBoundariesById(trackId: string, gameId: string): TrackBo
   if (!name) return null;
   // Native track limits are already in AC Evo world coordinates; never fit them to recorded laps.
   const native = loadAcEvoSvgBoundaryByName(name);
-  let boundary: TrackBoundary | null = native;
-  const content = native ? null : readDataFile(resolve(bundledGameDir(gameId), `${name}-boundaries.json`));
-  if (content) {
-    try {
-      const data = JSON.parse(content) as TrackBoundary;
-      if (data.leftEdge?.length && data.rightEdge?.length) boundary = data;
-    } catch { /* Ignore malformed optional geometry. */ }
-  }
-  boundary ??= loadAccSvgBoundaryByName(name);
+  const boundary: TrackBoundary | null = native ?? loadAccSvgBoundaryByName(name);
   const recordedCenterline = getRecordedOutlineById(trackId, gameId);
   if (tourist) return boundary && recordedCenterline ? trimTouristBoundary(boundary, recordedCenterline) : null;
   if (native || !boundary || !recordedCenterline || !boundary.centerLine) return boundary;
@@ -139,21 +131,8 @@ export function getTrackBoundariesById(trackId: string, gameId: string): TrackBo
 export function getTrackBoundariesByOrdinal(ordinal: number, gameId: string): TrackBoundary | null {
   if (gameId === "ams2") return getAMS2TrackBoundaries(ordinal);
   if (gameId === "lmu") return null;
-  // Try extracted boundaries first (game-specific)
-  const extracted = loadExtractedBoundary(ordinal, gameId);
-  if (extracted) return extracted;
-
-  // Shared boundaries are in real-world coordinates — only usable for Forza
-  // which has calibration transforms.
-  if (gameId !== "fm-2023") return null;
-
-  if (!hasBundledBoundaryByOrdinal(ordinal)) return null;
-  const name = getTrackNameByOrdinal(ordinal);
-  if (!name) return null;
-  return loadBoundaryByName(name);
+  return loadExtractedBoundary(ordinal, gameId);
 }
-
-
 
 /** Load extracted boundary data, aligned to telemetry coordinate space if possible. */
 export function loadExtractedBoundary(ordinal: number, gameId: string): TrackBoundary | null {
@@ -163,11 +142,11 @@ export function loadExtractedBoundary(ordinal: number, gameId: string): TrackBou
   }
   const userExtracted = resolve(userGameDir(gameId), "extracted", `boundaries-${ordinal}.json`);
   const trackName = getBundledTrackName(gameId, ordinal);
-  const bundledFile = trackName ? resolve(bundledGameDir(gameId), `${trackName}-boundaries.json`) : null;
   // AC Evo uses ACC SVG geometry only when no AC Evo-specific geometry exists.
   const accFallback = gameId === "ac-evo" && trackName ? loadAccSvgBoundaryByName(trackName) : null;
-  const content = readDataFile(userExtracted) ?? (bundledFile ? readDataFile(bundledFile) : null);
+  const content = readDataFile(userExtracted);
   if (!content) {
+    if ((gameId === "fm-2023" || gameId === "f1-2025") && trackName) return loadNativeSvgBoundary(gameId, trackName);
     if (!accFallback) return null;
     const extContent = readUserOrBundled(gameId, `extracted/recorded-${ordinal}.csv`);
     const caName = computedAverageFileName(gameId, ordinal);
