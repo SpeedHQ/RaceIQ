@@ -146,7 +146,7 @@ test("serves installed live-engineer assets and returns 404 without SPA fallback
   const oldContents = await Bun.file(fixture).exists() ? await Bun.file(fixture).arrayBuffer() : null;
   writeFileSync(join(directory, "index.html"), "<h1>SPA fallback</h1>");
   const previousFlags = featureFlags();
-  setFeatureFlags({ liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
+  setFeatureFlags({ ...featureFlags(), liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
   const server = startHttpServer({
     port: 0,
     staticDir: directory,
@@ -179,7 +179,7 @@ test("does not serve live-engineer audio when the feature is disabled", async ()
   mkdirSync(install, { recursive: true });
   const fixture = join(install, "fixture-disabled-test.flac");
   const previousFlags = featureFlags();
-  setFeatureFlags({ liveSpotterEngineer: false, liveSpotterEngineerGameIds: ["acc"] });
+  setFeatureFlags({ ...featureFlags(), liveSpotterEngineer: false, liveSpotterEngineerGameIds: ["acc"] });
   const server = startHttpServer({
     port: 0,
     staticDir: null,

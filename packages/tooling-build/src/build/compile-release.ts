@@ -21,6 +21,8 @@ const child = Bun.spawn([
   "@duckdb/node-bindings-*",
   "--define",
   'process.env.NODE_ENV="production"',
+  "--define",
+  'process.env.RACEIQ_RELEASE_BUILD="1"',
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",

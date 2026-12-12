@@ -8,7 +8,7 @@ import { createLiveEngineerVoiceLine, isOpponentPaceRenderParametersV1, isLiveEn
 import { isSpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { renderLapTime, renderOpponentLapPace, renderOpponentPace, renderPreviewLine, renderSpotter } from "@raceiq/live-engineer-core/live-engineer-renderer";
 
-const sourceAudioRoot = fileURLToPath(new URL("../../../assets/live-engineer/qwen-v3", import.meta.url));
+const sourceAudioRoot = fileURLToPath(new URL("../assets/qwen-v3", import.meta.url));
 const audioUrl = "/api/dev/live-engineer/audio/";
 interface CatalogFullLine { lineId: string; spokenText: string; path: string; sha256: string; durationMs: number; }
 interface CatalogQwenClip { segmentId: string; spokenText: string; path: string; sha256: string; durationMs: number; }

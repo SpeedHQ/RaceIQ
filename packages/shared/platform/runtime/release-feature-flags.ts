@@ -1,13 +1,15 @@
 import type { GameId } from "../../games/ids";
 export interface ReleaseFeatureFlags {
+  readonly f1Experiments: boolean;
   readonly liveSpotterEngineer: boolean;
   readonly liveSpotterEngineerGameIds: readonly GameId[];
 }
 
-export function defaultFeatureFlags(production: boolean): ReleaseFeatureFlags {
+export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
   return {
-    liveSpotterEngineer: !production,
-    liveSpotterEngineerGameIds: production ? [] : ["acc"],
+    f1Experiments: !release,
+    liveSpotterEngineer: !release,
+    liveSpotterEngineerGameIds: release ? [] : ["acc"],
   };
 }
 

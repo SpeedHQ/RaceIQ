@@ -144,7 +144,7 @@ Current production contract:
 - **AC Evo and FM 2023**: opponent pace and spotter unavailable because complete source-backed competitor evidence is absent.
 - **LMU**: damage/fault announcements only. Other Race Engineer families, opponent pace, and spotter remain unavailable.
 
-The release gate requires `featureFlags().liveSpotterEngineer` (on only in development builds) plus game inclusion in `liveSpotterEngineerGameIds`, both from `@raceiq/runtime-config/feature-flags`. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
+The release gate requires `featureFlags().liveSpotterEngineer` (on everywhere except release binaries built by `compile-release.ts`) plus game inclusion in `liveSpotterEngineerGameIds`, both from `@raceiq/runtime-config/feature-flags`. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
 
 ACC uses two concurrent sources:
 
@@ -159,7 +159,7 @@ Engineer Replay reconstructs ACC through a replay-local instance of the same sta
 
 ## Browser delivery triggers
 
-Audio is an optional external download, not an application asset. `packages/live-engineer-core/audio-package.json` pins engine compatibility, pack revision and language; `packages/live-engineer-core/contracts/audio-catalog-version.json` independently versions the semantic catalog. Generator, installer, status gate, voice-line producer and browser player consume those authoritative versions. Source clips remain in `assets/live-engineer/qwen-v3` (`qwen-v3` identifies generation/storage only). Independent voice releases publish immutable locale/version ZIPs. Runtime serves installed files at `/audio/live-engineer/qwen-v3/*`; missing assets return 404. Radio exposes download/update requirements before a simulator connects. Unsupported manifest catalogs block voice playback; unsupported wire catalogs fail with catalog-mismatch before audio starts. Text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and [Windows installation](../installation/windows.md#optional-live-engineer-voice-pack).
+Audio is an optional external download, not an application asset. `packages/live-engineer-core/audio-package.json` pins engine compatibility, pack revision and language; `packages/live-engineer-core/contracts/audio-catalog-version.json` independently versions the semantic catalog. Generator, installer, status gate, voice-line producer and browser player consume those authoritative versions. Source clips remain in `packages/live-engineer/assets/qwen-v3` (`qwen-v3` identifies generation/storage only). Independent voice releases publish immutable locale/version ZIPs. Runtime serves installed files at `/audio/live-engineer/qwen-v3/*`; missing assets return 404. Radio exposes download/update requirements before a simulator connects. Unsupported manifest catalogs block voice playback; unsupported wire catalogs fail with catalog-mismatch before audio starts. Text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and [Windows installation](../installation/windows.md#optional-live-engineer-voice-pack).
 
 A server voice line does not guarantee audible output. The browser applies these gates:
 

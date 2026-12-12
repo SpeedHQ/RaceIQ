@@ -2,8 +2,10 @@ import { defaultFeatureFlags, type ReleaseFeatureFlags } from "@raceiq/shared/pl
 
 export type { ReleaseFeatureFlags };
 
-// Compiled builds define NODE_ENV="production", so release binaries cannot enable development-only features at runtime.
-let current: ReleaseFeatureFlags = defaultFeatureFlags(process.env.NODE_ENV === "production");
+// Only release binaries (compile-release.ts) define RACEIQ_RELEASE_BUILD, so dev servers and local or CI compiled
+// builds keep in-progress features on. The browser has no process and starts with everything off until the server's flags load.
+const releaseBuild = typeof process === "undefined" || process.env.RACEIQ_RELEASE_BUILD === "1";
+let current: ReleaseFeatureFlags = defaultFeatureFlags(releaseBuild);
 const listeners = new Set<() => void>();
 
 export function featureFlags(): ReleaseFeatureFlags {

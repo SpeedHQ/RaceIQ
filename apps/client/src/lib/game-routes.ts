@@ -1,6 +1,7 @@
 import { parseOptionalIdentityKey, parseOptionalNumber } from "@raceiq/frontend-pure/route-search";
 import type { TuneReviewTrackTab } from "@raceiq/session-analyse/contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { getAllGames, tryGetGame } from "@raceiq/shared/games/registry"
 
 export type CompareSearch = {
@@ -143,6 +144,7 @@ export function validateTuneReviewSearch(search: Record<string, unknown>): TuneR
 }
 
 export function supportsGameFeature(prefix: string, feature: GameRouteFeature): boolean {
+  if (prefix === "f125" && feature === "experiments" && !featureFlags().f1Experiments) return false;
   return ROUTE_FEATURES[feature].includes(prefix);
 }
 export function setupEngineerGameIdForRoutePrefix(prefix: string): "acc" | "ac-evo" | "f1-2025" | undefined {

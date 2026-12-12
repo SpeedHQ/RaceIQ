@@ -11,7 +11,7 @@ type Manifest = {
   fullLines: Array<{ lineId: string; path: string; spokenText: string }>;
 };
 
-const manifest = JSON.parse(readFileSync("assets/live-engineer/qwen-v3/manifest.json", "utf8")) as Manifest;
+const manifest = JSON.parse(readFileSync("packages/live-engineer/assets/qwen-v3/manifest.json", "utf8")) as Manifest;
 const available = new Set(manifest.clips.map((clip) => clip.segmentId));
 const rendererSegmentIds = new Set<string>();
 
@@ -93,11 +93,11 @@ test("component damage captions match every synthesized normal and heavy clip", 
 
 test("every catalog audio entry has a packaged file", () => {
   for (const clip of [...manifest.clips, ...manifest.fullLines]) {
-    expect(Bun.file(`assets/live-engineer/qwen-v3/${clip.path}`).size, "segmentId" in clip ? clip.segmentId : clip.lineId).toBeGreaterThan(0);
+    expect(Bun.file(`packages/live-engineer/assets/qwen-v3/${clip.path}`).size, "segmentId" in clip ? clip.segmentId : clip.lineId).toBeGreaterThan(0);
   }
   for (const segmentId of rendererSegmentIds) {
     const clip = manifest.clips.find((entry) => entry.segmentId === segmentId);
     expect(clip, segmentId).toBeDefined();
-    if (clip) expect(Bun.file(`assets/live-engineer/qwen-v3/${clip.path}`).size, segmentId).toBeGreaterThan(0);
+    if (clip) expect(Bun.file(`packages/live-engineer/assets/qwen-v3/${clip.path}`).size, segmentId).toBeGreaterThan(0);
   }
 });

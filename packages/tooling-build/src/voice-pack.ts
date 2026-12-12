@@ -7,7 +7,7 @@ import { ROOT_DIR } from "./root";
 import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer-core/audio-package";
 import { installPack, validatePack } from "@raceiq/live-engineer-core/audio-installation";
 import { USER_VOICE_PACKS_DIR as INSTALL_ROOT } from "@raceiq/shared/platform/runtime/data-paths";
-const SOURCE = resolve(ROOT_DIR, "assets/live-engineer/qwen-v3");
+const SOURCE = resolve(ROOT_DIR, "packages/live-engineer/assets/qwen-v3");
 const PACK_NAME = "live-engineer";
 
 async function main() {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
 import {
   gameIdForRoutePrefix,
   liveDashboardForGame,
@@ -103,10 +104,20 @@ describe("game route helpers", () => {
     expect(validateTuneReviewSearch({ view: "track", trackTab: "unknown" }).trackTab).toBeUndefined();
   });
 
-  test("always supports F1 experiments", () => {
-    expect(supportsGameFeature("f125", "experiments")).toBe(true);
-    expect(setupEngineerGameIdForRoutePrefix("f125")).toBe("f1-2025");
-    expect(supportsGameFeature("acc", "experiments")).toBe(true);
+  test("gates F1 experiments behind their release flag", () => {
+    const original = featureFlags();
+    try {
+      setFeatureFlags({ ...original, f1Experiments: true });
+      expect(supportsGameFeature("f125", "experiments")).toBe(true);
+      expect(setupEngineerGameIdForRoutePrefix("f125")).toBe("f1-2025");
+      setFeatureFlags({ ...original, f1Experiments: false });
+      expect(supportsGameFeature("f125", "experiments")).toBe(false);
+      expect(setupEngineerGameIdForRoutePrefix("f125")).toBeUndefined();
+      expect(supportsGameFeature("f125", "setups")).toBe(true);
+      expect(supportsGameFeature("acc", "experiments")).toBe(true);
+    } finally {
+      setFeatureFlags(original);
+    }
   });
 
   test("keeps feature support explicit", () => {
@@ -114,7 +125,6 @@ describe("game route helpers", () => {
     expect(supportsGameFeature("iracing", "experiments")).toBe(false);
     expect(supportsGameFeature("iracing", "raw")).toBe(true);
     expect(supportsGameFeature("ac-evo", "experiments")).toBe(true);
-    expect(setupEngineerGameIdForRoutePrefix("f125")).toBe("f1-2025");
     expect(setupEngineerGameIdForRoutePrefix("iracing")).toBeUndefined();
     expect(supportsGameFeature("unknown", "raw")).toBe(false);
   });

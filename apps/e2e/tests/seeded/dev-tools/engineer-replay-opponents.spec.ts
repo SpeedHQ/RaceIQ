@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import audioCatalog from "@raceiq/live-engineer-core/contracts/audio-catalog-version.json" with { type: "json" };
 import { opponentReplay, opponentSessions } from "./engineer-replay-opponents.fixture";
 
 declare global {
@@ -19,8 +20,22 @@ declare global {
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
+const audioBytes = Buffer.from([1, 2, 3]);
+const audioSha256 = createHash("sha256").update(audioBytes).digest("hex");
+
+// Compiled servers ship no dev Qwen assets, so the page's catalog request must be served by the spec.
+async function routeQwenAudio(page: Page) {
+  await page.route("**/api/dev/live-engineer/audio/manifest.json", (route) => route.fulfill({ json: {
+    catalogVersion: audioCatalog.catalogVersion,
+    clips: [{ segmentId: "test-segment", path: "test.wav", sha256: audioSha256, durationMs: 1_000 }],
+    fullLines: [{ lineId: "test-line", path: "test.wav", sha256: audioSha256, durationMs: 1_000 }],
+  } }));
+  await page.route("**/api/dev/live-engineer/audio/test.wav", (route) => route.fulfill({ body: audioBytes, contentType: "audio/wav" }));
+}
+
 test("ACC replay shares sorted player-focused standings, source loss, and timeline clearance", async ({ page }, testInfo) => {
   const browserErrors = collectBrowserErrors(page);
+  await routeQwenAudio(page);
   await page.route("**/api/sessions?*", (route) => route.fulfill({ json: opponentSessions }));
   await page.route("**/api/dev/live-engineer/session-replay?*", (route) => route.fulfill({ json: opponentReplay() }));
   await page.goto("/dev/speech/engineer-replay?gameId=acc&sessionId=91001");
@@ -142,16 +157,7 @@ test("replay audio reuses context, cancels suspended requests, and stops active 
     Object.defineProperty(window, "AudioContext", { value: TestAudioContext });
     Object.assign(window, { replayAudioProbe: probe });
   });
-  const bytes = Buffer.from([1, 2, 3]);
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  await page.route("**/api/dev/live-engineer/audio/manifest.json", (route) => {
-    return route.fulfill({ json: {
-      catalogVersion: "live-engineer-qwen-v3",
-      clips: [{ segmentId: "test-segment", path: "test.wav", sha256, durationMs: 1_000 }],
-      fullLines: [{ lineId: "test-line", path: "test.wav", sha256, durationMs: 1_000 }],
-    } });
-  });
-  await page.route("**/api/dev/live-engineer/audio/test.wav", (route) => route.fulfill({ body: bytes, contentType: "audio/wav" }));
+  await routeQwenAudio(page);
   await page.route("**/api/sessions?*", (route) => route.fulfill({ json: opponentSessions }));
   await page.route("**/api/dev/live-engineer/session-replay?*", (route) => route.fulfill({ json: opponentReplay() }));
   await page.goto("/dev/speech/engineer-replay?gameId=acc&sessionId=91001");

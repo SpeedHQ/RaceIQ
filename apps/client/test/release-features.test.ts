@@ -3,6 +3,7 @@ import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-fl
 import { loadClientReleaseFeatures } from "../src/lib/release-features";
 
 const flags = {
+  f1Experiments: true,
   liveSpotterEngineer: true,
   liveSpotterEngineerGameIds: ["acc", "iracing"],
 } as const;
@@ -13,7 +14,7 @@ afterEach(() => setFeatureFlags(original));
 
 describe("release feature bootstrap", () => {
   test("loads all flags from public authentication status before login", async () => {
-    setFeatureFlags({ liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
+    setFeatureFlags({ f1Experiments: false, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
     const result = await loadClientReleaseFeatures(async () => Response.json({ authenticated: false, features: flags }));
     expect(result).toEqual(flags);
     expect(featureFlags()).toEqual(flags);

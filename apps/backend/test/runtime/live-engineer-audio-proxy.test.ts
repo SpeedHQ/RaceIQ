@@ -51,7 +51,7 @@ test("development proxy serves authenticated installed voice assets without SPA 
   symlinkSync(join(fixture, "clip.flac"), join(source, "outside.flac"));
   const password = "abcdefgh";
   const previousFlags = featureFlags();
-  setFeatureFlags({ liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
+  setFeatureFlags({ ...featureFlags(), liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
   const backend = startHttpServer({
     port: 0,
     staticDir: null,
