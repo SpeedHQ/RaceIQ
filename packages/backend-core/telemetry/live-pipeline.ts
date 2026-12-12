@@ -18,6 +18,8 @@ import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recordi
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import type { TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { detectLiveIssues } from "../ai/tune-issues";
@@ -61,6 +63,14 @@ export class LiveTelemetryPipeline {
   /** Live Tuning Dashboard: gates the per-packet transient issue detector.
    *  Off by default — client opts in via `POST /api/live-analysis`. */
   private _liveIssuesEnabled = false;
+  private _runRouteTracker: { gameId: string; track: ((packet: TelemetryPacket) => LiveRunRoute | null) | undefined } | null = null;
+
+  private liveRunRoute(adapter: ServerGameAdapter, packet: TelemetryPacket): LiveRunRoute | null {
+    if (this._runRouteTracker?.gameId !== packet.gameId) {
+      this._runRouteTracker = { gameId: packet.gameId, track: adapter.runtime.createLiveRunRouteTracker?.() };
+    }
+    return this._runRouteTracker.track?.(packet) ?? null;
+  }
   private _recordingSession: RecordingSession | null = null;
   private _dashboardCaptureObservations = new Map<number, CaptureObservationEntry>();
   private _continuingSegment = false;
@@ -838,6 +848,7 @@ export class LiveTelemetryPipeline {
       sectors,
       pit,
       liveIssues,
+      runRoute: this.liveRunRoute(adapter, packet),
       receivedAtMs: Date.now(),
     });
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, projection });

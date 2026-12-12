@@ -1,8 +1,9 @@
 use serde::Deserialize;
-use std::io::{BufRead, BufReader};
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{atomic::AtomicBool, mpsc, Mutex};
 use std::time::Duration;
@@ -12,7 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct Backend {
     child: Mutex<Option<Child>>,
-    // Shared by the shutdown command and overlay messages; `None` where stdin is not piped.
+    // Carries update and overlay messages to the backend; dropping it (EOF) requests shutdown.
     stdin: Mutex<Option<ChildStdin>>,
     // Validated origin from this run's `raceiq-ready` record.
     origin: Mutex<Option<Url>>,
@@ -66,13 +67,19 @@ fn reserve_server_port(preferred: Option<u16>) -> Result<(TcpListener, u16), Str
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Ready {
-    #[serde(rename = "type")]
-    kind: String,
-    protocol_version: u32,
-    url: String,
+#[serde(tag = "type")]
+enum BackendMessage {
+    #[serde(rename = "raceiq-ready", rename_all = "camelCase")]
+    Ready { protocol_version: u32, url: String },
+    #[serde(rename = "raceiq-update-install", rename_all = "camelCase")]
+    UpdateInstall {
+        protocol_version: u32,
+        version: String,
+    },
+    #[serde(rename = "raceiq-update-check")]
+    UpdateCheck,
 }
+
 
 #[cfg_attr(windows, allow(unused_variables))]
 fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
@@ -112,19 +119,6 @@ pub fn origin(app: &AppHandle) -> Option<Url> {
     app.state::<Backend>().origin.lock().ok()?.clone()
 }
 
-/// Writes one JSON line to the backend's stdin. Fails when stdin is closed or not piped.
-pub fn send_to_backend(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> {
-    let mut line = serde_json::to_string(message).map_err(|error| error.to_string())?;
-    line.push('\n');
-    let state = app.state::<Backend>();
-    let mut stdin = state.stdin.lock().map_err(|_| "Backend stdin lock poisoned")?;
-    let stdin = stdin.as_mut().ok_or("Backend stdin unavailable")?;
-    stdin
-        .write_all(line.as_bytes())
-        .and_then(|()| stdin.flush())
-        .map_err(|error| error.to_string())
-}
-
 pub fn start(app: &AppHandle) -> Result<Url, String> {
     let directory = data_directory(app)?;
     let resources = app
@@ -156,13 +150,12 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .env("RACEIQ_DESKTOP", "1")
         .env("DATA_DIR", directory)
         .env("SERVER_PORT", server_port.to_string())
-        .env("RACEIQ_DISABLE_IN_APP_UPDATE", "1")
+        .env_remove("RACEIQ_DISABLE_IN_APP_UPDATE")
         .env_remove("RACEIQ_TEST_MODE")
-        .env("RACEIQ_SHUTDOWN_STDIN", if cfg!(windows) { "1" } else { "0" })
         .env_remove("RACEIQ_E2E")
         .env_remove("RACEIQ_DEV_UDP_PORT")
-        // Windows has no SIGTERM; the backend watches this pipe for a shutdown command.
-        .stdin(if cfg!(windows) { Stdio::piped() } else { Stdio::null() })
+        // Host-to-backend update messages; closing it (EOF) requests a graceful shutdown on every platform.
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     // Overlay windows are Windows-only; without this flag the backend reports `unsupported`.
@@ -171,37 +164,50 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     } else {
         command.env_remove("RACEIQ_DESKTOP_OVERLAYS");
     }
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
     let mut child = command
         .spawn()
         .map_err(|error| format!("Unable to start bundled RaceIQ backend: {error}"))?;
+    let stdin = child.stdin.take().ok_or("Backend stdin unavailable")?;
     let stdout = child.stdout.take().ok_or("Backend stdout unavailable")?;
     let stderr = child.stderr.take().ok_or("Backend stderr unavailable")?;
-    *state.stdin.lock().map_err(|_| "Backend stdin lock poisoned")? = child.stdin.take();
     *owned_child = Some(child);
     drop(owned_child);
+    *state.stdin.lock().map_err(|_| "Backend lock poisoned")? = Some(stdin);
     let (send, receive) = mpsc::channel();
     let reader_app = app.clone();
     std::thread::spawn(move || {
         let mut ready_seen = false;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Ok(ready) = serde_json::from_str::<Ready>(&line) {
-                if ready.kind == "raceiq-ready" {
+            match serde_json::from_str::<BackendMessage>(&line) {
+                Ok(BackendMessage::Ready {
+                    protocol_version,
+                    url,
+                }) => {
                     // Overlay windows take their origin only from this validated record.
-                    if ready.protocol_version == 1 {
-                        if let Ok(url) = validate_url(&ready.url) {
+                    if protocol_version == 1 {
+                        if let Ok(url) = validate_url(&url) {
                             if let Ok(mut origin) = reader_app.state::<Backend>().origin.lock() {
                                 *origin = Some(url);
                             }
                         }
                     }
                     ready_seen = true;
-                    let _ = send.send(ready);
+                    let _ = send.send((protocol_version, url));
                 }
-            } else if ready_seen && line.starts_with('{') {
-                if let Some(record) = crate::overlay::parse_record(&line) {
-                    crate::overlay::handle_record(&reader_app, record);
-                    continue;
+                Ok(BackendMessage::UpdateInstall {
+                    protocol_version,
+                    version,
+                }) => crate::updater::install_requested(&reader_app, protocol_version, version),
+                Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&reader_app),
+                Err(_) if ready_seen && line.starts_with('{') => {
+                    if let Some(record) = crate::overlay::parse_record(&line) {
+                        crate::overlay::handle_record(&reader_app, record);
+                        continue;
+                    }
                 }
+                Err(_) => {}
             }
             eprintln!("{line}");
         }
@@ -211,15 +217,28 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
             eprintln!("{line}");
         }
     });
-    let ready = receive
-        .recv_timeout(Duration::from_secs(60))
-        .map_err(|error| {
-            format!("Backend did not become ready: {error}. See raceiq.log in your data directory.")
-        })?;
-    if ready.protocol_version != 1 {
+    let (protocol_version, url) =
+        receive
+            .recv_timeout(Duration::from_secs(60))
+            .map_err(|error| {
+                format!(
+                    "Backend did not become ready: {error}. See raceiq.log in your data directory."
+                )
+            })?;
+    if protocol_version != 1 {
         return Err("Incompatible backend readiness protocol".into());
     }
-    validate_url(&ready.url)
+    validate_url(&url)
+}
+
+/// Writes one JSON line to the backend's stdin, the host-to-backend half of the update protocol.
+pub fn send(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> {
+    let state = app.state::<Backend>();
+    let mut stdin = state.stdin.lock().map_err(|_| "Backend lock poisoned")?;
+    let stdin = stdin.as_mut().ok_or("RaceIQ's backend is not running")?;
+    writeln!(stdin, "{message}")
+        .and_then(|()| stdin.flush())
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
@@ -262,6 +281,7 @@ pub fn report_failure(app: &AppHandle, message: &str) {
     if app.state::<Backend>().shutdown.is_started() {
         return;
     }
+    eprintln!("RaceIQ could not continue: {message}");
     app.dialog()
         .message(message)
         .title("RaceIQ could not continue")
@@ -270,6 +290,11 @@ pub fn report_failure(app: &AppHandle, message: &str) {
 }
 
 pub fn stop(app: &AppHandle) -> Result<(), String> {
+    app.state::<Backend>()
+        .stdin
+        .lock()
+        .map_err(|_| "Backend lock poisoned")?
+        .take();
     let child = app
         .state::<Backend>()
         .child
@@ -282,7 +307,9 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             .map_err(|error| error.to_string())?
             .is_none()
         {
-            request_graceful_exit(app, &mut child)?;
+            // Windows has no SIGTERM: dropping stdin above (EOF) already requested shutdown.
+            #[cfg(unix)]
+            request_graceful_exit(&child)?;
         }
         let status = child.wait().map_err(|error| error.to_string())?;
         if !status.success() {
@@ -293,30 +320,13 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-fn request_graceful_exit(_app: &AppHandle, child: &mut Child) -> Result<(), String> {
+fn request_graceful_exit(child: &Child) -> Result<(), String> {
     // SIGTERM lets Bun flush captures and drain workers. Never hard-kill recording work.
     let result = unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
     if result != 0 {
         return Err(std::io::Error::last_os_error().to_string());
     }
     Ok(())
-}
-
-#[cfg(windows)]
-fn request_graceful_exit(app: &AppHandle, _child: &mut Child) -> Result<(), String> {
-    // Windows has no SIGTERM and killing skips Bun's handlers. A line on stdin lets Bun flush
-    // captures and drain workers; dropping the pipe (EOF) also requests shutdown. Never hard-kill.
-    let mut stdin = app
-        .state::<Backend>()
-        .stdin
-        .lock()
-        .map_err(|_| "Backend stdin lock poisoned")?
-        .take()
-        .ok_or("Backend stdin unavailable")?;
-    stdin
-        .write_all(b"shutdown\n")
-        .and_then(|()| stdin.flush())
-        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

@@ -1,135 +1,217 @@
-//! Windows self-update for the desktop host.
-//!
-//! The desktop app has its own channel (`latest-desktop.json`), separate from the standalone
-//! server's installer updater. The plugin is only registered when the build carries an updater
-//! config (the signing public key), so unsigned local builds never check for updates.
-
+use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
 use crate::{backend, overlay, shutdown};
 
-const ENDPOINT: &str =
-    "https://github.com/SpeedHQ/RaceIQ/releases/latest/download/latest-desktop.json";
-const TITLE: &str = "RaceIQ update";
+const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
+const CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
 
-static CHECKING: AtomicBool = AtomicBool::new(false);
-
-/// True when the build embeds an updater config (injected by the release workflow).
-pub fn configured(config: &tauri::Config) -> bool {
-    config.plugins.0.contains_key("updater")
+#[derive(Default)]
+pub struct UpdateState {
+    installing: AtomicBool,
 }
 
-/// Checks for an update on a worker thread. `interactive` also reports "up to date" and errors.
-pub fn check(app: &AppHandle, interactive: bool) {
-    if !configured(app.config()) {
-        eprintln!("RaceIQ updater: this build has no updater public key; update checks are disabled");
-        return;
-    }
-    if CHECKING.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let handle = app.clone();
+/// Checks `latest.json` shortly after the backend is ready, then every four hours.
+pub fn start_background_checks(app: &AppHandle) {
+    let app = app.clone();
     std::thread::spawn(move || {
-        tauri::async_runtime::block_on(run(&handle, interactive));
-        CHECKING.store(false, Ordering::SeqCst);
+        std::thread::sleep(FIRST_CHECK_DELAY);
+        loop {
+            if !app.state::<UpdateState>().installing.load(Ordering::SeqCst) {
+                let _ = check(&app);
+            }
+            std::thread::sleep(CHECK_INTERVAL);
+        }
     });
 }
 
-fn notify(app: &AppHandle, interactive: bool, message: String) {
-    if interactive {
-        app.dialog().message(message).title(TITLE).blocking_show();
-    }
+/// The dashboard's "Check now" reached the backend, which asks the host to check.
+pub fn check_requested(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = check(&app);
+    });
 }
 
-async fn run(app: &AppHandle, interactive: bool) {
-    if app.state::<backend::Backend>().shutdown.is_started() {
-        return;
+/// Runs the Tauri updater check and reports the result to the backend, which drives the dashboard badge.
+fn check(app: &AppHandle) -> Result<Option<String>, String> {
+    let result = tauri::async_runtime::block_on(async {
+        app.updater()
+            .map_err(|error| error.to_string())?
+            .check()
+            .await
+            .map_err(|error| error.to_string())
+    });
+    let status = match &result {
+        Ok(Some(update)) => json!({
+            "type": "raceiq-update-status",
+            "version": update.version,
+            "notes": update.raw_json.get("notes"),
+            "date": update.raw_json.get("pub_date"),
+        }),
+        Ok(None) => json!({ "type": "raceiq-update-status", "version": null }),
+        Err(error) => {
+            eprintln!("Update check failed: {error}");
+            json!({ "type": "raceiq-update-status", "error": "RaceIQ could not check for updates." })
+        }
+    };
+    let _ = backend::send(app, &status);
+    result.map(|update| update.map(|update| update.version))
+}
+
+/// Tray "Check for updates…".
+pub fn check_from_tray(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
     }
-    let updater = match ENDPOINT
-        .parse::<tauri::Url>()
-        .map_err(|error| error.to_string())
-        .and_then(|url| {
-            app.updater_builder()
-                .endpoints(vec![url])
-                .map_err(|error| error.to_string())
-        })
-        .and_then(|builder| builder.build().map_err(|error| error.to_string()))
-    {
-        Ok(updater) => updater,
-        Err(error) => {
-            eprintln!("RaceIQ updater: could not start: {error}");
-            notify(app, interactive, format!("Could not check for updates: {error}"));
-            return;
+    let app = app.clone();
+    // Dialogs block, and the tray handler runs on the main thread.
+    std::thread::spawn(move || match check(&app) {
+        Err(error) => show(
+            &app,
+            MessageDialogKind::Error,
+            &format!("RaceIQ could not check for updates: {error}"),
+        ),
+        Ok(Some(_)) => {
+            if let Err(error) = open_dashboard_update_dialog(&app) {
+                show(&app, MessageDialogKind::Error, &error);
+            }
         }
-    };
-    let update = match updater.check().await {
-        Ok(Some(update)) => update,
-        Ok(None) => {
-            notify(app, interactive, "RaceIQ is up to date.".into());
-            return;
-        }
-        Err(error) => {
-            eprintln!("RaceIQ updater: check failed: {error}");
-            notify(app, interactive, format!("Could not check for updates: {error}"));
-            return;
-        }
-    };
+        Ok(None) => show(
+            &app,
+            MessageDialogKind::Info,
+            &format!(
+                "RaceIQ {} is the latest version.",
+                app.package_info().version
+            ),
+        ),
+    });
+}
 
-    let install = app
-        .dialog()
-        .message(format!(
-            "RaceIQ {} is available (you have {}).\n\nInstalling closes RaceIQ after saving any recording in progress, then reopens it.\n\nInstall now?",
-            update.version, update.current_version
-        ))
-        .title(TITLE)
-        .buttons(MessageDialogButtons::YesNo)
-        .blocking_show();
-    if !install {
-        return;
+// The dashboard opens its update dialog when a page loads with an `update` query parameter.
+fn open_dashboard_update_dialog(app: &AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("RaceIQ's window is unavailable")?;
+    let mut url = window.url().map_err(|error| error.to_string())?;
+    url.query_pairs_mut().append_pair("update", "1");
+    window.navigate(url).map_err(|error| error.to_string())
+}
+
+/// The dashboard's Install button reached the backend, which asks the host to install `version`.
+pub fn install_requested(app: &AppHandle, protocol_version: u32, version: String) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<UpdateState>();
+        let result = if protocol_version != 1 {
+            Err("Incompatible desktop update protocol".to_string())
+        } else if state.installing.swap(true, Ordering::SeqCst) {
+            Err("An update is already being installed".to_string())
+        } else {
+            let result = tauri::async_runtime::block_on(install(&app, &version));
+            state.installing.store(false, Ordering::SeqCst);
+            result
+        };
+        if let Err(message) = result {
+            eprintln!("Update failed: {message}");
+            let _ = backend::send(
+                &app,
+                &json!({ "type": "raceiq-update-progress", "stage": "error", "message": message }),
+            );
+        }
+    });
+}
+
+/// Returns only errors the dashboard can still show; once the backend stops, it never returns.
+async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Some(reason) = install_location_problem() {
+        return Err(reason.into());
     }
-
-    // Download first so the app keeps recording until the installer is ready to run.
-    let bytes = match update.download(|_, _| {}, || {}).await {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            eprintln!("RaceIQ updater: download failed: {error}");
-            app.dialog()
-                .message(format!("Could not download the update: {error}"))
-                .title(TITLE)
-                .blocking_show();
-            return;
-        }
-    };
-
-    // Same graceful path as quitting: overlays close, then the backend drains before the
-    // installer replaces the binaries. A quit already in progress owns the drain.
-    let state = app.state::<backend::Backend>();
-    if state.shutdown.request() != shutdown::ExitAction::StartShutdown {
-        return;
+    let update = app
+        .updater()
+        .map_err(|error| error.to_string())?
+        .check()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or("The desktop update is not published yet. Try again later.")?;
+    // The dashboard offers the GitHub release; latest.json can lag behind it while a release uploads.
+    if update.version != version {
+        return Err(format!(
+            "The desktop update for RaceIQ {version} is not published yet. Try again later."
+        ));
+    }
+    let mut downloaded = 0u64;
+    let mut reported = 0u64;
+    let bytes = update
+        .download(
+            |chunk, total| {
+                downloaded += chunk as u64;
+                let Some(total) = total.filter(|total| *total > 0) else {
+                    return;
+                };
+                let percent = (downloaded * 100 / total).min(100);
+                if percent >= reported + 5 || percent == 100 {
+                    reported = percent;
+                    let _ = backend::send(
+                        app,
+                        &json!({ "type": "raceiq-update-progress", "stage": "downloading", "percent": percent }),
+                    );
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    backend::send(
+        app,
+        &json!({ "type": "raceiq-update-progress", "stage": "installing" }),
+    )?;
+    if app.state::<backend::Backend>().shutdown.request() != shutdown::ExitAction::StartShutdown {
+        // A quit is already stopping the backend; let it finish instead of racing it.
+        return Ok(());
     }
     overlay::close_all(app);
     if let Err(error) = backend::stop(app) {
-        eprintln!("RaceIQ updater: backend shutdown failed: {error}");
-        app.dialog()
-            .message(format!("Recording shutdown failed: {error}\nThe update was not installed. Check RaceIQ's logs before restarting."))
-            .title(TITLE)
-            .blocking_show();
-        state.shutdown.complete();
-        app.exit(1);
-        return;
+        show(
+            app,
+            MessageDialogKind::Error,
+            &format!("Recording shutdown failed: {error}\nCheck RaceIQ's logs before restarting."),
+        );
     }
-    // On success the plugin launches the installer and exits the process; the NSIS installer
-    // relaunches RaceIQ.
+    // On Windows a successful install hands over to the NSIS installer, which exits and relaunches RaceIQ.
     if let Err(error) = update.install(bytes) {
-        eprintln!("RaceIQ updater: install failed: {error}");
-        app.dialog()
-            .message(format!("The update could not be installed: {error}\nRaceIQ will close; start it again to continue."))
-            .title(TITLE)
-            .blocking_show();
-        state.shutdown.complete();
-        app.exit(1);
+        show(
+            app,
+            MessageDialogKind::Error,
+            &format!("RaceIQ could not install the update: {error}\nRaceIQ will restart on the current version."),
+        );
     }
+    app.state::<backend::Backend>().shutdown.complete();
+    app.restart();
+}
+
+// Gatekeeper runs quarantined apps from a read-only translocated copy, so in-place replacement fails.
+#[cfg(target_os = "macos")]
+fn install_location_problem() -> Option<&'static str> {
+    let executable = std::env::current_exe().ok()?;
+    executable
+        .to_string_lossy()
+        .contains("/AppTranslocation/")
+        .then_some(
+            "Move RaceIQ to your Applications folder, open it from there, then update again.",
+        )
+}
+
+fn show(app: &AppHandle, kind: MessageDialogKind, message: &str) {
+    app.dialog()
+        .message(message)
+        .title("RaceIQ update")
+        .kind(kind)
+        .blocking_show();
 }

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EMPTY_OVERLAY_LAYOUT, type OverlayHostStatus, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import { createOverlayHostChannel, type OverlayHostChannelDeps } from "../../src/overlays/host-channel";
-import { classifyStdinLine } from "../../src/runtime/desktop-host";
 
 function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean } = {}) {
   const lines: Record<string, unknown>[] = [];
@@ -151,19 +150,5 @@ describe("overlay host status", () => {
     h.channel.start();
     for (const m of [null, 3, "x", [], {}, { type: 5 }, { type: "overlay-unknown" }]) h.channel.handleMessage(m);
     expect(h.channel.getStatus().state).toBe("starting");
-  });
-});
-
-describe("stdin line classification", () => {
-  test("shutdown line", () => {
-    expect(classifyStdinLine("shutdown")).toEqual({ kind: "shutdown" });
-    expect(classifyStdinLine("  shutdown\r")).toEqual({ kind: "shutdown" });
-  });
-  test("overlay messages pass, others ignored", () => {
-    expect(classifyStdinLine('{"type":"overlay-editing","editing":true}')).toEqual({ kind: "overlay", message: { type: "overlay-editing", editing: true } });
-    expect(classifyStdinLine('{"type":"other"}')).toBeNull();
-    expect(classifyStdinLine("{not json")).toBeNull();
-    expect(classifyStdinLine("[1]")).toBeNull();
-    expect(classifyStdinLine("")).toBeNull();
   });
 });

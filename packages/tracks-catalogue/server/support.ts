@@ -24,6 +24,8 @@ import { lapPath } from "@raceiq/shared/racing/tracks/path";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
 import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
+import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
+import { findAcEvoFreeRoamRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 
 export const TrackIdParamSchema = z.object({ trackId: z.string().min(1) });
 type RecordingProcessingFailure =
@@ -88,7 +90,7 @@ export interface ResolvedTrackOutline {
   points: { x: number; z: number }[];
   labels: IRacingMapLabel[];
   recorded: boolean;
-  source: "shared" | "official-svg" | "generated" | "bundled" | "recorded" | "none";
+  source: "shared" | "official-svg" | "generated" | "bundled" | "recorded" | "free-roam-route" | "none";
   pitLines: IRacingPitLine[];
   closed: boolean;
   projection?: TrackProjectionGeometry | null;
@@ -138,6 +140,21 @@ function resolveTouristOutline(trackId: string): ResolvedTrackOutline {
   };
 }
 
+function resolveFreeRoamRouteOutline(trackId: string, routeId: string): ResolvedTrackOutline | null {
+  const map = AC_EVO_FREE_ROAM_MAPS.find((entry) => entry.id.toLowerCase() === trackId.toLowerCase());
+  const route = map ? findAcEvoFreeRoamRoute(map.key, routeId)?.route : undefined;
+  if (!route) return null;
+  return {
+    // Same raw-coordinate mirroring as the tourist outline, so the shared AC Evo flip draws routes as the route cards do.
+    points: route.path.map(({ x, z }) => ({ x: -x, z })),
+    labels: [],
+    pitLines: [],
+    recorded: false,
+    source: "free-roam-route",
+    closed: false,
+  };
+}
+
 /**
  * Resolve one renderable outline in quality order. iRacing layouts are kept
  * exact by native TrackID: curated RaceIQ data first, then that layout's
@@ -146,8 +163,10 @@ function resolveTouristOutline(trackId: string): ResolvedTrackOutline {
 export async function resolveTrackOutline(
   trackId: string,
   gameId: string,
+  routeId?: string,
 ): Promise<ResolvedTrackOutline | null> {
   if (gameId === "ac-evo") {
+    if (routeId) return resolveFreeRoamRouteOutline(trackId, routeId);
     const source = parseAcEvoTrackId(trackId);
     if (!source) return null;
     if (isAcEvoTouristLayout(source)) return resolveTouristOutline(trackId);

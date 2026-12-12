@@ -190,44 +190,62 @@ interface YamlEntry {
   readonly fields: Record<string, string>;
 }
 
+const YAML_FIELD = /^(\w+):\s*(.*)$/;
+
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
+/** Non-blank lines nested under the top-level `section:` key. */
+function sectionLines(lines: readonly string[], section: string): string[] {
+  const start = lines.findIndex((line) => line.trimEnd() === `${section}:`);
+  if (start < 0) return [];
+  const body: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() === "") continue;
+    if (indentOf(line) === 0) break;
+    body.push(line);
+  }
+  return body;
+}
+
+/** Lines of the `list:` sequence, which ends at the first sibling key or shallower line. */
+function listLines(body: readonly string[], list: string): string[] {
+  const start = body.findIndex((line) => line.trim() === `${list}:`);
+  if (start < 0) return [];
+  const listIndent = indentOf(body[start]);
+  const items: string[] = [];
+  for (const line of body.slice(start + 1)) {
+    const indent = indentOf(line);
+    const isItem = line.trimStart().startsWith("- ");
+    if (indent < listIndent || (indent === listIndent && !isItem)) break;
+    items.push(line);
+  }
+  return items;
+}
+
+function addYamlField(entry: YamlEntry, text: string): void {
+  const match = text.match(YAML_FIELD);
+  if (match) entry.fields[match[1]] = unquote(match[2]);
+}
+
 /**
  * Read a top-level `section` > `list` sequence (iRacing's indentationless `- `
  * form) into entries of their direct scalar fields only.
  */
 function readYamlList(lines: readonly string[], section: string, list: string): YamlEntry[] {
   const entries: YamlEntry[] = [];
-  let inSection = false;
-  let listIndent = -1;
-  let fieldIndent = -1;
-  let current: YamlEntry | undefined;
-  for (const line of lines) {
-    if (line.trim() === "") continue;
-    const indent = line.length - line.trimStart().length;
-    if (indent === 0) {
-      inSection = line.trimEnd() === `${section}:`;
-      listIndent = -1;
-      current = undefined;
-      continue;
-    }
-    if (!inSection) continue;
+  let itemIndent = -1;
+  for (const line of listLines(sectionLines(lines, section), list)) {
+    const indent = indentOf(line);
     const text = line.trim();
-    if (listIndent < 0) {
-      if (text === `${list}:`) listIndent = indent;
-      continue;
-    }
-    if (text.startsWith("- ") && indent >= listIndent && (fieldIndent < 0 || indent === fieldIndent - 2)) {
-      fieldIndent = indent + 2;
-      current = { fields: {} };
-      entries.push(current);
-      const match = text.slice(2).match(/^(\w+):\s*(.*)$/);
-      if (match) current.fields[match[1]] = unquote(match[2]);
-    } else if (current && indent === fieldIndent) {
-      const match = text.match(/^(\w+):\s*(.*)$/);
-      if (match) current.fields[match[1]] = unquote(match[2]);
-    } else if (indent < listIndent || (indent === listIndent && !text.startsWith("- "))) {
-      listIndent = -1;
-      fieldIndent = -1;
-      current = undefined;
+    if (text.startsWith("- ") && (itemIndent < 0 || indent === itemIndent)) {
+      itemIndent = indent;
+      const entry: YamlEntry = { fields: {} };
+      entries.push(entry);
+      addYamlField(entry, text.slice(2));
+    } else if (entries.length > 0 && indent === itemIndent + 2) {
+      addYamlField(entries[entries.length - 1], text);
     }
   }
   return entries;

@@ -73,6 +73,7 @@ apps/backend/test/lap-analysis/f1-opportunities.test.ts
 apps/backend/test/lap-analysis/heuristic-evidence.test.ts
 apps/backend/test/lap-analysis/lap-cache.test.ts
 apps/backend/test/lap-analysis/lap-consistency.test.ts
+apps/backend/test/lap-analysis/lap-detector-ac.test.ts
 apps/backend/test/lap-analysis/lap-insight-time-loss.test.ts
 apps/backend/test/lap-analysis/lap-path.test.ts
 apps/backend/test/lap-analysis/lap-target.test.ts
@@ -103,6 +104,7 @@ apps/backend/test/routes/recording-support.test.ts
 apps/backend/test/runtime/chatgpt-subscription-ingress.test.ts
 apps/backend/test/runtime/database-write-coordination.test.ts
 apps/backend/test/runtime/desktop-host.test.ts
+apps/backend/test/runtime/desktop-update-channel.test.ts
 apps/backend/test/runtime/diagnostic-log-store.test.ts
 apps/backend/test/runtime/http-access-compiled.test.ts
 apps/backend/test/runtime/http-access.test.ts

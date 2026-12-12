@@ -4,19 +4,11 @@ import { stopDatabaseWriteAuthority } from "@raceiq/db/write-coordination";
 import { flushSessionRecorder } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { stopSessionCompressor } from "@raceiq/backend-core/session-capture/compressor";
 import { setDataDirShutdownHandler } from "./data-dir-lock";
-import { classifyStdinLine } from "./desktop-host";
 import { udpListener } from "./udp-listener";
 import type { NativeSourceSupervisor } from "./native-sources";
 import type { StartupWorkerHandle } from "./startup-worker";
 import { stopSessionCaptureSplitManager } from "../session-capture/split-manager";
 import { drainLayoutMigration, stopLayoutMigrationAdmission } from "@raceiq/backend-core/session-capture/layout-migration";
-
-let stdinMessageHandler: ((message: Record<string, unknown>) => void) | null = null;
-
-/** Receives `overlay-*` messages the desktop host writes to stdin. */
-export function setStdinMessageHandler(handler: ((message: Record<string, unknown>) => void) | null): void {
-  stdinMessageHandler = handler;
-}
 
 export interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
@@ -30,7 +22,7 @@ export function installShutdown({
   getStartupWorker,
   stopClassificationMigrationWorker,
   clearDashboardPublicationNotifications,
-}: ShutdownOptions): void {
+}: ShutdownOptions): (signal: NodeJS.Signals) => void {
   let shutdownPromise: Promise<void> | null = null;
   const gracefulShutdown = (signal: NodeJS.Signals): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
@@ -76,23 +68,5 @@ export function installShutdown({
   process.on("message", (message: unknown) => {
     if (message && typeof message === "object" && "type" in message && message.type === "shutdown") onSignal("SIGINT");
   });
-  // The Windows desktop shell has no SIGTERM and no IPC channel; it writes a line to stdin (or closes it).
-  // The overlay-capable host also sends `overlay-*` JSON lines on the same pipe.
-  const shutdownOnStdin = process.env.RACEIQ_SHUTDOWN_STDIN === "1";
-  if (shutdownOnStdin || process.env.RACEIQ_DESKTOP_OVERLAYS === "1") {
-    let pending = "";
-    process.stdin.setEncoding("utf8");
-    process.stdin.on("data", (chunk: string) => {
-      pending += chunk;
-      const lines = pending.split("\n");
-      pending = lines.pop()!;
-      for (const line of lines) {
-        const classified = classifyStdinLine(line);
-        if (!classified) continue;
-        if (classified.kind === "shutdown") { if (shutdownOnStdin) onSignal("SIGINT"); }
-        else stdinMessageHandler?.(classified.message);
-      }
-    });
-    if (shutdownOnStdin) process.stdin.on("end", () => onSignal("SIGINT"));
-  }
+  return onSignal;
 }

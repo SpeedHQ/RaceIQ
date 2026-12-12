@@ -184,7 +184,7 @@ fn list_monitors(app: &AppHandle) -> Result<Vec<MonitorInfo>, String> {
 }
 
 fn send(app: &AppHandle, message: &Value) {
-    if let Err(error) = crate::backend::send_to_backend(app, message) {
+    if let Err(error) = crate::backend::send(app, message) {
         eprintln!("RaceIQ overlay: could not message backend: {error}");
     }
 }

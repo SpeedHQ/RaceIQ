@@ -124,11 +124,11 @@ State rules:
 
 ### Host channel
 
-The backend and host already talk over the backend's stdio: the backend prints a standalone JSON `raceiq-ready` record on stdout, and on Windows the host writes a shutdown command to the backend's stdin. Overlay messages extend that channel; no socket, port or IPC capability is added.
+The backend and host already talk over the backend's stdio: the backend prints a standalone JSON `raceiq-ready` record on stdout, the desktop update messages travel both ways as JSON lines, and closing stdin (EOF) asks the backend to shut down. Overlay messages extend that channel; no socket, port or IPC capability is added.
 
 - The host advertises support by launching the backend with `RACEIQ_DESKTOP_OVERLAYS=1` (Windows only). Without it the backend reports `no-desktop-host`.
 - Backend → host: one standalone JSON line on stdout with `type` `raceiq-overlay`. The host ignores other stdout lines, as it does today.
-- Host → backend: one JSON line on stdin. The backend's existing stdin shutdown reader dispatches lines by `type`; the shutdown command is unchanged.
+- Host → backend: one JSON line on stdin. The desktop update channel's stdin reader handles `raceiq-update-*` lines and passes every other JSON object to the overlay host channel.
 
 | Direction | Message | Meaning |
 | --- | --- | --- |

@@ -28,7 +28,8 @@
  */
 import { dlopen } from "bun:ffi";
 import { JSCallback } from "bun:ffi";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -705,7 +706,6 @@ async function runStandaloneScenario(): Promise<void> {
   const env = baseEnv();
   env.DATA_DIR = dataDir;
   env.SERVER_PORT = String(port);
-  env.RACEIQ_SHUTDOWN_STDIN = "1";
   const proc = Bun.spawn([distExe], { env, cwd: join(repoRoot, "dist"), stdout: "pipe", stderr: "pipe", stdin: "pipe" });
   standalone.proc = proc;
   const output = { text: "" };
@@ -730,11 +730,13 @@ async function runStandaloneScenario(): Promise<void> {
     record("S9", "Standalone raceiq.exe without desktop host", "FAIL", String(error));
   } finally {
     try {
-      (proc.stdin as { write(data: string): unknown; flush(): unknown }).write("shutdown\n");
-      (proc.stdin as { flush(): unknown }).flush();
+      // The standalone server shuts down gracefully on a `shutdown` line sent to its data-directory pipe.
+      const socket = connect(readFileSync(join(dataDir, ".raceiq-server-pipe"), "utf8"));
+      socket.on("error", () => {});
+      socket.end("shutdown\n");
       await Promise.race([proc.exited, sleep(15_000)]);
     } catch {
-      // pipe already closed
+      // server never wrote its pipe file
     }
     if (proc.exitCode === null) killTree(proc.pid);
   }
