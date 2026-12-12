@@ -258,10 +258,10 @@ function LapSpreadPanels({ laps, sectorCount, leading }: { laps: TrackLap[]; sec
   );
 }
 
-export function PacePanel({ laps, sectorCount, emptyMessage, onShowLaps }: { laps: TrackLap[]; sectorCount: number; emptyMessage: string; onShowLaps: (lapIds: number[]) => void }) {
+export function PacePanel({ laps, sectorCount, freeRoamRuns, emptyMessage, onShowLaps }: { laps: TrackLap[]; sectorCount: number; freeRoamRuns: boolean; emptyMessage: string; onShowLaps: (lapIds: number[]) => void }) {
   const { Button, ConsistencyCard, InfoTooltip, ToggleGroup03, formatLapTime, m, parseUtcTimestamp } = useTracksCatalogueHost();
   const [grouping, setGrouping] = useState<PaceGrouping>("laps");
-  const stats = useMemo(() => buildPaceStats(laps, sectorCount), [laps, sectorCount]);
+  const stats = useMemo(() => buildPaceStats(laps, sectorCount, freeRoamRuns), [laps, sectorCount, freeRoamRuns]);
   const consistency = useMemo(() => summariseConsistency(sessionDeviations(stats?.sessions ?? [])), [stats]);
   const shortDate = (createdAt: string | null | undefined) =>
     createdAt ? parseUtcTimestamp(createdAt).toLocaleDateString([], { month: "short", day: "numeric" }) : m.trackdetail_no_session();

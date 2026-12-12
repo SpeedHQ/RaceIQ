@@ -200,7 +200,7 @@ function useLapFilters(clearSelection: () => void) {
  * The lap history of a track or route: pace statistics beside a filterable,
  * sortable lap table with compare and delete. Callers own fetching the laps.
  */
-export function TrackLaps({ track, laps, onRefresh, title, showCommunity }: { track: TrackInfo; laps: TrackLap[]; onRefresh: () => void; title: string; showCommunity: boolean }) {
+export function TrackLaps({ track, laps, onRefresh, title, showCommunity, freeRoamRuns = false }: { track: TrackInfo; laps: TrackLap[]; onRefresh: () => void; title: string; showCommunity: boolean; freeRoamRuns?: boolean }) {
   const { storedLapsSectorCount, useGameId } = useTracksCatalogueHost();
   const gameId = useGameId();
   const [selectedLaps, setSelectedLaps] = useState<Set<number>>(new Set());
@@ -270,6 +270,7 @@ export function TrackLaps({ track, laps, onRefresh, title, showCommunity }: { tr
       handleSort={handleSort}
       title={title}
       showCommunity={showCommunity}
+      freeRoamRuns={freeRoamRuns}
       onRefresh={onRefresh}
     />
   );

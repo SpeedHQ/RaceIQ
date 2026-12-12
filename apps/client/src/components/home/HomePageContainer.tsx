@@ -12,7 +12,7 @@ import { getGameRoute, useGameId } from "@/stores/game";
 import { rpcJson } from "@/lib/rpc-json";
 import { HomePageView } from "./HomePageView";
 import type { GameStats, PeriodKey } from "./types";
-import { useDashboardCars } from "@/hooks/dashboard-cars";
+import { useDashboardCar } from "@/hooks/dashboard-cars";
 
 function cardStats(cards: Record<string, { laps: number; drivenSeconds: number }>): GameStats {
   const display = (seconds: number) => seconds <= 0 ? "—" : seconds >= 86400 ? `${Math.floor(seconds / 86400)}d` : seconds >= 3600 ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(seconds / 60)}m`;
@@ -42,12 +42,17 @@ export function HomePageContainer() {
   const latestProcessingLoading = latestSession != null && (sessionProcessing.isLoading || latestProcessing == null);
   const latestProcessingReady = !latestProcessingLoading && latestProcessing?.state === "ready";
   const recapGameId = latestSession?.gameId ?? null;
-  const { data: latestRecap, isLoading: latestRecapLoading, isError: latestRecapError } = useDashboardRecap(latestProcessingReady ? latestSession?.id ?? null : null, recapGameId);
-  const { data: recapCars } = useDashboardCars(recapGameId, latestRecap?.carId != null);
-  const matchedRecapCar = recapCars?.find((car) => car.id === latestRecap?.carId);
-  const latestRecapCarImageUrl = matchedRecapCar?.imageUrl || matchedRecapCar?.specs?.imageUrl || undefined;
-  const { data: latestRecapOutline } = useTrackOutline(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
-  const { data: latestRecapBounds } = useTrackSectorBoundaries(latestRecap?.trackId, latestRecap?.gameId ?? recapGameId);
+  const latestRun = latestSession?.run;
+  // A free-roam run is no session: it gets its own card from the run itself, never a session recap.
+  const { data: latestRecap, isLoading: latestRecapLoading, isError: latestRecapError } = useDashboardRecap(latestProcessingReady && !latestRun ? latestSession?.id ?? null : null, recapGameId);
+  const latestCarId = latestSession?.car.id ?? undefined;
+  const matchedRecapCar = useDashboardCar(recapGameId, latestCarId, latestCarId != null);
+  const latestRecapCarImageUrl = matchedRecapCar?.imageUrl || matchedRecapCar?.specs?.imageUrl;
+  const latestRecapCarImage = latestRecapCarImageUrl ? { url: latestRecapCarImageUrl, studio: matchedRecapCar?.studioImage } : undefined;
+  const latestTrackId = latestSession?.track.id ?? undefined;
+  // A free-roam run is drawn as its route: the route's layout, not the free-roam map's.
+  const { data: latestRecapOutline } = useTrackOutline(latestTrackId, recapGameId, latestRun?.routeId);
+  const { data: latestRecapBounds } = useTrackSectorBoundaries(latestRun ? undefined : latestTrackId, recapGameId);
   const trackNameRequests = useMemo(() => {
     const idsByGame = new Map<string, Set<string>>();
     const identities = [...(response?.trackDistribution.topFive ?? []), ...(response?.favouriteTrack ? [response.favouriteTrack] : [])];
@@ -124,7 +129,7 @@ export function HomePageContainer() {
     latestRecapError={latestRecapError}
     latestRecapOutline={latestRecapOutline}
     latestRecapBounds={latestRecapBounds}
-    latestRecapCarImageUrl={latestRecapCarImageUrl}
+    latestRecapCarImage={latestRecapCarImage}
     onAnalyseSession={sessionForNavigation}
     periodTab={periodTab}
     periodStats={periodStats}

@@ -83,9 +83,14 @@ function sessionPace(key: string, laps: TrackLap[], sectorCount: number): Sessio
   };
 }
 
-/** Pace of the last {@link PACE_LAP_LIMIT} valid pace laps, per session in recording order. */
-export function buildPaceStats(laps: TrackLap[], sectorCount: number): PaceStats | null {
-  const recent = laps.filter(isPaceStatLap).sort((a, b) => a.lapId - b.lapId).slice(-PACE_LAP_LIMIT);
+/**
+ * Pace of the last {@link PACE_LAP_LIMIT} valid pace laps, per session in recording order.
+ * Free-roam runs follow an open route, so circuit categories (in/out/pit lap) do not apply, and the run timer keeps
+ * running through a car reset: every run counts unless invalidated for another reason.
+ */
+export function buildPaceStats(laps: TrackLap[], sectorCount: number, freeRoamRuns = false): PaceStats | null {
+  const counts = freeRoamRuns ? (lap: TrackLap) => lap.isValid !== false || lap.invalidReason === "car reset" : isPaceStatLap;
+  const recent = laps.filter(counts).sort((a, b) => a.lapId - b.lapId).slice(-PACE_LAP_LIMIT);
   if (recent.length === 0) return null;
 
   const bySession = new Map<string, TrackLap[]>();

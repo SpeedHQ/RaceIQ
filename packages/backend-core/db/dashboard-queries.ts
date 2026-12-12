@@ -6,7 +6,7 @@ import { dashboardCarIdentity, dashboardTrackIdentity, validateDashboardRequest 
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import type { DashboardRequest, DashboardResponse, DashboardMetricTotals, DashboardCardTotal, DashboardCalendarBucket, DashboardEntityTotal, DashboardFavourite, DashboardRecentSession, DashboardSessionType } from "@raceiq/shared/racing/sessions/dashboard";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { findAcEvoFreeRoamRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import { findAcEvoFreeRoamRoute, runSectorTimes, timeAttackRouteFacts } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 
 const DAY_MS = 86_400_000;
 const BUCKET_MS = 900_000;
@@ -287,7 +287,8 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
       ],
     });
     type EntityFacts = { gameId: GameId; key: string; identity: string; nativeId: string | null;
-      seconds: number; laps: number; sessions: number; distanceMeters: number; distanceLaps: number; podiums: number; podiumEvidence: boolean };
+      seconds: number; laps: number; sessions: number; distanceMeters: number; distanceLaps: number; podiums: number; podiumEvidence: boolean;
+      route?: DashboardFavourite["route"] };
     const decodeIdentity = (value: string, gameId: GameId, kind: "car" | "track") => {
       if (value.startsWith("[")) {
         try {
@@ -402,7 +403,46 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
     const totalPaceLaps = selectedRows.reduce((sum, raw) => sum + n((raw as Row).pace_laps), 0);
     const totalPaceSeconds = selectedRows.reduce((sum, raw) => sum + n((raw as Row).pace_seconds), 0);
     response.totals.averageLapSeconds = totalPaceLaps ? totalPaceSeconds / totalPaceLaps : null;
-    const rankedTracks = [...tracks.values()].sort((a, b) => b.seconds - a.seconds || a.gameId.localeCompare(b.gameId) || a.identity.localeCompare(b.identity));
+    const routeRowsByMap = new Map<string, Row[]>();
+    const freeRoamRouteRows = (mapKey: string) => {
+      let rows = routeRowsByMap.get(mapKey);
+      if (!rows) {
+        rows = tx.execute({
+          sql: `SELECT r.route_id,COUNT(*) laps,SUM(l.lap_time) seconds,COUNT(DISTINCT l.session_id) sessions
+            FROM time_attack_runs r JOIN laps l ON l.id=r.lap_id JOIN dashboard_session_index si ON si.session_id=l.session_id
+            WHERE r.map=? AND si.ownership='mine' AND si.game_id='ac-evo' AND si.created_at_ms>=? AND si.created_at_ms<?
+              AND l.lap_time>0 AND COALESCE(l.invalid_reason,'')!='incomplete'
+            GROUP BY r.route_id`,
+          args: [mapKey, bounds.from, bounds.to],
+        }).rows as unknown as Row[];
+        routeRowsByMap.set(mapKey, rows);
+      }
+      return rows;
+    };
+    // A free-roam world is one track to the game but many routes to the driver: count each run's lap under its route.
+    const splitFreeRoamRoutes = (target: Map<string, EntityFacts>) => {
+      for (const freeRoam of AC_EVO_FREE_ROAM_MAPS) {
+        const worldKey = dashboardTrackIdentity("ac-evo", freeRoam.id);
+        const world = worldKey ? target.get(worldKey) : undefined;
+        if (!world) continue;
+        for (const row of freeRoamRouteRows(freeRoam.key)) {
+          const found = findAcEvoFreeRoamRoute(freeRoam.key, String(row.route_id));
+          if (!found) continue;
+          const laps = Math.min(n(row.laps), world.laps), seconds = Math.min(n(row.seconds), world.seconds);
+          if (laps <= 0) continue;
+          target.set(`${worldKey}#${found.route.id}`, {
+            gameId: "ac-evo", key: `${worldKey}#${found.route.id}`, identity: world.identity, nativeId: world.nativeId,
+            seconds, laps, sessions: n(row.sessions), distanceMeters: timeAttackRouteFacts(found.route).lengthM * laps, distanceLaps: laps,
+            podiums: 0, podiumEvidence: false,
+            route: { kind: found.kind, map: freeRoam.key, routeId: found.route.id, routeName: found.route.name },
+          });
+          world.laps -= laps; world.seconds -= seconds;
+        }
+        if (world.laps <= 0 && world.seconds <= 0) target.delete(worldKey!);
+      }
+    };
+    splitFreeRoamRoutes(tracks);
+    const rankedTracks = [...tracks.values()].sort((a, b) => b.seconds - a.seconds || a.gameId.localeCompare(b.gameId) || a.identity.localeCompare(b.identity) || a.key.localeCompare(b.key));
     const totalTrackSeconds = rankedTracks.reduce((sum, entity) => sum + entity.seconds, 0);
     const otherTrackSeconds = rankedTracks.slice(5).reduce((sum, entity) => sum + entity.seconds, 0);
     response.trackDistribution = {
@@ -410,6 +450,7 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
       topFive: rankedTracks.slice(0, 5).map((entity): DashboardEntityTotal => ({
         gameId: entity.gameId, identity: entity.identity,
         seconds: entity.seconds, share: totalTrackSeconds ? entity.seconds / totalTrackSeconds : 0,
+        ...(entity.route ? { route: entity.route } : {}),
       })),
       othersSeconds: otherTrackSeconds, othersShare: totalTrackSeconds ? otherTrackSeconds / totalTrackSeconds : 0,
       othersCount: Math.max(0, rankedTracks.length - 5),
@@ -485,13 +526,15 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
         if (car) car.sessions += n(row.sessions);
       }
     }
+    splitFreeRoamRoutes(favouriteTracks);
     const chooseFavourite = (map: Map<string, EntityFacts>): DashboardFavourite | null => {
       const winner = [...map.values()].sort((a, b) => b.seconds - a.seconds || b.laps - a.laps
-        || a.gameId.localeCompare(b.gameId) || a.identity.localeCompare(b.identity))[0];
+        || a.gameId.localeCompare(b.gameId) || a.key.localeCompare(b.key))[0];
       return winner ? { gameId: winner.gameId, identity: winner.identity, nativeId: winner.nativeId ?? "",
         seconds: winner.seconds, laps: winner.laps, sessions: winner.sessions,
         distanceMeters: winner.distanceLaps ? winner.distanceMeters : null, distanceLaps: winner.distanceLaps,
-        podiums: pending || !winner.podiumEvidence ? null : winner.podiums } : null;
+        podiums: pending || !winner.podiumEvidence ? null : winner.podiums,
+        ...(winner.route ? { route: winner.route } : {}) } : null;
     };
     response.favouriteTrack = chooseFavourite(favouriteTracks);
     response.favouriteCar = chooseFavourite(favouriteCars);
@@ -650,7 +693,7 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
       recentRows.push(...page.filter((session) => !freeRoam.has(session.id)));
       if (freeRoam.size > 0) {
         const runResult = tx.execute({
-          sql: `SELECT l.id,l.session_id,l.lap_time,l.is_valid,l.created_at,r.map,r.route_id
+          sql: `SELECT l.id,l.session_id,l.lap_time,l.is_valid,l.created_at,r.map,r.route_id,r.splits_ms
             FROM time_attack_runs r JOIN laps l ON l.id=r.lap_id
             WHERE l.session_id IN (${[...freeRoam.keys()].map(() => "?").join(",")})`,
           args: [...freeRoam.keys()],
@@ -667,7 +710,12 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
             createdAt: new Date(`${String(row.created_at).replace(" ", "T")}Z`).toISOString(),
             lapCount: 1,
             bestLapSeconds: n(row.is_valid) ? n(row.lap_time) : null,
-            run: { kind: found.kind, map, routeId, routeName: found.route.name, lapId: n(row.id), lapTime: n(row.lap_time), isValid: Boolean(n(row.is_valid)) },
+            run: {
+              kind: found.kind, map, routeId, routeName: found.route.name, lapId: n(row.id), lapTime: n(row.lap_time), isValid: Boolean(n(row.is_valid)),
+              // Stored JSON written by insertTimeAttackRun.
+              sectorTimes: runSectorTimes(found.route, JSON.parse(String(row.splits_ms)), Math.round(n(row.lap_time) * 1000)),
+              distanceM: timeAttackRouteFacts(found.route).lengthM,
+            },
           });
         }
       }
@@ -676,8 +724,7 @@ export async function getDashboard(request: DashboardRequest): Promise<Dashboard
     response.recentSessions = recentRows
       .sort((a, b) => instant(b.createdAt) - instant(a.createdAt) || b.id - a.id || (b.run?.lapId ?? 0) - (a.run?.lapId ?? 0))
       .slice(0, 10);
-    // A free-roam run is a single lap, not a session to recap.
-    response.latestRecapSessionId = response.recentSessions.find((session) => !session.run)?.id ?? null;
+    response.latestRecapSessionId = response.recentSessions[0]?.id ?? null;
     const sessionStats = tx.execute({
       sql: `SELECT
           SUM(CASE WHEN duration_status='available' AND elapsed_seconds>=0 THEN elapsed_seconds ELSE 0 END) duration_seconds,

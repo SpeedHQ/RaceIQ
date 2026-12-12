@@ -1,4 +1,5 @@
 import type { GameAdapter } from "@raceiq/shared/games/types";
+import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapDetectorFactory } from "../lap-detection/types";
 import type { LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
@@ -41,6 +42,9 @@ export interface ServerGameRuntimePolicy {
   bestLapFromSession: boolean;
 
   trackCalibration?: TrackCalibration;
+
+  /** Per-pipeline tracker of the route the player is driving, shown in the live header. */
+  createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;
 }
 
 /** Server-only extensions for game adapters — parsing, AI prompts. */

@@ -14,6 +14,12 @@ import { Button } from "./ui/button";
 import { getLocale } from "@/paraglide/runtime";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { buildRecapText } from "../lib/session-recap-text";
+import { STUDIO_CAR_IMAGE_CLASS } from "@/hooks/dashboard-cars";
+
+export interface CarImage {
+  url: string;
+  studio?: boolean;
+}
 
 export type TrackOutlineData =
   | {
@@ -131,10 +137,10 @@ function Tile({ label, value, sub, color }: { label: string; value: string; sub?
 function formatDelta(sec: number): string {
   return `${sec >= 0 ? "-" : "+"}${Math.abs(sec).toFixed(3)}`;
 }
-function formatDistance(m: number): string {
+export function formatDistance(m: number): string {
   return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
 }
-function formatDuration(sec: number): string {
+export function formatDuration(sec: number): string {
   const totalMin = Math.round(sec / 60);
   if (totalMin < 60) return `${totalMin}m`;
   const h = Math.floor(totalMin / 60);
@@ -153,6 +159,18 @@ function compactTrackPoints(outlineData?: TrackOutlineData): { points: { x: numb
   }
   if (maxX <= minX || maxZ <= minZ) return null;
   return { points, viewBox: `${minX} ${minZ} ${maxX - minX} ${maxZ - minZ}` };
+}
+
+export function CompactTrackOutline({ outlineData }: { outlineData?: TrackOutlineData }) {
+  const track = compactTrackPoints(outlineData);
+  if (!track) return null;
+  const flipX = !Array.isArray(outlineData) && outlineData?.flipX;
+  const polyline = <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />;
+  return (
+    <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className="h-12 w-16 shrink-0 overflow-visible text-app-text">
+      {flipX ? <g transform={`translate(${Number(track.viewBox.split(" ")[0]) * 2 + Number(track.viewBox.split(" ")[2])},0) scale(-1,1)`}>{polyline}</g> : polyline}
+    </svg>
+  );
 }
 
 function Sparkline({ laps }: { laps: SessionRecapDto["sparkline"] }) {
@@ -199,16 +217,14 @@ export interface SessionRecapViewProps {
   onAnalyse?: () => void;
   outlineData?: TrackOutlineData;
   bounds?: TrackSectorBounds;
-  carImageUrl?: string;
+  carImage?: CarImage;
   processing?: ProcessingMetadata;
   processingLoading?: boolean;
   onRefreshProcessing?: () => void;
 }
-export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishPosition, showTrackMap = true, compact = false, sessionType, resultClassification, copied = false, onCopy, onAnalyse, outlineData, bounds, carImageUrl, processing, processingLoading = false, onRefreshProcessing }: SessionRecapViewProps) {
+export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishPosition, showTrackMap = true, compact = false, sessionType, resultClassification, copied = false, onCopy, onAnalyse, outlineData, bounds, carImage, processing, processingLoading = false, onRefreshProcessing }: SessionRecapViewProps) {
   const canRequestAnalyse = linkToAnalyse && gameId === recap.gameId && recap.bestLapId != null && onAnalyse != null;
   const canAnalyse = canRequestAnalyse && !processingLoading && processing?.state === "ready";
-  const track = compactTrackPoints(outlineData);
-  const flipX = !Array.isArray(outlineData) && outlineData?.flipX;
   const typeLabel = sessionType?.trim() && sessionType.trim().toLowerCase() !== "unknown" ? sessionType.trim().replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "—";
   const isRace = /^(race|sprint)/i.test(sessionType?.trim() ?? "");
   const classification = resultClassification?.trim().toLowerCase();
@@ -225,12 +241,12 @@ export function SessionRecapView({ recap, gameId, linkToAnalyse = false, finishP
   return (
     <div data-compact={compact} aria-busy={processingLoading || processing == null || processing.state === "queued" || processing.state === "processing"} className={`group/recap @container flex min-w-0 flex-col ${compact ? "recap-cinematic relative isolate gap-3 overflow-hidden" : "gap-4"}`}>
       <ProcessingStatus processing={processing} loading={processingLoading} onRefresh={onRefreshProcessing} className="relative z-10" />
-      {compact && carImageUrl && <img aria-hidden="true" src={carImageUrl} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} className="pointer-events-none absolute -right-4 top-0 h-32 w-2/3 object-contain object-right [mask-image:linear-gradient(to_right,transparent,black_35%)] @max-sm:opacity-35" />}
+      {compact && carImage && <img aria-hidden="true" src={carImage.url} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} className={`pointer-events-none absolute top-0 h-32 w-2/3 @max-sm:opacity-35 ${carImage.studio ? `right-0 ${STUDIO_CAR_IMAGE_CLASS}` : "-right-4 object-contain object-right [mask-image:linear-gradient(to_right,transparent,black_35%)]"}`} />}
       <div className={`relative flex flex-col gap-3 @sm:flex-row @sm:items-start @sm:justify-between ${compact ? "min-h-20 min-w-0 justify-center @sm:items-center" : ""}`}>
         <div className={`min-w-0 ${compact ? "relative max-w-[65%] @max-sm:max-w-full" : ""}`}>
           {compact ? <>
             <div className="flex items-center gap-3">
-              {track && <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className="h-12 w-16 shrink-0 overflow-visible text-app-text">{flipX ? <g transform={`translate(${Number(track.viewBox.split(" ")[0]) * 2 + Number(track.viewBox.split(" ")[2])},0) scale(-1,1)`}><polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g> : <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />}</svg>}
+              <CompactTrackOutline outlineData={outlineData} />
               <div className="min-w-0 break-words text-app-heading font-semibold leading-tight text-app-text">{recap.trackName}</div>
             </div>
             <div className="mt-2 flex items-start gap-2 text-app-subtext text-app-text-secondary">

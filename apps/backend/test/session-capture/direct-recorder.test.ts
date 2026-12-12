@@ -169,6 +169,56 @@ describe("DirectCaptureRecording", () => {
     expect(replayFrames).toEqual([lapAFrame!, boundaryFrame!]);
 
   });
+  it.each([0, 1])("publishes a finished lap with no following lap start before the session stops (trailing frames: %p)", async (trailing) => {
+    initServerGameAdapters();
+    resetParserState("fm-2023");
+    const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-unfollowed-"));
+    directories.push(directory);
+    const frames = fixtureFrames(3);
+    const finishFrame = frames[1]!;
+    let locator: ParserReplayLocator | null = null;
+    const unsubscribe = subscribeParserSource((input) => { if (input.frame === finishFrame) locator = input.locator; });
+    for (const [index, frame] of frames.entries()) parsePacket(frame, 100 + index);
+    unsubscribe();
+    expect(locator).not.toBeNull();
+
+    const session = await db.insert(sessions).values({ gameId: "fm-2023", carId: "test-car", trackId: "test-track", rawFile: null }).returning({ id: sessions.id }).get();
+    if (!session) throw new Error("Failed creating direct-recorder session fixture");
+    sessionIds.push(session.id);
+    const ownedFrames = 2 - trailing;
+    const lap = await db.insert(laps).values({ sessionId: session.id, lapNumber: 1, lapTime: 60, isValid: true, rawByteOffset: META_FRAME_BYTES, rawFrameCount: ownedFrames }).returning({ id: laps.id }).get();
+    if (!lap) throw new Error("Failed creating direct-recorder lap fixture");
+    const manifestPath = join(directory, "capture-manifest.json");
+    const capture = new DirectCaptureRecording("fm-2023", directory, manifestPath, { writerOptions: { maxBatchDelayMs: 0 } });
+    captures.push(capture);
+    await capture.ready;
+    const { promise: lapReady, resolve: resolveLapReady } = Promise.withResolvers<unknown>();
+    capture.attachSession(session.id, Promise.resolve(), (event) => { if (event.type === "lap-capture-ready") resolveLapReady(event.lapId); });
+
+    capture.writeRecord(frames[0]!, 100);
+    const window: DetectorOwnershipWindow = { revision: 1, lapNumber: 1, startOffset: META_FRAME_BYTES, startOrdinal: 0, frameCount: 1, status: "provisional", trailingContextFrameCount: 0, bounded: true };
+    capture.processTransitions([ownershipTransition("window-start", window)], null);
+    capture.writeRecord(finishFrame, 101);
+    capture.processTransitions([ownershipTransition("window-finalized", { ...window, revision: 2, frameCount: ownedFrames, status: "final", trailingContextFrameCount: trailing })], locator);
+    capture.bindLap({ sessionId: session.id, lapId: lap.id, lapNumber: 1, startByteOffset: META_FRAME_BYTES, frameCount: ownedFrames });
+
+    expect(await lapReady).toBe(lap.id);
+    expect(capture.isLapReady(lap.id)).toBe(true);
+    expect(await db.select({ sourceFrameCount: laps.sourceFrameCount }).from(laps).where(eq(laps.id, lap.id)).get()).toEqual({ sourceFrameCount: ownedFrames });
+
+    capture.writeRecord(frames[2]!, 102);
+    await capture.stop();
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    expect(manifest.sourceRecordCount).toBe(3);
+    expect(manifest.chunks.map((chunk: { kind: string }) => chunk.kind)).toEqual(["lap", "auxiliary"]);
+    const replayFrames: Buffer[] = [];
+    for await (const record of iterateSessionCaptureRecordsFromSource({
+      rawFile: manifestPath, source: null, gameId: "fm-2023", carId: "test-car", trackId: "test-track",
+    }, { strict: true })) {
+      if (record.kind === "frame") replayFrames.push(record.frame);
+    }
+    expect(replayFrames).toEqual(frames);
+  });
   it("replays a bound direct capture after its manifest was registered early", async () => {
     initServerGameAdapters();
     const directory = await mkdtemp(join(tmpdir(), "raceiq-direct-replay-"));

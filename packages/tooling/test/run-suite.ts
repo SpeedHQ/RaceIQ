@@ -63,11 +63,39 @@ function resolvePreload(owner: (typeof owners)[number], specifier: string): stri
   return Bun.resolveSync(specifier, ownerDir);
 }
 
+async function prefixLines(stream: ReadableStream<Uint8Array>, target: NodeJS.WriteStream, label: string): Promise<void> {
+  const decoder = new TextDecoder();
+  let pending = "";
+  for await (const chunk of stream) {
+    pending += decoder.decode(chunk, { stream: true });
+    const lines = pending.split("\n");
+    pending = lines.pop()!;
+    if (lines.length > 0) target.write(lines.map((line) => `${label} ${line}\n`).join(""));
+  }
+  pending += decoder.decode();
+  if (pending) target.write(`${label} ${pending}\n`);
+}
+
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
+  const paths = readSuiteFiles(root, owner, suite).map((file) => resolve(root, file));
+  const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
+  if (shardCount === 1) return runFiles(owner, suite, paths);
+  // A shared queue balances shards without knowing file durations; a few files take most of the time.
+  const queue = [...paths];
+  let status = 0;
+  await Promise.all(Array.from({ length: shardCount }, async (_, shard) => {
+    for (let path = queue.shift(); path; path = queue.shift()) {
+      const fileStatus = await runFiles(owner, suite, [path], `[shard ${shard + 1}/${shardCount}]`);
+      if (status === 0) status = fileStatus;
+    }
+  }));
+  return status;
+}
+
+async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: string[], label?: string): Promise<number> {
   const unit = suite === "unit";
   const isolatedDir = await mkdtemp(resolve(tmpdir(), `raceiq-${owner.name.replace(/[^a-zA-Z0-9-]/g, "-")}-${suite}-`));
   try {
-    const files = readSuiteFiles(root, owner, suite);
     const configPath = resolve(isolatedDir, "bunfig.toml");
     const tomlPath = isolatedDir.replaceAll("\\", "/");
     const preloads = [...owner.preloads.all, ...(unit ? [] : owner.preloads.nonUnit)].map((specifier) => resolvePreload(owner, specifier));
@@ -77,7 +105,6 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
     writeFileSync(configPath, `[test]\nroot = "${tomlPath}"\n${preloadToml}timeout = 40000\n${unit ? "" : "maxConcurrency = 1\n"}`);
     const workers = process.env.BUN_TEST_WORKERS ?? "4";
     if (unit && (!/^\d+$/.test(workers) || Number(workers) < 1)) throw new Error("BUN_TEST_WORKERS must be a positive integer");
-    const paths = files.map((file) => resolve(root, file));
     const bunArgs = unit
       ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...paths]
       : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...paths];
@@ -88,7 +115,14 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
     };
     if (unit) env.RACEIQ_UNIT_TESTS = "1";
     else delete env.RACEIQ_UNIT_TESTS;
-    const proc = Bun.spawn([process.execPath, ...bunArgs], { cwd: root, env, stdout: "inherit", stderr: "inherit" });
+    const output = label ? "pipe" : "inherit";
+    const proc = Bun.spawn([process.execPath, ...bunArgs], { cwd: root, env, stdout: output, stderr: output });
+    if (label) {
+      await Promise.all([
+        prefixLines(proc.stdout as ReadableStream<Uint8Array>, process.stdout, label),
+        prefixLines(proc.stderr as ReadableStream<Uint8Array>, process.stderr, label),
+      ]);
+    }
     return await proc.exited;
   } finally {
     await rm(isolatedDir, { recursive: true, force: true });

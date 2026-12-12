@@ -57,6 +57,8 @@ interface LapManagementProps {
   title: string;
   /** Offer the community leaderboard beside the stats. */
   showCommunity: boolean;
+  /** The laps are free-roam route runs; see `buildPaceStats`. */
+  freeRoamRuns: boolean;
   /** Refetch the laps, e.g. after a lap finishes processing. */
   onRefresh: () => void;
 }
@@ -314,7 +316,7 @@ export function LapManagement(props: LapManagementProps) {
   const referenceContent = (
     <>
       <TabsContent value="stats">
-        <PacePanel laps={filteredLaps} sectorCount={sectorCount} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} />
+        <PacePanel laps={filteredLaps} sectorCount={sectorCount} freeRoamRuns={props.freeRoamRuns} emptyMessage={trackLaps.length === 0 ? m.track_detail_no_laps_recorded() : m.track_detail_no_laps_match_filters()} onShowLaps={showLaps} />
       </TabsContent>
       {showCommunity && (
         <TabsContent value="community" className="flex h-[400px] min-h-0 flex-col overflow-hidden">

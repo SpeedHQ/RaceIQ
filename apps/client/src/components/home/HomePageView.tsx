@@ -17,6 +17,8 @@ import type { HomePageViewProps } from "./types";
 import { Link } from "@tanstack/react-router";
 import { getGameRoute } from "@/stores/game";
 import { sessionCleanDrivingScore } from "./dashboard-insights";
+import { LatestRunCard } from "./LatestRunCard";
+import { tryGetGame } from "@raceiq/shared/games/registry";
 
 export function HomePageView({
   gameId,
@@ -33,7 +35,7 @@ export function HomePageView({
   latestRecapError,
   latestRecapOutline,
   latestRecapBounds,
-  latestRecapCarImageUrl,
+  latestRecapCarImage,
   onAnalyseSession,
   lapsLoading = false,
   lapsError = false,
@@ -54,9 +56,12 @@ export function HomePageView({
   const latestProcessingPending = latestProcessingLoading || latestProcessing?.state === "queued" || latestProcessing?.state === "processing";
   const latestProcessingReady = !latestProcessingLoading && latestProcessing?.state === "ready";
   const refreshProcessing = useCallback(() => { void sessionMetadataQuery.refetch(); }, [sessionMetadataQuery.refetch]);
-  const recapDestination = latestSession && latestRecap && !latestRecapLoading && !latestRecapError && latestProcessingReady
-    ? `${getGameRoute(latestRecap.gameId)}/sessions/${latestRecap.sessionId}/analyse` as never
-    : null;
+  const latestRun = latestSession?.run;
+  const recapDestination = latestSession && latestRun && latestProcessingReady
+    ? `${getGameRoute(latestSession.gameId)}/sessions/${latestSession.id}/replay/${latestRun.lapId}` as never
+    : latestSession && latestRecap && !latestRecapLoading && !latestRecapError && latestProcessingReady
+      ? `${getGameRoute(latestRecap.gameId)}/sessions/${latestRecap.sessionId}/analyse` as never
+      : null;
   const latestSessionLoading = latestRecapLoading || sessionsLoading || latestProcessingLoading;
   const showFinishPlaceholder = !latestSession || /^(race|sprint)/i.test(latestSession.sessionType?.trim() ?? "");
   const cleanDriving = latestRecap?.gameId === "iracing" ? sessionCleanDrivingScore(latestRecap.sparkline) : null;
@@ -66,7 +71,18 @@ export function HomePageView({
         <h2 className="mb-2 text-app-heading font-semibold text-app-text">{m.recap_latest_session()}</h2>
         {latestRecap?.personalBest?.isNew && latestRecap.bestLapSec != null && <span className="recap-pb shrink-0 px-2 py-0.5 text-app-label font-semibold">{m.recap_new_pb()}</span>}
       </div>
-      {latestRecap && latestSession && !latestRecapLoading && !latestRecapError ? (<>
+      {latestSession && latestRun ? (
+        <LatestRunCard
+          session={latestSession}
+          run={latestRun}
+          carName={latestSession.car.name ?? (latestSession.car.id != null ? tryGetGame(latestSession.gameId)?.getCarName(latestSession.car.id) : undefined) ?? "—"}
+          outlineData={latestRecapOutline}
+          carImage={latestRecapCarImage}
+          processing={latestProcessing}
+          processingLoading={latestProcessingLoading}
+          onRefreshProcessing={refreshProcessing}
+        />
+      ) : latestRecap && latestSession && !latestRecapLoading && !latestRecapError ? (<>
         <SessionRecapView
           recap={latestRecap}
           gameId={latestRecap.gameId}
@@ -77,7 +93,7 @@ export function HomePageView({
           resultClassification={undefined}
           outlineData={latestRecapOutline}
           bounds={latestRecapBounds}
-          carImageUrl={latestRecapCarImageUrl}
+          carImage={latestRecapCarImage}
           processing={latestProcessing}
           processingLoading={latestProcessingLoading}
           onRefreshProcessing={refreshProcessing}
@@ -132,7 +148,7 @@ export function HomePageView({
   );
   const latestSessionPanel = (
     <aside className="min-w-0">
-      {recapDestination ? <Link className="latest-session-link block h-full" to={recapDestination} aria-label={`${m.sessions_analyse_session()}: ${latestRecap?.trackName ?? ""}`}>{latestSessionCard}</Link> : latestSessionCard}
+      {recapDestination ? <Link className="latest-session-link block h-full" to={recapDestination} aria-label={latestRun ? `${m.sessions_replay_lap()}: ${latestRun.routeName}` : `${m.sessions_analyse_session()}: ${latestRecap?.trackName ?? ""}`}>{latestSessionCard}</Link> : latestSessionCard}
     </aside>
   );
   return (
