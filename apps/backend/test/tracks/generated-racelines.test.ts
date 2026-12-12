@@ -81,11 +81,15 @@ test("tracks without a game racing line serve the generated one in every support
 test("tracks with a game racing line serve it and also offer the generated one", async () => {
   const served = await servedByGame(true);
   const verdict = new Map<string, boolean>();
-  for (const [gameId, body] of served) {
-    verdict.set(gameId, body?.raceLineSource === "game" && (body.raceLine?.length ?? 0) > 0 && (body.generatedRaceLine?.length ?? 0) > 10 && JSON.stringify(body.generatedRaceLine) !== JSON.stringify(body.raceLine));
-  }
+  for (const [gameId, body] of served) verdict.set(gameId, servesGameAndGenerated(body));
   expect(Object.fromEntries(verdict)).toEqual({ acc: true, "ac-evo": true, lmu: true });
 }, 120_000);
+
+function servesGameAndGenerated(body: Served): boolean {
+  if (body?.raceLineSource !== "game") return false;
+  if ((body.raceLine?.length ?? 0) === 0 || (body.generatedRaceLine?.length ?? 0) <= 10) return false;
+  return JSON.stringify(body.generatedRaceLine) !== JSON.stringify(body.raceLine);
+}
 
 test("AMS2 layouts missing from the catalogue geometry still have a committed line", () => {
   const boundaries = getAMS2LayoutBoundaries("Buenos_Aires_12")!;

@@ -97,6 +97,15 @@ async function lapComparison(gameId: ImportedFixture["gameId"], lapId: number): 
   return LapRacingLineComparisonSchema.parse(await response.json());
 }
 
+async function longLaps(laps: ImportedFixture["laps"]) {
+  const out = [];
+  for (const imported of laps) {
+    const lap = await getLapById(imported.lapId);
+    if (lap && lap.telemetry.length >= 1000) out.push({ imported, lap });
+  }
+  return out;
+}
+
 for (const name of Object.keys(RACING_LINE_FIXTURES) as RacingLineFixtureName[]) {
   describe(`${name} personal racing line`, () => {
     let fixture: ImportedFixture;
@@ -286,22 +295,20 @@ for (const name of Object.keys(RACING_LINE_FIXTURES) as RacingLineFixtureName[])
 
     test("B9: excursion frames agree with native invalid frames; clean laps have no mid-lap excursion", async () => {
       let nativeDropsSeen = 0;
-      for (const imported of fixture.laps) {
-        const lap = await getLapById(imported.lapId);
-        if (!lap || lap.telemetry.length < 1000) continue;
+      for (const { imported, lap } of await longLaps(fixture.laps)) {
         const comparison = await lapComparison(fixture.gameId, imported.lapId);
         if (comparison.status !== "ready") continue;
-        const length = lap.telemetry.length;
-        for (const drop of name === "ac-evo" ? nativeValidityDrops(lap.telemetry) : []) {
-          nativeDropsSeen++;
+        const drops = name === "ac-evo" ? nativeValidityDrops(lap.telemetry) : [];
+        nativeDropsSeen += drops.length;
+        for (const drop of drops) {
           const containing = comparison.excursions.find((run) => run.startFrame <= drop && drop <= run.endFrame);
           expect(containing, `lap ${imported.lapId} native invalid frame ${drop}`).toBeDefined();
           expect(containing!.maxWheelsOut).toBeGreaterThanOrEqual(3);
         }
-        if (ready.basis.lapIds.includes(imported.lapId) && imported.isValid && !EDGES_TIGHTER_THAN_NATIVE_LIMITS[name]) {
-          const midLap = comparison.excursions.filter((run) => run.startFrame >= 100 && run.endFrame <= length - 100 && run.maxWheelsOut >= 3);
-          expect(midLap, `lap ${imported.lapId} mid-lap excursions`).toEqual([]);
-        }
+        const checkMidLap = ready.basis.lapIds.includes(imported.lapId) && imported.isValid && !EDGES_TIGHTER_THAN_NATIVE_LIMITS[name];
+        const length = lap.telemetry.length;
+        const midLap = checkMidLap ? comparison.excursions.filter((run) => run.startFrame >= 100 && run.endFrame <= length - 100 && run.maxWheelsOut >= 3) : [];
+        expect(midLap, `lap ${imported.lapId} mid-lap excursions`).toEqual([]);
       }
       if (name === "ac-evo") expect(nativeDropsSeen).toBeGreaterThan(0);
     });
@@ -309,20 +316,16 @@ for (const name of Object.keys(RACING_LINE_FIXTURES) as RacingLineFixtureName[])
     test("B9/D4: the fit mask excludes every excursion frame of a track-limit lap", async () => {
       const boundary = getTrackBoundariesById(fixture.trackId, fixture.gameId)!;
       let excursionFrames = 0;
-      for (const imported of fixture.laps) {
-        const lap = await getLapById(imported.lapId);
-        if (!lap || lap.telemetry.length < 1000) continue;
+      for (const { lap } of await longLaps(fixture.laps)) {
         const wheels = wheelsOutside(lap.telemetry, boundary);
         const dt = frameDt(lap.telemetry);
         const mask = fittingMask(wheels, dt);
-        for (const run of trackExcursions(wheels, dt)) {
-          if (run.maxWheelsOut < 2) continue;
-          for (let i = run.start; i <= run.end; i++) {
-            if (wheels.count[i]! < 2 || wheels.pit[i]) continue;
-            excursionFrames++;
-            expect(mask[i]).toBe(1);
-          }
-        }
+        const frames = trackExcursions(wheels, dt)
+          .filter((run) => run.maxWheelsOut >= 2)
+          .flatMap((run) => Array.from({ length: run.end - run.start + 1 }, (_, k) => run.start + k))
+          .filter((i) => wheels.count[i]! >= 2 && !wheels.pit[i]);
+        excursionFrames += frames.length;
+        expect(frames.filter((i) => mask[i] !== 1)).toEqual([]);
       }
       if (name === "ac-evo") expect(excursionFrames).toBeGreaterThan(0);
     });

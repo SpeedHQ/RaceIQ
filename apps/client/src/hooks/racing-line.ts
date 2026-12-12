@@ -8,7 +8,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { client } from "@/lib/rpc";
 import { rpcJson } from "@/lib/rpc-json";
 
-export function isRacingLineGame(gameId: GameId): boolean {
+function isRacingLineGame(gameId: GameId): boolean {
   return (RACING_LINE_GAMES as readonly string[]).includes(gameId);
 }
 

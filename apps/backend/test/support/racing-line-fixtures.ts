@@ -31,7 +31,7 @@ export const RACING_LINE_FIXTURES = {
 
 export type RacingLineFixtureName = keyof typeof RACING_LINE_FIXTURES;
 
-export interface ImportedLap {
+interface ImportedLap {
   lapId: number;
   sessionId: number;
   lapNumber: number;
@@ -90,7 +90,7 @@ export async function importRacingLineFixture(name: RacingLineFixtureName): Prom
   };
 }
 
-export const racingLineApp = createSessionAnalyseRoutes(async () => []);
+const racingLineApp = createSessionAnalyseRoutes(async () => []);
 
 export function getRacingLine(gameId: GameId | null, trackId: string, carId: string) {
   return racingLineApp.request(`/api/racing-line?trackId=${encodeURIComponent(trackId)}&carId=${encodeURIComponent(carId)}`, {

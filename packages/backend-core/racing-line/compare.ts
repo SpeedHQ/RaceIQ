@@ -91,6 +91,39 @@ function timeAtDistance(distance: readonly number[], time: Float64Array, at: num
   return time[low] + (span > 0 ? (time[low + 1] - time[low]) * (at - distance[low]) / span : 0);
 }
 
+function windowTimeDelta(window: readonly WindowFrame[], brakeW: number, throttleW: number, elapsed: Float64Array, planned: () => number): number | null {
+  const brakeEntry = window.find((candidate) => candidate.w >= brakeW);
+  const throttleEntry = window.find((candidate) => candidate.w >= throttleW);
+  if (!brakeEntry || !throttleEntry || throttleEntry.frame <= brakeEntry.frame) return null;
+  return elapsed[throttleEntry.frame] - elapsed[brakeEntry.frame] - planned();
+}
+
+function apexEvents(window: readonly WindowFrame[], packets: readonly TelemetryPacket[], lookBack: number) {
+  const apexWindow = window.filter((entry) => entry.w >= lookBack);
+  if (apexWindow.length === 0) return null;
+  const apex = apexWindow.reduce((low, entry) => (packets[entry.frame].Speed < packets[low.frame].Speed ? entry : low));
+  const brake = window.find((entry) => packets[entry.frame].Brake > BRAKE_ON && entry.w <= apex.w);
+  const throttle = window.find((entry) => entry.w >= apex.w && packets[entry.frame].Accel >= FULL_THROTTLE);
+  return { apex, brake, throttle };
+}
+
+interface WindowFrame { w: number; frame: number }
+
+function cornerWindow(distance: readonly number[], along: (frame: number) => number, end: number): WindowFrame[] {
+  const window: WindowFrame[] = [];
+  for (let frame = 0; frame < distance.length; frame++) {
+    const w = along(frame);
+    if (w <= end) window.push({ w, frame });
+  }
+  return window.sort((a, b) => a.w - b.w || a.frame - b.frame);
+}
+
+function worstWheelsOut(window: readonly WindowFrame[], wheels: { pit: ArrayLike<unknown>; count: ArrayLike<number> }): number {
+  let worst = 0;
+  for (const { frame } of window) if (!wheels.pit[frame] && wheels.count[frame] > worst) worst = wheels.count[frame];
+  return worst;
+}
+
 export function compareLapToLine(
   line: ReadyRacingLine,
   lap: { gameId: string; trackId: string; telemetry: readonly TelemetryPacket[] },
@@ -122,27 +155,15 @@ export function compareLapToLine(
     const lookBack = line.corners.length > 1 ? Math.min(LOOK_BACK, wrap(target.brakeAt, previousExit)) : LOOK_BACK;
     const origin = (target.brakeAt - lookBack + length) % length;
     const end = wrap(target.fullThrottleAt, origin) + LOOK_AHEAD;
-    const window: { w: number; frame: number }[] = [];
-    for (let frame = 0; frame < packets.length; frame++) {
-      const w = wrap(distance[frame], origin);
-      if (w <= end) window.push({ w, frame });
-    }
-    window.sort((a, b) => a.w - b.w || a.frame - b.frame);
-    let wheelsOut = 0;
-    for (const { frame } of window) if (!wheels.pit[frame] && wheels.count[frame] > wheelsOut) wheelsOut = wheels.count[frame];
+    const window = cornerWindow(distance, (frame) => wrap(distance[frame], origin), end);
+    const wheelsOut = worstWheelsOut(window, wheels);
     const brakeW = wrap(target.brakeAt, origin), throttleW = wrap(target.fullThrottleAt, origin);
-    const brakeEntry = window.find((candidate) => candidate.w >= brakeW);
-    const throttleEntry = window.find((candidate) => candidate.w >= throttleW);
-    const timeDelta = brakeEntry && throttleEntry && throttleEntry.frame > brakeEntry.frame
-      ? elapsed[throttleEntry.frame] - elapsed[brakeEntry.frame] - targetElapsed(target.brakeAt, target.fullThrottleAt)
-      : null;
-    const apexWindow = window.filter((entry) => entry.w >= lookBack);
-    if (apexWindow.length === 0) {
+    const timeDelta = windowTimeDelta(window, brakeW, throttleW, elapsed, () => targetElapsed(target.brakeAt, target.fullThrottleAt));
+    const events = apexEvents(window, packets, lookBack);
+    if (!events) {
       return { index: target.index, brakeAt: null, apexSpeed: null, fullThrottleAt: null, brakeDelta: null, apexSpeedDelta: null, fullThrottleDelta: null, timeDelta, wheelsOut: wheelsOut as 0 | 1 | 2 | 3 | 4 };
     }
-    const apex = apexWindow.reduce((low, entry) => (packets[entry.frame].Speed < packets[low.frame].Speed ? entry : low));
-    const brake = window.find((entry) => packets[entry.frame].Brake > BRAKE_ON && entry.w <= apex.w);
-    const throttle = window.find((entry) => entry.w >= apex.w && packets[entry.frame].Accel >= FULL_THROTTLE);
+    const { apex, brake, throttle } = events;
     const apexSpeed = packets[apex.frame].Speed;
     return {
       index: target.index,

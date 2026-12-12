@@ -119,29 +119,29 @@ class CyclicPentaCholesky {
   }
 }
 
-function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean, closed: boolean) {
+function crossSectionSine(edge: Point[], prev: number, next: number, dx: number, dz: number, width: number) {
+  const tx = edge[next].x - edge[prev].x, tz = edge[next].z - edge[prev].z;
+  const length = Math.hypot(tx, tz);
+  return width > 0 && length > 0 ? Math.max(0.2, Math.abs(dx * tz - dz * tx) / (width * length)) : 1;
+}
+
+function stationBounds(left: Point[], right: Point[], margin: number, closed: boolean) {
   const n = left.length;
-  const isEnd = (i: number) => !closed && (i === 0 || i === n - 1);
   const dx = new Float64Array(n), dz = new Float64Array(n);
   const lower = new Float64Array(n), upper = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     dx[i] = left[i].x - right[i].x;
     dz[i] = left[i].z - right[i].z;
     const width = Math.hypot(dx[i], dz[i]);
-    const prev = closed ? (i - 1 + n) % n : Math.max(0, i - 1), next = closed ? (i + 1) % n : Math.min(n - 1, i + 1);
-    // Clearance is the distance to the edge polyline, not along the cross-section:
-    // a section crossing an edge at angle θ needs margin / sin θ of travel.
-    const sine = (edge: Point[]) => {
-      const tx = edge[next].x - edge[prev].x, tz = edge[next].z - edge[prev].z;
-      const length = Math.hypot(tx, tz);
-      return width > 0 && length > 0 ? Math.max(0.2, Math.abs(dx[i] * tz - dz[i] * tx) / (width * length)) : 1;
-    };
-    if (!(width > 0) || !Number.isFinite(width) || isEnd(i)) {
+    if (!(width > 0) || !Number.isFinite(width) || isEndStation(i, n, closed)) {
       lower[i] = upper[i] = 0.5;
       continue;
     }
-    const slackRight = margin / (width * sine(right));
-    const slackLeft = margin / (width * sine(left));
+    const prev = closed ? (i - 1 + n) % n : Math.max(0, i - 1), next = closed ? (i + 1) % n : Math.min(n - 1, i + 1);
+    // Clearance is the distance to the edge polyline, not along the cross-section:
+    // a section crossing an edge at angle θ needs margin / sin θ of travel.
+    const slackRight = margin / (width * crossSectionSine(right, prev, next, dx[i], dz[i], width));
+    const slackLeft = margin / (width * crossSectionSine(left, prev, next, dx[i], dz[i], width));
     if (slackRight + slackLeft >= 1) {
       lower[i] = upper[i] = slackRight / (slackRight + slackLeft);
     } else {
@@ -149,15 +149,21 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
       upper[i] = 1 - slackLeft;
     }
   }
+  return { dx, dz, lower, upper };
+}
 
-  // Row i of the second-difference operator touches columns i-1, i, i+1 with
-  // coefficient vectors d_{i-1}, -2 d_i, d_{i+1}; H = AᵀA, f = Aᵀa.
+const isEndStation = (i: number, n: number, closed: boolean) => !closed && (i === 0 || i === n - 1);
+
+// Row i of the second-difference operator touches columns i-1, i, i+1 with
+// coefficient vectors d_{i-1}, -2 d_i, d_{i+1}; H = AᵀA, f = Aᵀa.
+function normalEquations(right: Point[], dx: Float64Array, dz: Float64Array, closed: boolean) {
+  const n = right.length;
   const hessian = new Float64Array(n * 5);
   const linear = new Float64Array(n);
   const offsets = [-1, 0, 1];
   const weights = [1, -2, 1];
   for (let i = 0; i < n; i++) {
-    if (isEnd(i)) continue;
+    if (isEndStation(i, n, closed)) continue;
     const cols = offsets.map((o) => (i + o + n) % n);
     const ax = right[cols[0]].x - 2 * right[i].x + right[cols[2]].x;
     const az = right[cols[0]].z - 2 * right[i].z + right[cols[2]].z;
@@ -171,122 +177,191 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
       }
     }
   }
+  return { hessian, linear };
+}
+
+interface BoxQp {
+  n: number;
+  closed: boolean;
+  hessian: Float64Array;
+  linear: Float64Array;
+  lower: Float64Array;
+  upper: Float64Array;
+  diagonalMean: number;
+  ridge: number;
+  x: Float64Array;
+  state: Int8Array;
+  rhs: Float64Array;
+  gradient: Float64Array;
+}
+
+function clampToBox(x: Float64Array, lower: Float64Array, upper: Float64Array) {
+  for (let i = 0; i < x.length; i++) x[i] = Math.min(upper[i], Math.max(lower[i], x[i]));
+}
+
+function boundState(value: number, lower: number, upper: number) {
+  if (value < lower) return -1;
+  return value > upper ? 1 : 0;
+}
+
+function fillGradient({ n, hessian, linear, x, gradient }: BoxQp) {
+  for (let i = 0; i < n; i++) {
+    let g = linear[i];
+    for (let o = -2; o <= 2; o++) g += hessian[i * 5 + o + 2] * x[(i + o + n) % n];
+    gradient[i] = g;
+  }
+}
+
+function updateBoundStates({ n, x, gradient, diagonalMean, lower, upper, state }: BoxQp) {
+  let changed = false;
+  for (let i = 0; i < n; i++) {
+    const next = boundState(x[i] - gradient[i] / diagonalMean, lower[i], upper[i]);
+    if (next !== state[i]) changed = true;
+    state[i] = next;
+  }
+  return changed;
+}
+
+function pinnedValue(state: Int8Array, lower: Float64Array, upper: Float64Array, i: number) {
+  return state[i] < 0 ? lower[i] : upper[i];
+}
+
+function fillReducedRhs({ n, hessian, linear, lower, upper, state, rhs }: BoxQp) {
+  for (let i = 0; i < n; i++) {
+    if (state[i] !== 0) {
+      rhs[i] = pinnedValue(state, lower, upper, i);
+      continue;
+    }
+    let sum = -linear[i];
+    for (let o = -2; o <= 2; o++) {
+      const j = (i + o + n) % n;
+      if (o !== 0 && state[j] !== 0) sum -= hessian[i * 5 + o + 2] * pinnedValue(state, lower, upper, j);
+    }
+    rhs[i] = sum;
+  }
+}
+
+function reducedEntry({ n, closed, hessian, ridge, state }: BoxQp, i: number, j: number) {
+  if (state[i] !== 0 || state[j] !== 0) return i === j ? 1 : 0;
+  let offset = closed ? (j - i + n) % n : j - i;
+  if (closed && offset > n / 2) offset -= n;
+  if (Math.abs(offset) > 2) return 0;
+  return hessian[i * 5 + offset + 2] + (offset === 0 ? ridge : 0);
+}
+
+// Primal-dual active set: stations whose Newton step would leave the box are
+// pinned to the bound, the rest solve exactly on the same cyclic banded factor.
+function solveActiveSet(qp: BoxQp) {
+  qp.state.fill(0);
+  let iterations = 0;
+  for (; iterations < 100; iterations++) {
+    fillGradient(qp);
+    const changed = updateBoundStates(qp);
+    if (!changed && iterations > 0) break;
+    fillReducedRhs(qp);
+    new CyclicPentaCholesky(qp.n, (i, j) => reducedEntry(qp, i, j)).solve(qp.rhs, qp.x);
+  }
+  clampToBox(qp.x, qp.lower, qp.upper);
+  return iterations;
+}
+
+function rawSpacing(edge: Point[], closed: boolean) {
+  let length = 0;
+  for (let i = 0; i < edge.length - (closed ? 0 : 1); i++) length += distance(edge[i], edge[(i + 1) % edge.length]);
+  return length / edge.length;
+}
+
+interface EdgeProbe {
+  edge: Point[];
+  hints: Int32Array;
+  reach: number;
+  wrap(k: number): number;
+}
+
+function nearestRawIndex(edge: Point[], wrap: (k: number) => number, point: Point, from: number, to: number) {
+  let best = Infinity, index = 0;
+  for (let k = from; k <= to; k++) {
+    const candidate = wrap(k);
+    const d = distance(point, edge[candidate]);
+    if (d < best) { best = d; index = candidate; }
+  }
+  return index;
+}
+
+function edgeProbe(edge: Point[], stations: Point[], wrap: (k: number) => number, rawCount: number, closed: boolean): EdgeProbe {
+  const spacing = Math.max(rawSpacing(edge, closed), 1e-6);
+  const step = Math.ceil(10 / spacing) + 3;
+  const hints = new Int32Array(stations.length);
+  hints[0] = nearestRawIndex(edge, wrap, stations[0], 0, rawCount - 1);
+  for (let i = 1; i < stations.length; i++) hints[i] = nearestRawIndex(edge, wrap, stations[i], hints[i - 1] - 3, hints[i - 1] + step);
+  return { edge, hints, reach: Math.ceil(30 / spacing) + 2, wrap };
+}
+
+function edgeClearance(point: Point, probe: EdgeProbe, i: number, dxi: number, dzi: number, width: number) {
+  const hint = probe.hints[i];
+  let best = Infinity, bestSine = 1;
+  for (let o = -probe.reach; o < probe.reach; o++) {
+    const a = probe.edge[probe.wrap(hint + o)], b = probe.edge[probe.wrap(hint + o + 1)];
+    const vx = b.x - a.x, vz = b.z - a.z;
+    const lengthSquared = vx * vx + vz * vz;
+    const t = lengthSquared > 0 ? Math.min(1, Math.max(0, ((point.x - a.x) * vx + (point.z - a.z) * vz) / lengthSquared)) : 0;
+    const h = Math.hypot(point.x - a.x - t * vx, point.z - a.z - t * vz);
+    if (h < best) {
+      best = h;
+      const length = Math.sqrt(lengthSquared);
+      bestSine = length > 0 && width > 0 ? Math.abs(dxi * vz - dzi * vx) / (width * length) : 1;
+    }
+  }
+  return { distance: best, sine: bestSine };
+}
+
+function clearanceShift(shortfall: number, width: number, sine: number) {
+  return shortfall > 1e-3 ? (shortfall * 1.2) / (width * Math.max(0.15, sine)) : 0;
+}
+
+function tightenForClearance(qp: BoxQp, right: Point[], left: Point[], dx: Float64Array, dz: Float64Array, margin: number, rightProbe: EdgeProbe, leftProbe: EdgeProbe) {
+  const { n, lower, upper, x } = qp;
+  let tightened = false;
+  for (let i = 0; i < n; i++) {
+    if (upper[i] - lower[i] <= 0) continue;
+    const point = lerp(right[i], left[i], x[i]);
+    const width = Math.hypot(dx[i], dz[i]);
+    const nearRight = edgeClearance(point, rightProbe, i, dx[i], dz[i], width), nearLeft = edgeClearance(point, leftProbe, i, dx[i], dz[i], width);
+    const raiseLower = clearanceShift(margin - nearRight.distance, width, nearRight.sine);
+    const dropUpper = clearanceShift(margin - nearLeft.distance, width, nearLeft.sine);
+    lower[i] += raiseLower;
+    upper[i] -= dropUpper;
+    if (raiseLower > 0 || dropUpper > 0) tightened = true;
+    if (lower[i] > upper[i]) lower[i] = upper[i] = (lower[i] + upper[i]) / 2;
+  }
+  return tightened;
+}
+
+function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean, closed: boolean) {
+  const n = left.length;
+  const { dx, dz, lower, upper } = stationBounds(left, right, margin, closed);
+  const { hessian, linear } = normalEquations(right, dx, dz, closed);
 
   let diagonalMean = 0;
   for (let i = 0; i < n; i++) diagonalMean += hessian[i * 5 + 2] / n;
-  const ridge = diagonalMean * 1e-7;
-
   const x = new Float64Array(n);
-  const state = new Int8Array(n);
-  const rhs = new Float64Array(n);
-  const gradient = new Float64Array(n);
   for (let i = 0; i < n; i++) x[i] = Math.min(upper[i], Math.max(lower[i], warmStart[i]));
-
-  const entry = (i: number, j: number) => {
-    if (state[i] !== 0 || state[j] !== 0) return i === j ? 1 : 0;
-    let offset = closed ? (j - i + n) % n : j - i;
-    if (closed && offset > n / 2) offset -= n;
-    if (Math.abs(offset) > 2) return 0;
-    return hessian[i * 5 + offset + 2] + (offset === 0 ? ridge : 0);
-  };
-
-  // Primal-dual active set: stations whose Newton step would leave the box are
-  // pinned to the bound, the rest solve exactly on the same cyclic banded factor.
-  const activeSet = () => {
-  state.fill(0);
-  let iterations = 0;
-  for (; iterations < 100; iterations++) {
-    for (let i = 0; i < n; i++) {
-      let g = linear[i];
-      for (let o = -2; o <= 2; o++) g += hessian[i * 5 + o + 2] * x[(i + o + n) % n];
-      gradient[i] = g;
-    }
-    let changed = false;
-    for (let i = 0; i < n; i++) {
-      const trial = x[i] - gradient[i] / diagonalMean;
-      const next = trial < lower[i] ? -1 : trial > upper[i] ? 1 : 0;
-      if (next !== state[i]) changed = true;
-      state[i] = next;
-    }
-    if (!changed && iterations > 0) break;
-    for (let i = 0; i < n; i++) {
-      if (state[i] !== 0) {
-        rhs[i] = state[i] < 0 ? lower[i] : upper[i];
-        continue;
-      }
-      let sum = -linear[i];
-      for (let o = -2; o <= 2; o++) {
-        const j = (i + o + n) % n;
-        if (o !== 0 && state[j] !== 0) sum -= hessian[i * 5 + o + 2] * (state[j] < 0 ? lower[j] : upper[j]);
-      }
-      rhs[i] = sum;
-    }
-    new CyclicPentaCholesky(n, entry).solve(rhs, x);
-  }
-  for (let i = 0; i < n; i++) x[i] = Math.min(upper[i], Math.max(lower[i], x[i]));
-  return iterations;
+  const qp: BoxQp = {
+    n, closed, hessian, linear, lower, upper, diagonalMean, ridge: diagonalMean * 1e-7, x,
+    state: new Int8Array(n), rhs: new Float64Array(n), gradient: new Float64Array(n),
   };
 
   const rawCount = rawLeft.length;
-  const rawIndex = (k: number) => (closed ? ((k % rawCount) + rawCount) % rawCount : Math.min(rawCount - 1, Math.max(0, k)));
-  const rawSpacing = (edge: Point[]) => {
-    let length = 0;
-    for (let i = 0; i < edge.length - (closed ? 0 : 1); i++) length += distance(edge[i], edge[(i + 1) % edge.length]);
-    return length / edge.length;
-  };
-  const reach = (edge: Point[]) => Math.ceil(30 / Math.max(rawSpacing(edge), 1e-6)) + 2;
-  const leftReach = reach(rawLeft), rightReach = reach(rawRight);
-  const anchors = (edge: Point[], stations: Point[]) => {
-    const hints = new Int32Array(n);
-    const nearest = (point: Point, from: number, to: number) => {
-      let best = Infinity, index = 0;
-      for (let k = from; k <= to; k++) {
-        const candidate = rawIndex(k);
-        const d = distance(point, edge[candidate]);
-        if (d < best) { best = d; index = candidate; }
-      }
-      return index;
-    };
-    const step = Math.ceil(10 / Math.max(rawSpacing(edge), 1e-6)) + 3;
-    hints[0] = nearest(stations[0], 0, rawCount - 1);
-    for (let i = 1; i < n; i++) hints[i] = nearest(stations[i], hints[i - 1] - 3, hints[i - 1] + step);
-    return hints;
-  };
-  const leftHints = anchors(rawLeft, left), rightHints = anchors(rawRight, right);
-  const clearance = (point: Point, edge: Point[], hint: number, span: number, width: number, i: number) => {
-    let best = Infinity, bestSine = 1;
-    for (let o = -span; o < span; o++) {
-      const a = edge[rawIndex(hint + o)], b = edge[rawIndex(hint + o + 1)];
-      const vx = b.x - a.x, vz = b.z - a.z;
-      const lengthSquared = vx * vx + vz * vz;
-      const t = lengthSquared > 0 ? Math.min(1, Math.max(0, ((point.x - a.x) * vx + (point.z - a.z) * vz) / lengthSquared)) : 0;
-      const h = Math.hypot(point.x - a.x - t * vx, point.z - a.z - t * vz);
-      if (h < best) {
-        best = h;
-        const length = Math.sqrt(lengthSquared);
-        bestSine = length > 0 && width > 0 ? Math.abs(dx[i] * vz - dz[i] * vx) / (width * length) : 1;
-      }
-    }
-    return { distance: best, sine: bestSine };
-  };
+  const wrap = (k: number) => (closed ? ((k % rawCount) + rawCount) % rawCount : Math.min(rawCount - 1, Math.max(0, k)));
+  const leftProbe = edgeProbe(rawLeft, left, wrap, rawCount, closed);
+  const rightProbe = edgeProbe(rawRight, right, wrap, rawCount, closed);
   // The per-station slack assumes a straight edge; tighten any station whose true
   // distance to an edge polyline still falls short and re-solve from the last answer.
-  let iterations = activeSet();
+  let iterations = solveActiveSet(qp);
   for (let round = 0; enforceClearance && round < 12; round++) {
-    let tightened = false;
-    for (let i = 0; i < n; i++) {
-      if (upper[i] - lower[i] <= 0) continue;
-      const point = lerp(right[i], left[i], x[i]);
-      const width = Math.hypot(dx[i], dz[i]);
-      const nearRight = clearance(point, rawRight, rightHints[i], rightReach, width, i), nearLeft = clearance(point, rawLeft, leftHints[i], leftReach, width, i);
-      const shortRight = margin - nearRight.distance, shortLeft = margin - nearLeft.distance;
-      if (shortRight > 1e-3) { lower[i] += (shortRight * 1.2) / (width * Math.max(0.15, nearRight.sine)); tightened = true; }
-      if (shortLeft > 1e-3) { upper[i] -= (shortLeft * 1.2) / (width * Math.max(0.15, nearLeft.sine)); tightened = true; }
-      if (lower[i] > upper[i]) lower[i] = upper[i] = (lower[i] + upper[i]) / 2;
-    }
-    if (!tightened) break;
-    for (let i = 0; i < n; i++) x[i] = Math.min(upper[i], Math.max(lower[i], x[i]));
-    iterations += activeSet();
+    if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe)) break;
+    clampToBox(x, lower, upper);
+    iterations += solveActiveSet(qp);
   }
   return { fractions: x, iterations };
 }
@@ -402,6 +477,43 @@ export interface CornerTargets {
   apexSpeed: number;
 }
 
+interface ProfileWalker {
+  n: number;
+  next(i: number): number;
+  step(i: number): number;
+  decelerating(i: number): boolean;
+}
+
+function profileWalker(profile: SpeedProfile): ProfileWalker {
+  const { speed, distance: along, length } = profile;
+  const n = speed.length;
+  return {
+    n,
+    next: (i: number) => (i + 1) % n,
+    step: (i: number) => (i === n - 1 ? length - along[i] : along[i + 1] - along[i]),
+    decelerating: (i: number) => speed[(i + 1) % n] < speed[i] - 1e-6,
+  };
+}
+
+function fullThrottleFrom(profile: SpeedProfile, walker: ProfileWalker, limits: VehicleLimits, apex: number) {
+  const { speed } = profile;
+  let full = apex;
+  for (let guard = 0; guard < walker.n; guard++) {
+    const v = speed[full];
+    const acceleration = (speed[walker.next(full)] ** 2 - v * v) / (2 * walker.step(full));
+    if (acceleration >= 0.9 * limits.drive(v) || v >= limits.topSpeed - 0.5 || walker.decelerating(full)) break;
+    full = walker.next(full);
+  }
+  return full;
+}
+
+function absorbIntoPrevious(previous: CornerTargets, profile: SpeedProfile, apex: number, full: number) {
+  if (profile.speed[apex] < previous.apexSpeed) {
+    Object.assign(previous, { apexIndex: apex, apexAt: profile.distance[apex], apexSpeed: profile.speed[apex] });
+  }
+  Object.assign(previous, { fullThrottleIndex: full, fullThrottleAt: profile.distance[full] });
+}
+
 /**
  * Brake point, minimum speed and full-throttle point for every braking zone that
  * sheds at least `minimumDrop` m/s. Full throttle is the first station after the
@@ -412,11 +524,9 @@ export interface CornerTargets {
  * brake point, slowest apex, last full-throttle point. Ordered from the start line.
  */
 export function cornerTargets(profile: SpeedProfile, limits: VehicleLimits, minimumDrop = 3): CornerTargets[] {
-  const { speed, distance: along, length } = profile;
-  const n = speed.length;
-  const next = (i: number) => (i + 1) % n;
-  const step = (i: number) => (i === n - 1 ? length - along[i] : along[i + 1] - along[i]);
-  const decelerating = (i: number) => speed[next(i)] < speed[i] - 1e-6;
+  const { speed, distance: along } = profile;
+  const walker = profileWalker(profile);
+  const { n, next, decelerating } = walker;
   let origin = 0;
   while (origin < n && decelerating(origin)) origin++;
   const targets: CornerTargets[] = [];
@@ -426,17 +536,10 @@ export function cornerTargets(profile: SpeedProfile, limits: VehicleLimits, mini
     let apex = i;
     while (decelerating(apex)) apex = next(apex);
     if (speed[i] - speed[apex] < minimumDrop) continue;
-    let full = apex;
-    for (let guard = 0; guard < n; guard++) {
-      const v = speed[full];
-      const acceleration = (speed[next(full)] ** 2 - v * v) / (2 * step(full));
-      if (acceleration >= 0.9 * limits.drive(v) || v >= limits.topSpeed - 0.5 || decelerating(full)) break;
-      full = next(full);
-    }
+    const full = fullThrottleFrom(profile, walker, limits, apex);
     const previous = targets.at(-1);
     if (previous && (previous.fullThrottleIndex === i || speed[i] - previous.apexSpeed < minimumDrop)) {
-      if (speed[apex] < previous.apexSpeed) Object.assign(previous, { apexIndex: apex, apexAt: along[apex], apexSpeed: speed[apex] });
-      Object.assign(previous, { fullThrottleIndex: full, fullThrottleAt: along[full] });
+      absorbIntoPrevious(previous, profile, apex, full);
       continue;
     }
     targets.push({

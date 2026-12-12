@@ -13,19 +13,24 @@ const UNAVAILABLE_REASON: Record<Extract<TrackBoundaryReference, { source: "unav
   "missing-track-data": "Track boundaries unavailable",
 };
 
-export interface TrackLimitsScan extends InsightAccumulator {
+interface TrackLimitsScan extends InsightAccumulator {
   unavailableReason?: string;
+}
+
+function lapFraction(telemetry: readonly TelemetryPacket[], frame: number): number | null {
+  const first = telemetry[0]?.DistanceTraveled;
+  const last = telemetry[telemetry.length - 1]?.DistanceTraveled;
+  const distance = telemetry[frame]?.DistanceTraveled;
+  if (![first, last, distance].every(Number.isFinite) || !(last > first)) return null;
+  return (distance - first) / (last - first);
 }
 
 /** Name the section a frame falls in from curated segment fractions of lap distance, preferring corners. */
 function sectionAt(telemetry: readonly TelemetryPacket[], segments: readonly NamedSegment[], frame: number): string | null {
-  const first = telemetry[0]?.DistanceTraveled;
-  const last = telemetry[telemetry.length - 1]?.DistanceTraveled;
-  const distance = telemetry[frame]?.DistanceTraveled;
-  if (!Number.isFinite(first) || !Number.isFinite(last) || !Number.isFinite(distance) || !(last > first)) return null;
-  const fraction = (distance - first) / (last - first);
-  const containing = segments.filter((segment) => fraction >= segment.startFrac && fraction <= segment.endFrac);
-  return (containing.find((segment) => segment.type === "corner" && segment.name) ?? containing.find((segment) => segment.name))?.name ?? null;
+  const fraction = lapFraction(telemetry, frame);
+  if (fraction === null) return null;
+  const named = segments.filter((segment) => segment.name && fraction >= segment.startFrac && fraction <= segment.endFrac);
+  return (named.find((segment) => segment.type === "corner") ?? named[0])?.name ?? null;
 }
 
 export function createTrackLimitsScan(

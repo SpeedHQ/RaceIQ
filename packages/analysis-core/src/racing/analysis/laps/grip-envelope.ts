@@ -165,6 +165,100 @@ function lapFrames(lap: GripLapInput, angle: SlipAngleSemantic, combinedAvailabl
   });
 }
 
+interface Pool {
+  lateral: number[];
+  lateralSaturated: number[];
+  braking: number[];
+  brakingSaturated: number[];
+  drive: number[];
+  combined: number[];
+  frictionCircle: { lateral: number; longitudinal: number; combined: number }[];
+}
+
+function emptyPool(): Pool {
+  return { lateral: [], lateralSaturated: [], braking: [], brakingSaturated: [], drive: [], combined: [], frictionCircle: [] };
+}
+
+function kneeFromFrames(framesByLap: readonly (Frame | undefined)[][], angle: SlipAngleSemantic): number | undefined {
+  if (angle !== "radians") return undefined;
+  const samples: { slipDegrees: number; lateral: number }[] = [];
+  for (const frames of framesByLap) {
+    for (const f of frames) {
+      if (f && f.speed >= 15 && f.slip > 0) samples.push({ slipDegrees: f.slip * RAD_TO_DEG, lateral: f.lateral });
+    }
+  }
+  return lateralKnee(samples);
+}
+
+function isSlipSaturated(f: Frame, angle: SlipAngleSemantic, knee: number | undefined): boolean {
+  if (angle === "radians") return knee !== undefined && f.slip * RAD_TO_DEG >= knee;
+  return angle === "ratio" && f.slip >= SATURATED_RATIO;
+}
+
+function isLateralSaturated(f: Frame, angle: SlipAngleSemantic, knee: number | undefined): boolean {
+  const combinedSaturated = f.combined >= SATURATED_RATIO;
+  return isSlipSaturated(f, angle, knee) || (combinedSaturated && f.lateral > Math.abs(f.longitudinal));
+}
+
+function isBrakingSaturated(f: Frame): boolean {
+  const combinedSaturated = f.combined >= SATURATED_RATIO;
+  return f.brake >= PEDAL_SATURATED || f.locked || (combinedSaturated && Math.abs(f.longitudinal) >= f.lateral);
+}
+
+function isBraking(f: Frame): boolean {
+  return f.brake > 0.1 * PEDAL_FULL_SCALE && f.longitudinal < 0;
+}
+
+function isFullThrottle(f: Frame): boolean {
+  return f.accel >= PEDAL_SATURATED && f.brake <= PEDAL_OFF;
+}
+
+function pushWhen(values: number[], condition: boolean, value: number) {
+  if (condition) values.push(value);
+}
+
+function addFrameToPool(pool: Pool, f: Frame, angle: SlipAngleSemantic, knee: number | undefined, frictionCircleOnly: boolean) {
+  const combinedG = Math.hypot(f.lateral, f.longitudinal);
+  const braking = isBraking(f);
+  pool.lateral.push(f.lateral);
+  pool.combined.push(combinedG);
+  if (frictionCircleOnly) pool.frictionCircle.push({ lateral: f.lateral, longitudinal: f.longitudinal, combined: combinedG });
+  pushWhen(pool.lateralSaturated, isLateralSaturated(f, angle, knee), f.lateral);
+  pushWhen(pool.braking, braking, -f.longitudinal);
+  pushWhen(pool.brakingSaturated, braking && isBrakingSaturated(f), -f.longitudinal);
+  pushWhen(pool.drive, isFullThrottle(f), f.longitudinal);
+}
+
+function addFrictionCircleSaturation(pool: Pool) {
+  const edge = quantile(pool.combined, FRICTION_CIRCLE_EDGE);
+  if (edge === undefined) return;
+  for (const sample of pool.frictionCircle) {
+    if (sample.combined < edge) continue;
+    if (sample.lateral > Math.abs(sample.longitudinal)) pool.lateralSaturated.push(sample.lateral);
+    else if (sample.longitudinal < 0) pool.brakingSaturated.push(-sample.longitudinal);
+  }
+}
+
+function peakWithSource(saturatedValues: readonly number[], allValues: readonly number[]): { value?: number; source?: GripSource } {
+  const saturated = quantile(saturatedValues, 0.9);
+  if (saturated !== undefined) return { value: saturated, source: "saturated" };
+  const value = quantile(allValues, 0.98);
+  return value === undefined ? {} : { value, source: "demonstrated" };
+}
+
+function binFromPool(pool: Pool, index: number): GripBin {
+  const lateral = peakWithSource(pool.lateralSaturated, pool.lateral);
+  const braking = peakWithSource(pool.brakingSaturated, pool.braking);
+  const bin: GripBin = { speed: (index + 0.5) * BIN_WIDTH, samples: pool.lateral.length };
+  bin.lateral = lateral.value;
+  if (lateral.source) bin.lateralSource = lateral.source;
+  bin.braking = braking.value;
+  if (braking.source) bin.brakingSource = braking.source;
+  bin.drive = quantile(pool.drive, 0.5);
+  bin.combined = quantile(pool.combined, 0.98);
+  return bin;
+}
+
 /**
  * Fits the envelope from the driver's laps. Slip is read per semantic: radians
  * for `tires.tire-slip-angle`, a saturating ratio for
@@ -175,66 +269,24 @@ export function fitGripEnvelope(laps: readonly GripLapInput[], gameId: GameId): 
   const combinedAvailable = hasCombinedSlip(gameId);
   const frictionCircleOnly = angle === "none" && !combinedAvailable;
   const framesByLap = laps.map((lap) => lapFrames(lap, angle, combinedAvailable));
+  const knee = kneeFromFrames(framesByLap, angle);
 
-  let knee: number | undefined;
-  if (angle === "radians") {
-    const samples: { slipDegrees: number; lateral: number }[] = [];
-    for (const frames of framesByLap) {
-      for (const f of frames) {
-        if (f && f.speed >= 15 && f.slip > 0) samples.push({ slipDegrees: f.slip * RAD_TO_DEG, lateral: f.lateral });
-      }
-    }
-    knee = lateralKnee(samples);
-  }
-
-  type Pool = { lateral: number[]; lateralSaturated: number[]; braking: number[]; brakingSaturated: number[]; drive: number[]; combined: number[]; frictionCircle: { lateral: number; longitudinal: number; combined: number }[] };
   const pools: Pool[] = [];
   let topSpeed = 0;
   for (const frames of framesByLap) {
     for (const f of frames) {
       if (!f) continue;
       topSpeed = Math.max(topSpeed, f.speed);
-      const pool = (pools[Math.floor(f.speed / BIN_WIDTH)] ??= { lateral: [], lateralSaturated: [], braking: [], brakingSaturated: [], drive: [], combined: [], frictionCircle: [] });
-      const lateralG = f.lateral;
-      pool.lateral.push(lateralG);
-      const combinedG = Math.hypot(lateralG, f.longitudinal);
-      pool.combined.push(combinedG);
-      if (frictionCircleOnly) pool.frictionCircle.push({ lateral: lateralG, longitudinal: f.longitudinal, combined: combinedG });
-      const slipSaturated =
-        angle === "radians" ? knee !== undefined && f.slip * RAD_TO_DEG >= knee : angle === "ratio" && f.slip >= SATURATED_RATIO;
-      const combinedSaturated = f.combined >= SATURATED_RATIO;
-      if (slipSaturated || (combinedSaturated && lateralG > Math.abs(f.longitudinal))) pool.lateralSaturated.push(lateralG);
-      if (f.brake > 0.1 * PEDAL_FULL_SCALE && f.longitudinal < 0) {
-        pool.braking.push(-f.longitudinal);
-        if (f.brake >= PEDAL_SATURATED || f.locked || (combinedSaturated && Math.abs(f.longitudinal) >= lateralG)) pool.brakingSaturated.push(-f.longitudinal);
-      }
-      if (f.accel >= PEDAL_SATURATED && f.brake <= PEDAL_OFF) pool.drive.push(f.longitudinal);
+      const pool = (pools[Math.floor(f.speed / BIN_WIDTH)] ??= emptyPool());
+      addFrameToPool(pool, f, angle, knee, frictionCircleOnly);
     }
   }
 
   const bins: GripBin[] = [];
-  for (let b = 0; b < pools.length; b++) {
-    const pool = pools[b];
-    if (!pool) continue;
-    if (frictionCircleOnly) {
-      const edge = quantile(pool.combined, FRICTION_CIRCLE_EDGE);
-      for (const sample of pool.frictionCircle) {
-        if (edge === undefined || sample.combined < edge) continue;
-        if (sample.lateral > Math.abs(sample.longitudinal)) pool.lateralSaturated.push(sample.lateral);
-        else if (sample.longitudinal < 0) pool.brakingSaturated.push(-sample.longitudinal);
-      }
-    }
-    const bin: GripBin = { speed: (b + 0.5) * BIN_WIDTH, samples: pool.lateral.length };
-    const lateralSaturated = quantile(pool.lateralSaturated, 0.9);
-    bin.lateral = lateralSaturated ?? quantile(pool.lateral, 0.98);
-    if (bin.lateral !== undefined) bin.lateralSource = lateralSaturated !== undefined ? "saturated" : "demonstrated";
-    const brakingSaturated = quantile(pool.brakingSaturated, 0.9);
-    bin.braking = brakingSaturated ?? quantile(pool.braking, 0.98);
-    if (bin.braking !== undefined) bin.brakingSource = brakingSaturated !== undefined ? "saturated" : "demonstrated";
-    bin.drive = quantile(pool.drive, 0.5);
-    bin.combined = quantile(pool.combined, 0.98);
-    bins.push(bin);
-  }
+  pools.forEach((pool, index) => {
+    if (frictionCircleOnly) addFrictionCircleSaturation(pool);
+    bins.push(binFromPool(pool, index));
+  });
   return { binWidth: BIN_WIDTH, bins, lateralSlipKnee: knee, topSpeed };
 }
 

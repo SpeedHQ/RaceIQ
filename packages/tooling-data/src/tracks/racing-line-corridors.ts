@@ -35,8 +35,7 @@ const trackIds: Record<string, () => string[]> = {
 
 const pairedEdges = (leftEdge: Point[], rightEdge: Point[]) => leftEdge.length >= 10 && leftEdge.length === rightEdge.length;
 
-/** Every bundled track, AMS2 layout and AC Evo free-roam route whose paired edges can hold a racing line. */
-export function* racingLineCorridors(): Generator<RacingLineCorridor> {
+function* catalogCorridors(): Generator<RacingLineCorridor> {
   for (const [gameId, ids] of Object.entries(trackIds)) {
     for (const trackId of ids()) {
       const boundary = getTrackBoundariesById(trackId, gameId);
@@ -45,6 +44,9 @@ export function* racingLineCorridors(): Generator<RacingLineCorridor> {
       yield { gameId, key: trackId, trackId, leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, closed: true, hasNativeLine };
     }
   }
+}
+
+function* ams2Corridors(): Generator<RacingLineCorridor> {
   const ams2TrackIds = new Map<string, string>();
   for (const track of ams2TrackCatalog) {
     const layout = getAMS2TrackLayout(Number(track.id));
@@ -55,10 +57,20 @@ export function* racingLineCorridors(): Generator<RacingLineCorridor> {
     if (!boundary || !pairedEdges(boundary.leftEdge, boundary.rightEdge)) continue;
     yield { gameId: "ams2", key: ams2LayoutRacelineKey(layout), trackId: ams2TrackIds.get(layout) ?? null, leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, closed: true, hasNativeLine: false };
   }
+}
+
+function* freeRoamCorridors(): Generator<RacingLineCorridor> {
   for (const map of AC_EVO_FREE_ROAM_MAPS) {
     for (const route of getAllAcEvoFreeRoamRoutes(map)) {
       if (!pairedEdges(route.leftEdge, route.rightEdge)) continue;
       yield { gameId: "ac-evo", key: acEvoFreeRoamRacelineKey(map.key, route.id), trackId: null, leftEdge: route.leftEdge, rightEdge: route.rightEdge, closed: false, hasNativeLine: false };
     }
   }
+}
+
+/** Every bundled track, AMS2 layout and AC Evo free-roam route whose paired edges can hold a racing line. */
+export function* racingLineCorridors(): Generator<RacingLineCorridor> {
+  yield* catalogCorridors();
+  yield* ams2Corridors();
+  yield* freeRoamCorridors();
 }

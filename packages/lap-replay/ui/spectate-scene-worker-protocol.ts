@@ -9,7 +9,7 @@ import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import type { GeneratedLine, LapExcursion } from "@raceiq/shared/racing/tracks/racing-line-contract";
 
 export type SpectateSceneFetch = (path: string, init?: RequestInit) => Promise<Response>;
-export interface PersonalLineBanner {
+interface PersonalLineBanner {
   heading: string;
   value: string;
   detail: string | null;

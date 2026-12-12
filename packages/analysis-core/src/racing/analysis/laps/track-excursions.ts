@@ -95,6 +95,47 @@ function reportsPit(packet: TelemetryPacket): boolean {
  * for ACC, AC Evo and FM against the direction of travel). A wheel is out when
  * it lies beyond the left or right edge of the cross-section nearest the car.
  */
+function stationCentres(corridor: TrackCorridor, stations: number) {
+  const x = new Float64Array(stations);
+  const z = new Float64Array(stations);
+  for (let i = 0; i < stations; i++) {
+    x[i] = (corridor.leftEdge[i].x + corridor.rightEdge[i].x) / 2;
+    z[i] = (corridor.leftEdge[i].z + corridor.rightEdge[i].z) / 2;
+  }
+  return { x, z };
+}
+
+function createCrossSection(left: Point, right: Point) {
+  const acrossX = right.x - left.x;
+  const acrossZ = right.z - left.z;
+  const width = Math.hypot(acrossX, acrossZ);
+  if (!(width > 0)) return undefined;
+  // Position along the cross-section, 0 at the left edge and `width` at the right.
+  const along = (px: number, pz: number) => ((px - left.x) * acrossX + (pz - left.z) * acrossZ) / width;
+  const beyond = (offset: number) => (offset < 0 ? -offset : offset > width ? offset - width : 0);
+  return (px: number, pz: number) => beyond(along(px, pz));
+}
+
+function countWheelsBeyond(
+  distanceBeyond: (x: number, z: number) => number,
+  x: number,
+  z: number,
+  yaw: number,
+  footprint: CarFootprint,
+): number {
+  const forwardX = Math.sin(yaw);
+  const forwardZ = Math.cos(yaw);
+  let out = 0;
+  for (const longitudinal of [footprint.halfWheelbase, -footprint.halfWheelbase]) {
+    for (const lateral of [footprint.halfTrack, -footprint.halfTrack]) {
+      const wheelX = x + longitudinal * forwardX + lateral * forwardZ;
+      const wheelZ = z + longitudinal * forwardZ - lateral * forwardX;
+      if (distanceBeyond(wheelX, wheelZ) > 0) out++;
+    }
+  }
+  return out;
+}
+
 export function wheelsOutside(
   packets: readonly TelemetryPacket[],
   corridor: TrackCorridor,
@@ -105,20 +146,9 @@ export function wheelsOutside(
   const pit = new Uint8Array(packets.length);
   const carOutside = new Float32Array(packets.length);
   if (stations < 3) return { count, pit, carOutside };
-  const centreX = new Float64Array(stations);
-  const centreZ = new Float64Array(stations);
-  for (let i = 0; i < stations; i++) {
-    centreX[i] = (corridor.leftEdge[i].x + corridor.rightEdge[i].x) / 2;
-    centreZ[i] = (corridor.leftEdge[i].z + corridor.rightEdge[i].z) / 2;
-  }
-  const nearest = createNearestStation(centreX, centreZ);
+  const centres = stationCentres(corridor, stations);
+  const nearest = createNearestStation(centres.x, centres.z);
   const nearPitLane = createPitLaneReach(corridor.pitLane);
-  const wheelOffsets = [
-    [footprint.halfWheelbase, footprint.halfTrack],
-    [footprint.halfWheelbase, -footprint.halfTrack],
-    [-footprint.halfWheelbase, footprint.halfTrack],
-    [-footprint.halfWheelbase, -footprint.halfTrack],
-  ] as const;
 
   for (let frame = 0; frame < packets.length; frame++) {
     const packet = packets[frame];
@@ -128,26 +158,10 @@ export function wheelsOutside(
     if (reportsPit(packet) || nearPitLane(x, z)) pit[frame] = 1;
 
     const { station } = nearest(x, z);
-    const left = corridor.leftEdge[station];
-    const right = corridor.rightEdge[station];
-    const acrossX = right.x - left.x;
-    const acrossZ = right.z - left.z;
-    const width = Math.hypot(acrossX, acrossZ);
-    if (!(width > 0)) continue;
-    // Position along the cross-section, 0 at the left edge and `width` at the right.
-    const along = (px: number, pz: number) => ((px - left.x) * acrossX + (pz - left.z) * acrossZ) / width;
-    const beyond = (offset: number) => (offset < 0 ? -offset : offset > width ? offset - width : 0);
-
-    carOutside[frame] = beyond(along(x, z));
-    const forwardX = Math.sin(packet.Yaw);
-    const forwardZ = Math.cos(packet.Yaw);
-    let out = 0;
-    for (const [longitudinal, lateral] of wheelOffsets) {
-      const wheelX = x + longitudinal * forwardX + lateral * forwardZ;
-      const wheelZ = z + longitudinal * forwardZ - lateral * forwardX;
-      if (beyond(along(wheelX, wheelZ)) > 0) out++;
-    }
-    count[frame] = out;
+    const distanceBeyond = createCrossSection(corridor.leftEdge[station], corridor.rightEdge[station]);
+    if (!distanceBeyond) continue;
+    carOutside[frame] = distanceBeyond(x, z);
+    count[frame] = countWheelsBeyond(distanceBeyond, x, z, packet.Yaw, footprint);
   }
   return { count, pit, carOutside };
 }
@@ -162,29 +176,22 @@ export function trackExcursions(
   { minFrames = 3, mergeGapSeconds = 0.2 }: { minFrames?: number; mergeGapSeconds?: number } = {},
 ): TrackExcursion[] {
   const runs: TrackExcursion[] = [];
-  let start = -1;
-  let end = -1;
-  let maxWheelsOut = 0;
-  let frames = 0;
-  let gap = 0;
+  let run: { start: number; end: number; maxWheelsOut: number; frames: number; gap: number } | undefined;
   const flush = () => {
-    if (start >= 0 && frames >= minFrames) runs.push({ start, end, maxWheelsOut });
-    start = -1;
-    maxWheelsOut = 0;
-    frames = 0;
-    gap = 0;
+    if (run && run.frames >= minFrames) runs.push({ start: run.start, end: run.end, maxWheelsOut: run.maxWheelsOut });
+    run = undefined;
   };
   for (let i = 0; i < wheels.count.length; i++) {
     const out = wheels.pit[i] ? 0 : wheels.count[i];
     if (out > 0) {
-      if (start < 0) start = i;
-      end = i;
-      frames++;
-      gap = 0;
-      if (out > maxWheelsOut) maxWheelsOut = out;
-    } else if (start >= 0) {
-      gap += dt[i] > 0 ? dt[i] : 0;
-      if (gap > mergeGapSeconds + 1e-9 || !(dt[i] > 0)) flush();
+      run ??= { start: i, end: i, maxWheelsOut: 0, frames: 0, gap: 0 };
+      run.end = i;
+      run.frames++;
+      run.gap = 0;
+      run.maxWheelsOut = Math.max(run.maxWheelsOut, out);
+    } else if (run) {
+      run.gap += positiveStep(dt, i);
+      if (run.gap > mergeGapSeconds + 1e-9 || !(dt[i] > 0)) flush();
     }
   }
   flush();
@@ -199,27 +206,27 @@ export function medianCarOutside(wheels: WheelsOutside): number {
 }
 
 /** Frames the grip fit and line-offset checks must ignore: 2 or more wheels out (pit frames aside), padded by `padSeconds` each side. */
+function positiveStep(dt: readonly number[], index: number): number {
+  return dt[index] > 0 ? dt[index] : 0;
+}
+
+function padFlagged(mask: Uint8Array, flagged: Uint8Array, dt: readonly number[], padSeconds: number, direction: 1 | -1) {
+  const n = flagged.length;
+  const stepOffset = direction === 1 ? -1 : 0;
+  let since = Infinity;
+  for (let k = 0; k < n; k++) {
+    const i = direction === 1 ? k : n - 1 - k;
+    since = flagged[i] ? 0 : since + positiveStep(dt, i + stepOffset);
+    if (since <= padSeconds) mask[i] = 1;
+  }
+}
+
 export function fittingMask(wheels: WheelsOutside, dt: readonly number[], padSeconds = 0.5): Uint8Array {
   const n = wheels.count.length;
-  const mask = new Uint8Array(n);
   const flagged = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    if (!wheels.pit[i] && wheels.count[i] >= 2) {
-      flagged[i] = 1;
-      mask[i] = 1;
-    }
-  }
-  let since = Infinity;
-  for (let i = 0; i < n; i++) {
-    if (flagged[i]) since = 0;
-    else if (i > 0) since += dt[i - 1] > 0 ? dt[i - 1] : 0;
-    if (since <= padSeconds) mask[i] = 1;
-  }
-  since = Infinity;
-  for (let i = n - 1; i >= 0; i--) {
-    if (flagged[i]) since = 0;
-    else since += dt[i] > 0 ? dt[i] : 0;
-    if (since <= padSeconds) mask[i] = 1;
-  }
+  for (let i = 0; i < n; i++) flagged[i] = !wheels.pit[i] && wheels.count[i] >= 2 ? 1 : 0;
+  const mask = Uint8Array.from(flagged);
+  padFlagged(mask, flagged, dt, padSeconds, 1);
+  padFlagged(mask, flagged, dt, padSeconds, -1);
   return mask;
 }

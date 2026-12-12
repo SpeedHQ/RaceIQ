@@ -12,7 +12,8 @@
     "./lib/compression": "./src/lib/compression.ts",
     "./tracks/track-coverage": "./src/tracks/track-coverage.ts",
     "./telemetry/generate-demo-fixture": "./src/telemetry/generate-demo-fixture.ts",
-    "./tracks/racing-line-corridors": "./src/tracks/racing-line-corridors.ts"
+    "./tracks/racing-line-corridors": "./src/tracks/racing-line-corridors.ts",
+    "./tracks/station-fractions": "./src/tracks/station-fractions.ts"
   },
   "scripts": {
     "lint": "oxlint .",

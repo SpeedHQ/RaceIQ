@@ -14,7 +14,7 @@ const bins = Array.from({ length: 12 }, (_, i) => {
   };
 });
 
-export const fullEnvelope: GripEnvelope = { binWidth: 6, bins, topSpeed: 82 };
+const fullEnvelope: GripEnvelope = { binWidth: 6, bins, topSpeed: 82 };
 
 export const readyLine: PersonalRacingLine = {
   status: "ready",
