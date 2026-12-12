@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { unzipSync, strFromU8 } from "fflate";
+import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { diagnosticsRoutes } from "../../src/routes/system/diagnostics-routes";
 import { logLlmEvent } from "@raceiq/assistant/ai/diagnostic-logging";
 
@@ -46,5 +49,30 @@ describe("diagnostics export", () => {
       chat: { error: string | null };
     };
     expect(diagnostics.chat.error).toBe(marker);
+  });
+
+  test("includes crash and launcher logs, keeping only the newest bytes", async () => {
+    const crashPath = join(USER_DATA_DIR, "crash.log");
+    const launcherPath = join(USER_DATA_DIR, "launcher.log");
+    const oldCrash = "[2026-01-01T00:00:00.000Z] FATAL: old\n".repeat(10_000);
+    writeFileSync(crashPath, `${oldCrash}[2026-12-12T11:39:21.000Z] FATAL: newest crash\n`);
+    writeFileSync(launcherPath, "12/12/2026 11:40:06  Starting new raceiq.exe\n");
+    try {
+      const response = await diagnosticsRoutes.request("/api/diagnostics");
+      const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      const crash = strFromU8(archive["crash.log"]);
+      expect(crash.endsWith("FATAL: newest crash\n")).toBe(true);
+      expect(crash.length).toBe(256 * 1024);
+      expect(strFromU8(archive["launcher.log"])).toContain("Starting new raceiq.exe");
+    } finally {
+      rmSync(crashPath, { force: true });
+      rmSync(launcherPath, { force: true });
+    }
+  });
+
+  test("omits crash and launcher logs that do not exist", async () => {
+    const response = await diagnosticsRoutes.request("/api/diagnostics");
+    const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    expect(Object.keys(archive).sort()).toEqual(["diagnostics.json", "logs.txt"]);
   });
 });

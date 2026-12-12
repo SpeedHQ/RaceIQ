@@ -10,6 +10,7 @@
  * The parser auto-detects whether incoming packets are Forza Dash (324 bytes)
  * or F1 2025 format based on packet structure and header signatures.
  */
+import { Data, Effect } from "effect";
 import { resolve } from "node:path";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
@@ -25,8 +26,12 @@ import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
 const PACKETS_PER_SEC_WINDOW = 1000;
+class PacketProcessingFailed extends Data.TaggedError("PacketProcessingFailed")<{ readonly cause: unknown }> {}
 
-class UdpListener {
+export class UdpListener {
+  private readonly ingest: typeof processPacket;
+  constructor(ingest: typeof processPacket = processPacket) { this.ingest = ingest; }
+
   private _droppedPackets = 0;
   private _totalPackets = 0;
   private _receiving = false;
@@ -44,6 +49,7 @@ class UdpListener {
   private _forzaRaceActive = false;
   private _lastStatusAt = performance.now();
   private _statusTimer: ReturnType<typeof setInterval> | null = null;
+  private _lastProcessingError: string | null = null;
 
   get droppedPackets(): number {
     return this._droppedPackets;
@@ -178,7 +184,7 @@ class UdpListener {
     // Use dgram for socket buffer tuning — Bun.udpSocket doesn't expose setsockopt
     const dgram = require("node:dgram");
     const sock = dgram.createSocket("udp4");
-    sock.on("message", (sourceFrame: Buffer) => this.handlePacket(sourceFrame));
+    sock.on("message", (sourceFrame: Buffer) => { Effect.runFork(this.receivePacket(sourceFrame)); });
     await new Promise<void>((resolve, reject) => {
       sock.bind(port, hostname, () => {
         this._port = sock.address().port;
@@ -226,7 +232,23 @@ class UdpListener {
 
     this._receiving = true;
     if (packet.gameId === "fm-2023") this._forzaRaceActive = true;
-    await processPacket(packet, sourceFrame, frameTimeMs);
+    await this.ingest(packet, sourceFrame, frameTimeMs);
+    this._lastProcessingError = null;
+  }
+
+  // A rejected datagram handler is an unhandled rejection, which bootstrap.ts turns into process exit.
+  private receivePacket(sourceFrame: Buffer) {
+    return Effect.tryPromise({ try: () => this.handlePacket(sourceFrame), catch: cause => new PacketProcessingFailed({ cause }) }).pipe(
+      Effect.catchTag("PacketProcessingFailed", ({ cause }) => Effect.sync(() => this.onPacketFailed(cause))),
+    );
+  }
+
+  private onPacketFailed(error: unknown): void {
+    this._droppedPackets++;
+    const message = error instanceof Error ? error.message : String(error);
+    if (message === this._lastProcessingError) return;
+    this._lastProcessingError = message;
+    console.error("[UDP] Packet processing failed; dropping packet:", error);
   }
 
   async stop(): Promise<void> {
