@@ -75,6 +75,48 @@ test.each(["flat", "nested"] as const)("%s owner suites load declared preloads a
   }
 });
 
+test.each([true, false])("integration shards isolate data directories and propagate failure (fail=%p)", (fail) => {
+  const root = mkdtempSync(resolve(tmpdir(), "raceiq-owner-shards-"));
+  try {
+    const result = resolve(root, "result.jsonl");
+    mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
+    for (const file of ["run-suite.ts", "check-shards.ts", "owners.ts"]) {
+      writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
+    }
+    writeFileSync(resolve(root, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
+    mkdirSync(resolve(root, "packages/owner/test"), { recursive: true });
+    writeFileSync(resolve(root, "packages/owner/package.json"), JSON.stringify({ name: "@fixture/owner", raceiq: { integrationShards: 2 } }));
+    const names = ["a", "b", "c"];
+    writeFileSync(resolve(root, "packages/owner/test/integration-files.txt"), names.map((name) => `packages/owner/test/${name}.test.ts`).join("\n"));
+    for (const name of names) {
+      writeFileSync(resolve(root, `packages/owner/test/${name}.test.ts`), `
+        import { expect, test } from "bun:test";
+        import { appendFileSync } from "node:fs";
+        test("${name}", () => {
+          appendFileSync(process.env.RESULT_PATH!, JSON.stringify({ name: "${name}", dataDir: process.env.DATA_DIR }) + "\\n");
+          expect(${fail && name === "c"}).toBe(false);
+        });
+      `);
+    }
+    const child = Bun.spawnSync([process.execPath, "packages/tooling/test/run-suite.ts", "integration", "--package", "@fixture/owner"], {
+      cwd: root,
+      env: { ...process.env, RESULT_PATH: result },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output = child.stdout.toString() + child.stderr.toString();
+    expect(child.exitCode, output).toBe(fail ? 1 : 0);
+    expect(output).toContain("[shard 2/2]");
+    const rows = readFileSync(result, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { name: string; dataDir: string });
+    const dirs = Object.fromEntries(rows.map((row) => [row.name, row.dataDir]));
+    expect(Object.keys(dirs).sort()).toEqual(names);
+    expect(dirs.a).toBe(dirs.c!);
+    expect(dirs.a).not.toBe(dirs.b!);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("application preload is an explicit input of its consuming suites", () => {
   const root = resolve(import.meta.dir, "../../../..");
   const config = JSON.parse(generateTurboInputs(root)) as { tasks: Record<string, { inputs?: string[] }> };
