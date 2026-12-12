@@ -91,7 +91,6 @@ apps/backend/test/setups/tuning/tune-queries.test.ts
 apps/backend/test/telemetry/bin-fixture-detection.test.ts
 apps/backend/test/telemetry/dynamic-sector-persistence.test.ts
 apps/backend/test/telemetry/line-spread-cache.test.ts
-apps/backend/test/telemetry/live-pipeline-calibration.test.ts
 apps/backend/test/telemetry/pipeline-live-issues.test.ts
 apps/backend/test/tracks/discovered-cars.test.ts
 apps/backend/test/tracks/discovered-tracks.test.ts

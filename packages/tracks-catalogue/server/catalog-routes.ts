@@ -8,8 +8,6 @@ import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/h
 import { getLapCountsByTrack } from "@raceiq/backend-core/db/track-queries";
 import { countTimeAttackRuns } from "@raceiq/db/time-attack-queries";
 import { getTrackLengthMetersById, getTrackOutlineById, hasRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
-import { loadSharedOutline } from "@raceiq/shared/racing/tracks/geometry/shared";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
@@ -257,21 +255,13 @@ export const trackCatalogRoutes = new Hono()
           catalogTracks.map((track) => String(track.ordinal)),
         );
         const catalogEntries = catalogTracks.map((info) => {
-          const hasShared = !!(
-            info.commonTrackName &&
-            loadSharedOutline(info.commonTrackName) &&
-            loadLabelledSegments(
-              info.commonTrackName,
-              "iracing",
-            ).length > 0
-          );
           const hasGenerated = hasRecordedOutlineById(
             String(info.ordinal),
             "iracing",
           );
           const hasOfficialSvg = !!info.mapUrl;
           const hasOutline =
-            hasShared || hasOfficialSvg || hasGenerated;
+            hasOfficialSvg || hasGenerated;
           return {
             id: String(info.ordinal),
             name: info.name,
@@ -297,13 +287,11 @@ export const trackCatalogRoutes = new Hono()
             mapUrl: info.mapUrl
               ? `/api/iracing-assets/tracks/${info.ordinal}`
               : null,
-            outlineSource: hasShared
-              ? "shared"
-              : hasOfficialSvg
-                ? "official-svg"
-                : hasGenerated
-                  ? "generated"
-                  : null,
+            outlineSource: hasOfficialSvg
+              ? "official-svg"
+              : hasGenerated
+                ? "generated"
+                : null,
             commonTrackName: info.commonTrackName || null,
             createdAt: null,
             lapCount: lapCounts.get(String(info.ordinal)) ?? 0,

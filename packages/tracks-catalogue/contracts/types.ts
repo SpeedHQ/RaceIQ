@@ -64,8 +64,3 @@ export interface TrackBoundaries {
   pitLane: Point[] | null;
   coordSystem: string;
 }
-
-export interface TrackCalibration {
-  calibrated: boolean;
-  pointsCollected: number;
-}

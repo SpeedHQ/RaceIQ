@@ -12,4 +12,4 @@ export interface TrackBoundary {
   additionalSections?: Pick<TrackBoundary, "leftEdge" | "rightEdge">[];
 }
 
-export type TrackSource = "tumftm" | "osm" | "recorded";
+
