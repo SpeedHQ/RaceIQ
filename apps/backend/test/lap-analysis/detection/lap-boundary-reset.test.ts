@@ -100,6 +100,27 @@ describe("detectLapReset", () => {
 });
 
 describe("pre-write lap checkpoint hints", () => {
+  test("does not leave a running-start candidate on a session reset", async () => {
+    const engine = new OrdinalDetectorEngine({
+      now: () => 1_000,
+      createSession: async (packet) => ({ carId: packet.carId, trackId: packet.trackId, gameId: packet.gameId }),
+      finalizeLap: async () => false,
+      finalizeIncompleteLap: async () => {},
+      finalizeStaleLap: async () => {},
+      finalizeSession: async () => {},
+    });
+    Object.assign(engine.state, {
+      session: { sessionKey: 1, carId: "100", trackId: "5", gameId: "f1-2025" },
+      lapNumber: -1,
+    });
+
+    await engine.feed(pkt({ gameId: "f1-2025", LapNumber: 2, CurrentLap: 8, carId: "100", trackId: "5" }), 1_000, 10);
+    engine.drainOwnershipTransitions();
+    await engine.feed(pkt({ gameId: "f1-2025", LapNumber: 1, CurrentLap: 0, carId: "100", trackId: "5" }), 1_100, 11);
+
+    expect(engine.drainOwnershipTransitions().some(({ kind }) => kind === "candidate-start")).toBe(false);
+  });
+
   test("ordinal detector checkpoints lap changes and same-lap resets", () => {
     const engine = new OrdinalDetectorEngine({
       now: () => 1_000,
