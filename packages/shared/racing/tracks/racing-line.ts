@@ -413,7 +413,7 @@ const MAX_STATIONS_AT_FINE_SPACING = 6000;
 // Jittery edge sampling can place a cross-section behind its predecessor; a folded
 // station sequence makes any line through it backtrack, so keep only stations that
 // lie between the last kept one and the road a few stations ahead.
-function forwardStations(left: Point[], right: Point[], closed: boolean) {
+export function forwardStations(left: Point[], right: Point[], closed: boolean) {
   const n = left.length;
   const mid = left.map((p, i) => lerp(p, right[i], 0.5));
   const keep = [0];

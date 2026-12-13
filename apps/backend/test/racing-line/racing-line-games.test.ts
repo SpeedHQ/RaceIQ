@@ -18,6 +18,7 @@ import {
   type LapRacingLineComparison,
   type PersonalRacingLine,
 } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { forwardStations } from "@raceiq/shared/racing/tracks/racing-line";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { compareLapToLine, type ReadyRacingLine } from "@raceiq/backend-core/racing-line/compare";
 import { solveRacingLine } from "@raceiq/backend-core/racing-line/build-worker";
@@ -149,11 +150,14 @@ for (const name of Object.keys(RACING_LINE_FIXTURES) as RacingLineFixtureName[])
     test("B1/IC1: line stays inside the track boundaries minus the car margin at every station", () => {
       const boundary = getTrackBoundariesById(fixture.trackId, fixture.gameId);
       expect(boundary).not.toBeNull();
+      // Game edges fold back in places; judge sides against the forward-only corridor the solver uses.
+      const stations = forwardStations(boundary!.leftEdge, boundary!.rightEdge, true);
+      const corridor = { left: [...stations.left, stations.left[0]!], right: [...stations.right, stations.right[0]!] };
       let notBetween = 0;
       let tightest = Infinity;
       for (const [x, z] of ready.line.points) {
         const point = { x, z };
-        if (sideOfNearestSegment(point, boundary!.leftEdge) * sideOfNearestSegment(point, boundary!.rightEdge) >= 0) notBetween++;
+        if (sideOfNearestSegment(point, corridor.left) * sideOfNearestSegment(point, corridor.right) >= 0) notBetween++;
         tightest = Math.min(tightest, polylineDistance(point, boundary!.leftEdge), polylineDistance(point, boundary!.rightEdge));
       }
       expect(notBetween).toBe(0);
