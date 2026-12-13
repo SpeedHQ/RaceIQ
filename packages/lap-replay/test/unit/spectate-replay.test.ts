@@ -67,9 +67,9 @@ test("opponent distance alignment preserves exact samples around missing distanc
   };
   const result = alignLmuOpponentPositionTraces(rows as never, opponent as never, { step: 10 });
   const x = result!.traces.find((trace) => trace.semanticId === "motion.position-x")!;
-  expect(x.player[1]!.value).toBe(-10);
+  expect(x.player[1]!.value).toBe(10);
   expect(x.player[2]!.value).toBeNull();
-  expect(x.player[3]!.value).toBe(-30);
+  expect(x.player[3]!.value).toBe(30);
 });
 
 function lap(duration: number, distanceAt: (time: number) => number): SpectateLap {

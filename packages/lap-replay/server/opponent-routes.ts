@@ -14,7 +14,7 @@ import {
   reportLmuOpponentIndexReadFailure,
 } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { LmuOpponentIndexError, loadLmuOpponentInterval, readLmuOpponentCatalogSummary, readLmuOpponentIndex, type LmuOpponentIndex, type LmuOpponentIndexSourceDependency } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
-import { canonicalLmuOpponentX, LmuOpponentSourceError, projectLmuOpponentTelemetry, type LmuOpponentLapInterval } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
+import { canonicalLmuOpponentZ, LmuOpponentSourceError, projectLmuOpponentTelemetry, type LmuOpponentLapInterval } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { groupLmuOpponentSessions as groupOpponentSessions } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import { encodeLmuContext, encodeLmuResolvedValue } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
@@ -81,7 +81,7 @@ function sourceValue(
 ): ResolvedValue<number> | null {
   const value = numeric(point.channels[sourceId]);
   if (!value) return null;
-  return { ...(sourceId === "motion.competitor.position.x" ? canonicalLmuOpponentX(value) : value), semanticId };
+  return { ...(sourceId === "motion.competitor.position.z" ? canonicalLmuOpponentZ(value) : value), semanticId };
 }
 
 function missingValue(template: ResolvedValue<number>, semanticId: string): ResolvedValue<number> {
