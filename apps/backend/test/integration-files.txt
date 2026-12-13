@@ -6,6 +6,7 @@ apps/backend/test/db/database-path.test.ts
 apps/backend/test/db/dashboard-queries.test.ts
 apps/backend/test/session-capture/raw-binary-storage.test.ts
 apps/backend/test/session-capture/historical-reconciliation.test.ts
+apps/backend/test/session-capture/single-pass-replay.test.ts
 apps/backend/test/motec/motec-import.test.ts
 apps/backend/test/ai/chat/chat-generations.test.ts
 apps/backend/test/ai/chat/chat-route-context.test.ts
@@ -60,6 +61,7 @@ apps/backend/test/runtime/stale-session-jobs.test.ts
 apps/backend/test/runtime/update-check.test.ts
 apps/backend/test/session-capture/automatic-cleanup.test.ts
 apps/backend/test/session-capture/direct-capture-repair.test.ts
+apps/backend/test/session-capture/capture-lap-detection.test.ts
 apps/backend/test/session-capture/capture-splitting.test.ts
 apps/backend/test/session-capture/seed-splits.test.ts
 apps/backend/test/session-capture/dashboard-processing.test.ts

@@ -6,13 +6,17 @@ import { logger } from "../runtime/logger";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { CapturingDbAdapter, currentTelemetryVersionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { iterateImportedPackets, loadSessionSource, iterateSessionCaptureRecordsFromSource } from "./source-loader";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { iterateImportedPackets, loadSessionSource } from "./source-loader";
+import { RaceSourceAccumulator } from "../race-results/source";
+import { publishSessionResult } from "../race-results/reconcile";
 import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
 import { getLapsForSession, updateLapRawIndex, replaceLapsForSession } from "../db/lap-reprocessing-queries";
-import { liveCaptures, sessions } from "@raceiq/db/schema";
+import { laps, liveCaptures, sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
-import { readDb } from "@raceiq/db";
-import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-queries";
+import { db, readDb } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { enqueueSessionCaptureSplit, updateSession, updateSessionRawFile } from "../db/session-queries";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { detectCaptureLaps } from "./capture-lap-detection";
 export interface ReprocessResult {
@@ -84,11 +88,23 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   const loaded = session.rawFile.endsWith(".motec.zip") ? await loadSessionSource(source) : null;
   const existingLaps = await getLapsForSession(sessionId);
   const capturingDb = new CapturingDbAdapter();
+  const accumulator = new RaceSourceAccumulator(gameId);
+  let packetCount = 0;
+  const frameOrdinals = new Map<number, number>();
+  let packetIdentity: { carId: string; trackId: string } | null = null;
+  const observePacket = (packet: TelemetryPacket): void => {
+    accumulator.add(packet);
+    packetCount++;
+    if (!packetIdentity && packet.carId && packet.trackId) packetIdentity = { carId: String(packet.carId), trackId: String(packet.trackId) };
+  };
   let detectorId: string;
   if (ibt) {
     const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, logger });
     let index = 0;
-    for await (const packet of iterateImportedPackets(source)) await detector.feed(packet, index++);
+    for await (const packet of iterateImportedPackets(source)) {
+      observePacket(packet);
+      await detector.feed(packet, index++);
+    }
     await detector.flushIncompleteLap?.();
     detectorId = detector.detectorId;
   } else if (loaded?.kind === "packets") {
@@ -97,7 +113,9 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
       const offset = loaded.offsetEncoding === "packet-index"
         ? index
         : packetIndexToLegacyMotecOffset(gameId, index);
-      await detector.feed(loaded.packets[index], offset);
+      frameOrdinals.set(offset, index);
+      observePacket(loaded.packets[index]!);
+      await detector.feed(loaded.packets[index]!, offset);
     }
     await detector.flushIncompleteLap?.();
     detectorId = detector.detectorId;
@@ -105,14 +123,18 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
     // Canonical captures, including gzip and sparse records, stream one frame
     // at a time; only MoTeC archives require packet materialization.
     // Without a batch callback the replay cannot stop early, so it always returns a result.
-    detectorId = (await detectCaptureLaps(source, serverGame, capturingDb))!.detectorId;
+    detectorId = (await detectCaptureLaps(source, serverGame, capturingDb, {
+      onFrame: (offset, ordinal) => frameOrdinals.set(offset, ordinal),
+      onOwnedPacket: observePacket,
+    }))!.detectorId;
   }
+  const metricsByCapturedLap = new Map(capturingDb.lapMetrics.map(({ lapId, ...metrics }) => [lapId, metrics]));
 
   const detectedLaps = capturingDb.laps;
   if (existingLaps.length > 0 && detectedLaps.length === 0) {
     throw new Error(`Session ${sessionId} replay detected no laps; preserving ${existingLaps.length} existing lap(s)`);
   }
-  const detectedSession = capturingDb.sessions[0];
+  const detectedSession = capturingDb.sessions[0] ?? packetIdentity;
   const identityChanged = Boolean(detectedSession &&
     ((detectedSession.carId && detectedSession.carId !== session.carId) ||
       (detectedSession.trackId && detectedSession.trackId !== session.trackId)));
@@ -122,20 +144,6 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
   let strategy: "in-place" | "replace";
   let lapsUpdated = 0;
 
-  const frameOrdinals = new Map<number, number>();
-  if (loaded?.kind === "packets") {
-    for (let index = 0; index < loaded.packets.length; index++) {
-      const offset = loaded.offsetEncoding === "packet-index"
-        ? index
-        : packetIndexToLegacyMotecOffset(gameId, index);
-      frameOrdinals.set(offset, index);
-    }
-  } else if (!ibt) {
-    let frameIndex = 0;
-    for await (const record of iterateSessionCaptureRecordsFromSource(source, { strict: true })) {
-      if (record.kind === "frame") frameOrdinals.set(record.offset, frameIndex++);
-    }
-  }
   const frameInterval = (offset: number | null, count: number): [number, number] | null => {
     if (offset == null || count <= 0) return null;
     const start = ibt ? offset : frameOrdinals.get(offset);
@@ -177,6 +185,7 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         detected.classification,
         versionIdentity,
         detected.nativeSectors ?? null,
+        detected.id === undefined ? undefined : metricsByCapturedLap.get(detected.id),
       );
       lapsUpdated++;
     }
@@ -209,13 +218,49 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         nativeSectors: detected.nativeSectors ?? null,
         classification: detected.classification,
         versionIdentity,
+        metrics: detected.id === undefined ? undefined : metricsByCapturedLap.get(detected.id),
         timeAttackRun: detected.id === undefined ? null : runsByCapturedLap.get(detected.id) ?? null,
       };
     });
+    const unplacedNotes: string[] = [];
+    const carriedOntoPreserved = new Set<(typeof replacements)[number]>();
+    for (const orphan of available) {
+      const hasNotes = Boolean(orphan.notes?.trim());
+      if (!hasNotes && !orphan.isFavorite && orphan.tuneId == null) continue;
+      const orphanWindow = frameInterval(orphan.rawByteOffset, orphan.rawFrameCount ?? 0);
+      const overlapping = orphanWindow == null ? [] : replacements.filter((replacement) => {
+        const window = frameInterval(replacement.rawByteOffset, replacement.rawFrameCount);
+        return window != null && overlaps(orphanWindow, window);
+      });
+      if (overlapping.length === 0) {
+        if (hasNotes) unplacedNotes.push(`Lap ${orphan.lapNumber}: ${orphan.notes}`);
+        continue;
+      }
+      const target = overlapping.reduce((best, candidate) => {
+        const shared = (replacement: typeof candidate) =>
+          sharedFrames(orphanWindow!, frameInterval(replacement.rawByteOffset, replacement.rawFrameCount)!);
+        return shared(candidate) > shared(best) ? candidate : best;
+      });
+      if (hasNotes) target.notes = target.notes?.trim() ? `${target.notes}\n\n${orphan.notes}` : orphan.notes;
+      if (orphan.isFavorite) target.isFavorite = true;
+      if (target.tuneId == null) target.tuneId = orphan.tuneId ?? null;
+      if (target.lapId !== null) carriedOntoPreserved.add(target);
+    }
+    if (unplacedNotes.length > 0) {
+      const current = await readDb.select({ notes: sessions.notes }).from(sessions).where(eq(sessions.id, sessionId)).get();
+      const addition = unplacedNotes.join("\n\n");
+      await updateSession(sessionId, { notes: current?.notes?.trim() ? `${current.notes}\n\n${addition}` : addition });
+    }
     await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined);
+    for (const carried of carriedOntoPreserved) {
+      await withDatabaseWrite(() => db.update(laps)
+        .set({ notes: carried.notes, isFavorite: carried.isFavorite, tuneId: carried.tuneId })
+        .where(eq(laps.id, carried.lapId!)).run());
+    }
     lapsUpdated = detectedLaps.length;
   }
 
+  await publishSessionResult(sessionId, gameId, accumulator, packetCount);
   await updateSessionRawFile(sessionId, session.rawFile, detectorId, versionIdentity);
 
   return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated, strategy };

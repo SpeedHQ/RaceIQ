@@ -85,6 +85,8 @@ export interface ManifestLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
+  /** Saved sector times; absent from archives written before they were preserved. */
+  sectorTimes?: number[] | null;
 }
 
 export interface ManifestEntry {
@@ -121,6 +123,44 @@ type RawLapRow = Awaited<ReturnType<typeof getLapsRaw>>[number];
 const MANIFEST_FILE_NAME = "manifest.json";
 const manifestTextEncoder = new TextEncoder();
 const manifestTextDecoder = new TextDecoder();
+
+function isValidExportedLapTiming(metadata: ManifestLap): boolean {
+  return Number.isFinite(metadata.lapTime) && metadata.lapTime >= 0 && typeof metadata.isValid === "boolean"
+    && (metadata.sectorTimes == null || Array.isArray(metadata.sectorTimes));
+}
+
+const SECTOR_SUM_TOLERANCE_SECONDS = 0.05;
+const SECTOR_SUM_TOLERANCE_RATIO = 0.001;
+
+function restorableSectorTimes(metadata: ManifestLap): number[] | null {
+  const sectors = metadata.sectorTimes;
+  if (!Array.isArray(sectors) || sectors.length === 0) return null;
+  if (!sectors.every((s) => Number.isFinite(s) && s > 0)) return null;
+  if (!(metadata.lapTime > 0)) return null;
+  const sum = sectors.reduce((total, s) => total + s, 0);
+  const tolerance = Math.max(SECTOR_SUM_TOLERANCE_SECONDS, metadata.lapTime * SECTOR_SUM_TOLERANCE_RATIO);
+  return Math.abs(sum - metadata.lapTime) <= tolerance ? sectors : null;
+}
+
+async function restoreExportedSectorTimes(
+  imported: readonly { lapId: number; lapNumber: number }[],
+  entry: ManifestEntry | undefined,
+): Promise<void> {
+  if (!entry || !Array.isArray(entry.laps)) return;
+  const updates: { lapId: number; sectorTimes: number[] }[] = [];
+  for (const lap of imported) {
+    const matches = entry.laps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
+    if (matches.length !== 1) continue;
+    const sectorTimes = restorableSectorTimes(matches[0]!);
+    if (sectorTimes) updates.push({ lapId: lap.lapId, sectorTimes });
+  }
+  if (updates.length === 0) return;
+  await withDatabaseWrite(() => db.transaction(async (tx) => {
+    for (const update of updates) {
+      await tx.update(storedLaps).set({ sectorTimes: update.sectorTimes }).where(eq(storedLaps.id, update.lapId)).run();
+    }
+  }));
+}
 
 function parseManifestFile(files: Record<string, Uint8Array>): LapsZipManifest | null {
   const manifestBytes = files[MANIFEST_FILE_NAME];
@@ -741,7 +781,7 @@ export async function buildLapsZip(
         file: fileName, gameId: "iracing", sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -770,7 +810,7 @@ export async function buildLapsZip(
         file: fileName, gameId, sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -1006,7 +1046,7 @@ export async function buildLapsZip(
           frames: opponentRows!,
         },
       } : {}),
-      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
     });
   }
   if (entries.length === 0) {
@@ -1101,6 +1141,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
           continue;
         }
         const result = await commitStagedIbt(staged.token, options.ownership);
+        await restoreExportedSectorTimes(result.laps, entry);
         laps.push(...result.laps);
       } catch (error) {
         skipped++;
@@ -1128,6 +1169,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
           trackId,
           ownership: options.ownership,
         });
+        await restoreExportedSectorTimes(result.laps, entry);
         laps.push(...result.laps);
       } catch (err) {
         skipped++;
@@ -1170,13 +1212,15 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
               const matches = entry.laps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
               if (matches.length !== 1) continue;
               const metadata = matches[0]!;
-              if (!Number.isFinite(metadata.lapTime) || metadata.lapTime < 0 || typeof metadata.isValid !== "boolean") {
-                throw new Error("Invalid exported lap timing or validity");
-              }
+              if (!isValidExportedLapTiming(metadata)) throw new Error("Invalid exported lap timing or validity");
               // Detector owns frame windows; archive metadata preserves saved timing/validity,
-              // including delayed SDK finish timing absent from the selected native artifact.
-              await tx.update(storedLaps).set({ lapTime: metadata.lapTime, isValid: metadata.isValid, ...(metadata.isValid ? { invalidReason: null } : {}) })
-                .where(eq(storedLaps.id, lap.lapId)).run();
+              // including finish timing reported after the selected native artifact ends.
+              const sectorTimes = restorableSectorTimes(metadata);
+              await tx.update(storedLaps).set({
+                lapTime: metadata.lapTime, isValid: metadata.isValid,
+                ...(sectorTimes ? { sectorTimes } : {}),
+                ...(metadata.isValid ? { invalidReason: null } : {}),
+              }).where(eq(storedLaps.id, lap.lapId)).run();
               lap.lapTime = metadata.lapTime;
               lap.isValid = metadata.isValid;
             }

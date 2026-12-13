@@ -1,3 +1,4 @@
+import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { useCallback, useEffect, useState } from "react";
 import { useSettings } from "@/hooks/settings";
 import { isAiAnalysisConfigured, launchAiFeature } from "@/lib/is-ai-configured";
@@ -12,15 +13,17 @@ export function useInputsAnalysis(lapAId: number, lapBId: number, panelOpen: boo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [outdated, setOutdated] = useState<{ reason?: AnalysisStaleReason } | null>(null);
 
   const loadCached = useCallback(async () => {
     try {
       const res = await authenticatedFetch(`/api/laps/${lapAId}/compare/${lapBId}/inputs-analyse?cacheOnly=true`, { method: "POST" });
       if (!res.ok) return;
-      const data = (await res.json()) as { analysis: string | object | null; cached: boolean };
+      const data = (await res.json()) as { analysis: string | object | null; cached: boolean; outdated?: boolean; staleReason?: AnalysisStaleReason };
       if (!data.cached || !data.analysis) return;
       const parsed = (typeof data.analysis === "string" ? JSON.parse(data.analysis) : data.analysis) as InputsAnalysis;
       setAnalysis({ ...parsed, pair: { lapAId, lapBId } });
+      setOutdated(data.outdated === true ? { reason: data.staleReason } : null);
     } catch {
       /* cache probing is best-effort */
     }
@@ -41,6 +44,7 @@ export function useInputsAnalysis(lapAId: number, lapBId: number, panelOpen: boo
         if (!data.analysis) throw new Error(m.compare_analyse_inputs_failed());
         const parsed = (typeof data.analysis === "string" ? JSON.parse(data.analysis) : data.analysis) as InputsAnalysis;
         setAnalysis({ ...parsed, pair: { lapAId, lapBId } });
+        setOutdated(null);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : m.compare_analyse_inputs_failed());
       } finally {
@@ -58,6 +62,7 @@ export function useInputsAnalysis(lapAId: number, lapBId: number, panelOpen: boo
       const res = await authenticatedFetch(`/api/laps/${lapAId}/compare/${lapBId}/inputs-analyse`, { method: "DELETE" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setAnalysis(null);
+      setOutdated(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : m.compare_analyse_inputs_failed());
     } finally {
@@ -97,10 +102,11 @@ export function useInputsAnalysis(lapAId: number, lapBId: number, panelOpen: boo
   }, [lapAId, lapBId, panelOpen, loadCached]);
   useEffect(() => {
     setAnalysis(null);
+    setOutdated(null);
     setError(null);
   }, [lapAId, lapBId]);
 
-  return { analysis, loading, error, deleting, run, remove };
+  return { analysis, outdated, loading, error, deleting, run, remove };
 }
 
 export function useAiRunAction(aiConfigured: boolean, run: (regenerate?: boolean) => Promise<void>, configureAi: () => void) {

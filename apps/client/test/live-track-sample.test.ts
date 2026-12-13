@@ -10,7 +10,7 @@ function view(simulator: GameId): LiveTelemetryView {
     sessionId: 1,
     sequence: 2,
     observedAtMs: 1_000,
-    identity: { trackOrdinal: 42 },
+    identity: { trackId: "track-42" },
     motion: {
       speedMps: 20,
       distanceM: 500,
@@ -41,7 +41,7 @@ describe("canonical live track samples", () => {
       expect(liveTrackSampleFromView(view(simulator))).toEqual({
         simulator,
         observedAtMs: 1_000,
-        trackOrdinal: 42,
+        trackId: "track-42",
         lapNumber: 3,
         distanceM: 500,
         lapFraction: 0.25,

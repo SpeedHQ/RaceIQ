@@ -11,10 +11,7 @@ import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconc
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import { initServerGameAdapters } from "../../src/games/init";
-import { createSessionRoutes } from "@raceiq/sessions-page/server";
-import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
 
-const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 
 initServerGameAdapters();
 
@@ -55,12 +52,7 @@ for (const savedType of ["unknown", "qualifying-1"]) {
       await updateSessionRawFile(sessionId, path, "test");
       await db.insert(laps).values({ sessionId, lapNumber: 2, lapTime: 81.5, isValid: true, classification: "pace", notes: "Keep my note", isFavorite: true });
       const before = await db.select().from(laps).where(eq(laps.sessionId, sessionId)).all();
-      const response = await sessionRoutes.request("/api/race-results/backfill", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gameId: "f1-2025", afterSessionId: sessionId - 1, limit: 1 }),
-      });
-      expect(response.status).toBe(200);
-      expect((await response.json()).errors).toBe(0);
+      expect((await reconcileSessionResult(sessionId, "f1-2025")).status).not.toBe("error");
       expect((await db.select().from(sessions).where(eq(sessions.id, sessionId)).get())?.sessionType).toBe("race");
       expect((await getSessionResult(sessionId, "f1-2025"))?.sessionType).toBe("race");
       expect(await db.select().from(laps).where(eq(laps.sessionId, sessionId)).all()).toEqual(before);

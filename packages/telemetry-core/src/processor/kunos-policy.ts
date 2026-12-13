@@ -1,10 +1,17 @@
 import { classifyPitCycleLap, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 /** True when Kunos capture attached after current lap timing had begun. */
 export function kunosFirstPacketIsMidLap(packet: TelemetryPacket): boolean {
   return (packet.gameId === "acc" || packet.gameId === "ac-evo") && packet.CurrentLap > 5;
 }
+/** Shortest lap clock reading that proves a completed lap rather than a pit or restart prefix. */
+export const KUNOS_MIN_COMPLETED_LAP_SECONDS = 30;
+
+/** Largest track fraction a car covers between two frames while wrapping past the line. */
+const MAX_LINE_WRAP_GAP = 0.05;
+
 export interface KunosLapResetEvidence {
   timerReset: boolean;
   reportedLapAdvanced: boolean;
@@ -42,10 +49,31 @@ export function isKunosCompletedLapReset(
   evidence: KunosLapResetEvidence,
 ): boolean {
   return evidence.timerReset &&
-    (previous.CurrentLap >= 30 ||
+    (previous.CurrentLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS ||
       evidence.reportedLapAdvanced ||
       evidence.reportedLastLapFresh);
 }
+
+/** AC EVO track position just past the start/finish line. */
+export function kunosJustPastLine(packet: TelemetryPacket): boolean {
+  const position = packet.acc?.acEvo?.normalizedCarPosition;
+  return position !== undefined && position <= 0.1;
+}
+
+/**
+ * Track position wrapping past the start/finish line. AC EVO publishes it with
+ * the car's position, a few frames before its lap clock resets. A teleport
+ * (pit reset) jumps further than a car drives in one frame, or rewinds the clock.
+ */
+export function kunosCrossesLine(previous: TelemetryPacket, packet: TelemetryPacket): boolean {
+  const before = previous.acc?.acEvo?.normalizedCarPosition;
+  const after = packet.acc?.acEvo?.normalizedCarPosition;
+  return before !== undefined && after !== undefined &&
+    before >= 0.9 && after <= 0.1 &&
+    1 - before + after <= MAX_LINE_WRAP_GAP &&
+    packet.CurrentLap >= previous.CurrentLap;
+}
+
 
 /** Consecutive invalid frames required before treating validity drop as a cut. */
 const TRACK_LIMITS_MIN_FRAMES = 2;
@@ -55,11 +83,13 @@ export function classifyKunosTrackLimits(packets: readonly TelemetryPacket[]): "
   if (packets.length === 0) return null;
   const gameId = packets[0].gameId;
   if (gameId !== "acc" && gameId !== "ac-evo") return null;
-  if (packets[0].acc?.isValidLap === false) return null;
+  // Frames carried past the line still report the previous lap's validity.
+  const start = carriedLapFrames(packets)?.count ?? 0;
+  if (packets[start]?.acc?.isValidLap === false) return null;
 
   let run = 0;
-  for (const packet of packets) {
-    if (packet.acc?.isValidLap === false) {
+  for (let index = start; index < packets.length; index++) {
+    if (packets[index]!.acc?.isValidLap === false) {
       if (++run >= TRACK_LIMITS_MIN_FRAMES) return "track limits";
     } else {
       run = 0;

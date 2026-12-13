@@ -11,6 +11,22 @@ import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recor
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
+
+const LAP_REDETECTED: AnalysisStaleReason = "lap-redetected";
+
+const sameSectors = (a: readonly number[] | null, b: readonly number[] | null) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+async function markAnalysesStale(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  ids: readonly number[],
+) {
+  if (ids.length === 0) return;
+  await tx.update(lapAnalyses).set({ staleReason: LAP_REDETECTED }).where(inArray(lapAnalyses.lapId, ids));
+  await tx.update(compareAnalyses).set({ staleReason: LAP_REDETECTED })
+    .where(or(inArray(compareAnalyses.lapAId, ids), inArray(compareAnalyses.lapBId, ids)));
+}
 
 type DownsampleLapIndex = {
   lapId: number;
@@ -206,8 +222,13 @@ export async function getLapsForSession(sessionId: number): Promise<Array<{
   return rows.map(r => ({ ...r, isValid: Boolean(r.isValid), isFavorite: Boolean(r.isFavorite) }));
 }
 
-/** Update lap frame index and metadata after reprocessing. */
+export interface LapMetricsValues {
+  fuelPerLap: number | null;
+  tyreWear: number | null;
+  tyreCompound: string;
+}
 
+/** Update lap frame index and metadata after reprocessing. */
 export async function updateLapRawIndex(
   lapId: number,
   rawByteOffset: number | null,
@@ -219,18 +240,27 @@ export async function updateLapRawIndex(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  metrics?: LapMetricsValues,
 ): Promise<void> {
-  await withDatabaseWrite(() => db.update(laps).set({
-    rawByteOffset,
-    rawFrameCount,
-    lapTime,
-    isValid,
-    invalidReason,
-    sectorTimes: sectors,
-    nativeSectorTimes: nativeSectors,
-    classification,
-    ...versionIdentity,
-  }).where(eq(laps.id, lapId)));
+  await withDatabaseWrite(() => db.transaction(async (tx) => {
+    const previous = await tx.select({ lapTime: laps.lapTime, isValid: laps.isValid, sectorTimes: laps.sectorTimes })
+      .from(laps).where(eq(laps.id, lapId)).get();
+    await tx.update(laps).set({
+      rawByteOffset,
+      rawFrameCount,
+      lapTime,
+      isValid,
+      invalidReason,
+      sectorTimes: sectors,
+      nativeSectorTimes: nativeSectors,
+      classification,
+      ...metrics,
+      ...versionIdentity,
+    }).where(eq(laps.id, lapId));
+    if (previous && (previous.lapTime !== lapTime || Boolean(previous.isValid) !== isValid || !sameSectors(previous.sectorTimes, sectors))) {
+      await markAnalysesStale(tx, [lapId]);
+    }
+  }));
   cacheDelete(lapId);
 }
 
@@ -252,6 +282,7 @@ export async function replaceLapsForSession(
     nativeSectors?: number[] | null;
     classification: LapClassification | null;
     versionIdentity?: TelemetryVersionIdentity;
+    metrics?: LapMetricsValues;
     /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
     timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
   }>,
@@ -261,6 +292,7 @@ export async function replaceLapsForSession(
     const matchedIds = new Set(replacements.flatMap(({ lapId }) => lapId === null ? [] : [lapId]));
     const rows = await tx.select({
       id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
+      lapTime: laps.lapTime, isValid: laps.isValid, sectorTimes: laps.sectorTimes,
     }).from(laps).where(eq(laps.sessionId, sessionId)).all();
     const ownershipChanged = Boolean(sessionIdentity) || rows.length !== replacements.length || replacements.some((replacement) => {
       const previous = replacement.lapId === null ? undefined : rows.find(({ id }) => id === replacement.lapId);
@@ -284,16 +316,24 @@ export async function replaceLapsForSession(
         eq(sessionCaptureSplitJobs.status, "ready"),
       )));
     }
+    const changedIds = replacements.flatMap((replacement) => {
+      const previous = rows.find(({ id }) => id === replacement.lapId);
+      return previous && (Boolean(sessionIdentity) || previous.lapNumber !== replacement.lapNumber ||
+        previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount ||
+        previous.lapTime !== replacement.lapTime || Boolean(previous.isValid) !== replacement.isValid ||
+        !sameSectors(previous.sectorTimes, replacement.sectors)) ? [previous.id] : [];
+    });
     const invalidate = async (ids: readonly number[]) => {
       for (const id of ids) {
         await tx.delete(lapMetrics).where(eq(lapMetrics.lapId, id));
-        await tx.delete(lapAnalyses).where(eq(lapAnalyses.lapId, id));
       }
-      if (ids.length > 0) {
+      if (deleted.length > 0) {
+        await tx.delete(lapAnalyses).where(inArray(lapAnalyses.lapId, deleted));
         await tx.delete(compareAnalyses).where(
-          or(inArray(compareAnalyses.lapAId, ids), inArray(compareAnalyses.lapBId, ids)),
+          or(inArray(compareAnalyses.lapAId, deleted), inArray(compareAnalyses.lapBId, deleted)),
         );
       }
+      await markAnalysesStale(tx, changedIds);
     };
     const affectedExperiments = await tx
       .selectDistinct({ experimentId: laps.experimentId })
@@ -317,11 +357,12 @@ export async function replaceLapsForSession(
         sectorTimes: replacement.sectors,
         nativeSectorTimes: replacement.nativeSectors ?? null,
         classification: replacement.classification,
+        ...replacement.metrics,
         ...replacement.versionIdentity,
       };
       let lapId = replacement.lapId;
       if (lapId !== null) {
-        await tx.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, lapId));
+        await tx.update(laps).set(values).where(eq(laps.id, lapId));
       } else {
         const inserted = await tx.insert(laps).values({
           sessionId,

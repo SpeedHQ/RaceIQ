@@ -38,8 +38,11 @@ tracks fuel and tyre-wear history and can report debug state.
 `packages/backend-core/games/kunos/lap-detector.ts` cannot rely on `completedLaps` alone because ACC
 publishes that counter after the physical start/finish crossing. It detects a
 boundary when the prior `CurrentLap` is at least 30 seconds and the next value
-is at most 2 seconds. A running peak provides lap time when `LastLap` has not
-updated yet.
+is at most 2 seconds. ACC publishes the completed lap's `LastLap` a few frames
+after that reset, so the detector holds the lap until `LastLap` changes and
+stores the reported time. If no new `LastLap` arrives before the next lap's
+clock reaches 5 seconds, or the session ends first, the lap is stored with the
+running `CurrentLap` peak.
 
 ACC-specific rules:
 
@@ -50,7 +53,7 @@ ACC-specific rules:
 - guard against duplicate async emits;
 - finalise a stale shared-memory session after 10 seconds without packets.
 
-Detector ID: `acc_lapdetector_v2`.
+Detector ID: `acc_lapdetector_v7`.
 
 ## AC Evo: `LapDetectorAcEvo`
 
@@ -61,11 +64,12 @@ Kunos timer-reset, partial-lap, pit, duplicate-emit, and persistence lifecycle:
 - track identity uses the exact source venue and configuration pair, normalized for lookup, with stable discovered ordinals;
 - car and track metadata can be backfilled after shared-memory static data appears;
 - Kunos per-frame validity can mark track-limit cuts;
+- circuit laps split where `normalizedCarPosition` wraps past the start/finish line. AC Evo wraps it a frame or two before resetting `CurrentLap`; when the reset frame's `LastLap` confirms the crossing, those frames open the next lap and keep their native clock. Lap analysis, sectors, traces, and Replay time them from the line through `lapClockSeconds()`;
 - Nürburgring `touristenfahrten` captures timed attempts as open routes. Source finish-count advances complete attempts even when consecutive times are equal; post-finish transit and reset jumps do not become laps.
 
 AC Evo supplies source names, not stable numeric car/track IDs. Generated ordinals are internal persistence keys for session and tune links. Resolving either a new or existing source identity publishes its persisted row to the runtime name catalog before returning, so import and name APIs display source car/layout names without requiring a restart.
 
-Detector ID: `ac_evo_lapdetector_v5`.
+Detector ID: `ac_evo_lapdetector_v9`.
 
 Tourist replay uses recorded route geometry, or the selected attempt's telemetry when no outline exists. The API returns `closed: false`, no pit lines, and route-relative thirds for sectors. Extracted Nordschleife edges share Tourist world coordinates but include a GP detour absent from the Tourist route. The primary boundary uses the longest continuous matching section, requiring at least 90% route coverage, points within 15 m of edge midpoints, and matching section length within 10%. Other supported runs, including the approach, are returned as `additionalSections` and drawn independently in replay's map and 3D scene. Only the missing Tourist connector remains telemetry-only; no edges bridge that gap. Maps retain distinct Start and Finish markers and route-relative overlays; closed GP geometry and curated GP corner fractions are not reused. Missing or unrelated recordings return no boundaries.
 
