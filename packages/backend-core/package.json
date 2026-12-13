@@ -57,6 +57,7 @@
     "./racing-line/build-worker": "./racing-line/build-worker.ts",
     "./racing-line/compare": "./racing-line/compare.ts",
     "./racing-line/service": "./racing-line/service.ts",
+    "./racing-line/svg": "./racing-line/svg.ts",
     "./racing-line/version": "./racing-line/version.ts",
     "./runtime/dashboard-auth": "./runtime/dashboard-auth.ts",
     "./runtime/desktop": "./runtime/desktop.ts",

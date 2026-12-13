@@ -8,8 +8,9 @@ import type { RacingLinePhase } from "./racing-line-contract";
  * Each station i is a cross-section from right edge R_i to left edge L_i; the line
  * point is p_i = R_i + t_i (L_i - R_i) with t_i in [0, 1] minus a car margin.
  * Σ‖p_{i-1} - 2p_i + p_{i+1}‖² is quadratic in t, so the problem is a box-constrained
- * QP with a pentadiagonal (cyclic when closed) Hessian, solved by a primal-dual active set whose
+ * QP with a pentadiagonal (cyclic when closed) Hessian, solved by projected Newton whose
  * free subproblems reuse an O(n) banded Cholesky factor, warm-started across passes.
+ * On straight road an extra term charges sideways travel, discouraging back-and-forth drift.
  * The second difference only approximates curvature at uniform spacing, so each outer
  * iteration re-stations the corridor at uniform arc length along the previous solution.
  */
@@ -199,45 +200,11 @@ function clampToBox(x: Float64Array, lower: Float64Array, upper: Float64Array) {
   for (let i = 0; i < x.length; i++) x[i] = Math.min(upper[i], Math.max(lower[i], x[i]));
 }
 
-function boundState(value: number, lower: number, upper: number) {
-  if (value < lower) return -1;
-  return value > upper ? 1 : 0;
-}
-
 function fillGradient({ n, hessian, linear, x, gradient }: BoxQp) {
   for (let i = 0; i < n; i++) {
     let g = linear[i];
     for (let o = -2; o <= 2; o++) g += hessian[i * 5 + o + 2] * x[(i + o + n) % n];
     gradient[i] = g;
-  }
-}
-
-function updateBoundStates({ n, x, gradient, diagonalMean, lower, upper, state }: BoxQp) {
-  let changed = false;
-  for (let i = 0; i < n; i++) {
-    const next = boundState(x[i] - gradient[i] / diagonalMean, lower[i], upper[i]);
-    if (next !== state[i]) changed = true;
-    state[i] = next;
-  }
-  return changed;
-}
-
-function pinnedValue(state: Int8Array, lower: Float64Array, upper: Float64Array, i: number) {
-  return state[i] < 0 ? lower[i] : upper[i];
-}
-
-function fillReducedRhs({ n, hessian, linear, lower, upper, state, rhs }: BoxQp) {
-  for (let i = 0; i < n; i++) {
-    if (state[i] !== 0) {
-      rhs[i] = pinnedValue(state, lower, upper, i);
-      continue;
-    }
-    let sum = -linear[i];
-    for (let o = -2; o <= 2; o++) {
-      const j = (i + o + n) % n;
-      if (o !== 0 && state[j] !== 0) sum -= hessian[i * 5 + o + 2] * pinnedValue(state, lower, upper, j);
-    }
-    rhs[i] = sum;
   }
 }
 
@@ -249,19 +216,49 @@ function reducedEntry({ n, closed, hessian, ridge, state }: BoxQp, i: number, j:
   return hessian[i * 5 + offset + 2] + (offset === 0 ? ridge : 0);
 }
 
-// Primal-dual active set: stations whose Newton step would leave the box are
-// pinned to the bound, the rest solve exactly on the same cyclic banded factor.
-function solveActiveSet(qp: BoxQp) {
-  qp.state.fill(0);
-  let iterations = 0;
-  for (; iterations < 100; iterations++) {
-    fillGradient(qp);
-    const changed = updateBoundStates(qp);
-    if (!changed && iterations > 0) break;
-    fillReducedRhs(qp);
-    new CyclicPentaCholesky(qp.n, (i, j) => reducedEntry(qp, i, j)).solve(qp.rhs, qp.x);
+function quadraticValue({ n, hessian, linear }: BoxQp, x: Float64Array) {
+  let value = 0;
+  for (let i = 0; i < n; i++) {
+    let row = 0;
+    for (let o = -2; o <= 2; o++) row += hessian[i * 5 + o + 2] * x[(i + o + n) % n];
+    value += x[i] * (row / 2 + linear[i]);
   }
-  clampToBox(qp.x, qp.lower, qp.upper);
+  return value;
+}
+
+// Projected Newton (Bertsekas): stations at a bound whose gradient pushes outward stay
+// pinned, the rest take a Newton step on the cyclic banded factor, and an Armijo
+// search along the projected path keeps every step a strict descent so it converges.
+function solveBoxQp(qp: BoxQp) {
+  const { n, x, lower, upper, gradient, state, rhs, diagonalMean } = qp;
+  const step = new Float64Array(n), trial = new Float64Array(n);
+  clampToBox(x, lower, upper);
+  let iterations = 0;
+  for (; iterations < 200; iterations++) {
+    fillGradient(qp);
+    let stationarity = 0;
+    for (let i = 0; i < n; i++) stationarity = Math.max(stationarity, Math.abs(Math.min(upper[i], Math.max(lower[i], x[i] - gradient[i] / diagonalMean)) - x[i]));
+    if (stationarity < 1e-9) break;
+    const slack = Math.min(1e-3, stationarity);
+    for (let i = 0; i < n; i++) {
+      const atLower = x[i] <= lower[i] + slack && gradient[i] > 0;
+      const atUpper = x[i] >= upper[i] - slack && gradient[i] < 0;
+      state[i] = atLower ? -1 : atUpper ? 1 : 0;
+      rhs[i] = state[i] === 0 ? -gradient[i] : 0;
+    }
+    new CyclicPentaCholesky(n, (i, j) => reducedEntry(qp, i, j)).solve(rhs, step);
+    for (let i = 0; i < n; i++) if (state[i] !== 0) step[i] = -gradient[i] / diagonalMean;
+    const base = quadraticValue(qp, x);
+    for (let alpha = 1, k = 0; k < 40; k++, alpha /= 2) {
+      let expected = 0;
+      for (let i = 0; i < n; i++) {
+        trial[i] = Math.min(upper[i], Math.max(lower[i], x[i] + alpha * step[i]));
+        expected += gradient[i] * (x[i] - trial[i]);
+      }
+      if (base - quadraticValue(qp, trial) >= 1e-4 * expected) break;
+    }
+    x.set(trial);
+  }
   return iterations;
 }
 
@@ -337,10 +334,54 @@ function tightenForClearance(qp: BoxQp, right: Point[], left: Point[], dx: Float
   return tightened;
 }
 
+/** Centreline radius above which a stretch counts as straight road. */
+const STRAIGHT_RADIUS = 1500;
+/** Stations either side of a station over which its heading change is measured. */
+const STRAIGHT_SPAN = 10;
+/** Weight of the sideways-travel penalty on straights, per metre of travel. */
+const STRAIGHT_LATERAL_WEIGHT = 0.003;
+/** Smoothing in metres of the reweighted |Δoffset| approximation. */
+const STRAIGHT_LATERAL_SMOOTHING = 0.05;
+
+function straightStations(left: Point[], right: Point[], closed: boolean) {
+  const n = left.length;
+  const mid = right.map((p, i) => lerp(p, left[i], 0.5));
+  const at = (k: number) => (closed ? ((k % n) + n) % n : Math.max(0, Math.min(n - 1, k)));
+  const heading = (k: number) => Math.atan2(mid[at(k + 1)].z - mid[at(k)].z, mid[at(k + 1)].x - mid[at(k)].x);
+  return Array.from({ length: n }, (_, k) => {
+    let arc = 0;
+    for (let m = k - STRAIGHT_SPAN; m < k + STRAIGHT_SPAN; m++) arc += distance(mid[at(m)], mid[at(m + 1)]);
+    const turn = heading(k + STRAIGHT_SPAN) - heading(k - STRAIGHT_SPAN);
+    return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * STRAIGHT_RADIUS < arc;
+  });
+}
+
+// Minimum curvature alone spends a near-free 2 km radius crossing a straight and
+// coming back. Charging the sideways travel between straight stations (in metres,
+// reweighted around the previous pass to approximate |Δoffset|) keeps one move.
+function addStraightLateralPenalty(hessian: Float64Array, linear: Float64Array, left: Point[], right: Point[], dx: Float64Array, dz: Float64Array, warmStart: Float64Array, closed: boolean) {
+  const n = left.length;
+  const straight = straightStations(left, right, closed);
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const j = (i + 1) % n;
+    if (!straight[i] || !straight[j]) continue;
+    const wi = Math.hypot(dx[i], dz[i]), wj = Math.hypot(dx[j], dz[j]);
+    const shift = 0.5 * (wi - wj);
+    const c = STRAIGHT_LATERAL_WEIGHT / (Math.abs(wj * warmStart[j] - wi * warmStart[i] + shift) + STRAIGHT_LATERAL_SMOOTHING);
+    hessian[i * 5 + 2] += c * wi * wi;
+    hessian[j * 5 + 2] += c * wj * wj;
+    hessian[i * 5 + 3] -= c * wi * wj;
+    hessian[j * 5 + 1] -= c * wi * wj;
+    linear[i] -= c * shift * wi;
+    linear[j] += c * shift * wj;
+  }
+}
+
 function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean, closed: boolean) {
   const n = left.length;
   const { dx, dz, lower, upper } = stationBounds(left, right, margin, closed);
   const { hessian, linear } = normalEquations(right, dx, dz, closed);
+  addStraightLateralPenalty(hessian, linear, left, right, dx, dz, warmStart, closed);
 
   let diagonalMean = 0;
   for (let i = 0; i < n; i++) diagonalMean += hessian[i * 5 + 2] / n;
@@ -357,11 +398,11 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   const rightProbe = edgeProbe(rawRight, right, wrap, rawCount, closed);
   // The per-station slack assumes a straight edge; tighten any station whose true
   // distance to an edge polyline still falls short and re-solve from the last answer.
-  let iterations = solveActiveSet(qp);
+  let iterations = solveBoxQp(qp);
   for (let round = 0; enforceClearance && round < 12; round++) {
     if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe)) break;
     clampToBox(x, lower, upper);
-    iterations += solveActiveSet(qp);
+    iterations += solveBoxQp(qp);
   }
   return { fractions: x, iterations };
 }
@@ -369,11 +410,30 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
 /** Maximum stations before the default 3 m spacing relaxes to 5 m. */
 const MAX_STATIONS_AT_FINE_SPACING = 6000;
 
+// Jittery edge sampling can place a cross-section behind its predecessor; a folded
+// station sequence makes any line through it backtrack, so keep only stations that
+// lie between the last kept one and the road a few stations ahead.
+function forwardStations(left: Point[], right: Point[], closed: boolean) {
+  const n = left.length;
+  const mid = left.map((p, i) => lerp(p, right[i], 0.5));
+  const keep = [0];
+  for (let i = 1; i < n; i++) {
+    const ahead = mid[closed ? (i + 3) % n : Math.min(n - 1, i + 3)];
+    const last = mid[keep[keep.length - 1]];
+    const dirX = ahead.x - last.x, dirZ = ahead.z - last.z;
+    const behind = (mid[i].x - last.x) * dirX + (mid[i].z - last.z) * dirZ <= 0;
+    const beyond = (ahead.x - mid[i].x) * dirX + (ahead.z - mid[i].z) * dirZ < 0;
+    if (!behind && !beyond) keep.push(i);
+  }
+  return { left: keep.map((i) => left[i]), right: keep.map((i) => right[i]) };
+}
+
 export function minimumCurvatureLine(leftEdge: Point[], rightEdge: Point[], options: MinCurvatureOptions = {}): MinCurvatureLine {
   const { margin = 1.2, iterations = 5, closed = true } = options;
   let { spacing = 3 } = options;
-  const leftRaw = closed ? openLoop(leftEdge) : leftEdge, rightRaw = closed ? openLoop(rightEdge) : rightEdge;
-  if (leftRaw.length !== rightRaw.length) throw new Error("racing-line corridor edges must be paired station-for-station");
+  const leftOpen = closed ? openLoop(leftEdge) : leftEdge, rightOpen = closed ? openLoop(rightEdge) : rightEdge;
+  if (leftOpen.length !== rightOpen.length) throw new Error("racing-line corridor edges must be paired station-for-station");
+  const { left: leftRaw, right: rightRaw } = forwardStations(leftOpen, rightOpen, closed);
   let guide = leftRaw.map((p, i) => lerp(p, rightRaw[i], 0.5));
   let perimeter = 0;
   for (let i = 0; i < guide.length - (closed ? 0 : 1); i++) perimeter += distance(guide[i], guide[(i + 1) % guide.length]);

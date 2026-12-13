@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { racingLineCache } from "@raceiq/db/schema";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { RACING_LINE_ALGORITHM_VERSION } from "@raceiq/backend-core/racing-line/version";
@@ -30,7 +33,7 @@ import {
 } from "../support/racing-line-fixtures";
 
 const G = 9.80665;
-const EXPECTED_CORNERS: Partial<Record<RacingLineFixtureName, number>> = { acc: 9, "ac-evo": 8 };
+const EXPECTED_CORNERS: Partial<Record<RacingLineFixtureName, number>> = { acc: 9, "ac-evo": 9 };
 // The AMS2 fixture is reduced to ~10 Hz: stretched frame gaps cross frameDt's 100 ms ceiling
 // and a 2 m boundary nudge masks enough frames to empty bins.
 const SPARSE_FIXTURES: Partial<Record<RacingLineFixtureName, true>> = { ams2: true };
@@ -381,14 +384,14 @@ for (const name of Object.keys(RACING_LINE_FIXTURES) as RacingLineFixtureName[])
     test("cache row is reused without a rebuild while the lap set is unchanged, and a stale algorithm version recomputes", async () => {
       const before = await getRacingLineCache(fixture.gameId, fixture.trackId, fixture.carId);
       expect(before).not.toBeNull();
-      const marker = { ...JSON.parse(before!.payload), predictedLapTime: 1234.5 };
-      await db.update(racingLineCache).set({ payload: JSON.stringify(marker) }).where(eq(racingLineCache.trackId, fixture.trackId)).run();
+      const svgPath = join(resolveDataDir(), before!.filePath);
+      writeFileSync(svgPath, readFileSync(svgPath, "utf8").replace(/"predictedLapTime":[^,}]+/, '"predictedLapTime":1234.5'));
       const served = await fetchRacingLine(fixture.gameId, fixture.trackId, fixture.carId);
       expect(served.status).toBe("ready");
       expect(served.status === "ready" && served.predictedLapTime).toBe(1234.5);
       const after = await getRacingLineCache(fixture.gameId, fixture.trackId, fixture.carId);
       expect(after?.computedAt).toBe(before!.computedAt);
-      expect(JSON.parse(after!.payload).predictedLapTime).toBe(1234.5);
+      expect(readFileSync(svgPath, "utf8")).toContain('"predictedLapTime":1234.5');
 
       await db.update(racingLineCache).set({ algorithmVersion: RACING_LINE_ALGORITHM_VERSION - 1 }).where(eq(racingLineCache.trackId, fixture.trackId)).run();
       const stale = await fetchRacingLine(fixture.gameId, fixture.trackId, fixture.carId);

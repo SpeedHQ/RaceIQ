@@ -423,10 +423,24 @@ export const racingLineCache = sqliteTable(
 		carId: text("car_id").notNull(),
 		lapSetHash: text("lap_set_hash").notNull(),
 		algorithmVersion: integer("algorithm_version").notNull(),
-		payload: text("payload").notNull(),
+		filePath: text("file_path").notNull(),
 		computedAt: text("computed_at").notNull(),
 	},
 	(table) => [primaryKey({ columns: [table.gameId, table.trackId, table.carId] })],
+);
+
+export const racingLineLaps = sqliteTable(
+	"racing_line_laps",
+	{
+		lapId: integer("lap_id").notNull().references(() => laps.id, { onDelete: "cascade" }),
+		gameId: text("game_id").notNull(),
+		trackId: text("track_id").notNull(),
+		carId: text("car_id").notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.lapId, table.gameId, table.trackId, table.carId] }),
+		index("idx_racing_line_laps_line").on(table.gameId, table.trackId, table.carId),
+	],
 );
 
 /**

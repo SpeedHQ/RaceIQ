@@ -11,7 +11,8 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TelemetryFrameView } from "@raceiq/shared/telemetry/resolver/contracts";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import { getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
-import { PersonalRacingLineSchema, RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { readRacingLineSvg } from "../racing-line/svg";
 import { RACING_LINE_ALGORITHM_VERSION } from "../racing-line/version";
 
 type GeneratedRacingLineReference = Extract<RacingLineReference, { source: "generated" }>;
@@ -44,14 +45,12 @@ export async function loadGeneratedRacingLineReference(gameId: GameId, trackId: 
   if (!trackId || !carId) return undefined;
   const row = await getRacingLineCache(gameId, trackId, carId);
   if (!row || row.algorithmVersion !== RACING_LINE_ALGORITHM_VERSION) return undefined;
-  let payload: unknown;
-  try { payload = JSON.parse(row.payload); } catch { return undefined; }
-  const parsed = PersonalRacingLineSchema.safeParse(payload);
-  if (!parsed.success || parsed.data.status !== "ready") return undefined;
+  const line = await readRacingLineSvg(row.filePath);
+  if (line?.status !== "ready") return undefined;
   return {
     semanticId: RACING_LINE_SEMANTIC_ID,
     source: "generated",
-    points: parsed.data.line.points.map(([x, z]) => ({ x, z })),
+    points: line.line.points.map(([x, z]) => ({ x, z })),
   };
 }
 
@@ -60,7 +59,7 @@ export function resolveMinimumCurvatureRacingLineReference(gameId: GameId, track
   if (!trackId) return { semanticId: RACING_LINE_SEMANTIC_ID, source: "unavailable", reason: "missing-track-identity" };
   const boundary = !(RACING_LINE_GAMES as readonly string[]).includes(gameId) ? null : gameId === "lmu" ? getLMUTrackBoundaries(trackId) : getTrackBoundariesById(trackId, gameId);
   const key = boundary && generatedRacelineKey(gameId, trackId);
-  const points = boundary && key ? getGeneratedRaceline(gameId, key, boundary.leftEdge, boundary.rightEdge) : null;
+  const points = boundary && key ? getGeneratedRaceline(gameId, key) : null;
   return points && points.length >= 20
     ? { semanticId: RACING_LINE_SEMANTIC_ID, source: "minimum-curvature", points }
     : { semanticId: RACING_LINE_SEMANTIC_ID, source: "unavailable", reason: "missing-track-data" };

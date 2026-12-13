@@ -7,6 +7,7 @@ import { invalidateLapInsights } from "../lap-analysis/metrics-store";
 import { log } from "../runtime/logger";
 import { lapSetHash, loadRacingLineBuildInput, selectBasisLaps } from "./build";
 import type { RacingLineBuildInput } from "./build-worker";
+import { racingLineRelativePath, writeRacingLineSvg } from "./svg";
 import { RACING_LINE_ALGORITHM_VERSION } from "./version";
 
 const FAILURE_COOLDOWN_MS = 30_000;
@@ -49,15 +50,20 @@ async function runJob(key: string, gameId: GameId, trackId: string, carId: strin
     const prepared = await loadRacingLineBuildInput(gameId, trackId, basis, hash);
     const payload = "status" in prepared ? prepared : await solveInWorker(prepared);
     const previous = await getRacingLineCache(gameId, trackId, carId);
-    await putRacingLineCache({
-      gameId,
-      trackId,
-      carId,
-      lapSetHash: hash,
-      algorithmVersion: RACING_LINE_ALGORITHM_VERSION,
-      payload: JSON.stringify(payload),
-      computedAt: new Date().toISOString(),
-    });
+    const filePath = racingLineRelativePath(gameId, trackId, carId);
+    await writeRacingLineSvg(filePath, payload);
+    await putRacingLineCache(
+      {
+        gameId,
+        trackId,
+        carId,
+        lapSetHash: hash,
+        algorithmVersion: RACING_LINE_ALGORITHM_VERSION,
+        filePath,
+        computedAt: new Date().toISOString(),
+      },
+      payload.status === "ready" ? payload.basis.lapIds : [],
+    );
     if (payload.status === "ready" && (previous?.lapSetHash !== hash || previous.algorithmVersion !== RACING_LINE_ALGORITHM_VERSION)) {
       await invalidateLapInsights(gameId, trackId, carId);
     }

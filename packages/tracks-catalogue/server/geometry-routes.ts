@@ -33,13 +33,13 @@ function edgeMidpoints(leftEdge: XZ[], rightEdge: XZ[]): XZ[] {
 
 function lmuBoundariesBody(trackId: string) {
   const boundaries = getLMUTrackBoundaries(trackId);
-  return boundaries ? { ...boundaries, ...raceLines(boundaries.raceLine, getGeneratedRaceline("lmu", trackId, boundaries.leftEdge, boundaries.rightEdge)), coordSystem: "lmu" } : null;
+  return boundaries ? { ...boundaries, ...raceLines(boundaries.raceLine, getGeneratedRaceline("lmu", trackId)), coordSystem: "lmu" } : null;
 }
 
 function freeRoamBoundariesBody(mapKey: string, routeId: string | undefined) {
   const route = routeId ? findAcEvoFreeRoamRoute(mapKey, routeId)?.route : undefined;
   if (!route) return null;
-  const generated = getGeneratedRaceline("ac-evo", acEvoFreeRoamRacelineKey(mapKey, route.id), route.leftEdge, route.rightEdge);
+  const generated = getGeneratedRaceline("ac-evo", acEvoFreeRoamRacelineKey(mapKey, route.id));
   return { leftEdge: route.leftEdge, rightEdge: route.rightEdge, centerLine: route.path, ...raceLines(null, generated), pitLane: null, coordSystem: "acc" };
 }
 
@@ -55,7 +55,7 @@ function extractedBoundariesBody(trackId: string, gameId: GameId, extracted: Tra
     // Racing line the game ships, else the committed minimum-curvature line; the generated
     // line is always offered as an alternative. Driving lines, not track geometry — the
     // analyse map may draw one as an overlay on top of leftEdge/rightEdge.
-    ...raceLines(getTrackRacelineById(trackId, gameId), generatedKey ? getGeneratedRaceline(gameId, generatedKey, leftEdge, rightEdge) : null),
+    ...raceLines(getTrackRacelineById(trackId, gameId), generatedKey ? getGeneratedRaceline(gameId, generatedKey) : null),
     pitLane,
     ...(extracted.additionalSections ? { additionalSections: extracted.additionalSections } : {}),
     coordSystem: EXTRACTED_COORD_SYSTEMS[gameId] ?? "forza",

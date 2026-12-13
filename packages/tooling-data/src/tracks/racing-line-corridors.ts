@@ -8,14 +8,17 @@ import { ams2TrackCatalog } from "@raceiq/game-ams2-metadata/index";
 import { lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
 import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
 import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
-import { acEvoFreeRoamRacelineKey, ams2LayoutRacelineKey } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
+import { acEvoFreeRoamRacelineKey, ams2LayoutRacelineKey, generatedRacelineSource, type GeneratedRacelineSource } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
+import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { getTrackRacelineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
 export interface RacingLineCorridor {
   gameId: string;
-  /** Key in the game's generated-racelines file: track id, AMS2 layout key, or free-roam route key. */
+  /** Key the line is stored under: track id, AMS2 layout key, or free-roam route key. */
   key: string;
+  /** SVG whose paths supply this corridor's edges and store its generated line; null when the key resolves to none. */
+  source: GeneratedRacelineSource | null;
   /** Track id the boundary endpoint serves this corridor under; null when no catalogue id maps to it. */
   trackId: string | null;
   leftEdge: Point[];
@@ -38,10 +41,11 @@ const pairedEdges = (leftEdge: Point[], rightEdge: Point[]) => leftEdge.length >
 function* catalogCorridors(): Generator<RacingLineCorridor> {
   for (const [gameId, ids] of Object.entries(trackIds)) {
     for (const trackId of ids()) {
+      if (gameId === "ac-evo" && isAcEvoTouristLayout(parseAcEvoTrackId(trackId))) continue;
       const boundary = getTrackBoundariesById(trackId, gameId);
       if (!boundary || !pairedEdges(boundary.leftEdge, boundary.rightEdge)) continue;
       const hasNativeLine = gameId === "lmu" ? !!getLMUTrackBoundaries(trackId)?.raceLine?.length : !!getTrackRacelineById(trackId, gameId);
-      yield { gameId, key: trackId, trackId, leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, closed: true, hasNativeLine };
+      yield { gameId, key: trackId, source: generatedRacelineSource(gameId, trackId), trackId, leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, closed: true, hasNativeLine };
     }
   }
 }
@@ -55,7 +59,8 @@ function* ams2Corridors(): Generator<RacingLineCorridor> {
   for (const layout of getAMS2Layouts()) {
     const boundary = getAMS2LayoutBoundaries(layout);
     if (!boundary || !pairedEdges(boundary.leftEdge, boundary.rightEdge)) continue;
-    yield { gameId: "ams2", key: ams2LayoutRacelineKey(layout), trackId: ams2TrackIds.get(layout) ?? null, leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, closed: true, hasNativeLine: false };
+    const key = ams2LayoutRacelineKey(layout);
+    yield { gameId: "ams2", key, source: generatedRacelineSource("ams2", key), trackId: ams2TrackIds.get(layout) ?? null, leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, closed: true, hasNativeLine: false };
   }
 }
 
@@ -63,7 +68,8 @@ function* freeRoamCorridors(): Generator<RacingLineCorridor> {
   for (const map of AC_EVO_FREE_ROAM_MAPS) {
     for (const route of getAllAcEvoFreeRoamRoutes(map)) {
       if (!pairedEdges(route.leftEdge, route.rightEdge)) continue;
-      yield { gameId: "ac-evo", key: acEvoFreeRoamRacelineKey(map.key, route.id), trackId: null, leftEdge: route.leftEdge, rightEdge: route.rightEdge, closed: false, hasNativeLine: false };
+      const key = acEvoFreeRoamRacelineKey(map.key, route.id);
+      yield { gameId: "ac-evo", key, source: generatedRacelineSource("ac-evo", key), trackId: null, leftEdge: route.leftEdge, rightEdge: route.rightEdge, closed: false, hasNativeLine: false };
     }
   }
 }

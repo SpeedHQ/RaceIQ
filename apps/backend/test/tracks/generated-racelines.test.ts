@@ -4,9 +4,9 @@ import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { ams2LayoutRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
-import { getAMS2LayoutBoundaries } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { trackGeometryRoutes } from "@raceiq/tracks-catalogue/server";
 import { racingLineCorridors } from "@raceiq/tooling-data/tracks/racing-line-corridors";
+import { minimumCurvatureLine } from "@raceiq/shared/racing/tracks/racing-line";
 import { initServerGameAdapters } from "../../src/games/init";
 
 initGameAdapters();
@@ -26,17 +26,33 @@ function distanceToPolyline(point: Point, polyline: Point[]): number {
   return best;
 }
 
-test("every corridor, including ones with a game racing line, has a committed line matching its current edges", () => {
+function maxDeviation(stored: Point[], solved: Point[]): number {
+  if (stored.length !== solved.length) return Infinity;
+  let worst = 0;
+  for (let i = 0; i < stored.length; i++) worst = Math.max(worst, Math.hypot(stored[i].x - solved[i].x, stored[i].z - solved[i].z));
+  return worst;
+}
+
+test("every corridor has a stored line in its SVG, and each game's first corridor matches a fresh solve of its current edges", () => {
   const stale: string[] = [];
   let checked = 0;
   // Tracks discovered at runtime (e.g. by MoTeC imports in the same process) are not bundled and have no committed line.
   const bundledAcEvoIds = new Set([...getAcEvoLegacyOrdinalTracks().values()].map((track) => acEvoTrackId(track.name, track.variant)));
+  const sampledGames = new Set<string>();
   for (const corridor of racingLineCorridors()) {
     if (corridor.gameId === "ac-evo" && corridor.trackId !== null && !bundledAcEvoIds.has(corridor.trackId)) continue;
     checked++;
-    const line = getGeneratedRaceline(corridor.gameId, corridor.key, corridor.leftEdge, corridor.rightEdge);
-    if (!line || line.length < corridor.leftEdge.length * 0.95) stale.push(`${corridor.gameId}/${corridor.key}`);
+    const line = corridor.source ? getGeneratedRaceline(corridor.gameId, corridor.key) : null;
+    if (!line || line.length < 50) {
+      stale.push(`${corridor.gameId}/${corridor.key}`);
+      continue;
+    }
+    if (sampledGames.has(corridor.gameId)) continue;
+    sampledGames.add(corridor.gameId);
+    const solved = minimumCurvatureLine(corridor.leftEdge, corridor.rightEdge, { margin: 1.2, closed: corridor.closed }).points;
+    if (maxDeviation(line, solved) > 1e-4) stale.push(`${corridor.gameId}/${corridor.key}`);
   }
+  expect(sampledGames.size).toBe(6);
   expect(checked).toBeGreaterThan(400);
   expect(stale, "rerun `bun run tracks:racelines`").toEqual([]);
 }, 120_000);
@@ -96,6 +112,5 @@ function servesGameAndGenerated(body: Served): boolean {
 }
 
 test("AMS2 layouts missing from the catalogue geometry still have a committed line", () => {
-  const boundaries = getAMS2LayoutBoundaries("Buenos_Aires_12")!;
-  expect(getGeneratedRaceline("ams2", ams2LayoutRacelineKey("Buenos_Aires_12"), boundaries.leftEdge, boundaries.rightEdge)).not.toBeNull();
+  expect(getGeneratedRaceline("ams2", ams2LayoutRacelineKey("Buenos_Aires_12"))!.length).toBeGreaterThanOrEqual(50);
 });

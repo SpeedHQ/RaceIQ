@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
-import { sessions } from "@raceiq/db/schema";
-import { getRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
-import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
+import { racingLineLaps, sessions } from "@raceiq/db/schema";
+import { getRacingLineCache, getRacingLineForLap } from "@raceiq/db/racing-line-cache-queries";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { deleteLap, insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { loadGeneratedRacingLineReference, resolveLapAnalysisContext } from "@raceiq/backend-core/lap-analysis/insights";
@@ -162,5 +165,26 @@ describe("racing line lap set lifecycle (fm-2023)", () => {
     expect(line).toEqual({ status: "unavailable", reason: "no-track-boundaries" });
     await clearRacingLineCache(first.gameId, "uncurated-track", first.carId);
     for (const id of first.sessionIds) await db.update(sessions).set({ trackId: first.trackId }).where(eq(sessions.id, id)).run();
+  });
+
+  test("the line lives in an svg under the data dir, links its basis laps, and goes away with them", async () => {
+    const ready = await pollReady(first);
+    const row = await getRacingLineCache(first.gameId, first.trackId, first.carId);
+    const relative = join("racing-lines", first.gameId, encodeURIComponent(first.trackId), `${encodeURIComponent(first.carId)}.svg`);
+    expect(row?.filePath).toBe(relative);
+    const file = join(resolveDataDir(), relative);
+    const svg = readFileSync(file, "utf8");
+    expect(svg).toContain('class="personal-racing-line"');
+    expect(svg).toContain('class="brake-point"');
+    expect(svg).toContain('class="throttle-point"');
+
+    const links = await db.select({ lapId: racingLineLaps.lapId }).from(racingLineLaps).where(eq(racingLineLaps.trackId, first.trackId)).all();
+    expect(links.map((link) => link.lapId).sort()).toEqual([...ready.basis.lapIds].sort());
+    expect((await getRacingLineForLap(ready.basis.lapIds[0]!))?.filePath).toBe(relative);
+
+    for (const lapId of ready.basis.lapIds) await deleteLap(lapId);
+    expect(await getRacingLineCache(first.gameId, first.trackId, first.carId)).toBeNull();
+    expect(existsSync(file)).toBe(false);
+    expect(await db.select().from(racingLineLaps).where(eq(racingLineLaps.trackId, first.trackId)).all()).toEqual([]);
   });
 });

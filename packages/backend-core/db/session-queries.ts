@@ -23,6 +23,8 @@ import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import type { RecapLapInput, RecapSessionInput } from "../lap-analysis/recap";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
+import { deleteOrphanedRacingLines, getRacingLineKeysForSession } from "@raceiq/db/racing-line-cache-queries";
+import { removeRacingLineSvg } from "../racing-line/svg";
 import { wsManager } from "../runtime/websocket-manager";
 import type { SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
 import { getLapById } from "./lap-read-queries";
@@ -688,6 +690,7 @@ export async function revokeUnreferencedLmuOpponentIndexes(sourcePaths: readonly
  * Delete a session and its laps. Refuse deletion while a split attempt owns its source.
  */
 async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: number; indexSourcePath: string | null } | null> {
+  const racingLines = await getRacingLineKeysForSession(sessionId);
   const deleted = await withDatabaseWrite(() => db.transaction(async (tx) => {
     const session = await tx.select({
       rawFile: sessions.rawFile,
@@ -720,6 +723,7 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
     ? await canonicalLmuOpponentSourcePath(deletedSourcePath)
     : null;
   for (const lapId of deleted.lapIds) cacheDelete(lapId);
+  for (const filePath of await deleteOrphanedRacingLines(racingLines)) await removeRacingLineSvg(filePath);
   await unlinkOwnedSessionRawFile(deleted.rawFile);
   await unlinkUnsharedCaptureBundle(deleted.manifestFile, deleted.archiveFile);
   return { lapCount: deleted.lapIds.length, indexSourcePath };

@@ -1,8 +1,10 @@
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync } from "node:fs";
-import { and, eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
-import { racingLineCache, sessions } from "@raceiq/db/schema";
+import { sessions } from "@raceiq/db/schema";
+import { deleteRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
+import { removeRacingLineSvg } from "@raceiq/backend-core/racing-line/svg";
 import { importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { decompressIfGzipSync } from "@raceiq/capture-formats/session/framing";
@@ -64,7 +66,8 @@ function convertedFixture(name: RacingLineFixtureName) {
 }
 
 export async function clearRacingLineCache(gameId: GameId, trackId: string, carId: string): Promise<void> {
-  await db.delete(racingLineCache).where(and(eq(racingLineCache.gameId, gameId), eq(racingLineCache.trackId, trackId), eq(racingLineCache.carId, carId))).run();
+  const filePath = await deleteRacingLineCache({ gameId, trackId, carId });
+  if (filePath) await removeRacingLineSvg(filePath);
 }
 
 export async function importRacingLineFixture(name: RacingLineFixtureName): Promise<ImportedFixture> {
