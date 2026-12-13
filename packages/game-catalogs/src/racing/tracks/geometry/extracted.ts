@@ -1,5 +1,5 @@
 import { getBundledTrackName } from "../resolve-name";
-import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
+import { applyAlignment, computeAlignment, type PointAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { loadNativeSvgAltitude, loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
@@ -8,6 +8,7 @@ import { getAMS2TrackBoundaries } from "@raceiq/game-ams2-metadata/track-boundar
 import { getRecordedOutlineById } from "../recording/outlines";
 import { getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
+import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
 
 /** Tourist shares Nordschleife world coordinates, but not its lap origin or closing section. */
 function trimTouristBoundary(boundary: TrackBoundary, route: Point[]): TrackBoundary | null {
@@ -102,10 +103,13 @@ function trimTouristBoundary(boundary: TrackBoundary, route: Point[]): TrackBoun
 /** Resolve curated boundaries by native AC Evo identity without ordinal translation. */
 export function getTrackBoundariesById(trackId: string, gameId: string): TrackBoundary | null {
   if (!trackId) return null;
-  if (gameId !== "ac-evo") {
-    const ordinal = Number(trackId);
-    return Number.isInteger(ordinal) ? getTrackBoundariesByOrdinal(ordinal, gameId) : null;
-  }
+  if (gameId === "lmu") return getLMUTrackBoundaries(trackId);
+  if (gameId === "ac-evo") return getAcEvoTrackBoundaries(trackId, gameId);
+  const ordinal = Number(trackId);
+  return Number.isInteger(ordinal) ? getTrackBoundariesByOrdinal(ordinal, gameId) : null;
+}
+
+function getAcEvoTrackBoundaries(trackId: string, gameId: string): TrackBoundary | null {
   const tourist = isAcEvoTouristLayout(parseAcEvoTrackId(trackId));
   const name = tourist ? "nordschleife" : getAcEvoSharedTrackName(trackId);
   if (!name) return null;
@@ -116,12 +120,15 @@ export function getTrackBoundariesById(trackId: string, gameId: string): TrackBo
   if (tourist) return boundary && recordedCenterline ? trimTouristBoundary(boundary, recordedCenterline) : null;
   if (native || !boundary || !recordedCenterline || !boundary.centerLine) return boundary;
   const alignment = computeAlignment(boundary.centerLine, recordedCenterline);
-  if (!alignment) return boundary;
+  return alignment ? alignBoundary(boundary, alignment) : boundary;
+}
+
+function alignBoundary(boundary: TrackBoundary, alignment: PointAlignment): TrackBoundary {
   return {
     ...boundary,
     leftEdge: boundary.leftEdge.map((point) => applyAlignment(point, alignment)),
     rightEdge: boundary.rightEdge.map((point) => applyAlignment(point, alignment)),
-    centerLine: boundary.centerLine.map((point) => applyAlignment(point, alignment)),
+    centerLine: boundary.centerLine?.map((point) => applyAlignment(point, alignment)),
     pitLane: boundary.pitLane?.map((point) => applyAlignment(point, alignment)) ?? null,
   };
 }

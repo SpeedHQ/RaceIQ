@@ -93,6 +93,38 @@ function lowerBound<T>(items: readonly T[], target: number, value: (item: T) => 
   return lo;
 }
 
+// Some simulators refresh lap distance far slower than position (LMU: 5 Hz against 100 Hz), so the raw
+// value holds for ~9 m and then jumps. Spread each held step along the driven path between refreshes.
+function spreadHeldDistance(samples: SpectateSample[]): void {
+  let start = 0;
+  for (let next = 1; next < samples.length; next++) {
+    const anchor = samples[start]!, sample = samples[next]!;
+    if (sample.run !== anchor.run || !Number.isFinite(anchor.distance)) { start = next; continue; }
+    if (sample.distance === anchor.distance) continue;
+    if (next - start > 1 && Number.isFinite(sample.distance)) spreadSpan(samples, start, next);
+    start = next;
+  }
+}
+
+function drivenPath(samples: SpectateSample[], start: number, end: number): number[] {
+  const path = [0];
+  for (let i = start + 1; i <= end; i++) {
+    const a = spectateSamplePosition(samples[i - 1]!), b = spectateSamplePosition(samples[i]!);
+    path.push(path.at(-1)! + (a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0));
+  }
+  return path;
+}
+
+function spreadSpan(samples: SpectateSample[], start: number, next: number): void {
+  const anchor = samples[start]!, sample = samples[next]!;
+  const path = drivenPath(samples, start, next);
+  const total = path.at(-1)!, span = sample.distance - anchor.distance, duration = sample.time - anchor.time;
+  for (let i = start + 1; i < next; i++) {
+    const fraction = total > 0 ? path[i - start]! / total : (samples[i]!.time - anchor.time) / duration;
+    samples[i] = { ...samples[i]!, distance: anchor.distance + span * fraction };
+  }
+}
+
 /** Register native samples to aligned comparison path when supplied. */
 export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemanticLapTelemetry, comparison?: ComparisonData, side: "a" | "b" = "a", options?: { preserveLapDistance: boolean }): SpectateLap {
   // iRacing live captures can briefly stall between otherwise contiguous SDK samples.
@@ -225,6 +257,7 @@ if (hasSourceAwareGap(previousTime, time, isOpponentReplay(replay), maximumGapSe
   // The first carried frame was sampled just past the line; hold its pose from the crossing at t=0.
   const firstSample = samples[0];
   if (carried && firstSample && firstSample.time > 0) samples.unshift({ ...firstSample, time: 0 });
+  if (aligned.length < 2) spreadHeldDistance(samples);
   // F1 lap-data and motion arrive independently. A held pose on a new lap tick
   // is not a stop: retain its telemetry, but interpolate motion to the next update.
   const motionSamples = replay.envelopes[0]?.simulator === "f1-2025" ? samples.filter((sample, index) => {

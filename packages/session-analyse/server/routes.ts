@@ -5,6 +5,9 @@ import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
 import { getLapIdentitiesByIds, getLapProcessingByIds, getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { compareLapToRacingLine, getPersonalRacingLine, RacingLineRequestError } from "@raceiq/backend-core/racing-line/service";
+import { LapRacingLineParamSchema, RacingLineQuerySchema } from "../contracts/racing-line";
 import { ReviewLapsQuerySchema, ReviewLineSpreadQuerySchema } from "../contracts/requests";
 import { getReviewLaps } from "./review-laps";
 type ProcessingFailure = {
@@ -55,5 +58,22 @@ export function createSessionAnalyseRoutes(resolveLapCorners: (trackId: string |
       if (!trace) return c.json({ fracs: [], spreadM: [], perCorner: [], lowTrust: false, consistencyScore: 0, overallSpreadM: 0, lapCount: usable.length });
       const { lapLines: _lapLines, ...compactTrace } = trace;
       return c.json(compactTrace);
+    })
+    .get("/api/racing-line", zValidator("query", RacingLineQuerySchema), async (c) => {
+      const gameId = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+      if (!gameId.success) return c.json({ error: "Missing or invalid X-Game-Id header" }, 400);
+      const { trackId, carId } = c.req.valid("query");
+      return c.json(await getPersonalRacingLine(gameId.data, trackId, carId), 200);
+    })
+    .get("/api/laps/:id/racing-line", zValidator("param", LapRacingLineParamSchema), async (c) => {
+      const gameId = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+      if (!gameId.success) return c.json({ error: "Missing or invalid X-Game-Id header" }, 400);
+      const { id } = c.req.valid("param");
+      try {
+        return c.json(await compareLapToRacingLine(id, gameId.data), 200);
+      } catch (error) {
+        if (error instanceof RacingLineRequestError) return c.json({ error: error.message }, error.status);
+        throw error;
+      }
     });
 }

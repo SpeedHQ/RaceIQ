@@ -41,7 +41,7 @@ function pitSource(gameId: GameId, packet: TelemetryPacket): Record<string, unkn
 export class RaceSourceAccumulator {
   private packetCount = 0;
   private pitSignals: PitServiceSignals[] | undefined;
-  private inPit = false;
+  private inPit: boolean | null = null;
   private sessionType: string | null = null;
   private livePosition: number | null = null;
   private finalPosition: number | null = null;
@@ -73,7 +73,7 @@ export class RaceSourceAccumulator {
     const inPit = pitStatus(this.gameId, packet);
     if (inPit !== null) {
       this.pitSignals ??= [];
-      if (inPit && !this.inPit) {
+      if (inPit && this.inPit === false) {
         this.pitSignals.push({
           sequence: index + 1,
           lapNumber: packet.LapNumber, elapsedSeconds: packet.CurrentRaceTime,

@@ -38,6 +38,7 @@ export interface HomePageViewProps {
   latestRecapLoading: boolean;
   latestRecapError: boolean;
   latestRecapOutline?: TrackOutlineData;
+  latestRecapOutlineLoading?: boolean;
   latestRecapBounds?: TrackSectorBounds;
   latestRecapCarImage?: CarImage;
   onAnalyseSession: (session: DashboardRecentSession) => void;

@@ -132,7 +132,7 @@ function cumulativeDistances(outline: Point[]): number[] {
  * The perpendicular offset is computed from neighboring outline points' tangent vector.
  */
 export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: boolean, options: DrawTrackOptions = {}) {
-  const { sectors, zoom = 1, pan = { x: 0, z: 0 }, sectorOverride, flipX, flipZ, sectorColors, perSegmentLabels, highlightedSegments, highlightedSector, pitLines } = options;
+  const { sectors, zoom = 1, pan = { x: 0, z: 0 }, sectorOverride, flipX, flipZ, sectorColors, perSegmentLabels, highlightedSegments, highlightedSector, pitLines, racingLine } = options;
   const ctx = getSemanticCanvasContext(canvas);
   if (!ctx || outline.length < 2) return;
 
@@ -166,6 +166,26 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
 
   function toCanvas(x: number, z: number): [number, number] {
     return [flipX ? offsetX + (x - minX) * scale : offsetX + (maxX - x) * scale, flipZ ? offsetZ + (maxZ - z) * scale : offsetZ + (z - minZ) * scale];
+  }
+
+  const lineCtx = ctx;
+  function drawRacingLine() {
+    if (!racingLine || racingLine.length < 2) return;
+    lineCtx.save();
+    lineCtx.beginPath();
+    lineCtx.strokeStyle = "var(--track-racing-line)";
+    lineCtx.globalAlpha = 1;
+    lineCtx.lineWidth = large ? 2 : 1;
+    lineCtx.lineCap = "round";
+    lineCtx.lineJoin = "round";
+    const [rx, ry] = toCanvas(racingLine[0].x, racingLine[0].z);
+    lineCtx.moveTo(rx, ry);
+    for (let i = 1; i < racingLine.length; i++) {
+      const [px, py] = toCanvas(racingLine[i].x, racingLine[i].z);
+      lineCtx.lineTo(px, py);
+    }
+    lineCtx.stroke();
+    lineCtx.restore();
   }
 
   // Track outline
@@ -268,6 +288,7 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
       ctx.fillStyle = sec.color;
       ctx.fillText(sec.label, lx, ly + 1);
     }
+    drawRacingLine();
   }
 
   // Inner line — color-coded by segment type. startFrac/endFrac map [0,1] to outline indices.
@@ -354,6 +375,7 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
       }
     }
 
+    drawRacingLine();
     placeLabels(ctx, labels, large, w, h);
   } else if (!sectorOverride) {
     ctx.beginPath();
@@ -366,6 +388,7 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
     }
     ctx.lineTo(sx, sy);
     ctx.stroke();
+    drawRacingLine();
   }
 
   // Start marker
