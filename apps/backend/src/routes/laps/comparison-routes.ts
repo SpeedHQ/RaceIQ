@@ -62,10 +62,11 @@ export const comparisonRoutes = new Hono()
     // Cache lookup first
     if (!regenerate) {
       const cached = await getCompareAnalysis(id1, id2, "inputs");
-      if (cached) {
+      if (cached && (!cached.staleReason || cacheOnly)) {
         return c.json({
           analysis: cached.analysis,
           cached: true,
+          ...(cached.staleReason ? { outdated: true, staleReason: cached.staleReason } : {}),
           usage: {
             inputTokens: cached.inputTokens,
             outputTokens: cached.outputTokens,

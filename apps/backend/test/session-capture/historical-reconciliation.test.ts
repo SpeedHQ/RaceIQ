@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
-import { sessions, laps, profiles, tunes, experiments, experimentVersions, lapMetrics, lineSpreadCache } from "@raceiq/db/schema";
+import { sessions, laps, profiles, tunes, experiments, experimentVersions, lapMetrics, lineSpreadCache, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
 import { hasKnownClassificationOutcome } from "@raceiq/backend-core/session-capture/classification-migration-worker";
-import { replaceLapsForSession } from "@raceiq/backend-core/db/lap-reprocessing-queries";
+import { replaceLapsForSession, updateLapRawIndex } from "@raceiq/backend-core/db/lap-reprocessing-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   decompressIfGzipSync,
@@ -132,8 +132,24 @@ describe("historical session reconciliation", () => {
     const experiment = await db.insert(experiments).values({ gameId: "ac-evo", name: "cache invalidation experiment" }).returning().get();
     createdExperiments.push(experiment.id);
     const matched = await db.insert(laps).values({
-      sessionId: session.id, lapNumber: 1, lapTime: 100, experimentId: experiment.id, notes: "preserve me",
+      sessionId: session.id, lapNumber: 1, lapTime: 100, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+      experimentId: experiment.id, notes: "preserve me",
     }).returning().get();
+    const unchanged = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 2, lapTime: 101, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+    }).returning().get();
+    const removed = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 3, lapTime: 102, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+    }).returning().get();
+    await db.insert(lapAnalyses).values([
+      { lapId: matched.id, analysis: "{}" },
+      { lapId: unchanged.id, analysis: "{}" },
+      { lapId: removed.id, analysis: "{}" },
+    ]).run();
+    await db.insert(compareAnalyses).values([
+      { lapAId: matched.id, lapBId: unchanged.id, analysis: "{}" },
+      { lapAId: unchanged.id, lapBId: removed.id, analysis: "{}" },
+    ]).run();
     const unrelatedExperiment = await db.insert(experiments).values({ gameId: "ac-evo", name: "unaffected experiment" }).returning().get();
     createdExperiments.push(unrelatedExperiment.id);
     const cacheHash = "cache-invalidation-test";
@@ -146,11 +162,35 @@ describe("historical session reconciliation", () => {
       lapId: matched.id, lapNumber: 1, lapTime: 99, isValid: true, isFavorite: false,
       rawByteOffset: null, rawFrameCount: 0, tuneId: null, notes: "preserve me",
       invalidReason: null, sectors: null, classification: null,
+    }, {
+      lapId: unchanged.id, lapNumber: 2, lapTime: 101, isValid: true, isFavorite: false,
+      rawByteOffset: null, rawFrameCount: 0, tuneId: null, notes: null,
+      invalidReason: null, sectors: null, classification: null,
     }]);
 
     expect(await db.select().from(laps).where(eq(laps.id, matched.id)).get()).toMatchObject({ lapTime: 99, notes: "preserve me" });
+    const keptReports = await db.select().from(lapAnalyses).where(inArray(lapAnalyses.lapId, [matched.id, unchanged.id, removed.id])).all();
+    expect(keptReports.map(({ lapId, staleReason }) => [lapId, staleReason]).sort((a, b) => Number(a[0]) - Number(b[0])))
+      .toEqual([[matched.id, "lap-redetected"], [unchanged.id, null]]);
+    const keptCompares = await db.select().from(compareAnalyses).all();
+    expect(keptCompares.filter(({ lapAId }) => lapAId === matched.id || lapAId === unchanged.id).map(({ lapAId, lapBId, staleReason }) => [lapAId, lapBId, staleReason]))
+      .toEqual([[matched.id, unchanged.id, "lap-redetected"]]);
     expect(await db.select().from(lineSpreadCache).where(eq(lineSpreadCache.experimentId, experiment.id)).all()).toEqual([]);
     expect(await db.select().from(lineSpreadCache).where(eq(lineSpreadCache.experimentId, unrelatedExperiment.id)).all()).toHaveLength(1);
+  });
+
+  test("in-place lap index update marks reports stale only when the lap changed", async () => {
+    const session = await createSession("ac-evo", null);
+    const lap = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 1, lapTime: 100, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+    }).returning().get();
+    await db.insert(lapAnalyses).values({ lapId: lap.id, analysis: "{}" }).run();
+    const staleReason = async () => (await db.select().from(lapAnalyses).where(eq(lapAnalyses.lapId, lap.id)).get())?.staleReason;
+
+    await updateLapRawIndex(lap.id, null, 5, 100, true, null, null, null);
+    expect(await staleReason()).toBeNull();
+    await updateLapRawIndex(lap.id, null, 5, 98.5, true, null, null, null);
+    expect(await staleReason()).toBe("lap-redetected");
   });
 
   test("recomputes historical Tourist attempts with native layout and source finish times", async () => {

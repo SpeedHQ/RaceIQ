@@ -12,6 +12,8 @@ import { LAP_DETECTOR_IRACING_ID } from "@raceiq/game-iracing/lap-detector";
 import type { RaceResultEvidence, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { startSyncAndStaleSessionJobs } from "../../src/runtime/startup-jobs";
+import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
+import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 
 
 const NOOP_STARTUP_JOBS = {
@@ -21,6 +23,7 @@ const NOOP_STARTUP_JOBS = {
   recoverSessionCaptureSplitJobs: async () => {},
   initializeStartupSplitMigration: async () => {},
   startSessionCaptureSplitManager: () => {},
+  getStaleSessions: async () => [],
 };
 const provenance: RaceResultProvenance = {
   catalogVersion: "catalog-7",
@@ -112,6 +115,42 @@ describe("startup stale-session notifications", () => {
     expect(staleSessionsSpy).toHaveBeenCalledWith({ type: "stale-lap-detection", sessionCount: 2, currentVersion: [LAP_DETECTOR_ID, LAP_DETECTOR_ACC_ID, LAP_DETECTOR_AC_EVO_ID, LAP_DETECTOR_IRACING_ID].join(",") });
     expect(staleResultsSpy).toHaveBeenCalledWith({ type: "stale-race-results", sessionCount: 2, currentVersion: RACE_RESULT_PROCESSOR_ID });
   });
+  test("re-detects every stale session without a prompt and reports progress and failures", async () => {
+    const events: string[] = [];
+    staleSessionsSpy = spyOn(wsManager, "setStaleSessionsNotification").mockImplementation(() => {});
+    staleResultsSpy = spyOn(wsManager, "setStaleRaceResultsNotification").mockImplementation(() => {});
+    const broadcastSpy = spyOn(wsManager, "broadcastNotification").mockImplementation(() => {});
+    try {
+      await startSyncAndStaleSessionJobs({
+        ...NOOP_STARTUP_JOBS,
+        getStaleSessions: async (_ids, games) => {
+          events.push(`stale:${games.length}`);
+          return [7, 8, 9];
+        },
+        reprocessSession: async (id) => {
+          events.push(`reprocess:${id}`);
+          if (id === 8) throw new Error("replay detected no laps");
+          return { sessionId: id, lapsDetected: 3, lapsUpdated: 3, strategy: "in-place" };
+        },
+        countStaleSessions: async () => {
+          events.push("count");
+          return 1;
+        },
+        countStaleRaceResults: async () => 0,
+      });
+      await waitForStartupChecks();
+
+      const payloads = broadcastSpy.mock.calls.map(([payload]) => payload);
+      expect(events).toEqual([`stale:${getAllServerGames().length}`, "reprocess:7", "reprocess:8", "reprocess:9", "count"]);
+      expect(payloads.filter(isLapReprocessProgressNotification).map(({ done, total, failed }) => [done, total, failed]))
+        .toEqual([[0, 3, 0], [1, 3, 0], [2, 3, 1], [3, 3, 1]]);
+      expect(payloads.filter((payload) => payload.type === "lap-reprocessed").map((payload) => payload.sessionId)).toEqual([7, 9]);
+      expect(staleSessionsSpy).toHaveBeenCalledWith(expect.objectContaining({ type: "stale-lap-detection", sessionCount: 1 }));
+      expect(staleSessionsSpy).not.toHaveBeenCalledWith(null);
+    } finally {
+      broadcastSpy.mockRestore();
+    }
+  });
   test("publishes no notification for all-current detector IDs and non-raw sessions", async () => {
     const currentDetectorSessions: Array<{ id: number }> = [];
     for (const detectorVersion of [LAP_DETECTOR_ID, LAP_DETECTOR_ACC_ID, LAP_DETECTOR_AC_EVO_ID, LAP_DETECTOR_IRACING_ID]) {
@@ -133,7 +172,7 @@ describe("startup stale-session notifications", () => {
     });
     await waitForStartupChecks();
 
-    expect(staleSessionsSpy).not.toHaveBeenCalled();
+    expect(staleSessionsSpy).toHaveBeenCalledWith(null);
     expect(staleResultsSpy).not.toHaveBeenCalled();
   });
   test("counts sessions with non-null outdated detector versions as remaining stale", async () => {

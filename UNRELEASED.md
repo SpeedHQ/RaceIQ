@@ -1,5 +1,7 @@
 ### Features
 
+- Sessions recorded before a lap detection update are now updated automatically when RaceIQ starts, with progress shown in the corner instead of a prompt to confirm. AI reports for updated laps are kept and marked as out of date instead of being deleted.
+
 ### Fixes
 
 - Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.

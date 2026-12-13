@@ -3,8 +3,9 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getStaleSessions, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
+import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
 import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError } from "@raceiq/backend-core/session-capture/reprocess";
+import { reprocessStaleSessions } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import {
   getClassificationMigrationStatus,
   listClassificationMigrationRecordings,
@@ -193,25 +194,8 @@ export const createSessionRoutes = (
     }
   })
   .post("/api/sessions/reprocess-stale", async (c) => {
-    const staleIds = await getStaleSessions(
-      ALL_DETECTOR_IDS,
-      getAllServerGames().map((adapter) => adapter.id),
-    );
-    const results = [];
-    const skipped: { sessionId: number; reason: "raw-file-missing" }[] = [];
-    for (const id of staleIds) {
-      try {
-        const result = await reprocessSession(id);
-        wsManager.broadcastNotification({ type: "lap-reprocessed", ...result });
-        results.push(result);
-      } catch (error) {
-        if (!(error instanceof SessionRawFileMissingError)) throw error;
-        console.warn(`[Reprocess] Skipping session ${id}: ${error.message}`);
-        skipped.push({ sessionId: id, reason: "raw-file-missing" });
-      }
-    }
-    wsManager.setStaleSessionsNotification(null);
-    return c.json({ reprocessed: results.length, skipped, results });
+    const { results, failed } = await reprocessStaleSessions(ALL_DETECTOR_IDS);
+    return c.json({ reprocessed: results.length, failed, results });
   })
   .post("/api/sessions/bulk-delete", zValidator("json", z.object({ ids: z.array(z.number().int()) })), async (c) => {
     const { ids } = c.req.valid("json");

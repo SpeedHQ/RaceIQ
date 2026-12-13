@@ -16,6 +16,7 @@ import type { DashboardUpdatedMessage } from "@raceiq/shared/racing/sessions/das
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { ClassificationMigrationStatusNotification } from "@raceiq/shared/racing/laps/classification-migration";
+import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 
 import {
   isDevTelemetryControlMessageV1,
@@ -98,6 +99,8 @@ export class WebSocketManager {
   /** Stale race-result notification — sent to each new client on connect */
   private _staleRaceResultsNotification: Record<string, unknown> | null = null;
   private _classificationMigrationStatusNotification: ClassificationMigrationStatusNotification | null = null;
+  /** In-flight lap reprocess progress — sent to each new client on connect */
+  private _lapReprocessProgress: LapReprocessProgressNotification | null = null;
   private dashboardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private liveCaptureLifecycle = new Map<number, Record<string, unknown>>();
   private readonly maxLiveCaptureSessions = 128;
@@ -146,6 +149,10 @@ export class WebSocketManager {
   }
   setStaleRaceResultsNotification(payload: Record<string, unknown> | null): void {
     this._staleRaceResultsNotification = payload;
+  }
+  setLapReprocessProgress(progress: LapReprocessProgressNotification): void {
+    this._lapReprocessProgress = progress.done < progress.total ? progress : null;
+    this.broadcastNotification(progress);
   }
   setClassificationMigrationStatusNotification(payload: ClassificationMigrationStatusNotification): void {
     this._classificationMigrationStatusNotification = payload;
@@ -211,6 +218,9 @@ export class WebSocketManager {
     }
     if (this._classificationMigrationStatusNotification) {
       try { ws.send(JSON.stringify(this._classificationMigrationStatusNotification)); } catch { sendFailed = true; }
+    }
+    if (this._lapReprocessProgress) {
+      try { ws.send(JSON.stringify(this._lapReprocessProgress)); } catch { sendFailed = true; }
     }
     for (const lifecycle of this.liveCaptureLifecycle.values()) {
       try { ws.send(JSON.stringify(lifecycle)); } catch { sendFailed = true; }

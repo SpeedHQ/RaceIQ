@@ -1,5 +1,5 @@
 import { createStore, useSelector, type StoreActionMap } from "@tanstack/react-store";
-import { advanceReprocess, beginReprocess, completeReprocess, dismissReprocess, failReprocess, initialReprocessState, type ReprocessState } from "@/lib/reprocess-state";
+import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
@@ -93,8 +93,8 @@ export interface TelemetryState {
   staleRaceResults: { sessionCount: number; currentVersion: string } | null;
   /** Active race-result reconciliation progress */
   raceResultReprocessProgress: { done: number; total: number } | null;
-  /** Legacy unprefixed progress slot retained for state-shape compatibility. */
-  reprocessProgress: { done: number; total: number } | null;
+  /** Server-reported lap re-detection progress; null when no run is shown. */
+  reprocessProgress: Omit<LapReprocessProgressNotification, "type"> | null;
   /** Race-result reconciliation error, if the latest attempt failed */
   raceResultReprocessError: string | null;
   staleLapDetection: { sessionCount: number; currentVersion: string } | null;
@@ -104,7 +104,6 @@ export interface TelemetryState {
   liveCaptureError: string | null;
   /** Latest opponent recording failure warning. */
   opponentRecordingError: string | null;
-  reprocessState: ReprocessState;
   /** Live Tuning Dashboard: transient per-packet issues from the latest broadcast
    *  (only populated while `POST /api/live-analysis {enabled:true}` is active). */
   liveIssues: TuneIssue[];
@@ -140,7 +139,6 @@ const initialTelemetryState = {
   liveCaptureLifecycles: {},
   liveCaptureError: null,
   opponentRecordingError: null,
-  reprocessState: initialReprocessState,
 
   liveIssues: [],
   devState: null,
@@ -167,11 +165,7 @@ export interface TelemetryActions extends StoreActionMap {
   setRaceResultReprocessProgress: (progress: { done: number; total: number } | null) => void;
   setRaceResultReprocessError: (error: string | null) => void;
   setLiveCaptureLifecycle: (lifecycle: NonNullable<TelemetryState["liveCaptureLifecycles"][number]>) => void;
-  beginReprocess: (total: number) => void;
-  completeReprocess: () => void;
-  failReprocess: (message: string) => void;
-  dismissReprocess: () => void;
-  incrementReprocessProgress: () => void;
+  setReprocessProgress: (progress: TelemetryState["reprocessProgress"]) => void;
   setDevState: (state: unknown) => void;
   toggleDevStatePause: () => void;
   acquireDevState: () => () => void;
@@ -232,11 +226,7 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
   setOpponentRecordingError: (opponentRecordingError) => store.setState((prev) => ({ ...prev, opponentRecordingError })),
   setStaleLapDetection: (data) => store.setState((prev) => ({ ...prev, staleLapDetection: data })),
 
-  beginReprocess: (total) => store.setState((prev) => ({ ...prev, reprocessState: beginReprocess(prev.reprocessState, total) })),
-  completeReprocess: () => store.setState((prev) => ({ ...prev, reprocessState: completeReprocess(prev.reprocessState) })),
-  failReprocess: (message) => store.setState((prev) => ({ ...prev, reprocessState: failReprocess(prev.reprocessState, message) })),
-  dismissReprocess: () => store.setState((prev) => ({ ...prev, reprocessState: dismissReprocess(prev.reprocessState) })),
-  incrementReprocessProgress: () => store.setState((prev) => ({ ...prev, reprocessState: advanceReprocess(prev.reprocessState) })),
+  setReprocessProgress: (progress) => store.setState((prev) => ({ ...prev, reprocessProgress: progress })),
   setUpdateProgress: (progress) => store.setState((prev) => ({ ...prev, updateProgress: progress })),
   setVersionInfo: (info) => store.setState((prev) => ({ ...prev, versionInfo: info })),
   setDevState: (state) => {

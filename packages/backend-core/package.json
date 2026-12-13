@@ -88,6 +88,7 @@
     "./session-capture/lmu-opponent-index-runtime": "./session-capture/lmu-opponent-index-runtime.ts",
     "./session-capture/opponent-removal": "./session-capture/opponent-removal.ts",
     "./session-capture/reprocess": "./session-capture/reprocess.ts",
+    "./session-capture/reprocess-stale": "./session-capture/reprocess-stale.ts",
     "./session-capture/session-activity": "./session-capture/session-activity.ts",
     "./session-capture/reconcile": "./session-capture/reconcile.ts",
     "./session-capture/session-cleanup": "./session-capture/session-cleanup.ts",

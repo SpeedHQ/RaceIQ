@@ -1,35 +1,33 @@
-import { canStartReprocess, isReprocessPending, submitStaleSessionReprocess } from "@/lib/reprocess-state";
+import { useState } from "react";
+import { submitStaleSessionReprocess } from "@/lib/reprocess-state";
 import { client } from "@/lib/rpc";
 import { invalidateDashboardQueries } from "@/hooks/dashboard";
 import { m } from "@/paraglide/messages";
-import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
+import { useTelemetryStore } from "@/stores/telemetry";
 import { RaceResultStatus } from "./RaceResultStatus";
 import { Button } from "./ui/button";
 
 function LapDetectorStatus() {
   const stale = useTelemetryStore((state) => state.staleLapDetection);
-  const reprocessState = useTelemetryStore((state) => state.reprocessState);
-  const running = isReprocessPending(reprocessState);
+  const progress = useTelemetryStore((state) => state.reprocessProgress);
+  const [requesting, setRequesting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const running = requesting || (progress !== null && progress.done < progress.total);
 
   async function reparse() {
-    const store = telemetryStore.get();
-    if (!canStartReprocess(store.reprocessState)) return;
-
-    const total = store.reprocessState.status === "error" ? store.reprocessState.total : store.staleLapDetection?.sessionCount;
-    if (!total) return;
-
-    telemetryStore.actions.beginReprocess(total);
+    if (running) return;
+    setRequesting(true);
+    setFailed(false);
     try {
       await submitStaleSessionReprocess(() => client.api.sessions["reprocess-stale"].$post());
-      telemetryStore.actions.setStaleLapDetection(null);
       invalidateDashboardQueries();
-      telemetryStore.actions.completeReprocess();
     } catch {
-      telemetryStore.actions.failReprocess(m.root_reprocessing_failed_description());
+      setFailed(true);
+    } finally {
+      setRequesting(false);
     }
   }
 
-  const progress = reprocessState.status === "idle" ? null : reprocessState;
   const percent = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
   return (
     <section className="space-y-3 rounded-lg border border-app-border bg-app-surface-alt/50 p-4">
@@ -47,7 +45,7 @@ function LapDetectorStatus() {
           <p className="text-xs text-app-text-muted">{m.diag_lap_detection_progress({ done: progress.done, total: progress.total })}</p>
         </div>
       )}
-      {reprocessState.status === "error" && <p className="text-xs text-status-danger">{m.diag_lap_detection_error()}</p>}
+      {(failed || (progress && progress.done >= progress.total && progress.failed > 0)) && <p className="text-xs text-status-danger">{m.diag_lap_detection_error()}</p>}
       {stale && (
         <Button type="button" disabled={running} onClick={reparse}>
           {running ? m.root_reprocessing() : m.diag_lap_detection_reparse()}

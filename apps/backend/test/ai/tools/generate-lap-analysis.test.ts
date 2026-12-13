@@ -46,6 +46,7 @@ function makeDeps(
         costUsd: 0,
         durationMs: 3,
         model: "test-model",
+        staleReason: null,
       }
     : null;
   const deps: GenerateLapAnalysisDeps & {
@@ -68,6 +69,7 @@ function makeDeps(
         costUsd: 0,
         durationMs: 3,
         model: "test-model",
+        staleReason: null,
       };
     },
     loadSettings: () =>

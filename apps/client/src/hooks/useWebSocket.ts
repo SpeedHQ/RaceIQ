@@ -10,6 +10,7 @@ import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
 import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
 import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
+import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 
@@ -226,7 +227,10 @@ export function useWebSocket() {
                 && (data.type === "recording-sealed" || data.type === "recording-failed")) invalidateCaptureReadiness();
             }
           } else if (data.type === "stale-lap-detection") {
-            telemetryStore.actions.setStaleLapDetection({ sessionCount: data.sessionCount as number, currentVersion: data.currentVersion as string });
+            const sessionCount = data.sessionCount as number;
+            telemetryStore.actions.setStaleLapDetection(sessionCount > 0 ? { sessionCount, currentVersion: data.currentVersion as string } : null);
+          } else if (isLapReprocessProgressNotification(data)) {
+            telemetryStore.actions.setReprocessProgress({ done: data.done, total: data.total, failed: data.failed });
           } else if (data.type === "stale-race-results") {
             telemetryStore.actions.setStaleRaceResults({ sessionCount: data.sessionCount as number, currentVersion: data.currentVersion as string });
           } else if (data.type === "race-result-reconciled") {
@@ -254,7 +258,6 @@ export function useWebSocket() {
             queryClient.invalidateQueries({ queryKey: ["review-laps"] });
             queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
             invalidateDashboard();
-            telemetryStore.actions.incrementReprocessProgress();
           } else if (data.type === "experiment-updated") {
             const sid = data.sessionId as number;
             queryClient.invalidateQueries({ queryKey: ["experiment-tests", sid] });

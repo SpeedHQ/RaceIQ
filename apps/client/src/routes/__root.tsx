@@ -15,7 +15,7 @@ import { getLocale, isLocale } from "@/paraglide/runtime";
 import { AppSidebar } from "../components/AppSidebar";
 import { RaceResultStatus } from "../components/RaceResultStatus";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
-import { StaleLapReprocessing } from "../components/StaleLapReprocessing";
+import { LapReprocessProgress } from "../components/LapReprocessProgress";
 import { UpdateModal } from "../components/UpdateModal";
 import { Button } from "../components/ui/button";
 import { ClassificationMigrationDock } from "../components/ClassificationMigration";
@@ -212,7 +212,7 @@ function AppShell() {
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
-      <StaleLapReprocessing />
+      <LapReprocessProgress />
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
       <RaceResultStatus compact />
       <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} />

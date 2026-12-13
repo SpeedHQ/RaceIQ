@@ -122,7 +122,7 @@ const startupStages = {
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
       return { ...counts, stale };
     },
-    isComplete: (counts) => counts.failed === 0 && counts.missingCapture === 0 && counts.stale === 0,
+    isComplete: (counts) => counts.failed === 0 && counts.missingCapture === 0,
     blockedReason(counts) {
       console.log("[SessionRepair] Historical session reconciliation incomplete:", counts);
       return `failed=${counts.failed}, missingCapture=${counts.missingCapture}, stale=${counts.stale}`;

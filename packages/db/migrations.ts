@@ -2238,6 +2238,14 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `CREATE INDEX IF NOT EXISTS time_attack_runs_route ON time_attack_runs(map, route_id)`,
     ],
   },
+  {
+    version: 88,
+    name: "keep re-detected AI reports as stale",
+    sql: [
+      `ALTER TABLE lap_analyses ADD COLUMN stale_reason TEXT`,
+      `ALTER TABLE compare_analyses ADD COLUMN stale_reason TEXT`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);
