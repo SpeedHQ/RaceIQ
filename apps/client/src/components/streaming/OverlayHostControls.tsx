@@ -1,15 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { useOverlayHost } from "@/hooks/useOverlayHost";
+import type { OverlayHost } from "@/hooks/useOverlayHost";
 import { m } from "@/paraglide/messages";
 
-export function OverlayHostControls() {
-  const host = useOverlayHost();
+export function OverlayHostControls({ host }: { host: OverlayHost }) {
   const status = host.status;
   if (!status) return null;
-  if (status.state === "unsupported") {
-    return <p role="note" className="text-xs text-app-text-muted">{m.overlays_shell_unsupported_note()}</p>;
-  }
 
   const running = status.state === "running";
   const active = running || status.state === "starting";

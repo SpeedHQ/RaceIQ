@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createElement, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { OVERLAY_WIDGET_SIZES, type OverlayConfig, type OverlayWidget } from "@/lib/streaming-config";
 import type { OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
@@ -13,12 +13,14 @@ import { RecapWidget, type RecapSample } from "./widgets/RecapWidget";
 import { RelativeWidget } from "./widgets/RelativeWidget";
 import { SessionWidget } from "./widgets/SessionWidget";
 import { GForceWidget, PaceWidget, TrackMapWidget, WeatherConditionsWidget } from "./widgets/VisualWidgets";
+import { OverlaySampleContext } from "@/lib/overlay-widgets/sample";
+import { SAMPLE_OVERLAY_TELEMETRY, SAMPLE_RECAP, sampleOverlayData } from "./overlay-sample";
 
 interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample }
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
 type FeedWidgetId = "relative" | "delta" | "session" | "flags";
-const FEED_WIDGETS: Record<FeedWidgetId, (props: { unit: OverlayConfig["unit"] }) => ReactNode> = {
+const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<{ unit: OverlayConfig["unit"] }>> = {
   relative: RelativeWidget,
   delta: DeltaWidget,
   session: SessionWidget,
@@ -54,7 +56,14 @@ function statusText(status: OverlayData["status"]): string {
   return status === "disconnected" ? m.streaming_disconnected() : status === "stale" ? m.streaming_stale() : m.streaming_waiting();
 }
 
-export function StreamOverlay({ config, data, recapSample }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample }) {
+/**
+ * `sample` swaps in placeholder telemetry so the widget's design shows before the game sends any.
+ * `fill` stretches the layout to the window; previews turn it off to show the recommended proportions.
+ */
+export function StreamOverlay({ config, data: liveData, recapSample, sample = false, fill = true }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; fill?: boolean }) {
+  // The recap reads finished sessions itself and falls back to `recapSample`; only its telemetry stays live.
+  const sampleData = useMemo(() => sample && config.widget !== "recap" ? sampleOverlayData(config.unit) : null, [sample, config.widget, config.unit]);
+  const data = sampleData ?? liveData;
   const size = OVERLAY_WIDGET_SIZES[config.widget];
   const canvasRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<{ width: number; height: number }>(size);
@@ -67,19 +76,25 @@ export function StreamOverlay({ config, data, recapSample }: { config: OverlayCo
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  // Fill the browser source or overlay window in both directions, keeping the widget's aspect ratio,
-  // so OBS (or the desktop layout) decides the size rather than a fixed pixel size in RaceIQ.
+  // Scale by the tighter axis so text keeps its proportions, then widen the layout along the other axis
+  // so the widget fills the whole browser source or overlay window instead of leaving empty space.
   const scale = Math.min(viewport.width / size.width, viewport.height / size.height);
-  const showStatus = !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap";
+  const layoutWidth = fill && scale > 0 ? viewport.width / scale : size.width;
+  const layoutHeight = fill && scale > 0 ? viewport.height / scale : size.height;
+  const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap";
   return (
     <div ref={canvasRef} className="absolute inset-0 overflow-hidden bg-transparent">
-      <div className="absolute left-0 top-0 p-1" style={{ width: size.width, height: size.height, transform: `scale(${scale})`, transformOrigin: "top left", opacity: config.opacity }}>
+      <div className="absolute left-0 top-0 p-1" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left", opacity: config.opacity }}>
         {showStatus ? (
           <OverlayPanel className="h-auto w-auto" bodyClassName="flex items-center gap-2 px-3 py-2 text-app-detail text-app-text-secondary">
             <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: data.status === "disconnected" ? "var(--severity-critical)" : "var(--severity-caution)" }} />
             <span role="status">{statusText(data.status)}</span>
           </OverlayPanel>
-        ) : isFeedWidget(config.widget) ? FEED_WIDGETS[config.widget]({ unit: config.unit }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample })}
+        ) : (
+          <OverlaySampleContext.Provider value={sample ? SAMPLE_OVERLAY_TELEMETRY : null}>
+            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample })}
+          </OverlaySampleContext.Provider>
+        )}
       </div>
     </div>
   );

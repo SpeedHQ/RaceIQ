@@ -5,6 +5,7 @@ import type { OverlayData } from "@/lib/streaming-data";
 import { useTrackBoundaries, useTrackOutline } from "@/hooks/track-queries";
 import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
 import { buildTrackGeometry, lapFractionMarker, selectTrackOutline, trackMapSource } from "@/lib/overlay-widgets/track-map";
+import { useOverlaySample } from "@/lib/overlay-widgets/sample";
 import { m } from "@/paraglide/messages";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { LiveTrackMap } from "../../live-track/LiveTrackMap";
@@ -39,8 +40,11 @@ function LapFractionTrackMap({ view }: { view: LiveTelemetryView }) {
 }
 
 export function TrackMapWidget({ data }: { data: OverlayData }) {
-  const view = useTelemetryStore((state) => state.telemetryView);
-  const schema = useTelemetryStore((state) => state.telemetrySchema);
+  const sample = useOverlaySample();
+  const liveView = useTelemetryStore((state) => state.telemetryView);
+  const liveSchema = useTelemetryStore((state) => state.telemetrySchema);
+  const view = sample?.view ?? liveView;
+  const schema = sample?.schema ?? liveSchema;
   const source = schema ? trackMapSource(schema) : undefined;
   const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}`;
   return (
@@ -53,7 +57,9 @@ export function TrackMapWidget({ data }: { data: OverlayData }) {
 }
 
 export function PaceWidget() {
-  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
+  const sample = useOverlaySample();
+  const liveSessionLaps = useTelemetryStore((state) => state.sessionLaps);
+  const sessionLaps = sample?.sessionLaps ?? liveSessionLaps;
   return (
     <OverlayPanel bodyClassName="p-0">
       <LapTimeChart sessionLaps={sessionLaps} />

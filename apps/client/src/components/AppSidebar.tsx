@@ -11,6 +11,7 @@ import {
   History,
   GitCompareArrows,
   House,
+  Layers,
   LayoutDashboard,
   type LucideIcon,
   Map as MapIcon,
@@ -22,12 +23,16 @@ import {
   Settings2,
   SlidersHorizontal,
   UserRound,
+  Video,
+  MonitorPlay,
   X,
 } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { m } from "@/paraglide/messages";
+import { useOverlayHost } from "@/hooks/useOverlayHost";
+import { clientReleaseFeatures } from "@/lib/release-features";
 import { type GameRouteFeature, supportsGameFeature } from "../lib/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
@@ -165,6 +170,9 @@ export function AppSidebar({
   const selectItems = useMemo(() => visibleGames.map((game) => ({ value: game.id, label: game.displayName })), [visibleGames]);
   const visibleFeatures = activeGame ? FEATURE_LINKS.filter((feature) => !feature.feature || supportsGameFeature(activeGame.routePrefix, feature.feature)) : [];
   const showCollapsed = !mobile && collapsed;
+  const showOverlayLinks = location.pathname === "/overlays" || location.pathname.startsWith("/overlays/");
+  const overlayHostState = useOverlayHost().status?.state;
+  const gameOverlaySupported = clientReleaseFeatures.gameOverlays && overlayHostState !== undefined && overlayHostState !== "unsupported";
 
   useEffect(
     () => () => {
@@ -308,6 +316,13 @@ export function AppSidebar({
                 ))}
               </div>
             )}
+            {showOverlayLinks && (
+              <div className="min-h-0 flex-1 overflow-y-auto py-2" aria-label={m.nav_overlays()}>
+                <SidebarLink collapsed={showCollapsed} icon={LayoutDashboard} label={m.dash_page_title()} to="/overlays/dashboards" onClick={onClose} />
+                <SidebarLink collapsed={showCollapsed} icon={Video} label={m.streaming_nav_label()} to="/overlays/streaming" onClick={onClose} />
+                {gameOverlaySupported && <SidebarLink collapsed={showCollapsed} icon={MonitorPlay} label={m.nav_game_overlay()} to="/overlays/game" onClick={onClose} />}
+              </div>
+            )}
           </>
         )}
 
@@ -333,7 +348,7 @@ export function AppSidebar({
             <Settings2 className="size-4" />
             <span className={showCollapsed ? "sr-only" : "truncate"}>{m.nav_settings()}</span>
           </SidebarAction>
-          <SidebarLink collapsed={showCollapsed} icon={LayoutDashboard} label={m.nav_portable()} to="/portable" onClick={onClose} />
+          <SidebarLink collapsed={showCollapsed} icon={Layers} label={m.nav_overlays()} to="/overlays" onClick={onClose} />
           <ConnectionStatus connected={connected} packetsPerSec={packetsPerSec} forzaReceiving={forzaReceiving} collapsed={showCollapsed} />
         </div>
       </nav>

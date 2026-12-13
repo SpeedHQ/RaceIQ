@@ -1,3 +1,6 @@
+### Breaking
+- Phone dashboard links moved from `/portable/combo-1` and `/portable/combo-2` to `/overlays/combo-1` and `/overlays/combo-2`; rescan the QR code or update saved bookmarks.
+
 ### Features
 - AC Evo Car images
 - Assetto Corsa EVO adds Eifel Free Roam and records Time Attack runs and sprint races: the Tracks page has a searchable Free Roam road map and Circuits, Time Attack and Sprints tabs, each run gets its own Sessions row, Runs page and checkpoint replay with the game's Eifel scenery, and runs with a car reset don't count as your best. Newer cars and more track layouts are also recognised.
@@ -7,10 +10,11 @@
 - OBS stream overlays have a sharper broadcast look and add lap times, a pace chart, steering inputs, sectors, tyres, fuel, ERS, track map, g-force, weather and a post-session recap.
 - OBS overlay widget URLs work without signing in, even with a dashboard password; anyone who can reach RaceIQ can view live telemetry, session recaps and track maps through them, but not change anything.
 - Car damage on the F1 live dashboard and the OBS damage overlay now shows a labelled top-down car, with damaged parts highlighted by severity.
-- On the Streaming tab, new Relative, Delta, Session and Flags overlay widgets join the existing ones, and a saved overlay layout with position, size and opacity is shared by browser sources and on-screen overlays.
 - Signed RaceIQ desktop apps for macOS (notarized) and Windows ship with each release and install new versions from the app bar's update dialog or the tray's "Check for updates…" item.
 - Diagnostics exports now show whether RaceIQ runs in Docker, the desktop app or as a server.
 - The macOS desktop app's title bar has Back, Forward, Home and Reload buttons and shows the current page title, also available from the Navigate menu (⌘[, ⌘], ⇧⌘H, ⌘R), so a page without its own navigation no longer strands you.
+- The sidebar's Portable button is now Overlays; it switches the sidebar to Home, Dashboards, Streaming and Game overlay pages. New Relative, Delta, Session and Flags widgets join the Streaming page.
+- RaceIQ Desktop for Windows can show your overlay widgets on top of your game in borderless or windowed mode, only while the game is in front. A saved layout and Edit layout (or Ctrl+Shift+O) let you add, drag, resize and save widgets directly on screen in one overlay layer; widgets show sample data until your game sends telemetry. These controls are not available in a browser or the standalone server.
 ### Fixes
 - Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.
 - F1 25 gaps to the car ahead and to the leader now use the game's own timing instead of an estimate from distance and speed.

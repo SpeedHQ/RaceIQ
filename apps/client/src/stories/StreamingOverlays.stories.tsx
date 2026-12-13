@@ -2,67 +2,20 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayHostStatus, type OverlayLayoutV1, type OverlayWidget } from "@raceiq/shared/overlays/layout";
-import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { overlayWidgetCopy } from "../components/streaming/OverlayLayoutEditor";
 import { OverlayCanvas } from "../components/streaming/OverlayCanvas";
 import { StreamingPage } from "../components/streaming/StreamingPage";
+import { GameOverlayPage } from "../components/streaming/GameOverlayPage";
 import { StreamOverlay } from "../components/streaming/StreamOverlay";
 import { OVERLAY_HOST_QUERY_KEY } from "../hooks/useOverlayHost";
 import { useOverlayData } from "../hooks/useOverlayData";
 import { OVERLAY_LAYOUT_QUERY_KEY } from "../hooks/useOverlayLayout";
-import { buildLiveTelemetryView, type LiveTelemetryView } from "../lib/live-telemetry-view";
+import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
 import type { OverlayConfig } from "../lib/streaming-config";
 import { gameStore } from "../stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";
-import { fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "./fakeData";
-
-interface LiveFixture {
-  schema: LiveTelemetrySchemaMessageV1;
-  frame: LiveTelemetryFrameMessageV1;
-  view: LiveTelemetryView;
-}
-
-interface Channel {
-  id: string;
-  unit: string | null;
-  value: unknown;
-}
-
-/** Appends native channels the overlay widgets read on top of a dashboard fixture. */
-function withChannels(base: LiveFixture, suffix: string, channels: readonly Channel[], context: LiveTelemetryFrameMessageV1["context"]): LiveFixture {
-  const schema: LiveTelemetrySchemaMessageV1 = {
-    ...base.schema,
-    schemaId: `${base.schema.schemaId}-${suffix}`,
-    definitions: [
-      ...base.schema.definitions,
-      ...channels.map(({ id, unit }) => ({ semanticId: id, unit, mappingStatus: "direct" as const, schemaVersion: "1", limitations: [] })),
-    ],
-  };
-  const frame: LiveTelemetryFrameMessageV1 = {
-    ...base.frame,
-    schemaId: schema.schemaId,
-    values: [...base.frame.values, ...channels.map(({ value }) => value)] as never[],
-    context,
-  };
-  return { schema, frame, view: buildLiveTelemetryView(schema, frame)! };
-}
-
-// F1 25 publishes competitor gaps, session clock, FIA flags and safety-car state natively.
-const F1_OVERLAY_FIXTURE = withChannels(
-  fakeF1SemanticFixture,
-  "overlays",
-  [
-    { id: "race.competitor.position", unit: null, value: [1, 2, 3, 4, 5] },
-    { id: "timing.competitor.gap-to-ahead", unit: "s", value: [0, 1.204, 0.842, 1.517, 2.031] },
-    { id: "race.competitor.driver-name", unit: null, value: ["A. Driver", "B. Racer", "C. Player", "D. Pace", "E. Apex"] },
-    { id: "session.session-type", unit: null, value: "race" },
-    { id: "timing.session-time-left-ms", unit: "ms", value: 1_234_000 },
-    { id: "timing.total-laps", unit: null, value: 12 },
-    { id: "diagnostics.vehicle-fia-flags", unit: null, value: 3 },
-    { id: "race.safety-car-status", unit: null, value: 2 },
-  ],
-  { sectors: fakeSectors, pit: fakePit },
-);
+import { fakeForzaSemanticFixture, fakeSessionLaps } from "./fakeData";
+import { F1_OVERLAY_FIXTURE, type LiveFixture } from "../components/streaming/overlay-sample";
 
 // Forza reports no competitor timing, session clock or flags; its timing widgets must say so.
 const FORZA_OVERLAY_FIXTURE: LiveFixture = fakeForzaSemanticFixture;
@@ -208,8 +161,8 @@ export const WidgetsDisconnected: Story = {
   ),
 };
 
-function CanvasStory() {
-  useLiveStream(F1_OVERLAY_FIXTURE);
+function CanvasStory({ fixture = F1_OVERLAY_FIXTURE }: { fixture?: LiveFixture | null }) {
+  useLiveStream(fixture);
   return <OverlayCanvas monitors={CANVAS_MONITORS} />;
 }
 
@@ -218,6 +171,15 @@ export const DesktopCanvasEditing: Story = {
   render: () => (
     <StoryShell host={EDITING_HOST} layout={CANVAS_LAYOUT}>
       <CanvasStory />
+    </StoryShell>
+  ),
+};
+
+/** Edit mode before the game sends telemetry: placed widgets show their sample design. */
+export const DesktopCanvasEditingNoTelemetry: Story = {
+  render: () => (
+    <StoryShell host={EDITING_HOST} layout={CANVAS_LAYOUT}>
+      <CanvasStory fixture={null} />
     </StoryShell>
   ),
 };
@@ -236,11 +198,20 @@ function StreamingTabPage() {
   return <StreamingPage />;
 }
 
-/** Streaming tab: desktop host controls, saved overlay layout editor and sample widget previews. */
+/** Streaming page: sample widget previews and OBS browser-source URLs. */
 export const StreamingTab: Story = {
   render: () => (
     <StoryShell host={LIVE_HOST}>
       <StreamingTabPage />
+    </StoryShell>
+  ),
+};
+
+/** Game overlay page: desktop host controls and saved overlay layout editor. */
+export const GameOverlay: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST}>
+      <GameOverlayPage />
     </StoryShell>
   ),
 };

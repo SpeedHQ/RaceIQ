@@ -117,16 +117,15 @@ function AppShell() {
     if (!onGameRoot) setMobileNavOpen(false);
   }, [location.pathname]);
 
-  // Hide navigation only on individual portable dashboards (/portable/combo-1 etc.) — the
-  // portable dashboard catalogue at /portable keeps the app shell.
-  const isPortable = location.pathname.startsWith("/portable/");
+  // Phone HUD dashboards (/overlays/combo-1 etc.) render without the app shell.
+  const isHudDashboard = location.pathname.startsWith("/overlays/combo-");
 
   if (!settingsLoaded) {
     return <div className="h-screen bg-app-bg" />;
   }
 
 
-  if (isPortable) {
+  if (isHudDashboard) {
     return (
       <div className="h-screen bg-app-bg text-app-text">
         <ResponsiveWorkspace className="overflow-hidden">

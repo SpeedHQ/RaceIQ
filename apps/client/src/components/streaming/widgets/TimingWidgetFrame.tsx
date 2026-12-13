@@ -16,7 +16,7 @@ function statusText(status: Exclude<WidgetStatus, "live">): string {
 /** Transparent canvas cell: shows the status panel unless `status` is `live`, then the widget body. */
 export function TimingWidgetFrame({ status, children }: { status: WidgetStatus; children: ReactNode }) {
   return (
-    <div className="flex h-full w-full items-start justify-start overflow-hidden p-2 text-app-text">
+    <div className={`flex h-full w-full justify-start overflow-hidden p-2 text-app-text ${status === "live" ? "items-stretch" : "items-start"}`}>
       {status === "live"
         ? children
         : <div className={`${TIMING_PANEL} p-3 text-xs font-medium`} role="status">{statusText(status)}</div>}

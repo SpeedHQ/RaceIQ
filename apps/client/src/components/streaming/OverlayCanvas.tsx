@@ -54,6 +54,7 @@ function PlacementBox({ placement, unit, base, dpr, editing, monitors, onCommit 
   const config = { widget: placement.widget, unit, opacity: placement.opacity };
   const data = useOverlayData(config);
   const title = overlayWidgetCopy(placement.widget).title;
+  const sample = editing && data.status !== "live";
   const [preview, setPreview] = useState<CanvasRect | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const rect = preview ?? base;
@@ -102,9 +103,9 @@ function PlacementBox({ placement, unit, base, dpr, editing, monitors, onCommit 
   const gestureProps: HTMLAttributes<HTMLElement> = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
   return (
     <div className={editing ? "absolute outline-dashed outline-1 outline-app-accent" : "pointer-events-none absolute"} style={style}>
-      <StreamOverlay config={config} data={data} />
+      <StreamOverlay config={config} data={data} sample={sample} />
       {editing ? <>
-        <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-[10px] font-medium text-app-accent">{title}</span>
+        <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-[10px] font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>
         <div role="button" tabIndex={0} aria-label={m.overlays_canvas_move({ widget: title })}
           className="absolute inset-0 cursor-move touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent"
           onPointerDown={(event) => begin("move", event)} onKeyDown={nudge} {...gestureProps} />

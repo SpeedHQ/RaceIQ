@@ -8,6 +8,7 @@ import type { OverlayHost } from "@/hooks/useOverlayHost";
 import type { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
 import { addPlacement, canAddPlacement, removePlacement, updatePlacement } from "@/lib/overlay-layout-edit";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
+import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
 
 export type OverlayLayoutDraft = ReturnType<typeof useOverlayLayoutDraft>;
 
@@ -43,14 +44,15 @@ export function OverlayEditToolbar({ draft, host, style, headerProps }: {
         <Button type="button" size="sm" variant="app-ghost" onClick={() => setCatalogOpen(false)}><ArrowLeft className="size-3.5" />{m.overlays_toolbar_back()}</Button>
         <h2 className="text-sm font-semibold">{m.overlays_toolbar_catalog_title()}</h2>
       </div>
-      <ul className="space-y-2">{OVERLAY_WIDGETS.map((widget) => {
+      <ul className="grid grid-cols-2 gap-3">{OVERLAY_WIDGETS.map((widget) => {
         const copy = overlayWidgetCopy(widget);
-        return <li key={widget}>
-          <button type="button" className="w-full rounded-md border border-app-border bg-app-surface p-3 text-left hover:bg-app-surface-hover"
+        return <li key={widget} className="min-w-0">
+          <button type="button" className="flex h-full w-full flex-col gap-2 rounded-lg border border-app-border bg-app-surface p-3 text-left hover:border-app-accent hover:bg-app-surface-hover"
             onClick={() => { edit((current) => addPlacement(current, widget, crypto.randomUUID())); setCatalogOpen(false); }}>
             <span className="block text-sm font-semibold text-app-text">{copy.title}</span>
-            <span className="mt-1 block text-xs text-app-text-muted">{copy.explain}</span>
-            <span className="mt-1 block text-xs text-app-text-muted">{overlayWidgetAvailability(widget)}</span>
+            <OverlayWidgetPreview config={{ widget, unit: layout.unit }} />
+            <span className="block text-xs text-app-text-muted">{copy.explain}</span>
+            <span className="mt-auto block text-xs text-app-text-muted">{overlayWidgetAvailability(widget)}</span>
           </button>
         </li>;
       })}</ul>
@@ -72,8 +74,7 @@ export function OverlayEditToolbar({ draft, host, style, headerProps }: {
       })}</ul>
     </div>;
   }
-
-  return <aside style={style} className="pointer-events-auto absolute z-50 flex max-h-[560px] w-[380px] flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl">
+  return <aside style={style} className={`pointer-events-auto absolute z-50 flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl ${catalogOpen ? "max-h-[80vh] w-[760px] -translate-x-[190px]" : "max-h-[560px] w-[380px]"}`}>
     <header {...headerProps} className={`border-b border-app-border p-3 ${headerProps?.className ?? ""}`}>
       <h1 className="text-sm font-semibold">{m.overlays_toolbar_title()}</h1>
       <p className="mt-1 text-xs text-app-text-muted">{m.overlays_toolbar_hint()}</p>

@@ -41,9 +41,11 @@ async function getLayout(request: APIRequestContext): Promise<StoredLayout> {
   return (await response.json()) as StoredLayout;
 }
 
-async function openStreaming(page: Page) {
-  await page.goto("/portable", { waitUntil: "domcontentloaded" });
-  await page.getByRole("tab", { name: "Streaming" }).click();
+async function openGameOverlay(page: Page) {
+  // The layout editor only shows when RaceIQ Desktop hosts the backend, which this harness cannot
+  // launch; report a stopped desktop host so the real layout API stays under test.
+  await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false } }));
+  await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
   const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
   await expect(editor).toBeVisible({ timeout: 30_000 });
   await expect(editor.getByText("Loading overlay layout…")).toBeHidden({ timeout: 15_000 });
@@ -58,7 +60,7 @@ async function openStreaming(page: Page) {
   };
 }
 
-async function newStreamingContext(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
+async function newGameOverlayContext(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   return { context, page: await context.newPage() };
 }
@@ -76,6 +78,16 @@ test.describe("game overlays layout", () => {
     setStoredLayout(original);
   });
 
+  test("server-only run hides the desktop overlay controls and layout editor", async ({ page }) => {
+    const hostStatus = page.waitForResponse((response) => response.url().endsWith("/api/overlays/host"));
+    await page.goto("/overlays/streaming", { waitUntil: "domcontentloaded" });
+    expect(await (await hostStatus).json()).toMatchObject({ state: "unsupported" });
+    await expect(page.getByRole("button", { name: "Copy URL" }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Overlay layout", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start overlays" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Game overlay" })).toHaveCount(0);
+  });
+
   // S3. The seeded data directory never saved a layout; the key is removed to reproduce that state.
   // The harness cannot restart the shared server, so persistence is proven through settings.json on
   // disk plus a brand-new browser context (no shared client cache) that reads it back from the API.
@@ -83,33 +95,33 @@ test.describe("game overlays layout", () => {
     setStoredLayout(undefined);
     expect(await getLayout(request)).toEqual({ version: 1, unit: "metric", placements: [] });
 
-    const streaming = await openStreaming(page);
-    await expect(streaming.editor.getByText("No widgets placed yet.")).toBeVisible();
-    await expect(streaming.rows).toHaveCount(0);
-    await expect(streaming.save).toBeDisabled();
+    const gameOverlay = await openGameOverlay(page);
+    await expect(gameOverlay.editor.getByText("No widgets placed yet.")).toBeVisible();
+    await expect(gameOverlay.rows).toHaveCount(0);
+    await expect(gameOverlay.save).toBeDisabled();
 
-    await streaming.widgetSelect.selectOption({ label: "Fuel" });
-    await streaming.add.click();
-    await expect(streaming.rows).toHaveCount(1);
-    await expect(streaming.rows.first()).toContainText("Fuel");
-    await expect(streaming.editor.getByText("Unsaved changes")).toBeVisible();
-    await streaming.save.click();
-    await expect(streaming.editor.getByText("Unsaved changes")).toBeHidden();
+    await gameOverlay.widgetSelect.selectOption({ label: "Fuel" });
+    await gameOverlay.add.click();
+    await expect(gameOverlay.rows).toHaveCount(1);
+    await expect(gameOverlay.rows.first()).toContainText("Fuel");
+    await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeVisible();
+    await gameOverlay.save.click();
+    await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeHidden();
 
     const onDisk = readSettings().overlayLayout as StoredLayout;
     expect(onDisk.placements).toHaveLength(1);
     expect(onDisk.placements[0]).toMatchObject({ widget: "fuel", enabled: true });
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    const reloaded = await openStreaming(page);
+    const reloaded = await openGameOverlay(page);
     await expect(reloaded.rows).toHaveCount(1);
     await expect(reloaded.rows.first()).toContainText("Fuel");
 
-    const fresh = await newStreamingContext(browser);
+    const fresh = await newGameOverlayContext(browser);
     try {
-      const freshStreaming = await openStreaming(fresh.page);
-      await expect(freshStreaming.rows).toHaveCount(1);
-      await expect(freshStreaming.rows.first()).toContainText("Fuel");
+      const freshGameOverlay = await openGameOverlay(fresh.page);
+      await expect(freshGameOverlay.rows).toHaveCount(1);
+      await expect(freshGameOverlay.rows.first()).toContainText("Fuel");
       expect((await getLayout(fresh.context.request)).placements).toHaveLength(1);
     } finally {
       await fresh.context.close();
@@ -123,10 +135,10 @@ test.describe("game overlays layout", () => {
     const seeded = await getLayout(request);
     expect(seeded.placements.map((entry) => entry.id)).toEqual(["e2e-placement-0"]);
 
-    const a = await openStreaming(page);
-    const other = await newStreamingContext(browser);
+    const a = await openGameOverlay(page);
+    const other = await newGameOverlayContext(browser);
     try {
-      const b = await openStreaming(other.page);
+      const b = await openGameOverlay(other.page);
       await expect(a.rows).toHaveCount(1);
       await expect(b.rows).toHaveCount(1);
       await expect(b.rows.first()).toContainText("Relative");
@@ -180,10 +192,10 @@ test.describe("game overlays layout", () => {
     expect(await duplicateResponse.json()).toEqual({ error: "invalid-layout" });
     expect(await getLayout(request), "stored layout unchanged after rejected PUTs").toEqual(full);
 
-    const streaming = await openStreaming(page);
-    await expect(streaming.rows).toHaveCount(MAX_PLACEMENTS);
-    await expect(streaming.add).toBeDisabled();
-    await expect(streaming.editor.getByText(`Limit of ${MAX_PLACEMENTS} widgets reached. Remove one to add another.`)).toBeVisible();
+    const gameOverlay = await openGameOverlay(page);
+    await expect(gameOverlay.rows).toHaveCount(MAX_PLACEMENTS);
+    await expect(gameOverlay.add).toBeDisabled();
+    await expect(gameOverlay.editor.getByText(`Limit of ${MAX_PLACEMENTS} widgets reached. Remove one to add another.`)).toBeVisible();
 
     // The editor cannot build an invalid layout, so the save is forwarded to the real server with a
     // duplicated id; the 400 the UI shows is the server's own answer.
@@ -191,16 +203,16 @@ test.describe("game overlays layout", () => {
       if (route.request().method() !== "PUT") return route.continue();
       await route.continue({ postData: JSON.stringify(duplicated), headers: { ...route.request().headers(), "content-type": "application/json" } });
     });
-    await streaming.unitSelect.selectOption("imperial");
-    await expect(streaming.editor.getByText("Unsaved changes")).toBeVisible();
+    await gameOverlay.unitSelect.selectOption("imperial");
+    await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeVisible();
     const rejected = page.waitForResponse((response) => response.url().endsWith("/api/overlays/layout") && response.request().method() === "PUT");
-    await streaming.save.click();
+    await gameOverlay.save.click();
     expect((await rejected).status()).toBe(400);
 
-    await expect(streaming.editor.getByRole("alert")).toHaveText("The layout could not be saved. Your edits are kept; check the values and try again.");
-    await expect(streaming.editor.getByText("Unsaved changes")).toBeVisible();
-    await expect(streaming.unitSelect).toHaveValue("imperial");
-    await expect(streaming.rows).toHaveCount(MAX_PLACEMENTS);
+    await expect(gameOverlay.editor.getByRole("alert")).toHaveText("The layout could not be saved. Your edits are kept; check the values and try again.");
+    await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeVisible();
+    await expect(gameOverlay.unitSelect).toHaveValue("imperial");
+    await expect(gameOverlay.rows).toHaveCount(MAX_PLACEMENTS);
     expect(await getLayout(request), "stored layout unchanged after rejected UI save").toEqual(full);
   });
 
@@ -210,10 +222,11 @@ test.describe("game overlays layout", () => {
       const body = (await response.json()) as { features: Record<string, boolean> };
       await route.fulfill({ response, json: { ...body, features: { ...body.features, gameOverlays: false } } });
     });
-    await page.goto("/portable", { waitUntil: "domcontentloaded" });
-    await page.getByRole("tab", { name: "Streaming" }).click();
+    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false } }));
+    await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/overlays\/streaming$/);
     await expect(page.getByRole("button", { name: "Copy URL" }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "Overlay layout", exact: true })).toHaveCount(0);
-    await expect(page.getByText("On-screen overlays", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Game overlay" })).toHaveCount(0);
   });
 });

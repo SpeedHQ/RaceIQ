@@ -39,7 +39,7 @@ Phase 1:
 Phase 2:
 
 - **U5. Overlay canvas page.** `/overlay?monitors=<JSON>` mode of the public overlay route: one transparent full-window page that draws every enabled placement at its saved bounds (physical px divided by `devicePixelRatio`). While editing it dims the screen, lets the driver drag widgets to move them and drag a corner handle to resize them, and shows an in-page panel with the catalog, per-placement enable and remove, **Save**, **Discard** and **Done**. It saves with `PUT /api/overlays/layout` and leaves edit mode with `POST /api/overlays/host/editing`. It has no Tauri IPC.
-- **U6. Host controls.** Start, stop, edit toggle and status in the Streaming tab, driven by `GET /api/overlays/host` and `overlay-host-status`. Hidden when `unsupported`, with a short note that on-screen overlays need the RaceIQ desktop app on Windows; retry action when `failed`.
+- **U6. Host controls.** Start, stop, edit toggle and status in the Streaming tab, driven by `GET /api/overlays/host` and `overlay-host-status`. The host controls and the layout editor render only when RaceIQ Desktop hosts the backend: when status is `unsupported` (browser-only or standalone server) both are absent and the tab offers only widget URLs. Retry action when `failed`.
 - **U7. Guide.** In-game overlay section: borderless requirement, edit hotkey, why windows are not in OBS game capture.
 
 U1–U4 need only backend B1 and B3. U5–U6 can be built against the contract while B6–B8 are in progress.
@@ -76,7 +76,7 @@ U1–U4 need only backend B1 and B3. U5–U6 can be built against the contract w
 
 ## End-to-end scenarios
 
-Shared definition for both plans. Extend the existing Playwright suite and its replayed-telemetry setup described in [E2E testing](../contributing/e2e-testing.md); the real backend serves the real client. No mocks stand in for the backend, the WebSocket or the desktop app.
+Shared definition for both plans. Extend the existing Playwright suite and its replayed-telemetry setup described in [E2E testing](../contributing/e2e-testing.md); the real backend serves the real client. No mocks stand in for the backend or the WebSocket. The Playwright harness runs a standalone server, so S3–S5 stub only `GET /api/overlays/host` as a stopped desktop host to reach the layout editor; the layout API stays real. The desktop host itself is covered by `apps/desktop/e2e/overlay-windows.e2e.ts`.
 
 | # | Setup | Action | Expected | Covers |
 | --- | --- | --- | --- | --- |

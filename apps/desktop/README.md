@@ -45,7 +45,7 @@ an ad-hoc signed v0.0.1 app pointed at a local `latest.json`, launches it, and
 installs this release's signed archive through `POST /api/update/apply`, then
 waits for the relaunched app to report the new version.
 
-After a backend build, `bun run --cwd apps/desktop native:dev` runs the native
+After a backend build, `bun run dev:tauri` runs the native
 debug host. Backend sources are compiled by `bun run build`; the host
 does not depend on an externally installed Bun at runtime.
 

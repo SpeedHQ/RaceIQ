@@ -9,7 +9,7 @@ Add live RaceIQ widgets, such as speed, inputs, timing and standings, to your st
 
 ## Add a widget
 
-1. In RaceIQ, open **Portable** in the sidebar, then the **Streaming** tab.
+1. In RaceIQ, click **Overlays** in the sidebar, then **Streaming**.
 2. Pick **Speed units**: **Metric (km/h)** or **Imperial (mph)**.
 3. Find the widget you want and select **Copy URL**.
 4. In OBS, add a **Browser** source and paste the URL.
@@ -44,13 +44,13 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Session | Session type with time or laps remaining | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
 | Flags | The flag the game is showing | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
 
-"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Relative, Session and Flags are not available there. ACC does not report other cars' timing, so Relative is not available there either. Each widget card on the **Streaming** tab lists the games it works for.
+"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Relative, Session and Flags are not available there. ACC does not report other cars' timing, so Relative is not available there either. Each widget card on the **Streaming** page lists the games it works for.
 
 A value the game doesn't send shows `—`. A widget the game can't support says it is unavailable.
 
 ## Arrange a saved layout
 
-The **Overlay layout** section on the **Streaming** tab holds one layout for all games. Browser sources and on-screen overlays use it.
+The **Overlay layout** section on the **Game overlay** page holds one layout for all games. Browser sources and on-screen overlays use it.
 
 1. Under **Widget**, pick a widget and select **Add widget**. You can place up to 24, and the same widget more than once.
 2. Set **X**, **Y**, **Width** and **Height**. If you have several screens, pick the **Monitor**.
@@ -64,7 +64,7 @@ If you change the layout on another device while you edit, RaceIQ keeps your edi
 
 Overlays can draw widgets directly over your game, without OBS. This needs **RaceIQ Desktop** on Windows. It is a separate download from the standalone server. See [Install on Windows](../installation/windows.md).
 
-1. Open RaceIQ Desktop and go to the **Streaming** tab.
+1. Open RaceIQ Desktop and click **Overlays** in the sidebar, then **Game overlay**.
 2. Under **On-screen overlays**, select **Start overlays**. The status changes to **Running**.
 3. Set your game to **borderless** or **windowed** mode. Overlays can't show over exclusive fullscreen.
 4. Switch to your game. Overlays show only while the game is in front, and hide when you alt-tab out.
@@ -72,7 +72,7 @@ Overlays can draw widgets directly over your game, without OBS. This needs **Rac
 
 ### Edit overlays on screen
 
-1. Turn on **Edit layout** on the **Streaming** tab, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front.
+1. Turn on **Edit layout** on the **Game overlay** page, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front.
 2. Drag a widget to move it. Drag its corner to resize it.
 3. To add a widget, select **Add widget** in the editor panel and pick one from the list.
 4. Turn a widget's switch off to hide it, or select the bin icon to remove it.
@@ -84,7 +84,7 @@ Things to know:
 - Overlays don't appear in OBS **Game Capture**. To stream them, use **Display Capture**, or add the widgets as browser sources instead.
 - If you open the RaceIQ dashboard on another device, the overlay controls still act on the PC that runs RaceIQ, not on that device.
 - If the overlays fail to open, you see **Overlay windows failed to open**. Select **Retry**.
-- In a normal browser or the standalone server, the controls tell you that on-screen overlays need the desktop app.
+- The **Game overlay** page appears only in RaceIQ Desktop on Windows. In a normal browser or the standalone server, the sidebar shows only **Dashboards** and **Streaming** under **Overlays**.
 
 ## Streaming from a second PC
 
