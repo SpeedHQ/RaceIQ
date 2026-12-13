@@ -209,7 +209,6 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                 }
                 Err(_) => {}
             }
-            eprintln!("{line}");
         }
     });
     std::thread::spawn(move || {
