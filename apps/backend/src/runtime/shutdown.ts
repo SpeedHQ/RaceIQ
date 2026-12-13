@@ -10,7 +10,7 @@ import type { StartupWorkerHandle } from "./startup-worker";
 import { stopSessionCaptureSplitManager } from "../session-capture/split-manager";
 import { drainLayoutMigration, stopLayoutMigrationAdmission } from "@raceiq/backend-core/session-capture/layout-migration";
 
-export interface ShutdownOptions {
+interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
   getStartupWorker(): StartupWorkerHandle | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;

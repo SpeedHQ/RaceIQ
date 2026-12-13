@@ -62,6 +62,36 @@ function statusText(status: OverlayData["status"]): string {
   return status === "disconnected" ? m.streaming_disconnected() : status === "stale" ? m.streaming_stale() : m.streaming_waiting();
 }
 
+function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean) {
+  const scale = Math.min(viewport.width / size.width, viewport.height / size.height);
+  const stretch = fill && scale > 0;
+  return { scale, layoutWidth: stretch ? viewport.width / scale : size.width, layoutHeight: stretch ? viewport.height / scale : size.height };
+}
+
+function StatusPanel({ status }: { status: OverlayData["status"] }) {
+  return (
+    <OverlayPanel className="h-auto w-auto" bodyClassName="flex items-center gap-2 px-3 py-2 text-app-detail text-app-text-secondary">
+      <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: status === "disconnected" ? "var(--severity-critical)" : "var(--severity-caution)" }} />
+      <span role="status">{statusText(status)}</span>
+    </OverlayPanel>
+  );
+}
+
+function useElementViewport<T extends HTMLElement>(initial: { width: number; height: number }) {
+  const ref = useRef<T>(null);
+  const [viewport, setViewport] = useState<{ width: number; height: number }>(initial);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setViewport({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, viewport };
+}
+
 /**
  * `sample` swaps in placeholder telemetry so the widget's design shows before the game sends any.
  * `fill` stretches the layout to the window; previews turn it off to show the recommended proportions.
@@ -71,32 +101,15 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
   const sampleData = useMemo(() => sample && config.widget !== "recap" ? sampleOverlayData(config.unit) : null, [sample, config.widget, config.unit]);
   const data = sampleData ?? liveData;
   const size = OVERLAY_WIDGET_SIZES[config.widget];
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState<{ width: number; height: number }>(size);
-  useLayoutEffect(() => {
-    const element = canvasRef.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setViewport({ width: entry.contentRect.width, height: entry.contentRect.height });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+  const { ref: canvasRef, viewport } = useElementViewport<HTMLDivElement>(size);
   // Scale by the tighter axis so text keeps its proportions, then widen the layout along the other axis
   // so the widget fills the whole browser source or overlay window instead of leaving empty space.
-  const scale = Math.min(viewport.width / size.width, viewport.height / size.height);
-  const layoutWidth = fill && scale > 0 ? viewport.width / scale : size.width;
-  const layoutHeight = fill && scale > 0 ? viewport.height / scale : size.height;
+  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill);
   const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap";
   return (
     <div ref={canvasRef} className="absolute inset-0 overflow-hidden bg-transparent">
       <div className="absolute left-0 top-0 p-1" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left", opacity: config.opacity }}>
-        {showStatus ? (
-          <OverlayPanel className="h-auto w-auto" bodyClassName="flex items-center gap-2 px-3 py-2 text-app-detail text-app-text-secondary">
-            <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: data.status === "disconnected" ? "var(--severity-critical)" : "var(--severity-caution)" }} />
-            <span role="status">{statusText(data.status)}</span>
-          </OverlayPanel>
-        ) : (
+        {showStatus ? <StatusPanel status={data.status} /> : (
           <OverlaySampleContext.Provider value={sample ? SAMPLE_OVERLAY_TELEMETRY : null}>
             {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample })}
           </OverlaySampleContext.Provider>

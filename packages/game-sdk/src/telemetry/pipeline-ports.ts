@@ -80,6 +80,8 @@ export interface TimeAttackRunRecord {
   splitsMs: (number | null)[];
 }
 
+export type InsertLapParams = Parameters<DbAdapter["insertLap"]>;
+
 export interface DbAdapter {
   resolveAcEvoIdentity?(carName: string, trackName: string, configuration: string): SessionIdentity | undefined | Promise<SessionIdentity | undefined>;
   insertSession(
@@ -182,7 +184,8 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(++this._sessionId);
   }
 
-  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity, nativeSectors?: number[] | null): Promise<number> {
+  insertLap(...args: InsertLapParams): Promise<number> {
+    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors] = args;
     const id = ++this._lapId;
     this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity });
     this._lapIds.push(id);
@@ -268,7 +271,7 @@ export class NullDbAdapter implements DbAdapter {
   insertSession(_carId: string, _trackId: string, _gameId: GameId, _sessionType?: string, _versionIdentity?: TelemetryVersionIdentity, _ownership?: SessionOwnership): Promise<number> {
     return Promise.resolve(1);
   }
-  insertLap(_sessionId: number, _lapNumber: number, _lapTime: number, _isValid: boolean, _rawByteOffset: number | null, _rawFrameCount: number, _profileId: number | null, _tuneId: number | null, _invalidReason: string | null, _sectors: number[] | null, _classification: LapClassification | null, _versionIdentity?: TelemetryVersionIdentity, _nativeSectors?: number[] | null): Promise<number> {
+  insertLap(..._args: InsertLapParams): Promise<number> {
     return Promise.resolve(1);
   }
   setLapMetrics(_lapId: number, _fuelPerLap: number | null, _tyreWear: number | null, _tyreCompound: string): Promise<void> {

@@ -18,9 +18,9 @@ import { dlopen, FFIType } from "bun:ffi";
  *    follows the open file description and is dropped on exit.
  */
 
-export const DATA_DIR_LOCK_FILE = ".raceiq-data.lock";
+const DATA_DIR_LOCK_FILE = ".raceiq-data.lock";
 /** Windows only: holds the full named-pipe path of the server that owns the directory. */
-export const SERVER_PIPE_FILE = ".raceiq-server-pipe";
+const SERVER_PIPE_FILE = ".raceiq-server-pipe";
 
 let shutdownHandler: (() => void) | null = null;
 
@@ -55,7 +55,7 @@ function handleClient(socket: Socket): void {
   });
 }
 
-export class DataDirInUseError extends Error {
+class DataDirInUseError extends Error {
   readonly dataDir: string;
   constructor(dataDir: string) {
     super(`Data directory is already in use by another RaceIQ server: ${dataDir}`);
@@ -64,7 +64,7 @@ export class DataDirInUseError extends Error {
   }
 }
 
-export interface DataDirLock {
+interface DataDirLock {
   release(): void;
 }
 
@@ -113,7 +113,7 @@ function acquirePosix(dir: string): DataDirLock {
   };
 }
 
-export async function acquireDataDirLock(dataDir: string): Promise<DataDirLock> {
+async function acquireDataDirLock(dataDir: string): Promise<DataDirLock> {
   const dir = resolve(dataDir);
   mkdirSync(dir, { recursive: true });
   return process.platform === "win32" ? acquireWindows(dir) : acquirePosix(dir);
@@ -136,7 +136,7 @@ export async function acquireDataDirLockOrExit(dataDir: string): Promise<void> {
   }
 }
 
-export function releaseHeldDataDirLock(): void {
+function releaseHeldDataDirLock(): void {
   held?.release();
   held = null;
 }

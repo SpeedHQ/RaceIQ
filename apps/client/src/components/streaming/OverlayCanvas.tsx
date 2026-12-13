@@ -106,7 +106,7 @@ function PlacementBox({ placement, unit, base, dpr, editing, monitors, onCommit 
       <StreamOverlay config={config} data={data} sample={sample} reference={placement.reference} />
 
       {editing ? <>
-        <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-[10px] font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>
+        <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-app-caption font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>
         <div role="button" tabIndex={0} aria-label={m.overlays_canvas_move({ widget: title })}
           className="absolute inset-0 cursor-move touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent"
           onPointerDown={(event) => begin("move", event)} onKeyDown={nudge} {...gestureProps} />
@@ -154,7 +154,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
 
   return (
     <div className={`fixed inset-0 overflow-hidden bg-transparent ${editing ? "" : "pointer-events-none"}`}>
-      {editing ? <div aria-hidden="true" className="absolute inset-0 bg-black/40" /> : null}
+      {editing ? <div aria-hidden="true" className="absolute inset-0 bg-overlay-scrim" /> : null}
       {layout.placements.filter((placement) => placement.enabled).map((placement) => {
         const base = placementRect(placement, monitors);
         if (!base) return null;

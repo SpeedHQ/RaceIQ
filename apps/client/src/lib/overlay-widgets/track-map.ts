@@ -2,15 +2,15 @@ import { pointAtLapFraction } from "@raceiq/shared/racing/tracks/path";
 import type { LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { hasSemantic, isFiniteNumber } from "./timing-common";
 
-export interface MapPoint { x: number; z: number }
-export interface TrackOutline { points: readonly MapPoint[]; closed: boolean }
+interface MapPoint { x: number; z: number }
+interface TrackOutline { points: readonly MapPoint[]; closed: boolean }
 
 /**
  * Where the car marker comes from: the game's native world position (drawn by the live track map), or its
  * lap fraction placed along the track outline when it reports no world position (iRacing).
  * undefined: the game reports neither.
  */
-export type TrackMapSource = "position" | "lap-fraction";
+type TrackMapSource = "position" | "lap-fraction";
 
 export function trackMapSource(schema: LiveTelemetrySchemaMessageV1): TrackMapSource | undefined {
   if (hasSemantic(schema, "motion.position-x") && hasSemantic(schema, "motion.position-z")) return "position";
@@ -36,23 +36,19 @@ export function selectTrackOutline(
   return isPoints(points) ? { points, closed: object?.closed !== false } : null;
 }
 
-export interface TrackGeometry {
+interface TrackGeometry {
   path: string;
   toCanvas: (point: MapPoint) => { x: number; y: number };
 }
 
+function extent(points: readonly MapPoint[], pick: (point: MapPoint) => number): [number, number] {
+  return points.reduce<[number, number]>(([lo, hi], p) => [Math.min(lo, pick(p)), Math.max(hi, pick(p))], [Infinity, -Infinity]);
+}
+
 /** Fits the outline into width x height, preserving aspect ratio; X is mirrored like the live track map. */
 export function buildTrackGeometry(outline: TrackOutline, width: number, height: number, padding = 12): TrackGeometry {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (const p of outline.points) {
-    minX = Math.min(minX, p.x);
-    maxX = Math.max(maxX, p.x);
-    minZ = Math.min(minZ, p.z);
-    maxZ = Math.max(maxZ, p.z);
-  }
+  const [minX, maxX] = extent(outline.points, (p) => p.x);
+  const [minZ, maxZ] = extent(outline.points, (p) => p.z);
   const rangeX = maxX - minX || 1;
   const rangeZ = maxZ - minZ || 1;
   const scale = Math.min((width - padding * 2) / rangeX, (height - padding * 2) / rangeZ);

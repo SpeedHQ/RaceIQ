@@ -29,7 +29,7 @@ const FLAG_LABEL: Record<FlagId, () => string> = {
 };
 
 const CHECKERED: CSSProperties = {
-  backgroundImage: "repeating-conic-gradient(#000 0% 25%, #fff 0% 50%)",
+  backgroundImage: "repeating-conic-gradient(var(--flag-black) 0% 25%, var(--flag-white) 0% 50%)",
   backgroundSize: "16px 16px",
 };
 const STRIPES: CSSProperties = {
@@ -37,11 +37,11 @@ const STRIPES: CSSProperties = {
 };
 const FLAG_SWATCH: Record<FlagId, { className: string; style?: CSSProperties }> = {
   red: { className: "bg-status-danger" },
-  black: { className: "bg-black border border-white/60" },
-  disqualify: { className: "bg-black border border-white/60" },
-  black_white: { className: "bg-black border border-white/60" },
-  orange_circle: { className: "bg-orange-500" },
-  repair: { className: "bg-black border border-white/60" },
+  black: { className: "bg-flag-black border border-flag-edge" },
+  disqualify: { className: "bg-flag-black border border-flag-edge" },
+  black_white: { className: "bg-flag-black border border-flag-edge" },
+  orange_circle: { className: "bg-flag-orange" },
+  repair: { className: "bg-flag-black border border-flag-edge" },
   safety_car: { className: "bg-status-warning" },
   virtual_safety_car: { className: "bg-status-warning" },
   formation_lap: { className: "bg-status-info" },
@@ -52,7 +52,7 @@ const FLAG_SWATCH: Record<FlagId, { className: string; style?: CSSProperties }> 
   blue: { className: "bg-status-info" },
   penalty: { className: "bg-status-danger" },
   one_lap_to_green: { className: "bg-status-success" },
-  white: { className: "bg-white" },
+  white: { className: "bg-flag-white" },
   checkered: { className: "", style: CHECKERED },
   green: { className: "bg-status-success" },
 };

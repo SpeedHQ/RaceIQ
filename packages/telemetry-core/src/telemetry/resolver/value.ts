@@ -1,4 +1,4 @@
-import type { TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
+import type { TelemetryStructuredValueSchema, TelemetryVariableDefinition } from "@raceiq/shared/telemetry/catalog/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { Mapping, NativeObject } from "./plan";
 
@@ -80,6 +80,27 @@ function indexedValue(value: unknown, index: number): unknown {
     : undefined;
 }
 
+function valueFieldLeaf(value: unknown): unknown {
+  if (value !== null && typeof value === "object" && !Array.isArray(value) && "value" in value) return value.value;
+  return value;
+}
+
+function structuredLeafAccepts(
+  schema: TelemetryStructuredValueSchema,
+  value: unknown,
+  allowNullEntries: boolean,
+): boolean {
+  if (value === null && allowNullEntries) return true;
+  if (schema.fields.length === 1 && schema.fields[0].id === "value") {
+    const field = schema.fields[0];
+    return primitiveAccepts(valueFieldLeaf(value), field.valueType, field.enumDomain);
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  return schema.fields.every((field) =>
+    primitiveAccepts(readPath(value, [field.id]), field.valueType, field.enumDomain),
+  );
+}
+
 function structuredValueAccepts(
   variable: TelemetryVariableDefinition,
   input: unknown,
@@ -103,30 +124,7 @@ function structuredValueAccepts(
       return true;
     }
 
-    if (value === null && allowNullEntries) return true;
-    if (schema.fields.length === 1 && schema.fields[0].id === "value") {
-      const field = schema.fields[0];
-      let leaf = value;
-      if (
-        value !== null &&
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        "value" in value
-      ) {
-        leaf = value.value;
-      }
-      return primitiveAccepts(leaf, field.valueType, field.enumDomain);
-    }
-    if (value === null || typeof value !== "object" || Array.isArray(value)) {
-      return false;
-    }
-    return schema.fields.every((field) =>
-      primitiveAccepts(
-        readPath(value, [field.id]),
-        field.valueType,
-        field.enumDomain,
-      ),
-    );
+    return structuredLeafAccepts(schema, value, allowNullEntries);
   };
 
   return validate(input, 0);

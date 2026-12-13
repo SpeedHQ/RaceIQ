@@ -66,23 +66,30 @@ export class MarkerExtractor {
 
   push(s: MarkerSample): void {
     const brakeLow = s.brake < BRAKE_ARM_THRESHOLD;
-    if (brakeLow) {
-      if (this.lowSince === null) {
-        this.lowSince = s.timeS;
-        this.armed = false;
-      }
-      if (s.timeS - this.lowSince >= BRAKE_ARM_SECONDS) this.armed = true;
-    } else {
+    this.updateArming(s, brakeLow);
+    this.startZoneOnOnset(s);
+    if (this.zone) this.advanceZone(this.zone, s, brakeLow);
+  }
+
+  private updateArming(s: MarkerSample, brakeLow: boolean): void {
+    if (!brakeLow) {
       this.lowSince = null;
+      return;
     }
-
-    if (this.armed && s.brake >= BRAKE_ONSET_THRESHOLD) {
+    if (this.lowSince === null) {
+      this.lowSince = s.timeS;
       this.armed = false;
-      if (s.speedMps >= MIN_BRAKE_SPEED_MPS) this.startZone(s);
     }
+    if (s.timeS - this.lowSince >= BRAKE_ARM_SECONDS) this.armed = true;
+  }
 
-    const zone = this.zone;
-    if (!zone) return;
+  private startZoneOnOnset(s: MarkerSample): void {
+    if (!this.armed || s.brake < BRAKE_ONSET_THRESHOLD) return;
+    this.armed = false;
+    if (s.speedMps >= MIN_BRAKE_SPEED_MPS) this.startZone(s);
+  }
+
+  private advanceZone(zone: BrakeZone, s: MarkerSample, brakeLow: boolean): void {
     if (!zone.pickedUp) zone.minSpeedMps = Math.min(zone.minSpeedMps, s.speedMps);
     if (!zone.ended) this.trackZoneEnd(zone, s, brakeLow);
     if (brakeLow) zone.sawRelease = true;

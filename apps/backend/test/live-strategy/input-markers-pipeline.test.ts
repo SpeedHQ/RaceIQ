@@ -15,14 +15,15 @@ afterAll(() => stopMaintenanceTasks());
 
 const FIXTURE = "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz";
 
-test("replayed F1 session publishes input markers that appear after the first completed lap", async () => {
+type BroadcastEntry = CapturingWsAdapter["broadcastedPackets"][number];
+
+async function replayFixture(): Promise<CapturingWsAdapter> {
   const buf = Buffer.from(gunzipSync(readFileSync(FIXTURE)));
   let offset = buf.length >= 8 && buf.readUInt32LE(0) === META_FRAME_MAGIC ? 8 + buf.readUInt32LE(4) : 0;
   const serverGame = getServerGame("f1-2025");
   const parserState = serverGame.createParserState?.() ?? null;
-  const db = new CapturingDbAdapter();
   const ws = new CapturingWsAdapter();
-  const pipeline = new LiveTelemetryPipeline(db, ws, { bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, recorder: new NullSessionRecorderAdapter() });
+  const pipeline = new LiveTelemetryPipeline(new CapturingDbAdapter(), ws, { bypassPacketRateFilter: true, skipHistorySeeding: true, skipDevState: true, recorder: new NullSessionRecorderAdapter() });
 
   while (offset + 4 <= buf.length) {
     const len = buf.readUInt32LE(offset);
@@ -32,21 +33,33 @@ test("replayed F1 session publishes input markers that appear after the first co
     if (packet) await pipeline.processPacket(packet);
   }
   await pipeline.flushIncompleteLap();
+  return ws;
+}
 
-  const frames = ws.broadcastedPackets.filter((entry) => entry.inputMarkers);
-  expect(frames.length).toBeGreaterThan(0);
-  const available = frames.filter((entry) => entry.inputMarkers!.available);
-  expect(available.length).toBeGreaterThan(0);
-
+function expectLastReferenceOnlyAfterFirstLap(available: BroadcastEntry[]): void {
   const firstWithLast = available.findIndex((entry) => entry.inputMarkers!.references.last);
   expect(firstWithLast).toBeGreaterThan(0);
   for (const entry of available.slice(0, firstWithLast)) expect(entry.inputMarkers!.references.last).toBeNull();
+}
 
+function expectUpcomingBrakeMarkers(available: BroadcastEntry[]): void {
   const withMarkers = available.map((entry) => entry.inputMarkers!.references.last).filter((ref) => ref?.nextBrake);
   expect(withMarkers.length).toBeGreaterThan(0);
   for (const ref of withMarkers) {
     expect(ref!.nextBrake!.distanceToM).toBeGreaterThanOrEqual(0);
     expect(ref!.lapTimeS).toBeGreaterThan(0);
   }
+}
+
+test("replayed F1 session publishes input markers that appear after the first completed lap", async () => {
+  const ws = await replayFixture();
+
+  const frames = ws.broadcastedPackets.filter((entry) => entry.inputMarkers);
+  expect(frames.length).toBeGreaterThan(0);
+  const available = frames.filter((entry) => entry.inputMarkers!.available);
+  expect(available.length).toBeGreaterThan(0);
+
+  expectLastReferenceOnlyAfterFirstLap(available);
+  expectUpcomingBrakeMarkers(available);
   expect(available.some((entry) => entry.inputMarkers!.references.last?.lastBrake)).toBe(true);
 }, { timeout: 180_000 });

@@ -5,7 +5,7 @@ import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
 import { useOverlaySample } from "./sample";
 import type { WidgetStatus } from "./timing-common";
 
-export interface WidgetFeed {
+interface WidgetFeed {
   status: Exclude<WidgetStatus, "unsupported">;
   schema: LiveTelemetrySchemaMessageV1 | null;
   frame: LiveTelemetryFrameMessageV1 | null;

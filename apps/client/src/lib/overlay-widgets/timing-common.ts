@@ -28,7 +28,7 @@ export function readSeconds(schema: LiveTelemetrySchemaMessageV1, frame: LiveTel
   return secondsFromUnit(schema.definitions.find((item) => item.semanticId === semanticId)?.unit, value);
 }
 
-export function secondsFromUnit(unit: string | null | undefined, value: number): number | undefined {
+function secondsFromUnit(unit: string | null | undefined, value: number): number | undefined {
   const normalized = unit?.trim().toLowerCase();
   if (normalized === "s") return value;
   if (normalized === "ms") return value / 1000;

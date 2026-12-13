@@ -44,21 +44,33 @@ export function parseOverlayPresetInputStrict(value: unknown): OverlayPresetInpu
   return name && layout ? { name, layout } : null;
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+function isParseableInstant(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function parseStoredPreset(raw: unknown): OverlayPresetV1 | null {
+  if (!isRecord(raw)) return null;
+  const { id, gameId, updatedAt } = raw;
+  const name = normalizeOverlayPresetName(raw.name);
+  if (!isNonEmptyString(id) || !isNonEmptyString(gameId) || !name || !isParseableInstant(updatedAt)) return null;
+  if (!isRecord(raw.layout) || raw.layout.version !== 1) return null;
+  return { id, gameId, name, layout: parseOverlayLayoutLenient(raw.layout), updatedAt };
+}
+
 /** Read path for the stored array: drops unusable entries and duplicate ids, never throws. */
 export function parseOverlayPresetsLenient(value: unknown): OverlayPresetV1[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const presets: OverlayPresetV1[] = [];
   for (const raw of value) {
-    if (!isRecord(raw)) continue;
-    const { id, gameId, updatedAt } = raw;
-    const name = normalizeOverlayPresetName(raw.name);
-    if (typeof id !== "string" || id === "" || seen.has(id)) continue;
-    if (typeof gameId !== "string" || gameId === "" || !name) continue;
-    if (typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt))) continue;
-    if (!isRecord(raw.layout) || raw.layout.version !== 1) continue;
-    seen.add(id);
-    presets.push({ id, gameId, name, layout: parseOverlayLayoutLenient(raw.layout), updatedAt });
+    const preset = parseStoredPreset(raw);
+    if (!preset || seen.has(preset.id)) continue;
+    seen.add(preset.id);
+    presets.push(preset);
   }
   return presets;
 }

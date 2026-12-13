@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 
-export interface TestChannel { id: string; unit?: string | null; mappingStatus?: string }
+interface TestChannel { id: string; unit?: string | null; mappingStatus?: string }
 
 export function makeSchema(channels: readonly (string | TestChannel)[], game: GameId = "acc"): LiveTelemetrySchemaMessageV1 {
   return {

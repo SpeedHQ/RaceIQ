@@ -41,34 +41,37 @@ const sparseFreshness = (value: unknown): boolean => {
   const allowed = new Set(["stale", "unknown"]);
   return !!v && Object.values(v).every((state) => typeof state === "string" && allowed.has(state));
 };
+const MAPPING_STATUSES: ReadonlySet<unknown> = new Set<MappingStatus>(["direct", "normalized", "derived", "simplified", "unavailable"]);
+const isString = (value: unknown): value is string => typeof value === "string";
+const isLiveTelemetryDefinition = (definition: unknown): boolean => {
+  const d = record(definition);
+  return !!d && isString(d.semanticId) && (isString(d.unit) || d.unit === null) && MAPPING_STATUSES.has(d.mappingStatus) &&
+    isString(d.schemaVersion) && Array.isArray(d.limitations) && d.limitations.every(isString);
+};
+const SCHEMA_STRING_FIELDS = [
+  "schemaId", "catalogVersion", "catalogHash", "catalogSchemaVersion", "parserVersion", "resolverVersion", "derivationVersion",
+] as const;
 export function isLiveTelemetrySchemaMessageV1(value: unknown): value is LiveTelemetrySchemaMessageV1 {
   const v = record(value);
-  const definitions = Array.isArray(v?.definitions) ? v.definitions : [];
-  const validDefinitions = definitions.every((definition) => {
-    const d = record(definition);
-    const mappingStatus = d?.mappingStatus;
-    const validMappingStatus = mappingStatus === "direct" || mappingStatus === "normalized" || mappingStatus === "derived" ||
-      mappingStatus === "simplified" || mappingStatus === "unavailable";
-    return !!d && typeof d.semanticId === "string" && (typeof d.unit === "string" || d.unit === null) &&
-      validMappingStatus && typeof d.schemaVersion === "string" && Array.isArray(d.limitations) &&
-      d.limitations.every((limitation) => typeof limitation === "string");
-  });
-  return !!v && v.type === "telemetry-schema" && v.protocolVersion === 1 && typeof v.schemaId === "string" &&
-    typeof v.simulator === "string" && KNOWN_GAME_IDS.includes(v.simulator as GameId) &&
-    typeof v.catalogVersion === "string" && typeof v.catalogHash === "string" &&
-    typeof v.catalogSchemaVersion === "string" && typeof v.parserVersion === "string" &&
-    typeof v.resolverVersion === "string" && typeof v.derivationVersion === "string" &&
-    Array.isArray(v.definitions) && validDefinitions;
+  return !!v && v.type === "telemetry-schema" && v.protocolVersion === 1 && SCHEMA_STRING_FIELDS.every((field) => isString(v[field])) &&
+    isString(v.simulator) && KNOWN_GAME_IDS.includes(v.simulator as GameId) &&
+    Array.isArray(v.definitions) && v.definitions.every(isLiveTelemetryDefinition);
 }
+const hasValidObservedAt = (value: unknown): boolean => {
+  const observed = record(value);
+  return !!observed && (observed.domain === "session" || observed.domain === "wall-clock") && finite(observed.milliseconds);
+};
+const matchesSchema = (v: Record<string, unknown>, schema?: LiveTelemetrySchemaMessageV1): boolean => {
+  if (!schema) return true;
+  const lmuAllowed = v.lmu === undefined || schema.simulator === "lmu";
+  return lmuAllowed && v.schemaId === schema.schemaId && (v.values as readonly unknown[]).length === schema.definitions.length;
+};
 export function isLiveTelemetryFrameMessageV1(value: unknown, schema?: LiveTelemetrySchemaMessageV1): value is LiveTelemetryFrameMessageV1 {
   const v = record(value);
-  const observed = record(v?.observedAt);
-  return !!v && v.type === "telemetry-frame" && v.protocolVersion === 1 && typeof v.schemaId === "string" && typeof v.streamId === "string" &&
-    (v.sessionId === null || finite(v.sessionId)) && finite(v.sequence) && finite(v.receivedAtMs) && !!observed &&
-    (observed.domain === "session" || observed.domain === "wall-clock") && finite(observed.milliseconds) &&
+  return !!v && v.type === "telemetry-frame" && v.protocolVersion === 1 && isString(v.schemaId) && isString(v.streamId) &&
+    (v.sessionId === null || finite(v.sessionId)) && finite(v.sequence) && finite(v.receivedAtMs) && hasValidObservedAt(v.observedAt) &&
     Array.isArray(v.values) && v.values.every(scalar) && sparseStates(v.states) && sparseFreshness(v.freshness) &&
-    (v.lmu === undefined || isLmuLiveContextWire(v.lmu) && (!schema || schema.simulator === "lmu")) &&
-    (!schema || (v.schemaId === schema.schemaId && v.values.length === schema.definitions.length));
+    (v.lmu === undefined || isLmuLiveContextWire(v.lmu)) && matchesSchema(v, schema);
 }
 export function isDevTelemetryControlMessageV1(value: unknown): value is DevTelemetryControlMessageV1 {
   const v = record(value);

@@ -16,7 +16,7 @@ import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayS
 const LAP_FRACTION_MAP_SIZE = 396;
 
 /** Outline from the REST track data with the car placed by lap fraction, for games without a world position. */
-function LapFractionTrackMap({ view }: { view: LiveTelemetryView }) {
+function useLapFractionOutline(view: LiveTelemetryView) {
   const trackId = view.identity.trackId || undefined;
   const boundaries = useTrackBoundaries(trackId, view.simulator);
   const outlineQuery = useTrackOutline(trackId, view.simulator);
@@ -25,11 +25,14 @@ function LapFractionTrackMap({ view }: { view: LiveTelemetryView }) {
     [boundaries.data, outlineQuery.data],
   );
   const geometry = useMemo(() => outline ? buildTrackGeometry(outline, LAP_FRACTION_MAP_SIZE, LAP_FRACTION_MAP_SIZE) : null, [outline]);
-  if (!trackId || !geometry) {
-    const loading = !trackId || boundaries.isFetching || outlineQuery.isFetching;
-    return <OverlayNotice>{loading ? m.streaming_waiting() : m.streaming_unavailable_game()}</OverlayNotice>;
-  }
-  const marker = outline ? lapFractionMarker(view.timing.lapFraction, outline) : null;
+  const loading = !trackId || boundaries.isFetching || outlineQuery.isFetching;
+  return { outline, geometry, loading };
+}
+
+function LapFractionTrackMap({ view }: { view: LiveTelemetryView }) {
+  const { outline, geometry, loading } = useLapFractionOutline(view);
+  if (!outline || !geometry) return <OverlayNotice>{loading ? m.streaming_waiting() : m.streaming_unavailable_game()}</OverlayNotice>;
+  const marker = lapFractionMarker(view.timing.lapFraction, outline);
   const markerAt = marker ? geometry.toCanvas(marker) : null;
   return (
     <svg viewBox={`0 0 ${LAP_FRACTION_MAP_SIZE} ${LAP_FRACTION_MAP_SIZE}`} className="h-full w-full text-app-text" role="img" aria-label={m.streaming_trackmap_title()}>

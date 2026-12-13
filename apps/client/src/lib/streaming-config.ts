@@ -1,6 +1,6 @@
 import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayWidget } from "@raceiq/shared/overlays/layout";
 
-export { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES };
+export { OVERLAY_WIDGET_SIZES };
 export type { OverlayWidget };
 export type OverlayConfig = { widget: OverlayWidget; unit: "metric" | "imperial"; opacity?: number };
 

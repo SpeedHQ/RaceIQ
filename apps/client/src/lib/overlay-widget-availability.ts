@@ -9,7 +9,7 @@ import {
 } from "./overlay-widget-semantics";
 
 /** A list needs one mapped id; `allOf` needs one mapped id from every group. */
-export type WidgetRequirement = readonly string[] | "context" | { allOf: readonly (readonly string[])[] };
+type WidgetRequirement = readonly string[] | "context" | { allOf: readonly (readonly string[])[] };
 
 /**
  * Required semantic ids per widget that depends on game-specific channels, from the overlay contract's widget

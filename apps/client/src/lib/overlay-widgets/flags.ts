@@ -2,7 +2,7 @@ import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "
 import { hasSemantic, isFiniteNumber, readSemantic } from "./timing-common";
 
 /** Flags the widget can show, highest priority first. */
-export const FLAG_PRIORITY = [
+const FLAG_PRIORITY = [
   "red", "black", "disqualify", "black_white", "orange_circle", "repair", "safety_car", "virtual_safety_car", "formation_lap",
   "yellow", "debris", "caution", "red_yellow_stripes", "blue", "penalty", "one_lap_to_green", "white", "checkered", "green",
 ] as const;
@@ -29,7 +29,7 @@ const F1_FIA_FLAGS: Readonly<Record<number, FlagId>> = { 1: "green", 2: "blue", 
 const F1_SAFETY_CAR: Readonly<Record<number, FlagId>> = { 1: "safety_car", 2: "virtual_safety_car", 3: "formation_lap" };
 
 /** iRacing `irsdk_Flags` bits shown by the widget. */
-export const IRSDK_FLAG_BITS: ReadonlyArray<readonly [number, FlagId]> = [
+const IRSDK_FLAG_BITS: ReadonlyArray<readonly [number, FlagId]> = [
   [0x00000001, "checkered"],
   [0x00000002, "white"],
   [0x00000004, "green"],

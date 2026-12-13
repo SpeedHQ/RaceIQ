@@ -4,7 +4,7 @@ import type { OverlayPresetList, OverlayPresetV1 } from "@raceiq/shared/overlays
 import { client } from "../lib/rpc";
 import { errorFromResponse } from "../lib/rpc-error";
 
-export const overlayPresetsQueryKey = (gameId: string) => ["overlays", "presets", gameId] as const;
+const overlayPresetsQueryKey = (gameId: string) => ["overlays", "presets", gameId] as const;
 
 export function useOverlayPresets(gameId: string) {
   const queryClient = useQueryClient();

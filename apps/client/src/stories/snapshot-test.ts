@@ -18,6 +18,59 @@ const overlayTrackOutline = Array.from({ length: 96 }, (_, index) => {
   return { x: Math.round(Math.cos(angle) * 1850) / 10, z: Math.round((200 + Math.sin(angle) * 185) * 10) / 10 };
 });
 
+const jsonGetFixtures: Record<string, unknown> = {
+  "/api/settings": DEFAULT_DISPLAY_SETTINGS,
+  "/api/car-model-configs": {},
+  "/api/resolve-names": { trackNames: { "7": "Spa-Francorchamps", "12": "Nürburgring" }, carNames: { "42": "Huracan GT3", "43": "BMW M4 GT3" } },
+  "/api/laps/10/semantic-telemetry": {},
+  "/api/acc/cars/42/class": { class: "GT3" },
+  "/api/acc/cars": [{ model: "huracan_gt3_evo2", name: "Huracan GT3" }],
+  "/api/overlays/host": { state: "running", editing: true },
+  "/api/sessions": [],
+  "/api/track-outline/7": { points: overlayTrackOutline, closed: true, recorded: true },
+  "/api/track-boundaries/7": null,
+  "/api/track-sector-boundaries/7": null,
+};
+
+const textGetFixtures: Record<string, string> = {
+  "/api/track-name/7": "Spa-Francorchamps",
+  "/api/car-name/301": "Huracan GT3",
+};
+
+const tuneChatPath = /^\/api\/(?:chats\/tune-session-(?:42|43)\/(?:generations|run)|experiments\/(?:42|43)\/chat)$/;
+
+function tuneChatFixture(path: string): unknown {
+  const sessionId = path.match(/(?:tune-session-|experiments\/)(42|43)/)?.[1];
+  const threadId = `tune-session-${sessionId}`;
+  if (path.endsWith("/generations")) return { activeThreadId: threadId, generations: [{ threadId, generation: 1, active: true }] };
+  return path.endsWith("/chat") ? { messages: [] } : { status: "none" };
+}
+
+interface FixtureResponse { status: number; contentType: string; body: string }
+
+const json = (body: unknown, status = 200): FixtureResponse => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const text = (body: string): FixtureResponse => ({ status: 200, contentType: "text/plain", body });
+
+const getFixtureResolvers: ReadonlyArray<(path: string) => FixtureResponse | null> = [
+  (path) => process.env.RACEIQ_UI_DIFF_CAPTURE === "1" && historicalDashboardNames[path] ? text(historicalDashboardNames[path]) : null,
+  (path) => Object.hasOwn(jsonGetFixtures, path) ? json(jsonGetFixtures[path]) : null,
+  (path) => Object.hasOwn(textGetFixtures, path) ? text(textGetFixtures[path]) : null,
+  (path) => tuneChatPath.test(path) ? json(tuneChatFixture(path)) : null,
+];
+
+function getFixtureResponse(path: string): FixtureResponse | null {
+  for (const resolve of getFixtureResolvers) {
+    const response = resolve(path);
+    if (response) return response;
+  }
+  return null;
+}
+
+function fixtureResponse(method: string, path: string): FixtureResponse | null {
+  if (method === "GET") return getFixtureResponse(path);
+  return method === "POST" && path === "/api/laps/aligned-telemetry" ? json({ error: "offline fixture" }, 500) : null;
+}
+
 const test = base.extend<{ isolatedApi: void }>({
   isolatedApi: [
     async ({ page }, use) => {
@@ -25,48 +78,13 @@ const test = base.extend<{ isolatedApi: void }>({
       await page.route("**/api/**", async (route) => {
         const request = route.request();
         const path = new URL(request.url()).pathname;
-        const method = request.method();
-        let body: unknown;
-        let status = 200;
-
-        if (process.env.RACEIQ_UI_DIFF_CAPTURE === "1" && method === "GET" && historicalDashboardNames[path]) {
-          await route.fulfill({ contentType: "text/plain", body: historicalDashboardNames[path] });
-          return;
-        }
-        if (method === "GET" && path === "/api/settings") body = DEFAULT_DISPLAY_SETTINGS;
-        else if (method === "GET" && path === "/api/car-model-configs") body = {};
-        else if (method === "GET" && path === "/api/resolve-names") body = { trackNames: { "7": "Spa-Francorchamps", "12": "Nürburgring" }, carNames: { "42": "Huracan GT3", "43": "BMW M4 GT3" } };
-        else if (method === "GET" && path === "/api/laps/10/semantic-telemetry") body = {};
-        else if (method === "GET" && path === "/api/track-name/7") {
-          await route.fulfill({ status: 200, contentType: "text/plain", body: "Spa-Francorchamps" });
-          return;
-        } else if (method === "GET" && path === "/api/car-name/301") {
-          await route.fulfill({ status: 200, contentType: "text/plain", body: "Huracan GT3" });
-          return;
-        } else if (method === "GET" && path === "/api/acc/cars/42/class") body = { class: "GT3" };
-        else if (method === "GET" && /^\/api\/(?:chats\/tune-session-(?:42|43)\/(?:generations|run)|experiments\/(?:42|43)\/chat)$/.test(path)) {
-          const sessionId = path.match(/(?:tune-session-|experiments\/)(42|43)/)?.[1];
-          const threadId = `tune-session-${sessionId}`;
-          body = path.endsWith("/generations")
-            ? { activeThreadId: threadId, generations: [{ threadId, generation: 1, active: true }] }
-            : path.endsWith("/chat")
-              ? { messages: [] }
-              : { status: "none" };
-        } else if (method === "POST" && path === "/api/laps/aligned-telemetry") {
-          status = 500;
-          body = { error: "offline fixture" };
-        } else if (method === "GET" && path === "/api/acc/cars") body = [{ model: "huracan_gt3_evo2", name: "Huracan GT3" }];
-        else if (method === "GET" && path === "/api/overlays/host") body = { state: "running", editing: true };
-        else if (method === "GET" && path === "/api/sessions") body = [];
-        else if (method === "GET" && path === "/api/track-outline/7") body = { points: overlayTrackOutline, closed: true, recorded: true };
-        else if (method === "GET" && (path === "/api/track-boundaries/7" || path === "/api/track-sector-boundaries/7")) body = null;
-        else {
-          unexpected.push(`${method} ${path}`);
+        const response = fixtureResponse(request.method(), path);
+        if (!response) {
+          unexpected.push(`${request.method()} ${path}`);
           await route.abort();
           return;
         }
-
-        await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+        await route.fulfill(response);
       });
       await use();
       expect(unexpected, "Storybook snapshot requests must use explicit offline fixtures").toEqual([]);

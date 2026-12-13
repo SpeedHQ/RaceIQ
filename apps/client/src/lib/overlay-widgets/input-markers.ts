@@ -14,13 +14,13 @@ export type MarkerTone = "good" | "bad" | "neutral";
 type OverlayUnit = "metric" | "imperial";
 
 /** Distance to the next marker at which the countdown cue appears. */
-export const MARKER_COUNTDOWN_M = 300;
+const MARKER_COUNTDOWN_M = 300;
 
 const MPS_TO_KMH = 3.6;
 const MPS_TO_MPH = 2.2369362920544;
 const M_TO_FT = 3.280839895;
 
-export interface MarkerNext {
+interface MarkerNext {
   distanceM: number;
   speedMps: number;
   minSpeedMps: number;
@@ -59,7 +59,7 @@ export function inputMarkerReferenceLabel(reference: InputMarkerReference): stri
 }
 
 /** Braking later or picking up earlier, without losing speed, is good; the exact opposite is bad. */
-export function markerTone(kind: MarkerKind, result: MarkerResult): MarkerTone {
+function markerTone(kind: MarkerKind, result: MarkerResult): MarkerTone {
   const advantageM = kind === "brake" ? result.deltaM : -result.deltaM;
   if (advantageM >= 0 && result.deltaSpeedMps >= 0) return "good";
   if (advantageM < 0 && result.deltaSpeedMps < 0) return "bad";

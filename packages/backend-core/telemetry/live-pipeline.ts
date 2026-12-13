@@ -11,10 +11,11 @@ import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter } from "@ra
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { ILapDetector, LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { PitTracker } from "../live-strategy/pit-tracker";
-import { InputMarkerTracker, loadAllTimeBestMarkerLap } from "../live-strategy/input-marker-tracker";
+import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from "../live-strategy/input-marker-tracker";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
@@ -45,6 +46,10 @@ const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
 // ~4.5 s of F1 25 traffic (~420 packets/s); covers multi-second disk stalls at lap and session boundaries.
 export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
+
+function inputMarkerTrackerFor(skipHistorySeeding: boolean): InputMarkerTracker {
+  return new InputMarkerTracker(skipHistorySeeding ? null : loadAllTimeBestMarkerLap);
+}
 
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
@@ -144,7 +149,7 @@ export class LiveTelemetryPipeline {
       : new SparseSessionRecorderAdapter("mine", {}, "offline"));
     this._bypassPacketRateFilter = options?.bypassPacketRateFilter ?? false;
     this._skipHistorySeeding = options?.skipHistorySeeding ?? false;
-    this.inputMarkerTracker = new InputMarkerTracker(this._skipHistorySeeding ? null : loadAllTimeBestMarkerLap);
+    this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding);
     this._skipDevState = options?.skipDevState ?? false;
     this._enqueueSessionCaptureSplits = options?.enqueueSessionCaptureSplits ?? true;
     this._onSessionFinalized = options?.onSessionFinalized;
@@ -742,6 +747,18 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private _feedInputMarkers(packet: TelemetryPacket, sectors: LiveSectorData | null) {
+    const trackLength = this.sectorTracker.getTrackLength();
+    const lapDistanceM = markerLapDistanceM(packet, sectors, trackLength, this.sectorTracker.getLapDistStart());
+    return this.inputMarkerTracker.feed(packet, lapDistanceM, trackLength);
+  }
+
+  private _rawOrdinalFor(source: PacketSourceReference | undefined): number | undefined {
+    if (this._recordingSession?.directCapture?.hasFailed || !Buffer.isBuffer(source)) return undefined;
+    return this._parserSourceFrames.get(source)?.rawOrdinal
+      ?? (this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined);
+  }
+
   private async _processPacket(packet: TelemetryPacket, source: PacketSourceReference | undefined, frameTimeMs?: number): Promise<void> {
     applyFrameTime(packet, frameTimeMs);
     this._totalProcessed++;
@@ -792,10 +809,7 @@ export class LiveTelemetryPipeline {
 
     normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
 
-    const rawOrdinal = !this._recordingSession?.directCapture?.hasFailed && Buffer.isBuffer(source)
-      ? this._parserSourceFrames.get(source)?.rawOrdinal
-        ?? (this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined)
-      : undefined;
+    const rawOrdinal = this._rawOrdinalFor(source);
     if (rawByteOffset !== undefined && rawOrdinal !== undefined) {
       const end = this._processingSource?.rawEndOffset ?? this.recorder.getCurrentByteOffset();
       detector.observeSourceRecord?.(rawByteOffset, end, rawOrdinal);
@@ -829,11 +843,7 @@ export class LiveTelemetryPipeline {
     // per-packet call; skipped entirely (no cost) unless the client opted in.
     const liveIssues = this._liveIssuesEnabled ? detectLiveIssues(packet, this.sectorTracker.getTrackLength()) : undefined;
 
-    const markerTrackLength = this.sectorTracker.getTrackLength();
-    const lapDistanceM = sectors && markerTrackLength > 0 && Number.isFinite(packet.DistanceTraveled)
-      ? packet.DistanceTraveled - this.sectorTracker.getLapDistStart()
-      : null;
-    const inputMarkers = this.inputMarkerTracker.feed(packet, lapDistanceM, markerTrackLength);
+    const inputMarkers = this._feedInputMarkers(packet, sectors);
 
     const projection = this.projector.project({
       packet,

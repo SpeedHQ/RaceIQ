@@ -731,4 +731,4 @@ function appendNormalization(link: AvailableLink, normalization: string): void {
   link.normalization = [...parts].join("; ");
 }
 
-export { appendNormalization, EXTENSION_ALIASES, EXTENSION_METADATA, extensionAlias, extensionMetadata, UNAVAILABLE_EXTENSION_SOURCES, unavailableExtensionSource, unavailableGames };
+export { appendNormalization, extensionMetadata, unavailableExtensionSource, unavailableGames };

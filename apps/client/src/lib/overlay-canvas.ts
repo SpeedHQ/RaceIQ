@@ -32,9 +32,9 @@ function parseMonitor(value: unknown): CanvasMonitor | null {
   if (typeof value !== "object" || value === null) return null;
   const m = value as Record<string, unknown>;
   if (typeof m.id !== "string") return null;
-  if (!isFiniteNumber(m.x) || !isFiniteNumber(m.y) || !isFiniteNumber(m.width) || !isFiniteNumber(m.height)) return null;
-  if (m.width <= 0 || m.height <= 0) return null;
-  return { id: m.id, primary: m.primary === true, x: m.x, y: m.y, width: m.width, height: m.height };
+  const { x, y, width, height } = m;
+  if (![x, y, width, height].every(isFiniteNumber) || (width as number) <= 0 || (height as number) <= 0) return null;
+  return { id: m.id, primary: m.primary === true, x: x as number, y: y as number, width: width as number, height: height as number };
 }
 
 /**

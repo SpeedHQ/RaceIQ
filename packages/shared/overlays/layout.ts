@@ -122,30 +122,52 @@ function isIntegerIn(value: unknown, min: number, max: number): value is number 
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+function isWidgetId(value: unknown): value is string {
+  return typeof value === "string" && WIDGET_IDS.has(value);
+}
+
+function isMonitor(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isOpacity(value: unknown): value is number {
+  return typeof value === "number" && value >= OVERLAY_MIN_OPACITY && value <= OVERLAY_MAX_OPACITY;
+}
+
+function hasValidIdentity(value: Record<string, unknown>): boolean {
+  return isNonEmptyString(value.id) && isWidgetId(value.widget) && typeof value.enabled === "boolean" && isMonitor(value.monitor);
+}
+
+function hasValidFrame(value: Record<string, unknown>): boolean {
+  return Number.isSafeInteger(value.x) && Number.isSafeInteger(value.y) &&
+    isIntegerIn(value.width, OVERLAY_MIN_WIDTH, OVERLAY_MAX_WIDTH) &&
+    isIntegerIn(value.height, OVERLAY_MIN_HEIGHT, OVERLAY_MAX_HEIGHT);
+}
+
+function hasValidReference(value: Record<string, unknown>): boolean {
+  const { reference, widget } = value;
+  return reference === undefined || (isInputMarkerReference(reference) && typeof widget === "string" && isInputMarkerWidget(widget));
+}
+
 function parsePlacement(value: unknown): OverlayPlacement | null {
-  if (!isRecord(value)) return null;
-  const { id, widget, enabled, monitor, x, y, width, height, opacity } = value;
-  if (typeof id !== "string" || id === "") return null;
-  if (typeof widget !== "string" || !WIDGET_IDS.has(widget)) return null;
-  if (typeof enabled !== "boolean") return null;
-  if (monitor !== null && typeof monitor !== "string") return null;
-  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return null;
-  if (!isIntegerIn(width, OVERLAY_MIN_WIDTH, OVERLAY_MAX_WIDTH)) return null;
-  if (!isIntegerIn(height, OVERLAY_MIN_HEIGHT, OVERLAY_MAX_HEIGHT)) return null;
-  if (typeof opacity !== "number" || !(opacity >= OVERLAY_MIN_OPACITY && opacity <= OVERLAY_MAX_OPACITY)) return null;
-  const { reference } = value;
-  if (reference !== undefined && !(isInputMarkerReference(reference) && isInputMarkerWidget(widget))) return null;
+  if (!isRecord(value) || !hasValidIdentity(value) || !hasValidFrame(value)) return null;
+  if (!isOpacity(value.opacity) || !hasValidReference(value)) return null;
+  const { id, widget, enabled, monitor, x, y, width, height, opacity, reference } = value;
   return {
-    id,
+    id: id as string,
     widget: widget as OverlayWidget,
-    enabled,
-    monitor,
+    enabled: enabled as boolean,
+    monitor: monitor as string | null,
     x: x as number,
     y: y as number,
-    width,
-    height,
-    opacity,
-    ...(reference === undefined ? {} : { reference }),
+    width: width as number,
+    height: height as number,
+    opacity: opacity as number,
+    ...(reference === undefined ? {} : { reference: reference as InputMarkerReference }),
   };
 }
 

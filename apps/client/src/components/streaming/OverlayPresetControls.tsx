@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { getAllGames } from "@raceiq/shared/games/registry";
-import { MAX_OVERLAY_PRESETS_PER_GAME, OVERLAY_PRESET_NAME_MAX_LENGTH } from "@raceiq/shared/overlays/presets";
+import { MAX_OVERLAY_PRESETS_PER_GAME, OVERLAY_PRESET_NAME_MAX_LENGTH, type OverlayPresetV1 } from "@raceiq/shared/overlays/presets";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,122 @@ function failureMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+interface PresetSelection {
+  userPreset: OverlayPresetV1 | null;
+  starterKind: OverlayStarterKind;
+  value: string;
+  label: string;
+}
+
+function resolveSelection(selection: string, presets: readonly OverlayPresetV1[]): PresetSelection {
+  const userPreset = presets.find((preset) => preset.id === selection) ?? null;
+  const starterKind = selection.startsWith(STARTER_PREFIX) ? (selection.slice(STARTER_PREFIX.length) as OverlayStarterKind) : "race";
+  return {
+    userPreset,
+    starterKind,
+    value: userPreset ? userPreset.id : `${STARTER_PREFIX}${starterKind}`,
+    label: userPreset ? userPreset.name : starterLabel(starterKind),
+  };
+}
+
+function PresetSelectors({ games, gameId, selectedValue, presets, onGameChange, onPresetChange }: {
+  games: readonly { id: string; displayName: string }[];
+  gameId: string;
+  selectedValue: string;
+  presets: readonly OverlayPresetV1[];
+  onGameChange: (gameId: string) => void;
+  onPresetChange: (selection: string) => void;
+}) {
+  return <div className="grid grid-cols-2 gap-2">
+    <label className="block text-xs font-medium">{m.overlays_presets_game()}
+      <select aria-label={m.overlays_presets_game()} className={SELECT_CLASS} value={gameId} onChange={(event) => onGameChange(event.target.value)}>
+        {games.map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
+      </select>
+    </label>
+    <label className="block text-xs font-medium">{m.overlays_presets_preset()}
+      <select aria-label={m.overlays_presets_preset()} className={SELECT_CLASS} value={selectedValue} onChange={(event) => onPresetChange(event.target.value)}>
+        <optgroup label={m.overlays_presets_group_starters()}>
+          {OVERLAY_STARTER_KINDS.map((kind) => <option key={kind} value={`${STARTER_PREFIX}${kind}`}>{starterLabel(kind)}</option>)}
+        </optgroup>
+        {presets.length > 0 && <optgroup label={m.overlays_presets_group_saved()}>
+          {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+        </optgroup>}
+      </select>
+    </label>
+  </div>;
+}
+
+function PresetActions({ busy, naming, hasUserPreset, onLoad, onSaveAs, onOverwrite, onDelete }: {
+  busy: boolean;
+  naming: boolean;
+  hasUserPreset: boolean;
+  onLoad: () => void;
+  onSaveAs: () => void;
+  onOverwrite: () => void;
+  onDelete: () => void;
+}) {
+  return <div className="flex flex-wrap items-center gap-2">
+    <Button type="button" size="sm" variant="app-primary" disabled={busy} onClick={onLoad}>{m.overlays_presets_load()}</Button>
+    <Button type="button" size="sm" variant="app-outline" disabled={busy || naming} onClick={onSaveAs}>{m.overlays_presets_save_as()}</Button>
+    {hasUserPreset && <>
+      <Button type="button" size="sm" variant="app-outline" disabled={busy} onClick={onOverwrite}>{m.overlays_presets_overwrite()}</Button>
+      <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onDelete}>{m.overlays_presets_delete()}</Button>
+    </>}
+  </div>;
+}
+
+function PresetStatus({ loading, loadFailed, saveError, deleteFailed }: { loading: boolean; loadFailed: boolean; saveError: unknown; deleteFailed: boolean }) {
+  return <>
+    {loading && <p className="text-xs text-app-text-muted">{m.overlays_presets_loading()}</p>}
+    {loadFailed && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_load_error()}</p>}
+    {saveError != null && <p role="alert" className="text-xs text-destructive">{failureMessage(saveError, m.overlays_presets_error_generic())}</p>}
+    {deleteFailed && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_delete_error()}</p>}
+  </>;
+}
+
+function SaveAsForm({ name, busy, saving, onNameChange, onSubmit, onCancel }: {
+  name: string;
+  busy: boolean;
+  saving: boolean;
+  onNameChange: (name: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  const trimmedName = name.trim();
+  return <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (trimmedName) onSubmit(); }}>
+    <label className="block min-w-0 flex-1 text-xs font-medium">{m.overlays_presets_name_label()}
+      <Input aria-label={m.overlays_presets_name_label()} autoFocus maxLength={OVERLAY_PRESET_NAME_MAX_LENGTH} value={name} placeholder={m.overlays_presets_name_placeholder()}
+        onChange={(event) => onNameChange(event.target.value)} />
+    </label>
+    <Button type="submit" size="sm" variant="app-primary" disabled={busy || trimmedName === ""}>{saving ? m.overlays_presets_saving() : m.overlays_presets_save()}</Button>
+    <Button type="button" size="sm" variant="app-outline" disabled={busy} onClick={onCancel}>{m.overlays_presets_cancel()}</Button>
+  </form>;
+}
+
+function PresetConfirmDialog({ confirm, label, onClose, onDelete, onLoad }: {
+  confirm: "load" | "delete" | null;
+  label: string;
+  onClose: () => void;
+  onDelete: () => void;
+  onLoad: () => void;
+}) {
+  const deleting = confirm === "delete";
+  return <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>{deleting ? m.overlays_presets_confirm_delete_title() : m.overlays_presets_confirm_load_title()}</DialogTitle>
+        <DialogDescription>{deleting ? m.overlays_presets_confirm_delete_body({ name: label }) : m.overlays_presets_confirm_load_body({ name: label })}</DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button type="button" variant="app-outline" onClick={onClose}>{m.overlays_presets_cancel()}</Button>
+        {deleting
+          ? <Button type="button" variant="destructive" onClick={onDelete}>{m.overlays_presets_delete()}</Button>
+          : <Button type="button" variant="app-primary" onClick={onLoad}>{m.overlays_presets_load()}</Button>}
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
 export function OverlayPresetControls({ draft }: { draft: OverlayLayoutDraft }) {
   const games = getAllGames();
   const activeGameId = useGameStore((state) => state.gameId);
@@ -38,12 +154,8 @@ export function OverlayPresetControls({ draft }: { draft: OverlayLayoutDraft }) 
   if (gameId === null) return null;
 
   const presets = query.data ?? [];
-  const userPreset = presets.find((preset) => preset.id === selection) ?? null;
-  const starterKind = selection.startsWith(STARTER_PREFIX) ? (selection.slice(STARTER_PREFIX.length) as OverlayStarterKind) : "race";
-  const selectedValue = userPreset ? userPreset.id : `${STARTER_PREFIX}${starterKind}`;
-  const selectedLabel = userPreset ? userPreset.name : starterLabel(starterKind);
+  const { userPreset, starterKind, value: selectedValue, label: selectedLabel } = resolveSelection(selection, presets);
   const busy = save.isPending || remove.isPending;
-  const trimmedName = name.trim();
 
   function resetResults() {
     save.reset();
@@ -59,7 +171,7 @@ export function OverlayPresetControls({ draft }: { draft: OverlayLayoutDraft }) 
   }
   function saveAs() {
     const id = crypto.randomUUID();
-    save.mutate({ id, name: trimmedName, layout: draft.layout }, {
+    save.mutate({ id, name: name.trim(), layout: draft.layout }, {
       onSuccess: () => { setSelection(id); setNaming(false); setName(""); },
     });
   }
@@ -71,62 +183,26 @@ export function OverlayPresetControls({ draft }: { draft: OverlayLayoutDraft }) 
     remove.mutate(userPreset.id, { onSuccess: () => setSelection(`${STARTER_PREFIX}race`) });
     setConfirm(null);
   }
+  function changeGame(nextGameId: string) {
+    setChosenGameId(nextGameId);
+    setSelection(`${STARTER_PREFIX}race`);
+    setNaming(false);
+    resetResults();
+  }
 
   return <section aria-label={m.overlays_presets_title()} className="space-y-2">
     <h2 className="text-sm font-semibold">{m.overlays_presets_title()}</h2>
-    <div className="grid grid-cols-2 gap-2">
-      <label className="block text-xs font-medium">{m.overlays_presets_game()}
-        <select aria-label={m.overlays_presets_game()} className={SELECT_CLASS} value={gameId}
-          onChange={(event) => { setChosenGameId(event.target.value); setSelection(`${STARTER_PREFIX}race`); setNaming(false); resetResults(); }}>
-          {games.map((game) => <option key={game.id} value={game.id}>{game.displayName}</option>)}
-        </select>
-      </label>
-      <label className="block text-xs font-medium">{m.overlays_presets_preset()}
-        <select aria-label={m.overlays_presets_preset()} className={SELECT_CLASS} value={selectedValue}
-          onChange={(event) => { setSelection(event.target.value); resetResults(); }}>
-          <optgroup label={m.overlays_presets_group_starters()}>
-            {OVERLAY_STARTER_KINDS.map((kind) => <option key={kind} value={`${STARTER_PREFIX}${kind}`}>{starterLabel(kind)}</option>)}
-          </optgroup>
-          {presets.length > 0 && <optgroup label={m.overlays_presets_group_saved()}>
-            {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-          </optgroup>}
-        </select>
-      </label>
-    </div>
-    {query.isPending && <p className="text-xs text-app-text-muted">{m.overlays_presets_loading()}</p>}
-    {query.isError && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_load_error()}</p>}
-    <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="app-primary" disabled={busy} onClick={requestLoad}>{m.overlays_presets_load()}</Button>
-      <Button type="button" size="sm" variant="app-outline" disabled={busy || naming} onClick={() => { resetResults(); setNaming(true); }}>{m.overlays_presets_save_as()}</Button>
-      {userPreset && <>
-        <Button type="button" size="sm" variant="app-outline" disabled={busy} onClick={() => { resetResults(); overwrite(); }}>{m.overlays_presets_overwrite()}</Button>
-        <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => { resetResults(); setConfirm("delete"); }}>{m.overlays_presets_delete()}</Button>
-      </>}
-    </div>
-    {naming && <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (trimmedName) saveAs(); }}>
-      <label className="block min-w-0 flex-1 text-xs font-medium">{m.overlays_presets_name_label()}
-        <Input aria-label={m.overlays_presets_name_label()} autoFocus maxLength={OVERLAY_PRESET_NAME_MAX_LENGTH} value={name} placeholder={m.overlays_presets_name_placeholder()}
-          onChange={(event) => { setName(event.target.value); save.reset(); }} />
-      </label>
-      <Button type="submit" size="sm" variant="app-primary" disabled={busy || trimmedName === ""}>{save.isPending ? m.overlays_presets_saving() : m.overlays_presets_save()}</Button>
-      <Button type="button" size="sm" variant="app-outline" disabled={busy} onClick={() => { setNaming(false); setName(""); save.reset(); }}>{m.overlays_presets_cancel()}</Button>
-    </form>}
-    {save.isError && <p role="alert" className="text-xs text-destructive">{failureMessage(save.error, m.overlays_presets_error_generic())}</p>}
-    {remove.isError && <p role="alert" className="text-xs text-destructive">{m.overlays_presets_delete_error()}</p>}
-
-    <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{confirm === "delete" ? m.overlays_presets_confirm_delete_title() : m.overlays_presets_confirm_load_title()}</DialogTitle>
-          <DialogDescription>{confirm === "delete" ? m.overlays_presets_confirm_delete_body({ name: selectedLabel }) : m.overlays_presets_confirm_load_body({ name: selectedLabel })}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="app-outline" onClick={() => setConfirm(null)}>{m.overlays_presets_cancel()}</Button>
-          {confirm === "delete"
-            ? <Button type="button" variant="destructive" onClick={deleteSelected}>{m.overlays_presets_delete()}</Button>
-            : <Button type="button" variant="app-primary" onClick={() => { setConfirm(null); load(); }}>{m.overlays_presets_load()}</Button>}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <PresetSelectors games={games} gameId={gameId} selectedValue={selectedValue} presets={presets} onGameChange={changeGame}
+      onPresetChange={(next) => { setSelection(next); resetResults(); }} />
+    <PresetActions busy={busy} naming={naming} hasUserPreset={userPreset !== null} onLoad={requestLoad}
+      onSaveAs={() => { resetResults(); setNaming(true); }}
+      onOverwrite={() => { resetResults(); overwrite(); }}
+      onDelete={() => { resetResults(); setConfirm("delete"); }} />
+    {naming && <SaveAsForm name={name} busy={busy} saving={save.isPending} onSubmit={saveAs}
+      onNameChange={(next) => { setName(next); save.reset(); }}
+      onCancel={() => { setNaming(false); setName(""); save.reset(); }} />}
+    <PresetStatus loading={query.isPending} loadFailed={query.isError} saveError={save.isError ? save.error : null} deleteFailed={remove.isError} />
+    <PresetConfirmDialog confirm={confirm} label={selectedLabel} onClose={() => setConfirm(null)} onDelete={deleteSelected}
+      onLoad={() => { setConfirm(null); load(); }} />
   </section>;
 }

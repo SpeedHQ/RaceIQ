@@ -2,6 +2,7 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import {
   INPUT_MARKER_REFERENCES,
   inputMarkersSupported,
@@ -30,6 +31,7 @@ import {
 const LAP_ROLLOVER_DROP_M = 100;
 const HISTORY_CANDIDATE_LIMIT = 5;
 const PIT_CLASSIFICATIONS: Partial<Record<LapClassification, true>> = { out_lap: true, in_lap: true, pit_lap: true };
+const BEST_REFERENCES = ["session-best", "all-time-best"] as const;
 
 export interface MarkerSessionIdentity {
   gameId: GameId;
@@ -61,6 +63,35 @@ function emptyReferences(): Record<InputMarkerReference, InputMarkerReferenceSta
 
 function newSlot(lap: MarkerReferenceLap, resolvedBrakes: number, resolvedThrottles: number): ReferenceSlot {
   return { lap, resolvedBrakes, resolvedThrottles, lastBrake: null, lastThrottle: null };
+}
+
+function isPitClassification(classification: LapClassification | null): boolean {
+  return classification !== null && PIT_CLASSIFICATIONS[classification] === true;
+}
+
+function isFasterThan(slot: ReferenceSlot | null, lap: MarkerReferenceLap): boolean {
+  return !slot || lap.lapTimeS < slot.lap.lapTimeS;
+}
+
+function referenceLapFromEvent(event: MarkerLapEvent, trackLengthM: number): MarkerReferenceLap | null {
+  const extracted = extractInputMarkers(event.packets, event.lapDistStart);
+  if (extracted.coverageM < trackLengthM * MIN_REFERENCE_COVERAGE) return null;
+  return { lapTimeS: event.lapTime, brakes: extracted.brakes, throttles: extracted.throttles };
+}
+
+function hasLapPosition(lapDistanceM: number | null, trackLengthM: number): lapDistanceM is number {
+  return lapDistanceM !== null && Number.isFinite(lapDistanceM) && trackLengthM > 0;
+}
+
+/** Lap distance of the packet, or null while lap position is not known yet. */
+export function markerLapDistanceM(
+  packet: TelemetryPacket,
+  sectors: LiveSectorData | null,
+  trackLengthM: number,
+  lapDistStart: number,
+): number | null {
+  const known = sectors && trackLengthM > 0 && Number.isFinite(packet.DistanceTraveled);
+  return known ? packet.DistanceTraveled - lapDistStart : null;
 }
 
 export class InputMarkerTracker {
@@ -104,37 +135,42 @@ export class InputMarkerTracker {
 
   onLapComplete(event: MarkerLapEvent, trackLengthM: number): void {
     if (!this.identity || !this.supported || trackLengthM <= 0 || event.lapTime <= 0) return;
-    const extracted = extractInputMarkers(event.packets, event.lapDistStart);
-    if (extracted.coverageM < trackLengthM * MIN_REFERENCE_COVERAGE) return;
-    const lap: MarkerReferenceLap = { lapTimeS: event.lapTime, brakes: extracted.brakes, throttles: extracted.throttles };
-    if (!event.classification || !PIT_CLASSIFICATIONS[event.classification]) this.install("last", lap);
+    const lap = referenceLapFromEvent(event, trackLengthM);
+    if (lap) this.installFromLap(event, lap);
+  }
+
+  private installFromLap(event: MarkerLapEvent, lap: MarkerReferenceLap): void {
+    if (!isPitClassification(event.classification)) this.install("last", lap);
     if (!event.isValid || !isPaceLap(event.classification)) return;
-    const sessionBest = this.slots["session-best"];
-    if (!sessionBest || lap.lapTimeS < sessionBest.lap.lapTimeS) this.install("session-best", lap);
-    const allTime = this.slots["all-time-best"];
-    if (!allTime || lap.lapTimeS < allTime.lap.lapTimeS) this.install("all-time-best", lap);
+    for (const key of BEST_REFERENCES) {
+      if (isFasterThan(this.slots[key], lap)) this.install(key, lap);
+    }
   }
 
   /** `lapDistanceM` is null while lap position is not known yet; references then wait. Returns null before a session identity exists. */
   feed(packet: TelemetryPacket, lapDistanceM: number | null, trackLengthM: number): LiveInputMarkers | null {
     if (!this.identity) return null;
     if (!this.supported) return { available: false, references: emptyReferences() };
-    if (lapDistanceM === null || !Number.isFinite(lapDistanceM) || trackLengthM <= 0) {
-      return { available: true, references: emptyReferences() };
-    }
+    if (!hasLapPosition(lapDistanceM, trackLengthM)) return { available: true, references: emptyReferences() };
+    this.advance(packet, lapDistanceM);
+    return { available: true, references: this.referenceStates(lapDistanceM, trackLengthM) };
+  }
+
+  private advance(packet: TelemetryPacket, lapDistanceM: number): void {
     if (this.previousLapDistanceM !== null && lapDistanceM < this.previousLapDistanceM - LAP_ROLLOVER_DROP_M) this.startLap();
     this.previousLapDistanceM = lapDistanceM;
     this.currentLapDistanceM = lapDistanceM;
-
     const sample = sampleFromPacket(packet, packet.DistanceTraveled - lapDistanceM);
     if (sample) this.extractor.push(sample);
+  }
 
+  private referenceStates(lapDistanceM: number, trackLengthM: number): Record<InputMarkerReference, InputMarkerReferenceState | null> {
     const references = emptyReferences();
     for (const key of INPUT_MARKER_REFERENCES) {
       const slot = this.slots[key];
       if (slot) references[key] = this.stateFor(slot, lapDistanceM, trackLengthM);
     }
-    return { available: true, references };
+    return references;
   }
 
   private install(key: InputMarkerReference, lap: MarkerReferenceLap): void {

@@ -9,9 +9,9 @@ import {
   setOverlayHostRemembered,
 } from "./layout-store";
 
-export const OVERLAY_APPLY_TIMEOUT_MS = 10_000;
+const OVERLAY_APPLY_TIMEOUT_MS = 10_000;
 
-export interface OverlayMonitor { id: string; width: number; height: number; primary: boolean }
+interface OverlayMonitor { id: string; width: number; height: number; primary: boolean }
 
 export interface OverlayHostChannelDeps {
   platform: string;
@@ -32,7 +32,7 @@ export interface OverlayHostChannelDeps {
   };
 }
 
-export interface OverlayHostChannel {
+interface OverlayHostChannel {
   getStatus(): OverlayHostStatus;
   getMonitors(): readonly OverlayMonitor[];
   /** Subscribes to layout changes and resumes remembered overlays. */
@@ -131,6 +131,29 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     return status();
   };
 
+  const onApplied = (message: Record<string, unknown>) => {
+    if (!active()) return;
+    clearTimer();
+    monitors = parseMonitors(message.monitors);
+    setState("running", undefined, editing);
+  };
+
+  const onEditing = (message: Record<string, unknown>) => {
+    if (state !== "running" || typeof message.editing !== "boolean" || message.editing === editing) return;
+    setState("running", undefined, message.editing);
+    emitApply(true);
+  };
+
+  const onError = () => {
+    if (active()) fail();
+  };
+
+  const messageHandlers = new Map<string, (message: Record<string, unknown>) => void>([
+    ["overlay-applied", onApplied],
+    ["overlay-editing", onEditing],
+    ["overlay-error", onError],
+  ]);
+
   return {
     getStatus: status,
     getMonitors: () => monitors,
@@ -153,23 +176,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     },
     handleMessage(message) {
       if (!isRecord(message) || typeof message.type !== "string" || state === "unsupported") return;
-      switch (message.type) {
-        case "overlay-applied":
-          if (!active()) return;
-          clearTimer();
-          monitors = parseMonitors(message.monitors);
-          setState("running", undefined, editing);
-          return;
-        case "overlay-editing":
-          if (state !== "running" || typeof message.editing !== "boolean" || message.editing === editing) return;
-          setState("running", undefined, message.editing);
-          emitApply(true);
-          return;
-        case "overlay-error":
-          if (!active()) return;
-          fail();
-          return;
-      }
+      messageHandlers.get(message.type)?.(message);
     },
   };
 }

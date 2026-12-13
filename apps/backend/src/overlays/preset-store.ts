@@ -9,7 +9,7 @@ import {
   type OverlayPresetV1,
 } from "@raceiq/shared/overlays/presets";
 
-export type UpsertOverlayPresetResult =
+type UpsertOverlayPresetResult =
   | { ok: true; preset: OverlayPresetV1 }
   | { ok: false; error: "not-found" | "duplicate-name" | "preset-limit" };
 

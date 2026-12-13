@@ -19,7 +19,7 @@ export function staticAssetHeaders(filePath: string): HeadersInit | undefined {
   };
 }
 
-export interface HttpServerOptions {
+interface HttpServerOptions {
   app: HttpApp;
   port: number;
   staticDir: string | null;

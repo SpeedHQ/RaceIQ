@@ -16,10 +16,10 @@ import {
 import type { InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 
 /** Editor-side bound for x/y; the contract only requires safe integers. */
-export const OVERLAY_COORD_LIMIT = 100_000;
+const OVERLAY_COORD_LIMIT = 100_000;
 
 export type EditablePlacementField = "x" | "y" | "width" | "height" | "opacity";
-export type PlacementPatch = Partial<Pick<OverlayPlacement, "enabled" | "monitor" | "x" | "y" | "width" | "height" | "opacity" | "widget">>;
+type PlacementPatch = Partial<Pick<OverlayPlacement, "enabled" | "monitor" | "x" | "y" | "width" | "height" | "opacity" | "widget">>;
 
 function clampInt(value: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
@@ -44,7 +44,7 @@ export function canAddPlacement(layout: OverlayLayoutV1): boolean {
   return layout.placements.length < MAX_OVERLAY_PLACEMENTS;
 }
 
-export function createPlacement(widget: OverlayWidget, id: string, index: number): OverlayPlacement {
+function createPlacement(widget: OverlayWidget, id: string, index: number): OverlayPlacement {
   const { width, height } = OVERLAY_WIDGET_SIZES[widget];
   const offset = (index % 10) * 24;
   return { id, widget, enabled: true, monitor: null, x: 40 + offset, y: 40 + offset, width, height, opacity: 1 };
@@ -87,13 +87,14 @@ export function setLayoutUnit(layout: OverlayLayoutV1, unit: OverlayUnit): Overl
   return { ...layout, unit };
 }
 
+const COMPARED_PLACEMENT_FIELDS = ["id", "widget", "enabled", "monitor", "x", "y", "width", "height", "opacity", "reference"] as const;
+
 export function layoutsEqual(a: OverlayLayoutV1, b: OverlayLayoutV1): boolean {
   if (a === b) return true;
   if (a.version !== b.version || a.unit !== b.unit || a.placements.length !== b.placements.length) return false;
   return a.placements.every((p, i) => {
     const q = b.placements[i]!;
-    return p.id === q.id && p.widget === q.widget && p.enabled === q.enabled && p.monitor === q.monitor
-      && p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height && p.opacity === q.opacity && p.reference === q.reference;
+    return COMPARED_PLACEMENT_FIELDS.every((field) => p[field] === q[field]);
   });
 }
 

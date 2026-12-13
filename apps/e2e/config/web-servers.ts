@@ -19,9 +19,23 @@ type WebServerDefinition = {
   stderr: "pipe";
 };
 
-function serverLaunch(runtime: E2ERuntime, ports: ServerPorts, seeded: boolean, seedSetups = false): ServerLaunch {
-  const script = runtime.devServer ? "support/server/start-dev-server.ts" : "support/server/start-server.ts";
-  const env: Record<string, string> = {
+function devServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, string> {
+  if (!runtime.devServer) return {};
+  return { CLIENT_PORT: ports.clientPort, ...(runtime.appRoot ? { RACEIQ_APP_ROOT: runtime.appRoot } : {}) };
+}
+
+function seededEnv(runtime: E2ERuntime, seedSetups: boolean): Record<string, string> {
+  return {
+    ...(runtime.screenshotOnly ? { COMMUNITY_TUNES_URL: pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href } : {}),
+    PW_SKIP_STARTUP_SPLIT_MIGRATION: "1",
+    PW_SEED_SCREENSHOTS: "1",
+    PW_SEED_GAMES: DEFAULT_GAMES.join(","),
+    ...(seedSetups ? { PW_SEED_SETUP_DATA: "1" } : {}),
+  };
+}
+
+function baseServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, string> {
+  return {
     RACEIQ_E2E: "1",
     RACEIQ_DISABLE_TRAY: "1",
     DATA_DIR: ports.dataDir,
@@ -32,32 +46,34 @@ function serverLaunch(runtime: E2ERuntime, ports: ServerPorts, seeded: boolean, 
     RACEIQ_SETUP_HOME: resolve(ports.dataDir, "setup-home"),
     RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
     RACEIQ_FEATURE_GAME_OVERLAYS: "true",
+    ...devServerEnv(runtime, ports),
   };
-  if (runtime.devServer) {
-    env.CLIENT_PORT = ports.clientPort;
-    if (runtime.appRoot) env.RACEIQ_APP_ROOT = runtime.appRoot;
-  }
-  if (seeded) {
-    if (runtime.screenshotOnly) env.COMMUNITY_TUNES_URL = pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href;
-    env.PW_SKIP_STARTUP_SPLIT_MIGRATION = "1";
-    env.PW_SEED_SCREENSHOTS = "1";
-    env.PW_SEED_GAMES = DEFAULT_GAMES.join(",");
-    if (seedSetups) env.PW_SEED_SETUP_DATA = "1";
-  }
+}
 
+function serverLaunch(runtime: E2ERuntime, ports: ServerPorts, seeded: boolean, seedSetups = false): ServerLaunch {
+  const script = runtime.devServer ? "support/server/start-dev-server.ts" : "support/server/start-server.ts";
+  const env = { ...baseServerEnv(runtime, ports), ...(seeded ? seededEnv(runtime, seedSetups) : {}) };
   return { script, env, url: `http://localhost:${runtime.devServer ? ports.clientPort : ports.port}` };
 }
 
-export function createWebServers(runtime: E2ERuntime): WebServerDefinition[] {
+function tunesLaunches(runtime: E2ERuntime): ServerLaunch[] {
+  if (runtime.screenshotOnly) return [];
+  const launches: ServerLaunch[] = [];
+  if (runtime.needsTunesServer) launches.push(serverLaunch(runtime, runtime.tunes, true, true));
+  if (runtime.needsTunesUnseededServer) launches.push(serverLaunch(runtime, runtime.tunesUnseeded, false));
+  return launches;
+}
+
+function collectLaunches(runtime: E2ERuntime): ServerLaunch[] {
   const launches: ServerLaunch[] = [];
   if (runtime.needsFreshServer) launches.push(serverLaunch(runtime, runtime.freshInstall, false));
-  if (!runtime.screenshotOnly && runtime.needsTunesServer) {
-    launches.push(serverLaunch(runtime, runtime.tunes, true, true));
-  }
-  if (!runtime.screenshotOnly && runtime.needsTunesUnseededServer) {
-    launches.push(serverLaunch(runtime, runtime.tunesUnseeded, false));
-  }
+  launches.push(...tunesLaunches(runtime));
   if (runtime.needsSeededServer) launches.push(...runtime.seededLanes.map((lane) => serverLaunch(runtime, lane, true)));
+  return launches;
+}
+
+export function createWebServers(runtime: E2ERuntime): WebServerDefinition[] {
+  const launches = collectLaunches(runtime);
   if (!launches.length) return [];
   // Playwright starts webServer entries one at a time; one launcher boots them all concurrently
   // and opens its readiness port once every server answers.

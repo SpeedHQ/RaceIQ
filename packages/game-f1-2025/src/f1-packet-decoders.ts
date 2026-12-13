@@ -13,7 +13,7 @@ export interface F1SessionData {
   sessionTimeLeft: number;
   pitStopWindowIdealLap: number; pitStopWindowLatestLap: number;
 }
-export interface F1LapCarData {
+interface F1LapCarData {
   currentLapTime: number; lastLapTime: number; bestLapTime: number;
   position: number; pitStatus: number; numPitStops: number; totalDistance: number;
   /** Native LapData deltaToCarInFront (minutes part * 60 + ms part), seconds. */
@@ -43,7 +43,7 @@ export interface F1CarTelemetryData {
   tyrePressureFL: number; tyrePressureFR: number; tyrePressureRL: number; tyrePressureRR: number;
   engineTemperature: number; surfaceTypeFL: number; surfaceTypeFR: number; surfaceTypeRL: number; surfaceTypeRR: number; suggestedGear: number;
 }
-export interface F1CarStatusEntry { tyreCompound: number; tyreVisualCompound: number; tyreAge: number; }
+interface F1CarStatusEntry { tyreCompound: number; tyreVisualCompound: number; tyreAge: number; }
 export interface F1CarStatusData {
   ersHarvestLimitPerLap?: number;
   fuelRemaining: number; fuelCapacity: number; tyreCompound: number; tyreVisualCompound: number; tyreAge: number;

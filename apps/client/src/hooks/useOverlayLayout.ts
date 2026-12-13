@@ -7,7 +7,7 @@ import { effectiveLayout, isDirty, layoutsEqual } from "../lib/overlay-layout-ed
 
 export const OVERLAY_LAYOUT_QUERY_KEY = ["overlays", "layout"] as const;
 
-export function useOverlayLayout() {
+function useOverlayLayout() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: OVERLAY_LAYOUT_QUERY_KEY,

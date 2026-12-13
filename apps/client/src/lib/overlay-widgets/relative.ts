@@ -16,8 +16,8 @@ export type RelativeProjection =
   | { state: "waiting" }
   | { state: "live"; rows: readonly RelativeRow[] };
 
-export const RELATIVE_MAX_AHEAD = 3;
-export const RELATIVE_MAX_BEHIND = 3;
+const RELATIVE_MAX_AHEAD = 3;
+const RELATIVE_MAX_BEHIND = 3;
 
 const array = (value: unknown): readonly unknown[] | undefined => Array.isArray(value) ? value : undefined;
 const nameOf = (value: unknown): string | undefined => typeof value === "string" && value.trim() ? value : undefined;
@@ -32,42 +32,82 @@ function uniqueIndex(positions: readonly unknown[], position: number): number | 
   return found;
 }
 
-function projectIracing(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
-  const gaps = array(readSemantic(schema, frame, "timing.competitor.relative-gap"));
-  if (!gaps) return { state: "waiting" };
-  const positions = array(readSemantic(schema, frame, "race.competitor.position")) ?? [];
-  const names = array(readSemantic(schema, frame, "race.competitor.driver-name")) ?? [];
-  const paceCars = array(readSemantic(schema, frame, "race.competitor.is-pace-car")) ?? [];
-  const racePosition = readSemantic(schema, frame, "race.race-position");
-  const playerIndex = isPositiveInteger(racePosition) ? uniqueIndex(positions, racePosition) : undefined;
+function iracingRow(index: number, gap: unknown, position: unknown, name: unknown, isPlayer: boolean): RelativeRow {
+  return {
+    key: `car-${index}`,
+    role: "car",
+    position: isPositiveInteger(position) ? position : undefined,
+    name: nameOf(name),
+    gapS: isFiniteNumber(gap) ? gap : undefined,
+    isPlayer,
+  };
+}
 
+const finiteOr = (value: unknown, map: (gap: number) => number): number | undefined => isFiniteNumber(value) ? map(value) : undefined;
+
+interface IracingColumns {
+  gaps: readonly unknown[];
+  positions: readonly unknown[];
+  names: readonly unknown[];
+  paceCars: readonly unknown[];
+  playerIndex: number | undefined;
+}
+
+function readIracingColumns(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): IracingColumns | undefined {
+  const gaps = array(readSemantic(schema, frame, "timing.competitor.relative-gap"));
+  if (!gaps) return undefined;
+  const positions = array(readSemantic(schema, frame, "race.competitor.position")) ?? [];
+  const racePosition = readSemantic(schema, frame, "race.race-position");
+  return {
+    gaps,
+    positions,
+    names: array(readSemantic(schema, frame, "race.competitor.driver-name")) ?? [],
+    paceCars: array(readSemantic(schema, frame, "race.competitor.is-pace-car")) ?? [],
+    playerIndex: isPositiveInteger(racePosition) ? uniqueIndex(positions, racePosition) : undefined,
+  };
+}
+
+function partitionIracingRows({ gaps, positions, names, paceCars, playerIndex }: IracingColumns) {
   const ahead: RelativeRow[] = [];
   const behind: RelativeRow[] = [];
   let player: RelativeRow | undefined;
   for (let index = 0; index < gaps.length; index++) {
     if (paceCars[index] === true) continue;
-    const gap = gaps[index];
-    const position = positions[index];
-    const row: RelativeRow = {
-      key: `car-${index}`,
-      role: "car",
-      position: isPositiveInteger(position) ? position : undefined,
-      name: nameOf(names[index]),
-      gapS: isFiniteNumber(gap) ? gap : undefined,
-      isPlayer: index === playerIndex,
-    };
-    if (row.isPlayer) {
-      player = { ...row, role: "player" };
-      continue;
-    }
-    if (row.gapS === undefined) continue;
-    (row.gapS < 0 ? ahead : behind).push(row);
+    const row = iracingRow(index, gaps[index], positions[index], names[index], index === playerIndex);
+    if (row.isPlayer) player = { ...row, role: "player" };
+    else if (row.gapS !== undefined) (row.gapS < 0 ? ahead : behind).push(row);
   }
+  return { ahead, behind, player };
+}
+
+function projectIracing(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
+  const columns = readIracingColumns(schema, frame);
+  if (!columns) return { state: "waiting" };
+  const { ahead, behind, player } = partitionIracingRows(columns);
   if (!ahead.length && !behind.length) return { state: "waiting" };
   // Furthest ahead first, so the nearest car ahead sits just above the player; nearest behind first.
   const nearestAhead = ahead.sort((a, b) => b.gapS! - a.gapS!).slice(0, RELATIVE_MAX_AHEAD).reverse();
   const nearestBehind = behind.sort((a, b) => a.gapS! - b.gapS!).slice(0, RELATIVE_MAX_BEHIND);
   return { state: "live", rows: [...nearestAhead, ...(player ? [player] : []), ...nearestBehind] };
+}
+
+function f1NeighbourRows({ positions, names, gaps, racePosition, playerIndex }: {
+  positions: readonly unknown[];
+  names: readonly unknown[];
+  gaps: readonly unknown[];
+  racePosition: number;
+  playerIndex: number;
+}): RelativeRow[] {
+  const rowFor = (index: number, role: RelativeRow["role"], gapS: number | undefined): RelativeRow => ({
+    key: `car-${index}`, role, position: positions[index] as number, name: nameOf(names[index]), gapS, isPlayer: role === "player",
+  });
+  const aheadIndex = racePosition > 1 ? uniqueIndex(positions, racePosition - 1) : undefined;
+  const behindIndex = uniqueIndex(positions, racePosition + 1);
+  return [
+    aheadIndex === undefined ? undefined : rowFor(aheadIndex, "ahead", finiteOr(gaps[playerIndex], (gap) => -gap)),
+    rowFor(playerIndex, "player", undefined),
+    behindIndex === undefined ? undefined : rowFor(behindIndex, "behind", finiteOr(gaps[behindIndex], (gap) => gap)),
+  ].filter((row) => row !== undefined);
 }
 
 function projectF1(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
@@ -78,19 +118,7 @@ function projectF1(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFra
   const names = array(readSemantic(schema, frame, "race.competitor.driver-name")) ?? [];
   const playerIndex = uniqueIndex(positions, racePosition);
   if (playerIndex === undefined) return { state: "waiting" };
-  const rowFor = (index: number, role: RelativeRow["role"], gapS: number | undefined): RelativeRow => ({
-    key: `car-${index}`, role, position: positions[index] as number, name: nameOf(names[index]), gapS, isPlayer: role === "player",
-  });
-  const rows: RelativeRow[] = [];
-  const aheadIndex = racePosition > 1 ? uniqueIndex(positions, racePosition - 1) : undefined;
-  const behindIndex = uniqueIndex(positions, racePosition + 1);
-  const gapAhead = gaps[playerIndex];
-  if (aheadIndex !== undefined) rows.push(rowFor(aheadIndex, "ahead", isFiniteNumber(gapAhead) ? -gapAhead : undefined));
-  rows.push(rowFor(playerIndex, "player", undefined));
-  if (behindIndex !== undefined) {
-    const gapBehind = gaps[behindIndex];
-    rows.push(rowFor(behindIndex, "behind", isFiniteNumber(gapBehind) ? gapBehind : undefined));
-  }
+  const rows = f1NeighbourRows({ positions, names, gaps, racePosition, playerIndex });
   return rows.length > 1 ? { state: "live", rows } : { state: "waiting" };
 }
 

@@ -35,32 +35,45 @@ function ResultTag({ result, unit }: { result: MarkerOutcome; unit: OverlayUnit 
   );
 }
 
-function MarkerBody({ projection, unit }: { projection: Extract<MarkerProjection, { state: "live" }>; unit: OverlayUnit }) {
-  const { kind, next, countdown, countdownFraction, result } = projection;
-  const distance = next === undefined ? DASH : formatMarkerDistance(next.distanceM, unit);
+type LiveMarkerProjection = Extract<MarkerProjection, { state: "live" }>;
+
+function MarkerCountdown({ kind, distance, fraction }: { kind: MarkerKind; distance: string; fraction: number }) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-app-caption font-semibold uppercase tracking-wide text-app-text-muted">{kind === "brake" ? m.overlays_markers_brake_in() : m.overlays_markers_throttle_in()}</span>
+        <span className="text-3xl font-bold leading-none tabular-nums">{distance}</span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-app-surface-alt" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}>
+        <div className={`h-full ${TONE_BAR.neutral}`} style={{ width: `${fraction * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function MarkerNextLine({ kind, distance }: { kind: MarkerKind; distance: string }) {
+  return <div className="text-sm text-app-text-secondary tabular-nums">{kind === "brake" ? m.overlays_markers_next_brake({ distance }) : m.overlays_markers_next_throttle({ distance })}</div>;
+}
+
+function MarkerStats({ kind, next, unit }: { kind: MarkerKind; next: NonNullable<LiveMarkerProjection["next"]>; unit: OverlayUnit }) {
   const speedLabel = kind === "brake" ? m.overlays_markers_entry_speed() : m.overlays_markers_pickup_speed();
   return (
+    <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-app-detail tabular-nums text-app-text-secondary">
+      <span>{speedLabel} <span className="font-semibold text-app-text">{formatMarkerSpeed(next.speedMps, unit)}</span></span>
+      {next.peakBrake !== undefined && <span>{m.overlays_markers_peak_brake()} <span className="font-semibold text-app-text">{Math.round(next.peakBrake * 100)}%</span></span>}
+      <span>{m.overlays_markers_min_speed()} <span className="font-semibold text-app-text">{formatMarkerSpeed(next.minSpeedMps, unit)}</span></span>
+    </div>
+  );
+}
+
+function MarkerBody({ projection, unit }: { projection: LiveMarkerProjection; unit: OverlayUnit }) {
+  const { kind, next, countdown, countdownFraction, result } = projection;
+  const distance = next === undefined ? DASH : formatMarkerDistance(next.distanceM, unit);
+  return (
     <>
-      {countdown && next
-        ? (
-          <div>
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-app-caption font-semibold uppercase tracking-wide text-app-text-muted">{kind === "brake" ? m.overlays_markers_brake_in() : m.overlays_markers_throttle_in()}</span>
-              <span className="text-3xl font-bold leading-none tabular-nums">{distance}</span>
-            </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-app-surface-alt" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(countdownFraction * 100)}>
-              <div className={`h-full ${TONE_BAR.neutral}`} style={{ width: `${countdownFraction * 100}%` }} />
-            </div>
-          </div>
-        )
-        : <div className="text-sm text-app-text-secondary tabular-nums">{next === undefined ? DASH : (kind === "brake" ? m.overlays_markers_next_brake({ distance }) : m.overlays_markers_next_throttle({ distance }))}</div>}
-      {next && (
-        <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-app-detail tabular-nums text-app-text-secondary">
-          <span>{speedLabel} <span className="font-semibold text-app-text">{formatMarkerSpeed(next.speedMps, unit)}</span></span>
-          {next.peakBrake !== undefined && <span>{m.overlays_markers_peak_brake()} <span className="font-semibold text-app-text">{Math.round(next.peakBrake * 100)}%</span></span>}
-          <span>{m.overlays_markers_min_speed()} <span className="font-semibold text-app-text">{formatMarkerSpeed(next.minSpeedMps, unit)}</span></span>
-        </div>
-      )}
+      {countdown && next ? <MarkerCountdown kind={kind} distance={distance} fraction={countdownFraction} />
+        : next === undefined ? <div className="text-sm text-app-text-secondary tabular-nums">{DASH}</div> : <MarkerNextLine kind={kind} distance={distance} />}
+      {next && <MarkerStats kind={kind} next={next} unit={unit} />}
       {result && <ResultTag result={result} unit={unit} />}
     </>
   );

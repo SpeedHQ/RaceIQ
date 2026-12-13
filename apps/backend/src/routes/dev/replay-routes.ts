@@ -4,13 +4,16 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { getTelemetryVariable } from "@raceiq/shared/telemetry/catalog/query";
 import type { LiveTelemetryDefinitionV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { encodeLiveFrame, encodeLiveSchema } from "@raceiq/telemetry-core/telemetry/live-wire";
 import { readRecordedTelemetry } from "../../session-capture/replay-packets";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
 import { PitTracker } from "@raceiq/backend-core/live-strategy/pit-tracker";
-import { InputMarkerTracker } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
+import { InputMarkerTracker, markerLapDistanceM } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -34,8 +37,14 @@ interface ReplayLapWindow {
   hasPitRoad: boolean;
 }
 
+interface ReplayReferenceLap {
+  packets: TelemetryPacket[];
+  lapTime: number;
+  lapNumber: number;
+}
+
 /** First lap with a lap before and after it in the recording, so it is neither a join fragment nor unfinished. */
-function firstCompleteLap(packets: readonly TelemetryPacket[]): { packets: TelemetryPacket[]; lapTime: number; lapNumber: number } | null {
+function firstCompleteLap(packets: readonly TelemetryPacket[]): ReplayReferenceLap | null {
   let start = 0;
   for (let index = 1; index < packets.length; index++) {
     if (packets[index]!.LapNumber === packets[index - 1]!.LapNumber) continue;
@@ -51,7 +60,11 @@ function replayLapKey(packet: TelemetryPacket, lapNumber: number): string {
   return `${packet.sessionUID ?? "unknown"}:${lapNumber}`;
 }
 
-function selectIRacingReferenceLap(packets: readonly TelemetryPacket[]): { packets: TelemetryPacket[]; lapTime: number } | null {
+function justCompletedLap(packet: TelemetryPacket): boolean {
+  return packet.CurrentLap >= 0 && packet.CurrentLap <= 5 && packet.LastLap > 10;
+}
+
+function indexReplayLaps(packets: readonly TelemetryPacket[]): { windows: Map<string, ReplayLapWindow>; completedTimeByLap: Map<string, number> } {
   const windows = new Map<string, ReplayLapWindow>();
   const completedTimeByLap = new Map<string, number>();
   let activeKey: string | null = null;
@@ -71,25 +84,113 @@ function selectIRacingReferenceLap(packets: readonly TelemetryPacket[]): { packe
       windows.get(key)!.hasPitRoad = true;
     }
 
-    if (packet.CurrentLap >= 0 && packet.CurrentLap <= 5 && packet.LastLap > 10) {
+    if (justCompletedLap(packet)) {
       completedTimeByLap.set(replayLapKey(packet, packet.LapNumber - 1), packet.LastLap);
     }
   }
+  return { windows, completedTimeByLap };
+}
 
+function isUsableReferenceWindow(window: ReplayLapWindow | undefined): window is ReplayLapWindow {
+  return window !== undefined && !window.hasPitRoad && window.end - window.start >= 2;
+}
+
+function selectIRacingReferenceLap(packets: readonly TelemetryPacket[]): { packets: TelemetryPacket[]; lapTime: number } | null {
+  const { windows, completedTimeByLap } = indexReplayLaps(packets);
   let best: { window: ReplayLapWindow; lapTime: number } | null = null;
   for (const [key, lapTime] of completedTimeByLap) {
     const window = windows.get(key);
-    if (!window || window.hasPitRoad || window.end - window.start < 2 || (best && lapTime >= best.lapTime)) {
-      continue;
-    }
+    if (!isUsableReferenceWindow(window) || (best && lapTime >= best.lapTime)) continue;
     best = { window, lapTime };
   }
-  return best
-    ? {
-        packets: packets.slice(best.window.start, best.window.end),
-        lapTime: best.lapTime,
-      }
-    : null;
+  return best ? { packets: packets.slice(best.window.start, best.window.end), lapTime: best.lapTime } : null;
+}
+
+/** Trackers see every recorded frame, as they would live; only publishing is downsampled. */
+class ReplayInputMarkers {
+  private readonly tracker: InputMarkerTracker;
+  private readonly sectorTracker: SectorTracker;
+  private reference: ReplayReferenceLap | null;
+
+  constructor(tracker: InputMarkerTracker, sectorTracker: SectorTracker, reference: ReplayReferenceLap | null) {
+    this.tracker = tracker;
+    this.sectorTracker = sectorTracker;
+    this.reference = reference;
+  }
+
+  feed(packet: TelemetryPacket, sectors: LiveSectorData | null) {
+    const trackLength = this.sectorTracker.getTrackLength();
+    this.seedReference(packet, trackLength);
+    const lapDistanceM = markerLapDistanceM(packet, sectors, trackLength, this.sectorTracker.getLapDistStart());
+    return this.tracker.feed(packet, lapDistanceM, trackLength);
+  }
+
+  // The loop has normalized the reference lap's packets by the time the next lap starts.
+  private seedReference(packet: TelemetryPacket, trackLength: number): void {
+    const reference = this.reference;
+    if (!reference || trackLength <= 0 || packet.LapNumber <= reference.lapNumber) return;
+    this.reference = null;
+    this.tracker.onLapComplete(
+      { packets: reference.packets, lapDistStart: reference.packets[0]!.DistanceTraveled, lapTime: reference.lapTime, isValid: true, classification: null },
+      trackLength,
+    );
+  }
+}
+
+function broadcastReplayStatus(gameId: GameId, intervalMs: number): void {
+  wsManager.broadcastStatus({
+    udpPps: 0,
+    telemetryPps: intervalMs > 0 ? Math.round(1000 / intervalMs) : 0,
+    isRaceOn: true,
+    droppedPackets: 0,
+    udpPort: 0,
+    detectedGame: {
+      id: gameId,
+      name: getGame(gameId).displayName,
+    },
+    currentSession: null,
+  });
+}
+
+async function createReplaySectorTracker(gameId: GameId, packets: readonly TelemetryPacket[]): Promise<SectorTracker> {
+  const sectorTracker = new SectorTracker();
+  await sectorTracker.reset(packets[0]!.trackId, gameId, packets[0]!.carId);
+  const referenceLap = gameId === "iracing" ? selectIRacingReferenceLap(packets) : null;
+  if (referenceLap) sectorTracker.updateRefLap(referenceLap.packets, referenceLap.lapTime);
+  return sectorTracker;
+}
+
+// Every registered game maps brake, throttle and lap distance; browser tests use `unsupported` to reach the unsupported state.
+function createReplayInputMarkers(
+  gameId: GameId,
+  packets: readonly TelemetryPacket[],
+  sectorTracker: SectorTracker,
+  unsupported: boolean,
+): ReplayInputMarkers {
+  const tracker = unsupported ? new InputMarkerTracker(null, () => false) : new InputMarkerTracker();
+  tracker.reset({ gameId, trackIdentity: String(packets[0]!.trackId), carIdentity: String(packets[0]!.carId) }, sectorTracker.getTrackLength());
+  return new ReplayInputMarkers(tracker, sectorTracker, firstCompleteLap(packets));
+}
+
+function createReplayPitTracker(game: ServerGameAdapter): PitTracker {
+  const pitTracker = new PitTracker();
+  pitTracker.reset();
+  pitTracker.setTireThresholds(game.tireHealthThresholds.yellow);
+  pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(game).tireWearRate.source !== "unavailable");
+  return pitTracker;
+}
+
+/** Source index of the next frame to publish; both ends of the recording are preserved when downsampling. */
+function nextPublishedSourceIndex(published: number, sampleCount: number, sourceCount: number): number {
+  const downsampled = sampleCount < sourceCount && sampleCount > 1;
+  return downsampled ? Math.round((published * (sourceCount - 1)) / (sampleCount - 1)) : published;
+}
+
+async function pause(milliseconds: number): Promise<void> {
+  if (milliseconds <= 0) return;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setTimeout(resolve, milliseconds);
+  await promise;
 }
 
 export const replayRoutes = new Hono()
@@ -164,64 +265,26 @@ export const replayRoutes = new Hono()
     // them entirely and make browser replay claim fixture lacks transition.
     const sourcePackets = recorded.packets;
     const sampleCount = Math.min(packetLimit, sourcePackets.length);
-    const downsampled = sampleCount < sourcePackets.length && sampleCount > 1;
 
-    wsManager.broadcastStatus({
-      udpPps: 0,
-      telemetryPps: intervalMs > 0 ? Math.round(1000 / intervalMs) : 0,
-      isRaceOn: true,
-      droppedPackets: 0,
-      udpPort: 0,
-      detectedGame: {
-        id: gameId,
-        name: getGame(gameId).displayName,
-      },
-      currentSession: null,
-    });
+    broadcastReplayStatus(gameId, intervalMs);
 
-    const sectorTracker = new SectorTracker();
-    await sectorTracker.reset(sourcePackets[0]!.trackId, gameId, sourcePackets[0]!.carId);
-    if (gameId === "iracing") {
-      const referenceLap = selectIRacingReferenceLap(recorded.packets);
-      if (referenceLap) {
-        sectorTracker.updateRefLap(referenceLap.packets, referenceLap.lapTime);
-      }
-    }
-    const pitTracker = new PitTracker();
-    // Every registered game maps brake, throttle and lap distance; browser tests use this to reach the unsupported state.
-    const inputMarkerTracker = c.req.query("inputMarkers") === "unsupported"
-      ? new InputMarkerTracker(null, () => false)
-      : new InputMarkerTracker();
-    inputMarkerTracker.reset({ gameId, trackIdentity: String(sourcePackets[0]!.trackId), carIdentity: String(sourcePackets[0]!.carId) }, sectorTracker.getTrackLength());
+    const sectorTracker = await createReplaySectorTracker(gameId, sourcePackets);
+    const inputMarkers = createReplayInputMarkers(gameId, sourcePackets, sectorTracker, c.req.query("inputMarkers") === "unsupported");
     const game = getServerGame(gameId);
-    const referenceLap = firstCompleteLap(sourcePackets);
-    let referenceSeeded = false;
+    const pitTracker = createReplayPitTracker(game);
     const projector = new LiveTelemetryProjector();
     const replaySessionId = 0;
 
-    pitTracker.reset();
-    pitTracker.setTireThresholds(game.tireHealthThresholds.yellow);
-    pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(game).tireWearRate.source !== "unavailable");
-    // Trackers see every recorded frame, as they would live; only publishing is downsampled.
     // Fed only the published frames, brake and throttle points land up to a second off.
     let published = 0;
     for (let sourceIndex = 0; sourceIndex < sourcePackets.length && published < sampleCount; sourceIndex++) {
       const packet = sourcePackets[sourceIndex]!;
-      const publish = sourceIndex === (downsampled ? Math.round((published * (sourcePackets.length - 1)) / (sampleCount - 1)) : published);
+      const publish = sourceIndex === nextPublishedSourceIndex(published, sampleCount, sourcePackets.length);
       if (publish) wsManager.stageDevTelemetry(structuredClone(packet));
       normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
       const sectors = sectorTracker.feed(packet);
       const pit = pitTracker.feed(packet, sectorTracker.getTrackLength(), sectorTracker.getLapDistStart());
-      const trackLength = sectorTracker.getTrackLength();
-      // The loop has normalized the reference lap's packets by the time the next lap starts.
-      if (!referenceSeeded && referenceLap && packet.LapNumber > referenceLap.lapNumber && trackLength > 0) {
-        referenceSeeded = true;
-        inputMarkerTracker.onLapComplete({ packets: referenceLap.packets, lapDistStart: referenceLap.packets[0]!.DistanceTraveled, lapTime: referenceLap.lapTime, isValid: true, classification: null }, trackLength);
-      }
-      const lapDistanceM = sectors && trackLength > 0 && Number.isFinite(packet.DistanceTraveled)
-        ? packet.DistanceTraveled - sectorTracker.getLapDistStart()
-        : null;
-      const inputMarkers = inputMarkerTracker.feed(packet, lapDistanceM, trackLength);
+      const markers = inputMarkers.feed(packet, sectors);
       if (!publish) continue;
       published++;
       const projection = projector.project({
@@ -229,14 +292,12 @@ export const replayRoutes = new Hono()
         sessionId: replaySessionId,
         sectors,
         pit,
-        inputMarkers,
+        inputMarkers: markers,
         receivedAtMs: Date.now(),
       });
       wsManager.publishTelemetry(projection);
       wsManager.broadcast(packet, sectors, pit);
-      if (intervalMs > 0) {
-        await new Promise<void>((resolve) => setTimeout(resolve, intervalMs));
-      }
+      await pause(intervalMs);
     }
 
     wsManager.broadcastNotification({
