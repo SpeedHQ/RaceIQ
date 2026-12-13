@@ -1,4 +1,5 @@
 import { recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
+import { runFrameBackfill } from "@raceiq/backend-core/tracks/frame-backfill";
 import { backfillTyreCompounds } from "@raceiq/backend-core/lap-analysis/tyre-compound-backfill";
 import { startCommunityTunesSync } from "@raceiq/backend-core/tunes/community-sync";
 import { countStaleSessions } from "@raceiq/backend-core/db/session-queries";
@@ -23,6 +24,7 @@ export const ALL_DETECTOR_IDS = [
 ];
 
 export interface StartupJobDependencies {
+  runFrameBackfill?: typeof runFrameBackfill;
   startCommunityTunesSync?: () => void;
   startSessionCompressor?: () => void;
   startUpdateCheckSchedule?: () => void;
@@ -34,6 +36,7 @@ export interface StartupJobDependencies {
 }
 
 export async function startSyncAndStaleSessionJobs(dependencies: StartupJobDependencies = {}): Promise<void> {
+  await (dependencies.runFrameBackfill ?? runFrameBackfill)();
   (dependencies.startCommunityTunesSync ?? startCommunityTunesSync)();
   try {
     // General Playwright fixtures retain raw captures; dedicated migration coverage omits this flag.

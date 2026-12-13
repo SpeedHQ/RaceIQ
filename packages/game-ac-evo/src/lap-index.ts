@@ -1,7 +1,7 @@
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import type { AcEvoParserCache } from "./parser";
 import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_STATUS, ACEVO_CAR_LOCATION, ACEVO_FLAG_NAMES } from "@raceiq/capture-formats/ac-evo/structs";
-import { readCString, resolveAcEvoSessionType } from "./utils";
+import { acEvoWorldXSign, readCString, resolveAcEvoSessionType } from "./utils";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { calibratePlayerSlot } from "./player-slot";
 import { integrateDistance } from "./distance";
@@ -29,6 +29,7 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
   }
   const playerSlot = cache.playerSlotState.slot === -1 ? 0 : cache.playerSlotState.slot;
   const coordinateBase = GRAPHICS_EVO.car_coordinates_base.offset + playerSlot * 12;
+  const worldXSign = acEvoWorldXSign(track, cfg);
   const racePosition = graphics.readUInt32LE(GRAPHICS_EVO.current_pos.offset);
   const isInPitLane = graphics.readUInt8(GRAPHICS_EVO.is_in_pit_lane.offset) !== 0;
   const isInPitBox = graphics.readUInt8(GRAPHICS_EVO.is_in_pit_box.offset) !== 0;
@@ -58,9 +59,9 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     LastLap: last > 0 ? last / 1000 : 0,
     BestLap: best > 0 ? best / 1000 : 0,
     DistanceTraveled: distance,
-    PositionX: graphics.readFloatLE(coordinateBase),
+    PositionX: worldXSign * graphics.readFloatLE(coordinateBase),
     PositionZ: graphics.readFloatLE(coordinateBase + 8),
-    Yaw: -physics.readFloatLE(EVO_PHYSICS.heading.offset),
+    Yaw: -worldXSign * physics.readFloatLE(EVO_PHYSICS.heading.offset),
     Fuel: physics.readFloatLE(EVO_PHYSICS.fuel.offset),
     TireWearFL: physics.readFloatLE(EVO_PHYSICS.tyreWearFL.offset),
     TireWearFR: physics.readFloatLE(EVO_PHYSICS.tyreWearFR.offset),

@@ -15,7 +15,7 @@ const svgGeometry = (layout: string) => {
   return parseAMS2TrackSvg(readFileSync(resolve(assets, track.trackSvg), "utf8"))!;
 };
 
-test("AMS2 Indy boundaries preserve native telemetry coordinates and paired edges", () => {
+test("AMS2 Indy boundaries stay in the canonical telemetry frame with paired edges", () => {
   injectDiscoveredAMS2Identity([], [{ ordinal: 165370945, name: "BrandsHatch - BrandsHatch_Indy" }]);
   const boundaries = ams2TrackGeometry.boundaries(String(165370945))!;
   expect(boundaries).not.toBeNull();
@@ -24,7 +24,7 @@ test("AMS2 Indy boundaries preserve native telemetry coordinates and paired edge
   expect(boundaries.leftEdge).toHaveLength(380);
   expect(boundaries.rightEdge).toHaveLength(380);
   expect(boundaries.centerLine).toHaveLength(380);
-  expect(boundaries.centerLine![0]).toEqual({ x: 29.7044, z: 14.4233 });
+  expect(boundaries.centerLine![0]).toEqual({ x: -29.7044, z: 14.4233 });
   for (let i = 0; i < boundaries.leftEdge.length; i++) {
     const left = boundaries.leftEdge[i]!, right = boundaries.rightEdge[i]!;
     expect(Math.hypot(right.x - left.x, right.z - left.z)).toBeGreaterThan(2);

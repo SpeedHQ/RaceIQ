@@ -271,12 +271,12 @@ describe("AC EVO tourist source finish metadata", () => {
     const boundaries = acEvoTrackGeometry.boundaries(trackId);
     expect(boundaries).not.toBeNull();
     const center = boundaries!.centerLine!;
-    expect(Math.hypot(-center.at(-1)!.x - outline!.at(-1)!.x, center.at(-1)!.z - outline!.at(-1)!.z)).toBeLessThan(15);
+    expect(Math.hypot(center.at(-1)!.x - outline!.at(-1)!.x, center.at(-1)!.z - outline!.at(-1)!.z)).toBeLessThan(15);
     expect(Math.hypot(center[0].x - center.at(-1)!.x, center[0].z - center.at(-1)!.z)).toBeGreaterThan(1_000);
     expect(boundaries!.pitLane).toBeNull();
     const approach = boundaries!.additionalSections![0];
     const startMidpoint = {
-      x: -(approach.leftEdge[0].x + approach.rightEdge[0].x) / 2,
+      x: (approach.leftEdge[0].x + approach.rightEdge[0].x) / 2,
       z: (approach.leftEdge[0].z + approach.rightEdge[0].z) / 2,
     };
     expect(Math.hypot(startMidpoint.x - outline![0].x, startMidpoint.z - outline![0].z)).toBeLessThan(15);
@@ -295,7 +295,7 @@ describe("AC EVO tourist source finish metadata", () => {
       for (let index = 0; index < window.packets.length; index += 200) {
         const packet = window.packets[index];
         let nearest = Infinity;
-        for (const point of center) nearest = Math.min(nearest, Math.hypot(-point.x - packet.PositionX, point.z - packet.PositionZ));
+        for (const point of center) nearest = Math.min(nearest, Math.hypot(point.x - packet.PositionX, point.z - packet.PositionZ));
         if (nearest < 15) covered++;
         sampled++;
       }

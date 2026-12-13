@@ -11,7 +11,6 @@ import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
 import { streamVenue, type VenueLines, type VenueRoute, type VenueStream, type VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
-import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { SCENE_PRESENTATION } from "@raceiq/scene-3d/wireframe-utils";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -55,9 +54,9 @@ export function estimatedRaceLineSegments(samples: readonly SpectateSample[], op
   }
   return positions;
 }
-export function translateEstimatedRaceLineToScene(positions: number[], origin: TrackPoint3, flipX = false): void {
+export function translateEstimatedRaceLineToScene(positions: number[], origin: TrackPoint3): void {
   for (let i = 0; i < positions.length; i += 3) {
-    positions[i] = (flipX ? -positions[i]! : positions[i]!) - origin.x;
+    positions[i] -= origin.x;
     positions[i + 1] -= origin.y;
     positions[i + 2] -= origin.z;
   }
@@ -385,7 +384,7 @@ export class SpectateSceneRuntime {
         // Overhead has no meaningful orbit angle: start behind the car, then keep whatever the user orbits to.
         const snapshot = this.controller.getSnapshot(), pose = snapshot.a?.pose ?? snapshot.b?.pose;
         this.sphericalScratch.phi = CHASE_CAMERA_PHI;
-        if (pose) this.sphericalScratch.theta = (this.flipSceneX ? -pose.yaw : pose.yaw) + Math.PI;
+        if (pose) this.sphericalScratch.theta = pose.yaw + Math.PI;
         this.camera.position.setFromSpherical(this.sphericalScratch).add(this.controls.target);
         this.camera.lookAt(this.controls.target);
         this.controls.update();
@@ -436,7 +435,6 @@ export class SpectateSceneRuntime {
   private fpsCap: number;
   private forceWebGL: boolean;
   private readonly resources: ReplayModelResources;
-  private readonly flipSceneX: boolean;
   private drawing = false;
   private readonly onTrackRacingLine?: (available: boolean, spread: RaceLineSpread | null) => void;
   private readonly surface: SpectateRendererSurface;
@@ -447,7 +445,6 @@ export class SpectateSceneRuntime {
     this.fpsCap = Number.isFinite(fpsCap) && fpsCap > 0 ? fpsCap : 30;
     this.forceWebGL = forceWebGL;
     this.pair = pair;
-    this.flipSceneX = getGame(pair.gameId).sceneFlipX;
     this.controller = controller;
     this.ready = (ready) => { this.flushDataset(); onReady(ready); };
     this.zoomIndicator = zoomIndicator;
@@ -456,7 +453,7 @@ export class SpectateSceneRuntime {
     const initialPoses = [initial.a?.pose, initial.b?.pose].filter((pose): pose is SpectatePose => !!pose);
     if (initialPoses.length)
       this.origin.set(
-        (initialPoses.reduce((sum, pose) => sum + pose.x, 0) / initialPoses.length) * (this.flipSceneX ? -1 : 1),
+        (initialPoses.reduce((sum, pose) => sum + pose.x, 0) / initialPoses.length),
         initialPoses.reduce((sum, pose) => sum + pose.y, 0) / initialPoses.length,
         initialPoses.reduce((sum, pose) => sum + pose.z, 0) / initialPoses.length,
       );
@@ -592,7 +589,7 @@ export class SpectateSceneRuntime {
         // The laps' own paths keep terrain under them even where the venue names no track or route.
         drivenLines: (this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a]).map(lap => lap.samples.flatMap(sample => {
           const pose = spectateSamplePosition(sample);
-          return pose ? [{ x: (this.flipSceneX ? -pose.x : pose.x) / this.evoSceneRoot.scale.x, z: pose.z }] : [];
+          return pose ? [{ x: pose.x / this.evoSceneRoot.scale.x, z: pose.z }] : [];
         })),
         style,
         invalidate: () => {
@@ -736,7 +733,7 @@ export class SpectateSceneRuntime {
     for (let i = 0; i < samples.length; i++) {
       const pose = spectateSamplePosition(samples[i]!);
       if (!pose) continue;
-      const squared = ((this.flipSceneX ? -pose.x : pose.x) - gate.x * scaleX) ** 2 + (pose.z - gate.z) ** 2;
+      const squared = (pose.x - gate.x * scaleX) ** 2 + (pose.z - gate.z) ** 2;
       if (squared < sampleSquared && Number.isFinite(elevations[i])) { sampleSquared = squared; y = elevations[i]!; }
     }
     return y;
@@ -748,11 +745,11 @@ export class SpectateSceneRuntime {
     const laps = this.pair.b ? [this.pair.a, this.pair.b] : [this.pair.a];
     // Any lap with recorded height lifts the track and cars onto it; iRacing records no world position.
     const useRecordedElevation = isEvo || laps.some(lap => elevated(lap) && lap.samples.some(sample => Number.isFinite(sample.values["motion.position-y"])));
-    const elevationAt = useRecordedElevation ? recordedTrackElevation(laps.filter(elevated), this.flipSceneX) : undefined;
+    const elevationAt = useRecordedElevation ? recordedTrackElevation(laps.filter(elevated)) : undefined;
     const fallback = useRecordedElevation ? this.origin.y : 0;
     const lapElevation = (lap: ReplaySession["a"]) => this.pair.gameId === "iracing"
       ? lap.samples.map(sample => spectateSamplePosition(sample)?.y ?? this.origin.y)
-      : replayElevations(lap.samples, elevated(lap), this.origin.y, elevationAt, this.flipSceneX);
+      : replayElevations(lap.samples, elevated(lap), this.origin.y, elevationAt);
     this.lapElevations = [lapElevation(this.pair.a), this.pair.b ? lapElevation(this.pair.b) : []];
     const motionElevation = (lap: ReplaySession["a"], side: 0 | 1) => {
       if (!useRecordedElevation) return null;
@@ -768,10 +765,9 @@ export class SpectateSceneRuntime {
     const native: TrackPoint[] = [];
     for (const sample of this.pair.a.samples) {
       const pose = spectateSamplePosition(sample);
-      if (pose) native.push({ x: this.flipSceneX ? -pose.x : pose.x, z: pose.z });
+      if (pose) native.push({ x: pose.x, z: pose.z });
     }
-    let displayBoundaries = boundaries;
-    if (displayBoundaries && (needsTrackFlip(this.pair.gameId) !== !!this.flipSceneX)) displayBoundaries = flipBoundaries(displayBoundaries);
+    const displayBoundaries = boundaries;
     // These endpoints already return game-world metres. Fitting their centerline
     // to a driven lap moves the track toward the car and changes its scale.
     const worldBoundaries = displayBoundaries?.coordSystem === "forza" || displayBoundaries?.coordSystem === "f1-2025" || displayBoundaries?.coordSystem === "acc" || displayBoundaries?.coordSystem === "ac-evo" || displayBoundaries?.coordSystem === "lmu-world" || displayBoundaries?.coordSystem === "ams2-world" || displayBoundaries?.coordSystem === "iracing-replay" || displayBoundaries?.coordSystem === "iracing-map";
@@ -920,7 +916,7 @@ export class SpectateSceneRuntime {
           const motion = lap.motionSamples ? sampleMotion(lap.motionSamples, sample.time, true, "opponentLapId" in lap.replay, lap.maximumGapSeconds) : null;
           const pose = motion ? motion.pose : spectateSamplePosition(sample);
           return {
-            x: pose ? (this.flipSceneX ? -pose.x : pose.x) : NaN,
+            x: pose ? pose.x : NaN,
             y: this.lapElevations[side][i]!,
             z: pose?.z ?? NaN,
             distance: motion?.distance ?? sample.distance,
@@ -953,7 +949,7 @@ export class SpectateSceneRuntime {
       this.racingLinePoints.material.color.set(color("--track-racing-line"));
       this.overlayWindow.add(this.racingLinePoints);
       const spread = !this.pair.b && dots.length > 0 && this.onTrackRacingLine
-        ? buildRaceLineSpread(this.pair.a, geometry.raceLine, this.flipSceneX) : null;
+        ? buildRaceLineSpread(this.pair.a, geometry.raceLine) : null;
       this.onTrackRacingLine?.(dots.length > 0, spread);
     }
     let edgeMin = Infinity, edgeMax = -Infinity, dotMin = Infinity, dotMax = -Infinity;
@@ -977,7 +973,7 @@ export class SpectateSceneRuntime {
     const focusColor = (sample: SpectateSample) => tokenColor(channelMode ? "--app-text-muted" : this.focus ? this.focus.color(sample) : inputFocusColor(sample));
     const nativePoint = (sample: SpectateSample, y: number, pointColor = focusColor(sample), lift = 0, side = 0): FocusRenderPoint => {
       const pose = spectateSamplePosition(sample);
-      const x = (pose ? (this.flipSceneX ? -pose.x : pose.x) : NaN) - this.origin.x, z = (pose?.z ?? NaN) - this.origin.z;
+      const x = (pose ? pose.x : NaN) - this.origin.x, z = (pose?.z ?? NaN) - this.origin.z;
       return { x, y: y - this.origin.y, z, baseX: x, baseY: y - this.origin.y, baseZ: z, nx: 0, nz: 0, side, lift, color: pointColor };
     };
     const lanePoint = (point: FocusCenterPoint, sample: SpectateSample, native: FocusNativePoint, pointColor = focusColor(sample), lift = 0, side = 0): FocusLaneSource => ({
@@ -1097,7 +1093,7 @@ export class SpectateSceneRuntime {
     for (const [index, lap] of [a, b].entries()) {
       const line = this.estimatedLines[index]!;
       const positions = lap.estimated;
-      translateEstimatedRaceLineToScene(positions, this.origin, this.flipSceneX);
+      translateEstimatedRaceLineToScene(positions, this.origin);
       line.geometry.dispose();
       line.geometry = new THREE.BufferGeometry();
       line.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -1359,7 +1355,7 @@ export class SpectateSceneRuntime {
           travel, thresholds, Math.max(1, this.canvas.clientHeight));
       }
     }
-    const readings = updateAnalysisWheels(slot.wheels, frame, slot.config, elapsed, speed, playing, undefined, this.flipSceneX);
+    const readings = updateAnalysisWheels(slot.wheels, frame, slot.config, elapsed, speed, playing);
     const options = this.tireInfoOptions;
     if (!this.tireInfo || !options) {
       if (slot.wheelInfo) for (const label of slot.wheelInfo.labels) if (label) label.sprite.visible = false;
@@ -1443,7 +1439,7 @@ export class SpectateSceneRuntime {
     if (!cached || cached.samples !== samples || cached.elevations !== elevations) {
       if (cached) disposeTireTrailResource(cached.trail);
       const trail = createFullTireTrail(this.scene, config.carModel, samples, {
-        gameId: this.pair.gameId, origin: this.origin, flipX: this.flipSceneX, elevations,
+        gameId: this.pair.gameId, origin: this.origin, elevations,
         maximumGap: "opponentLapId" in lap.replay ? 0.3 : lap.maximumGapSeconds ?? 0.1,
         contactDrop: this.slots[side].contactDrop,
       });
@@ -1520,10 +1516,9 @@ export class SpectateSceneRuntime {
     frames.length = count;
     trail.mesh.visible = trail.mesh.count > 0;
     if (trail.mesh.visible) {
-      trail.mesh.position.set((this.flipSceneX ? -reading.pose.x : reading.pose.x) - this.origin.x, worldY! - this.origin.y, reading.pose.z - this.origin.z);
-      // Reflect lateral history only in unmirrored scenes. F1 already reflects world X.
-      trail.mesh.rotation.y = evo ? 0 : (this.flipSceneX ? -reading.pose.yaw : reading.pose.yaw) - Math.PI / 2;
-      trail.mesh.scale.z = evo || this.flipSceneX ? 1 : -1;
+      trail.mesh.position.set(reading.pose.x - this.origin.x, worldY! - this.origin.y, reading.pose.z - this.origin.z);
+      trail.mesh.rotation.y = evo ? 0 : reading.pose.yaw - Math.PI / 2;
+      trail.mesh.scale.z = evo ? 1 : -1;
     }
   }
   retry = () => {
@@ -1565,7 +1560,7 @@ export class SpectateSceneRuntime {
     for (const samples of [this.pair.a.samples, ...(this.pair.b ? [this.pair.b.samples] : [])])
       for (const sample of samples) {
         const pose = spectateSamplePosition(sample);
-        if (pose) box.expandByPoint(point.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, -this.origin.y, pose.z - this.origin.z));
+        if (pose) box.expandByPoint(point.set(pose.x - this.origin.x, -this.origin.y, pose.z - this.origin.z));
       }
     if (box.isEmpty()) return;
     box.getCenter(this.centerScratch);
@@ -1578,7 +1573,7 @@ export class SpectateSceneRuntime {
     this.controls.target.copy(this.centerScratch);
     if (this.directionLock) {
       const pose = this.controller.getSnapshot().a?.pose ?? this.controller.getSnapshot().b?.pose;
-      const sceneYaw = pose ? (this.flipSceneX ? -pose.yaw : pose.yaw) : 0;
+      const sceneYaw = pose ? pose.yaw : 0;
       this.sphericalScratch.set(this.fitRadius, CHASE_CAMERA_PHI, pose ? sceneYaw + Math.PI : 0);
       this.lockHeading = pose ? sceneYaw : null;
       this.camera.position.setFromSpherical(this.sphericalScratch).add(this.centerScratch);
@@ -1655,8 +1650,8 @@ export class SpectateSceneRuntime {
     const name = side === 0 ? "a" : "b";
     // CarBody's canonical front is +X; Analyse's semantic yaw points [sin(yaw), cos(yaw)].
     if (pose) {
-      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, (worldY ?? pose.y) + this.slots[side].groundLift - this.origin.y, pose.z - this.origin.z);
-      const yaw = (this.flipSceneX ? -pose.yaw : pose.yaw) - Math.PI / 2;
+      group.position.set(pose.x - this.origin.x, (worldY ?? pose.y) + this.slots[side].groundLift - this.origin.y, pose.z - this.origin.z);
+      const yaw = pose.yaw - Math.PI / 2;
       group.rotation.set(attitude.roadRoll, yaw, attitude.roadPitch, "YZX");
       const bodyRoot = this.slots[side].body?.root;
       // Keep the model's canonical yaw alignment; only roll and pitch follow the recorded chassis.
@@ -1905,7 +1900,7 @@ export class SpectateSceneRuntime {
     const headingPose = first ?? second;
     if (this.directionLock && headingPose) {
       // Lock the camera relative to the car, not the track: carry the user's orbit offset through each heading change.
-      const sceneHeading = this.flipSceneX ? -headingPose.yaw : headingPose.yaw;
+      const sceneHeading = headingPose.yaw;
       if (this.lockHeading !== null) this.sphericalScratch.theta += sceneHeading - this.lockHeading;
       this.lockHeading = sceneHeading;
     }
@@ -1953,8 +1948,7 @@ export class SpectateSceneRuntime {
         this.overlayWindow.enabled = !nativeEvo && overlayBlend < 1 && !!headingPose;
         if (this.overlayWindow.enabled && headingPose) {
           const other = second ?? headingPose;
-          const xSign = this.flipSceneX ? -1 : 1;
-          const x1 = xSign * headingPose.x - this.origin.x, x2 = xSign * other.x - this.origin.x;
+          const x1 = headingPose.x - this.origin.x, x2 = other.x - this.origin.x;
           const z1 = headingPose.z - this.origin.z, z2 = other.z - this.origin.z;
           const reach = 100 / (1 - overlayBlend);
           const planes = this.overlayWindow.clippingPlanes;
@@ -1974,7 +1968,7 @@ export class SpectateSceneRuntime {
         this.canvas.dataset.nativeViewVisible = String(nativeViewVisible);
         this.canvas.dataset.lineLayout = nativeViewVisible ? "recorded" : "schematic";
         // Stream scenery around the car, not the orbit target or the whole layout: distant cells never load.
-        const venueFocusX = headingPose ? (this.flipSceneX ? -headingPose.x : headingPose.x) : this.controls.target.x + this.origin.x;
+        const venueFocusX = headingPose ? headingPose.x : this.controls.target.x + this.origin.x;
         this.evoScene?.stream?.update(
           venueFocusX * this.evoSceneRoot.scale.x,
           headingPose ? headingPose.z : this.controls.target.z + this.origin.z,

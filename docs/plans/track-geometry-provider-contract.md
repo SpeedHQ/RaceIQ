@@ -16,19 +16,23 @@ Recording fixtures in `packages/test-fixtures/artifacts/sessions` overlaid on cu
 |FM 2023|Road America ×2, Brands Hatch|CCW|Mirrored (telemetry + geometry)|
 |F1 25|Lusail, Hermanos Rodriguez|CCW|Mirrored (telemetry + geometry)|
 |ACC|Brands Hatch|CW|Canonical|
-|AC EVO|Brands Hatch (mid session)|CW|Canonical; menu-exit fixture read CCW from a partial trace, re-check in B1|
-|LMU, AMS2, iRacing|—|—|Unverified: fixtures did not parse in the probe; `sceneFlipX: true` on LMU/AMS2 suggests mirrored|
+|AC EVO|Brands Hatch (mid session)|CW|Canonical|
+|LMU|Bahrain Paddock|CCW|Mirrored (telemetry + geometry)|
+|AMS2|Brands Hatch Indy ×2|CCW|Mirrored (telemetry + geometry)|
+|iRacing|Daytona Road Course (real CCW), Road America|CW / CCW|Mirrored official maps (no world telemetry); shape-matched to FM centerlines|
 
-Cause: FM 2023 sends mirrored world X (game quirk; parser reads it raw at `packages/game-fm-2023/src/parser.ts:131`, `game-parser.ts:17`). F1 25 is mirrored by our parser (`packages/game-f1-2025/src/f1-state.ts:898` `PositionX: -m.posX`, "to match Forza's convention"); F1 geometry inherited that negation. Resolution: D4–D6.
+Ledger: `apps/backend/test/tracks/geometry-handedness.test.ts` (B1).
+
+Cause: FM 2023, LMU and AMS2 send mirrored world X (game quirk; parsers read it raw). F1 25 is mirrored by our parser (`packages/game-f1-2025/src/f1-state.ts:898` `PositionX: -m.posX`, "to match Forza's convention"); F1 geometry inherited that negation. iRacing official maps are mirrored by our SVG parser (`packages/game-iracing/src/track-map-svg.ts`, `x: -point.x`). Resolution: D4–D6.
 
 ## Decisions
 
 - **D1. One central aggregation point.** `packages/tracks-catalogue/server/track-geometry.ts` exports `getTrackGeometry(gameId)`. It is the only module that resolves per-game providers. Every server consumer calls it. It aggregates; it does not transform coordinates.
 - **D2. Fix handedness at extraction, never in code.** Every geometry asset on disk is stored in the canonical frame. A flipped extract is fixed in its exporter in `SpeedHQ/extractions` (or the RaceIQ-side writer for recorded/iRacing outlines) and the assets are re-exported. No loader, provider, aggregator, projection or renderer flips geometry X.
 - **D3. Canonical frame.** Plan view with real-world handedness: X right, Z down on screen. A plain `(x - minX, z - minZ)` draws the real circuit; right-hand corners curve right.
-- **D4. Telemetry is canonical from the parser.** Each parser emits positions in the D3 frame: F1 25 drops its X negation; FM 2023 negates X once in its parser, the single place the game's quirk is handled. No downstream code flips telemetry, so #577's helper is not needed for these games. LMU, AMS2 and iRacing get the same parser treatment if B1 measures them mirrored. Raw session captures store source bytes and are re-parsed on read, so they need no rewrite.
-- **D5. Scenery.** `sceneFlipX` keeps meaning "installed game scenery is mirrored relative to the canonical frame": F1 25 → `false` (raw F1 world is canonical, verified by E7), FM 2023 stays `true`. It is never applied to geometry or telemetry.
-- **D6. Backfill persisted parsed positions.** A one-shot, idempotent startup backfill negates X in every persisted artifact holding parsed F1/FM positions in the old frame: user recorded-outline CSVs (`userGameDir(gameId)/*.csv`, written by `packages/game-catalogs/src/racing/tracks/recording/outlines.ts`) and `track_outlines.outline` rows. Committed derived assets (`packages/shared/data/tracks/{f1-2025,fm-2023}/*-centerline.csv`) are regenerated in the repo, and `verified.json` signatures re-signed. Completion recorded per `(store, gameId)` in a marker row so a rerun never negates twice.
+- **D4. Telemetry is canonical from the parser.** Each parser emits positions in the D3 frame: F1 25 drops its X negation; FM 2023, LMU and AMS2 negate X once in their parsers, the single place each game's quirk is handled. The iRacing SVG map parser drops its X negation. No downstream code flips telemetry, so #577's helper is not needed for these games. Raw session captures store source bytes and are re-parsed on read, so they need no rewrite.
+- **D5. `sceneFlipX` is deleted.** It meant "telemetry X runs opposite the replay scene"; once every parser is canonical it is false for every game. The only installed scenery (F1 25, AC EVO) is in each game's raw world frame, which is canonical for both. No replacement flag.
+- **D6. Backfill persisted parsed positions.** A one-shot, idempotent startup backfill negates X in every persisted artifact holding parsed positions in the old frame for f1-2025, fm-2023, lmu, ams2 and iracing: user recorded-outline CSVs (`userGameDir(gameId)/*.csv`, written by `packages/game-catalogs/src/racing/tracks/recording/outlines.ts`) and `track_outlines.outline` rows. Committed derived assets (`packages/shared/data/tracks/{f1-2025,fm-2023}/*-centerline.csv`, `*-boundaries.json`, `packages/game-iracing-metadata/src/track-maps/*.json`) are regenerated in the repo, and `verified.json` signatures re-signed if they cover them. Completion recorded per `(store, gameId)` in a marker row so a rerun never negates twice.
 
 ## Server interface
 
@@ -79,10 +83,10 @@ interface ServerGameAdapter {
 - **C3.** No code flips geometry X: `needsTrackFlip`, `flipPoints`, `flipBoundaries`, the `makeTrackProjection` mirror and every renderer flip on geometry are deleted.
 - **C4.** Every extractor/importer that writes geometry assets writes the canonical frame; re-running it reproduces the committed assets.
 - **C5.** Recorded laps still align with curated outlines and segments for every game; line similarity and segment placement do not regress.
-- **C6.** F1 25 and AC EVO replays still align with installed scenery.
+- **C6.** F1 25 and AC EVO replays still align with installed scenery; `sceneFlipX` no longer exists.
 - **C7.** Track data README documents the canonical frame and that extractors and parsers own it.
-- **C8.** F1 25 and FM 2023 parsers emit canonical positions; replaying existing raw captures through them overlays canonical geometry with no flip.
-- **C9.** After upgrade, every pre-existing F1/FM recorded outline and `track_outlines` row is in the canonical frame exactly once; a second start changes nothing; other games' data is untouched.
+- **C8.** F1 25, FM 2023, LMU and AMS2 parsers and the iRacing map parser emit canonical positions; replaying existing raw captures through them overlays canonical geometry with no flip; the B1 ledger reads canonical for every game.
+- **C9.** After upgrade, every pre-existing f1-2025/fm-2023/lmu/ams2/iracing recorded outline and `track_outlines` row is in the canonical frame exactly once; a second start changes nothing; ACC and AC EVO data is untouched.
 
 ## Shared E2E scenarios
 

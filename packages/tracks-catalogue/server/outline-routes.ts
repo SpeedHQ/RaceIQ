@@ -215,18 +215,15 @@ export const trackOutlineRoutes = new Hono()
       if (geometry?.referenceOutline) {
         const points = geometry.referenceOutline(trackId);
         if (!points?.length) return unavailable();
-        return c.json({ points, flipX: geometry.catalogueFlip?.flipX ?? false, flipZ: geometry.catalogueFlip?.flipZ ?? false, source: "extracted" });
+        return c.json({ points, source: "extracted" });
       }
       const resolved = gameId ? await resolveTrackOutline(trackId, gameId, routeId) : null;
       if (resolved) {
         const startYaw = geometry?.map || routeId ? null : getStartYaw(trackId, gameId!);
         const altitude = geometry?.altitude?.(trackId) ?? null;
-        const flip = geometry?.catalogueFlip;
         return c.json({
           ...resolved,
           startYaw,
-          flipX: flip?.flipX ?? false,
-          ...(flip?.flipZ && { flipZ: true }),
           ...(altitude && { altitude }),
         });
       }

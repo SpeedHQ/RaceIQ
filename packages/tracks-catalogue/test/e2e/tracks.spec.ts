@@ -493,7 +493,7 @@ test("AC EVO Eifel route 3D view draws the route's road edges without the game's
   expect(boundaries.leftEdge).toEqual(detail.route.leftEdge);
   expect(boundaries.rightEdge).toEqual(detail.route.rightEdge);
   expect(boundaries.centerLine).toEqual(detail.route.path);
-  expect(boundaries.coordSystem).toBe("acc");
+  expect(boundaries.coordSystem).toBe("ac-evo");
   expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo`)).json()).toBeNull();
   expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_does_not_exist`)).json()).toBeNull();
 });

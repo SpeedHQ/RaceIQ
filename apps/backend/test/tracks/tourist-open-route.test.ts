@@ -31,9 +31,8 @@ test("Tourist geometry never falls back to closed circuit maps or sectors", asyn
     const recorded = await trackOutlineRoutes.request(`/api/track-outline/${suffix}`);
     const recordedData = await recorded.json() as { points: { x: number; z: number }[]; closed: boolean; source: string; pitLines: unknown[] };
     expect(recordedData).toMatchObject({ closed: false, source: "recorded", pitLines: [] });
-    // Applying the replay display flip must recover the recorded telemetry positions.
     for (let index = 0; index < trace.length; index++) {
-      expect(Math.hypot(-recordedData.points[index].x - trace[index].x, recordedData.points[index].z - trace[index].z)).toBeLessThan(1e-6);
+      expect(Math.hypot(recordedData.points[index].x - trace[index].x, recordedData.points[index].z - trace[index].z)).toBeLessThan(1e-6);
     }
     const unrelatedBoundaries = await trackGeometryRoutes.request(`/api/track-boundaries/${suffix}`);
     expect(await unrelatedBoundaries.json()).toBeNull();

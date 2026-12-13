@@ -2,7 +2,8 @@
 import { getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { copyFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import { bundledTrackDir as bundledGameDir, computedAverageFileName, getBundledTrackName, loadBundledPointCsv } from "../resolve-name";
+import { computedAverageFileName, getBundledTrackName, loadBundledPointCsv } from "../resolve-name";
+import { loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoCenterLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { filterOutlierPoints } from "@raceiq/shared/racing/tracks/geometry/points";
@@ -12,7 +13,7 @@ import { ttlCache } from "@raceiq/shared/racing/tracks/storage/cache";
 import { getAcEvoLegacyOrdinalTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 import { listDataFiles, readDataFile, userDir, userGameDir, validateGameId } from "@raceiq/shared/racing/tracks/storage/files";
-/** Bundled centerline CSV, else the recorded average, for games addressing tracks by numeric ordinal. */
+/** Bundled centerline, else the recorded average, for games addressing tracks by numeric ordinal. */
 export function getOrdinalOutline(trackId: string, gameId: string): Point[] | null {
   if (!trackId) return null;
   const ordinal = Number(trackId);
@@ -98,7 +99,7 @@ function hasExtractedOutline(identity: number | string, gameId: string): boolean
   if (!name) return false;
   if (gameId === "ac-evo") return loadAcEvoCenterLineByName(name) !== null || loadAccSvgBoundaryByName(name) !== null;
   if (gameId === "acc") return loadAccSvgBoundaryByName(name) !== null;
-  return existsSync(resolve(bundledGameDir(gameId), `${name}-centerline.csv`));
+  return loadNativeSvgBoundary(gameId, name) !== null;
 }
 
 function loadRecordedOutline(identity: number | string, gameId: string): Point[] | null {

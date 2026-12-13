@@ -7,7 +7,8 @@
     "./track-geometry": "./src/track-geometry.ts",
     "./parser": "./src/parser.ts",
     "./game-parser": "./src/game-parser.ts",
-    "./test-support/recordings": "./test/support/recordings.ts"
+    "./test-support/recordings": "./test/support/recordings.ts",
+    "./assets/tracks/*": "./assets/tracks/*"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",

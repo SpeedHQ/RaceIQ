@@ -11,7 +11,7 @@ import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashbo
 import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "./time-attack";
 
 export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
-export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]; flipX?: boolean; flipZ?: boolean } | Point[];
+export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]} | Point[];
 /** Optional drawing inputs for `drawTrack`; canvas, points and `large` stay positional. */
 export interface DrawTrackOptions {
   sectors?: TrackSectors | null;
@@ -19,9 +19,6 @@ export interface DrawTrackOptions {
   pan?: { x: number; z: number };
   /** Source-defined sector bands; suppresses segment coloring. */
   sectorOverride?: { starts: number[] };
-  flipX?: boolean;
-  /** Draw +Z up instead of down; with flipX this rotates the map 180°. */
-  flipZ?: boolean;
   sectorColors?: string[];
   /** Debug editing: label every segment individually instead of once per group. */
   perSegmentLabels?: boolean;

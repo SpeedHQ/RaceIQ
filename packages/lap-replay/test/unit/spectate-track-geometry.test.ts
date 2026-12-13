@@ -218,19 +218,19 @@ test("near-plane crossings retain CPU clipping and use visible-span meshes", () 
 });
 
 const cases = [
-  ["fm-2023", "forza", false],
-  ["f1-2025", "f1-2025", false],
-  ["acc", "acc", false],
-  ["ac-evo", "ac-evo", false],
-  ["lmu", "lmu-world", false],
-  ["ams2", "ams2-world", false],
+  ["fm-2023", "forza"],
+  ["f1-2025", "f1-2025"],
+  ["acc", "acc"],
+  ["ac-evo", "ac-evo"],
+  ["lmu", "lmu-world"],
+  ["ams2", "ams2-world"],
 ] as const;
 
-for (const [gameId, coordSystem, flip] of cases) {
+for (const [gameId, coordSystem] of cases) {
   for (const partial of [false, true]) {
     test(`${gameId} preserves world boundaries for ${partial ? "partial" : "off-center"} laps`, () => {
       // A tighter, shifted racing line must never shrink or reposition the circuit.
-      const driven = center.map(p => ({ x: (flip ? -p.x : p.x) * 0.9 + 3, z: p.z * 0.9 }));
+      const driven = center.map(p => ({ x: p.x * 0.9 + 3, z: p.z * 0.9 }));
       const runtime = geometry(gameId, partial ? driven.slice(0, 2) : driven);
       const boundaries: TrackMapBoundaries = {
         leftEdge, rightEdge, centerLine: partial ? [] : center,
@@ -238,7 +238,7 @@ for (const [gameId, coordSystem, flip] of cases) {
         additionalSections: [{ leftEdge: leftEdge.slice(0, 3), rightEdge: rightEdge.slice(0, 3) }],
       };
       runtime.setOutline(null, boundaries);
-      const expected = (points: Point[]) => points.map(p => ({ x: (flip ? -p.x : p.x) - origin.x, z: p.z - origin.z }));
+      const expected = (points: Point[]) => points.map(p => ({ x: p.x - origin.x, z: p.z - origin.z }));
       expectOnPaths(runtime.edgeRuns, [
         expected(leftEdge), expected(rightEdge), expected(leftEdge.slice(0, 3)), expected(rightEdge.slice(0, 3)),
       ]);

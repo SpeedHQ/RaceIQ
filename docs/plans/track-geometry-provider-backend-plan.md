@@ -19,7 +19,7 @@ Out: raw capture rewrite (re-parsed on read), client rendering (UI plan).
 - Parsers: `packages/game-f1-2025/src/f1-state.ts:898`; `packages/game-fm-2023/src/parser.ts:131`, `packages/game-fm-2023/src/game-parser.ts:17`.
 - `sceneFlipX`: `packages/game-f1-2025-metadata/src/index.ts:38`.
 - Backfill: new `packages/backend-core/tracks/frame-backfill.ts`, wired in `apps/backend/src/runtime/startup-jobs.ts` (pattern: `packages/backend-core/lap-analysis/tyre-compound-backfill.ts`); marker table via migration v88 in `packages/db/migrations.ts` + `packages/db/schema.ts`.
-- Committed derived assets: `packages/shared/data/tracks/{f1-2025,fm-2023}/*-centerline.csv`, `packages/shared/data/tracks/verified.json`.
+- Committed derived assets: `packages/shared/data/tracks/verified.json`. The per-game `{f1-2025,fm-2023}/*-centerline.csv` files are deleted; their centerlines come from each `.track.svg` `center-line` path.
 - Tests and track data README.
 
 ## Tasks

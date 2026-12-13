@@ -84,14 +84,6 @@ describe("LMU string identity routes", () => {
     expect(outline.points.length).toBeGreaterThan(10);
   });
 
-  test("rotates LMU catalogue outlines to match the inline SVG map", async () => {
-    const response = await trackRoutes.request(`/api/track-outline/${encodeURIComponent("spa_2023/spaelms")}?gameId=lmu`);
-    expect(response.status).toBe(200);
-    const outline = await response.json() as { flipX: boolean; flipZ: boolean };
-    // InlineTrackMap draws LMU SVGs with scale(1 -1); the canvas must use the same orientation.
-    expect(outline).toMatchObject({ flipX: true, flipZ: true });
-  });
-
   test("uses common Spa corner definitions and starting percentages for LMU", async () => {
     const encoded = encodeURIComponent("spa_2023/spaelms");
     const compatibleSegments = loadLabelledSegments("spa", "acc");

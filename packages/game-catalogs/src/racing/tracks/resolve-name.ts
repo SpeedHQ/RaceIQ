@@ -1,3 +1,4 @@
+import { loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoCenterLineByName, loadAcEvoRaceLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { readFileSync } from "node:fs";
@@ -67,6 +68,10 @@ export function bundledTrackDir(gameId: string): string {
   return resolve(SHARED_DIR, "tracks", gameId);
 }
 
+function isNativeSvgGame(gameId: string): boolean {
+  return gameId === "fm-2023" || gameId === "f1-2025";
+}
+
 const bundledPointCache = new Map<string, TrackPoint[] | null>();
 export function loadBundledPointCsvByName(
   name: string,
@@ -79,6 +84,12 @@ export function loadBundledPointCsvByName(
   if (cached !== undefined) return cached;
   if (gameId === "acc" && suffix === "centerline") {
     const result = loadAccSvgBoundaryByName(name)?.centerLine ?? null;
+    bundledPointCache.set(key, result);
+    return result;
+  }
+  if (suffix === "centerline" && isNativeSvgGame(gameId)) {
+    const points = loadNativeSvgBoundary(gameId, name)?.centerLine;
+    const result = points && points.length > 10 ? points : null;
     bundledPointCache.set(key, result);
     return result;
   }
@@ -129,6 +140,12 @@ export function loadBundledPointCsv(
 
   if (gameId === "acc" && suffix === "centerline") {
     const points = loadAccSvgBoundaryByName(name)?.centerLine;
+    const result = points && points.length > 10 ? points : null;
+    bundledPointCache.set(key, result);
+    return result;
+  }
+  if (suffix === "centerline" && isNativeSvgGame(gameId)) {
+    const points = loadNativeSvgBoundary(gameId, name)?.centerLine;
     const result = points && points.length > 10 ? points : null;
     bundledPointCache.set(key, result);
     return result;

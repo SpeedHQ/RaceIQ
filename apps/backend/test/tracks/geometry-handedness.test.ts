@@ -37,30 +37,11 @@ initServerGameAdapters();
 type Frame = "canonical" | "mirrored";
 
 /**
- * Handedness ledger: the frame each game's telemetry AND bundled geometry are drawn in TODAY when
- * plotted as X right / Z down with no flip. "canonical" = the drawn circuit has the real circuit's
- * direction (a real clockwise circuit draws clockwise); "mirrored" = it draws reversed.
- *
- * Measured by the audit (docs/plans/track-geometry-provider-contract.md, D3 table):
- *   fm-2023 mirrored (Road America x2, Brands Hatch drawn CCW), f1-2025 mirrored (Lusail, Hermanos
- *   Rodriguez drawn CCW), acc canonical (Brands Hatch CW), ac-evo canonical (Brands Hatch CW).
- * Measured by this test: lmu (Bahrain Paddock drawn CCW), ams2 (Brands Hatch Indy drawn CCW), iracing (below).
- *   lmu     mirrored
- *   ams2    mirrored  Project CARS 2 left-handed world, game adapter has sceneFlipX: true
- *   iracing mirrored  telemetry carries no world position, so only the bundled official outline is audited. Point order alone cannot
- *                     tell a mirrored map from a reversed one, so chirality was cross-checked by best-fit rotation against the
- *                     FM 2023 Daytona and Road America centerlines (FM is mirrored): iRacing matched them unmirrored (misfit 0.01 vs 0.24).
- * Frame fixes later flip a single entry here, in the same change that flips the code.
+ * Every game's parsed telemetry and bundled geometry draw in the canonical frame (contract D3):
+ * plotted as X right / Z down with no flip, a real clockwise circuit draws clockwise.
+ * iRacing telemetry carries no world position, so only its bundled official outline is audited.
  */
-const EXPECTED_FRAME: Record<GameId, Frame> = {
-  "fm-2023": "mirrored",
-  "f1-2025": "mirrored",
-  acc: "canonical",
-  "ac-evo": "canonical",
-  lmu: "mirrored",
-  ams2: "mirrored",
-  iracing: "mirrored",
-};
+const EXPECTED_FRAME = "canonical";
 
 interface RealDirection {
   /** Matched against the track name with everything but letters and digits removed, lowercased. */
@@ -279,14 +260,6 @@ async function measure(spec: FixtureSpec): Promise<Measurement> {
 const measurements: Measurement[] = [];
 for (const spec of FIXTURES) measurements.push(await measure(spec));
 
-console.log(
-  measurements
-    .map((m) => m.skip
-      ? `${m.spec.game} ${m.spec.name}: SKIP ${m.skip}`
-      : `${m.spec.game} ${m.spec.name} | ${m.trackName} | real ${m.real!.direction} drawn ${m.drawn} (${m.frame}) src=${m.geometry!.source} travel=${m.traversal} corners=${m.cornerTotal}@${m.cornerRatio.toFixed(2)} fit=${m.fit ? `${m.fit.asIs.toFixed(1)}/${m.fit.mirroredX.toFixed(1)}/${m.fit.mirroredZ.toFixed(1)}` : "n/a"}`)
-    .join("\n"),
-);
-
 const DECISIVE_CORNER_RATIO = 0.8;
 const MIN_CORNERS_FOR_VERDICT = 8;
 const MAX_AS_IS_FIT_M = 10;
@@ -302,7 +275,7 @@ describe("track geometry handedness ledger", () => {
       continue;
     }
 
-    const expected = EXPECTED_FRAME[spec.game];
+    const expected = EXPECTED_FRAME;
 
     test(`${label} (${measurement.trackName}) draws ${expected}`, () => {
       expect(measurement.drawn, "drawn direction must be measurable").not.toBeNull();
@@ -336,7 +309,7 @@ describe("track geometry handedness ledger", () => {
 
   test("every game has at least one measured fixture", () => {
     const measuredGames = new Set(measurements.filter((measurement) => !measurement.skip).map((measurement) => measurement.spec.game));
-    const unmeasured = (Object.keys(EXPECTED_FRAME) as GameId[]).filter((game) => !measuredGames.has(game));
+    const unmeasured = [...new Set(FIXTURES.map((spec) => spec.game))].filter((game) => !measuredGames.has(game));
     expect(unmeasured, `skipped: ${measurements.filter((m) => m.skip).map((m) => `${m.spec.name}: ${m.skip}`).join("; ")}`).toEqual([]);
   });
 });

@@ -255,7 +255,7 @@ export function placeIRacingSpectateLaps(laps: readonly [SpectateLap, SpectateLa
     }
     const frameScenePoses = new Map(lap.replay.envelopes.map((frame, index) => {
       const pose = lapPoses[index];
-      return [frame, pose ? { ...pose, x: 0 - pose.x, y: pose.y ?? 0, yaw: 0 - pose.yaw } : null] as const;
+      return [frame, pose ? { ...pose, y: pose.y ?? 0 } : null] as const;
     }));
     return {
       ...lap,

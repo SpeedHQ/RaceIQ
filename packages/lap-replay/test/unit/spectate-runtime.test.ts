@@ -239,8 +239,8 @@ test("estimated race-line coordinates remain unchanged while translated relative
   const source = [sample(0, 120, 40, -30), sample(1, 125, 58, -24)];
   const estimated = estimatedRaceLineSegments(source);
   const origin = { x: 100, y: 7, z: -40 };
-  translateEstimatedRaceLineToScene(estimated, origin, true);
-  expect(estimated).toEqual([-220, 33, 10, -225, 51, 16]);
+  translateEstimatedRaceLineToScene(estimated, origin);
+  expect(estimated).toEqual([20, 33, 10, 25, 51, 16]);
   expect(source.map(({ values }) => [values["motion.position-x"], values["motion.position-y"], values["motion.position-z"]])).toEqual([[120, 40, -30], [125, 58, -24]]);
 });
 test("wheel history ignores publications but resets for true seek discontinuities", () => {

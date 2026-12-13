@@ -144,8 +144,6 @@ export interface TrackGeometryProvider {
   altitude?(trackId: string): number[] | null;
   /** Bundled reference centre line for the catalogue map and corner detection; defers to `outline` when absent. */
   referenceOutline?(trackId: string): Point[] | null;
-  /** Axes the catalogue map mirrors so this game's coordinates draw the real circuit. */
-  readonly catalogueFlip?: { flipX: boolean; flipZ: boolean };
   /** Authoritative lap length for catalogue-shared segment fractions. */
   sharedSegmentLengthMeters?(trackId: string): number | null;
   /** Game-published sector split fractions and lap length, when the catalogue ships them. */

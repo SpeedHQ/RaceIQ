@@ -17,7 +17,6 @@ export const lmuTrackGeometry: TrackGeometryProvider = {
   },
   outline: (trackId) => getRecordedOutlineById(trackId, "lmu"),
   raceLine: (trackId) => getLMUTrackBoundaries(trackId)?.raceLine ?? null,
-  catalogueFlip: { flipX: true, flipZ: true },
   referenceOutline: (trackId) => getLMUTrackOutline(trackId),
   sectorBoundaries: (trackId) => {
     const track = getLMUTrack(trackId);

@@ -27,7 +27,7 @@ import {
   ACEVO_CAR_LOCATION,
   ACEVO_STARTING_GRIP_NAMES,
 } from "@raceiq/capture-formats/ac-evo/structs";
-import { readCString, resolveAcEvoSessionType } from "./utils";
+import { acEvoWorldXSign, readCString, resolveAcEvoSessionType } from "./utils";
 import { acEvoCarId, acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
 
 
@@ -343,7 +343,8 @@ export function parseAcEvoBuffers(
   }
   const playerSlot = cache.playerSlotState.slot === -1 ? 0 : cache.playerSlotState.slot;
   const coordBase = GRAPHICS_EVO.car_coordinates_base.offset;
-  const carX = graphicsBuf.readFloatLE(coordBase + playerSlot * 12);
+  const worldXSign = acEvoWorldXSign(trackStr, trackCfgStr);
+  const carX = worldXSign * graphicsBuf.readFloatLE(coordBase + playerSlot * 12);
   const carY = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 4);
   const carZ = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 8);
 
@@ -556,7 +557,7 @@ export function parseAcEvoBuffers(
     AngularVelocityY: angVelY,
     AngularVelocityZ: angVelZ,
 
-    Yaw: -heading,
+    Yaw: -worldXSign * heading,
     Pitch: pitch,
     Roll: roll,
 

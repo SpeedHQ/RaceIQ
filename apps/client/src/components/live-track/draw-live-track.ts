@@ -112,9 +112,8 @@ export function drawLiveTrack({
   const offsetZ = (h - rangeZ * scale) / 2;
 
   // Transform world-space to canvas pixels. Coords normalized server-side.
-  // X is flipped so right in-game = right on screen.
   function toCanvas(x: number, z: number): [number, number] {
-    return [offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
+    return [offsetX + (x - minX) * scale, offsetZ + (z - minZ) * scale];
   }
   drawPitLines(ctx, pitLines, toCanvas);
 
@@ -296,8 +295,7 @@ export function drawLiveTrack({
 
     if (startYaw != null) {
       // Yaw: radians, 0 = +Z, positive = clockwise
-      // X is flipped on canvas (maxX - x), so negate X component
-      nx = -Math.sin(startYaw);
+      nx = Math.sin(startYaw);
       ny = Math.cos(startYaw);
       const len = Math.sqrt(nx * nx + ny * ny);
       if (len > 0) {
@@ -363,14 +361,12 @@ export function drawLiveTrack({
       const dz = displayOutline[nextIdx].z - displayOutline[prevIdx].z;
       const len = Math.sqrt(dx * dx + dz * dz);
       if (len > 0) {
-        // Perpendicular direction (flipped for canvas X mirror)
         const nx = dz / len;
         const nz = -dx / len;
-        // Account for X flip in toCanvas
         const tickLen = 8;
         ctx.beginPath();
-        ctx.moveTo(mx - nx * tickLen, my + nz * tickLen);
-        ctx.lineTo(mx + nx * tickLen, my - nz * tickLen);
+        ctx.moveTo(mx - nx * tickLen, my - nz * tickLen);
+        ctx.lineTo(mx + nx * tickLen, my + nz * tickLen);
         ctx.strokeStyle = SECTOR_COLOR_VARS[si];
         ctx.lineWidth = 2;
         ctx.stroke();

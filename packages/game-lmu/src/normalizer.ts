@@ -536,7 +536,8 @@ export function normalizeLMUSourceFrame(
     AngularVelocityX: localRotation.x,
     AngularVelocityY: localRotation.y,
     AngularVelocityZ: localRotation.z,
-    Yaw: yaw,
+    // rFactor 2 world X runs mirrored to the real circuit; X and yaw are negated once here so all consumers see the canonical frame.
+    Yaw: -yaw,
     Pitch: pitch,
     Roll: roll,
     NormSuspensionTravelFL: 0,
@@ -666,7 +667,7 @@ export function normalizeLMUSourceFrame(
       ? engineTorque * engineRpm * TWO_PI_PER_MINUTE
       : NaN,
     Torque: extensionAvailable("engineTorque") ? engineTorque : NaN,
-    PositionX: position.x,
+    PositionX: -position.x,
     PositionY: position.y,
     PositionZ: position.z,
     Speed: Math.hypot(

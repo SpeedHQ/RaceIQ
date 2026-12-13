@@ -51,7 +51,8 @@ export function parseForzaPacket(buf: Buffer): TelemetryPacket | null {
     AngularVelocityZ: buf.readFloatLE(52),
 
     // Orientation
-    Yaw: buf.readFloatLE(56),
+    // Forza's world X runs mirrored to the real circuit; negate once here with yaw so all consumers see the canonical frame.
+    Yaw: -buf.readFloatLE(56),
     Pitch: buf.readFloatLE(60),
     Roll: buf.readFloatLE(64),
 
@@ -128,7 +129,7 @@ export function parseForzaPacket(buf: Buffer): TelemetryPacket | null {
     // === Dash extension (offset 232+) ===
 
     // Position (world space)
-    PositionX: buf.readFloatLE(232),
+    PositionX: -buf.readFloatLE(232),
     PositionY: buf.readFloatLE(236),
     PositionZ: buf.readFloatLE(240),
 

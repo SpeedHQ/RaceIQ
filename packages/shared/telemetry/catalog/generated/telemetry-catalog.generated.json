@@ -11,18 +11,18 @@
     "sourceHashes": {
       "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
-      "packages/game-ac-evo/src/parser.ts": "cb5088540144031a2fe0e695966c4c4b0bde094557d1c060c03438386b03ebb8",
+      "packages/game-ac-evo/src/parser.ts": "08495c2c9c21ec888d9da1e141e36e147acca5cef9c229bacbd189d2226b2800",
       "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
-      "packages/game-ams2/src/normalizer.ts": "216d2d25c44bc2a055ddc0b7c89733e269a3b83807afb0b09b43e69945cd608b",
-      "packages/game-f1-2025/src/f1-state.ts": "2dcbb1e4e48011bf5ddaa0f52e740bd3c5b5fef10c5a2485fb3f277e4b0332a9",
-      "packages/game-fm-2023/src/parser.ts": "71c348b894f84f6086c9582d0cce473bac75a3c85896010a0e5762854718b835",
+      "packages/game-ams2/src/normalizer.ts": "8cdeebf4ef7a0e5050ea0e5318fddcf0930e7c243fb383d45a1712b13a86edc4",
+      "packages/game-f1-2025/src/f1-state.ts": "7b417dde279301aa7d735342a8232ff8b36b5153f0a176dad9355646f53e5b7d",
+      "packages/game-fm-2023/src/parser.ts": "82684db186d2db3d18d4a24e4d4b02ed0d458c04b7b1468939442f736dae0724",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
       "packages/game-iracing/src/normalizer.ts": "448e57196caf22c1720ddde2f0de1e1634395a0033b7336e0dff88016ee95239",
-      "packages/game-lmu/src/normalizer.ts": "2a2c0fe5aae0efa993e953bc01d24ba3502039dfe816e0178289141301695de8",
+      "packages/game-lmu/src/normalizer.ts": "3643989f35ae3ec806d603b010c7c60670490340827cdb9a5824d13bf1411535",
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "823c24fa17426ea5f1d6f4f9f6fcc40ce6ddb10fc2b4dc6ac1275b14b4ea9ddc"
+    "contentHash": "cf2661ad3f0f666f755df42f3873ec60f76ff6e2fb9b9e2363a285f56a9aaa4e"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -26558,44 +26558,44 @@
       ],
       "games": {
         "fm-2023": {
-          "kind": "direct",
+          "kind": "derived",
           "nativeUnit": "m",
           "sources": [
             "ForzaDataOut.PositionX"
           ],
           "freshness": "continuous",
+          "normalization": "-buf.readFloatLE(232)",
           "description": "fm-2023 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-fm-2023/src/parser.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "fm-2023:motion.position-x:derived",
+            "version": "0.26.2",
+            "deterministic": true,
+            "declaredInputs": [
+              "ForzaDataOut.PositionX"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "eeac37fa8ea59737bb87bba8d8737e3931f242a49b443c7241ba6d1ed4a73b74"
+          }
         },
         "f1-2025": {
-          "kind": "derived",
+          "kind": "direct",
           "nativeUnit": "m",
           "sources": [
             "F1.Motion.posX"
           ],
           "freshness": "continuous",
-          "normalization": "-m.posX",
           "description": "f1-2025 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "derivation",
-            "id": "f1-2025:motion.position-x:derived",
-            "version": "0.26.2",
-            "deterministic": true,
-            "declaredInputs": [
-              "F1.Motion.posX"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "9d67de0a56bbac36ed1e4f925f7b87b2217e80c16eb77a8545adbec821a43279"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "derived",
@@ -26627,11 +26627,15 @@
           "kind": "derived",
           "nativeUnit": "m",
           "sources": [
+            "AC-Evo.Static.track",
+            "AC-Evo.Static.track.size",
+            "AC-Evo.Static.track_configuration",
+            "AC-Evo.Static.track_configuration.size",
             "AC-Evo.Graphics.car_coordinates_base"
           ],
           "freshness": "continuous",
-          "normalization": "carX => graphicsBuf.readFloatLE(coordBase + playerSlot * 12)",
-          "description": "ac-evo maps 1 native source channel into this value.",
+          "normalization": "carX => worldXSign * graphicsBuf.readFloatLE(coordBase + playerSlot * 12)",
+          "description": "ac-evo maps 5 native source channels into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
@@ -26643,10 +26647,14 @@
             "version": "0.26.2",
             "deterministic": true,
             "declaredInputs": [
+              "AC-Evo.Static.track",
+              "AC-Evo.Static.track.size",
+              "AC-Evo.Static.track_configuration",
+              "AC-Evo.Static.track_configuration.size",
               "AC-Evo.Graphics.car_coordinates_base"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "4c5e5b00e013f8fb9c3a026df3e5646a87be49f174f62e17b318e3b266ccce7a"
+            "codeHash": "fb5113288800dc9eb13bc3c2a9005e03abe025f07c6cccf101a2e33b63d13296"
           }
         },
         "iracing": {
@@ -26655,18 +26663,30 @@
           "description": "iracing parser fills this value with a placeholder because source does not provide it."
         },
         "lmu": {
-          "kind": "direct",
+          "kind": "derived",
           "nativeUnit": "m",
           "sources": [
             "LMU.Telemetry.position.x"
           ],
           "freshness": "continuous",
+          "normalization": "-position.x",
           "description": "lmu maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-lmu/src/normalizer.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "lmu:motion.position-x:derived",
+            "version": "0.26.2",
+            "deterministic": true,
+            "declaredInputs": [
+              "LMU.Telemetry.position.x"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "aa71b15378b8a0ba3a7cb58ccfb0b1c277aaf5d37ef8390d8bb64de146ed92ca"
+          }
         },
         "ams2": {
           "kind": "derived",
@@ -26675,7 +26695,7 @@
             "AMS2.mParticipantInfo.mWorldPosition.x"
           ],
           "freshness": "continuous",
-          "normalization": "f(p + 68)",
+          "normalization": "-f(p + 68)",
           "description": "ams2 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -26691,7 +26711,7 @@
               "AMS2.mParticipantInfo.mWorldPosition.x"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "db9ea70ff749a44e730d74d459bb66a0d322b8386ac75c60bd323c743dde5de4"
+            "codeHash": "876a12180b3db9ccfc5eee7d10e6f27642e4b04eca754b8d7be63a78bf3f0fc3"
           }
         }
       },
@@ -27599,30 +27619,18 @@
           "limitations": []
         },
         "f1-2025": {
-          "kind": "derived",
+          "kind": "direct",
           "nativeUnit": "m/s",
           "sources": [
             "F1.Motion.velX"
           ],
           "freshness": "continuous",
-          "normalization": "-m.velX",
           "description": "f1-2025 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "derivation",
-            "id": "f1-2025:motion.velocity-x:derived",
-            "version": "0.26.2",
-            "deterministic": true,
-            "declaredInputs": [
-              "F1.Motion.velX"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "8fdad33cf7b42694022ddbc0a24b02e6e9fabebeccd8ae48c6c92257d1fa4135"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -28321,46 +28329,45 @@
       ],
       "games": {
         "fm-2023": {
-          "kind": "direct",
+          "kind": "derived",
           "nativeUnit": "rad",
           "sources": [
             "ForzaDataOut.Yaw"
           ],
           "freshness": "continuous",
+          "normalization": "-buf.readFloatLE(56)",
           "description": "fm-2023 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-fm-2023/src/parser.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "fm-2023:motion.yaw:derived",
+            "version": "0.26.2",
+            "deterministic": true,
+            "declaredInputs": [
+              "ForzaDataOut.Yaw"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "58f3de1bf0daf083f8418d79437a3fe401d15bfdedf227d8feede09c9bf578a0"
+          }
         },
         "f1-2025": {
-          "kind": "derived",
+          "kind": "direct",
           "nativeUnit": "rad",
           "sources": [
             "F1.Motion.yaw",
             "f1.motionEx.chassisYaw"
           ],
           "freshness": "continuous",
-          "normalization": "-m.yaw",
           "description": "f1-2025 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "derivation",
-            "id": "f1-2025:motion.yaw:derived",
-            "version": "0.26.2",
-            "deterministic": true,
-            "declaredInputs": [
-              "F1.Motion.yaw",
-              "f1.motionEx.chassisYaw"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "3607dcd5edc2436841307cbccd80977adb33d7177a12a5b68ad09cb768671445"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -28380,11 +28387,15 @@
           "kind": "derived",
           "nativeUnit": "rad",
           "sources": [
+            "AC-Evo.Static.track",
+            "AC-Evo.Static.track.size",
+            "AC-Evo.Static.track_configuration",
+            "AC-Evo.Static.track_configuration.size",
             "AC-Evo.Physics.heading"
           ],
           "freshness": "continuous",
-          "normalization": "-heading",
-          "description": "ac-evo maps 1 native source channel into this value.",
+          "normalization": "-worldXSign * heading",
+          "description": "ac-evo maps 5 native source channels into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
@@ -28396,10 +28407,14 @@
             "version": "0.26.2",
             "deterministic": true,
             "declaredInputs": [
+              "AC-Evo.Static.track",
+              "AC-Evo.Static.track.size",
+              "AC-Evo.Static.track_configuration",
+              "AC-Evo.Static.track_configuration.size",
               "AC-Evo.Physics.heading"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "48a9efbdb5d4d1be8dc700f7282eb0dead751d75b8ad7c697ea5ec8feb390527"
+            "codeHash": "7af32f1ef094e1b5d7d0dbc9a2073d7462fcf3cc104d39abdf738f4654549243"
           }
         },
         "iracing": {
@@ -28435,7 +28450,7 @@
             "LMU.Telemetry.orientation"
           ],
           "freshness": "continuous",
-          "normalization": "yaw => Math.atan2(forward.x, forward.z)",
+          "normalization": "-yaw",
           "description": "lmu maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -28451,7 +28466,7 @@
               "LMU.Telemetry.orientation"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "601a2569ffe3cc0ec3eabef46738becd30ca32893b6cf896e29b372526e9a9ab"
+            "codeHash": "493c2d2c9b2736bf85e52cc7df204004b99d8b2bed1fc4e9f8e53038023424f3"
           }
         },
         "ams2": {
@@ -28461,7 +28476,7 @@
             "AMS2.mOrientation.yaw"
           ],
           "freshness": "continuous",
-          "normalization": "Math.atan2(-Math.sin(f(L.mOrientation + 4)), -Math.cos(f(L.mOrientation + 4)))",
+          "normalization": "-Math.atan2(-Math.sin(f(L.mOrientation + 4)), -Math.cos(f(L.mOrientation + 4)))",
           "description": "ams2 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -28477,7 +28492,7 @@
               "AMS2.mOrientation.yaw"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "1358afef7a9aab944b271974370b49d55de9a2f69c1bbb5445c68793186c6693"
+            "codeHash": "f5c5f160c683e32b17830dbb3c547c24e3179d4d7b2f6ae8cbf31de43ecb10ff"
           }
         }
       },

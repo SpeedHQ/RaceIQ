@@ -37,7 +37,6 @@ export function geometry(gameId: string, points: Point[]): GeometryProbe {
   // Exercise the production geometry builder without creating a GPU renderer.
   return Object.assign(Object.create(SpectateSceneRuntime.prototype) as GeometryProbe, {
     pair: { gameId, a: { samples, replay: {} }, b: { samples, replay: {} }, comparison: { lapA: {}, lapB: {} } },
-    flipSceneX: false,
     origin, canvas: { dataset: {} }, wake: () => {},
     scene, evoSceneRoot, overlayWindow, racingLinePoints, estimatedLines,
     racingLinePositions: [],

@@ -6,6 +6,7 @@
  */
 
 import { ACEVO_SESSION_TYPE_NAMES, acEvoSessionTypeFromName } from "@raceiq/capture-formats/ac-evo/structs";
+import { isAcEvoTouristLayout } from "@raceiq/game-ac-evo-metadata/identity";
 
 export function resolveAcEvoSessionType(code: number, name: string): string {
   return acEvoSessionTypeFromName(name) ?? ACEVO_SESSION_TYPE_NAMES[code] ?? "unknown";
@@ -22,4 +23,9 @@ export function readCString(buf: Buffer, offset: number, maxBytes: number): stri
     }
   }
   return slice.slice(0, end).toString("utf8");
+}
+
+/** Tourist-layout world X is mirrored relative to the Eifel world and the Nordschleife SVG; other layouts are canonical. */
+export function acEvoWorldXSign(trackName: string, trackConfiguration: string): 1 | -1 {
+  return isAcEvoTouristLayout({ trackName, trackConfiguration }) ? -1 : 1;
 }

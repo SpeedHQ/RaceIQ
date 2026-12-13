@@ -5,7 +5,6 @@ import { getOrdinalOutline } from "@raceiq/game-catalogs/racing/tracks/recording
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 
 export const accTrackGeometry: TrackGeometryProvider = {
-  catalogueFlip: { flipX: true, flipZ: false },
   boundaries: (trackId) => {
     const ordinal = ordinalFromTrackId(trackId);
     const name = ordinal === null ? null : getBundledTrackName("acc", ordinal);

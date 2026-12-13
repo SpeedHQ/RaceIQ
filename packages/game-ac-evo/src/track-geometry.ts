@@ -24,8 +24,7 @@ function trimTouristBoundary(boundary: TrackBoundary, route: Point[]): TrackBoun
     let best = -1;
     let distanceSquared = 15 * 15;
     for (let index = 0; index < count; index++) {
-      // Recorded Tourist routes contain normalized telemetry X; extracted edges contain raw game X.
-      const distance = (-point.x - center[index].x) ** 2 + (point.z - center[index].z) ** 2;
+      const distance = (point.x - center[index].x) ** 2 + (point.z - center[index].z) ** 2;
       if (distance < distanceSquared) {
         best = index;
         distanceSquared = distance;
@@ -148,10 +147,6 @@ function freeRoamRouteSegments(route: TimeAttackRoute): TrackRouteSegments {
   return { segments: named, totalDist: lengthM, source: "route" };
 }
 
-function mirrorX(points: Point[]): Point[] {
-  return points.map(({ x, z }) => ({ x: -x, z }));
-}
-
 function nativeOutline(trackId: string, sharedName: string | undefined): Point[] | null {
   if (!trackId) return null;
   const recorded = getRecordedOutlineById(trackId, "ac-evo");
@@ -165,7 +160,6 @@ function nativeOutline(trackId: string, sharedName: string | undefined): Point[]
 }
 
 export const acEvoTrackGeometry: TrackGeometryProvider = {
-  catalogueFlip: { flipX: true, flipZ: false },
   boundaries(trackId, options): TrackGeometry | null {
     if (!trackId) return null;
     const { map, route } = findFreeRoamRoute(trackId, options?.routeId, false);
@@ -188,14 +182,14 @@ export const acEvoTrackGeometry: TrackGeometryProvider = {
   outlineDetails(trackId, options) {
     if (options?.routeId) {
       const path = findFreeRoamRoute(trackId, options.routeId, true).route?.path;
-      return path ? { points: mirrorX(path), closed: false, source: "free-roam-route", recorded: false } : null;
+      return path ? { points: path, closed: false, source: "free-roam-route", recorded: false } : null;
     }
     const source = parseAcEvoTrackId(trackId);
     if (!source) return null;
     if (!isAcEvoTouristLayout(source)) return undefined;
     const outline = getRecordedOutlineById(trackId, "ac-evo");
     return {
-      points: outline ? mirrorX(outline) : [],
+      points: outline ?? [],
       closed: false,
       source: outline ? "recorded" : "none",
       recorded: !!outline,

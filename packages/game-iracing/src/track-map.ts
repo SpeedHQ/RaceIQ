@@ -5,7 +5,7 @@ import { gameCatalogDir, USER_TRACKS_DIR } from "@raceiq/shared/platform/runtime
 import { parseIRacingActiveSvg, parseIRacingPitRoadSvg, type IRacingSvgTrackMap } from "./track-map-svg";
 
 interface CachedMapFile extends Omit<IRacingSvgTrackMap, "pitLines" | "startFinishAligned" | "forwardDirectionKnown" | "ribbonEdges"> {
-  version: 4;
+  version: 5;
   mapUrl: string;
   pitLines?: IRacingSvgTrackMap["pitLines"];
   startFinishAligned?: boolean;
@@ -19,7 +19,7 @@ interface CachedMapResult {
   hasRibbonLayer: boolean;
 }
 
-export const IRACING_MAP_CACHE_VERSION = 4;
+export const IRACING_MAP_CACHE_VERSION = 5;
 const FETCH_TIMEOUT_MS = 4_000;
 const PUBLIC_MAP_PREFIX =
   "https://members-assets.iracing.com/public/track-maps/";
@@ -120,7 +120,7 @@ export function orientIRacingOvalMap(map: IRacingSvgTrackMap, direction: "left" 
     const next = map.points[(index + 1) % map.points.length];
     signedArea += point.x * next.z - next.x * point.z;
   }
-  if ((signedArea > 0) === (direction === "left")) return map.forwardDirectionKnown ? map : { ...map, forwardDirectionKnown: true };
+  if ((signedArea > 0) === (direction === "right")) return map.forwardDirectionKnown ? map : { ...map, forwardDirectionKnown: true };
   const reverse = <T>(points: T[]) => [points[0], ...points.slice(1).reverse()];
   return {
     ...map, points: reverse(map.points), forwardDirectionKnown: true,
