@@ -10,6 +10,7 @@ import { readRecordedTelemetry } from "../../session-capture/replay-packets";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
 import { PitTracker } from "@raceiq/backend-core/live-strategy/pit-tracker";
+import { InputMarkerTracker } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -31,6 +32,19 @@ interface ReplayLapWindow {
   start: number;
   end: number;
   hasPitRoad: boolean;
+}
+
+/** First lap with a lap before and after it in the recording, so it is neither a join fragment nor unfinished. */
+function firstCompleteLap(packets: readonly TelemetryPacket[]): { packets: TelemetryPacket[]; lapTime: number; lapNumber: number } | null {
+  let start = 0;
+  for (let index = 1; index < packets.length; index++) {
+    if (packets[index]!.LapNumber === packets[index - 1]!.LapNumber) continue;
+    if (start > 0 && packets[index]!.LastLap > 0) {
+      return { packets: packets.slice(start, index), lapTime: packets[index]!.LastLap, lapNumber: packets[start]!.LapNumber };
+    }
+    start = index;
+  }
+  return null;
 }
 
 function replayLapKey(packet: TelemetryPacket, lapNumber: number): string {
@@ -148,14 +162,9 @@ export const replayRoutes = new Hono()
     // Preserve both ends of recording when downsampling. Event-bearing frames
     // often occur near session end (pit entry/exit); modulo sampling can drop
     // them entirely and make browser replay claim fixture lacks transition.
-    const sampleCount = Math.min(packetLimit, recorded.packets.length);
-    const packets =
-      sampleCount === recorded.packets.length
-        ? recorded.packets
-        : Array.from({ length: sampleCount }, (_, index) => {
-            const sourceIndex = sampleCount === 1 ? 0 : Math.round((index * (recorded.packets.length - 1)) / (sampleCount - 1));
-            return recorded.packets[sourceIndex]!;
-          });
+    const sourcePackets = recorded.packets;
+    const sampleCount = Math.min(packetLimit, sourcePackets.length);
+    const downsampled = sampleCount < sourcePackets.length && sampleCount > 1;
 
     wsManager.broadcastStatus({
       udpPps: 0,
@@ -171,7 +180,7 @@ export const replayRoutes = new Hono()
     });
 
     const sectorTracker = new SectorTracker();
-    await sectorTracker.reset(packets[0]!.trackId, gameId, packets[0]!.carId);
+    await sectorTracker.reset(sourcePackets[0]!.trackId, gameId, sourcePackets[0]!.carId);
     if (gameId === "iracing") {
       const referenceLap = selectIRacingReferenceLap(recorded.packets);
       if (referenceLap) {
@@ -179,23 +188,48 @@ export const replayRoutes = new Hono()
       }
     }
     const pitTracker = new PitTracker();
+    // Every registered game maps brake, throttle and lap distance; browser tests use this to reach the unsupported state.
+    const inputMarkerTracker = c.req.query("inputMarkers") === "unsupported"
+      ? new InputMarkerTracker(null, () => false)
+      : new InputMarkerTracker();
+    inputMarkerTracker.reset({ gameId, trackIdentity: String(sourcePackets[0]!.trackId), carIdentity: String(sourcePackets[0]!.carId) }, sectorTracker.getTrackLength());
+    const game = getServerGame(gameId);
+    const referenceLap = firstCompleteLap(sourcePackets);
+    let referenceSeeded = false;
     const projector = new LiveTelemetryProjector();
     const replaySessionId = 0;
 
     pitTracker.reset();
-    const game = getServerGame(gameId);
     pitTracker.setTireThresholds(game.tireHealthThresholds.yellow);
     pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(game).tireWearRate.source !== "unavailable");
-    for (const packet of packets) {
-      wsManager.stageDevTelemetry(structuredClone(packet));
+    // Trackers see every recorded frame, as they would live; only publishing is downsampled.
+    // Fed only the published frames, brake and throttle points land up to a second off.
+    let published = 0;
+    for (let sourceIndex = 0; sourceIndex < sourcePackets.length && published < sampleCount; sourceIndex++) {
+      const packet = sourcePackets[sourceIndex]!;
+      const publish = sourceIndex === (downsampled ? Math.round((published * (sourcePackets.length - 1)) / (sampleCount - 1)) : published);
+      if (publish) wsManager.stageDevTelemetry(structuredClone(packet));
       normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
       const sectors = sectorTracker.feed(packet);
       const pit = pitTracker.feed(packet, sectorTracker.getTrackLength(), sectorTracker.getLapDistStart());
+      const trackLength = sectorTracker.getTrackLength();
+      // The loop has normalized the reference lap's packets by the time the next lap starts.
+      if (!referenceSeeded && referenceLap && packet.LapNumber > referenceLap.lapNumber && trackLength > 0) {
+        referenceSeeded = true;
+        inputMarkerTracker.onLapComplete({ packets: referenceLap.packets, lapDistStart: referenceLap.packets[0]!.DistanceTraveled, lapTime: referenceLap.lapTime, isValid: true, classification: null }, trackLength);
+      }
+      const lapDistanceM = sectors && trackLength > 0 && Number.isFinite(packet.DistanceTraveled)
+        ? packet.DistanceTraveled - sectorTracker.getLapDistStart()
+        : null;
+      const inputMarkers = inputMarkerTracker.feed(packet, lapDistanceM, trackLength);
+      if (!publish) continue;
+      published++;
       const projection = projector.project({
         packet,
         sessionId: replaySessionId,
         sectors,
         pit,
+        inputMarkers,
         receivedAtMs: Date.now(),
       });
       wsManager.publishTelemetry(projection);
@@ -209,7 +243,7 @@ export const replayRoutes = new Hono()
       type: "dev-replay-complete",
       gameId,
       recordingName,
-      packetCount: packets.length,
+      packetCount: sampleCount,
     });
 
     return c.json({
@@ -217,7 +251,7 @@ export const replayRoutes = new Hono()
       gameId,
       recordingName,
       sourcePacketCount: recorded.packets.length,
-      replayedPacketCount: packets.length,
+      replayedPacketCount: sampleCount,
       carModel: recorded.carModel,
       trackName: recorded.trackName,
     });

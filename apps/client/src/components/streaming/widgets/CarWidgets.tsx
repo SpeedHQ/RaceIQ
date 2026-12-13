@@ -84,9 +84,9 @@ export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayCo
   );
 }
 
-const FUEL_LIMIT_LABEL = { fuel: m.streaming_pit_limited_fuel, tires: m.streaming_pit_limited_tires } as const;
+export const PIT_LIMIT_LABEL = { fuel: m.streaming_pit_limited_fuel, tires: m.streaming_pit_limited_tires } as const;
 
-function fuelLapsColor(laps: number | undefined): string | undefined {
+export function fuelLapsColor(laps: number | undefined): string | undefined {
   if (laps === undefined || laps >= 5) return undefined;
   return severityColor(laps < 1.5 ? 3 : laps < 3 ? 2 : 1);
 }
@@ -131,7 +131,7 @@ function FuelReadout({ fuel }: { fuel: DisplayFuel }) {
 export function FuelWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const fuel = data.fuel;
   return (
-    <OverlayPanel title={m.streaming_fuel_title()} meta={fuel?.limitedBy && FUEL_LIMIT_LABEL[fuel.limitedBy]()}>
+    <OverlayPanel title={m.streaming_fuel_title()} meta={fuel?.limitedBy && PIT_LIMIT_LABEL[fuel.limitedBy]()}>
       {data.fuelDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
         : fuel ? <FuelReadout fuel={fuelForDisplay(fuel, unit)} /> : <OverlayNotice>{m.streaming_fuel_waiting()}</OverlayNotice>}
     </OverlayPanel>

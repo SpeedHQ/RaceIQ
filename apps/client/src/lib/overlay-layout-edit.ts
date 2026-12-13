@@ -11,7 +11,9 @@ import {
   type OverlayPlacement,
   type OverlayUnit,
   type OverlayWidget,
+  isInputMarkerWidget,
 } from "@raceiq/shared/overlays/layout";
+import type { InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 
 /** Editor-side bound for x/y; the contract only requires safe integers. */
 export const OVERLAY_COORD_LIMIT = 100_000;
@@ -73,6 +75,14 @@ export function updatePlacement(layout: OverlayLayoutV1, id: string, patch: Plac
   };
 }
 
+/** Ignored for placements whose widget does not use input markers. */
+export function setPlacementReference(layout: OverlayLayoutV1, id: string, reference: InputMarkerReference): OverlayLayoutV1 {
+  return {
+    ...layout,
+    placements: layout.placements.map((placement) => placement.id === id && isInputMarkerWidget(placement.widget) ? { ...placement, reference } : placement),
+  };
+}
+
 export function setLayoutUnit(layout: OverlayLayoutV1, unit: OverlayUnit): OverlayLayoutV1 {
   return { ...layout, unit };
 }
@@ -83,7 +93,7 @@ export function layoutsEqual(a: OverlayLayoutV1, b: OverlayLayoutV1): boolean {
   return a.placements.every((p, i) => {
     const q = b.placements[i]!;
     return p.id === q.id && p.widget === q.widget && p.enabled === q.enabled && p.monitor === q.monitor
-      && p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height && p.opacity === q.opacity;
+      && p.x === q.x && p.y === q.y && p.width === q.width && p.height === q.height && p.opacity === q.opacity && p.reference === q.reference;
   });
 }
 

@@ -1,3 +1,5 @@
+import { isInputMarkerReference, type InputMarkerReference } from "../racing/live/input-markers";
+
 export const OVERLAY_WIDGETS = [
   "driving",
   "inputs",
@@ -21,7 +23,17 @@ export const OVERLAY_WIDGETS = [
   "delta",
   "session",
   "flags",
+  "brakepoints",
+  "throttlepoints",
+  "pit",
 ] as const;
+
+const INPUT_MARKER_WIDGETS: Partial<Record<string, true>> = { brakepoints: true, throttlepoints: true };
+
+/** Widgets whose placement may carry an input-marker `reference`. */
+export function isInputMarkerWidget(widget: string): boolean {
+  return INPUT_MARKER_WIDGETS[widget] === true;
+}
 
 export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number];
 
@@ -48,6 +60,9 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
   delta: { width: 640, height: 80 },
   session: { width: 420, height: 120 },
   flags: { width: 420, height: 120 },
+  brakepoints: { width: 420, height: 160 },
+  throttlepoints: { width: 420, height: 160 },
+  pit: { width: 420, height: 200 },
 };
 
 export const MAX_OVERLAY_PLACEMENTS = 24;
@@ -72,6 +87,8 @@ export interface OverlayPlacement {
   width: number;
   height: number;
   opacity: number;
+  /** Only where isInputMarkerWidget; absent means DEFAULT_INPUT_MARKER_REFERENCE. */
+  reference?: InputMarkerReference;
 }
 
 export interface OverlayLayoutV1 {
@@ -97,7 +114,7 @@ export interface OverlayHostStatus {
 
 const WIDGET_IDS: ReadonlySet<string> = new Set(OVERLAY_WIDGETS);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -116,6 +133,8 @@ function parsePlacement(value: unknown): OverlayPlacement | null {
   if (!isIntegerIn(width, OVERLAY_MIN_WIDTH, OVERLAY_MAX_WIDTH)) return null;
   if (!isIntegerIn(height, OVERLAY_MIN_HEIGHT, OVERLAY_MAX_HEIGHT)) return null;
   if (typeof opacity !== "number" || !(opacity >= OVERLAY_MIN_OPACITY && opacity <= OVERLAY_MAX_OPACITY)) return null;
+  const { reference } = value;
+  if (reference !== undefined && !(isInputMarkerReference(reference) && isInputMarkerWidget(widget))) return null;
   return {
     id,
     widget: widget as OverlayWidget,
@@ -126,6 +145,7 @@ function parsePlacement(value: unknown): OverlayPlacement | null {
     width,
     height,
     opacity,
+    ...(reference === undefined ? {} : { reference }),
   };
 }
 

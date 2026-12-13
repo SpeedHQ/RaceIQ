@@ -10,4 +10,5 @@ export const TIRES_WIDGET_SEMANTICS = [
   "brakes.brake-temp",
 ] as const;
 export const FUEL_WIDGET_SEMANTICS = ["fuel.fuel"] as const;
+export const PIT_WIDGET_SEMANTICS = FUEL_WIDGET_SEMANTICS;
 export const TRACKMAP_WIDGET_SEMANTICS = ["motion.position-x", "motion.position-z", "timing.lap-fraction"] as const;

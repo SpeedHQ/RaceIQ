@@ -13,18 +13,24 @@ import { RecapWidget, type RecapSample } from "./widgets/RecapWidget";
 import { RelativeWidget } from "./widgets/RelativeWidget";
 import { SessionWidget } from "./widgets/SessionWidget";
 import { GForceWidget, PaceWidget, TrackMapWidget, WeatherConditionsWidget } from "./widgets/VisualWidgets";
+import { BrakePointsWidget, PitWidget, ThrottlePointsWidget } from "./widgets/PracticeWidgets";
+import { DEFAULT_INPUT_MARKER_REFERENCE, type InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 import { OverlaySampleContext } from "@/lib/overlay-widgets/sample";
 import { SAMPLE_OVERLAY_TELEMETRY, SAMPLE_RECAP, sampleOverlayData } from "./overlay-sample";
 
 interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample }
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
-type FeedWidgetId = "relative" | "delta" | "session" | "flags";
-const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<{ unit: OverlayConfig["unit"] }>> = {
+type FeedWidgetId = "relative" | "delta" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit";
+interface FeedWidgetProps { unit: OverlayConfig["unit"]; reference: InputMarkerReference }
+const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<FeedWidgetProps>> = {
   relative: RelativeWidget,
   delta: DeltaWidget,
   session: SessionWidget,
   flags: FlagsWidget,
+  brakepoints: BrakePointsWidget,
+  throttlepoints: ThrottlePointsWidget,
+  pit: PitWidget,
 };
 
 function isFeedWidget(widget: OverlayWidget): widget is FeedWidgetId {
@@ -60,7 +66,7 @@ function statusText(status: OverlayData["status"]): string {
  * `sample` swaps in placeholder telemetry so the widget's design shows before the game sends any.
  * `fill` stretches the layout to the window; previews turn it off to show the recommended proportions.
  */
-export function StreamOverlay({ config, data: liveData, recapSample, sample = false, fill = true }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; fill?: boolean }) {
+export function StreamOverlay({ config, data: liveData, recapSample, sample = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; fill?: boolean; reference?: InputMarkerReference }) {
   // The recap reads finished sessions itself and falls back to `recapSample`; only its telemetry stays live.
   const sampleData = useMemo(() => sample && config.widget !== "recap" ? sampleOverlayData(config.unit) : null, [sample, config.widget, config.unit]);
   const data = sampleData ?? liveData;
@@ -92,7 +98,7 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
           </OverlayPanel>
         ) : (
           <OverlaySampleContext.Provider value={sample ? SAMPLE_OVERLAY_TELEMETRY : null}>
-            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample })}
+            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample })}
           </OverlaySampleContext.Provider>
         )}
       </div>

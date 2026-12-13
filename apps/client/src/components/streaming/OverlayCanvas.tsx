@@ -103,7 +103,8 @@ function PlacementBox({ placement, unit, base, dpr, editing, monitors, onCommit 
   const gestureProps: HTMLAttributes<HTMLElement> = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
   return (
     <div className={editing ? "absolute outline-dashed outline-1 outline-app-accent" : "pointer-events-none absolute"} style={style}>
-      <StreamOverlay config={config} data={data} sample={sample} />
+      <StreamOverlay config={config} data={data} sample={sample} reference={placement.reference} />
+
       {editing ? <>
         <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-[10px] font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>
         <div role="button" tabIndex={0} aria-label={m.overlays_canvas_move({ widget: title })}

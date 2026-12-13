@@ -43,10 +43,19 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Delta | Live delta bar against your best lap | 640 × 80 | All |
 | Session | Session type with time or laps remaining | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
 | Flags | The flag the game is showing | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
+| Brake points | Countdown to the next braking point of a reference lap, its entry speed and peak brake, then how much earlier or later and faster or slower you braked | 420 × 160 | F1 25, AC Evo, iRacing |
+| Throttle pickup | Countdown to where a reference lap gets back on the throttle, then how much earlier or later and faster or slower you did | 420 × 160 | F1 25, AC Evo, iRacing |
+| Pit estimate | Laps until your pit stop, the lap it falls on, and whether fuel or tires limit the stint | 420 × 200 | All |
 
 "All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Relative, Session and Flags are not available there. ACC does not report other cars' timing, so Relative is not available there either. Each widget card on the **Streaming** page lists the games it works for.
 
 A value the game doesn't send shows `—`. A widget the game can't support says it is unavailable.
+
+### Choose the reference lap
+
+**Brake points** and **Throttle pickup** compare you against a reference lap. Pick it per widget under **Reference**: **Last lap** (your last completed lap this session), **Session best** or **All-time best** (your fastest lap stored for this game, track and car). The widget shows a countdown once the next point is within 300 m, and it waits until the chosen reference lap exists. A green result means you braked later, or got on the throttle earlier, without losing speed; red means the opposite.
+
+For an OBS browser source, pick **Reference** on the widget's card on the **Streaming** page, or add `&reference=session-best` or `&reference=all-time-best` to the URL. Without it, or with any other value, the widget uses your last lap.
 
 ## Arrange a saved layout
 
@@ -59,6 +68,17 @@ The **Overlay layout** section on the **Game overlay** page holds one layout for
 5. Select **Save layout**. Select **Discard changes** to go back to the last saved layout.
 
 If you change the layout on another device while you edit, RaceIQ keeps your edits and tells you. Saving replaces the saved layout.
+
+### Save layouts as presets
+
+Presets let you keep several layouts per game, for example **Race** and **Practice**. They appear under **Layout presets** on the **Game overlay** page and in the on-screen editor panel.
+
+1. Pick the game under **Preset game**. It starts as the game you are playing.
+2. Pick **Race starter** or **Practice starter**, or one of your saved presets, under **Preset**. The starters only contain widgets that work for that game.
+3. Select **Load**. The layout appears in the editor. If you have unsaved changes, RaceIQ asks before it replaces them.
+4. Select **Save layout** (or **Save** on screen) to use the loaded layout in your overlays.
+5. To keep the current layout, select **Save as…**, type a name and select **Save preset**. Each game holds up to 16 presets, and names can't repeat within a game.
+6. With one of your presets selected, **Overwrite** replaces it with the current layout and **Delete** removes it. The starters can't be overwritten or deleted.
 
 ## Overlays on top of your game
 

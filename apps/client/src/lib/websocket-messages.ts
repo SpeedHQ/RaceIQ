@@ -18,6 +18,10 @@ export function handleWebSocketMessage(data: unknown): boolean {
     void queryClient.invalidateQueries({ queryKey: ["overlays", "layout"] });
     return false;
   }
+  if (data !== null && typeof data === "object" && "type" in data && data.type === "overlay-presets-updated") {
+    void queryClient.invalidateQueries({ queryKey: ["overlays", "presets"] });
+    return false;
+  }
   if (data !== null && typeof data === "object" && "type" in data && data.type === "overlay-host-status" && "status" in data) {
     queryClient.setQueryData(["overlays", "host"], data.status as OverlayHostStatus);
     return false;

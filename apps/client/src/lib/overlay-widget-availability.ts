@@ -1,6 +1,15 @@
 import type { OverlayWidget } from "@raceiq/shared/overlays/layout";
-import { variablesById } from "@raceiq/shared/telemetry/catalog/query";
-import { FUEL_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS, TRACKMAP_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
+import { isSemanticMappedForGame } from "@raceiq/shared/telemetry/catalog/query";
+import { areSemanticGroupsMappedForGame, BRAKE_MARKER_SEMANTICS, THROTTLE_MARKER_SEMANTICS } from "@raceiq/shared/racing/live/input-markers";
+import {
+  FUEL_WIDGET_SEMANTICS,
+  PIT_WIDGET_SEMANTICS,
+  TIRES_WIDGET_SEMANTICS,
+  TRACKMAP_WIDGET_SEMANTICS,
+} from "./overlay-widget-semantics";
+
+/** A list needs one mapped id; `allOf` needs one mapped id from every group. */
+export type WidgetRequirement = readonly string[] | "context" | { allOf: readonly (readonly string[])[] };
 
 /**
  * Required semantic ids per widget that depends on game-specific channels, from the overlay contract's widget
@@ -9,7 +18,7 @@ import { FUEL_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS, TRACKMAP_WIDGET_SEMANTIC
  * `"context"` widgets read server-published `frame.context` values that every
  * game produces, so they are available for every game.
  */
-export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, readonly string[] | "context">> = {
+export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, WidgetRequirement>> = {
   // race.race-position alone is not enough: FM 2023 reports it but no competitor timing.
   relative: [
     "race.competitor.position",
@@ -31,17 +40,16 @@ export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, re
     "timing.total-laps",
   ],
   flags: ["race.flag-status", "diagnostics.vehicle-fia-flags", "session.session-flags"],
+  brakepoints: { allOf: BRAKE_MARKER_SEMANTICS },
+  throttlepoints: { allOf: THROTTLE_MARKER_SEMANTICS },
+  pit: PIT_WIDGET_SEMANTICS,
 };
-
-export function isSemanticMappedForGame(semanticId: string, gameId: string): boolean {
-  const link = (variablesById.get(semanticId)?.games as Record<string, { kind: string } | undefined> | undefined)?.[gameId];
-  return link !== undefined && link.kind !== "unavailable";
-}
 
 /** True for widgets without a requirement entry (existing widgets). */
 export function isWidgetAvailableForGame(widget: OverlayWidget, gameId: string): boolean {
   const required = OVERLAY_WIDGET_REQUIRED_SEMANTICS[widget];
   if (required === undefined || required === "context") return true;
+  if ("allOf" in required) return areSemanticGroupsMappedForGame(required.allOf, gameId);
   return required.some((id) => isSemanticMappedForGame(id, gameId));
 }
 

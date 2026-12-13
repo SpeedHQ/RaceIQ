@@ -35,6 +35,7 @@ import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
 import { overlaysLayoutRoutes } from "./overlays-layout-routes";
+import { overlaysPresetsRoutes } from "./overlays-presets-routes";
 import { overlaysHostRoutes } from "./overlays-host-routes";
 
 const app = new Hono()
@@ -64,6 +65,7 @@ const app = new Hono()
   }))
   .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess }))
   .route("/", overlaysLayoutRoutes)
+  .route("/", overlaysPresetsRoutes)
   .route("/", overlaysHostRoutes)
   .route("/", lapRoutes)
   .route("/", driverRoutes)

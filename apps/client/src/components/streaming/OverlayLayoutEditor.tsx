@@ -9,12 +9,15 @@ import {
   OVERLAY_MIN_OPACITY,
   OVERLAY_MIN_WIDTH,
   OVERLAY_WIDGETS,
+  isInputMarkerWidget,
   type OverlayUnit,
   type OverlayWidget,
 } from "@raceiq/shared/overlays/layout";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
+import { OverlayPresetControls } from "./OverlayPresetControls";
 import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
 import { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
@@ -25,6 +28,7 @@ import {
   clampPlacementField,
   removePlacement,
   setLayoutUnit,
+  setPlacementReference,
   updatePlacement,
   type EditablePlacementField,
 } from "@/lib/overlay-layout-edit";
@@ -52,6 +56,9 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   delta: { title: m.overlays_streaming_widget_delta_title, explain: m.overlays_streaming_widget_delta_description },
   session: { title: m.overlays_streaming_widget_session_title, explain: m.overlays_streaming_widget_session_description },
   flags: { title: m.overlays_streaming_widget_flags_title, explain: m.overlays_streaming_widget_flags_description },
+  brakepoints: { title: m.overlays_streaming_widget_brakepoints_title, explain: m.overlays_streaming_widget_brakepoints_description },
+  throttlepoints: { title: m.overlays_streaming_widget_throttlepoints_title, explain: m.overlays_streaming_widget_throttlepoints_description },
+  pit: { title: m.overlays_streaming_widget_pit_title, explain: m.overlays_streaming_widget_pit_description },
 };
 
 export function overlayWidgetCopy(widget: OverlayWidget): { title: string; explain: string } {
@@ -91,7 +98,8 @@ function NumberField({ label, field, value, onCommit }: { label: string; field: 
 }
 
 export function OverlayLayoutEditor() {
-  const { query, save, unavailable, layout, dirty, hasDraft, remoteChanged, edit, discard, submit } = useOverlayLayoutDraft();
+  const draft = useOverlayLayoutDraft();
+  const { query, save, unavailable, layout, dirty, hasDraft, remoteChanged, edit, discard, submit } = draft;
   const [newWidget, setNewWidget] = useState<OverlayWidget>(OVERLAY_WIDGETS[0]);
 
   if (unavailable) return null;
@@ -109,6 +117,7 @@ export function OverlayLayoutEditor() {
         </select>
       </label>
     </div>
+    <OverlayPresetControls draft={draft} />
     {layout.placements.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_empty()}</p>}
     <ul className="space-y-3">{layout.placements.map((placement) => <li key={placement.id} className="rounded-md border border-app-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -123,6 +132,9 @@ export function OverlayLayoutEditor() {
           onCommit={(value) => edit((current) => updatePlacement(current, placement.id, { [field]: value }))} />)}
         <div className="text-xs font-medium">{m.overlays_streaming_editor_monitor()}<p className="mt-2 text-sm text-app-text-muted">{placement.monitor ?? m.overlays_streaming_editor_monitor_primary()}</p></div>
       </div>
+      {isInputMarkerWidget(placement.widget) && <InputMarkerReferenceSelect className="mt-2" widgetTitle={overlayWidgetCopy(placement.widget).title} value={placement.reference}
+        onChange={(reference) => edit((current) => setPlacementReference(current, placement.id, reference))} />}
+
     </li>)}</ul>
     <div className="flex flex-wrap items-end gap-2">
       <label className="text-xs font-medium">{m.overlays_streaming_editor_widget()}

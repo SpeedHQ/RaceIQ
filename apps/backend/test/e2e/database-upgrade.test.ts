@@ -19,14 +19,24 @@ import { migrations } from "@raceiq/db/migrations";
 const COMPLETE = "[SessionRepair] Historical session reconciliation complete:";
 const DEFERRED = "[StartupWorker] Deferred until recording layout migration completes";
 const temporaryDirectories: string[] = [];
+const CLEANUP_DEADLINE_MS = 30_000;
 afterEach(async () => {
-  // Wait until the test's stack has returned before collecting libsql's native
-  // statement handles. Windows cannot unlink a database while those remain open.
-  if (process.platform === "win32") { Bun.gc(true); await Bun.sleep(0); }
   for (const directory of temporaryDirectories.splice(0)) {
     const started = performance.now();
     console.log(`[Upgrade] Removing temporary data: ${directory}`);
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    for (;;) {
+      // libsql statement handles close only when their native finalizers run. Windows cannot
+      // unlink an open database, and with a large shared heap (other test files in the same
+      // process) one collection does not reach every finalizer, so collect again until unlocked.
+      if (process.platform === "win32") { Bun.gc(true); await Bun.sleep(50); }
+      try {
+        await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+        break;
+      } catch (error) {
+        const busy = process.platform === "win32" && (error as NodeJS.ErrnoException).code === "EBUSY";
+        if (!busy || performance.now() - started > CLEANUP_DEADLINE_MS) throw error;
+      }
+    }
     console.log(`[Upgrade] Temporary data removed in ${Math.round(performance.now() - started)}ms`);
   }
 }, 60_000);

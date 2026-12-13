@@ -114,5 +114,7 @@ apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
 apps/backend/test/lap-analysis/ac-evo-overview-reference.test.ts
 apps/backend/test/overlays/layout-routes.test.ts
+apps/backend/test/overlays/preset-routes.test.ts
+apps/backend/test/live-strategy/input-markers-pipeline.test.ts
 apps/backend/test/runtime/data-dir-lock.test.ts
 apps/backend/test/runtime/udp-listener-failure.test.ts

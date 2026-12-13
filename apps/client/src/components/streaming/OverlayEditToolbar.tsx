@@ -1,13 +1,15 @@
 import { useState, type CSSProperties, type HTMLAttributes } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
-import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS } from "@raceiq/shared/overlays/layout";
+import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, isInputMarkerWidget } from "@raceiq/shared/overlays/layout";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
 import type { OverlayHost } from "@/hooks/useOverlayHost";
 import type { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
-import { addPlacement, canAddPlacement, removePlacement, updatePlacement } from "@/lib/overlay-layout-edit";
+import { addPlacement, canAddPlacement, removePlacement, setPlacementReference, updatePlacement } from "@/lib/overlay-layout-edit";
+import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
+import { OverlayPresetControls } from "./OverlayPresetControls";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
 
 export type OverlayLayoutDraft = ReturnType<typeof useOverlayLayoutDraft>;
@@ -59,17 +61,21 @@ export function OverlayEditToolbar({ draft, host, style, headerProps }: {
     </section>;
   } else {
     body = <div className="space-y-3">
+      <OverlayPresetControls draft={draft} />
       <Button type="button" size="sm" variant="app-primary" className="w-full" disabled={atLimit} onClick={() => setCatalogOpen(true)}><Plus className="size-3.5" />{m.overlays_toolbar_add()}</Button>
       {atLimit && <p className="text-xs text-app-text-muted">{m.overlays_streaming_editor_limit_reached({ max: MAX_OVERLAY_PLACEMENTS })}</p>}
       {layout.placements.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_empty()}</p>}
       <ul className="space-y-2">{layout.placements.map((placement) => {
         const title = overlayWidgetCopy(placement.widget).title;
-        return <li key={placement.id} className="flex items-center gap-2 rounded-md border border-app-border bg-app-surface px-3 py-2">
+        return <li key={placement.id} className="flex flex-wrap items-center gap-2 rounded-md border border-app-border bg-app-surface px-3 py-2">
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
           <Switch aria-label={`${m.overlays_streaming_editor_enabled()}: ${title}`} checked={placement.enabled}
             onCheckedChange={(checked) => edit((current) => updatePlacement(current, placement.id, { enabled: checked }))} />
           <Button type="button" size="icon-sm" variant="app-ghost" aria-label={`${m.overlays_streaming_editor_remove()}: ${title}`}
             onClick={() => edit((current) => removePlacement(current, placement.id))}><Trash2 className="size-3.5" /></Button>
+          {isInputMarkerWidget(placement.widget) && <InputMarkerReferenceSelect className="basis-full" widgetTitle={title} value={placement.reference}
+            onChange={(reference) => edit((current) => setPlacementReference(current, placement.id, reference))} />}
+
         </li>;
       })}</ul>
     </div>;

@@ -14,6 +14,7 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { PitTracker } from "../live-strategy/pit-tracker";
+import { InputMarkerTracker, loadAllTimeBestMarkerLap } from "../live-strategy/input-marker-tracker";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
@@ -48,6 +49,7 @@ export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
   private pitTracker = new PitTracker();
+  private inputMarkerTracker: InputMarkerTracker;
   private _lapDetector: ILapDetector | null = null;
   private _lapDetectorGameId: GameId | null = null;
   private _totalProcessed = 0;
@@ -142,6 +144,7 @@ export class LiveTelemetryPipeline {
       : new SparseSessionRecorderAdapter("mine", {}, "offline"));
     this._bypassPacketRateFilter = options?.bypassPacketRateFilter ?? false;
     this._skipHistorySeeding = options?.skipHistorySeeding ?? false;
+    this.inputMarkerTracker = new InputMarkerTracker(this._skipHistorySeeding ? null : loadAllTimeBestMarkerLap);
     this._skipDevState = options?.skipDevState ?? false;
     this._enqueueSessionCaptureSplits = options?.enqueueSessionCaptureSplits ?? true;
     this._onSessionFinalized = options?.onSessionFinalized;
@@ -543,6 +546,7 @@ export class LiveTelemetryPipeline {
 
         await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
         this.pitTracker.reset();
+        this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
         this.pitTracker.setTireThresholds(adapter.tireHealthThresholds.yellow);
         this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
         if (!this._skipHistorySeeding) {
@@ -555,6 +559,7 @@ export class LiveTelemetryPipeline {
       },
 
       onLapComplete: (event) => {
+        this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
         if (event.isValid && isPaceLap(event.classification)) {
           this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
         }
@@ -824,6 +829,12 @@ export class LiveTelemetryPipeline {
     // per-packet call; skipped entirely (no cost) unless the client opted in.
     const liveIssues = this._liveIssuesEnabled ? detectLiveIssues(packet, this.sectorTracker.getTrackLength()) : undefined;
 
+    const markerTrackLength = this.sectorTracker.getTrackLength();
+    const lapDistanceM = sectors && markerTrackLength > 0 && Number.isFinite(packet.DistanceTraveled)
+      ? packet.DistanceTraveled - this.sectorTracker.getLapDistStart()
+      : null;
+    const inputMarkers = this.inputMarkerTracker.feed(packet, lapDistanceM, markerTrackLength);
+
     const projection = this.projector.project({
       packet,
       nativeValues: liveNativeValuesFor(packet),
@@ -831,10 +842,11 @@ export class LiveTelemetryPipeline {
       sectors,
       pit,
       liveIssues,
+      inputMarkers,
       runRoute: this.liveRunRoute(adapter, packet),
       receivedAtMs: Date.now(),
     });
-    this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, projection });
+    this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
 
     if (!this._skipDevState && this.ws.wantsDevState) {
       this.ws.broadcastDevState({

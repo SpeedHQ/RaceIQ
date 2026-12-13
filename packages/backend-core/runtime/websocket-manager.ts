@@ -11,6 +11,7 @@
 import type { ServerWebSocket } from "bun";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveSectorData, LivePitData } from "@raceiq/shared/racing/live/types";
+import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { LapMeta, SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardUpdatedMessage } from "@raceiq/shared/racing/sessions/dashboard";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
@@ -384,6 +385,7 @@ export class WebSocketManager {
     _sectors?: LiveSectorData | null,
     _pit?: LivePitData | null,
     _liveIssues?: TuneIssue[],
+    _inputMarkers?: LiveInputMarkers | null,
   ): void {
     this._packetCount++;
 
