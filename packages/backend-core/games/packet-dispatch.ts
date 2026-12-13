@@ -169,13 +169,26 @@ function trackParserInput(adapter: ServerGameAdapter, frame: Buffer, timestampMs
 }
 
 
+const liveNativeValues = new WeakMap<TelemetryPacket, Readonly<Record<string, unknown>>>();
+
+/** Native channels snapshotted when `packet` was parsed; undefined for games without a hook. */
+export function liveNativeValuesFor(packet: TelemetryPacket): Readonly<Record<string, unknown>> | undefined {
+  return liveNativeValues.get(packet);
+}
+
 function parseRecognizedFrame(
   adapter: ServerGameAdapter,
   frame: Buffer,
   timestampMs?: number,
 ): TelemetryPacket | null {
   trackParserInput(adapter, frame, timestampMs);
-  return adapter.tryParse(frame, parserStates.get(adapter.id), timestampMs);
+  const state = parserStates.get(adapter.id);
+  const packet = adapter.tryParse(frame, state, timestampMs);
+  if (packet && adapter.liveNativeValues) {
+    const values = adapter.liveNativeValues(state);
+    if (values) liveNativeValues.set(packet, values);
+  }
+  return packet;
 }
 
 /**

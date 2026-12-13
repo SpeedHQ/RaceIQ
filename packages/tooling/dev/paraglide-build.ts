@@ -185,6 +185,17 @@ async function installInPlace(
   }
 }
 
+/** Paraglide exits 0 when a plugin fails to load, emitting an empty message index. */
+async function assertAllMessagesCompiled(clientRoot: string, outdir: string): Promise<void> {
+  const settings = JSON.parse(await readFile(join(clientRoot, "project.inlang/settings.json"), "utf8"));
+  const baseMessagesPath = join(clientRoot, settings["plugin.inlang.messageFormat"].pathPattern.replace("{locale}", settings.baseLocale));
+  const expected = Object.keys(JSON.parse(await readFile(baseMessagesPath, "utf8"))).filter((key) => key !== "$schema").length;
+  const compiled = (await readdir(join(outdir, "messages"))).filter((file) => file.endsWith(".js") && file !== "_index.js").length;
+  if (compiled !== expected) {
+    throw new Error(`Paraglide compiled ${compiled} of ${expected} base-locale messages; check plugin load errors above`);
+  }
+}
+
 async function compile(clientRoot: string, key: string): Promise<void> {
   const startedAt = performance.now();
   const elapsed = () => `${((performance.now() - startedAt) / 1000).toFixed(1)}s`;
@@ -211,6 +222,7 @@ async function compile(clientRoot: string, key: string): Promise<void> {
       clearInterval(heartbeat);
     }
     if (status !== 0) throw new Error(`Paraglide compile failed (${status})`);
+    await assertAllMessagesCompiled(clientRoot, stageOut);
     await emitParaglideDeclarations(clientRoot, stageOut);
     console.log("[Paraglide] Validating generated output...");
     const generated = await outputDigest(stageOut);

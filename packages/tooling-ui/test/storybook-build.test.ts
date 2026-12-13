@@ -40,13 +40,19 @@ test("Git hook environment cannot replace caller staging", async () => {
   const before = Bun.spawnSync(["git", "ls-files", "--stage"], { cwd: parent.root, env: parentEnv }).stdout.toString();
   // Git exports this variable when pre-commit runs tooling tests. Set it at
   // child-process startup, exactly like a real hook, rather than mutating env.
+  // An empty config keeps the repository preloads (database, recording
+  // fixtures) out of the child; the build key needs neither.
+  const configDir = await mkdtemp(path.join(os.tmpdir(), "storybook-cache-config-"));
+  fixtures.push(configDir);
+  const configPath = path.join(configDir, "bunfig.toml");
+  await writeFile(configPath, "[test]\n");
   const hookRun = Bun.spawnSync([
-    process.execPath, "test", import.meta.path,
+    process.execPath, "test", `--config=${configPath}`, import.meta.path,
     "--test-name-pattern", "^build key changes for tracked edits",
     "--timeout", "60000",
   ], {
-    cwd: path.resolve(ROOT_DIR, "."),
-    env: { ...parentEnv, GIT_INDEX_FILE: path.join(parent.root, ".git/index"), RACEIQ_UNIT_TESTS: "1" },
+    cwd: ROOT_DIR,
+    env: { ...parentEnv, GIT_INDEX_FILE: path.join(parent.root, ".git/index") },
   });
   expect(hookRun.exitCode).toBe(0);
   const after = Bun.spawnSync(["git", "ls-files", "--stage"], { cwd: parent.root, env: parentEnv }).stdout.toString();

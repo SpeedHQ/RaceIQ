@@ -132,17 +132,16 @@ export class KunosLapDetector implements ILapDetector {
     let isValid: boolean;
     let invalidReason: string | null = null;
     let classification: LapClassification | null = null;
-    const pitReason = classifyPitCycleLap(packets);
-    const pitCycleInvalid = pitReason === "pit lap" || session.gameId === "ac-evo" && pitReason !== null;
+    const pitReason = openRoute ? null : classifyPitCycleLap(packets);
     classification = classifyLapCategory(packets, pitReason, capture.trigger);
     if (capture.invalidReason) { isValid = false; invalidReason = capture.invalidReason; }
     else if (capture.silent) { isValid = false; invalidReason = "incomplete"; }
     else {
       const recordedValidity = session.gameId === "acc" ? resolveAccRecordedLapValidity(packets, capture.trigger !== undefined) : null;
-      const quality = assessLapRecording(packets, lapTime, { closed: !openRoute && !pitCycleInvalid });
+      const quality = assessLapRecording(packets, lapTime, { closed: !openRoute && !pitReason });
       classification = classifyLapCategory(packets, pitReason, capture.trigger, quality.valid);
-      isValid = !pitCycleInvalid && recordedValidity !== false && quality.valid;
-      invalidReason = pitCycleInvalid ? this.classifyCarReset(packets) ?? pitReason : recordedValidity === false ? "game reported invalid" : quality.valid ? null : quality.reason;
+      isValid = recordedValidity !== false && quality.valid;
+      invalidReason = recordedValidity === false ? "game reported invalid" : quality.valid ? null : quality.reason;
       if (isValid) {
         const reason = this.classifyCarReset(packets) ?? this.classifyTrackLimits(packets);
         if (reason) { isValid = false; invalidReason = reason; }

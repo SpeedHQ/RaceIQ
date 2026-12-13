@@ -8,7 +8,6 @@ import type { Point, TrackInfo, TrackSectors, TrackSegment, TrackBoundaries } fr
 import type { TrackLap } from "./laps";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashboard";
-import type { CalibrationComparison } from "./calibration";
 import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "./time-attack";
 
 export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
@@ -70,7 +69,7 @@ export interface ResolvedCatalogueNames {
   carNames: Record<string, string>;
 }
 export interface QueryValue<T> { data: T | undefined; isLoading: boolean }
-export interface ProcessingStatusProps {
+interface ProcessingStatusProps {
   processing: ProcessingMetadata | undefined;
   loading?: boolean;
   onRefresh?: () => void;
@@ -122,7 +121,7 @@ export type CatalogueButtonProps = BaseButton.Props & {
   variant?: "plain" | "app-ghost" | "app-primary" | "app-outline";
   size?: "content" | "app-sm";
 };
-export type CatalogueTableProps = ComponentProps<"table"> & { containerClassName?: string };
+type CatalogueTableProps = ComponentProps<"table"> & { containerClassName?: string };
 export type CatalogueSortableHeadProps = Omit<ComponentProps<"th">, "onClick" | "aria-sort"> & {
   direction?: "ascending" | "descending";
   onSort: () => void;
@@ -154,7 +153,6 @@ export type TracksCatalogueSimpleMessage =
   | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_all_classes" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
-  | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history"
   | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m"
   | "trackdetail_pace_over_time" | "trackdetail_since_first_session" | "trackdetail_per_session" | "trackdetail_vs_first_session" | "trackdetail_show_source_laps" | "trackdetail_lap_spread" | "trackdetail_lap_spread_caption" | "trackdetail_sector_spread" | "trackdetail_sector_spread_caption" | "trackdetail_best_by_lap_number" | "trackdetail_best_by_lap_number_caption"
   | "trackdetail_gap_to_best" | "trackdetail_left_on_table" | "trackdetail_left_on_table_tooltip" | "trackdetail_consistency_tooltip" | "trackdetail_all_session_types"
@@ -163,10 +161,6 @@ export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () 
   trackdetail_map_alt: (input: { track: string; variant: string }) => string;
   trackinfo_sections: (input: { n: string }) => string;
   trackinfo_pit_stalls: (input: { n: string }) => string;
-  trackcalibration_fit_lap: (input: { sequence: number; lapNumber: number }) => string;
-  trackcalibration_rmse_unavailable: (input: { points: number }) => string;
-  trackcalibration_rmse: (input: { rmse: string; points: number }) => string;
-  trackcalibration_no_history: (input: { points: number }) => string;
   spectate_track_scene_loading: (input: { game: string }) => string;
   free_roam_scene_not_found: (input: { game: string }) => string;
   free_roam_scene_unavailable: (input: { game: string }) => string;
@@ -191,12 +185,13 @@ export interface TracksCatalogueOperations {
   saveSegments: (id: string, gameId: GameId | undefined, segments: TrackSegment[]) => Promise<{ ok: boolean }>;
   saveSectorBounds: (id: string, gameId: GameId | undefined, bounds: SectorBounds) => Promise<{ ok: boolean }>;
   boundaries: (id: string, gameId?: GameId) => Promise<TrackBoundaries | null>;
-  calibrationComparison: (id: string) => Promise<CalibrationComparison | null>;
   freeRoamRoutes: (map: string, kind: FreeRoamRouteKind) => Promise<TimeAttackRoutesResponse>;
   /** `null` when the map or route is unknown (404). */
   freeRoamRoute: (map: string, kind: FreeRoamRouteKind, routeId: string) => Promise<TimeAttackRouteResponse | null>;
   /** Rejects when the chart is unavailable, e.g. the game is not installed. */
   roadChartIndex: (map: string) => Promise<RoadChartIndex>;
+  /** Whether the AC EVO installation that serves satellite and road chart layers is available. */
+  evoSceneAvailable: () => Promise<boolean>;
 }
 
 export interface TracksCatalogueHost {

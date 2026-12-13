@@ -118,7 +118,6 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
 
   // Re-fetch outline on lap completion if we don't have a recorded one yet.
   // The server may have just recorded the first lap trace.
-  // Also re-fetch boundaries (calibration may have completed after a lap).
   useEffect(() => {
     if (!sample) return;
     const trackId = lastTrackIdRef.current;
@@ -139,19 +138,6 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
             setNoOutline(false);
           }
         })
-        .catch(() => {});
-    }
-
-    // Re-fetch boundaries — calibration may now provide game-space coords
-    // Boundary state is intentionally not an effect dependency: a response
-    // must not trigger another fetch before the next lap checks calibration.
-    if (!boundaries || (boundaries.coordSystem !== "forza" && boundaries.coordSystem !== "f1-2025")) {
-      client.api["track-boundaries"][":trackId"]
-        .$get({ param: { trackId: encodeURIComponent(trackId) }, query: { gameId: gameId ?? undefined } })
-        .then((r) => r.json() as any) // eslint-disable-line @typescript-eslint/no-explicit-any
-        .then((data: any) => {
-          if (data) setBoundaries(data);
-        }) // eslint-disable-line @typescript-eslint/no-explicit-any
         .catch(() => {});
     }
   }, [gameId, isRecorded, sample?.lapNumber]);

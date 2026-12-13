@@ -44,6 +44,8 @@ export interface DashboardEntityTotal {
   identity: string;
   seconds: number;
   share: number;
+  /** Set when the entry is one AC EVO free-roam route rather than a whole track; `identity` stays the free-roam map's track. */
+  route?: Pick<FreeRoamRunMeta, "kind" | "map" | "routeId" | "routeName">;
 }
 export interface DashboardDistribution {
   totalSeconds: number;
@@ -63,6 +65,8 @@ export interface DashboardFavourite {
   distanceLaps: number;
   /** Null = no confirmed result evidence; zero = confirmed no podiums. */
   podiums: number | null;
+  /** Set when the favourite is one AC EVO free-roam route rather than a whole track; `nativeId` stays the free-roam map's track. */
+  route?: Pick<FreeRoamRunMeta, "kind" | "map" | "routeId" | "routeName">;
 }
 export interface DashboardConsistency {
   sessions: number;
@@ -83,7 +87,15 @@ export interface DashboardRecentSession {
   lapCount: number;
   bestLapSeconds: number | null;
   /** Set when the entry is one AC EVO free-roam run (a single lap), not a session; open it as a lap replay. */
-  run?: Omit<FreeRoamRunMeta, "checkpointsMs"> & { lapId: number; lapTime: number; isValid: boolean };
+  run?: Omit<FreeRoamRunMeta, "checkpointsMs"> & {
+    lapId: number;
+    lapTime: number;
+    isValid: boolean;
+    /** Route sector times in seconds, checkpoint to checkpoint; 0 where a bounding checkpoint was missed. */
+    sectorTimes: number[];
+    /** Route length in metres. */
+    distanceM: number;
+  };
 }
 export interface DashboardResponse {
   request: DashboardRequest;

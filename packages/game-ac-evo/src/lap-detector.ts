@@ -8,8 +8,8 @@ import { getAllAcEvoFreeRoamRoutes, matchTimeAttackRun } from "@raceiq/game-ac-e
 
 import { isAcEvoTouristLayout } from "./layout-policy";
 import { acEvoFreeRoamMap, TIME_ATTACK_FINISH_PHASE } from "./time-attack";
-// v7: a car reset (teleport while the lap timer runs) invalidates the lap.
-export const LAP_DETECTOR_AC_EVO_ID = "ac_evo_lapdetector_v7";
+// v8: a restarted activity ends the attempt as "restarted" and the restarted run records as a new lap.
+export const LAP_DETECTOR_AC_EVO_ID = "ac_evo_lapdetector_v8";
 
 /** A car reset moves the car ~55 m while the lap timer keeps running; driving never covers this between frames. */
 const RESET_JUMP_M = 30;

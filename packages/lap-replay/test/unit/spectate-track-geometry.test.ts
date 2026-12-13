@@ -273,7 +273,7 @@ test("fallback outline stays solid while recorded car lines retain true run gaps
 test("unregistered geometry retains validated coordinate fitting", () => {
   const runtime = geometry("fm-2023", center.map(p => ({ x: p.x + 3, z: p.z })));
   const raw = (points: Point[]) => points.map(p => ({ x: p.x * 10, z: p.z * 10 }));
-  runtime.setOutline(null, { leftEdge: raw(leftEdge), rightEdge: raw(rightEdge), centerLine: raw(center), pitLane: null, raceLine: null, coordSystem: "tumftm" });
+  runtime.setOutline(null, { leftEdge: raw(leftEdge), rightEdge: raw(rightEdge), centerLine: raw(center), pitLane: null, raceLine: null, coordSystem: "unregistered" });
   expect(runtime.edgeRuns[0][0].x).toBeCloseTo(leftEdge[0].x + 3 - origin.x, 6);
   expect(runtime.edgeRuns[0][0].z).toBeCloseTo(leftEdge[0].z - origin.z, 6);
 });

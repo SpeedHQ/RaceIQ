@@ -1,7 +1,36 @@
 import { randomUUID } from "node:crypto";
-import { performance } from "node:perf_hooks";
-import { mkdir, open, unlink, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
+import { Cause, Data, Effect, Exit } from "effect";
+import { WorkerSessionRecorder } from "./worker-recorder";
+
+const UNBOUNDED_BYTES = 2 ** 40;
+
+class WriterQueueCapacityExceeded extends Data.TaggedError("WriterQueueCapacityExceeded")<{ readonly message: string }> {
+  constructor() { super({ message: "Writer queue capacity exceeded" }); }
+}
+class WriterClosed extends Data.TaggedError("WriterClosed")<{ readonly message: string }> {
+  constructor() { super({ message: "Writer is closing" }); }
+}
+class StandbyNotReady extends Data.TaggedError("StandbyNotReady")<{ readonly message: string }> {
+  constructor() { super({ message: "Standby file is not ready" }); }
+}
+class RetiringLimitReached extends Data.TaggedError("RetiringLimitReached")<{ readonly message: string }> {
+  constructor() { super({ message: "Retiring file limit reached" }); }
+}
+
+class RecorderOperationFailed extends Data.TaggedError("RecorderOperationFailed")<{ readonly cause: unknown }> {}
+
+const originalError = (error: unknown): unknown => error instanceof RecorderOperationFailed ? error.cause : error;
+
+const attempt = <A>(thunk: () => PromiseLike<A>): Effect.Effect<A, RecorderOperationFailed> =>
+  Effect.tryPromise({ try: thunk, catch: cause => new RecorderOperationFailed({ cause }) });
+
+const runEdge = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> => {
+  const exit = await Effect.runPromiseExit(effect);
+  if (Exit.isSuccess(exit)) return exit.value;
+  throw originalError(Cause.squash(exit.cause));
+};
+
 export interface PreopenedFileInfo { id: string; path: string; byteLength: number }
 export interface PreopenedFileWriterOptions {
   maxRetiringFiles?: number;
@@ -15,22 +44,18 @@ export interface PreopenedFileWriterOptions {
 }
 type FileState = {
   info: PreopenedFileInfo;
-  handle: Promise<FileHandle>;
-  queue: Buffer[];
+  recorder: WorkerSessionRecorder;
+  openPromise: Promise<void>;
+  opened: boolean;
   queued: number;
-  head: number;
   writtenBytes: number;
   durable: boolean;
-  closeSuccessful: boolean;
-  timer?: NodeJS.Timeout;
-  drain?: Promise<void>;
-  close?: Promise<void>;
-  closed: boolean;
+  durablePromise?: Promise<void>;
   enqueuedAt?: number;
-  opened?: FileHandle;
+  closing?: Promise<void>;
 };
 
-/** Low-latency bounded writer backed by an active and pre-opened standby file. */
+/** Low-latency bounded writer backed by an active and pre-opened standby file; file I/O runs on per-file writer threads. */
 export class PreopenedFileWriter {
   readonly ready: Promise<void>;
   get active(): PreopenedFileInfo { return this.activeState.info; }
@@ -39,9 +64,9 @@ export class PreopenedFileWriter {
   private standbyPromise: Promise<FileState>;
   private readonly retirees = new Set<Promise<void>>();
   private readonly states = new Set<FileState>();
+  private readonly progressWaiters = new Set<() => void>();
   private readonly maxQueued: number;
   private readonly maxRetiring: number;
-  private writeFailed = false;
   private readonly maxBatch: number;
   private readonly delay: number;
   private readonly onClosed?: PreopenedFileWriterOptions["onClosed"];
@@ -65,14 +90,21 @@ export class PreopenedFileWriter {
     this.onDurable = options.onDurable;
     if (![this.maxQueued, this.maxRetiring, this.maxBatch].every(Number.isSafeInteger) || this.maxQueued < 1 || this.maxRetiring < 1 || this.maxBatch < 1 || !Number.isFinite(this.delay) || this.delay < 0) throw new RangeError("Invalid writer limits");
     this.activeState = this.makeState();
-    
     this.standby = this.makeState();
-    this.standbyPromise = Promise.all([this.activeState.handle, this.standby.handle]).then(() => this.standby!).catch(error => { this.fail(error); throw error; });
+    const bothOpen = Effect.all([attempt(() => this.activeState.openPromise), attempt(() => this.standby!.openPromise)], { concurrency: "unbounded" });
+    this.standbyPromise = runEdge(bothOpen.pipe(
+      Effect.as(this.standby),
+      Effect.tapError(error => Effect.sync(() => this.fail(originalError(error)))),
+    ));
     void this.standbyPromise.catch(() => {});
-    this.ready = Promise.all([this.activeState.handle, this.standby.handle]).then(() => undefined).catch(error => {
-      this.fail(error);
-      return Promise.allSettled([...this.states].map(state => this.closeState(state, true))).then(() => { throw error; });
-    });
+    this.ready = runEdge(bothOpen.pipe(
+      Effect.asVoid,
+      Effect.catch(error => Effect.gen({ self: this }, function* () {
+        this.fail(originalError(error));
+        yield* Effect.forEach([...this.states], state => Effect.promise(() => this.closeState(state, true)), { concurrency: "unbounded" });
+        return yield* error;
+      })),
+    ));
     void this.ready.catch(() => {});
   }
 
@@ -83,32 +115,32 @@ export class PreopenedFileWriter {
 
   appendOwned(bytes: Buffer): void {
     if (this.failure !== undefined) throw this.failure;
-    if (this.closing) throw new Error("Writer is closing");
+    if (this.closing) throw new WriterClosed();
     if (!Buffer.isBuffer(bytes)) throw new TypeError("appendOwned requires a Buffer");
     if (this.queued + bytes.length > this.maxQueued) {
-      const error = new Error("Writer queue capacity exceeded"); this.fail(error); throw error;
+      const error = new WriterQueueCapacityExceeded(); this.fail(error); throw error;
     }
     if (bytes.length === 0) return;
     const state = this.activeState;
     if (state.queued === 0) state.enqueuedAt = performance.now();
-    state.queue.push(bytes);
+    state.recorder.writeRawCaptureBytes(bytes);
     state.queued += bytes.length;
     state.info.byteLength += bytes.length;
     this.queued += bytes.length;
-    if (state.opened) this.schedule(state);
+    if (this.delay === 0 || state.queued >= this.maxBatch) state.recorder.flush();
   }
 
   rotate(): { previous: PreopenedFileInfo; current: PreopenedFileInfo } {
     if (this.failure !== undefined) throw this.failure;
-    if (this.closing) throw new Error("Writer is closing");
-    if (!this.standby?.opened) throw new Error("Standby file is not ready");
-    if (this.retirees.size >= this.maxRetiring) throw new Error("Retiring file limit reached");
+    if (this.closing) throw new WriterClosed();
+    if (!this.standby?.opened) throw new StandbyNotReady();
+    if (this.retirees.size >= this.maxRetiring) throw new RetiringLimitReached();
     const previous = this.activeState;
     this.activeState = this.standby;
     this.standby = undefined;
     this.retire(previous);
     const replenishing = this.makeState();
-    this.standbyPromise = replenishing.handle.then(() => {
+    this.standbyPromise = replenishing.openPromise.then(() => {
       if (!this.closing && this.failure === undefined) this.standby = replenishing;
       else void this.closeState(replenishing, true);
       return replenishing;
@@ -117,91 +149,64 @@ export class PreopenedFileWriter {
     return { previous: previous.info, current: this.activeState.info };
   }
 
-  flush(): void { this.schedule(this.activeState, true); }
+  flush(): void { this.activeState.recorder.flush(); }
+
   async drainQueued(): Promise<void> {
     while (this.queued > 0) {
       if (this.failure !== undefined) throw this.failure;
-      const pending: Promise<void>[] = [];
-      for (const state of this.states) {
-        if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
-        if (state.drain) pending.push(state.drain);
-        else if (state.queued) pending.push(this.drain(state));
-      }
-      await Promise.all(pending);
+      for (const state of this.states) state.recorder.flush();
+      const { promise, resolve } = Promise.withResolvers<void>();
+      this.progressWaiters.add(resolve);
+      await promise;
     }
     if (this.failure !== undefined) throw this.failure;
   }
 
   close(): Promise<void> {
-    if (!this.closing) this.closing = this.closeImpl();
+    if (!this.closing) this.closing = runEdge(this.closeEffect());
     return this.closing;
   }
 
   private makeState(): FileState {
     const id = randomUUID();
-    const state: FileState = { info: { id, path: join(this.directory, `${id}.bin`), byteLength: 0 }, handle: Promise.resolve(undefined as never), queue: [], queued: 0, head: 0, writtenBytes: 0, durable: false, closeSuccessful: false, closed: false };
+    const info: PreopenedFileInfo = { id, path: join(this.directory, `${id}.bin`), byteLength: 0 };
+    // Raw bytes bypass the sparse encoder, so its game id never reaches the file.
+    const recorder = new WorkerSessionRecorder(undefined, {
+      exclusiveFile: true, preopen: true, headerCountOffset: null, patchCountOnClose: false, syncIntervalMs: 0,
+      maxBatchDelayMs: this.delay, maxBatchBytes: UNBOUNDED_BYTES, maxInFlightBytes: UNBOUNDED_BYTES, slowFlushLabel: id,
+    });
+    const state: FileState = { info, recorder, openPromise: Promise.resolve(), opened: false, queued: 0, writtenBytes: 0, durable: false };
+    state.openPromise = runEdge(attempt(() => recorder.opened).pipe(Effect.andThen(() => Effect.sync(() => { state.opened = true; }))));
+    void state.openPromise.catch(() => {});
+    recorder.onWrittenAcknowledgement(acknowledgement => {
+      const bytes = acknowledgement.sourceByteLength - state.writtenBytes;
+      if (bytes > 0) {
+        state.writtenBytes = acknowledgement.sourceByteLength;
+        state.queued -= bytes;
+        this.queued -= bytes;
+        const durationMs = Math.max(0, performance.now() - (state.enqueuedAt ?? performance.now()));
+        if (state.queued === 0) state.enqueuedAt = undefined;
+        try { this.onWritten?.(info, bytes, durationMs); } catch (error) { this.fail(error); }
+      }
+      this.notifyProgress();
+    });
+    recorder.onDurableAcknowledgement(() => {
+      if (state.durable) return;
+      state.durable = true;
+      state.durablePromise = (async () => {
+        try { await this.onDurable?.(info); } catch (error) { this.fail(error); }
+      })();
+    });
+    recorder.onFailure(error => { this.fail(error); this.notifyProgress(); });
+    recorder.start(info.path);
     this.states.add(state);
-    state.handle = mkdir(this.directory, { recursive: true }).then(() => open(state.info.path, "wx")).then(handle => { state.opened = handle; if (state.queue.length) this.schedule(state); return handle; }).catch(error => { this.fail(error); throw error; });
-    void state.handle.catch(() => {});
     return state;
   }
 
-  private schedule(state: FileState, immediate = false): void {
-    if (state.drain || state.closed || !state.opened) return;
-    if (state.timer) {
-      if (!immediate && state.queued < this.maxBatch) return;
-      clearTimeout(state.timer);
-      state.timer = undefined;
-    }
-    if (immediate || state.queued >= this.maxBatch || this.delay === 0) void this.drain(state);
-    else state.timer = setTimeout(() => { state.timer = undefined; void this.drain(state); }, this.delay);
-  }
-
-  private drain(state: FileState): Promise<void> {
-    if (state.drain) return state.drain;
-    const run = async () => {
-      const handle = await state.handle;
-      while (state.head < state.queue.length && !this.writeFailed) {
-        const batch: Buffer[] = [];
-        let size = 0;
-        while (state.head < state.queue.length && size < this.maxBatch) {
-          const next = state.queue[state.head]!;
-          const take = Math.min(next.length, this.maxBatch - size);
-          batch.push(take === next.length ? next : next.subarray(0, take));
-          size += take;
-          if (take === next.length) state.head++;
-          else state.queue[state.head] = next.subarray(take);
-        }
-        if (state.head === state.queue.length) { state.queue.length = 0; state.head = 0; }
-        else if (state.head >= 256 && state.head * 2 >= state.queue.length) { state.queue.splice(0, state.head); state.head = 0; }
-        let vectorIndex = 0;
-        let vectorOffset = 0;
-        while (vectorIndex < batch.length) {
-          const vectors = batch.slice(vectorIndex);
-          if (vectorOffset) vectors[0] = vectors[0]!.subarray(vectorOffset);
-          const result = await handle.writev(vectors);
-          if (result.bytesWritten <= 0) throw new Error("File write made no progress");
-          this.queued -= result.bytesWritten;
-          state.queued -= result.bytesWritten;
-          state.writtenBytes += result.bytesWritten;
-          let consumed = result.bytesWritten;
-          while (vectorIndex < batch.length) {
-            const remaining = batch[vectorIndex]!.length - vectorOffset;
-            if (consumed < remaining) { vectorOffset += consumed; break; }
-            consumed -= remaining;
-            vectorIndex++;
-            vectorOffset = 0;
-          }
-          const durationMs = Math.max(0, performance.now() - (state.enqueuedAt ?? performance.now()));
-          try { this.onWritten?.(state.info, result.bytesWritten, durationMs); } catch (error) { this.fail(error); throw error; }
-          if (state.queued === 0) state.enqueuedAt = undefined;
-        }
-      }
-    };
-    const promise = run().catch(error => { this.writeFailed = true; this.fail(error); throw error; }).finally(() => { state.drain = undefined; if (state.head < state.queue.length && !this.writeFailed) this.schedule(state, true); });
-    state.drain = promise;
-    void promise.catch(() => {});
-    return promise;
+  private notifyProgress(): void {
+    const waiters = [...this.progressWaiters];
+    this.progressWaiters.clear();
+    for (const resolve of waiters) resolve();
   }
 
   private retire(state: FileState): void {
@@ -211,36 +216,24 @@ export class PreopenedFileWriter {
   }
 
   private closeState(state: FileState, removeEmpty: boolean): Promise<void> {
-    if (state.close) return state.close;
-    state.close = (async () => {
-      clearTimeout(state.timer);
-      state.timer = undefined;
-      while (true) {
-        if (state.drain) await state.drain.catch(() => {});
-        if (state.head < state.queue.length && !this.writeFailed) {
-          await this.drain(state).catch(() => {});
-          continue;
-        }
-        if (!state.drain) break;
-      }
-      const handle = await state.handle.catch(() => undefined);
-      if (handle && !state.closed) {
-        try {
-          await handle.sync();
-          state.durable = true;
-          await this.onDurable?.(state.info);
-        } catch (error) { this.fail(error); }
-        try { await handle.close(); state.closeSuccessful = true; } catch (error) { this.fail(error); }
-        state.closed = true;
-      }
+    state.closing ??= runEdge(this.closeStateEffect(state, removeEmpty));
+    return state.closing;
+  }
+
+  private closeStateEffect(state: FileState, removeEmpty: boolean): Effect.Effect<void> {
+    const report = Effect.catch((error: RecorderOperationFailed) => Effect.sync(() => this.fail(error.cause)));
+    return Effect.gen({ self: this }, function* () {
+      let closeSuccessful = false;
+      yield* attempt(() => state.recorder.stop({ removeEmpty })).pipe(
+        Effect.andThen(() => Effect.sync(() => { closeSuccessful = true; })),
+        report,
+      );
+      yield* Effect.promise(async () => { await state.durablePromise; });
       const removeFile = removeEmpty && state.info.byteLength === 0;
-      if (removeFile) await unlink(state.info.path).catch(error => { if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.fail(error); });
-      if (state.closeSuccessful && state.durable && state.writtenBytes === state.info.byteLength && !removeFile) {
-        try { await this.onClosed?.(state.info); } catch (error) { this.fail(error); }
+      if (closeSuccessful && state.durable && state.writtenBytes === state.info.byteLength && !removeFile) {
+        yield* attempt(async () => { await this.onClosed?.(state.info); }).pipe(report);
       }
-      this.states.delete(state);
-    })();
-    return state.close;
+    }).pipe(Effect.ensuring(Effect.sync(() => { this.states.delete(state); })));
   }
 
   private fail(error: unknown): void {
@@ -249,12 +242,15 @@ export class PreopenedFileWriter {
     try { this.onFailure?.(error); } catch {}
   }
 
-  private async closeImpl(): Promise<void> {
-    this.closing = Promise.resolve();
-    await this.ready.catch(() => {});
-    await Promise.allSettled([...this.states].map(state => this.closeState(state, true)));
-    await this.standbyPromise.catch(() => {});
-    await Promise.allSettled([...this.retirees]);
-    if (this.failure !== undefined) throw this.failure;
+  private closeEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.closing = Promise.resolve();
+      const closing = [...this.states].map(state => this.closeState(state, true));
+      yield* Effect.promise(() => this.ready.catch(() => {}));
+      yield* Effect.promise(() => Promise.allSettled(closing));
+      yield* Effect.promise(() => this.standbyPromise.catch(() => {}));
+      yield* Effect.promise(() => Promise.allSettled([...this.retirees]));
+      if (this.failure !== undefined) return yield* Effect.fail(this.failure);
+    });
   }
 }

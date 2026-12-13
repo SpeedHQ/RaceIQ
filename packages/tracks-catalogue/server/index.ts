@@ -15,10 +15,7 @@ import {
 } from "./outline-routes";
 import { trackLeaderboardRoutes } from "./leaderboard-routes";
 import { timeAttackRoutes } from "./time-attack-routes";
-import {
-  trackCalibrationRoutes,
-  trackGeometryRoutes,
-} from "./geometry-routes";
+import { trackGeometryRoutes } from "./geometry-routes";
 
 // Keep registration order identical to the former monolithic router.
 export const trackRoutes = new Hono()
@@ -29,7 +26,6 @@ export const trackRoutes = new Hono()
   .route("/", trackSegmentRoutes)
   .route("/", trackRecomputeOutlineRoutes)
   .route("/", trackLeaderboardRoutes)
-  .route("/", trackCalibrationRoutes)
   .route("/", trackLapSectorRoutes)
   .route("/", trackOutlineRoutes)
   .route("/", trackGeometryRoutes)

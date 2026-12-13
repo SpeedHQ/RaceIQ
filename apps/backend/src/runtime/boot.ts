@@ -38,8 +38,10 @@ import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/da
 import { configureHttpAccess, httpAccess } from "./http-access";
 import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy/server";
 import { readDesktopHostOptions } from "./desktop-host";
+import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/check";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
+import { startEventLoopMonitor } from "./event-loop-monitor";
 
 export interface BootOptions {
   httpPort?: number;
@@ -159,10 +161,12 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
-  installShutdown({
+  const stopEventLoopMonitor = startEventLoopMonitor();
+  const requestShutdown = installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
+    stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
       wsManager.clearDashboardUpdateNotification();
@@ -211,6 +215,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
+    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"));
   }
   process.send?.({ type: "shutdown-ready" });
 
