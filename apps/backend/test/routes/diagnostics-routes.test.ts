@@ -5,6 +5,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { diagnosticsRoutes } from "../../src/routes/system/diagnostics-routes";
 import { logLlmEvent } from "@raceiq/assistant/ai/diagnostic-logging";
+import { APP_VERSION } from "@raceiq/shared/platform/runtime/app-version";
 
 describe("diagnostics export", () => {
   test("includes accepted client event and chat context in logs", async () => {
@@ -49,6 +50,28 @@ describe("diagnostics export", () => {
       chat: { error: string | null };
     };
     expect(diagnostics.chat.error).toBe(marker);
+  });
+
+  test.each([
+    [{}, "server"],
+    [{ RACEIQ_DOCKER_BUILD: "1" }, "docker"],
+    [{ RACEIQ_DESKTOP: "1", RACEIQ_DOCKER_BUILD: "1" }, "tauri"],
+  ] as const)("reports install kind and version for %o", async (env, kind) => {
+    const saved = { RACEIQ_DESKTOP: process.env.RACEIQ_DESKTOP, RACEIQ_DOCKER_BUILD: process.env.RACEIQ_DOCKER_BUILD };
+    delete process.env.RACEIQ_DESKTOP;
+    delete process.env.RACEIQ_DOCKER_BUILD;
+    Object.assign(process.env, env);
+    try {
+      const response = await diagnosticsRoutes.request("/api/diagnostics");
+      const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      const { app } = JSON.parse(strFromU8(archive["diagnostics.json"])) as { app: { installKind: string; version: string } };
+      expect(app).toMatchObject({ installKind: kind, version: APP_VERSION });
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 
   test("includes crash and launcher logs, keeping only the newest bytes", async () => {
