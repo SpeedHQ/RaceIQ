@@ -237,16 +237,23 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
   private _refreshStatic(): void {
     if (!this._graphicsBuffer) return;
     const sessionIdOffset = this._opts.sessionIdOffset;
-    if (sessionIdOffset !== null) {
-      const refreshMs = this._opts.staticRefreshMs;
-      const currentSessionId = this._graphicsBuffer.readInt32LE(sessionIdOffset);
-      if (this._static && (this._lastSessionId !== currentSessionId ||
-          (refreshMs !== undefined && Date.now() - this._lastStaticReadAt >= refreshMs))) {
-        this._staticBuffer = this._readMapped(this._static);
-        this._lastSessionId = currentSessionId;
-        this._lastStaticReadAt = Date.now();
-      }
-    } else if (this._static) {
+    if (sessionIdOffset !== null) this._refreshStaticBySessionId(this._graphicsBuffer, sessionIdOffset);
+    else this._refreshStaticByPolling();
+  }
+
+  private _refreshStaticBySessionId(graphics: Buffer, sessionIdOffset: number): void {
+    const refreshMs = this._opts.staticRefreshMs;
+    const currentSessionId = graphics.readInt32LE(sessionIdOffset);
+    if (this._static && (this._lastSessionId !== currentSessionId ||
+        (refreshMs !== undefined && Date.now() - this._lastStaticReadAt >= refreshMs))) {
+      this._staticBuffer = this._readMapped(this._static);
+      this._lastSessionId = currentSessionId;
+      this._lastStaticReadAt = Date.now();
+    }
+  }
+
+  private _refreshStaticByPolling(): void {
+    if (this._static) {
       // No stable session id available. The game may attach its shared
       // memory before populating the static page (e.g. we connect while
       // it is still in menus), so a single read can capture a zeroed

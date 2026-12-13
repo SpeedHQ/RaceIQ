@@ -27,6 +27,20 @@ export interface CaptureLapDetection {
   ownedCloseLaps: ReadonlySet<CapturedLap>;
 }
 
+function hasOrdinal(ordinals: ReadonlyMap<number, number>, target: number): boolean {
+  for (const owned of ordinals.values()) {
+    if (owned === target) return true;
+  }
+  return false;
+}
+
+function dropOrdinalsBefore(ordinals: Map<number, number>, startOrdinal: number): void {
+  for (const [offset, owned] of ordinals) {
+    if (owned >= startOrdinal) break;
+    ordinals.delete(offset);
+  }
+}
+
 /**
  * Replay a stored capture through the game's lap detector exactly as recording and import did:
  * owned frames carry their byte offset and source ordinal, completion context only closes laps.
@@ -55,14 +69,8 @@ export async function detectCaptureLaps(
     for (const lap of db.laps.slice(checkedLaps)) {
       const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
       if (startOrdinal === undefined) continue;
-      const closeOrdinal = startOrdinal + lap.rawFrameCount;
-      for (const owned of ownedOrdinals.values()) {
-        if (owned === closeOrdinal) { ownedCloseLaps.add(lap); break; }
-      }
-      for (const [offset, owned] of ownedOrdinals) {
-        if (owned >= startOrdinal) break;
-        ownedOrdinals.delete(offset);
-      }
+      if (hasOrdinal(ownedOrdinals, startOrdinal + lap.rawFrameCount)) ownedCloseLaps.add(lap);
+      dropOrdinalsBefore(ownedOrdinals, startOrdinal);
     }
     checkedLaps = db.laps.length;
   };

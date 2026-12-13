@@ -2,9 +2,23 @@ import { useEffect } from "react";
 import { CheckCircle2, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { m } from "@/paraglide/messages";
-import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
+import { telemetryStore, useTelemetryStore, type TelemetryState } from "@/stores/telemetry";
 
 const COMPLETE_DISMISS_MS = 5000;
+
+type ReprocessProgress = NonNullable<TelemetryState["reprocessProgress"]>;
+
+function statusIcon(finished: boolean, succeeded: boolean) {
+  if (!finished) return { Icon: RefreshCw, iconClass: "animate-spin text-status-info" };
+  if (succeeded) return { Icon: CheckCircle2, iconClass: "text-status-success" };
+  return { Icon: TriangleAlert, iconClass: "text-status-danger" };
+}
+
+function statusMessage(progress: ReprocessProgress, finished: boolean, succeeded: boolean): string {
+  if (!finished) return m.root_reprocessing_progress({ done: String(progress.done), total: String(progress.total) });
+  if (succeeded) return m.root_all_sessions_updated();
+  return m.root_reprocessing_partial({ failed: String(progress.failed), total: String(progress.total) });
+}
 
 export function LapReprocessProgress() {
   const progress = useTelemetryStore((state) => state.reprocessProgress);
@@ -21,8 +35,7 @@ export function LapReprocessProgress() {
 
   const title = finished ? m.root_reprocessing_complete() : m.root_reprocessing();
   const percent = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
-  const Icon = !finished ? RefreshCw : succeeded ? CheckCircle2 : TriangleAlert;
-  const iconClass = !finished ? "animate-spin text-status-info" : succeeded ? "text-status-success" : "text-status-danger";
+  const { Icon, iconClass } = statusIcon(finished, succeeded);
 
   return (
     <div role="status" aria-label={title} className="fixed right-4 bottom-4 z-50 w-72 rounded-lg border border-status-info/30 bg-app-surface p-4 shadow-xl">
@@ -36,11 +49,7 @@ export function LapReprocessProgress() {
         )}
       </div>
       <p className={`mb-3 text-xs ${finished && !succeeded ? "text-status-danger" : "text-app-text-muted"}`}>
-        {!finished
-          ? m.root_reprocessing_progress({ done: String(progress.done), total: String(progress.total) })
-          : succeeded
-            ? m.root_all_sessions_updated()
-            : m.root_reprocessing_partial({ failed: String(progress.failed), total: String(progress.total) })}
+        {statusMessage(progress, finished, succeeded)}
       </p>
       <div
         role="progressbar"
