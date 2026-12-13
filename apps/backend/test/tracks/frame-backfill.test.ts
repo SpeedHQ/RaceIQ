@@ -10,6 +10,7 @@ import { userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
 const CSV = "frame-backfill-test.csv";
 const CSV_NEW = "frame-backfill-test-new.csv";
 const CSV_B = "frame-backfill-test-b.csv";
+const ROTATED: readonly string[] = ["lmu", "ams2"];
 const MIRRORED = ["f1-2025", "fm-2023", "lmu", "ams2", "iracing"] as const;
 const CANONICAL = ["acc", "ac-evo"] as const;
 const GAMES = [...MIRRORED, ...CANONICAL] as const;
@@ -17,6 +18,7 @@ const TRACK_IDS = GAMES.map((gameId) => `frame-bf-${gameId}`);
 const POINTS = [{ x: 10, z: 1, speed: 50 }, { x: -4.5, z: 2, speed: 60 }];
 const CSV_BODY = "x,z,speed\n10,1,50\n-4.5,2,60\n";
 const FLIPPED_BODY = "x,z,speed\n-10,1,50\n4.5,2,60\n";
+const ROTATED_BODY = "x,z,speed\n-10,-1,50\n4.5,-2,60\n";
 const BEFORE_UPGRADE = new Date("2020-01-01T00:00:00Z");
 
 function writeOldFrameCsv(path: string): void {
@@ -55,13 +57,14 @@ describe("frame backfill", () => {
     await db.delete(frameBackfills).run();
   }
 
-  test("negates every mirrored game x once, leaves ACC and AC EVO, marks ten stores", async () => {
+  test("negates every mirrored game x once (LMU and AMS2 also z), leaves ACC and AC EVO, marks ten stores", async () => {
     await runFrameBackfill();
     await runFrameBackfill();
 
     for (const gameId of MIRRORED) {
-      expect(readFileSync(join(userGameDir(gameId), CSV), "utf8")).toBe(FLIPPED_BODY);
-      expect(await outlineFor(gameId)).toEqual([{ x: -10, z: 1, speed: 50 }, { x: 4.5, z: 2, speed: 60 }]);
+      const rotated = ROTATED.includes(gameId);
+      expect(readFileSync(join(userGameDir(gameId), CSV), "utf8")).toBe(rotated ? ROTATED_BODY : FLIPPED_BODY);
+      expect(await outlineFor(gameId)).toEqual(rotated ? [{ x: -10, z: -1, speed: 50 }, { x: 4.5, z: -2, speed: 60 }] : [{ x: -10, z: 1, speed: 50 }, { x: 4.5, z: 2, speed: 60 }]);
     }
     for (const gameId of CANONICAL) {
       expect(readFileSync(join(userGameDir(gameId), CSV), "utf8")).toBe(CSV_BODY);
@@ -106,7 +109,7 @@ describe("frame backfill", () => {
     await runFrameBackfill();
     await runFrameBackfill();
     for (const gameId of MIRRORED) {
-      for (const name of [CSV, CSV_B]) expect(readFileSync(join(userGameDir(gameId), name), "utf8")).toBe(FLIPPED_BODY);
+      for (const name of [CSV, CSV_B]) expect(readFileSync(join(userGameDir(gameId), name), "utf8")).toBe(ROTATED.includes(gameId) ? ROTATED_BODY : FLIPPED_BODY);
     }
     const markers = await db.select().from(frameBackfills).all();
     expect(markers).toHaveLength(10);

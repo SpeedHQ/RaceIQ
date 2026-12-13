@@ -24,7 +24,7 @@ test("AMS2 Indy boundaries stay in the canonical telemetry frame with paired edg
   expect(boundaries.leftEdge).toHaveLength(380);
   expect(boundaries.rightEdge).toHaveLength(380);
   expect(boundaries.centerLine).toHaveLength(380);
-  expect(boundaries.centerLine![0]).toEqual({ x: -29.7044, z: 14.4233 });
+  expect(boundaries.centerLine![0]).toEqual({ x: 29.7044, z: -14.4233 });
   for (let i = 0; i < boundaries.leftEdge.length; i++) {
     const left = boundaries.leftEdge[i]!, right = boundaries.rightEdge[i]!;
     expect(Math.hypot(right.x - left.x, right.z - left.z)).toBeGreaterThan(2);

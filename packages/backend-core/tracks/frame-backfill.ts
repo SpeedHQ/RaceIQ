@@ -8,6 +8,11 @@ import { userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
 
 /** AC EVO is absent: its raw world coordinates, Tourist included, already match the canonical frame. */
 const BACKFILL_GAMES = ["f1-2025", "fm-2023", "lmu", "ams2", "iracing"] as const;
+/** LMU and AMS2 raw world frames are a half turn from canonical (x = east, z = south); F1, FM 2023 and iRacing only mirror X. */
+function negatesZ(gameId: string): boolean {
+  return gameId === "lmu" || gameId === "ams2";
+}
+
 const STORES = ["recorded-outlines", "track-outlines"] as const;
 const STAGING_DIR = ".frame-backfill-staging";
 const MANIFEST_FILE = ".frame-backfill-manifest.json";
@@ -37,17 +42,19 @@ function negateCell(cell: string): string {
   return String(-value);
 }
 
-export function negateCsvX(content: string): string | null {
+export function negateCsvAxes(content: string, negateZ: boolean): string | null {
   const lines = content.split("\n");
   const header = lines[0].replace(/\r$/, "").split(",").map((cell) => cell.trim().toLowerCase());
   const xIndex = header.indexOf("x");
-  if (xIndex < 0 || !header.includes("z")) return null;
+  const zIndex = header.indexOf("z");
+  if (xIndex < 0 || zIndex < 0) return null;
   return lines
     .map((line, index) => {
       if (index === 0 || line.trim() === "") return line;
       const cr = line.endsWith("\r") ? "\r" : "";
       const cells = (cr ? line.slice(0, -1) : line).split(",");
       if (xIndex < cells.length) cells[xIndex] = negateCell(cells[xIndex]);
+      if (negateZ && zIndex < cells.length) cells[zIndex] = negateCell(cells[zIndex]);
       return cells.join(",") + cr;
     })
     .join("\n");
@@ -97,14 +104,14 @@ async function frameUpgradeCutoffMs(): Promise<number> {
   return Date.parse(`${String(result.rows[0]!.applied_at).replace(" ", "T")}Z`) + 1_000;
 }
 
-function snapshotRecordedOutlines(dir: string, cutoffMs: number): Manifest {
+function snapshotRecordedOutlines(dir: string, cutoffMs: number, negateZ: boolean): Manifest {
   const files: Manifest["files"] = {};
   for (const name of readdirSync(dir)) {
     if (!name.toLowerCase().endsWith(".csv")) continue;
     const path = join(dir, name);
     const { mtimeMs, size } = statSync(path);
     if (mtimeMs >= cutoffMs) continue;
-    if (negateCsvX(readFileSync(path, "utf8")) === null) continue;
+    if (negateCsvAxes(readFileSync(path, "utf8"), negateZ) === null) continue;
     files[name] = { state: "pending", mtimeMs, size };
   }
   return { files };
@@ -116,7 +123,7 @@ function matchesSnapshot(path: string, entry: FileEntry): boolean {
   return mtimeMs === entry.mtimeMs && size === entry.size;
 }
 
-function advanceFile(dir: string, name: string, manifest: Manifest, deps: FrameBackfillDeps): void {
+function advanceFile(dir: string, name: string, manifest: Manifest, deps: FrameBackfillDeps, negateZ: boolean): void {
   const entry = manifest.files[name]!;
   const original = join(dir, name);
   const staged = join(dir, STAGING_DIR, name);
@@ -127,7 +134,7 @@ function advanceFile(dir: string, name: string, manifest: Manifest, deps: FrameB
 
   if (entry.state === "pending") {
     if (!matchesSnapshot(original, entry)) return finish();
-    const flipped = negateCsvX(readFileSync(original, "utf8"));
+    const flipped = negateCsvAxes(readFileSync(original, "utf8"), negateZ);
     if (flipped === null) return finish();
     mkdirSync(join(dir, STAGING_DIR), { recursive: true });
     deps.writeStaged(staged, flipped);
@@ -145,7 +152,7 @@ async function flipRecordedOutlines(gameId: string, state: BackfillState | null,
   const dir = deps.gameDir(gameId);
   if (state === null) {
     removeRunArtifacts(dir);
-    writeManifest(dir, snapshotRecordedOutlines(dir, await frameUpgradeCutoffMs()));
+    writeManifest(dir, snapshotRecordedOutlines(dir, await frameUpgradeCutoffMs(), negatesZ(gameId)));
     await setState("recorded-outlines", gameId, "staged", deps.now());
   }
   const manifest = readManifest(dir);
@@ -154,7 +161,7 @@ async function flipRecordedOutlines(gameId: string, state: BackfillState | null,
     for (const name of Object.keys(manifest.files)) {
       if (manifest.files[name]!.state === "done") continue;
       try {
-        advanceFile(dir, name, manifest, deps);
+        advanceFile(dir, name, manifest, deps, negatesZ(gameId));
       } catch (error) {
         remaining++;
         console.error(`[frame-backfill] recorded-outlines ${gameId} ${name} failed:`, error);
@@ -171,10 +178,10 @@ async function flipRecordedOutlines(gameId: string, state: BackfillState | null,
 
 interface OutlinePoint { x: number; z: number; speed?: number }
 
-function flipOutlineBlob(blob: Buffer): Buffer {
+function flipOutlineBlob(blob: Buffer, negateZ: boolean): Buffer {
   const bytes = Bun.gunzipSync(blob.buffer.slice(blob.byteOffset, blob.byteOffset + blob.byteLength) as ArrayBuffer);
   const points = JSON.parse(new TextDecoder().decode(bytes)) as OutlinePoint[];
-  const flipped = points.map((point) => ({ ...point, x: -point.x }));
+  const flipped = points.map((point) => ({ ...point, x: -point.x, ...(negateZ ? { z: -point.z } : {}) }));
   return Buffer.from(Bun.gzipSync(new TextEncoder().encode(JSON.stringify(flipped))));
 }
 
@@ -183,7 +190,7 @@ async function flipTrackOutlines(gameId: string, deps: FrameBackfillDeps): Promi
     const rows = await tx.select({ id: trackOutlines.id, outline: trackOutlines.outline })
       .from(trackOutlines).where(eq(trackOutlines.gameId, gameId)).all();
     for (const row of rows) {
-      await tx.update(trackOutlines).set({ outline: flipOutlineBlob(row.outline as Buffer) }).where(eq(trackOutlines.id, row.id)).run();
+      await tx.update(trackOutlines).set({ outline: flipOutlineBlob(row.outline as Buffer, negatesZ(gameId)) }).where(eq(trackOutlines.id, row.id)).run();
     }
     await tx.insert(frameBackfills).values({ store: "track-outlines", gameId, state: "done", completedAt: deps.now() }).onConflictDoNothing().run();
   }));

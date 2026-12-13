@@ -195,7 +195,6 @@ export const lmuAdapter: GameAdapter = {
     },
   },
   coordSystem: "lmu-world",
- 
   nativeSectors: false,
   appendsDelayedFinishFrame: false,
   authoritativeTrackLength: true,
