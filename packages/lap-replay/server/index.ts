@@ -20,8 +20,9 @@ import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-
 import { opponentRoutes } from "./opponent-routes";
 import { sceneRoutes } from "./scene-host";
 import { resolveTelemetryReplay, visitTelemetryReplayFrames } from "@raceiq/backend-core/telemetry/replay";
-import { canonicalizeTelemetryScalar } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
-import { createLmuContextEncoder } from "@raceiq/shared/telemetry/lmu-context";
+import { canonicalizeTelemetryScalar, canonicalTelemetryValue } from "@raceiq/telemetry-core/telemetry/replay/canonicalize";
+import { createLmuContextEncoder, encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
+import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
 import type { SemanticLapTelemetry } from "../contracts/replay";
 const IRACING_TRACK_MAP_SEMANTIC_IDS: Record<string, true> = {
@@ -75,6 +76,35 @@ function f1FlashbackReplay(packets: TelemetryPacket[]): TelemetryPacket[] {
     kept?.push(packet);
   }
   return kept ?? packets;
+}
+
+const ENVELOPES_PER_CHUNK = 512;
+
+function semanticTelemetryJsonStream(metadataJson: string, envelopeJson: string[]): ReadableStream<Uint8Array> {
+  const text = new TextEncoder();
+  let next = -1;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (next < 0) {
+        controller.enqueue(text.encode(`${metadataJson.slice(0, -1)},"envelopes":[`));
+        next = 0;
+        return;
+      }
+      if (next >= envelopeJson.length) {
+        controller.enqueue(text.encode("]}"));
+        controller.close();
+        return;
+      }
+      const end = Math.min(next + ENVELOPES_PER_CHUNK, envelopeJson.length);
+      let chunk = next > 0 ? "," : "";
+      for (let index = next; index < end; index++) {
+        chunk += index > next ? `,${envelopeJson[index]}` : envelopeJson[index];
+        envelopeJson[index] = "";
+      }
+      controller.enqueue(text.encode(chunk));
+      next = end;
+    },
+  });
 }
 
 export const replayRoutes = new Hono()
@@ -155,12 +185,18 @@ export const replayRoutes = new Hono()
       }
       const accepted = c.req.header("Accept")?.split(",").map(value => value.trim());
       const motionOnly = accepted?.includes(MOTION_REPLAY_MEDIA_TYPE);
-      const allIds = meta.gameId === "lmu" ? [...new Set([...semanticReplayIds(meta.gameId), ...liveSemanticIds("lmu")])] : semanticReplayIds(meta.gameId);
+      const replayIds = meta.gameId === "lmu" ? [...new Set([...semanticReplayIds(meta.gameId), ...liveSemanticIds("lmu")])] : semanticReplayIds(meta.gameId);
+      const selectedIds = c.req.query("semanticIds")?.split(",").filter(Boolean);
+      const unknownIds = selectedIds?.filter((semanticId) => !replayIds.includes(semanticId)) ?? [];
+      if (unknownIds.length > 0) return c.json({ error: `Unknown semantic IDs: ${unknownIds.join(", ")}` }, 400);
+      const allIds = selectedIds ?? replayIds;
       const semanticIds = motionOnly ? allIds.filter(id => motionChannels.includes(id)) : allIds;
       const replayPackets = meta.gameId === "f1-2025" ? f1FlashbackReplay(lap.telemetry) : lap.telemetry;
       const compact = motionOnly || accepted?.includes(SEMANTIC_REPLAY_MEDIA_TYPE);
       const encoder = compact ? createSemanticReplayEncoder() : undefined;
       const encodeContext = createLmuContextEncoder();
+      const envelopeJson: string[] = [];
+      const resolvedValues: ResolvedValue<unknown>[] = [];
       const requestedSemanticIds = encoder
         ? visitTelemetryReplayFrames(id, replaySource, replayPackets, semanticIds, (frame, _resolver, slots) => {
             encoder.addFrame({
@@ -177,18 +213,34 @@ export const replayRoutes = new Hono()
               ...(!motionOnly && meta.gameId === "lmu" && frame.packet.lmuContext ? { lmu: encodeContext(frame.packet.lmuContext.playerVehicleId === null ? frame.packet.lmuContext : { ...frame.packet.lmuContext, competitors: undefined }) } : {}),
             });
           }, rawCapture)
-        : undefined;
-      const replay = encoder ? undefined : resolveTelemetryReplay(id, replaySource, replayPackets, semanticIds, rawCapture);
+        : visitTelemetryReplayFrames(id, replaySource, replayPackets, semanticIds, (frame, _resolver, slots) => {
+            const resolved = frame.view.resolveMany(slots, resolvedValues);
+            const values: SemanticLapTelemetry["envelopes"][number]["values"] = new Array(resolved.length);
+            for (let index = 0; index < resolved.length; index++) {
+              const { semanticId, value, unit, state, freshness } = canonicalTelemetryValue(slots[index], resolved[index]);
+              values[index] = { semanticId, value, unit, state, freshness };
+            }
+            const lmu = source.gameId === "lmu" && frame.packet.lmuContext ? encodeLmuContext(frame.packet.lmuContext) : undefined;
+            const envelope: SemanticLapTelemetry["envelopes"][number] = {
+              sequence: frame.sequence,
+              observedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(frame.observedAt) },
+              receivedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(frame.receivedAt) },
+              simulator: source.gameId,
+              values,
+              ...(lmu ? { lmu: lmu.playerVehicleId === null ? lmu : { ...lmu, competitors: undefined } } : {}),
+            };
+            envelopeJson.push(JSON.stringify(envelope));
+          }, rawCapture);
       const replayGame = getGame(meta.gameId);
       const nativeLayout = replayGame.nativeSectors ? replayGame.getNativeSectorLayout?.(replayPackets[0]) : undefined;
-      if (motionOnly && encoder && requestedSemanticIds) {
+      if (motionOnly && encoder) {
         return c.body(JSON.stringify(encoder.finish({ lapId: id, requestedSemanticIds, sectorTimes: meta.sectorTimes, sectorStarts: nativeLayout?.starts })), 200, { "Content-Type": MOTION_REPLAY_MEDIA_TYPE });
       }
       const processed = processLap(replayPackets, meta.gameId);
       const analysis = runInsightScanWithCoverage(processed.packets, meta.gameId, resolveLapAnalysisContext(meta.gameId, meta.trackId, processed.packets, await loadGeneratedRacingLineReference(meta.gameId, meta.trackId, meta.carId)));
       restoreFrameIndices(analysis.insights, processed.sourceIndices);
       const metadata = {
-        lapId: id, requestedSemanticIds: requestedSemanticIds ?? replay!.requestedSemanticIds,
+        lapId: id, requestedSemanticIds,
         sectorTimes: meta.sectorTimes ?? null, sectorStarts: nativeLayout?.starts ?? null,
         insights: localizeInsightSpeeds(analysis.insights, loadSettings().unit), detectorCoverage: analysis.detectorCoverage, parseError: lap.parseError ?? null,
         suspensionStops: await resolveSuspensionStops(meta),
@@ -196,17 +248,8 @@ export const replayRoutes = new Hono()
       if (encoder) {
         return c.body(JSON.stringify(encoder.finish(metadata)), 200, { "Content-Type": SEMANTIC_REPLAY_MEDIA_TYPE });
       }
-      return c.json({
-        ...metadata,
-        envelopes: replay!.envelopes.map((envelope) => ({
-          sequence: Number(envelope.sequence),
-          observedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(envelope.observedAt) },
-          receivedAt: { domain: "wall-clock", milliseconds: timestampMilliseconds(envelope.receivedAt) },
-          simulator: envelope.simulator,
-          values: envelope.values.map(({ semanticId, value, unit, state, freshness }) => ({ semanticId, value, unit, state, freshness })),
-          ...(envelope.lmu ? { lmu: envelope.lmu.playerVehicleId === null ? envelope.lmu : { ...envelope.lmu, competitors: undefined } } : {}),
-        })),
-      } satisfies SemanticLapTelemetry);
+      const verboseMetadata: Omit<SemanticLapTelemetry, "envelopes"> = metadata;
+      return c.body(semanticTelemetryJsonStream(JSON.stringify(verboseMetadata), envelopeJson), 200, { "Content-Type": "application/json" });
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : "Unable to replay telemetry" }, 422);
     }

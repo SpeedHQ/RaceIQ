@@ -474,13 +474,14 @@ test("Replay requests no installed scenery when scenery was not selected", async
 test("F1 Spectate displays recorded string enum modes and keeps locked B motion registered", async ({ page, request }, testInfo) => {
   test.setTimeout(80_000);
   const pair = await getDistinctPair(request, "f1-2025");
-  const recordings: Replay[] = [];
-  for (const lap of [pair.lapA, pair.lapB]) {
-    const response = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { headers: { "X-Game-Id": "f1-2025" } });
-    expect(response.ok()).toBe(true);
-    recordings.push(await response.json() as Replay);
-  }
-  await page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`);
+  const [recordings] = await Promise.all([
+    Promise.all([pair.lapA, pair.lapB].map(async (lap) => {
+      const response = await request.get(`/api/laps/${lap.id}/semantic-telemetry?semanticIds=timing.current-lap,fuel.ers-deploy-mode`, { headers: { "X-Game-Id": "f1-2025" } });
+      expect(response.ok()).toBe(true);
+      return await response.json() as Replay;
+    })),
+    page.goto(`/f125/compare?${compareQuery(pair)}&view=spectate`),
+  ]);
   const clock = page.locator("[data-spectate-playback]");
   const scene = page.locator("[data-spectate-scene]");
   await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 30_000 });
