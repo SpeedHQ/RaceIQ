@@ -103,10 +103,9 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
 test("ACC lap: computing state precedes ready corner targets and grip envelope", async ({ page, request }) => {
   test.setTimeout(150_000);
   const lap = await accBrandsHatchLap(request);
-  let computingResponses = 0;
+  let holdComputing = true;
   const serveComputingFirst = async (route: Route) => {
-    if (computingResponses < 2) {
-      computingResponses += 1;
+    if (holdComputing) {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "computing", retryAfterMs: 500 }) });
       return;
     }
@@ -118,6 +117,7 @@ test("ACC lap: computing state precedes ready corner targets and grip envelope",
   const panel = await openRacingLinePanel(page);
 
   await expect(panel.getByTestId("corner-targets-computing")).toBeVisible({ timeout: BUILD_TIMEOUT });
+  holdComputing = false;
   await expect(panel.getByTestId("corner-targets")).toBeVisible({ timeout: BUILD_TIMEOUT });
   expect(await panel.locator("[data-corner-index]").count()).toBe(9);
   const lastBrakeCell = await panel.locator("[data-corner-index]").last().locator('[data-corner-metric="brake"] dd').nth(1).innerText();
