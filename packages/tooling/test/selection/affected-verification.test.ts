@@ -353,6 +353,24 @@ describe("affected verification selector", () => {
       expect(withLockfile.desktop).toBe(true);
     });
 
+    scenario("test and typecheck script edits do not select desktop verification", () => {
+      const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
+      const original = readFileSync(manifestPath, "utf8");
+      const cases: [Record<string, string>, boolean][] = [
+        [{ test: "bun test", "test:unit": "bun test", typecheck: "tsc" }, false],
+        [{ build: "bun build" }, true],
+      ];
+      for (const [scripts, desktop] of cases) {
+        const manifest = JSON.parse(original);
+        manifest.scripts = { ...manifest.scripts, ...scripts };
+        const selected = selectChanges(
+          () => writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)),
+          () => writeFileSync(manifestPath, original),
+        );
+        expect(selected.desktop).toBe(desktop);
+      }
+    });
+
     scenario("lockfile edits a manifest does not explain select the full inventory", () => {
       expect(editLockfile(addCaptureFormatsEffect, false).reason).toBe("verification contract changed: bun.lock");
       const resolved = editLockfile((lock) => addCaptureFormatsEffect(lock).replace(/("effect": \["effect@4\.1\.5", "", \{\}, ")sha512-/, "$1sha512-X"));
