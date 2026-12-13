@@ -8,6 +8,7 @@
 - Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.
 - RaceIQ no longer shuts down mid-session when saving a lap or starting a session on slower disks, which previously required restarting RaceIQ.
 - Forza Motorsport and F1 25 track maps now use track limits taken directly from the games.
+- Assetto Corsa EVO time attack replays no longer show the car floating above the track edges when the track scene is off.
 
 ### Internal
 
