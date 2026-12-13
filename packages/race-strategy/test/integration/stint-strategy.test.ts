@@ -3,11 +3,12 @@ import { initStrategyTestAdapters } from "../support/init";
 import { parseForzaPacket } from "@raceiq/game-fm-2023/parser";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
+import type { LapCompleteEvent } from "@raceiq/game-sdk/lap-detection/types";
 import { StintSummarySchema } from "../../contracts/strategy-schemas";
 import { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "@raceiq/race-strategy/server";
 import { StintMetricAccumulator } from "@raceiq/race-strategy/server";
 import { strategyContext, StrategyBoundary, StrategyBoundaryTracker } from "@raceiq/race-strategy/server";
-import { DurableStrategyTracker } from "@raceiq/race-strategy/server";
+import { DurableStrategyTracker, StrategyRebuild } from "@raceiq/race-strategy/server";
 import { PitTracker } from "@raceiq/race-strategy/server";
 import { getStrategyBaseline } from "@raceiq/race-strategy/server";
 import { activateStrategyRebuild, admitStrategyObservation, clearPitEstimates, closeStrategyStint, getPitEstimatePage, getStrategyHistoryRevision, getStrategyStints, interruptActiveStrategyStints, persistStrategyLapMetrics, savePitEstimate, saveStrategyStint, StaleStrategyIdentityError } from "@raceiq/race-strategy/server";
@@ -456,5 +457,78 @@ describe("durable stint strategy contract", () => {
     await interruptActiveStrategyStints();
     await deleteEmptySessions();
     expect((await getPitEstimatePage(id, "fm-2023", undefined, 25)).estimates).toEqual([observation]);
+  });
+  test.each(["refuel", "same service", "consecutive stops", "pending save"])("B4 live and replay agree on the in-lap for %s", async (scenario) => {
+    const replay = new StrategyRebuild(1, "local-player", new Date().toISOString());
+    const id = await session();
+    const tracker = new DurableStrategyTracker(() => {});
+    const frame = (fuel: number, distance: number, timestamp: number, lapNumber: number, wear = 0.1): TelemetryPacket => {
+      const data = Buffer.alloc(331);
+      data.writeInt32LE(1, 0); data.writeUInt32LE(timestamp, 4);
+      data.writeInt32LE(642, 212); data.writeInt32LE(800, 220); data.writeInt32LE(5, 327);
+      data.writeFloatLE(fuel, 276); data.writeFloatLE(distance, 280);
+      data.writeFloatLE(timestamp / 1_000, 292); data.writeFloatLE(timestamp / 1_000, 296);
+      data.writeUInt16LE(lapNumber, 300);
+      for (const offset of [311, 315, 319, 323]) data.writeFloatLE(wear, offset);
+      return parseForzaPacket(data)!;
+    };
+    const lapEvent = (lapNumber: number, packets: TelemetryPacket[]) =>
+      ({ lapNumber, packets, lapDistStart: 0, lapTime: 60, isValid: true, classification: "pace", sectors: null }) as unknown as LapCompleteEvent;
+    // Seed the rows before starting asynchronous writes. Delay only the saved-event notification.
+    const lapIds = [await savedLap(id, 1), await savedLap(id, 2), await savedLap(id, 3)];
+    const save = (lapNumber: number) => tracker.savedLap({ sessionId: id, lapId: lapIds[lapNumber - 1]!, lapNumber, lapTime: 60, isValid: true, classification: "pace", sectors: null, estimatedBestLapTime: 60 });
+    try {
+      await tracker.start({ sessionId: id, gameId: "fm-2023", carId: "642", trackId: "5", carPI: 800, bestLapTime: 0 }, frame(0.8, 0, 1_000, 1), "capture");
+      await tracker.flush();
+      const lap1 = [frame(0.8, 0, 1_000, 1), frame(0.78, 100, 2_000, 1)];
+      const observe = (packet: TelemetryPacket) => { tracker.observe(packet); replay.observe(packet); };
+      const prepare = (event: LapCompleteEvent) => { tracker.prepareLap(event); replay.prepare(event); };
+      for (const packet of lap1) observe(packet);
+      prepare(lapEvent(1, lap1));
+      if (scenario !== "pending save") { save(1); await tracker.flush(); }
+      // In-lap 2: drive, then a stationary refuel (fuel rising, odometer flat) that fires a non-pit
+      // service boundary before the game advances its delayed lap counter.
+      const drive = frame(0.76, 200, 3_000, 2);
+      observe(drive);
+      let fuel = 0.76; let distance = 200; let time = 3_000;
+      const wear = scenario === "refuel" ? 0.1 : 0.01;
+      if (scenario !== "refuel") observe(frame(fuel, distance, ++time, 2, wear));
+      if (scenario === "consecutive stops") observe(frame(fuel, ++distance, ++time, 2, wear));
+      for (let step = 1; step <= 12; step++) { fuel += 0.02; observe(frame(fuel, distance, ++time, 2, wear)); }
+      if (scenario === "pending save") save(1);
+      prepare(lapEvent(2, [drive, frame(fuel, distance, time, 2, wear)])); save(2); await tracker.flush();
+      const outLap = frame(0.96, 400, 5_000, 3);
+      observe(outLap);
+      prepare(lapEvent(3, [frame(0.96, 400, 5_000, 3), frame(0.94, 700, 6_000, 3)])); save(3); await tracker.flush();
+      await tracker.finish();
+      replay.finish();
+      const ranges = (stints: StintSummary[]) => stints.map((s) => [s.firstLapNumber, s.lastLapNumber, s.completedLaps]);
+      const live = ranges(await getStrategyStints(id));
+      expect(live).toEqual(ranges(replay.summaries()));
+      expect(live.filter((row) => row[2])).toEqual([[1, 2, 2], [3, 3, 1]]);
+      expect(live.length).toBe(scenario === "consecutive stops" ? 3 : 2);
+    } finally { await tracker.finish(); tracker.dispose(); }
+  });
+  test("B2 an unexplained live interruption closes the stint", async () => {
+    const id = await session();
+    const tracker = new DurableStrategyTracker(() => {});
+    const lapEvent = (lapNumber: number, packets: TelemetryPacket[]) =>
+      ({ lapNumber, packets, lapDistStart: 0, lapTime: 60, isValid: true, classification: "pace", sectors: null }) as unknown as LapCompleteEvent;
+    const save = async (lapNumber: number) => tracker.savedLap({ sessionId: id, lapId: await savedLap(id, lapNumber), lapNumber, lapTime: 60, isValid: true, classification: "pace", sectors: null, estimatedBestLapTime: 60 });
+    try {
+      await tracker.start({ sessionId: id, gameId: "fm-2023", carId: "642", trackId: "5", carPI: 800, bestLapTime: 0 }, packet(0.8, 0.1, 1_000, 1), "capture");
+      await tracker.flush();
+      const lap1 = [packet(0.8, 0.1, 1_000, 1), packet(0.78, 0.1, 2_000, 1)];
+      for (const frame of lap1) tracker.observe(frame);
+      tracker.prepareLap(lapEvent(1, lap1)); await save(1); await tracker.flush();
+      // No recording evidence is available to explain a live discontinuity.
+      const lap2 = [packet(0.76, 0.1, 3_000, 2), packet(0.74, 0.1, 9_000, 2)];
+      for (const frame of lap2) tracker.observe(frame);
+      tracker.prepareLap(lapEvent(2, lap2)); await save(2); await tracker.flush();
+      await tracker.finish();
+      const stints = await getStrategyStints(id);
+      expect(stints[0]!.boundary.reason).toBe("source-gap");
+      expect(stints.map((stint) => [stint.firstLapNumber, stint.lastLapNumber, stint.completedLaps])).toEqual([[1, 1, 1], [2, 2, 1]]);
+    } finally { await tracker.finish(); tracker.dispose(); }
   });
 });

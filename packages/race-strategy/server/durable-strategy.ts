@@ -9,7 +9,7 @@ import { getStrategyBaseline } from "./strategy-baseline-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
 import { StintMetricAccumulator } from "./stint-accumulator";
-import { strategyContext, strategyBoundaryReason, strategyBoundarySplits, strategyContinuousWear, strategyPitState, StrategyBoundary, StrategyBoundaryTracker } from "./strategy-context";
+import { outgoingForSplit, strategyContext, strategyBoundaryReason, strategyBoundarySplits, strategyContinuousWear, strategyPitState, StrategyBoundary, StrategyBoundaryTracker } from "./strategy-context";
 import { getPacketTireCompound, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { getTireThresholdOverrides } from "@raceiq/runtime-config/settings";
 import { subscribeStrategyHistory } from "./history-events";
@@ -22,6 +22,7 @@ interface StintState {
   generation: number; expectedHistoryRevision: number; refreshing: boolean;
   sourceEpoch: string; lastPacket: TelemetryPacket; lastObservedAt: number; cancelled: boolean;
   preEntryPacket?: TelemetryPacket;
+  hasPreparedLap?: boolean;
   fuelUnit: StintSummary["fuelUnit"]; fuelReserve: ActivePlanFuelReserve | null;
 }
 interface PendingLap { state: StintState; resolve: (event: LapSavedEvent) => void; reject: (error: Error) => void }
@@ -48,6 +49,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   private captureEpoch = "";
   private readonly boundaryTracker = new StrategyBoundaryTracker();
   private crossedLaps = new Set<number>();
+  private outgoingStint: { state: StintState; lapNumber: number } | null = null;
   private pending = new Map<string, PendingLap[]>();
   private processedLaps = new Set<number>();
   private jobs: WriteJob[] = [];
@@ -84,7 +86,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     this.processedLaps.clear();
     this.session = session; this.previous = null; this.ordinal = 0;
     this.captureEpoch = captureEpoch; this.epoch = 0; this.boundaryTracker.reset();
-    this.crossedLaps.clear(); this.lastLimiter = null;
+    this.crossedLaps.clear(); this.outgoingStint = null; this.lastLimiter = null;
     try {
       const ownership = await client.execute({ sql: "SELECT ownership FROM sessions WHERE id=?", args: [session.sessionId] });
       this.driverKey = ownership.rows[0]?.ownership === "mine" ? "local-player" : `unidentified-source:${session.sessionId}`;
@@ -191,19 +193,27 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     if (boundary & StrategyBoundary.Rewind) this.epoch++;
     this.tireReset ||= (boundary & StrategyBoundary.Tires) !== 0;
     if (!strategyBoundarySplits(boundary)) return;
+    this.outgoingStint = outgoingForSplit(this.outgoingStint, state, !!state.hasPreparedLap,
+      boundary, previous.LapNumber, packet.LapNumber);
     this.close(state, strategyBoundaryReason(boundary), "observed");
     this.createStint(packet);
   }
   prepareLap(event: LapCompleteEvent): void {
-    const state = this.active;
-    const session = this.session;
     const first = event.packets[0];
     const last = event.packets.at(-1);
-    if (!state || !session || !first || !last) return;
+    if (!first || !last) return;
+    const crossedLap = this.crossedLaps.delete(first.LapNumber);
+    const outgoing = crossedLap && this.outgoingStint?.lapNumber === first.LapNumber ? this.outgoingStint.state : null;
+    if (outgoing) this.outgoingStint = null;
+    const state = outgoing ?? this.active;
+    const session = this.session;
+    if (!state || !session) return;
     const adapter = getServerGame(session.gameId);
+    // Match replay at lap completion even when the previous lap's durable write is still queued.
+    state.hasPreparedLap = true;
     const metrics = aggregateLapMetrics(event.packets, { valid: event.isValid, lapTimeSeconds: event.lapTime,
       fuelUnit: adapter.telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L",
-      allowContinuousWear: strategyContinuousWear(adapter), serviceBoundary: this.crossedLaps.delete(first.LapNumber) });
+      allowContinuousWear: strategyContinuousWear(adapter), serviceBoundary: crossedLap });
     let resolve!: (event: LapSavedEvent) => void;
     let reject!: (error: Error) => void;
     const saved = new Promise<LapSavedEvent>((accept, fail) => { resolve = accept; reject = fail; });
@@ -380,6 +390,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     this.abandonPendingLaps();
     await this.drain();
     this.previous = null;
+    this.outgoingStint = null;
     this.boundaryTracker.reset();
   }
   /** Await admitted writes without inventing a stint-end event. */
@@ -398,7 +409,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     this.rejectAdmissions(sessionId);
     for (const job of this.jobs) if (job.state.live.sessionId === sessionId) job.state.cancelled = true;
     for (const [key, queue] of this.pending) this.rejectPending(key, queue, sessionId);
-    if (this.active?.live.sessionId === sessionId) { this.active.cancelled = true; this.active = null; this.session = null; this.previous = null; this.boundaryTracker.reset(); }
+    if (this.active?.live.sessionId === sessionId) { this.active.cancelled = true; this.active = null; this.session = null; this.previous = null; this.outgoingStint = null; this.boundaryTracker.reset(); }
     this.processAdmissions();
   }
   private rejectAdmissions(sessionId: number): void {

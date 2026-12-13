@@ -123,6 +123,23 @@ describe("strategy boundary state", () => {
     expect(tracker.observe(entered, gap) & StrategyBoundary.Gap).toBeTruthy();
   });
 
+  test("live interruptions, skipped laps and backward counters remain boundaries", () => {
+    const tracker = new StrategyBoundaryTracker();
+    const onTrack = (fuel: number, timestamp: number, wear = 0.05) => forza({ Fuel: fuel, TimestampMS: timestamp, TireWearFL: wear, TireWearFR: wear, TireWearRL: wear, TireWearRR: wear });
+
+    const start = onTrack(0.05, 1_000);
+    expect(tracker.observe(start, onTrack(0.05, 9_000))).toBe(StrategyBoundary.Gap);
+    expect(tracker.observe(start, onTrack(0.05, 121_000))).toBe(StrategyBoundary.Gap);
+    for (const LapNumber of [0, 4]) {
+      expect(tracker.observe(start, { ...start, LapNumber })).toBe(StrategyBoundary.Gap);
+    }
+
+    // The same gap alongside a tire replacement is still a boundary.
+    const boundary = tracker.observe(onTrack(0.05, 9_000), onTrack(0.05, 17_000, 0.01));
+    expect(boundary & StrategyBoundary.Gap).toBeTruthy();
+    expect(boundary & StrategyBoundary.Tires).toBeTruthy();
+  });
+
   test("keeps tire replacement independent and clears service marker on reset", () => {
     const tracker = new StrategyBoundaryTracker();
     const packet = (fuel: number, wear = 0.05) => forza({ Fuel: fuel, TireWearFL: wear });
@@ -132,6 +149,21 @@ describe("strategy boundary state", () => {
     tracker.reset();
     expect(tracker.observe(packet(0.07), packet(0.08)) & StrategyBoundary.Fuel).toBeTruthy();
   });
+  test("net travel separates slow stops without summing stationary jitter", () => {
+    for (const moving of [false, true]) {
+      const tracker = new StrategyBoundaryTracker();
+      const packet = (distance: number, fuel: number) => forza({ DistanceTraveled: distance, Fuel: fuel });
+      let last = packet(100, 0.06);
+      expect(tracker.observe(packet(100, 0.05), last)).toBe(StrategyBoundary.Fuel);
+      for (let i = 1; i <= 100; i++) {
+        const next = packet(100 + (moving ? i * 0.05 : (i % 2) * 0.002), 0.06);
+        expect(tracker.observe(last, next)).toBe(0);
+        last = next;
+      }
+      expect(tracker.observe(last, packet(last.DistanceTraveled, 0.07))).toBe(moving ? StrategyBoundary.Fuel : 0);
+    }
+  });
+
   test("Forza tire swap then refill on separate stationary frames splits the stint once", () => {
     const tracker = new StrategyBoundaryTracker();
     const packet = (fuel: number, wear: number, distance = 100) => forza({ Fuel: fuel, TireWearFL: wear, DistanceTraveled: distance });
